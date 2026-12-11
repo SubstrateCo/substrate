@@ -38,7 +38,7 @@ export function MarketplaceInstallDialog({
   const [name, setName] = useState(template.name);
   const [picked, setPicked] = useState<HarnessKind>();
   const [model, setModel] = useState<string>();
-  /** The agent this dialog created. A retry sets up the same agent again. */
+  /** Created identity, retained for this dialog's lifetime. */
   const [created, setCreated] = useState<{ id: string; harness: HarnessKind }>();
   const { readiness } = useHarnessReadiness();
   const harness = created?.harness ?? picked ?? defaultHarness(readiness);

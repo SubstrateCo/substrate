@@ -8,9 +8,12 @@ import { expectInvalidates } from "../../test-support";
 import {
   conversationReadOptions,
   invalidateReadState,
+  patchConversationUnread,
+  unreadCountsOptions,
   viewConversation,
   type ConversationReader,
 } from "./read-state";
+import type { unreadCounts } from "@/api/messaging/read-state";
 import { expect, test, vi } from "bun:test";
 
 const unread = queryKeys.messageUnread("org");
@@ -20,6 +23,134 @@ const unrelated = [
   queryKeys.messageUnread("other"),
   queryKeys.notificationUnread("other"),
 ];
+
+type UnreadRow = Awaited<ReturnType<typeof unreadCounts>>[number];
+const unreadRow = (conversationId: string, unreadCount: number): UnreadRow => ({
+  conversationId,
+  unreadCount,
+  mentionCount: 0,
+  badgeCount: 0,
+  firstUnreadMessageId: `${conversationId}-first`,
+  unreadReplyThreadIds: [],
+});
+
+for (const first of ["selected", "list"] as const)
+  test(`a full unread read started during a row read requires fallback when ${first} finishes first`, async () => {
+    const client = new QueryClient();
+    const selected = Promise.withResolvers<UnreadRow[]>();
+    const full = Promise.withResolvers<UnreadRow[]>();
+    const initial = [unreadRow("conversation", 1), unreadRow("other", 2)];
+    const snapshot = [unreadRow("conversation", 3), unreadRow("other", 4)];
+    const observer = new QueryObserver(client, {
+      ...unreadCountsOptions("org"),
+      initialData: initial,
+      staleTime: Infinity,
+      queryFn: () => full.promise,
+    });
+    const stop = observer.subscribe(() => {});
+    try {
+      const pending = patchConversationUnread(
+        client,
+        { organizationId: "org", conversationId: "conversation" },
+        { load: () => selected.promise },
+      );
+      const reading = observer.refetch();
+      expect(observer.getCurrentResult().fetchStatus).toBe("fetching");
+      if (first === "list") {
+        full.resolve(snapshot);
+        await reading;
+      }
+
+      selected.resolve([unreadRow("conversation", 9)]);
+      expect(await pending).toBe(false);
+      expect(client.getQueryData(unread)).toEqual(first === "list" ? snapshot : initial);
+
+      full.resolve(snapshot);
+      await reading;
+      expect(client.getQueryData(unread)).toEqual(snapshot);
+    } finally {
+      selected.resolve([]);
+      full.resolve([]);
+      stop();
+      client.clear();
+    }
+  });
+
+test("an unread row response cannot patch a recreated list with the same key", async () => {
+  const client = new QueryClient();
+  const selected = Promise.withResolvers<UnreadRow[]>();
+  client.setQueryData(unread, [unreadRow("conversation", 1)]);
+  try {
+    const pending = patchConversationUnread(
+      client,
+      { organizationId: "org", conversationId: "conversation" },
+      { load: () => selected.promise },
+    );
+    client.removeQueries({ queryKey: unread, exact: true });
+    const replacement = [unreadRow("conversation", 2), unreadRow("other", 3)];
+    client.setQueryData(unread, replacement);
+
+    selected.resolve([unreadRow("conversation", 9)]);
+    expect(await pending).toBe(false);
+    expect(client.getQueryData(unread)).toEqual(replacement);
+  } finally {
+    selected.resolve([]);
+    client.clear();
+  }
+});
+
+test("an unread row response makes no write after shouldApply becomes false", async () => {
+  const client = new QueryClient();
+  const selected = Promise.withResolvers<UnreadRow[]>();
+  const initial = [unreadRow("conversation", 1), unreadRow("other", 2)];
+  client.setQueryData(unread, initial);
+  let allowed = true;
+  try {
+    const pending = patchConversationUnread(
+      client,
+      { organizationId: "org", conversationId: "conversation" },
+      { load: () => selected.promise, shouldApply: () => allowed },
+    );
+    allowed = false;
+    selected.resolve([]);
+
+    expect(await pending).toBe(false);
+    expect(client.getQueryData(unread)).toEqual(initial);
+  } finally {
+    selected.resolve([]);
+    client.clear();
+  }
+});
+
+test("a newer unread patch wins without making the older response request fallback", async () => {
+  const client = new QueryClient();
+  const older = Promise.withResolvers<UnreadRow[]>();
+  client.setQueryData(unread, [unreadRow("conversation", 1), unreadRow("other", 2)]);
+  try {
+    const pending = patchConversationUnread(
+      client,
+      { organizationId: "org", conversationId: "conversation" },
+      { load: () => older.promise },
+    );
+    expect(
+      await patchConversationUnread(
+        client,
+        { organizationId: "org", conversationId: "conversation" },
+        { load: async () => [unreadRow("conversation", 3)] },
+      ),
+    ).toBe(true);
+    older.resolve([unreadRow("conversation", 9)]);
+
+    expect(await pending).toBe(true);
+    expect(client.getQueryData(unread)).toEqual([
+      unreadRow("conversation", 3),
+      unreadRow("other", 2),
+    ]);
+  } finally {
+    older.resolve([]);
+    client.clear();
+  }
+});
 
 test("a read that moves the unread marker refreshes unread counts, not notifications", () =>
   expectInvalidates(

@@ -16,17 +16,14 @@ export interface RunStatus {
   logs: string[];
 }
 
-/** A worker that stops responding, such as on a regular expression that never ends, is replaced. */
+/** Total elapsed limit, including time spent waiting for host calls. */
 const unresponsiveAfterMs = 60_000;
 
 function createScriptWorker() {
   return new Worker(new URL("./script-worker.ts", import.meta.url), { type: "module" });
 }
 
-/**
- * Runs scripts in a worker and reports their status. A script waits for its host calls, so the
- * worker stays idle while the server or a web host answers.
- */
+/** Runs interface scripts in a worker and reports their status. */
 export function createScriptRunner(host: ScriptHost, createWorker = createScriptWorker) {
   let worker: Worker | undefined;
   let status: RunStatus = { running: 0, error: null, logs: [] };

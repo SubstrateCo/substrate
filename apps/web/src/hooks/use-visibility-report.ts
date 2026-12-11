@@ -2,10 +2,7 @@ import { useEffect, useEffectEvent, type RefObject } from "react";
 
 type VisibilityChange = (id: string, element: Element, visible: boolean) => void;
 
-/**
- * Reports whether the element in `ref`, or the `target` inside it, is in view. Reports `false`
- * when it unmounts or `id` changes. With `threshold: 1`, it counts only when fully in view.
- */
+/** Reports visibility of `ref` or its selected target, keyed by `id`. */
 export function useVisibilityReport(
   ref: RefObject<Element | null>,
   id: string,

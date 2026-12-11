@@ -4,10 +4,9 @@ const reads = new WeakMap<object, Map<string, number>>();
 let readCount = 0;
 
 /**
- * Starts a patch of one conversation's row in a loaded list, before the read that returns the
- * row. `settle` decides what to do with the row: `skip` when the patch must not apply or the list
- * started a read meanwhile, whose result may predate this one; `newer` when a newer patch of the
- * conversation applies its own row; `write` otherwise.
+ * Starts a row read. `settle` returns `skip` if application is blocked or the list was replaced
+ * or refetched, `newer` if another patch owns the row, or `write`. A full-list read can carry
+ * an older snapshot, so it requires reconciliation.
  */
 export function startRowPatch<T>(client: QueryClient, query: Query<T>, conversationId: string) {
   const byConversation = reads.get(query) ?? new Map<string, number>();

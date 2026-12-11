@@ -46,10 +46,8 @@ export function canPatchUnread(client: QueryClient, organizationId: string) {
 }
 
 /**
- * Reads one conversation's unread row and writes it into the loaded list, instead of reading
- * every conversation again. Only the newest read of a conversation applies. Resolves false when
- * the read fails, is not applied, or the list started a read meanwhile, whose result may predate
- * this one.
+ * Patches one unread row. Returns false when a full-list refresh is needed; a newer patch
+ * counts as handled.
  */
 export async function patchConversationUnread(
   client: QueryClient,
@@ -72,9 +70,7 @@ export async function patchConversationUnread(
 }
 
 /**
- * Starts a patch of one conversation's unread row, before the read that returns the row. `apply`
- * writes the row unless the list started a read meanwhile, whose result may predate this one;
- * a newer patch of the conversation applies its own row instead.
+ * Starts an unread-row patch before its read. `apply` reports whether the row was handled.
  */
 function unreadPatch(
   client: QueryClient,
