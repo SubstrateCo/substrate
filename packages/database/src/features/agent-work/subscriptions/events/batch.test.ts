@@ -1,4 +1,8 @@
-import { subscriptionLimits, subscriptionTiming } from "@substrate/contracts/agent-work";
+import {
+  subscriptionLimits,
+  subscriptionTiming,
+  type RecordSubscriptionScope,
+} from "@substrate/contracts/agent-work";
 
 import { agentTurns } from "../../../../schema";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
@@ -12,7 +16,7 @@ const f = setupDatabase();
 const ms = (date: Date) => date.getTime();
 const at = (time: number) => new Date(time);
 
-async function watching(scope: "record" | "container") {
+async function watching(scope: RecordSubscriptionScope) {
   const x = await subscriptionFixture(f);
   const subscription = await x.subscribe({
     scope,

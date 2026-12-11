@@ -5,6 +5,7 @@ import { turnOutcomes, turnStatuses } from "../../agent-work/sessions/turns.ts";
 import { agentSessionKinds } from "../../agent-work/sessions/wakes.ts";
 import {
   createdSubscriptionScopes,
+  subscriptionConversationKinds,
   subscriptionCreators,
   subscriptionFields,
   subscriptionPauseReasons,
@@ -80,7 +81,11 @@ const subscription = z.object({
       "The record of a record scope, or the container of a container scope. title is null when your owner can no longer open it.",
     ),
   conversation: z
-    .object({ conversationId: id, kind: z.enum(["channel", "group"]), name: z.string().nullable() })
+    .object({
+      conversationId: id,
+      kind: z.enum(subscriptionConversationKinds),
+      name: z.string().nullable(),
+    })
     .nullable()
     .describe(
       "The channel or group of a conversation scope. name is null when your owner can no longer open it.",

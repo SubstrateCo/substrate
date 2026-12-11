@@ -5,6 +5,7 @@ import {
   subscriptionLimits,
   subscriptionMachine,
   type CreatedSubscriptionScope,
+  type RecordSubscriptionScope,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -139,7 +140,7 @@ async function destinationOf(
 async function scopeEntity(
   db: DatabaseExecutor,
   agent: AgentRef,
-  scope: "record" | "container",
+  scope: RecordSubscriptionScope,
   recordId: string,
 ) {
   const readable = await readablePairs(db, agent.organizationId, [

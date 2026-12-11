@@ -2,6 +2,7 @@ import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import {
   hiddenConversation,
   subscriptionTiming,
+  type RecordSubscriptionScope,
   type SubscriptionCreator,
   type SubscriptionFigures,
   type SubscriptionView,
@@ -64,7 +65,7 @@ type ScopeConversation = NonNullable<SubscriptionView["scopeConversation"]>;
 
 /** What a subscription listens to, for its row title. */
 export type SubscriptionTarget =
-  | { kind: "record" | "container"; record: { id: string; entityType: EntityType; title: string } }
+  | { kind: RecordSubscriptionScope; record: { id: string; entityType: EntityType; title: string } }
   | {
       kind: "conversation";
       conversation: ScopeConversation & { title: string };
@@ -113,8 +114,13 @@ export function subscriptionTargetText(target: SubscriptionTarget) {
 }
 
 /** "Messages in #general" for a channel, "Messages in Launch team" for a group. */
-const conversationTargetText = ({ kind, title }: { kind: "channel" | "group"; title: string }) =>
-  `Messages in ${kind === "channel" ? `#${title}` : title}`;
+const conversationTargetText = ({
+  kind,
+  title,
+}: {
+  kind: ScopeConversation["kind"];
+  title: string;
+}) => `Messages in ${kind === "channel" ? `#${title}` : title}`;
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 

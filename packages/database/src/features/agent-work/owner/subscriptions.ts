@@ -1,6 +1,7 @@
 import type {
   OwnerCreateSubscriptionInput,
   OwnerUpdateSubscriptionInput,
+  SubscriptionConversationKind,
   SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
@@ -57,7 +58,7 @@ async function scopeConversations(ctx: RepositoryContext, rows: SubscriptionRow[
     const conversations = await ctx.db
       .select({
         id: messagingConversations.id,
-        kind: sql<"channel" | "group">`${messagingConversations.kind}`,
+        kind: sql<SubscriptionConversationKind>`${messagingConversations.kind}`,
         title: sql<
           string | null
         >`CASE WHEN ${visibleConversations(ctx.db, viewer)} THEN ${conversationDisplayName(ctx.db, {

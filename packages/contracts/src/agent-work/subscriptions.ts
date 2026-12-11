@@ -23,6 +23,10 @@ export type SubscriptionScope = (typeof subscriptionScopes)[number];
 /** The scopes a person or an agent creates. */
 export const createdSubscriptionScopes = ["record", "container", "type", "conversation"] as const;
 export type CreatedSubscriptionScope = (typeof createdSubscriptionScopes)[number];
+export type RecordSubscriptionScope = "record" | "container";
+
+export const subscriptionConversationKinds = ["channel", "group"] as const;
+export type SubscriptionConversationKind = (typeof subscriptionConversationKinds)[number];
 
 /** A subscription is active from its creation; there is no approval. */
 export const subscriptionStatuses = ["active", "paused"] as const;
@@ -137,7 +141,11 @@ export interface SubscriptionView {
   /** The record or container of a record or container scope. Title null: the owner can't open it. */
   scopeRecord: { id: string; entityType: EntityType; title: string | null } | null;
   /** The channel or group of a conversation scope. Title null: the owner can't open it now. */
-  scopeConversation: { id: string; kind: "channel" | "group"; title: string | null } | null;
+  scopeConversation: {
+    id: string;
+    kind: SubscriptionConversationKind;
+    title: string | null;
+  } | null;
   /** The watched root message. Null: every message in the conversation. Not the destination. */
   scopeThreadId: string | null;
   /** The record types of a type scope; empty otherwise. */
