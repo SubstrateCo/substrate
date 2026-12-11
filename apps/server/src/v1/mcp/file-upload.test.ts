@@ -240,7 +240,6 @@ const fillStorage = (usedBytes: number) =>
     .insert(organizationStorage)
     .values({ organizationId: f.orgA, usedBytes })
     .onConflictDoUpdate({ target: organizationStorage.organizationId, set: { usedBytes } });
-// Two members in the fixture organization.
 const quota = 2 * STORAGE_BYTES_PER_MEMBER;
 
 test("an agent upload counts once toward the organization's storage, even when replayed", async () => {
@@ -273,7 +272,6 @@ test("an agent upload that loses the race for the last bytes stores no file", as
   const put = storage.putImmutable.bind(storage);
   storage.putImmutable = async (...args) => {
     await put(...args);
-    // Another upload takes the room after the early check.
     await fillStorage(quota - 5);
   };
   expect(await call("upload_file", uploadInput())).toMatchObject({
@@ -282,7 +280,6 @@ test("an agent upload that loses the race for the last bytes stores no file", as
   });
   expect(await f.db.select().from(storedFiles)).toEqual([]);
   expect(await storageUsed()).toBe(quota - 5);
-  // The stored bytes stay a cleanup candidate.
   expect(
     (await f.db.select().from(storageCandidates)).map((candidate) => candidate.objectKey),
   ).toEqual([...storage.objects.keys()]);

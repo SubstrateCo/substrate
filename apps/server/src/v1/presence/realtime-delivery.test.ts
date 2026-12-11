@@ -137,9 +137,7 @@ test("presence renews healthy connections from existing pongs at thirty-second i
     await s.manager.pong("alice");
     expect(s.mutations).toBe(before);
     setSystemTime(new Date(now + 30_001));
-    await s.manager.pong("alice");
-    expect(s.mutations).toBe(before + 1);
-    await s.manager.pong("alice");
+    await Promise.all(Array.from({ length: 8 }, async () => s.manager.pong("alice")));
     expect(s.mutations).toBe(before + 1);
     setSystemTime(new Date(now + 60_002));
     await s.manager.pong("alice");

@@ -95,7 +95,6 @@ export function createLibraryService(deps: {
         if (kind === "text") {
           const head = await deps.storage.readHead(file.objectKey, previewBytes);
           const whole = head.bytes.length >= head.size;
-          // A cut object keeps its last incomplete UTF-8 sequence out of the text.
           const text = new TextDecoder().decode(head.bytes, { stream: !whole });
           return {
             text: text.slice(0, previewCharacters),

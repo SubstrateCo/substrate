@@ -39,7 +39,6 @@ export function createOrganizationPurgeService(deps: {
     const { sfu, ice } = deps;
     const results = await Promise.allSettled([
       ...media.turnUsernames.map((username) => ice.revoke(username)),
-      // A retired session closes every track it still has; a session already gone counts.
       ...media.providerSessionIds.map(async (id) => {
         const result = await cleanupSfuConnection(sfu, id, [], true, false);
         if (result.sessionGone) await endMeetingUsageSessions(deps.db, [id]);
@@ -77,14 +76,12 @@ export function createOrganizationPurgeService(deps: {
      * resolves; `objectsRemoved` is false when objects stay for the storage cleanup.
      */
     async purge(organizationId: string) {
-      // Release media while the rows that name it still exist: a failure keeps them for a retry.
       const ended = await deps.publish(await endOrganizationMeetings(deps.db, organizationId));
       if (await release(ended))
         throw new Error("Meeting media of the organization could not be released.");
       await deps.releaseExternalAccounts(organizationId);
       const purged = await purgeOrganization(deps.db, organizationId);
       for (const committed of purged.committed) await deps.publish(committed);
-      // Calls joined after the meetings ended. Their rows are gone, so this is the only release.
       const late = await release({
         providerSessionIds: purged.media.providerSessionIds.filter(
           (id) => !ended.providerSessionIds.includes(id),

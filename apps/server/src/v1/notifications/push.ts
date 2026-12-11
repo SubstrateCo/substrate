@@ -18,7 +18,6 @@ export const createPush = Effect.fn("createPush")(function* (deps: {
 }) {
   const repository = createPushDeliveryRepository(deps.db, deps.webURL);
   const scope = yield* Effect.scope;
-  // Register queueing first, so shutdown closes delivery before draining queued database work.
   const queueScope = yield* Scope.fork(scope);
   const loop = yield* startPushLoop(
     createPushWorker({

@@ -94,7 +94,6 @@ if remaining then
   redis.call('HSET', key, 'state', state)
   redis.call('ZADD', due, nextDue, person)
 else
-  -- Retain the manual preference fence: a delayed open must not restore an older mode.
   if revision > 0 then redis.call('HDEL', key, 'state')
   else redis.call('DEL', key) end
   redis.call('ZREM', due, person)

@@ -16,7 +16,6 @@ export const startSharingMailLoop = Effect.fn("startSharingMailLoop")(function* 
         "Sharing invitation delivery stopped on an unexpected defect; it will be retried.",
       ).pipe(Effect.as({ backlog: false })),
     ),
-    // Finish the active send and settle its claim before shutdown releases the worker.
     Effect.uninterruptible,
   );
   yield* Effect.gen(function* () {

@@ -257,7 +257,6 @@ export function createPresenceRealtime(
     peer.people = people;
     peer.peopleReadAt = checkedAt;
     const users = new Set(people.map((person) => person.userId));
-    // Subscribe before reading a snapshot. A concurrent transition is then either read or queued.
     for (const userId of users)
       if (!peer.users.has(userId)) {
         peer.users.add(userId);
@@ -272,7 +271,6 @@ export function createPresenceRealtime(
         await interests?.release(userId, "state");
       }
     const updates: [string, PresenceStatus][] = [];
-    // A revoked person is cleared even if they have not sent a presence transition.
     for (const id of peer.states.keys())
       if (!authorized.has(id)) {
         updates.push([id, hidden]);
@@ -281,7 +279,6 @@ export function createPresenceRealtime(
     const shown = people.filter(
       (person) => full || (userId ? person.userId === userId : !!added?.has(person.actorId)),
     );
-    // One read per watched person, sent together: the store client pipelines them.
     const reads = new Map<string, Promise<PresenceState>>();
     for (const person of shown)
       if (!reads.has(person.userId))
@@ -389,7 +386,6 @@ export function createPresenceRealtime(
       const cached = availability.get(peer.person.userId);
       const refresh = !cached || now - cached.checkedAt >= presenceCheckMs;
       if (!renew && !watch && !refresh) return;
-      // Reserve the renewal before queueing so fast pongs cannot create duplicate work.
       if (renew) peer.renewedAt = now;
       if (watch) peer.watchPending = true;
       return enqueue(peer, async () => {
@@ -430,9 +426,7 @@ export function createPresenceRealtime(
           }
           const ids = [...new Set(message.actorIds)].sort();
           peer.requested = ids;
-          // Dropped watches no longer need cache invalidation events.
           for (const id of peer.states.keys()) if (!ids.includes(id)) peer.states.delete(id);
-          // The client keeps the states of people it still watches; it asks for all on `refresh`.
           if (message.refresh) await snapshot(peer, true);
           else
             await snapshot(
@@ -446,8 +440,6 @@ export function createPresenceRealtime(
     },
     async receive(publication: PresencePublication) {
       if (publication.type === "preferences") {
-        // The store announces an away status that ran out. When the cached expiry explains it, the
-        // owners need no read; watchers already received the new state from the store.
         const cached = availability.get(publication.userId);
         if (cached && awayExpired(cached)) return notifyOwners(publication.userId, cached);
         return syncPreferences(publication.userId);
@@ -483,7 +475,6 @@ export function createPresenceRealtime(
             const affected =
               !changes ||
               changes.some(({ audience }) => {
-                // Unknown requested actors may become visible after an access or membership change.
                 if (peer.requested.length > peer.people.length) return true;
                 if (audience[0] === "user")
                   return peer.person.userId === audience[1] || peer.users.has(audience[1]);
@@ -493,7 +484,6 @@ export function createPresenceRealtime(
                   peer.people.some(
                     (person) =>
                       person.organizationId === audience[1] ||
-                      // A shared channel may be hosted by a third organization, not either person.
                       person.organizationId !== peer.person.organizationId,
                   )
                 );
@@ -518,14 +508,12 @@ export function createPresenceRealtime(
           enqueue(peer, async () => {
             const organizationId = peer.person.organizationId;
             if (peer.closed || !organizationId) return;
-            // A watch read that started after this one already knows the newer answer.
             if (peer.peopleReadAt < readAt)
               peer.people = peer.people.map((person) =>
                 person.userId === userId ? { ...person, inCall } : person,
               );
             const updates: [string, PresenceStatus][] = [];
             for (const person of peer.people) {
-              // A person the client has no state for yet gets the call with their first state.
               const previous = peer.states.get(person.actorId);
               if (person.userId !== userId || !previous) continue;
               const status = statusFor(person, organizationId, previous.state);

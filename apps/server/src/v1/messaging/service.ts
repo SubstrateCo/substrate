@@ -129,7 +129,6 @@ export function createMessagingService({
     },
     listLinks(this: void, scope: WorkspaceScope, input: z.output<typeof conversationLinksInput>) {
       return serviceResult(async () => {
-        // Read past messages without links, and offer a next page only when an older link exists.
         const pageSize = 50;
         const items = [];
         let beforeMessageId = input.beforeMessageId;
@@ -174,8 +173,6 @@ export function createMessagingService({
             input.attachmentFileIds,
           ),
         );
-        // The sender's history appends this row instead of reading the page again. The message
-        // is sent either way, so a failed read returns the plain view.
         return (await messaging.sentMessageRow(sent).catch(() => undefined)) ?? sent;
       });
     },

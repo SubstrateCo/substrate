@@ -42,7 +42,6 @@ export function createPresenceService(deps: { db: Database; publish: CommittedPu
         live.threadId ?? undefined,
       );
     } catch (error) {
-      // The viewer cannot open the conversation or the call's thread.
       if (error instanceof AccessDeniedError || error instanceof ValidationError)
         return { inCall: true, call: null };
       throw error;
@@ -71,7 +70,6 @@ export function createPresenceService(deps: { db: Database; publish: CommittedPu
     },
     update(scope: WorkspaceScope, input: UpdatePresencePreferences) {
       return serviceResult(async () => {
-        // Only a private settings invalidation is durable. Replay reads current SQL preferences.
         const result = await deps.publish(await writePresencePreferences(deps.db, scope, input));
         return { preferences: result.preferences };
       });

@@ -91,7 +91,6 @@ export function createSkillCatalogService(options: {
   return {
     async search(userId: string, query: string): Promise<SearchReply> {
       const time = now();
-      // Bound retained user state, without an extra cleanup timer.
       for (const [id, state] of users)
         if (!state.busy && time - state.start >= 60_000) users.delete(id);
       let user = users.get(userId);
@@ -114,7 +113,6 @@ export function createSkillCatalogService(options: {
       }
       if (!pending.has(key) && (upstreamRequests >= 60 || pending.size >= 4))
         return limited(Math.max(1, Math.ceil((windowStart + 60_000 - time) / 1000)));
-      // At most one request per user, and one upstream fetch per distinct query.
       user.busy = true;
       try {
         let work = pending.get(key);

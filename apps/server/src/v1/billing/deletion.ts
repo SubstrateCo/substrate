@@ -98,7 +98,6 @@ export function createOrganizationDeletion(deps: {
     const lease = new Date(now.getTime() + leaseMs);
     const row = await claimDeletion(db, organizationId, now, lease);
     if (!row) return "busy";
-    // Decided again from the row just read, without the lease this instance now holds.
     const step = deletionStep({ ...row, deletionLeaseUntil: null }, now);
     if (!step || step.at > now || (step.kind === "purge" && step.access.state !== "deletion_due")) {
       await releaseDeletion(db, organizationId, lease, null);
@@ -107,9 +106,7 @@ export function createOrganizationDeletion(deps: {
     }
     const reason = reasonOf(row);
     try {
-      // Read before a purge: the organization and its members are gone afterwards.
       const owners = await organizationOwners(db, organizationId);
-      // Without an owner to warn, nothing is sent, so nothing is purged.
       if (!owners?.emails.length) throw new Error("The organization has no owner to notify.");
       if (step.kind === "purge") {
         try {
@@ -132,7 +129,6 @@ export function createOrganizationDeletion(deps: {
         await sendDeleted(organizationId);
         return "purged";
       }
-      // The purge never comes before this time: it waits 2 days after the final warning.
       const deletionAt = new Date(
         Math.max(step.access.deletionDueAt!.getTime(), now.getTime() + finalWarningLeadMs),
       );
@@ -144,7 +140,6 @@ export function createOrganizationDeletion(deps: {
       );
       await recordDeletionNotice(db, organizationId, lease, {
         notifiedLockAt: step.access.lockedAt!,
-        // Recorded after the send, so the 2 days count from no earlier than the mail.
         finalWarningSentAt: step.kind === "final_warning" ? new Date(currentTime()) : null,
       });
       retries.delete(organizationId);
@@ -165,7 +160,6 @@ export function createOrganizationDeletion(deps: {
       const schedule = await deletionSchedule(db, new Date(now), horizonMs);
       const due = schedule.filter(({ step }) => step.at.getTime() <= now);
       const later = schedule.find(({ step }) => step.at.getTime() > now);
-      // A retry whose organization has nothing due now is over: it was paid, purged or taken over.
       const found = new Set(due.map(({ organizationId }) => organizationId));
       for (const [id, retry] of retries) if (retry.at <= now && !found.has(id)) retries.delete(id);
       return {

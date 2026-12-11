@@ -71,3 +71,18 @@ describe.each(["/api/v1", "/api/mobile"])("%s app settings", (prefix) => {
     });
   });
 });
+
+test("host app settings can read a member workspace other than the active workspace", async () => {
+  const deps = appFixture();
+  const reads: string[] = [];
+  deps.services.organizations.apps = async (scope) => {
+    reads.push(scope.organizationId);
+    return success({ organizationId: scope.organizationId, enabledApps: ["messages", "agents"] });
+  };
+  const app = createClientApp(deps);
+  expect((await app.request("/api/v1/organizations/apps?organizationId=other")).status).toBe(403);
+  expect(reads).toEqual([]);
+  const response = await app.request("/api/v1/organizations/host/apps?organizationId=other");
+  expect(response.status).toBe(200);
+  expect(reads).toEqual(["other"]);
+});

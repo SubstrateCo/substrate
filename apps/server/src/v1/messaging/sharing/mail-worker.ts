@@ -43,7 +43,6 @@ export const createSharingMailWorker = (
           yield* Effect.sync(() =>
             dependencies.reportFailure("Sharing invitation delivery failed; it will be retried."),
           );
-        // Settle the attempt even if SMTP failed. Only the stored claim permits another send.
         yield* dependencies.finish(invitation, sent);
         if (!sent) {
           const now = yield* Clock.currentTimeMillis;

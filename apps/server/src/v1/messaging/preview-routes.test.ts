@@ -40,3 +40,19 @@ test("message preview uses a bounded read without changing the normal history en
   expect(invalid.status).toBe(400);
   expect(reads).toEqual({ preview: [conversationId], history: [conversationId] });
 });
+
+test("host message context can read a member workspace other than the active workspace", async () => {
+  const deps = appFixture();
+  const reads: string[] = [];
+  deps.services.messaging.listMessageTimes = async (scope) => {
+    reads.push(scope.organizationId);
+    return { success: true, data: [] };
+  };
+  const app = createClientApp(deps);
+  const query = `organizationId=other&conversationId=${crypto.randomUUID()}`;
+  expect((await app.request(`/api/v1/messaging/messages?${query}`)).status).toBe(403);
+  expect(reads).toEqual([]);
+  const response = await app.request(`/api/v1/messaging/host/messages?${query}`);
+  expect(response.status).toBe(200);
+  expect(reads).toEqual(["other"]);
+});

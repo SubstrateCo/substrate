@@ -38,7 +38,6 @@ function subscriptionFacts(subscription: StripeSeatSubscription): StripeSubscrip
   return {
     subscriptionId: subscription.id,
     status: subscription.status,
-    // Our trial end follows Stripe's only while the subscription is in its trial.
     trialEndsAt: subscription.status === "trialing" ? subscription.trialEnd : null,
     endedAt: subscription.endedAt,
     currentPeriodEnd: subscription.seatItem?.currentPeriodEnd ?? null,
@@ -98,8 +97,6 @@ export function createStripeBillingWork(deps: {
     let written: string | null = null;
     for (let read = 0; read < convergeReads; read++) {
       const candidates = await stripe.subscriptions(customerId);
-      // Un-marking complimentary clears the ended subscription's status, but keeps its ID as
-      // the explicit reset boundary. Ignore that old subscription even in the exact same second.
       const current = currentSubscription(
         candidates.filter(
           (subscription) =>

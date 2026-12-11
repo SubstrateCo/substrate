@@ -144,7 +144,6 @@ describe("file workflow", () => {
 
   test("cleanup deletes an image preview with its object, also when the file row is gone", async () => {
     const f = fixture();
-    // An organization delete cascades the file row away; only its object key was queued.
     f.objects.set("orphan", new Uint8Array([1]));
     f.objects.set(previewObjectKey("orphan"), new Uint8Array([2]));
     await f.service.cleanup();
@@ -163,6 +162,30 @@ describe("file workflow", () => {
     await f.service.cleanup();
     expect(f.forgottenCandidates).toEqual([["orphan"], ["another"]]);
     expect(f.forgottenUploads).toEqual([[f.id], ["old-upload"]]);
+    expect(f.candidates.size).toBe(0);
+    expect(f.expiredUploads.size).toBe(0);
+  });
+
+  test("cleanup caps each queue at 20 batches and resumes the remaining work on its next run", async () => {
+    const f = fixture();
+    f.candidates.clear();
+    f.expiredUploads.clear();
+    for (let index = 0; index < 21; index++) {
+      f.candidates.add(`orphan-${index}`);
+      f.expiredUploads.set(`upload-${index}`, {
+        id: `upload-${index}`,
+        temporaryKey: `temporary-${index}`,
+      });
+    }
+    f.repository.cleanupCandidates = async () =>
+      [...f.candidates].slice(0, 1).map((objectKey) => ({ objectKey }));
+    f.repository.expiredUploads = async () => [...f.expiredUploads.values()].slice(0, 1);
+    await f.service.cleanup();
+    expect(f.forgottenCandidates).toHaveLength(20);
+    expect(f.forgottenUploads).toHaveLength(20);
+    expect([...f.candidates]).toEqual(["orphan-20"]);
+    expect([...f.expiredUploads.keys()]).toEqual(["upload-20"]);
+    await f.service.cleanup();
     expect(f.candidates.size).toBe(0);
     expect(f.expiredUploads.size).toBe(0);
   });

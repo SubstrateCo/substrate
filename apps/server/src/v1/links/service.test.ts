@@ -217,7 +217,6 @@ test("a batch reads each link once, in order, and marks only the links over the 
     },
   });
   expect(reads).toBe(2);
-  // The quota counts uncached links, as it did for one request per link.
   for (let index = 0; index < 118; index++)
     await service.metadata(scope, { href: `https://example.com/page/${index}` });
   const limited = await service.titles(scope, {
@@ -231,5 +230,39 @@ test("a batch reads each link once, in order, and marks only the links over the 
         { href: "https://example.com/over", limited: true },
       ],
     },
+  });
+});
+
+test("concurrent limiter admissions cannot start more than 32 page fetches", async () => {
+  const admitted = Promise.withResolvers<void>();
+  const page = Promise.withResolvers<string>();
+  let reads = 0;
+  const service = createLinkMetadataService({
+    rateLimiter: {
+      consume: async () => {
+        await admitted.promise;
+        return { allowed: true, retryAfterSeconds: 0 };
+      },
+    },
+    read: () => {
+      reads++;
+      return page.promise;
+    },
+  });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  const requests = Array.from({ length: 33 }, (_, index) =>
+    service.metadata(scope, { href: `https://example.com/${index}` }),
+  );
+  try {
+    admitted.resolve();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(reads).toBe(32);
+  } finally {
+    page.resolve("Title");
+    await Promise.all(requests);
+  }
+  expect(await requests[32]).toMatchObject({
+    success: false,
+    error: { code: "RATE_LIMITED" },
   });
 });

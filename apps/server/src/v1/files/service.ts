@@ -117,11 +117,9 @@ export function createFileService(deps: FileServiceDependencies) {
     async cleanup() {
       const before = new Date(Date.now() - 24 * 60 * 60_000);
       await repository.pruneUnusedFiles(before);
-      // Each round handles one repository batch. The cap bounds one run; the next run continues.
       for (let round = 0; round < cleanupRounds; round++) {
         const candidates = await repository.cleanupCandidates(before);
         if (!candidates.length) break;
-        // An image's preview goes with its object, whichever path deleted the file row.
         const removed = new Set(
           await storage.removeMany(
             candidates.flatMap(({ objectKey }) => [objectKey, previewObjectKey(objectKey)]),

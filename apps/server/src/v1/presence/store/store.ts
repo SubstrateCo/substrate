@@ -90,7 +90,6 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
             await client.send("ZRANGEBYSCORE", [due, "-inf", String(now), "LIMIT", "0", "128"]),
           );
         await Promise.all(people.map((userId) => mutate({ userId }, "read")));
-        // More may be due: sweep again at once.
         if (people.length === 128 && batch === 3) return Date.now();
         if (people.length < 128) break;
       }

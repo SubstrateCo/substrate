@@ -21,7 +21,6 @@ export const startPushLoop = Effect.fn("startPushLoop")(function* <E>(
         "Web Push stopped on an unexpected defect; pending alerts will be retried.",
       ).pipe(Effect.as({ backlog: false })),
     ),
-    // Shutdown drains the active flush, including sends and their database settlement.
     Effect.uninterruptible,
   );
   yield* Effect.gen(function* () {

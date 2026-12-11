@@ -31,9 +31,6 @@ export function createPresenceSubscription(
   let activeClient: RedisClient | undefined;
   let reconcile: ((channel: string) => Promise<void>) | undefined;
 
-  // One connection. Channel syncs run one at a time on the pending chain. A closed socket,
-  // a bad publication, or a failed receive ends the attempt; the scoped client closes with
-  // it, and the next attempt resubscribes every retained interest.
   const attempt = Effect.scoped(
     Effect.gen(function* () {
       const down = yield* Deferred.make<void, BackgroundWorkError>();

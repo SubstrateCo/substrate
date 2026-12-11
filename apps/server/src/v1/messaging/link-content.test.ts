@@ -31,7 +31,6 @@ test("deduplicates repeated destinations per source while preserving fragments a
 });
 
 test("a body without a scheme, localhost, a character reference or a continued dot has no link", () => {
-  // The database reads only link source candidates: bodies that match one of these.
   const candidate = /http|localhost|&|[.。．｡]\S/i;
   const alphabet =
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /?#[]()<>*_`!-.\n";

@@ -24,7 +24,6 @@ const ask = async (scope: Awaited<ReturnType<typeof viewer>>, actorId: string) =
 test("a viewer who may join a channel call sees where it is; others see only that the person is in one", async () => {
   const s = await presenceFixture(f);
   const bob = await viewer("bob");
-  // The outsider sees Alice's presence through a shared channel, but cannot open Planning.
   const outsider = await viewer("outsider", f.orgB);
   expect(await ask(bob, f.alice)).toEqual({ inCall: false });
   const planning = await f.messaging("alice").createConversation({

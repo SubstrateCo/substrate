@@ -40,10 +40,8 @@ export function createLinkMetadataService(options: {
         return result;
       }
     } catch {
-      // Optional previews degrade to plain links during a limiter outage.
       return success({ title: null });
     }
-    // Admission is asynchronous: recheck the local concurrency cap before starting work.
     if (!pending.has(key) && pending.size >= 32)
       return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
     let work = pending.get(key);

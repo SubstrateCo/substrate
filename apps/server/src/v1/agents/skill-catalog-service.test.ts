@@ -93,6 +93,24 @@ test("one user's in-flight search cannot create a second upstream request", asyn
   expect((await first).result.success).toBe(true);
 });
 
+test("different users searching the same normalized query share one upstream request", async () => {
+  const pending = Promise.withResolvers<Response>();
+  let calls = 0;
+  const service = createSkillCatalogService({
+    origin,
+    fetch: () => {
+      calls++;
+      return pending.promise;
+    },
+  });
+  const first = service.search("owner", " Design ");
+  const second = service.search("other", "design");
+  expect(calls).toBe(1);
+  pending.resolve(result());
+  for (const reply of await Promise.all([first, second]))
+    expect(reply.result).toEqual({ success: true, data: { skills: [entry] } });
+});
+
 test("unsafe result sources are excluded rather than offered for installation", async () => {
   const service = createSkillCatalogService({
     origin,

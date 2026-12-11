@@ -38,7 +38,6 @@ function fixture(text: string) {
 }
 
 test("a text preview reads only the start of a long file and never splits a character", async () => {
-  // One ASCII letter, then three-byte characters: the 300,003 bytes read end inside one.
   const preview = fixture(`a${"€".repeat(400_000)}`);
   const result = await preview.preview();
   expect(result.success && result.data).toEqual({

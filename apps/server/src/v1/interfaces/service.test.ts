@@ -59,7 +59,6 @@ test("opening an interface reads its detail only; the people load for the share 
     success: true,
     data: { interface: { entityId: input.interfaceId } },
   });
-  // Before: every open (and every interface hint) also read one row per workspace person.
   expect(reads).toEqual([`get:${input.interfaceId}`]);
   const people = await service.people(scope, input);
   expect(people.success && people.data).toEqual([]);

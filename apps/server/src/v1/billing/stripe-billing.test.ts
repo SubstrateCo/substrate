@@ -139,6 +139,24 @@ test("seats follow membership, and a failed update is reconciled on the retry", 
   expect((await row()).stripeSeats).toBe(3);
 });
 
+test("a failed seat retry stops when membership returns to the billed seat count", async () => {
+  const { fixture } = await setUp();
+  const { stripe, loop, clock, stop } = await running(fixture);
+  try {
+    await addMember("carol");
+    stripe.fail("setSeats");
+    clock.runSync(loop.changed([accessHint(f.orgA)]));
+    await clock.settle();
+    const attempts = stripe.callsOf("setSeats").length;
+    await f.db.delete(member).where(eq(member.userId, "carol"));
+    await clock.advance(minute);
+    expect(stripe.callsOf("setSeats")).toHaveLength(attempts);
+    expect(clock.pending()).toEqual([clock.now() + 15 * minute]);
+  } finally {
+    await stop();
+  }
+});
+
 test("marking an organization complimentary cancels its live subscription", async () => {
   const { fixture } = await setUp();
   const { stripe, loop, clock, stop } = await running(fixture);
@@ -166,7 +184,6 @@ test("unmarking starts a fresh trial on the row, and billing setup then gives it
   const trial = await row();
   expect(trial).toMatchObject({ stripeSubscriptionId: subscriptionId, subscriptionStatus: null });
   expect(Math.abs(trial.trialEndsAt!.getTime() - (Date.now() + 14 * day))).toBeLessThan(5 * minute);
-  // The new trial waits for the owner's setup: no subscription and no Checkout of its own yet.
   expect([...stripe.subscriptions.values()].map(({ status }) => status)).toEqual(["canceled"]);
   expect(stripe.callsOf("checkout")).toHaveLength(1);
   await stripe.client.checkout({
@@ -194,7 +211,6 @@ test.each([
   async (_case, stored, actual, expected) => {
     const { fixture, subscriptionId } = await setUp();
     const { stripe, loop, clock, stop } = await running(fixture);
-    // Stripe acted 2 hours ago; our row still has what it had before.
     const ended = new Date(Math.floor((Date.now() - 2 * 60 * minute) / 1000) * 1000);
     await f.db
       .update(organizationBilling)
@@ -212,7 +228,6 @@ test.each([
     expect(reconciled.subscriptionStatus).toBe(actual);
     expect(billingAccess(reconciled, new Date()).state).toBe(expected);
     if (actual === "active") expect(reconciled.currentPeriodEnd).toEqual(renewed);
-    // Reconciled rows are no longer due: hints and backstops read Stripe no more.
     const reads = stripe.callsOf("subscriptions").length;
     clock.runSync(loop.changed([accessHint(f.orgA)]));
     await clock.advance(15 * minute);
@@ -224,7 +239,6 @@ test.each([
 test("a row that still looks due after Stripe was read is read again only after a backstop", async () => {
   const { fixture, subscriptionId } = await setUp();
   const { stripe, loop, clock, stop } = await running(fixture);
-  // Stripe has not ended the trial yet (it is late), so the row stays due.
   const ended = new Date(Math.floor((Date.now() - 2 * 60 * minute) / 1000) * 1000);
   stripe.update(subscriptionId, { trialEnd: ended });
   await f.db

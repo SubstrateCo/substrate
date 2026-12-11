@@ -76,3 +76,48 @@ test("shared links page through every link message exactly once", async () => {
   expect(beforeMessageId).toBeUndefined();
   expect(seen).toEqual(Array.from({ length: 60 }, (_, index) => `message-${index * 2}`));
 });
+
+test.each(["missing", "failed"] as const)(
+  "a committed send succeeds without resending when its history row is %s",
+  async (history) => {
+    const scope = scopeFixture();
+    const sent: Awaited<ReturnType<typeof scope.repositories.messaging.sendMessage>>["result"] = {
+      id: crypto.randomUUID(),
+      conversationId: input.conversationId,
+      authorActorEntityId: crypto.randomUUID(),
+      body: "Sent",
+      threadId: null,
+      originTurnId: null,
+      editedAt: null,
+      deletedAt: null,
+      settledAt: null,
+      createdAt: new Date(),
+      attachments: [],
+      authorName: "Alice",
+      authorType: "human",
+      reactions: [],
+      replyCount: 0,
+      settledByName: null,
+    };
+    let sends = 0;
+    scope.repositories = {
+      ...scope.repositories,
+      messaging: {
+        ...scope.repositories.messaging,
+        sendMessage: async () => {
+          sends++;
+          return { result: sent, hints: [] };
+        },
+        sentMessageRow: async () => {
+          if (history === "failed") throw new Error("History unavailable");
+          return undefined;
+        },
+      },
+    };
+    expect(await service.sendMessage(scope, { ...input, body: sent.body })).toEqual({
+      success: true,
+      data: sent,
+    });
+    expect(sends).toBe(1);
+  },
+);

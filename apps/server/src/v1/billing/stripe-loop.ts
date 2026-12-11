@@ -38,13 +38,10 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
           skip: waiting,
         });
         const found = new Set(rows.map((row) => row.organizationId));
-        // A due retry whose organization needs nothing now is done.
         for (const [id, retry] of retries)
           if (retry.at <= now && !found.has(id)) retries.delete(id);
         for (const row of rows) {
           try {
-            // A row that may look due until Stripe acts is read again after a backstop, not on
-            // every wake.
             if (await work.provision(row))
               retries.set(row.organizationId, {
                 at: clock.currentTimeMillisUnsafe() + backstopMs,
