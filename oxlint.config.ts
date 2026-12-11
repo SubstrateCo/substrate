@@ -68,6 +68,8 @@ export default defineConfig({
     "deslop/no-duplicate-types": [
       "error",
       {
+        enumComparison: "contextual",
+        independentRoots: ["apps/web", "apps/admin", "apps/mobile", "apps/server"],
         schemas: { libraries: ["zod"], matchTypes: true },
         drizzle: { models: ["select", "insert"], matchTypes: true },
       },
