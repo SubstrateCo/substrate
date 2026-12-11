@@ -11,11 +11,7 @@ import {
 import { realtimeGcTime, realtimeStaleTime } from "./realtime/stale-time";
 import { AuthError } from "@/api/auth/error";
 
-/**
- * Whether a failed read may succeed when sent again. A client error (4xx) from the API or the auth
- * client, such as a denial, a missing record or invalid input, is not retried. Rate limits and
- * admission outages also wait for a later user action instead of retrying during the cooldown.
- */
+/** Whether a failed read may succeed when sent again. */
 function retriable(error: Error) {
   const status = error instanceof ApiError || error instanceof AuthError ? error.status : undefined;
   if (status === 429 || status === 503) return false;
@@ -35,9 +31,7 @@ export const queryDefaults = {
 } satisfies DefaultOptions["queries"];
 
 /**
- * The app's query client. TanStack takes `gcTime` only as a number, so the client sets it per
- * query key here: bounded views that hints keep current stay cached 30 minutes once unobserved
- * (`realtimeGcTime`). A query that sets its own `gcTime` keeps it.
+ * TanStack takes `gcTime` only as a number, so the app's client sets it per query key here.
  */
 export class AppQueryClient extends QueryClient {
   override defaultQueryOptions<

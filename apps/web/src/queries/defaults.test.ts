@@ -44,6 +44,21 @@ test("a network, server or timeout failure is read once more", async () => {
 });
 
 describe("cache time of unobserved views", () => {
+  test("explicit retention overrides the app's bounded-view cache policy", () => {
+    const client = new AppQueryClient();
+    try {
+      for (const gcTime of [0, 120_000]) {
+        const options = client.defaultQueryOptions({
+          queryKey: queryKeys.projects("org"),
+          gcTime,
+        });
+        expect(options.gcTime).toBe(gcTime);
+      }
+    } finally {
+      client.clear();
+    }
+  });
+
   async function leftFor(queryKey: readonly unknown[], minutes: number) {
     vi.useFakeTimers();
     // A browser: on a server TanStack keeps unobserved queries forever.
