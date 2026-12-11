@@ -11,6 +11,13 @@ export const compatibilityPolicySchema = z.object({
 });
 export type CompatibilityPolicy = z.infer<typeof compatibilityPolicySchema>;
 
+export function sameCompatibilityPolicy(a: CompatibilityPolicy, b: CompatibilityPolicy) {
+  return (
+    a.supportedProtocols.length === b.supportedProtocols.length &&
+    a.supportedProtocols.every((id, i) => id === b.supportedProtocols[i])
+  );
+}
+
 export const compatibilityPolicy: CompatibilityPolicy = {
   supportedProtocols: [apiProtocol],
 };

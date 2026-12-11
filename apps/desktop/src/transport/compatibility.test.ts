@@ -5,6 +5,30 @@ import { expect, test } from "bun:test";
 
 const incompatiblePolicy = { supportedProtocols: [apiProtocol + 1] };
 
+test("ten wake checks verify the server without repeating the compatible notification", async () => {
+  let checks = 0;
+  const changes: string[] = [];
+  let policy = compatibilityPolicy;
+  const compatibility = createDesktopCompatibility({
+    backend: "https://api.test",
+    fetch: async () => {
+      checks++;
+      return Response.json(policy);
+    },
+    changed: (state) => changes.push(state.status),
+    suspend: async () => {},
+  });
+  await compatibility.check();
+  for (let i = 0; i < 10; i++) await compatibility.check();
+  expect(checks).toBe(11);
+  expect(changes).toEqual(["compatible"]);
+  policy = { supportedProtocols: [apiProtocol, apiProtocol + 1] };
+  expect(await compatibility.check()).toEqual({ status: "compatible", policy });
+  compatibility.invalidate();
+  await compatibility.check();
+  expect(changes).toEqual(["compatible", "compatible", "unknown", "compatible"]);
+});
+
 test("bootstrap coalesces checks and does not admit native work before a valid policy", async () => {
   const response = Promise.withResolvers<Response>();
   let requests = 0;

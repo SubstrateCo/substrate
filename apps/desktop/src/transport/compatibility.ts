@@ -2,6 +2,7 @@ import {
   apiProtocol,
   compatibilityPath,
   compatibilityPolicySchema,
+  sameCompatibilityPolicy,
   supportsApiProtocol,
   type CompatibilityPolicy,
 } from "@substrate/contracts/compatibility";
@@ -56,6 +57,8 @@ export function createDesktopCompatibility(options: {
             await stopping;
             if (began !== generation) return state;
             stopping = undefined;
+            if (state.status === "compatible" && sameCompatibilityPolicy(state.policy, next))
+              return state;
             state = { status: "compatible", policy: next };
             options.changed(state);
           }
