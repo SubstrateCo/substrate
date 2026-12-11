@@ -5,6 +5,7 @@ import type {
   meetingParticipantInput,
   meetingHeartbeatInput,
   meetingCallInput,
+  meetingExtendInput,
 } from "@substrate/contracts/meetings";
 
 import { api } from "@/api/client";
@@ -19,6 +20,8 @@ export const getMeetingIceServers = ({
   readResult(api.meetings.ice.$post({ json: data }, { init: { signal } }));
 export const joinMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingJoinInput>>) =>
   readResult(api.meetings.join.$post({ json: data }, { init: { signal } }));
+export const extendMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingExtendInput>>) =>
+  readResult(api.meetings.extend.$post({ json: data }, { init: { signal } }));
 export const heartbeatMeeting = ({
   data,
   signal,

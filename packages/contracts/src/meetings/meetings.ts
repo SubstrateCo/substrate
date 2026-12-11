@@ -25,6 +25,11 @@ export const meetingParticipantInput = meetingTargetInput.extend({
   callId: z.uuid(),
   participantId: z.uuid(),
 });
+export const meetingExtraMinutes = [1, 5, 10] as const;
+export type MeetingExtraMinutes = (typeof meetingExtraMinutes)[number];
+export const meetingExtendInput = meetingParticipantInput.extend({
+  minutes: z.union([z.literal(1), z.literal(5), z.literal(10)]),
+});
 const meetingDirection = z.enum(["send", "receive", "duplex"]);
 export type MeetingDirection = z.infer<typeof meetingDirection>;
 export const meetingSessionInput = meetingParticipantInput.extend({ direction: meetingDirection });

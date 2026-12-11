@@ -13,6 +13,7 @@ import type {
   meetingQualityInput,
   meetingTargetInput,
   meetingJoinInput,
+  meetingExtendInput,
 } from "@substrate/contracts/meetings";
 import { ConflictError } from "@substrate/database";
 import {
@@ -353,6 +354,9 @@ export function createMeetingService({
     },
     heartbeat(this: void, scope: WorkspaceScope, input: z.output<typeof meetingHeartbeatInput>) {
       return serviceResult(() => scope.repositories.meetings.heartbeat(input).then(publish));
+    },
+    extend(this: void, scope: WorkspaceScope, input: z.output<typeof meetingExtendInput>) {
+      return serviceResult(() => scope.repositories.meetings.extend(input).then(publish));
     },
     leave(this: void, scope: WorkspaceScope, input: Participant) {
       return serviceResult(async () => {

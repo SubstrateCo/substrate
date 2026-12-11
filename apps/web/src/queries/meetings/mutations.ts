@@ -1,4 +1,8 @@
-import type { MeetingDurationMinutes, MeetingSnapshot } from "@substrate/contracts/meetings";
+import type {
+  MeetingDurationMinutes,
+  MeetingExtraMinutes,
+  MeetingSnapshot,
+} from "@substrate/contracts/meetings";
 
 import {
   mutationOptions,
@@ -9,6 +13,7 @@ import {
 
 import {
   endMeeting,
+  extendMeeting,
   joinMeeting,
   leaveMeeting,
   removeMeetingParticipant,
@@ -69,7 +74,12 @@ export function meetingMutationOptions(
     onMutate: captureSnapshot,
     onSuccess: updateSnapshot,
   });
-  return { join, leave, end, remove };
+  const extend = mutationOptions({
+    mutationFn: (data: { callId: string; participantId: string; minutes: MeetingExtraMinutes }) =>
+      extendMeeting({ data: { ...target, ...data } }),
+    onSuccess: (snapshot) => writeMeetingSnapshot(client, queryKey, snapshot),
+  });
+  return { join, leave, end, remove, extend };
 }
 
 export function useMeetingActions(
@@ -92,5 +102,6 @@ export function useMeetingActions(
     leave: useMutation(options.leave),
     end: useMutation(options.end),
     remove: useMutation(options.remove),
+    extend: useMutation(options.extend),
   };
 }

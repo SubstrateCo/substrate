@@ -259,7 +259,7 @@ export function MeetingSession({
   const missing = presence === "absent" || (presence === "unproven" && confirmedAbsent);
   const accessLost = !!joined && isAccessFailure(snapshot.error);
   const ended = endReason !== null || missing || accessLost;
-  const endsAt = joined?.snapshot.call?.endsAt;
+  const endsAt = call?.endsAt ?? joined?.snapshot.call?.endsAt;
   const leaveTimedCall = actions.leave.mutate;
   useEffect(() => {
     const active = participantId && callId && !ended;
@@ -567,7 +567,19 @@ export function MeetingSession({
     surface = (
       <MeetingRoomView
         title={title}
-        timer={call && <MeetingTimer startedAt={call.startedAt} endsAt={call.endsAt} />}
+        timer={
+          call && (
+            <MeetingTimer
+              startedAt={call.startedAt}
+              endsAt={call.endsAt}
+              pending={actions.extend.isPending}
+              onAddTime={(minutes) => {
+                if (callId && participantId)
+                  actions.extend.mutate({ callId, participantId, minutes });
+              }}
+            />
+          )
+        }
         participants={participants}
         onVisibleParticipantsChange={onVisibleParticipantsChange}
         onStageVisibleChange={setStageVisible}
@@ -577,6 +589,8 @@ export function MeetingSession({
         retryMedia={Boolean(media.receptionErrors?.length)}
         error={
           error ||
+          (actions.extend.error &&
+            actionErrorMessage(actions.extend.error, "Couldn’t add time to this meeting.")) ||
           media.error ||
           controlWarning ||
           (media.metrics?.quality === "bad" || media.metrics?.quality === "unhealthy"

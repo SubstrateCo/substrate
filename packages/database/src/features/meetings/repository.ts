@@ -4,6 +4,7 @@ import type {
   MeetingSnapshot,
   MeetingTrackKind,
   meetingHeartbeatInput,
+  meetingExtendInput,
   meetingParticipantInput,
   meetingPublishInput,
   meetingSubscribeInput,
@@ -949,6 +950,31 @@ function meetingRepository(
           if (!changed && !state.changed) return snapshotOf(tx, input.conversationId, state);
           const updated = await reconcileCall(tx, call, state.members, state);
           return snapshotOf(tx, input.conversationId, updated);
+        },
+        { reconcileRings: false },
+      );
+    },
+    async extend(input: z.output<typeof meetingExtendInput>) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          endpointIn(state.endpoints, actorId, input.participantId);
+          if (!call.endsAt) throw new ValidationError("This meeting has no time limit.");
+          const [updated] = await tx
+            .update(meetingCalls)
+            .set({ endsAt: sql`${meetingCalls.endsAt} + ${input.minutes} * interval '1 minute'` })
+            .where(
+              and(
+                eq(meetingCalls.id, call.id),
+                isNull(meetingCalls.endedAt),
+                sql`${meetingCalls.endsAt} > clock_timestamp()`,
+              ),
+            )
+            .returning();
+          if (!updated) throw new ConflictError("This meeting has ended.");
+          Object.assign(call, updated);
+          hintCall(tx, call);
+          return snapshotOf(tx, input.conversationId, state);
         },
         { reconcileRings: false },
       );

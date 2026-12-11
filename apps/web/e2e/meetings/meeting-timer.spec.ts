@@ -95,17 +95,37 @@ for (const theme of reviewThemes("light")) {
     expect(snapshot.call?.endsAt).toBe(original.endsAt);
     await captureMeetingScreen(meeting, theme, "timer-in-progress");
 
+    // A non-host tops up the shared timer. Neither window may stop at the old deadline.
+    await guestMeeting.getByRole("button", { name: "Add time", exact: true }).click();
+    const extensionResponse = guestMeeting.waitForResponse((response) =>
+      response.url().endsWith("/meetings/extend"),
+    );
+    await guestMeeting.getByRole("menuitem", { name: "1 minute", exact: true }).click();
+    const extension = await extensionResponse;
+    expect(extension.ok(), await extension.text()).toBe(true);
+    const { data: extended }: { data: MeetingSnapshot } = await extension.json();
+    const newDeadline = extended.call!.endsAt!;
+    expect(Date.parse(newDeadline)).toBe(Date.parse(original.endsAt!) + 60_000);
+    for (const page of windows) {
+      await expect(page.getByLabel("Meeting timer", { exact: true })).toContainText("5m");
+      await page.clock.setFixedTime(new Date(Date.parse(original.endsAt!) + 1));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(
+        page.getByRole("group", { name: "Meeting controls", exact: true }),
+      ).toBeVisible();
+    }
+
     // Advance only the renderer's wall clock. Backend, media, and network timers stay real.
     // This simulates a window resuming near its existing deadline without a five-minute sleep.
     for (const page of windows)
-      await page.clock.setFixedTime(new Date(Date.parse(original.endsAt!) - 55_000));
+      await page.clock.setFixedTime(new Date(Date.parse(newDeadline) - 55_000));
     await expect(meeting.getByLabel("Meeting timer", { exact: true })).toContainText("Ends in");
     await expect(guestMeeting.getByLabel("Meeting timer", { exact: true })).toContainText(
       "Ends in",
     );
     await captureMeetingScreen(meeting, theme, "timer-header-warning");
     for (const page of windows) {
-      await page.clock.setFixedTime(new Date(Date.parse(original.endsAt!) + 1));
+      await page.clock.setFixedTime(new Date(Date.parse(newDeadline) + 1));
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect(
         page.getByText("Time’s up. This meeting has ended.", { exact: true }),

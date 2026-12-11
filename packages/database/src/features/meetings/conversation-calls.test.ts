@@ -49,6 +49,68 @@ test("untimed calls stay untimed when another participant asks for a time limit"
   expect(joined.snapshot.call!.endsAt).toBeUndefined();
 });
 
+test("any live participant can repeatedly add time without resetting the shared deadline", async () => {
+  const channel = await conversation();
+  const started = await meetings().join(channel.id, undefined, undefined, undefined, 5);
+  const bob = await meetings("bob").join(channel.id);
+  const input = {
+    organizationId: fixture.orgA,
+    conversationId: channel.id,
+    callId: started.snapshot.call!.id,
+    participantId: bob.participantId,
+  };
+  const original = Date.parse(started.snapshot.call!.endsAt!);
+  await meetings("bob").extend({ ...input, minutes: 1 });
+  await meetings("bob").extend({ ...input, minutes: 5 });
+  const result = await meetings("bob").extend({ ...input, minutes: 10 });
+  expect(Date.parse(result.call!.endsAt!)).toBe(original + 16 * 60_000);
+  expect(result.call!.startedAt).toBe(started.snapshot.call!.startedAt);
+  expect((await meetings().snapshot(channel.id)).call!.endsAt).toBe(result.call!.endsAt);
+  expect(await rejection(meetings().extend({ ...input, minutes: 1 }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await meetings("bob").leave(input);
+  expect(await rejection(meetings("bob").extend({ ...input, minutes: 1 }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+});
+
+test("adding time cannot turn an untimed call into a timed call or revive an expired call", async () => {
+  const channel = await conversation();
+  const started = await meetings().join(channel.id);
+  const input = {
+    organizationId: fixture.orgA,
+    conversationId: channel.id,
+    callId: started.snapshot.call!.id,
+    participantId: started.participantId,
+    minutes: 5 as const,
+  };
+  expect(await rejection(meetings().extend(input))).toBeInstanceOf(ValidationError);
+  await fixture.db
+    .update(meetingCalls)
+    .set({ endsAt: new Date(Date.now() - 1) })
+    .where(eq(meetingCalls.id, input.callId));
+  expect(await rejection(meetings().extend(input))).toBeInstanceOf(ConflictError);
+});
+
+test("simultaneous top-ups from different participants do not lose added time", async () => {
+  const channel = await conversation();
+  const alice = await meetings().join(channel.id, undefined, undefined, undefined, 5);
+  const bob = await meetings("bob").join(channel.id);
+  const target = {
+    organizationId: fixture.orgA,
+    conversationId: channel.id,
+    callId: alice.snapshot.call!.id,
+  };
+  await Promise.all([
+    meetings().extend({ ...target, participantId: alice.participantId, minutes: 5 }),
+    meetings("bob").extend({ ...target, participantId: bob.participantId, minutes: 10 }),
+  ]);
+  expect(Date.parse((await meetings().snapshot(channel.id)).call!.endsAt!)).toBe(
+    Date.parse(alice.snapshot.call!.endsAt!) + 15 * 60_000,
+  );
+});
+
 test("the server ends an expired call and every endpoint without the host being online", async () => {
   const channel = await conversation();
   const started = await meetings().join(channel.id, undefined, undefined, undefined, 5);
