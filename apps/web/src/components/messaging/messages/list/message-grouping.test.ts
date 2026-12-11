@@ -23,6 +23,21 @@ const message = (id: string, author: string, createdAt: string, extra: Partial<M
 const layout = (messages: Message[]) =>
   messageRows(messages).map(({ message, newDay, grouped }) => [message.id, newDay, grouped]);
 
+test("timeline grouping reads each timestamp once and breaks groups at midnight", () => {
+  let reads = 0;
+  const messages = Array.from({ length: 100 }, (_, index) => ({
+    ...message(String(index), "alice", at(8, 23, 0)),
+    get createdAt() {
+      reads++;
+      return at(8, 23, index);
+    },
+  }));
+  const rows = messageRows(messages);
+  expect(rows.flatMap((row) => (row.newDay ? [row.message.id] : []))).toEqual(["0", "60"]);
+  expect(rows.filter((row) => row.grouped)).toHaveLength(98);
+  expect(reads).toBeLessThanOrEqual(messages.length);
+});
+
 test("consecutive messages from one author within five minutes share a header", () => {
   expect(
     layout([

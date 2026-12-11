@@ -12,12 +12,13 @@ function sameAuthor(a: Message, b: Message) {
 }
 
 export function messageRows<T extends Message>(messages: T[]): MessageRow<T>[] {
+  let previousDate: Date | undefined;
   return messages.map((message, index) => {
-    if (index === 0) return { message, newDay: true, grouped: false };
+    const date = toDate(message.createdAt);
+    const newDay = !date || !previousDate || !isSameDay(previousDate, date);
+    const gap = (date?.getTime() ?? 0) - (previousDate?.getTime() ?? 0);
+    previousDate = date;
     const previous = messages[index - 1]!;
-    const newDay = !isSameDay(previous.createdAt, message.createdAt);
-    const gap =
-      (toDate(message.createdAt)?.getTime() ?? 0) - (toDate(previous.createdAt)?.getTime() ?? 0);
     const grouped =
       !newDay &&
       message.authorType !== "agent" &&
