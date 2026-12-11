@@ -12,6 +12,7 @@ import { ReferencedMessageBody } from "../references/referenced-message-body";
 import { pageMessageContext, type MessageContextState } from "../references/use-message-references";
 import { discussionConversationName } from "./conversation-name";
 import { outsideDiscussion } from "./outside-discussion";
+import type { MessagePageContext } from "@/api/context/links";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -125,23 +126,25 @@ export function WorkDiscussions({
     return true;
   });
   // References resolve in their message's context, as in the conversation itself.
-  const messageIds = new Map<string, string[]>();
+  const messageIds = new Map<string, Set<string>>();
   for (const item of uniqueRows) {
     if (item.deletedAt) continue;
-    const ids = messageIds.get(item.conversationId) ?? [];
-    if (!ids.includes(item.messageId)) ids.push(item.messageId);
+    const ids = messageIds.get(item.conversationId) ?? new Set<string>();
+    ids.add(item.messageId);
     messageIds.set(item.conversationId, ids);
   }
-  const conversationIds = [...messageIds.keys()];
+  const conversationsWithMessages = [...messageIds];
   const pages = useQueries({
-    queries: conversationIds.map((conversationId) => ({
-      ...messagePageOptions(organizationId, conversationId, messageIds.get(conversationId)!),
+    queries: conversationsWithMessages.map(([conversationId, ids]) => ({
+      ...messagePageOptions(organizationId, conversationId, [...ids]),
+      select: indexContexts,
       enabled: visible,
     })),
   });
+  const byConversation = new Map(conversationsWithMessages.map(([id], i) => [id, pages[i]]));
   const contextOf = (item: Discussion) => {
-    const index = conversationIds.indexOf(item.conversationId);
-    return index < 0 ? undefined : pageMessageContext(pages[index], item.messageId);
+    const page = byConversation.get(item.conversationId);
+    return page && pageMessageContext(page, item.messageId);
   };
   const phase = listPhase({
     items: uniqueRows,
@@ -202,6 +205,10 @@ export function WorkDiscussions({
       {body}
     </PanelSection>
   );
+}
+
+function indexContexts(rows: MessagePageContext[]) {
+  return new Map(rows.map((row) => [row.messageId, row]));
 }
 
 type ListVariant = "inspector" | "page";

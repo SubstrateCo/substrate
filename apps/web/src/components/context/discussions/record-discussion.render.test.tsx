@@ -28,6 +28,15 @@ await mock.module("@/components/context/discussions/record-follow-action", () =>
 await mock.module("@/components/links/conversation-links", () => ({
   ConversationLinks: () => null,
 }));
+await mock.module("@/components/context/references/referenced-message-body", () => ({
+  ReferencedMessageBody: ({
+    body,
+    context,
+  }: {
+    body: string;
+    context: { data?: { messageId: string } };
+  }) => <span>{`${body}:${context.data?.messageId}`}</span>,
+}));
 await mock.module("@/components/messaging/messages/discussion-preview", () => ({
   DiscussionPreview: ({ messages, add }: { messages: { id: string }[]; add?: ReactNode }) => (
     <>
@@ -64,7 +73,7 @@ const { useRecordSectionsPending } = await import("@/queries/records/detail-read
 const { RecordDiscussion } = await import("./record-discussion");
 const { WorkDiscussions } = await import("./work-discussions");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
-const { relatedContextOptions } = await import("@/queries/context/links");
+const { relatedContextOptions, messagePageOptions } = await import("@/queries/context/links");
 const { conversationsQueryOptions } = await import("@/queries/messaging/options");
 const { messageLink } = await import("@/lib/navigation/record-links");
 
@@ -87,6 +96,47 @@ const discussion = {
   deletedAt: "2026-01-02T00:00:00Z",
   authorName: "Alex",
 };
+
+test("discussion rows resolve out-of-order context with at most two ID reads per message", () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const ids = Array.from({ length: 30 }, (_, i) => `m${i}`);
+  let reads = 0;
+  client.setQueryData<unknown>(conversationsQueryOptions("org").queryKey, [
+    { id: "group", kind: "group" },
+  ]);
+  client.setQueryData<unknown>(
+    relatedContextOptions("org", "record").queryKey,
+    ids.map((messageId) => ({
+      ...discussion,
+      messageId,
+      deletedAt: null,
+      body: `body-${messageId}`,
+    })),
+  );
+  client.setQueryData<unknown>(
+    messagePageOptions("org", "group", ids).queryKey,
+    ids.toReversed().map((id) => ({
+      get messageId() {
+        reads++;
+        return id;
+      },
+    })),
+  );
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <WorkDiscussions entityId="record" variant="page" />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  try {
+    for (const id of ids) expect(view.getByText(`body-${id}:${id}`)).toBeTruthy();
+    expect(reads).toBeLessThanOrEqual(ids.length * 2);
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
 
 test("discussion labels scan the directory at most once across parent renders", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
