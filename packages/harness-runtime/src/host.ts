@@ -4,6 +4,7 @@ import {
   type HarnessCommand,
   type HarnessCommandResult,
   type HarnessConfiguration,
+  type HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 
 import { inspectAgent, requireAgent } from "./acp/detect/detect.ts";
@@ -14,10 +15,10 @@ import { createHostEvents } from "./host/events.ts";
 import { createHostFiles } from "./host/files.ts";
 import { createHostSessions } from "./host/sessions.ts";
 import type { HarnessHostOptions, HostClock, RuntimeHarnessHost } from "./host/types.ts";
-import { inspectHarness } from "./install/inspection.ts";
 import { createInstalls } from "./install/jobs.ts";
 import { createUpdateChecks } from "./install/updates.ts";
 import { discoverModels } from "./models/discover.ts";
+import { createHarnessReadiness } from "./models/readiness.ts";
 import { resetSearchPath, searchPath } from "./process/shell-path.ts";
 import { createSignIns } from "./sign-in.ts";
 import { mkdir, realpath } from "node:fs/promises";
@@ -45,6 +46,10 @@ export async function createHarnessHost<Binding = unknown>(
     if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
   };
   const events = createHostEvents(clock, options.log);
+  const authChanged = (harness: HarnessKind) => {
+    readiness.invalidateModels(harness);
+    options.onAuthChange?.(harness);
+  };
   const sessions = await createHostSessions({
     accountDirectory,
     configurations,
@@ -54,7 +59,7 @@ export async function createHarnessHost<Binding = unknown>(
     credentials: options.credentials,
     connect: options.connect,
     log: options.log,
-    onAuthChange: options.onAuthChange,
+    onAuthChange: authChanged,
     keepAliveMs: options.keepAliveMs,
     interruptGraceMs: options.interruptGraceMs,
     installing: (harness) => installs.running(harness),
@@ -66,6 +71,7 @@ export async function createHarnessHost<Binding = unknown>(
     openPeer: (launch, input) => openAcpPeer(launch, { ...input, log: options.log }),
     requireAgent,
     log: options.log,
+    onComplete: authChanged,
     ...options.signIn,
   });
   const updateChecks = options.updates ?? createUpdateChecks({ signal: modelDiscovery.signal });
@@ -76,20 +82,34 @@ export async function createHarnessHost<Binding = unknown>(
     inspect: (harness) => inspectAgent(harness),
     latest: (harness) => updateChecks.latest(harness),
     isBusy: (harness) => sessions.harnessBusy(harness),
+    onComplete: (harness) => {
+      readiness.invalidate(harness);
+      // Replaced CLIs may also change model inventory or authentication.
+      options.onAuthChange?.(harness);
+    },
+    beforeStart: (harness) => readiness.stopProbes(harness),
     ...options.install,
+  });
+  const readiness = createHarnessReadiness({
+    now: () => clock.now(),
+    detect: (harness, signal) => inspectAgent(harness, undefined, signal),
+    discover: (harness, directory, signal, launch) =>
+      discoverModels(harness, directory, signal, options.log, launch),
+    latest: (harness) => updateChecks.latest(harness),
+    isBusy: (harness) => sessions.harnessBusy(harness) || installs.running(harness),
+    isUpdating: (harness) => installs.running(harness),
+    onChange: (harness) => options.onStatusChange?.(harness),
   });
 
   return {
     ...files.methods,
     async listModels(scope) {
       assertOpen();
-      return discoverModels(
+      return readiness.models(
         scope.harness,
         scope.agentId
           ? await files.directory({ ...scope, agentId: scope.agentId })
           : accountDirectory,
-        modelDiscovery.signal,
-        options.log,
       );
     },
     async configure(input) {
@@ -100,23 +120,10 @@ export async function createHarnessHost<Binding = unknown>(
       configurations.set(configuration.organizationId, configuration);
       await sessions.configure(configuration);
     },
-    async inspect() {
+    async inspect(input) {
       assertOpen();
-      resetSearchPath();
-      return Promise.all(
-        harnessKinds.map((harness) =>
-          inspectHarness(harness, {
-            detect: (kind) =>
-              inspectAgent(kind).catch(() => ({
-                harness: kind,
-                code: "broken" as const,
-                reason: "Detection failed.",
-              })),
-            latest: (kind) => updateChecks.latest(kind),
-            isBusy: (harness) => sessions.harnessBusy(harness),
-          }),
-        ),
-      );
+      if (input?.refresh) resetSearchPath();
+      return readiness.inspect(input?.refresh);
     },
     closeOrganization: (organizationId) => sessions.closeOrganization(organizationId),
     async signIn(input) {
@@ -141,7 +148,11 @@ export async function createHarnessHost<Binding = unknown>(
       assertOpen();
       if (!harnessKinds.includes(input.harness))
         throw new HarnessError("invalid-harness", "Unknown harness.");
-      await signIns.signOut(input);
+      try {
+        await signIns.signOut(input);
+      } finally {
+        authChanged(input.harness);
+      }
     },
     async installHarness(input) {
       assertOpen();
@@ -172,6 +183,7 @@ export async function createHarnessHost<Binding = unknown>(
       disposal = completion.promise;
       disposed = true;
       modelDiscovery.abort();
+      readiness.dispose();
       const cleanup = Promise.allSettled([
         sessions.dispose(),
         signIns.dispose(),

@@ -21,8 +21,9 @@ import { z } from "zod";
 
 export const channel = "substrate:harness";
 export const authChangeChannel = "substrate:harness:auth-change";
-/** Local invalidation hint only. Never carries account details or credentials. */
-export interface HarnessAuthChange {
+export const statusChangeChannel = "substrate:harness:status-change";
+/** A device-local status hint. No model, account, or credential data crosses this channel. */
+export interface HarnessChange {
   organizationId: string;
   harness: HarnessKind;
 }
@@ -113,7 +114,7 @@ export const rendererMcpSchemas = {
 };
 export const methods = {
   status: {
-    input: z.undefined(),
+    input: z.strictObject({ refresh: z.boolean() }).optional(),
     output: bridgeOutput<{
       connected: boolean;
       organizationId?: string;
@@ -178,7 +179,8 @@ export const methods = {
   cancelInstall: { input: rendererInstallSchemas.cancelInstall },
 };
 export type HarnessAPI = BridgeAPI<typeof methods> & {
-  onAuthChange(callback: (change: HarnessAuthChange) => void): () => void;
+  onStatusChange(callback: (change: HarnessChange) => void): () => void;
+  onAuthChange(callback: (change: HarnessChange) => void): () => void;
   onSkillsChange(callback: (change: HarnessSkillsChange) => void): () => void;
 };
 export type LocalHarnessMethod = keyof typeof rendererLocalSchemas;

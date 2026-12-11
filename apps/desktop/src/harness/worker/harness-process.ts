@@ -73,6 +73,7 @@ export function createHarnessProcess(
     status: "sign-in-required",
   }),
   onAuthChange?: (harness: HarnessKind) => void,
+  onStatusChange?: (harness: HarnessKind) => void,
 ): HarnessWorker {
   const workerId = crypto.randomUUID();
   const log = diagnosticLog(options.log, { workerId });
@@ -184,7 +185,13 @@ export function createHarnessProcess(
       local?: LocalToolRequest;
       credential?: McpCredentialRequest;
       authChanged?: HarnessKind;
+      statusChanged?: HarnessKind;
     }) => {
+      if (message.statusChanged) {
+        if (!disposed && harnessKinds.includes(message.statusChanged))
+          onStatusChange?.(message.statusChanged);
+        return;
+      }
       if (message.authChanged) {
         if (!disposed && harnessKinds.includes(message.authChanged))
           onAuthChange?.(message.authChanged);

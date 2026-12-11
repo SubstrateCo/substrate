@@ -34,6 +34,7 @@ export interface HarnessHostOptions<Binding = unknown> {
   accountDirectory: string;
   log?: AcpDiagnosticLog;
   onAuthChange?: (harness: HarnessKind) => void;
+  onStatusChange?: (harness: HarnessKind) => void;
   /** Host tools, served through a session's MCP lease only during its live turn. */
   tools?: ToolProvider<Binding>;
   keepAliveMs?: number;

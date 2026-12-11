@@ -152,7 +152,8 @@ export async function stopProcess(
   await exitWithin(exited, graceMs);
 }
 
-export async function binaryVersion(executable: string): Promise<string> {
+export async function binaryVersion(executable: string, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
   const child = launch(executable, ["--version"], process.cwd());
   return new Promise((resolve, reject) => {
     let output = "";
@@ -160,16 +161,22 @@ export async function binaryVersion(executable: string): Promise<string> {
       child.kill();
       reject(new HarnessError("process-timeout", "Version inspection timed out."));
     }, versionTimeoutMs);
+    const abort = () => child.kill();
+    signal?.addEventListener("abort", abort, { once: true });
     child.stdout.on("data", (chunk: Buffer) => {
       output = (output + chunk.toString()).slice(0, versionOutputMaxCharacters);
     });
     child.stderr.resume();
     child.once("error", (error) => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      if (signal?.aborted) return reject(signal.reason);
       reject(new HarnessError("process-spawn", "Cannot launch native harness.", { cause: error }));
     });
     child.once("close", (code) => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      if (signal?.aborted) return reject(signal.reason);
       if (code !== 0)
         reject(new HarnessError("process-exit", `Native harness exited with code ${code}.`));
       else resolve(output.trim());

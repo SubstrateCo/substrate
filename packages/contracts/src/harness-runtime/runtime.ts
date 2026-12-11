@@ -260,7 +260,8 @@ export interface HarnessHost {
   deleteSkill(input: HarnessLocalScope & { id: string }): Promise<void>;
   /** Overwrites the Substrate default instructions and skill files. Other files stay. */
   resetDefaults(scope: HarnessLocalScope): Promise<void>;
-  inspect(): Promise<HarnessInspection[]>;
+  /** Current snapshots; absent entries are still checking. Refresh discards cached probes. */
+  inspect(input?: { refresh?: boolean }): Promise<HarnessInspection[]>;
   execute<C extends HarnessCommand>(command: C): Promise<HarnessCommandResult<C>>;
   subscribe(listener: (event: HarnessEvent) => void): () => void;
   dispose(): Promise<void>;

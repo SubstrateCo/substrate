@@ -13,6 +13,7 @@ import {
   type AcpPeer,
   type OpenAcpPeer,
 } from "../acp/api.ts";
+import type { AcpLaunch } from "../acp/api.ts";
 import {
   diagnosticError,
   diagnosticLog,
@@ -64,8 +65,9 @@ export async function discoverAcpModels(
     openPeer: openAcpPeer,
     requireAgent,
   },
+  launch?: AcpLaunch,
 ): Promise<Omit<HarnessModelCatalog, "harness">> {
-  const peer = await agents.openPeer(await agents.requireAgent(harness), {
+  const peer = await agents.openPeer(launch ?? (await agents.requireAgent(harness)), {
     cwd: directory,
     signal,
     // Discover URL login methods too. Only the dedicated sign-in peer presents requests.
@@ -101,6 +103,7 @@ export async function discoverModels(
   directory: string,
   signal: AbortSignal = AbortSignal.timeout(discoveryTimeoutMs),
   log?: AcpDiagnosticLog,
+  launch?: AcpLaunch,
 ): Promise<HarnessModelCatalog> {
   try {
     const catalog = await discoverAcpModels(
@@ -111,6 +114,7 @@ export async function discoverModels(
         openPeer: (launch, options) => openAcpPeer(launch, { ...options, log }),
         requireAgent,
       },
+      launch,
     );
     return harnessModelCatalogSchema.parse({ harness, ...catalog });
   } catch (error) {

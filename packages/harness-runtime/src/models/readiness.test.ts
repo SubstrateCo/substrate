@@ -1,0 +1,224 @@
+import type { HarnessKind, HarnessModelCatalog } from "@substrate/contracts/harness-runtime";
+
+import type { AgentDetection } from "../acp/detect/detect.ts";
+import { detected, missing } from "../install/test-support.ts";
+import { createHarnessReadiness } from "./readiness.ts";
+import { expect, test } from "bun:test";
+
+const ready = (harness: HarnessKind): HarnessModelCatalog => ({
+  harness,
+  status: "ready",
+  models: [{ id: "model", name: "Model" }],
+  checkedAt: 0,
+});
+
+function fixture(
+  options: {
+    detect?: (harness: HarnessKind) => Promise<AgentDetection>;
+    discover?: (
+      harness: HarnessKind,
+      directory: string,
+      signal: AbortSignal,
+    ) => Promise<HarnessModelCatalog>;
+    latest?: (harness: HarnessKind) => Promise<string | undefined>;
+    updating?: () => boolean;
+  } = {},
+) {
+  let now = 0;
+  const detections: HarnessKind[] = [];
+  const probes: string[] = [];
+  const changes: HarnessKind[] = [];
+  const state = createHarnessReadiness({
+    now: () => now,
+    detect: async (harness) => {
+      detections.push(harness);
+      return options.detect?.(harness) ?? detected(harness, "3.0.0");
+    },
+    discover: async (harness, directory, signal, launch) => {
+      expect(launch.harness).toBe(harness);
+      probes.push(`${harness}:${directory}`);
+      return options.discover?.(harness, directory, signal) ?? ready(harness);
+    },
+    latest: options.latest ?? (async () => undefined),
+    isBusy: () => false,
+    isUpdating: options.updating ?? (() => false),
+    onChange: (harness) => changes.push(harness),
+  });
+  return {
+    state,
+    detections,
+    probes,
+    changes,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+test("cold readiness publishes one harness without waiting for a slow sibling or a release request", async () => {
+  const slow = Promise.withResolvers<AgentDetection>();
+  const release = Promise.withResolvers<string | undefined>();
+  const f = fixture({
+    detect: async (harness) => (harness === "codex" ? slow.promise : detected(harness, "3.0.0")),
+    latest: () => release.promise,
+  });
+  try {
+    expect(f.state.inspect()).toEqual([]);
+    expect(await f.state.models("claude", "account")).toEqual(ready("claude"));
+    expect(f.state.inspect()).toContainEqual({
+      harness: "claude",
+      available: true,
+      version: "3.0.0",
+      checkedAt: 0,
+      docsUrl: "https://code.claude.com/docs/en/setup",
+    });
+    expect(f.state.inspect().some((entry) => entry.harness === "codex")).toBe(false);
+    // Budget: one detection and one ACP probe for this ready harness, no second detection.
+    expect(f.detections.filter((harness) => harness === "claude")).toHaveLength(1);
+    expect(f.probes).toEqual(["claude:account"]);
+    release.resolve("3.1.0");
+    slow.resolve(missing("codex"));
+    await f.state.models("codex", "account");
+    expect(f.probes).toEqual(["claude:account"]);
+  } finally {
+    release.resolve(undefined);
+    slow.resolve(missing("codex"));
+    f.state.dispose();
+  }
+});
+
+test("concurrent consumers and a warm revisit share one detection and one native probe per directory", async () => {
+  const f = fixture();
+  try {
+    const results = await Promise.all([
+      f.state.models("claude", "account"),
+      f.state.models("claude", "account"),
+    ]);
+    expect(results).toEqual([ready("claude"), ready("claude")]);
+    expect(await f.state.models("claude", "account")).toEqual(ready("claude"));
+    expect(f.detections).toEqual(["claude"]);
+    expect(f.probes).toEqual(["claude:account"]);
+    await f.state.models("claude", "other-agent-folder");
+    expect(f.probes).toEqual(["claude:account", "claude:other-agent-folder"]);
+  } finally {
+    f.state.dispose();
+  }
+});
+
+test("explicit refresh discards in-flight models and a late old result cannot become the cached account", async () => {
+  const old = Promise.withResolvers<HarnessModelCatalog>();
+  const started = Promise.withResolvers<void>();
+  let first = true;
+  const f = fixture({
+    discover: async (harness) => {
+      if (first) {
+        first = false;
+        started.resolve();
+        return old.promise;
+      }
+      return { harness, status: "sign-in", models: [] };
+    },
+  });
+  try {
+    const stale = f.state.models("claude", "account");
+    await started.promise;
+    f.state.invalidate("claude");
+    const current = await f.state.models("claude", "account");
+    expect(current.status).toBe("sign-in");
+    old.resolve(ready("claude"));
+    await stale;
+    expect((await f.state.models("claude", "account")).status).toBe("sign-in");
+    expect(f.probes).toEqual(["claude:account", "claude:account"]);
+  } finally {
+    old.resolve(ready("claude"));
+    f.state.dispose();
+  }
+});
+
+test("expired models recheck detection and authentication while fresh models spend no native work", async () => {
+  const f = fixture();
+  try {
+    await f.state.models("claude", "account");
+    f.advance(5 * 60_000);
+    await f.state.models("claude", "account");
+    expect(f.detections).toEqual(["claude", "claude"]);
+    expect(f.probes).toEqual(["claude:account", "claude:account"]);
+  } finally {
+    f.state.dispose();
+  }
+});
+
+test("an auth change discards every directory's catalog without repeating fresh CLI detection", async () => {
+  let authenticated = true;
+  const f = fixture({
+    discover: async (harness) =>
+      authenticated ? ready(harness) : { harness, status: "sign-in", models: [] },
+  });
+  try {
+    await f.state.models("claude", "account");
+    await f.state.models("claude", "agent-folder");
+    authenticated = false;
+    f.state.invalidateModels("claude");
+    expect((await f.state.models("claude", "account")).status).toBe("sign-in");
+    expect((await f.state.models("claude", "agent-folder")).status).toBe("sign-in");
+    expect(f.detections).toEqual(["claude"]);
+    expect(f.probes).toHaveLength(4);
+  } finally {
+    f.state.dispose();
+  }
+});
+
+test("disposing readiness aborts native discovery and prevents late status hints", async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<HarnessModelCatalog>();
+  const latest = Promise.withResolvers<string | undefined>();
+  const f = fixture({
+    latest: () => latest.promise,
+    discover: async (_harness, _directory, signal) => {
+      started.resolve(signal);
+      return release.promise;
+    },
+  });
+  const pending = f.state.models("claude", "account");
+  const signal = await started.promise;
+  const changes = f.changes.length;
+  f.state.dispose();
+  expect(signal.aborted).toBe(true);
+  release.resolve(ready("claude"));
+  latest.resolve("3.1.0");
+  expect((await pending).status).toBe("unavailable");
+  expect(f.changes).toHaveLength(changes);
+  expect(f.state.inspect()).toEqual([]);
+});
+
+test("an updater drains warm native probes and no consumer can restart them while it runs", async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<HarnessModelCatalog>();
+  let updating = false;
+  const f = fixture({
+    updating: () => updating,
+    discover: async (_harness, _directory, signal) => {
+      started.resolve(signal);
+      return release.promise;
+    },
+  });
+  const models = f.state.models("claude", "account");
+  const signal = await started.promise;
+  updating = true;
+  let drained = false;
+  const stopping = f.state.stopProbes("claude").then(() => {
+    drained = true;
+  });
+  try {
+    expect(signal.aborted).toBe(true);
+    expect((await f.state.models("claude", "account")).status).toBe("unavailable");
+    expect(f.probes).toEqual(["claude:account"]);
+    expect(drained).toBe(false);
+  } finally {
+    release.resolve(ready("claude"));
+    await stopping;
+    await models;
+    f.state.dispose();
+  }
+  expect(drained).toBe(true);
+});

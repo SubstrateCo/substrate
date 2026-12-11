@@ -1,6 +1,6 @@
 import type { HarnessInspection, HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
@@ -12,8 +12,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-meta";
 import type { ModelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
-import { queryKeys } from "@/queries/keys";
+import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
 import { ArrowUpRight, CircleAlert, Laptop, RefreshCw } from "lucide-react";
 
 type Described = {
@@ -86,20 +85,11 @@ export function HarnessAvailability({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
   });
-  const client = useQueryClient();
-  const recheck = useMutation({
-    mutationFn: async () => {
-      const result = await status.refetch();
-      if (result.isError) return;
-      await client.invalidateQueries({
-        queryKey: queryKeys.harnessModels(userId, organizationId, harness).slice(0, -1),
-      });
-    },
-  });
+  const recheck = useHarnessRecheck(userId, organizationId);
   const entry = status.data?.find((item) => item.harness === harness);
   const label = harnessLabel(harness);
-  const refreshing = status.isFetching || recheck.isPending;
-  const checking = desktop && status.isPending;
+  const checking = desktop && !entry && !status.isError && !recheck.isError;
+  const refreshing = checking || status.isFetching || recheck.isPending;
   let described: Described;
   if (!desktop)
     described = {
@@ -107,7 +97,7 @@ export function HarnessAvailability({
       text: `Set up ${label} on the desktop where this agent runs.`,
     };
   else if (checking) described = { tone: "bg-muted-foreground", text: `Checking ${label}` };
-  else if (status.isError || !entry)
+  else if (status.isError || recheck.isError || !entry)
     described = { tone: "bg-destructive", text: "Couldn’t check availability." };
   else described = describe(label, entry);
   const { tone, text, update, link } = described;

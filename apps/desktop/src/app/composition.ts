@@ -5,8 +5,9 @@ import {
 import type { CompatibilityPolicy } from "@substrate/contracts/compatibility";
 import {
   authChangeChannel,
+  statusChangeChannel,
   skillsChangeChannel,
-  type HarnessAuthChange,
+  type HarnessChange,
   type HarnessSkillsChange,
 } from "@substrate/contracts/harness/ipc";
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
@@ -54,7 +55,7 @@ export function composeDesktop(options: {
   migrationsDirectory?: string;
   emit(
     channel: string,
-    value: AgentWorkChange | RealtimeUpdate | HarnessAuthChange | HarnessSkillsChange,
+    value: AgentWorkChange | RealtimeUpdate | HarnessChange | HarnessSkillsChange,
   ): void;
   showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => () => void;
   openNotification?: (target: NoticeTarget) => void;
@@ -94,6 +95,7 @@ export function composeDesktop(options: {
     ...options,
     authority,
     onAuthChange: (change) => options.emit(authChangeChannel, change),
+    onStatusChange: (change) => options.emit(statusChangeChannel, change),
     onSkillsChange: (change) => options.emit(skillsChangeChannel, change),
     localToolHandler: (request) => agentWork.handleLocalTool(request),
     mcpServers: agentWork.mcpServers,
@@ -106,7 +108,7 @@ export function composeDesktop(options: {
       nextChange: (organizationId, milliseconds) =>
         agentWork.nextChange(organizationId, milliseconds),
     },
-    createWorker: (directory, proxy, localTools, onAuthChange) =>
+    createWorker: (directory, proxy, localTools, onAuthChange, onStatusChange) =>
       createHarnessProcess(
         utilityProcess,
         options.workerEntry,
@@ -117,6 +119,7 @@ export function composeDesktop(options: {
         { log: createDiagnosticLog(join(directory, "logs", "harness-worker.log")) },
         (request) => mcp.credentials(request),
         onAuthChange,
+        onStatusChange,
       ),
   });
   let notificationOrganization: string | null = null;

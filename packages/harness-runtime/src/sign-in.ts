@@ -42,6 +42,7 @@ export interface SignInOptions {
   openPeer: OpenAcpPeer;
   requireAgent: (harness: HarnessKind) => Promise<AcpLaunch>;
   startTerminal?: typeof startTerminalLogin;
+  onComplete?(harness: HarnessKind): void;
 }
 
 export function createSignIns(options: SignInOptions) {
@@ -82,6 +83,7 @@ export function createSignIns(options: SignInOptions) {
       login.status = status;
       login.verification = undefined;
       login.verify = undefined;
+      options.onComplete?.(login.harness);
     }
   }
 

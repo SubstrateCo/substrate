@@ -143,6 +143,7 @@ async function detectCli(
   entry: AcpManifestEntry,
   path: string,
   environment: DetectEnvironment,
+  signal?: AbortSignal,
 ): Promise<DetectedCli | Missing> {
   const name = entry.locate.cli;
   const located = await locateCli(name, path, environment);
@@ -150,7 +151,7 @@ async function detectCli(
   const { command } = located;
   let version: string | undefined;
   try {
-    version = parseVersion(await binaryVersion(command));
+    version = parseVersion(await binaryVersion(command, signal));
   } catch {
     return { code: "broken", reason: `${name} --version failed.` };
   }
@@ -179,10 +180,13 @@ async function adapterScript(
 export async function inspectAgent(
   harness: HarnessKind,
   environment: DetectEnvironment = defaultEnvironment(),
+  signal?: AbortSignal,
 ): Promise<AgentDetection> {
+  signal?.throwIfAborted();
   const entry: AcpManifestEntry = acpManifest[harness];
   const path = await environment.searchPath();
-  const cli = await detectCli(entry, path, environment);
+  signal?.throwIfAborted();
+  const cli = await detectCli(entry, path, environment, signal);
   if ("reason" in cli) return { harness, ...cli };
   const { locate } = entry;
   if (locate.kind === "native")

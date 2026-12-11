@@ -60,6 +60,32 @@ const discover = (deps: ReturnType<typeof agents>) =>
   discoverAcpModels("claude", ".", AbortSignal.timeout(1000), deps);
 
 describe("ACP model discovery", () => {
+  test("a launch resolved by readiness starts ACP without a second CLI detection", async () => {
+    const deps = agents(async () => modelOptions);
+    let detections = 0;
+    let opens = 0;
+    const result = await discoverAcpModels(
+      "claude",
+      ".",
+      AbortSignal.timeout(1000),
+      {
+        ...deps,
+        requireAgent: async () => {
+          detections++;
+          return launch;
+        },
+        openPeer: async (resolved) => {
+          opens++;
+          expect(resolved).toEqual(launch);
+          return deps.openPeer();
+        },
+      },
+      launch,
+    );
+    expect(result.status).toBe("ready");
+    expect(detections).toBe(0);
+    expect(opens).toBe(1);
+  });
   test("passes account display data through the desktop model catalog", async () => {
     const accounts = [{ label: "Claude Max", email: "me@example.com", active: true }];
     const catalog = await discover(

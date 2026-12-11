@@ -36,6 +36,9 @@ export interface InstallOptions {
   resetSearchPath(): void;
   inspect(harness: HarnessKind): Promise<AgentDetection>;
   latest?(harness: HarnessKind): Promise<string | undefined>;
+  onComplete?(harness: HarnessKind): void;
+  /** Stop read-only discovery peers before the updater replaces their executable. */
+  beforeStart?(harness: HarnessKind): Promise<void>;
   /** True while sessions of the harness are open: its CLI must not change under them. */
   isBusy(harness: HarnessKind): boolean;
   /** Test seams. */
@@ -93,6 +96,7 @@ export function createInstalls(options: InstallOptions) {
     job.status = status;
     if (detail?.error) job.error = detail.error;
     if (detail?.version) job.version = detail.version;
+    options.onComplete?.(job.harness);
   }
 
   const execute = Effect.fn("harness.update")(function* (
@@ -153,6 +157,7 @@ export function createInstalls(options: InstallOptions) {
         `Substrate cannot ${action} this harness on this device.`,
       );
     const target = await options.latest?.(harness).catch(() => undefined);
+    await options.beforeStart?.(harness);
     // dispose() may run while detection is pending; no command starts after it.
     if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
     const command = resolveUpdate(harness, detection.cli.command);

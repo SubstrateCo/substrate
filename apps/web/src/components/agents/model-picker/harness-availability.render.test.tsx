@@ -1,4 +1,7 @@
 import "@/components/test-support";
+import type { HarnessInspection } from "@substrate/contracts/harness-runtime";
+import type { HarnessChange } from "@substrate/contracts/harness/ipc";
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +17,7 @@ const { HarnessAvailability } = await import("./harness-availability");
 const { useHarnessReadiness } = await import("../runtime/use-harness-readiness");
 const { queryKeys } = await import("@/queries/keys");
 const { canUseHarness } = await import("@/lib/agents/harness/harness-readiness");
+const { HarnessAuthUpdates } = await import("../sign-in/harness-auth-updates");
 
 afterEach(() => {
   cleanup();
@@ -81,4 +85,82 @@ test("checking again after installing Codex clears its cached unavailable catalo
     status: "ready",
   });
   client.clear();
+});
+
+test("a fast harness unlocks agent creation while siblings check, even when its hint races the initial snapshot", async () => {
+  const first = Promise.withResolvers<{
+    connected: boolean;
+    organizationId: string;
+    harnesses: HarnessInspection[];
+  }>();
+  const requested = Promise.withResolvers<void>();
+  let notify: ((change: HarnessChange) => void) | undefined;
+  let reads = 0;
+  let synchronizations = 0;
+  const probes: string[] = [];
+  const bridge = {
+    onAuthChange: () => () => {},
+    onStatusChange: (callback: typeof notify) => {
+      notify = callback;
+      return () => {
+        notify = undefined;
+      };
+    },
+    synchronize: async () => {
+      synchronizations++;
+      return { organizationId: "org" };
+    },
+    status: async () => {
+      reads++;
+      if (reads === 1) {
+        requested.resolve();
+        return first.promise;
+      }
+      return {
+        connected: true,
+        organizationId: "org",
+        harnesses: [{ harness: "codex", available: true, docsUrl: "https://example.com/setup" }],
+      };
+    },
+    listModels: async ({ harness }: { harness: string }) => {
+      probes.push(harness);
+      return { harness, status: "ready", models: [] };
+    },
+  };
+  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <HarnessAuthUpdates userId="user" organizationId="org" />
+        <RuntimeStep />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  try {
+    await requested.promise;
+    expect(view.getByRole("button", { name: "Next: Model" })).toHaveProperty("disabled", true);
+    expect(view.getByText("Checking Codex")).toBeDefined();
+    await act(async () => {
+      notify?.({ organizationId: "another-org", harness: "codex" });
+    });
+    expect(reads).toBe(1);
+    await act(async () => {
+      notify?.({ organizationId: "org", harness: "codex" });
+      first.resolve({ connected: true, organizationId: "org", harnesses: [] });
+    });
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: "Next: Model" })).toHaveProperty("disabled", false),
+    );
+    expect(probes).toEqual(["codex"]);
+    // Two snapshot reads, but only model discovery synchronizes configuration.
+    expect(reads).toBe(2);
+    expect(synchronizations).toBe(1);
+  } finally {
+    first.resolve({ connected: true, organizationId: "org", harnesses: [] });
+    await act(async () => {
+      cleanup();
+      client.clear();
+    });
+  }
 });

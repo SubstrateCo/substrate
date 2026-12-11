@@ -8,7 +8,7 @@ import type {
   HarnessKind,
   SkillPackages,
 } from "@substrate/contracts/harness-runtime";
-import type { HarnessAuthChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
+import type { HarnessChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
@@ -80,7 +80,9 @@ export function fixture(
   let catalogFails = false;
   let localTools: LocalToolProxy | undefined;
   let authChanged: ((harness: HarnessKind) => void) | undefined;
-  const authChanges: HarnessAuthChange[] = [];
+  let statusChanged: ((harness: HarnessKind) => void) | undefined;
+  const authChanges: HarnessChange[] = [];
+  const statusChanges: HarnessChange[] = [];
   const skillsChanges: HarnessSkillsChange[] = [];
   const connection = {
     backend: "https://api.example.com",
@@ -131,6 +133,7 @@ export function fixture(
     ...connection,
     authority,
     onAuthChange: (change) => authChanges.push(change),
+    onStatusChange: (change) => statusChanges.push(change),
     onSkillsChange: (change) => skillsChanges.push(change),
     accountsDirectory: options.accountsDirectory ?? "accounts",
     workspaces: {
@@ -148,8 +151,9 @@ export function fixture(
       forAgent: async (organizationId, agentId) =>
         mcpServers.get(`${organizationId}/${agentId}`) ?? [],
     },
-    createWorker: (directory, _proxy, local, onAuthChange) => {
+    createWorker: (directory, _proxy, local, onAuthChange, onStatusChange) => {
       authChanged = onAuthChange;
+      statusChanged = onStatusChange;
       directories.push(directory);
       localTools = local;
       return {
@@ -231,8 +235,10 @@ export function fixture(
     workspaces,
     directories,
     authChanges,
+    statusChanges,
     skillsChanges,
     authChanged: (harness: HarnessKind) => authChanged?.(harness),
+    statusChanged: (harness: HarnessKind) => statusChanged?.(harness),
     setSession: (value: typeof session) => {
       session = value;
       authority.invalidate();

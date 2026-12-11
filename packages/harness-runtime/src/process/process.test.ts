@@ -1,4 +1,5 @@
 import {
+  binaryVersion,
   findCommands,
   launch,
   overrideEnvironment,
@@ -6,6 +7,7 @@ import {
   windowsCommandExtensions,
 } from "./process.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +29,22 @@ async function files(folder: string, names: string[]) {
 
 const posixOnly = test.skipIf(process.platform === "win32");
 const windowsOnly = test.skipIf(process.platform !== "win32");
+
+test("an already cancelled version check rejects with its cancellation reason", async () => {
+  const reason = new Error("Version check cancelled");
+  await rejects(
+    binaryVersion(process.execPath, AbortSignal.abort(reason)),
+    (error) => error === reason,
+  );
+});
+
+test("cancellation of an in-flight version check retains the cancellation reason", async () => {
+  const controller = new AbortController();
+  const pending = binaryVersion(process.execPath, controller.signal);
+  const reason = new Error("Version check cancelled");
+  controller.abort(reason);
+  await rejects(pending, (error) => error === reason);
+});
 
 /** A child that runs script, once it has printed that it is ready. */
 async function started(script: string) {

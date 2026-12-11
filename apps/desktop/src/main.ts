@@ -533,7 +533,7 @@ function main() {
           return dispatchSettings(method, value);
         });
         const dispatchHarness = handleBridge(harnessIPC.channel, harnessIPC.methods, {
-          status: () => composed.harness.run("status"),
+          status: (input) => composed.harness.run("status", input),
           synchronize: () => composed.harness.run("synchronize"),
           disconnect: () => composed.shutdown(),
           listModels: (input) => composed.harness.run("listModels", input),

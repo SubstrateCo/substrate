@@ -1,5 +1,6 @@
 import { agentToolProvider } from "@substrate/contracts/agent-tools";
 import { isHarnessErrorCode } from "@substrate/contracts/harness-runtime";
+import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import {
   createHarnessHost,
   diagnosticError,
@@ -29,6 +30,7 @@ function errorCode(cause: unknown) {
 }
 
 const immediateMethods = [
+  "inspect",
   "execute",
   "listModels",
   "signIn",
@@ -49,6 +51,7 @@ function isImmediate(
 
 const port = process.parentPort;
 let host: RuntimeHarnessHost | undefined;
+const warmed = new Set<HarnessKind>();
 let queue = Promise.resolve();
 const diagnosticContext = new AsyncLocalStorage<{ workerRequestId: number; workerId: string }>();
 let log: ReturnType<typeof createDiagnosticLog> = () => {};
@@ -133,6 +136,9 @@ port.on(
         return;
       }
       switch (data.method) {
+        case "inspect":
+          void reply(data, () => current.inspect(data.value));
+          return;
         case "execute":
           void reply(data, () => current.execute(data.value));
           return;
@@ -174,6 +180,7 @@ port.on(
             accountDirectory: data.value,
             log,
             onAuthChange: (harness) => port.postMessage({ authChanged: harness }),
+            onStatusChange: (harness) => port.postMessage({ statusChanged: harness }),
             tools: agentToolProvider({
               workspace: workspaceProxy.request,
               local: localToolProxy.request,
@@ -182,14 +189,27 @@ port.on(
           });
           host = initialized;
           initialized.subscribe((event) => port.postMessage({ event }));
+          // Populate CLI snapshots before a renderer opens agent creation. No ACP peers yet.
+          void initialized.inspect();
           return undefined;
         }
         if (!host) throw new HarnessWorkerError("not-initialized");
         switch (data.method) {
-          case "configure":
-            return host.configure(data.value);
-          case "inspect":
-            return host.inspect();
+          case "configure": {
+            await host.configure(data.value);
+            for (const agent of data.value.agents) {
+              if (!agent.enabled || warmed.has(agent.harness)) continue;
+              warmed.add(agent.harness);
+              // Warm only harnesses already used by this account, once per worker lifetime.
+              void host
+                .listModels({
+                  organizationId: data.value.organizationId,
+                  harness: agent.harness,
+                })
+                .catch(() => {});
+            }
+            return;
+          }
           case "scanConfiguration":
             return host.scanConfiguration(data.value);
           case "scanSkillPackages":

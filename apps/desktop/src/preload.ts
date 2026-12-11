@@ -122,8 +122,14 @@ if (isTrustedFrame()) {
   contextBridge.exposeInMainWorld("substrateUpdates", updates);
   const api: harnessIPC.HarnessAPI = {
     ...exposeBridge(harnessIPC.channel, harnessIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    onStatusChange: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, change: harnessIPC.HarnessChange) =>
+        callback(change);
+      ipcRenderer.on(harnessIPC.statusChangeChannel, listener);
+      return () => ipcRenderer.removeListener(harnessIPC.statusChangeChannel, listener);
+    },
     onAuthChange: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, change: harnessIPC.HarnessAuthChange) =>
+      const listener = (_event: Electron.IpcRendererEvent, change: harnessIPC.HarnessChange) =>
         callback(change);
       ipcRenderer.on(harnessIPC.authChangeChannel, listener);
       return () => ipcRenderer.removeListener(harnessIPC.authChangeChannel, listener);

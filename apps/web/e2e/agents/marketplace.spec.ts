@@ -20,6 +20,7 @@ test("a marketplace deep link does not bypass the existing first-agent onboardin
       value: {
         synchronize: async () => ({ connected: true, organizationId }),
         onAuthChange: () => () => {},
+        onStatusChange: () => () => {},
         status: async () => ({
           connected: true,
           organizationId,
