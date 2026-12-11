@@ -66,7 +66,7 @@ test("a new day starts a new group and gets a divider", () => {
 const deleted = { deletedAt: at(8, 12, 0) };
 
 const timeline = (messages: Message[], pinned?: (message: Message) => boolean) =>
-  timelineRows(messages, pinned).map((entry) =>
+  timelineRows(messageRows(messages), pinned).map((entry) =>
     entry.kind === "message"
       ? [entry.message.id, entry.grouped]
       : {
@@ -149,7 +149,7 @@ test("collapsed runs collect authors within a linear identity-read budget", () =
         },
       }));
 
-      const entries = timelineRows(messages);
+      const entries = timelineRows(messageRows(messages));
       const reads = identityReads;
       expect(entries).toHaveLength(1);
       const run = entries[0]!;
@@ -209,12 +209,14 @@ test("a pinned deleted message splits the run and keeps its own row", () => {
 });
 
 test("a new day starts a new run", () => {
-  const entries = timelineRows([
-    message("a", "alice", at(7, 23, 58), deleted),
-    message("b", "alice", at(7, 23, 59), deleted),
-    message("c", "alice", at(8, 0, 1), deleted),
-    message("d", "alice", at(8, 0, 2), deleted),
-  ]);
+  const entries = timelineRows(
+    messageRows([
+      message("a", "alice", at(7, 23, 58), deleted),
+      message("b", "alice", at(7, 23, 59), deleted),
+      message("c", "alice", at(8, 0, 1), deleted),
+      message("d", "alice", at(8, 0, 2), deleted),
+    ]),
+  );
   expect(entries.map((entry) => entry.kind === "deleted-run" && [entry.id, entry.newDay])).toEqual([
     ["a", true],
     ["c", true],
@@ -224,7 +226,11 @@ test("a new day starts a new run", () => {
 const settled = { settledAt: at(8, 12, 0) };
 
 const folds = (messages: Message[], open?: (message: Message) => boolean) =>
-  timelineRows(messages, undefined, open && ((row) => !!row.settledAt && !open(row))).map((entry) =>
+  timelineRows(
+    messageRows(messages),
+    undefined,
+    open && ((row) => !!row.settledAt && !open(row)),
+  ).map((entry) =>
     entry.kind === "message"
       ? [entry.message.id, entry.grouped]
       : [entry.kind, entry.rows.map(({ message }) => message.id)],

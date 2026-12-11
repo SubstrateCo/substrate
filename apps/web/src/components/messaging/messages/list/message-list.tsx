@@ -1,7 +1,15 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 
-import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { MessageListRow } from "./message-list-row";
 import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-anchor";
@@ -9,7 +17,7 @@ import { useMessageRows } from "./use-message-rows";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
 import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
-import { timelineRows } from "@/components/messaging/messages/list/message-grouping";
+import { messageRows, timelineRows } from "@/components/messaging/messages/list/message-grouping";
 import { MessageRun } from "@/components/messaging/messages/list/message-run";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
 import {
@@ -212,6 +220,7 @@ export function MessageList({
   }, []);
   const showLatest = away && !olderPage;
   const showUnread = !away && !olderPage && openingPosition === "latest" && unreadAbove;
+  const groupedRows = useMemo(() => messageRows(messages), [messages]);
   const pinned = (message: Message) =>
     message.replyCount > 0 ||
     message.id === linkedMessageId ||
@@ -219,7 +228,7 @@ export function MessageList({
     message.id === firstUnreadMessageId;
   const settled = (message: Message) =>
     !!message.settledAt && message.id !== linkedMessageId && message.id !== activeThreadId;
-  const messageRows = useMessageRows(messages, conversationId, positionReady && !olderPage);
+  const rowStates = useMessageRows(messages, conversationId, positionReady && !olderPage);
   const toggleRun = (id: string, open: boolean) =>
     setOpenRuns((current) => {
       const next = new Set(current);
@@ -240,8 +249,8 @@ export function MessageList({
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageListRow
       message={message}
-      grouped={grouped && !pendingAgentReply(messageRows.get(message.id)?.previousId ?? "")}
-      arriving={messageRows.get(message.id)?.arriving ?? false}
+      grouped={grouped && !pendingAgentReply(rowStates.get(message.id)?.previousId ?? "")}
+      arriving={rowStates.get(message.id)?.arriving ?? false}
       activeThread={message.id === activeThreadId}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
@@ -269,27 +278,27 @@ export function MessageList({
         <div ref={content}>
           {header}
           {older && <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} />}
-          {timelineRows(messages, pinned, settled).map((entry, index) => {
+          {timelineRows(groupedRows, pinned, settled).map((entry, index) => {
             const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
+            const dayLabel =
+              entry.newDay &&
+              !(index === 0 && previousDate && isSameDay(previousDate, first.createdAt)) &&
+              formatDayLabel(first.createdAt);
             return (
               <Fragment key={entry.kind === "message" ? entry.message.id : `run:${entry.id}`}>
-                {entry.newDay &&
-                  !(index === 0 && previousDate && isSameDay(previousDate, first.createdAt)) && (
-                    <div
-                      role="separator"
-                      aria-label={formatDayLabel(first.createdAt)}
-                      className="flex items-center gap-3 px-4 pt-3 pb-1"
-                    >
-                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                      <span
-                        aria-hidden="true"
-                        className="text-xs font-medium text-muted-foreground"
-                      >
-                        {formatDayLabel(first.createdAt)}
-                      </span>
-                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                    </div>
-                  )}
+                {dayLabel && (
+                  <div
+                    role="separator"
+                    aria-label={dayLabel}
+                    className="flex items-center gap-3 px-4 pt-3 pb-1"
+                  >
+                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                    <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
+                      {dayLabel}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                  </div>
+                )}
                 {first.id === firstUnreadMessageId && (
                   <div
                     role="separator"

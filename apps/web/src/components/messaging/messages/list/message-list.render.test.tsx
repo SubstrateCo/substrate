@@ -135,6 +135,28 @@ test("deleted messages stay visible without sending their IDs for reference reso
   }
 });
 
+test("switching threads reuses timestamp grouping for 100 unchanged messages", () => {
+  let reads = 0;
+  const messages = history.map((row) => ({
+    ...row,
+    get createdAt() {
+      reads++;
+      return row.createdAt;
+    },
+  }));
+  const view = render(<List messages={messages} />);
+  try {
+    for (const row of messages.slice(0, 5)) {
+      view.rerender(<List messages={messages} activeThreadId={row.id} />);
+      expect(view.getByText(row.body).getAttribute("data-active-thread")).toBe("true");
+    }
+    // One grouping pass plus the visible day label on each render.
+    expect(reads).toBeLessThanOrEqual(messages.length + 6);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("the active thread follows selection, clears on close, and keeps settled roots reachable", () => {
   const first = message(1);
   const second = { ...message(2), settledAt: new Date().toISOString() };
@@ -238,6 +260,7 @@ test("a rolling latest page fades only the new tail, not inserted history", () =
 });
 
 test("a new message in a history of 100 renders only its own row, not the other 100", async () => {
+  rows.reset();
   const view = render(<List messages={history} />);
   await waitFor(() => expect(rows.counts().m0).toBe(2));
   rows.reset();

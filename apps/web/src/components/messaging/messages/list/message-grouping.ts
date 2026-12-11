@@ -53,7 +53,7 @@ const minimumRun: Record<RunKind, number> = { "deleted-run": 2, "settled-run": 1
  * share a run, and a new day starts a new run.
  */
 export function timelineRows<T extends Message>(
-  messages: T[],
+  rows: MessageRow<T>[],
   pinned: (message: T) => boolean = () => false,
   settled: (message: T) => boolean = (message) => !!message.settledAt,
 ): TimelineEntry<T>[] {
@@ -88,7 +88,7 @@ export function timelineRows<T extends Message>(
     if (message.deletedAt) return pinned(message) ? null : "deleted-run";
     return settled(message) ? "settled-run" : null;
   };
-  for (const row of messageRows(messages)) {
+  for (const row of rows) {
     const fold = foldOf(row.message);
     if (run.length > 0 && (fold !== runKind || row.newDay)) flush();
     if (fold) {
