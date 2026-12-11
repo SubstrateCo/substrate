@@ -64,7 +64,6 @@ export function createReceiverDemandWriter(
   ): Promise<void> => {
     latest = { receivers: [...demand], sending: [...sending], sources: { ...sources } };
     const result = tail.then(() => send(() => latest));
-    // A failed heartbeat must not poison subsequent demand updates.
     tail = result.then(
       () => undefined,
       () => undefined,

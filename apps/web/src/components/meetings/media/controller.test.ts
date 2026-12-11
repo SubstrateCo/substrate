@@ -618,7 +618,6 @@ test("a stalled publication replaces the server session and keeps local capture"
   await elapse(f, 15_000);
   expect(f.signaling.discardSession).toHaveBeenCalledWith("session-1");
   expect(f.instances[0]!.pc.closed).toBe(true);
-  // Recovery is a state, not an error message.
   expect(f.controller.getSnapshot()).toMatchObject({ connection: "reconnecting", error: null });
   await elapse(f, 1_000);
   expect(f.instances).toHaveLength(2);
@@ -683,7 +682,6 @@ for (const healthy of [true, false])
     f.instances[2]!.renew!();
     await elapse(f, 15_000);
     await elapse(f, 1_000);
-    // A reset backoff retries after 1 s; the third attempt waits 4 s.
     expect(f.instances).toHaveLength(healthy ? 4 : 3);
   });
 
@@ -869,6 +867,28 @@ test("an SDK peer rebuilt with renewed-away credentials is replaced with fresh o
   expect(f.instances[1]!.ice).toEqual(freshIce);
   expect(f.instances[1]!.pushes[0]!.tracks).toEqual([f.captures[0]!.asTrack()]);
   expect(f.captures[0]!.stops).toBe(0);
+});
+
+test("TURN credentials returned after leaving cannot update the closed peer or start another connection", async () => {
+  jest.useFakeTimers();
+  const f = fixture(false);
+  const credentials = deferred<RTCIceServer[]>();
+  const renew = mock(() => credentials.promise);
+  f.signaling.getIceServers = renew;
+  await f.controller.attachSignaling(f.signaling, staleIce);
+  await publishCamera(f);
+  jest.advanceTimersByTime(11 * 60 * 60_000);
+  await settle();
+  expect(renew).toHaveBeenCalledTimes(1);
+  await f.controller.leave();
+  credentials.resolve(freshIce);
+  await settle();
+  expect(f.instances).toHaveLength(1);
+  expect(f.instances[0]!.pc.configuration.iceServers).toEqual(staleIce);
+  expect(f.controller.getSnapshot().connection).toBe("left");
+  jest.advanceTimersByTime(11 * 60 * 60_000);
+  await settle();
+  expect(renew).toHaveBeenCalledTimes(1);
 });
 
 test("withdrawing demand while disconnected retains the publication across connection recovery", async () => {
@@ -1180,6 +1200,37 @@ test("concurrent media consumers share one in-flight stats collection", async ()
   expect(getStats).toHaveBeenCalledTimes(1);
 });
 
+for (const action of ["reconnect", "leave"] as const)
+  test(`stats returned after ${action} cannot restore old metrics or audio energy`, async () => {
+    const f = fixture();
+    await f.controller.setIntent("microphone", true);
+    await f.controller.updateDemand({ ...noDemand, microphone: true });
+    f.instances[0]!.pushes[0]!.output.next({ trackName: "microphone" });
+    const report = deferred<RTCStatsReport>();
+    Object.assign(f.instances[0]!.pc, { getStats: () => report.promise });
+    const pending = f.controller.sampleAudioEnergy();
+    const trackId = f.controller.getSnapshot().local.microphone.track!.id;
+    await f.controller[action]();
+    report.resolve(
+      new Map([
+        [
+          "microphone",
+          {
+            id: "microphone",
+            type: "media-source",
+            kind: "audio",
+            trackIdentifier: trackId,
+            totalAudioEnergy: 1,
+            totalSamplesDuration: 2,
+          },
+        ],
+      ]),
+    );
+    expect(await pending).toEqual([]);
+    expect(f.controller.getSnapshot().metrics).toBeUndefined();
+    expect(f.controller.getSnapshot().connection).toBe(action === "leave" ? "left" : "connected");
+  });
+
 test("sustained packet loss warns without treating one bad interval as an outage", async () => {
   const f = fixture();
   const microphone = { ...remoteCamera, source: "microphone" as const };
@@ -1336,6 +1387,30 @@ test("a capture still muted after the grace period selects fallback without clos
   expect(f.controller.getSnapshot().local.camera.published).toBe(true);
 });
 
+test("reconnecting during capture grace cannot publish the muted capture until it unmutes", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await publishCamera(f);
+  const capture = f.captures[0]!;
+  capture.muted = true;
+  capture.dispatchEvent(new Event("mute"));
+  await f.controller.reconnect();
+  await elapse(f, 20_000);
+  expect(f.instances).toHaveLength(1);
+  expect(f.instances[0]!.pc.closed).toBe(true);
+  expect(f.controller.getSnapshot().local.camera).toMatchObject({
+    intended: true,
+    track: capture.asTrack(),
+    published: false,
+  });
+  capture.muted = false;
+  capture.dispatchEvent(new Event("unmute"));
+  await f.controller.updateDemand(videoDemand);
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.pushes[0]!.tracks).toEqual([capture.asTrack()]);
+  expect(f.captures).toHaveLength(1);
+});
+
 test("a camera capture that ends is replaced on the same publication", async () => {
   const f = fixture();
   await publishCamera(f);
@@ -1394,7 +1469,6 @@ test("a failed demand write keeps media connected and is retried", async () => {
   jest.useFakeTimers();
   const f = fixture();
   await publishCamera(f);
-  // Let the report of the new publication finish first.
   await f.controller.updateDemand(videoDemand);
   const writes = mock(async (_demand: ReceiverDemand[], _sending: string[]) => {});
   writes.mockRejectedValueOnce(new Error("offline"));

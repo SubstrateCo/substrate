@@ -114,6 +114,23 @@ test("a heartbeat waiting behind another signaling request uses demand current a
   expect(transmitted).toEqual([latest, latest]);
 });
 
+test("a failed heartbeat rejects its caller without blocking the next demand update", async () => {
+  const failure = new Error("Signaling unavailable");
+  const transmitted: MeetingMediaDemand[] = [];
+  let attempts = 0;
+  const write = createReceiverDemandWriter(async (readLatest) => {
+    if (++attempts === 1) throw failure;
+    transmitted.push(readLatest());
+  });
+  const sources = { microphone: false, camera: true, screen: false };
+  const failed = write([], [], sources).catch((error: Error) => error);
+  const receivers: ReceiverDemand[] = [{ participantId: "other", source: "camera" }];
+  const restored = write(receivers, ["camera-track"], sources);
+  expect(await failed).toBe(failure);
+  await restored;
+  expect(transmitted).toEqual([{ receivers, sending: ["camera-track"], sources }]);
+});
+
 describe("meeting receiver demand", () => {
   test("carries tile quality only on camera demands", () => {
     expect(

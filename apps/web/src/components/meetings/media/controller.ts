@@ -243,7 +243,6 @@ export class MeetingMediaController {
       try {
         const servers = await this.transport!.getIceServers!();
         if (this.isLeft()) return;
-        // Keep live media; only the next peer needs the new credentials.
         this.iceServers = servers;
         this.scheduleIceRefresh();
         const connection = this.connection;
@@ -463,7 +462,6 @@ export class MeetingMediaController {
         if (slot.quality.value !== quality) slot.quality.next(quality);
       }
     }
-    // A participant who left or stopped this source has nothing to wait for.
     for (const entry of this.state.remote) {
       const key = publicationKey(entry.publication);
       if (entry.stale && !this.wantsKey(key)) this.dropRemote(key);
@@ -534,7 +532,6 @@ export class MeetingMediaController {
     track.addEventListener("ended", () => {
       if (this.state.local[source].track !== track) return;
       if (source !== "screen" && this.state.local[source].intended && !this.left) {
-        // The new capture replaces the track on the same publication.
         if (!this.startGrace(source)) this.pausePublication(source);
         this.setLocal(source, { track: null });
         void this.capture(source).catch(() => undefined);
@@ -753,7 +750,6 @@ export class MeetingMediaController {
   private removeReception(key: string, slot: Reception) {
     this.receiving.delete(key);
     clearTimeout(slot.stallTimer);
-    // A participant who republished keeps their last media until the new track arrives.
     if (!this.left && this.wantsKey(key)) this.markStale(key);
     else this.dropRemote(key);
     const connection = this.connection;
@@ -766,7 +762,6 @@ export class MeetingMediaController {
       connection?.pc &&
       (!closable(connection.pc) || transportTag(connection.pc, transceiver))
     ) {
-      // Keep the SDK subscription until it can negotiate the close.
       const earlier = connection.deferredReceptions.get(key);
       if (earlier) this.releaseReception(earlier);
       connection.deferredReceptions.set(key, slot);
@@ -838,7 +833,6 @@ export class MeetingMediaController {
           const createOffer: (options?: RTCOfferOptions) => Promise<RTCSessionDescriptionInit> =
             // oxlint-disable-next-line typescript/no-deprecated -- Only the callback overload is deprecated; the SDK uses the promise API.
             pc.createOffer.bind(pc);
-          // The SDK uses only the promise-based offer API on this peer.
           Object.defineProperty(pc, "createOffer", {
             configurable: true,
             value: async (options?: RTCOfferOptions) => {
@@ -862,14 +856,12 @@ export class MeetingMediaController {
             this.watchPublication(connection, source, slot);
           }
           for (const source of sources) this.setLocal(source, { published: false });
-          // The old session's track names are gone with it.
           if (this.noteSending()) void this.schedule();
           const changed = () => {
             if (this.connection !== connection || this.left) return;
             if (pc.connectionState === "connected") this.transportReady(connection);
             this.updateConnectionState();
           };
-          // Start any source that waited for a close to be negotiated.
           const negotiated = () => {
             if (this.connection !== connection || this.left) return;
             if (connection.deferredReceptions.size) this.transportReady(connection);
@@ -892,7 +884,6 @@ export class MeetingMediaController {
   }
   private updateConnectionState() {
     if (this.left) return;
-    // A bad publication is judged only against media that proves the connection works.
     const flowing = this.flowing();
     const connection = this.connection;
     for (const [key, slot] of this.receiving) {
@@ -902,7 +893,6 @@ export class MeetingMediaController {
         slot.stallTimer = undefined;
       } else if (connection && !slot.stallTimer) this.watchReception(connection, key, slot);
     }
-    // The state describes the transport only; pending tracks show in the snapshot instead.
     const transport = connection?.pc?.connectionState;
     if (connection && transport === "connected") {
       connection.connected = true;
@@ -961,7 +951,6 @@ export class MeetingMediaController {
   private watchPublication(connection: Connection, source: MediaSource, slot: Publication) {
     clearTimeout(slot.stallTimer);
     slot.stallTimer = setTimeout(() => {
-      // A local publication that never gets an answer means the connection is broken.
       if (this.connection === connection && this.publishing.get(source) === slot)
         this.recover(connection, "publication-stall");
     }, stallMs);
@@ -985,7 +974,6 @@ export class MeetingMediaController {
     if (connection.closeTimer) return;
     connection.closeTimer = setTimeout(() => {
       connection.closeTimer = undefined;
-      // A close that never gets an answer means the connection is broken.
       if (this.connection === connection && this.closingPending(connection))
         this.recover(connection, "close-stall");
     }, stallMs);
@@ -1021,14 +1009,12 @@ export class MeetingMediaController {
   private receptionStalled(connection: Connection, key: string, slot: Reception) {
     if (this.left || this.connection !== connection || this.receiving.get(key) !== slot) return;
     if (!this.flowing()) {
-      // Nothing proves the connection works, so whatever the stage, the connection is at fault.
       this.recover(connection, "reception-stall");
       return;
     }
     const stage = this.stallStage(slot.publication);
     if (stage === "bad") return;
     if (stage === "replaced") {
-      // It also stalled on a fresh, working connection: stop the SDK's otherwise unbounded retries.
       this.markStall(slot.publication, "bad");
       this.removeReception(key, slot);
       this.updateConnectionState();
@@ -1075,7 +1061,6 @@ export class MeetingMediaController {
     this.state.metrics = undefined;
     clearTimeout(this.recoveryTimer);
     this.recoveryTimer = undefined;
-    // A muted capture must not start a push on the next connection.
     for (const source of sources) this.endGrace(source);
     for (const slot of this.publishing.values()) {
       clearTimeout(slot.stallTimer);
@@ -1130,8 +1115,7 @@ export class MeetingMediaController {
             clearTimeout(this.demandRetryTimer);
             this.demandRetryTimer = undefined;
           } catch {
-            // A failed demand write is a control-plane problem; media keeps running and the
-            // caller's heartbeat handles lost access.
+            // The caller's heartbeat handles lost access.
             committed = false;
             this.retryDemand();
           }
@@ -1161,9 +1145,6 @@ export class MeetingMediaController {
     // unanswered push or close would offer a newer source without naming it, and the server
     // would retire the session. A transceiver added while a pull applies the SFU's offer gets
     // header extension ids that collide with it, and the browser rejects every later offer.
-    // Push sources together, and start a later one only after earlier pushes are answered,
-    // earlier closes are negotiated and new pulls have their tracks. A pull that already
-    // stalled does not hold publishing back.
     let unanswered =
       [...this.publishing.values()].some((slot) => !slot.id) ||
       (!!this.connection && this.closingPending(this.connection)) ||
@@ -1185,7 +1166,6 @@ export class MeetingMediaController {
           : null;
       const current = this.publishing.get(source);
       if (current) {
-        // A replacement capture swaps the track on the same publication.
         if (track && current.track.value !== track) {
           this.replaceSource(current, track);
         }
@@ -1226,7 +1206,6 @@ export class MeetingMediaController {
             slot.id = metadata.trackName;
             this.setLocal(source, { published: true });
             this.updateConnectionState();
-            // Tell the server at once that this track sends, so others can pull it.
             if (this.noteSending()) void this.schedule();
             else this.startDeferredPush();
           },
@@ -1243,10 +1222,8 @@ export class MeetingMediaController {
         continue;
       if (this.stallStage(publication) === "bad") continue;
       if (this.recoveryTimer || this.recoveryFailed) continue;
-      // New pulls need the receiver demand the server accepted.
       if (!demandCommitted) continue;
       if (this.reviveReception(key, publication)) continue;
-      // Pushes started in this pass on a new transport negotiate it first.
       if (held || (pushed && this.connection?.pc?.connectionState !== "connected")) continue;
       const connection = this.connection ?? this.newConnection();
       connection.started = true;
@@ -1285,7 +1262,6 @@ export class MeetingMediaController {
     }
     this.idle();
     this.updateConnectionState();
-    // A withdrawn publication changed the sending list; report it without waiting.
     if (this.demandDirty && demandCommitted) void this.schedule();
   }
   private updateSourceHeaders = () => {
@@ -1338,7 +1314,6 @@ export class MeetingMediaController {
   }
   private async sampleConnectionStats(connection: Connection): Promise<AudioEnergySample[]> {
     const pc = connection.pc!;
-    // One report serves idle detection, quality, bandwidth, speaker state and continued-flow checks.
     let report: RTCStatsReport;
     try {
       report = await pc.getStats();

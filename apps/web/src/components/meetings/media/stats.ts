@@ -108,7 +108,6 @@ export class MeetingMediaStats {
       const key = `${binding.trackId}:${stat.id}`;
       const before = this.previous.get(key);
       const at = finite(stat.timestamp) ?? now;
-      // A sleep, missing sample or reset is not proof that media stopped during that gap.
       const continuous = before && now - before.sampledAt <= 10_000 && at > before.at;
       const byteDelta = continuous ? delta(bytes, before.bytes) : undefined;
       const progressedAt =
@@ -193,7 +192,7 @@ export class MeetingMediaStats {
           : pair!.currentRoundTripTime! * 1_000,
       availableOutgoingBitrate: finite(pair?.availableOutgoingBitrate),
       relayed: candidate?.candidateType ? candidate.candidateType === "relay" : undefined,
-      // Meet's loss thresholds, with three intervals before warning about sustained degradation.
+      // Meet's loss thresholds.
       quality,
     };
     return { metrics, stalled };
