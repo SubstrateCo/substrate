@@ -1,3 +1,4 @@
+import { ServiceError } from "../service-result";
 import { createRateLimiter } from "./store";
 import type { RatePolicy } from "./types";
 import { RedisClient } from "bun";
@@ -123,7 +124,15 @@ test("a store outage rejects within the admission deadline instead of allowing w
     const started = performance.now();
     await rejects(
       limiter.consume({ name: "test", kind: "window", capacity: 1, windowSeconds: 60 }, ["user"]),
-      /Rate limiting is unavailable/,
+      (error) => {
+        expect(error).toBeInstanceOf(ServiceError);
+        expect(error).toMatchObject({
+          code: "SERVICE_UNAVAILABLE",
+          message: "Rate limiting is unavailable. Try again shortly.",
+          retryAfterSeconds: 1,
+        });
+        return true;
+      },
     );
     expect(performance.now() - started).toBeLessThan(1_000);
   } finally {
