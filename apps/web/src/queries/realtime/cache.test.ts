@@ -1518,6 +1518,40 @@ test("a task hint refreshes one mounted fifty-message context page, and a denied
   }
 });
 
+test("an access recheck replaces a batched refresh's pending route revalidation", async () => {
+  const client = new QueryClient();
+  const first = Promise.withResolvers<string[]>();
+  let reads = 0;
+  const queryFn = async () => (++reads === 1 ? first.promise : ["after"]);
+  const observer = new QueryObserver(client, {
+    queryKey: queryKeys.organizationSummary("org"),
+    initialData: ["before"],
+    staleTime: Infinity,
+    queryFn,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const revalidate = vi.fn(async () => {});
+  const cache = testRealtimeCache(client, { batchMs: 5, revalidate });
+  try {
+    await cache.receive(change("organization"));
+    await advanceTimersAsync(10);
+    expect(reads).toBe(1);
+    await cache.receive(change("access"));
+    expect(observer.getCurrentResult().data).toEqual(["after"]);
+    expect(revalidate).toHaveBeenCalledTimes(1);
+    expect(revalidate).toHaveBeenCalledWith(true);
+    first.resolve(["before"]);
+    await advanceTimersAsync(10);
+    expect(revalidate).toHaveBeenCalledTimes(1);
+    expect(observer.getCurrentResult().data).toEqual(["after"]);
+  } finally {
+    first.resolve([]);
+    cache.dispose();
+    unsubscribe();
+    client.clear();
+  }
+});
+
 test("duplicate changes coalesce and ready resyncs cached state", async () => {
   const client = new QueryClient();
   const key = queryKeys.projects("org");

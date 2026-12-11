@@ -209,25 +209,20 @@ export function createRealtimeHub(
   const replayMs = options.replayMs ?? 15_000;
   // Ably resumes within 2 minutes; a longer gap reads everything again.
   const resumeMs = Math.max(replayMs, options.resumeMs ?? 120_000);
-  // A client resumes only on the stream it came from: this instance, while fan-out stayed up.
   const instanceId = crypto.randomUUID();
   let streamEpoch = 0;
   const stream = () => `${instanceId}.${streamEpoch}`;
-  // The newest sequence number the history no longer holds.
   let droppedSeq = 0;
   const historyLimit = options.historyLimit ?? 2_000;
   const replayBytes = options.replayBytes ?? 32 * 1024;
   const now = options.now ?? (() => performance.now());
-  // Changes in arrival order. Every change that arrived after `coveredFrom()` is still here.
   let history: Received[] = [];
   let received = 0;
-  // Fan-out may have missed changes before this; the history covers nothing earlier.
   let availableSince = now();
   let dropped = Number.NEGATIVE_INFINITY;
   const maxConnections = options.maxConnections ?? 1_000;
   const maxPerUser = options.maxPerUser ?? 8;
   const heartbeatMs = options.heartbeatMs ?? realtimeHeartbeatMs;
-  // Hints force a check on session, access and organization changes; this is the backstop.
   const sessionCheckMs = options.sessionCheckMs ?? 5 * 60_000;
   const maxBufferedBytes = options.maxBufferedBytes ?? 64 * 1024;
   const maxConcurrentChecks = options.maxConcurrentChecks ?? 16;
@@ -273,7 +268,7 @@ export function createRealtimeHub(
     try {
       await deps.viewing.extend([...held.values()]);
     } catch {
-      // The next tick tries again; a lease that lapsed meanwhile is read again by its pane.
+      // A lease that lapsed meanwhile is read again by its pane.
       deps.reportFailure();
     }
   }
@@ -403,7 +398,6 @@ export function createRealtimeHub(
       };
       bytes += JSON.stringify(event).length;
       if (bytes > replayBytes) {
-        // What the message cannot carry is not covered: the client reads it again.
         from = Math.max(from, entry.at);
         break;
       }
@@ -491,7 +485,6 @@ export function createRealtimeHub(
         const receives = await filters.get(JSON.stringify(entry.change.audience))!;
         if (receives(connection.identity)) accepted.set(entry.seq, entry);
       }
-      // A session check that started before an access change arrived may not show it.
       const recheck = candidates.some(
         (entry) =>
           accepted.has(entry.seq) &&
@@ -501,7 +494,6 @@ export function createRealtimeHub(
       if (recheck && !(await revalidate(connection, true))) return;
       if (isStopped() || !available || !connections.has(connection)) return;
     }
-    // Changes kept arriving: cover nothing, so the client reads everything again.
     markReady(connection, { coveredMs: 0, changes: [] });
   }
 
@@ -603,7 +595,6 @@ export function createRealtimeHub(
         void deps.presence?.pong(connection.id);
     },
     setAvailable(value: boolean) {
-      // Changes published while fan-out was down never arrived here: start covering again.
       if (value && !available) {
         history = [];
         availableSince = now();
@@ -611,7 +602,6 @@ export function createRealtimeHub(
       }
       if (!value) {
         history = [];
-        // Cursors from before the outage name a stream with a gap: they cannot resume.
         streamEpoch++;
         droppedSeq = received;
       }
@@ -621,8 +611,6 @@ export function createRealtimeHub(
     /** Delivers changes that fan-out received, and keeps them for connections not yet ready. */
     async publish(...changes: Change[]) {
       if (isStopped() || !available) return;
-      // Remembered before connections are chosen, in the same step, so a connection that is not
-      // ready yet replays the change and one that is ready receives it live.
       const first = remember(changes);
       const candidates: [Connection, Change[]][] = [];
       for (const connection of connections) {
@@ -634,7 +622,6 @@ export function createRealtimeHub(
         );
         if (!matching.length) continue;
         candidates.push([connection, matching]);
-        // In the same step as `remember`, so the connection's cursor never passes this batch.
         connection.delivering.add(first);
       }
       if (!candidates.length) return;

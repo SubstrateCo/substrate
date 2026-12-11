@@ -84,7 +84,6 @@ export function createDesktopUpdater(options: {
 
   if (engine) {
     engine.autoDownload = install === "automatic";
-    // Every install must pass renderer draft preparation and native shutdown.
     engine.autoInstallOnAppQuit = false;
     engine.on("update-available", ({ version }) => {
       if (installing || state.status === "downloading") return;
@@ -112,8 +111,6 @@ export function createDesktopUpdater(options: {
     engine.on("update-not-available", () => {
       if (!installing) set({ status: "current" });
     });
-    // A failed check also rejects its promise, and check() reports that. This event alone
-    // reports download failures, which happen after the check has finished.
     engine.on("error", (error) => {
       if (pendingCheck) return;
       log("Desktop update failed.", error);
@@ -129,7 +126,6 @@ export function createDesktopUpdater(options: {
     if (manual) set({ status: "checking" });
     try {
       const result = await engine.checkForUpdates();
-      // The error event reports download failures.
       result?.downloadPromise?.catch(() => {});
       if (state.status === "checking") set(previous);
     } catch (error) {
@@ -213,7 +209,6 @@ export function createDesktopUpdater(options: {
       const ready = state;
       installing = true;
       try {
-        // Draft consent must remain interactive before the renderer blocks on shutdown.
         await options.prepareWindows();
         set({ status: "installing", version: ready.version });
         await options.prepareInstall();

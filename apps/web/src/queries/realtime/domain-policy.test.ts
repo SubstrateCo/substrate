@@ -4,6 +4,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { changePolicy } from "./domain-policy";
 import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
@@ -61,12 +62,10 @@ test("only deal record changes refresh attention, since a deal can become overdu
 
 test("agent activity and reactions do not refresh attention", async () => {
   expect(await refreshesAttention(change("agent-work", "org", { scope: "activity" }))).toBe(false);
-  // A host's own claim, start, state change or reply never changes what needs the owner.
   expect(await refreshesAttention(change("agent-work", "org", { scope: "host" }))).toBe(false);
   expect(await refreshesAttention(change("agent-work", "org", { scope: "host-attention" }))).toBe(
     true,
   );
-  // Attention counts every workspace, so another workspace's agent work still refreshes it.
   expect(
     await refreshesAttention(change("agent-work", "org", { workOrganizationId: "other" })),
   ).toBe(true);
@@ -123,3 +122,44 @@ test("only session, profile, organization and access changes revalidate the rout
   }
   expect([...routed].toSorted()).toEqual(["access", "organization", "profile", "session"]);
 });
+
+test.each([
+  "messages",
+  "read",
+  "reactions",
+  "members",
+  "settles",
+  "sidebar",
+  "agent-presence",
+  "removed",
+] as const)("messaging %s hints do not independently refresh attention", async (scope) => {
+  expect(await refreshesAttention(change("messaging", "org", { scope }))).toBe(false);
+});
+
+test("call changes mark cached call data stale but refetch only participants", () => {
+  const event = change("meetings", "org", { conversationId: "conversation", scope: "call" });
+  const policy = changePolicy(event);
+  const queryKey = queryKeys.meeting("org", "conversation");
+  expect(policy.targets(event, "user")).toEqual([
+    { queryKey, refetchType: "none" },
+    { queryKey, inCall: true },
+  ]);
+  expect(policy.targets({ ...event, scope: undefined }, "user")).toEqual([{ queryKey }]);
+  expect(policy.targets({ ...event, conversationId: undefined }, "user")).toEqual([
+    { queryKey: queryKeys.meetingRings("org") },
+  ]);
+  expect(policy.targets({ ...event, organizationId: null }, "user")).toEqual([]);
+});
+
+test.each(["org", "other", undefined])(
+  "attention from %s refreshes workspace Focus only when the work belongs here",
+  (workOrganizationId) => {
+    const event = change("attention", "org", { workOrganizationId });
+    const policy = changePolicy(event);
+    expect(policy.targets(event, "user")).toEqual([
+      workOrganizationId === "org"
+        ? { queryKey: queryKeys.attention("user") }
+        : { queryKey: queryKeys.attention("user"), exact: true },
+    ]);
+  },
+);

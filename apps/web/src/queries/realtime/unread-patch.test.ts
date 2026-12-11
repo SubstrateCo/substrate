@@ -21,7 +21,10 @@ const row = (conversationId: string, unreadCount: number): Row => ({
   unreadReplyThreadIds: [],
 });
 
-function fixture(stored: Row[], { fail = false } = {}) {
+function fixture(
+  stored: Row[],
+  { fail = false, load }: { fail?: boolean; load?: () => Promise<Row[]> } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fullReads: number[] = [];
   const oneReads: (string | undefined)[] = [];
@@ -38,11 +41,13 @@ function fixture(stored: Row[], { fail = false } = {}) {
   const loadUnread = (async ({ data }: Parameters<typeof unreadCounts>[0]) => {
     oneReads.push(data.conversationId);
     if (fail) throw new Error("Unavailable");
+    if (load) return load();
     return stored.filter((item) => item.conversationId === data.conversationId);
   }) as typeof unreadCounts;
   const cache = testRealtimeCache(client, { batchMs: 5, loadUnread });
   return {
     client,
+    cache,
     observer,
     fullReads,
     oneReads,
@@ -226,6 +231,99 @@ test("a failed recount reads the whole list instead", async () => {
     expect(f.fullReads).toEqual([1]);
     expect(f.observer.getCurrentResult().data).toEqual([row("a", 2)]);
   } finally {
+    f.close();
+  }
+});
+
+for (const change of ["access", "forbidden"] as const)
+  test(`a recount started before ${change} cannot restore an old unread row`, async () => {
+    const recount = Promise.withResolvers<Row[]>();
+    const stored = [row("a", 1)];
+    const f = fixture(stored, { load: () => recount.promise });
+    try {
+      await f.loaded();
+      await f.hint("a");
+      expect(f.oneReads).toEqual(["a"]);
+      stored.length = 0;
+      if (change === "forbidden") await f.cache.forbidden();
+      else
+        await f.cache.receive({
+          version: 1,
+          type: "change",
+          id: crypto.randomUUID(),
+          organizationId: "org",
+          domain: "access",
+        });
+      expect(f.observer.getCurrentResult().data).toEqual([]);
+      recount.resolve([row("a", 9)]);
+      await advanceTimersAsync(10);
+      expect(f.observer.getCurrentResult().data).toEqual([]);
+      expect(f.oneReads).toEqual(["a"]);
+    } finally {
+      recount.resolve([]);
+      f.close();
+    }
+  });
+
+test("an optimistic unread write holds a hint until settlement, then reads the whole list once", async () => {
+  const stored = [row("a", 1)];
+  const f = fixture(stored);
+  const commit = Promise.withResolvers<void>();
+  try {
+    await f.loaded();
+    const update = new MutationObserver(f.client, {
+      meta: { optimistic: [queryKeys.messageUnread("org")] },
+      mutationFn: () => commit.promise,
+      onMutate: () => {
+        f.client.setQueryData(queryKeys.messageUnread("org"), []);
+      },
+    }).mutate();
+    await advanceTimersAsync(0);
+    await f.hint("a");
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([]);
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+    stored[0] = row("a", 2);
+    commit.resolve();
+    await update;
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([1]);
+    expect(f.observer.getCurrentResult().data).toEqual([row("a", 2)]);
+  } finally {
+    commit.resolve();
+    f.close();
+  }
+});
+
+test("revocation cancels a held unread refresh even when the optimistic write later settles", async () => {
+  const stored = [row("a", 1)];
+  const f = fixture(stored);
+  const commit = Promise.withResolvers<void>();
+  try {
+    await f.loaded();
+    const update = new MutationObserver(f.client, {
+      meta: { optimistic: [queryKeys.messageUnread("org")] },
+      mutationFn: () => commit.promise,
+    }).mutate();
+    await advanceTimersAsync(0);
+    await f.hint("a");
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([]);
+    stored.length = 0;
+    await f.cache.forbidden();
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+    expect(f.fullReads).toEqual([1]);
+    commit.resolve();
+    await update;
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([1]);
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+  } finally {
+    commit.resolve();
     f.close();
   }
 });

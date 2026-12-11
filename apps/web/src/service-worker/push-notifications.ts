@@ -65,7 +65,6 @@ export function createPushNotifications(
         },
       },
     );
-    // Show the replacement first, so a failed show never removes an existing alert.
     for (const { notification } of recent) if (notification.tag !== tag) notification.close();
   }
   return (payload: PushPayload) => {

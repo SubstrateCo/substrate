@@ -55,18 +55,13 @@ export function profileTargets(organizationId: string): RealtimeQueryTarget[] {
     { queryKey: queryKeys.messaging(organizationId) },
     { queryKey: queryKeys.context(organizationId) },
     { queryKey: queryKeys.tasks(organizationId) },
-    // The workspace's people: pickers and record people directories.
     { queryKey: queryKeys.organizationPeople(organizationId) },
-    // Table assignee pickers, and rows sorted by an assignee column.
     { queryKey: tablePeopleKey(organizationId) },
     { queryKey: [...queryKeys.tables(organizationId), "rows"] },
-    // CRM owners and the people of a CRM timeline.
     { queryKey: [...queryKeys.crm(organizationId), "management", "people"] },
     { queryKey: [...queryKeys.crm(organizationId), "timeline"] },
-    // Sharing pickers of interfaces and library files.
     { queryKey: [...queryKeys.interfaces(organizationId), "people"] },
     { queryKey: [...queryKeys.fileLibrary(organizationId), "access"] },
-    // Call participants and ring callers.
     { queryKey: queryKeys.meetings(organizationId) },
   ];
 }
@@ -120,7 +115,6 @@ const domainPolicy = {
       organizationId ? [{ queryKey: queryKeys.presencePreferences(organizationId) }] : [],
     attention: quiet,
     route: false,
-    // A private global availability change reaches the preferences of every workspace.
     lane: ({ organizationId }) =>
       organizationId === null
         ? {
@@ -137,17 +131,13 @@ const domainPolicy = {
     lane: batched,
   },
   "agent-work": {
-    // Agent work of another workspace changes only the account-wide attention.
     targets: ({ organizationId, scope, workOrganizationId }, userId) => {
       if (workOrganizationId && workOrganizationId !== organizationId) return [];
-      // A host's own change shows in turns and status, never in Needs you, routines or
-      // subscriptions; `host-attention` and unscoped changes refresh those too.
       if ((scope === "activity" || scope === "host") && organizationId)
         return queryKeys
           .agentWorkActivityViews(userId, organizationId)
           .map((queryKey) => ({ queryKey }));
       const work = { queryKey: queryKeys.agentWork(userId, organizationId ?? undefined) };
-      // The agents list shows whether each agent's desktop is online.
       return scope === "devices" ? [work, { queryKey: queryKeys.agents(userId) }] : [work];
     },
     attention: (event) => notActivity(event) && event.scope !== "host",
@@ -156,7 +146,6 @@ const domainPolicy = {
   },
   organization: {
     targets: ({ organizationId, scope }) =>
-      // An invitation changed: an admin's list of the workspace's invitations, or the invitee's.
       scope === "invitations"
         ? [
             { queryKey: queryKeys.userInvitations },
@@ -165,7 +154,6 @@ const domainPolicy = {
         : organizationTargets(organizationId),
     attention: notActivity,
     route: true,
-    // An invitation changes no session, membership or route data, only the invitation lists.
     skipsRoute: (event) => event.scope === "invitations",
     lane: batched,
   },
@@ -181,7 +169,6 @@ const domainPolicy = {
     lane: ({ organizationId }) => (organizationId === null ? batched() : { kind: "access" }),
   },
   interfaces: {
-    // The list and the named interface; other interfaces' definitions did not change.
     targets: ({ organizationId, entityId }) => {
       if (!organizationId) return [];
       if (!entityId) return [{ queryKey: queryKeys.interfaces(organizationId) }];
@@ -197,7 +184,6 @@ const domainPolicy = {
   messaging: {
     targets: (event, userId) => {
       if (event.scope !== "agent-presence") return inOrganization("messaging")(event);
-      // Only the conversation's agent-work read shows who works there; its key is the reader's.
       const { organizationId, conversationId } = event;
       return organizationId && conversationId
         ? [{ queryKey: queryKeys.agentWorkConversation(userId, organizationId, conversationId) }]
@@ -213,7 +199,6 @@ const domainPolicy = {
       event.scope !== "members" &&
       event.scope !== "settles" &&
       event.scope !== "sidebar" &&
-      // Another person's agent working here never needs this person.
       event.scope !== "agent-presence" &&
       // A deletion's notifications go with it, and their own hint refreshes attention.
       event.scope !== "removed",
@@ -225,8 +210,7 @@ const domainPolicy = {
       if (!organizationId) return [];
       if (!conversationId) return [{ queryKey: queryKeys.meetingRings(organizationId) }];
       const queryKey = queryKeys.meeting(organizationId, conversationId);
-      // A change inside a call is read again only by a session in it. Views outside the call show
-      // only whether there is one; they read it again when they next load.
+      // Views outside the call show only whether there is one; they read it again when they next load.
       return scope === "call"
         ? [
             { queryKey, refetchType: "none" },
@@ -268,7 +252,6 @@ const domainPolicy = {
     lane: batched,
   },
   attention: {
-    // Another workspace's change moves only the account count; this workspace's, its Focus too.
     targets: ({ organizationId, workOrganizationId }, userId) => [
       workOrganizationId && workOrganizationId === organizationId
         ? { queryKey: queryKeys.attention(userId) }

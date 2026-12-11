@@ -195,7 +195,6 @@ test("changes forward their record identifiers, which the client contract accept
     messageId: "message",
     threadId: null,
   });
-  // A read sent to the reader names the conversation it read.
   await f.hub.publish({
     id: crypto.randomUUID(),
     audience: realtimeKeys.actor("org", "user-actor"),
@@ -266,7 +265,6 @@ test("revocation and workspace drift stop delivery by the next session check", a
   await f.publish(realtimeKeys.organization("org"));
   expect(f.checks).toBe(3);
   for (const peer of peers) expect(peer.events).toHaveLength(2);
-  // Hints force checks on session and access changes, so the periodic check is a 5-minute backstop.
   for (const peer of peers) f.hub.pong(peer.connection);
   await f.hub.tick(Date.now() + 60_000);
   expect(f.checks).toBe(3);
@@ -492,7 +490,6 @@ test("each heartbeat also sends a message that browsers can see", async () => {
   await f.hub.tick(start + 12);
   const heartbeats = live.events.filter((event) => event.type === "heartbeat");
   expect(heartbeats).toHaveLength(2);
-  // Each heartbeat carries the cursor: nothing was published, so it stands at sequence 0.
   for (const heartbeat of heartbeats)
     expect(heartbeat).toEqual({
       version: 1,
@@ -651,7 +648,6 @@ test("viewing connections hold their leases with one extension per tick, and non
   const viewing = recordViewing(f);
   const alice = await f.connect("alice");
   const bob = await f.connect("bob");
-  // No presence needed: every connection may say what it views.
   f.hub.message(alice.connection, {
     type: "viewing",
     views: [{ conversationId: timeline }, { conversationId: timeline, threadId: root }],
@@ -663,12 +659,10 @@ test("viewing connections hold their leases with one extension per tick, and non
   expect(viewing.extended).toEqual([
     [`alice-actor:${timeline}:`, `alice-actor:${timeline}:${root}`, `bob-actor:${other}:`],
   ]);
-  // Alice's device slept: 26 s without an answer. Her leases run out; Bob's stay held.
   setSystemTime(new Date(start + 26_000));
   f.hub.pong(bob.connection);
   await f.hub.tick(start + 26_000);
   expect(viewing.extended[1]).toEqual([`bob-actor:${other}:`]);
-  // The heartbeat after the unanswered ping ends her connection and her leases at once.
   await f.hub.tick(start + 61_000);
   expect(alice.closed).toEqual([1001]);
   expect(viewing.ended).toContainEqual([
@@ -676,6 +670,30 @@ test("viewing connections hold their leases with one extension per tick, and non
     `alice-actor:${timeline}:${root}`,
   ]);
   expect(f.failures).toBe(0);
+  f.hub.stop();
+});
+
+test("a failed viewing extension is reported and retried on the next tick", async () => {
+  const f = fixture({ heartbeatMs: 30_000 });
+  const viewing = recordViewing(f);
+  const extend = f.deps.viewing!.extend.bind(f.deps.viewing);
+  let attempts = 0;
+  f.deps.viewing!.extend = async (views) => {
+    attempts++;
+    if (attempts === 1) throw new Error("database unavailable");
+    return extend(views);
+  };
+  const alice = await f.connect("alice");
+  f.hub.message(alice.connection, { type: "viewing", views: [{ conversationId: timeline }] });
+  const start = Date.now();
+  await f.hub.tick(start);
+  expect(f.failures).toBe(1);
+  expect(viewing.extended).toEqual([]);
+  f.hub.pong(alice.connection);
+  await f.hub.tick(start + 10_000);
+  expect(viewing.extended).toEqual([[`alice-actor:${timeline}:`]]);
+  expect(f.failures).toBe(1);
+  expect(alice.closed).toEqual([]);
   f.hub.stop();
 });
 

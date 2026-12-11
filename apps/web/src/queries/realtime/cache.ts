@@ -300,7 +300,6 @@ export function createRealtimeCache({
   /** When the last read of everything started: an initial sync, a resync or a reconcile. */
   let fullSyncAt: number | undefined;
   let readyCount = 0;
-  // Private values loaded under an older trust epoch must not be written back.
   let trust = 0;
   const trusted = (epoch: number) => epoch === trust;
   const disposed = () => state === "disposed";
@@ -342,7 +341,6 @@ export function createRealtimeCache({
     const { query, action } = event;
     const denied = action.type === "error" && isAccessFailure(action.error);
     if (!denied || !isPrivate(query)) return;
-    // What this read writes along with its own data was not read separately: it goes too.
     const along = queryClient.getQueryCache().findAll({
       predicate: (other) => {
         const carrier = writtenAlongBy(other.queryKey);
@@ -408,7 +406,6 @@ export function createRealtimeCache({
     const { targets, route, since } = batch.take();
     const epoch = trust;
     await refresh(targets, job, { since });
-    // A recheck since then revalidates the route itself.
     if (route && trusted(epoch) && !job.cancelled()) await revalidate(true);
   }
 
@@ -446,7 +443,6 @@ export function createRealtimeCache({
     trust++;
     takeBatch();
     dropActivity();
-    // Held refreshes belong to the work that revocation cancels.
     holds.releaseAll();
     transition("forbidden");
     return queue.preempt("revoke", async (job) => {
@@ -470,8 +466,6 @@ export function createRealtimeCache({
 
   function ready(replay: RealtimeReplay | undefined, resumed: boolean) {
     const count = ++readyCount;
-    // The server replayed every hint since this cache's last cursor, and the cache was current
-    // then: apply the hints as they would have arrived live, instead of reading everything.
     if (resumed && count > 1 && state === "live") return resume(replay?.changes ?? [], count);
     expectNoEchoes();
     messageContextChanged(queryClient);
@@ -607,7 +601,6 @@ export function createRealtimeCache({
     messageContextChanged(queryClient);
     const since = ++clock;
     const recheck = recheckAccess();
-    // Reading everything again covers the batched changes and any queued recheck.
     const superseded = takeBatch();
     return queue.enqueue(
       "resync",
@@ -618,7 +611,6 @@ export function createRealtimeCache({
           restore(superseded);
           throw error;
         }
-        // Reads started before a reconnect may never settle; they are repeated once they do.
         if (!job.cancelled()) await refresh([everything], job, { since, inflightReads: "detach" });
       },
       ["access", "flush"],
@@ -753,7 +745,6 @@ export function createRealtimeCache({
       const unread = unreadConversation(event);
       const unreadKey = unread && hashKey(queryKeys.messageUnread(unread.organizationId));
       const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
-      // A held list waits for its read to settle, then reads whole.
       const patchable =
         !!unread &&
         canPatchUnread(queryClient, unread.organizationId) &&
@@ -789,7 +780,6 @@ export function createRealtimeCache({
           schedule();
         });
       }
-      // A change of named tasks patches the cached project detail with a read of those tasks.
       const work = changedWork(event);
       const projectKey = work && hashKey(queryKeys.project(work.organizationId, work.projectId));
       const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);

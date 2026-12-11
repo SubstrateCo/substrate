@@ -30,7 +30,7 @@ function harness() {
     },
   };
   const create = () => createPushNotifications(registration, () => now);
-  return { create, visible, shown, tick: (ms: number) => (now += ms) };
+  return { create, registration, visible, shown, tick: (ms: number) => (now += ms) };
 }
 
 test("pushes in one conversation update one quiet notification with a count", async () => {
@@ -92,5 +92,31 @@ test("the same conversation can alert again after a quiet window", async () => {
   expect(f.shown.at(-1)).toMatchObject({
     title: "New message in a",
     options: { silent: false, renotify: true, data: { batch: { count: 1 } } },
+  });
+});
+
+test("a failed replacement preserves the existing alert and does not block later pushes", async () => {
+  const f = harness();
+  const show = f.create();
+  await show(payload("a"));
+  const original = f.visible.get("a");
+  const showNotification = f.registration.showNotification;
+  const error = new Error("Notification display failed");
+  f.registration.showNotification = async () => {
+    throw error;
+  };
+
+  const failure = await show(payload("b")).catch((error: Error) => error);
+  expect(failure).toBe(error);
+  expect(f.visible.size).toBe(1);
+  expect(f.visible.get("a")).toBe(original);
+
+  f.registration.showNotification = showNotification;
+  await show(payload("c"));
+  expect(f.visible.has("a")).toBe(false);
+  expect(f.visible.size).toBe(1);
+  expect(f.visible.get("substrate:summary")?.data).toMatchObject({
+    url: "/notifications?workspaceId=org",
+    batch: { count: 2 },
   });
 });
