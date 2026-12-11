@@ -80,7 +80,6 @@ test("(a) with replay, a read that finished before ready is read again only for 
     try {
       await advanceTimersAsync(0);
       p.at(200);
-      // The read started at 100; ready arrives at 200, so the change arrived at 200 - ageMs.
       await p.cache.receive(ready({ coveredMs: 1_000, changes: [tasksChange(ageMs)] }));
       expect(p.reads).toBe(reads);
     } finally {
@@ -211,7 +210,6 @@ test("(d) a change the server held until ready refreshes the affected query exac
     p.at(200);
     const change = tasksChange(20);
     await p.cache.receive(ready({ coveredMs: 1_000, changes: [change, tasksChange(10)] }));
-    // A live copy of a replayed change is not applied again.
     const { ageMs: _age, ...live } = change;
     await p.cache.receive(live);
     await advanceTimersAsync(100);

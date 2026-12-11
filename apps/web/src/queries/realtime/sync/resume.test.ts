@@ -129,7 +129,6 @@ test("a replayed access hint rechecks access and the session as it does live", a
 
 test("a resumed ready while the cache is still syncing reads everything", async () => {
   using f = await syncedWorkspace();
-  // The first reconnect starts a full resync; the socket drops again before it settles.
   void f.cache.receive(coveredReady());
   await f.cache.receive(resumed());
   await advanceTimersAsync(100);

@@ -167,7 +167,6 @@ test("a message appended from its hint needs no context request until a context 
     await page(["a", "b"]);
     stored.push(row("c"), row("d"));
     await f.hint("c");
-    // Someone links a task to d before this page shows it.
     await f.cache.receive({
       version: 1,
       type: "change",
@@ -233,7 +232,6 @@ for (const threadId of [undefined, "existing-thread"]) {
         ...stored[0]!,
         meeting: { ...meeting, endedAt: "2026-12-03T10:05:00Z", participantCount: 0 },
       };
-      // Append hints deliberately ignore known IDs; lifecycle changes must use edit hints.
       await f.hint("call-message");
       await advanceTimersAsync(10);
       expect(f.observer.getCurrentResult().data?.[0]?.meeting?.endedAt).toBeNull();

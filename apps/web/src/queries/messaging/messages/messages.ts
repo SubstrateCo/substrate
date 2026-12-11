@@ -71,7 +71,6 @@ export function sendMessageMutationOptions(
     },
     onSuccess: (sent: SentMessage, { body }: { body: string }) => {
       onSent?.();
-      // Delivery is confirmed. Refresh failures must not keep the sent draft or offer a resend.
       void Promise.all([
         Promise.resolve().then(() =>
           updateSentMessageHistory(client, { organizationId, conversationId, threadId }, sent),

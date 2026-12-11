@@ -33,7 +33,6 @@ export function createLinkTitleBatcher(load = getLinkTitles) {
           waiter.reject(error instanceof Error ? error : new Error(String(error))),
         );
     }
-    // A link the response left out has no title to show.
     for (const href of hrefs)
       settle(href, (waiter) => waiter.reject(new Error("The link title was not returned.")));
   }
@@ -51,10 +50,8 @@ export function createLinkTitleBatcher(load = getLinkTitles) {
       if (!queue) {
         queue = new Map<string, Waiter[]>();
         queues.set(organizationId, queue);
-        // Links of one render start their queries in one task; the next task sends them together.
         setTimeout(() => flush(organizationId), 0);
       }
-      // Fragments do not change a page's title, and the query key leaves them out.
       const page = href.split("#", 1)[0]!;
       queue.set(page, [...(queue.get(page) ?? []), { resolve, reject }]);
     });

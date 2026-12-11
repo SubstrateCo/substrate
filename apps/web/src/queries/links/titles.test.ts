@@ -27,11 +27,9 @@ function setup() {
 test("links shown together load their titles in one request per 32 links", async () => {
   const { requests, fetch } = setup();
   const hrefs = Array.from({ length: 40 }, (_, index) => `https://example.com/${index}`);
-  // Before: one request per link, 40 here.
   const titles = await Promise.all(hrefs.map(fetch));
   expect(requests.map((batch) => batch.length)).toEqual([32, 8]);
   expect(titles).toEqual(hrefs.map((href) => `T ${href}`));
-  // Loaded titles are reused: showing the links again sends nothing.
   await Promise.all(hrefs.map(fetch));
   expect(requests).toHaveLength(2);
 });
@@ -45,4 +43,20 @@ test("sections of one page share a title, and a limited link fails only its own 
   );
   expect(requests).toEqual([["https://example.com/a", "https://example.com/limited"]]);
   expect(titles).toEqual(["T https://example.com/a", "T https://example.com/a", "failed"]);
+});
+
+test("an omitted title rejects all waiters for that page without discarding returned titles", async () => {
+  const batch = createLinkTitleBatcher(async ({ data }) => ({
+    titles: [{ href: data.hrefs[0]!, title: "Returned" }],
+  }));
+  const results = await Promise.allSettled([
+    batch("org", "https://example.com/returned"),
+    batch("org", "https://example.com/omitted#one"),
+    batch("org", "https://example.com/omitted#two"),
+  ]);
+  expect(results).toEqual([
+    { status: "fulfilled", value: "Returned" },
+    { status: "rejected", reason: new Error("The link title was not returned.") },
+    { status: "rejected", reason: new Error("The link title was not returned.") },
+  ]);
 });

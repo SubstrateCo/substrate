@@ -28,9 +28,7 @@ test("without live realtime, agent work polls every 30 seconds", () => {
 
 test("with live realtime, agent work reads again only when it changes by time alone", () => {
   expect(readsOverFiveMinutes(true, () => null)).toBe(1);
-  // The server says the view changes in a minute, then nothing more.
   expect(readsOverFiveMinutes(true, (read) => (read === 1 ? 60_000 : null))).toBe(2);
-  // The read lands a moment after the server's time, never before it.
   const interval = agentWorkRefetch(true, (view: View) => view.refreshInMs);
   expect(interval({ state: { data: { refreshInMs: 60_000 }, dataUpdatedAt: Date.now() } })).toBe(
     61_000,

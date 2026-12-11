@@ -45,8 +45,6 @@ export function subscribeDraftAccess(
       if (unavailable && key === organizationKey) return false;
       const conversationId = draftKey.split(":")[1]!;
       const retained = retainConversationDraft(conversationId, allowed, discussions, selectedId);
-      // An active-only list omits archived channels without revoking access. Verify a missing
-      // draft's conversation directly; its selected success or access failure decides retention.
       if (!retained && !selectedId && !unavailable) {
         if (!checking.has(conversationId)) {
           checking.add(conversationId);

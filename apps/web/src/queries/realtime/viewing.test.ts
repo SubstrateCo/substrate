@@ -1,4 +1,4 @@
-import type { RealtimeView } from "@substrate/contracts/realtime";
+import { realtimeViewLimit, type RealtimeView } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { viewingConnection } from "../messaging/unread/read-state";
@@ -29,6 +29,19 @@ test("the connection hears what its workspace's panes hold, once per change", ()
   expect(viewing.isBound("org")).toBe(false);
 });
 
+test("only the allowed number of views is sent, and a waiting view replaces a released one", () => {
+  const viewing = createRealtimeViewing();
+  const sent: RealtimeView[][] = [];
+  const views = Array.from({ length: realtimeViewLimit + 1 }, () => ({
+    conversationId: crypto.randomUUID(),
+  }));
+  for (const view of views) viewing.hold(view.conversationId, { organizationId: "org", ...view });
+  viewing.bind("org", (held) => sent.push(held));
+  expect(sent).toEqual([views.slice(0, realtimeViewLimit)]);
+  viewing.release(views[0]!.conversationId);
+  expect(sent.at(-1)).toEqual(views.slice(1));
+});
+
 test("a pane's hold and release wait for its reads, and live needs a bound connection", async () => {
   const health = createRealtimeHealth();
   const tracked = health.open("org");
@@ -40,7 +53,6 @@ test("a pane's hold and release wait for its reads, and live needs a bound conne
     health,
     viewing,
   });
-  // The relayed meeting window binds no connection: its panes would renew over HTTP.
   expect(connection.isLive()).toBe(false);
   viewing.bind("org", (views) => sent.push(views));
   expect(connection.isLive()).toBe(true);
@@ -49,7 +61,6 @@ test("a pane's hold and release wait for its reads, and live needs a bound conne
   connection.hold(true);
   connection.hold(false);
   await Promise.resolve();
-  // The read that starts the lease is still on its way: nothing is held or ended before it lands.
   expect(sent).toEqual([[]]);
   read.resolve();
   await queue.current;
@@ -60,7 +71,6 @@ test("a pane's hold and release wait for its reads, and live needs a bound conne
   tracked.update({ socket: "connected" });
   tracked.update({ health: "fresh" });
   unwatch();
-  // A drop shorter than 5 s is not reported; the return is.
   expect(changes).toBe(1);
 });
 
@@ -83,22 +93,18 @@ test("a lost connection is reported after 5 s while the workspace stays open, ne
     };
     let tracked = connect();
     const unwatch = connection.watchLive(() => reported++);
-    // A network drop that lasts: reported once, 5 s later.
     tracked.update({ socket: "disconnected" });
     await advanceTimersAsync(4_000);
     expect(reported).toBe(0);
     await advanceTimersAsync(1_000);
     expect(reported).toBe(1);
-    // Back: reported at once.
     tracked.update({ socket: "connected", health: "fresh" });
     expect(reported).toBe(2);
-    // Sign-out on the desktop: the socket ends, then the workspace closes.
     tracked.update({ socket: "disconnected" });
     tracked.close();
     await advanceTimersAsync(10_000);
     expect(reported).toBe(2);
     expect(connection.isOpen()).toBe(false);
-    // Sign-out on the web: the server refuses the socket.
     tracked = connect();
     expect(reported).toBe(3);
     tracked.update({ socket: "forbidden" });

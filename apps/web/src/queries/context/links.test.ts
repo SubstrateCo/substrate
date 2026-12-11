@@ -6,12 +6,14 @@ import { appendedMessages, messageContextChanged } from "./empty-context";
 import {
   messagePageCache,
   messagePageOptions,
+  messageLocationOptions,
   messageTargetCache,
   recordLabelsCache,
   relatedContextCache,
 } from "./links";
 import type { getMessagePage, MessagePageContext } from "@/api/context/links";
-import { expect, test } from "bun:test";
+import * as requests from "@/api/context/links";
+import { expect, spyOn, test } from "bun:test";
 
 const taskLink = (messageId: string, title: string): MessagePageContext["links"][number] => ({
   entityId: `task-${messageId}`,
@@ -43,6 +45,24 @@ const fakeMessagePageServer = (row = (id: string) => pageRow(id)) => {
     messagePageOptions("org", conversationId, messageIds, getPage);
   return { requests, page };
 };
+
+test("a later lookup resolves a message that moved again instead of reusing its previous location", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const first = { conversationId: "first-destination", threadId: "root" };
+  const second = { conversationId: "second-destination", threadId: "root" };
+  const lookup = spyOn(requests, "getMessageLocation")
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second);
+  try {
+    const options = messageLocationOptions("org", "reply");
+    const resolved = [await client.query(options), await client.query(options)];
+    expect(resolved).toEqual([first, second]);
+    expect(lookup).toHaveBeenCalledTimes(2);
+  } finally {
+    lookup.mockRestore();
+    client.clear();
+  }
+});
 
 test("a new message's context page requests only the IDs no cached page covers", async () => {
   const client = new QueryClient();
@@ -77,7 +97,6 @@ test("a new message appended without a reference token shows empty context witho
     const after = await client.query(page("conversation", ["a", "b", "c", "d"]));
     expect(requests).toEqual([["a", "b"], ["d"]]);
     expect<unknown>(after).toEqual([pageRow("a"), pageRow("b"), emptyRow("c"), pageRow("d")]);
-    // From then on the row is cached with its page; a refetch asks the server for every ID.
     await client.query({ ...page("conversation", ["a", "b", "c", "d"]), staleTime: 0 });
     expect(requests.at(-1)).toEqual(["a", "b", "c", "d"]);
   } finally {
@@ -98,7 +117,6 @@ test("a context change that names a new message, before or after it is appended,
     messageContextChanged(client, "late");
     await client.query(page("conversation", ["early", "late"]));
     expect(requests).toEqual([["early", "late"]]);
-    // A reconnect may have missed changes to any message.
     messageContextChanged(client);
     await client.query(page("conversation", ["missed"]));
     expect(requests.at(-1)).toEqual(["missed"]);
@@ -175,7 +193,6 @@ test("a context page longer than the server's request limit loads and refetches 
   try {
     await client.query(page(ids.slice(0, 50)));
     await client.query(page(ids.slice(0, 51)));
-    // Archiving linked work or settling a thread refetches the shown page.
     await client.invalidateQueries({ queryKey: queryKeys.messagePages("org", "conversation") });
     const refetched = await client.query({ ...page(ids.slice(0, 51)), staleTime: 0 });
     const loaded = await client.query(page(ids));

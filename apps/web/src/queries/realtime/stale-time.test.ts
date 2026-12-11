@@ -44,7 +44,6 @@ const covered = [
   queryKeys.recordDiscussion("org", "record"),
   queryKeys.organizationSummary("org"),
   queryKeys.organizationApps("org", "user"),
-  // Proven in packages/database features/interfaces/coverage.test.ts and tables/coverage.test.ts.
   [...queryKeys.interfaces("org"), "list"],
   [...queryKeys.interfaces("org"), "interface", "interface"],
   [...queryKeys.interfaces("org"), "people", "interface"],
@@ -53,7 +52,6 @@ const covered = [
   [...queryKeys.tables("org"), "people", "table"],
   [...queryKeys.tables("org"), "rows", { tableId: "table" }],
   [...queryKeys.tables("org"), "row", "row"],
-  // Proven in features/crm, features/contacts and files/library coverage tests.
   [...queryKeys.crm("org"), "deals", "list"],
   queryKeys.crmRecord("org", "deals", "deal"),
   queryKeys.crmPipeline("org"),

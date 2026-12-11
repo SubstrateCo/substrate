@@ -45,7 +45,6 @@ export function useProjectTask(
   const read = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, taskId ?? ""),
     enabled: !!detail && !!taskId && !listed,
-    // A task opened from the Archived tab is already on its loaded page.
     initialData: () =>
       client
         .getQueryData<InfiniteData<{ items: ProjectTask[] }>>(archiveKey)

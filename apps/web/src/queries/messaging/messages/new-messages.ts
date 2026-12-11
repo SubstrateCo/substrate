@@ -160,7 +160,6 @@ export async function appendNewMessages(
       appendedMessages(client, added);
       if (added.length)
         client.setQueryData(query.queryKey, [...current, ...added].slice(-historyPageSize));
-      // A message that committed late can sort before the page's newest row; this read misses it.
       return !messageId || has();
     } finally {
       finish();

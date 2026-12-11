@@ -1,4 +1,4 @@
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
+import { realtimeTaskLimit, type RealtimeEvent } from "@substrate/contracts/realtime";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -106,7 +106,6 @@ function mounted(read: (ids: string[]) => TaskRead | Promise<TaskRead>, tasks = 
     bytes: 0,
   };
   const projectKey = queryKeys.project("org", projectId);
-  // Each fetch the cache starts for the detail is one full read.
   const unsubscribe = client.getQueryCache().subscribe((event) => {
     const started = event.type === "updated" && event.action.type === "fetch";
     if (started && event.query.queryHash === hashKey(projectKey)) reads.full++;
@@ -234,13 +233,11 @@ test("a task change patches the cached project from one read of that task, not t
   const changed = task(7, { status: "in_progress" });
   const fixture = mounted(() => ({ tasks: [changed], links: [] }));
   try {
-    // A task write sends both hints; they share one read.
     await fixture.cache.receive(recordHint(changed.entityId));
     await fixture.cache.receive(tasksHint([changed.entityId]));
     await advanceTimersAsync(100);
     expect(fixture.reads.full).toBe(0);
     expect(fixture.reads.named).toEqual([[changed.entityId]]);
-    // The full detail of these 100 tasks is about 25 KB.
     expect(JSON.stringify(fixture.current()).length).toBeGreaterThan(20_000);
     expect(fixture.reads.bytes).toBeLessThan(1000);
     const tasks = fixture.current().tasks;
@@ -276,20 +273,41 @@ test("hints for several tasks of one project share one read, and links that touc
       ...task(Number(taskId.slice(-3))),
       status: "completed" as const,
     })),
-    // The read leaves this project out of the ends in it; the patch puts it back.
-    links: [compactProjectLink(link, projectId)],
+    links: [
+      compactProjectLink(link, projectId),
+      compactProjectLink({ ...link, id: "added" }, projectId),
+    ],
   }));
+  const untouched = {
+    ...link,
+    id: "untouched",
+    source: { ...link.source, entityId: id(8) },
+    target: { ...link.target, entityId: id(9) },
+  };
   try {
     fixture.client.setQueryData<ProjectData>(queryKeys.project("org", projectId), (data) => ({
       ...data!,
-      links: [{ ...link, blocking: true }],
+      links: [untouched, { ...link, id: "removed" }, { ...link, blocking: true }],
     }));
     await fixture.cache.receive(tasksHint([id(1)]));
     await fixture.cache.receive(tasksHint([id(2)]));
     await advanceTimersAsync(100);
     expect(fixture.reads.full).toBe(0);
     expect(fixture.reads.named).toEqual([[id(1), id(2)]]);
-    expect(fixture.current().links).toEqual([link]);
+    expect(fixture.current().links).toEqual([untouched, link, { ...link, id: "added" }]);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("coalesced task hints beyond the narrow-read limit read the project once without a task request", async () => {
+  const fixture = mounted(() => ({ tasks: [], links: [] }));
+  try {
+    for (let index = 0; index <= realtimeTaskLimit; index++)
+      await fixture.cache.receive(tasksHint([id(index)]));
+    await advanceTimersAsync(200);
+    expect(fixture.reads.full).toBe(1);
+    expect(fixture.reads.named).toEqual([]);
   } finally {
     fixture.close();
   }
@@ -317,6 +335,15 @@ test("an archived task leaves the open list and stays as the label of its open s
 
 for (const [name, setup] of [
   ["the task is gone from the project", { read: () => ({ tasks: [], links: [] }) }],
+  [
+    "an open subtask names an unknown parent",
+    {
+      read: () => ({
+        tasks: [task(3, { parentTaskEntityId: id(101) })],
+        links: [],
+      }),
+    },
+  ],
   [
     "the new assignee is not among the project's actors",
     {

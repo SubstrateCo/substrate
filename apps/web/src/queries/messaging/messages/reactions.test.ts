@@ -49,7 +49,6 @@ for (const messageId of ["root", "reply"]) {
     });
     try {
       await reactionMutationOptions(client, "org", "conversation", messageId).onSuccess(toggled);
-      // The reactions come with the toggle; only the reactor list and preview read again.
       expect(reads).toEqual({ timeline: 0, thread: 0, otherThread: 0, preview: 1, reactors: 1 });
       const shown = client.getQueryData<{ id: string; reactions: unknown[] }[]>(
         messageId === "root" ? entries.timeline.key : entries.thread.key,
@@ -267,7 +266,6 @@ test("the echo of an own toggle reads nothing; another person's reaction or emoj
     }).mutate("👍");
     await advanceTimersAsync(25);
     const afterToggle = { ...reads };
-    // Before: the echo read the message's reactions and its reactor list again.
     await cache.receive(hint("me", "👍"));
     await advanceTimersAsync(25);
     expect(reads).toEqual(afterToggle);

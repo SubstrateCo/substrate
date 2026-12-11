@@ -81,8 +81,6 @@ export const queryKeys = {
     ] as const,
   skillSource: (userId: string, organizationId: string, agentId: string, source: string) =>
     [...queryKeys.agents(userId), organizationId, agentId, "skill-source", source] as const,
-  // Account-wide alert settings. Workspace and conversation settings sit under it, so one
-  // preference hint refreshes all of them.
   notificationPreferences: (userId: string) =>
     [...queryKeys.user(userId), "notification-preferences"] as const,
   workspaceNotificationPreferences: (userId: string, organizationId: string) =>
@@ -189,7 +187,6 @@ export const queryKeys = {
     [...queryKeys.context(organizationId), "responsible"] as const,
   recordDiscussion: (organizationId: string, entityId?: string) =>
     [...queryKeys.context(organizationId), "discussion", ...(entityId ? [entityId] : [])] as const,
-  // Under the discussion, so the record's discussion changes also reread whether it is followed.
   recordFollowing: (organizationId: string, entityId: string) =>
     [...queryKeys.recordDiscussion(organizationId, entityId), "following"] as const,
   activity: (organizationId: string, entityId?: string) =>

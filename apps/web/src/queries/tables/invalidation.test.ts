@@ -26,7 +26,6 @@ const page = tableRowsQueryOptions("org", {
 }).queryKey;
 const rows = [page, [...queryKeys.tables("org"), "row", "row"]];
 const count = [tablesQueryOptions("org").queryKey, tableQueryOptions("org", "table").queryKey];
-// Views a cell edit cannot change: where the table is named, and who needs the reader.
 const quiet = [
   queryKeys.notificationGroupLists("org"),
   queryKeys.notificationEvents("org"),
@@ -84,7 +83,6 @@ async function readsAfterHint(aspects: RecordAspect[]) {
 }
 
 test("a cell edit hint reads the table's rows, not its detail, list or where it is named", async () => {
-  // Before, a cell edit hinted the table's detail, which reads every view here but the other table.
   expect(await readsAfterHint(["detail", "activity"])).toEqual([1, 1, 1, 1, 1, 1, 1, 0]);
   expect(await readsAfterHint(["activity", "rows"])).toEqual([1, 1, 0, 0, 0, 0, 0, 0]);
 });
@@ -106,17 +104,13 @@ test("a hint that names changed rows reads only the pages and open rows that can
     rows: rows.map((entityId) => ({ entityId, tableEntityId: "table" })),
   });
   const views: [QueryKey, unknown][] = [
-    // Default order, showing the changed row: read.
     [tableRowsQueryOptions("org", input({})).queryKey, page(["changed", "a"])],
-    // Default order, other rows only: a cell edit cannot move a row onto it.
     [tableRowsQueryOptions("org", input({ cursor: "a" })).queryKey, page(["b", "c"])],
-    // Filtered: the edit may bring the row into it.
     [
       tableRowsQueryOptions("org", input({ filters: [{ fieldId: "x", operator: "eq", value: 1 }] }))
         .queryKey,
       page(["d"]),
     ],
-    // Open rows: only the changed one is read.
     [
       [...queryKeys.tables("org"), "row", "changed"],
       { entityId: "changed", tableEntityId: "table" },
@@ -151,7 +145,6 @@ test("a hint that names changed rows reads only the pages and open rows that can
       rowIds: ["changed"],
     });
     await advanceTimersAsync(50);
-    // Without row IDs, every view here is read.
     expect(reads).toEqual([1, 0, 1, 1, 0]);
   } finally {
     cache.dispose();
@@ -203,7 +196,6 @@ test("a renamed row reads the pages that list it, not every rows page of its tab
       aspects: ["detail"],
     });
     await advanceTimersAsync(50);
-    // Before, the row's detail hint read every rows page of the table: [1, 1].
     expect(reads).toEqual([1, 0]);
   } finally {
     cache.dispose();
@@ -228,7 +220,6 @@ test("table hints never read the assignable people; a profile change does", asyn
       aspects: ["detail", "activity"],
     });
     await advanceTimersAsync(50);
-    // Before, the people came with the table detail: every table hint read them again.
     expect(reads).toEqual([1, 0]);
     await cache.receive({ ...change, id: crypto.randomUUID(), domain: "profile" });
     await advanceTimersAsync(50);
@@ -314,7 +305,6 @@ test("while realtime is live, a cell writer shows the rows it wrote and leaves t
       rowIds: ["row"],
     });
     await advanceTimersAsync(50);
-    // Before, the writer read the page itself and its echo read it again.
     expect(reads.page).toBe(1);
   } finally {
     cache.dispose();

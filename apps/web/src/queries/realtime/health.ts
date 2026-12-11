@@ -43,7 +43,6 @@ export function createRealtimeHealth() {
         update(change: Partial<Omit<Connection, "organizationId">>) {
           if (current !== connection) return;
           Object.assign(connection, change);
-          // Hints may have been missed while the socket was down; only the next sync restores trust.
           if (change.socket && change.socket !== "connected") connection.health = "syncing";
           notify();
         },

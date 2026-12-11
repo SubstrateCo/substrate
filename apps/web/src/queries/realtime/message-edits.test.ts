@@ -88,7 +88,6 @@ test("an edited reply refreshes its thread, preview, unread and links, not the c
     expect(view.read()).toEqual(
       ["attention", "links", "replyPreview", "thread", "unread"].toSorted(),
     );
-    // Search excerpts are only marked stale.
     expect(view.stale()).toEqual(["search"]);
   } finally {
     view.close();
@@ -127,7 +126,6 @@ test("the echo of this client's own edit refreshes nothing it already refreshed"
     }).mutate();
     await view.receive({ scope: "edits", messageId: "reply", threadId: "root" });
     expect(view.read()).toEqual(["attention"]);
-    // A later edit of the same message, from another device, refreshes as usual.
     await view.receive({ scope: "edits", messageId: "reply", threadId: "root" });
     expect(view.reads.get("thread")).toBe(1);
     expect(view.reads.get("unread")).toBe(1);
@@ -143,7 +141,6 @@ test("another user's change after an own settle whose echo never came refreshes 
       mutationKey: messageChangeKey("org", "conversation", "settles", "root"),
       mutationFn: async () => ({ id: "root" }),
     }).mutate();
-    // The echo was lost; a minute later someone else reopens the root.
     vi.advanceTimersByTime(60_000);
     await view.receive({ scope: "settles", messageId: "root", threadId: null });
     expect(view.read()).toEqual(["replyPreview", "thread", "timeline"].toSorted());

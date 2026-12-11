@@ -107,7 +107,6 @@ export const discussionPreviewOptions = (
             queryKey: messagesQueryOptions(organizationId, conversationId).queryKey,
             exact: true,
           });
-          // A realtime invalidation keeps its bounded read: it may precede a history patch.
           const reusable = latest?.isActive() && !latest.isStale() && !hasHistoryPatch(latest);
           const settled = latest?.state.status === "success" && latest.state.fetchStatus === "idle";
           const invalidated = client.getQueryState(

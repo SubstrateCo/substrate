@@ -37,7 +37,6 @@ export function useHarnessRecheck(userId: string, organizationId: string) {
     mutationFn: () => readStatus(organizationId, true),
     onSuccess: () =>
       Promise.all([
-        // Read the current snapshot again: a hint may have overtaken the refresh response.
         client.resetQueries({
           queryKey: queryKeys.harnessStatus(userId, organizationId),
           exact: true,

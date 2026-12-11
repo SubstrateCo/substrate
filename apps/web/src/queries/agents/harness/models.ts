@@ -14,7 +14,6 @@ export const harnessModelsQueryOptions = (
 ) =>
   queryOptions({
     queryKey: queryKeys.harnessModels(userId, organizationId, harness, agentId),
-    // Reusing a native snapshot must not restart its five-minute freshness window.
     staleTime: (query) =>
       Math.max(
         0,

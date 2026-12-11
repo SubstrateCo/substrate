@@ -34,7 +34,6 @@ function mountedReads(client: QueryClient) {
     attention: queryKeys.attention("user"),
   };
   const reads = { links: 0, replyTargets: 0, unread: 0, attention: 0 };
-  // The reply target shows the sent message, so an edit of it refreshes the target.
   const data = { root: { id: "sent" }, message: { id: "sent" } };
   const read = async (name: keyof typeof keys) => {
     reads[name]++;
@@ -63,13 +62,9 @@ test("the echo of a message this client sent reads none of its links, reply targ
     }).mutate({ body: "Hello" });
     await advanceTimersAsync(0);
     expect(view.reads).toEqual({ links: 1, replyTargets: 1, unread: 0, attention: 0 });
-    // The sender's own message never counts as unread or needing attention.
     await cache.receive(messageChange("sent", "messages"));
     await advanceTimersAsync(25);
     expect(view.reads).toEqual({ links: 1, replyTargets: 1, unread: 0, attention: 0 });
-    // A message from another device or person, and an edit of the sent one, still refresh. A new
-    // top-level message changes no preview of another message, and changes attention only
-    // through its notifications hint.
     await cache.receive(messageChange("elsewhere", "messages"));
     await advanceTimersAsync(25);
     expect(view.reads).toEqual({ links: 2, replyTargets: 1, unread: 1, attention: 0 });

@@ -20,10 +20,14 @@ import { z } from "zod";
 const reads: string[] = [];
 let pending: Promise<void> | undefined;
 let failed = false;
+let directoryFailed = false;
 const api = { ...(await import("@/api/tasks/requests")) };
 await mock.module("@/api/tasks/requests", () => ({
   ...api,
-  listProjects: async () => [],
+  listProjects: async () => {
+    if (directoryFailed) throw new Error("Directory unavailable");
+    return [];
+  },
   getTask: async ({ data }: { data: { organizationId: string; taskEntityId: string } }) => {
     reads.push(`${data.organizationId}:${data.taskEntityId}`);
     await pending;
@@ -31,7 +35,7 @@ await mock.module("@/api/tasks/requests", () => ({
     return { description: `Description ${reads.length}` };
   },
 }));
-const { taskQueryOptions } = await import("./options");
+const { projectsQueryOptions, taskQueryOptions } = await import("./options");
 const { loadTasksRoute } = await import("./route");
 const { TaskOpenLink } = await import("@/components/tasks/task-open-link");
 const { Button } = await import("@/components/ui/button");
@@ -43,6 +47,7 @@ afterEach(() => {
   reads.length = 0;
   pending = undefined;
   failed = false;
+  directoryFailed = false;
 });
 
 async function fixture() {
@@ -258,5 +263,20 @@ test("task route loading isolates workspace cache keys and leaves failures to de
     expect(f.view.getByText("Task unavailable")).toBeTruthy();
   } finally {
     f.close();
+  }
+});
+
+test("a failed project directory preload does not block loading the requested task", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  directoryFailed = true;
+  try {
+    await loadTasksRoute({ queryClient: client, organizationId: "org" }, "first");
+    expect(reads).toEqual(["org:first"]);
+    expect(client.getQueryData(taskQueryOptions("org", "first").queryKey)).toEqual({
+      description: "Description 1",
+    });
+    expect(client.getQueryState(projectsQueryOptions("org").queryKey)?.status).toBe("error");
+  } finally {
+    client.clear();
   }
 });

@@ -16,7 +16,6 @@ type Written = Awaited<ReturnType<typeof mutateTasks>>;
 
 const projectKey = queryKeys.project("org", "project");
 
-// The optimistic patch and the assertions read only task IDs and titles.
 const project = (title: string) => ({ tasks: [{ entityId: "task", title }], links: [] });
 
 function change(domain: Extract<RealtimeEvent, { type: "change" }>["domain"]) {

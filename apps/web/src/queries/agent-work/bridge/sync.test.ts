@@ -43,11 +43,21 @@ test("transcript progress refreshes only the turn's events, not homed agents or 
   const { invalidated, batcher } = setup();
   batcher.receive({ turnId: "t1" });
   jest.advanceTimersByTime(window);
-  // Baseline: homed agents, and the runs with their envelopes under the events key, on each one.
   expect(invalidated).toEqual([queryKeys.agentWorkTurnEvents("user", "org", "t1")]);
   const events = queryKeys.agentWorkTurnEvents("user", "org", "t1");
   const runs = queryKeys.agentWorkTurnRuns("user", "org", "t1");
   expect(runs.slice(0, events.length)).not.toEqual(events);
+  batcher.dispose();
+});
+
+test("an agent memory change refreshes homed agents and its memory without reading any transcript", () => {
+  const { invalidated, batcher } = setup();
+  batcher.receive({ userAgentId: "a1" });
+  jest.advanceTimersByTime(window);
+  expect(invalidated).toEqual([
+    queryKeys.agentWorkHomed("user", "org"),
+    queryKeys.agentWorkMemory("user", "org", "a1"),
+  ]);
   batcher.dispose();
 });
 

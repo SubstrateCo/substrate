@@ -6,6 +6,7 @@ import {
   invalidateAddedMembers,
   invalidateConversationLists,
   invalidateDirectMessage,
+  invalidateSentMessage,
 } from "./mutations";
 import { expect, test } from "bun:test";
 
@@ -40,6 +41,24 @@ test("creating, joining or transferring a conversation refreshes conversation li
       queryKeys.messages("org", "conversation"),
       [...queryKeys.search("org"), "term"],
       queryKeys.conversations("other"),
+    ],
+  ));
+
+test("a send refreshes its bounded preview and marks search stale without invalidating patched history", () =>
+  expectInvalidates(
+    (client) => invalidateSentMessage(client, "org", "conversation", "Hello"),
+    [
+      queryKeys.discussionPreview("org", "conversation"),
+      [...queryKeys.search("org"), "term"],
+      [...queryKeys.searchPages("org"), "term"],
+    ],
+    [
+      queryKeys.discussionPreview("org", "other"),
+      queryKeys.discussionPreview("other", "conversation"),
+      queryKeys.messages("org", "conversation"),
+      queryKeys.messages("org", "conversation", "thread"),
+      queryKeys.messageUnread("org"),
+      [...queryKeys.search("other"), "term"],
     ],
   ));
 

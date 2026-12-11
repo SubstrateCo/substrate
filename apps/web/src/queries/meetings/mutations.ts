@@ -38,7 +38,6 @@ export function meetingMutationOptions(
   ) => {
     const current = captureSnapshot();
     const ringsKey = queryKeys.meetingRingList(organizationId, conversationId);
-    // A recheck may finish while the mutation response waits for media cleanup.
     if (
       current.query !== previous.query ||
       current.dataUpdateCount !== previous.dataUpdateCount ||

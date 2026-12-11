@@ -1,3 +1,4 @@
+import { ApiError } from "@substrate/contracts/http-result";
 import type { MeetingSnapshot } from "@substrate/contracts/meetings";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -33,6 +34,32 @@ const activeMeeting: MeetingSnapshot = {
 };
 
 describe("meeting snapshot polling", () => {
+  test("a transient snapshot failure retries once, while lost access is not retried", async () => {
+    for (const [error, expectedReads] of [
+      [new Error("Offline"), 2],
+      [new ApiError("FORBIDDEN", "No access.", 403), 1],
+    ] as const) {
+      const client = new QueryClient();
+      let reads = 0;
+      try {
+        const result = await client
+          .query({
+            ...meetingQueryOptions("org", "channel"),
+            retryDelay: 0,
+            queryFn: async () => {
+              reads++;
+              throw error;
+            },
+          })
+          .catch((failure: Error) => failure);
+        expect(result).toBe(error);
+        expect(reads).toBe(expectedReads);
+      } finally {
+        client.clear();
+      }
+    }
+  });
+
   test("thread snapshots do not overwrite the conversation call or ring inbox", () => {
     const client = new QueryClient();
     const conversation = meetingQueryOptions("organization", "channel");
@@ -122,7 +149,6 @@ test("healthy heartbeat snapshots avoid GETs, but a stalled signaling queue stil
       client.setQueryData(options.queryKey, activeMeeting);
     }
     expect(reads).toBe(0);
-    // No response can reach the cache while heartbeat waits in the signaling queue.
     await advanceTimersAsync(14_000);
     expect(reads).toBe(0);
     await advanceTimersAsync(1_000);
@@ -153,7 +179,6 @@ for (const scope of ["call", undefined] as const) {
         },
       }).subscribe(() => {});
     };
-    // The joined session and a channel header share one snapshot; a thread header has its own.
     const unsubscribes = [
       observe(meetingQueryOptions("org", "channel", "joined"), "joined"),
       observe(meetingQueryOptions("org", "channel"), "joined"),
@@ -172,7 +197,6 @@ for (const scope of ["call", undefined] as const) {
       });
       await advanceTimersAsync(100);
       expect(reads).toEqual({ joined: 1, header: scope ? 0 : 1 });
-      // A view outside the call reads it again when it next loads.
       expect(
         client.getQueryState(queryKeys.meeting("org", "channel", "thread"))?.isInvalidated,
       ).toBe(!!scope);
@@ -227,7 +251,6 @@ for (const { call, live, reads } of [
     environmentManager.setIsServer(() => false);
     const client = new QueryClient();
     const options = meetingQueryOptions("org", "channel", undefined, undefined, live);
-    // Read a minute ago, when the person last opened this conversation.
     client.setQueryData(options.queryKey, call ? activeMeeting : { ...activeMeeting, call: null }, {
       updatedAt: Date.now() - 60_000,
     });
@@ -240,13 +263,11 @@ for (const { call, live, reads } of [
       },
     });
     const cache = testRealtimeCache(client);
-    // The conversation opens again.
     const unsubscribe = observer.subscribe(() => {});
     try {
       await advanceTimersAsync(100);
       expect(count).toBe(reads);
       if (!call && live) {
-        // A call starts: the hint to every viewer reads it.
         await cache.receive({
           version: 1,
           type: "change",

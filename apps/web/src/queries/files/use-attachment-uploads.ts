@@ -42,7 +42,6 @@ export function useAttachmentUploads(existingCount = 0) {
     )
       .then((fileId) => update({ type: "complete", attempt: item.attempt, fileId }))
       .catch((error: Error) => {
-        // A retry cannot help until files are deleted, so say why instead of "Upload failed".
         if (isCurrent() && error instanceof ApiError && error.code === "STORAGE_QUOTA_EXCEEDED")
           setError(error.userMessage ?? "The workspace is out of file storage.");
         update({ type: "fail", attempt: item.attempt });

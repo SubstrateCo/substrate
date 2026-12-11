@@ -69,7 +69,6 @@ export function refreshAfterRecordWrite(
   kind: CrmExport["kind"],
   data: RecordWrite,
 ) {
-  // A new contact or company has no relationships yet: it shows only in its list and search.
   if (data.action === "createContact" || data.action === "createCompany")
     return invalidateTargets(client, [
       {

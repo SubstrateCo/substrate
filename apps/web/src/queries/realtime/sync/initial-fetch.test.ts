@@ -221,7 +221,6 @@ test("ready waits for the reads the replay covers without repeating them, and re
     );
     await advanceTimersAsync(0);
     time = 200;
-    // The server covers what arrived from time 100 on: the read at 50 may have missed a change.
     const ready = cache.receive(coveredReady({ coveredMs: 100 }));
     await advanceTimersAsync(0);
     expect(health).toEqual(["syncing"]);

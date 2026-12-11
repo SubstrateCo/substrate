@@ -60,7 +60,6 @@ export function createRefresh({
     const holders = holds.holders();
     const readSince = (query: Query) =>
       (since !== undefined && (fetchStarts.get(query) ?? 0) > since) || !!isCurrentRead?.(query);
-    // Another mounted query that this refresh reads, or read since, writes this one's data.
     const fetchedSince = (query: Query) =>
       readSince(query) || writtenAlongRead(queryClient, query, (carrier) => refetched(carrier));
     const matching = (predicate: (query: Query) => boolean) =>
@@ -82,7 +81,6 @@ export function createRefresh({
             query,
           ),
       );
-    // One pass finds both the held queries and the reads in flight.
     const held = new Map<string, Query>();
     const inflight = new Map<string, Query>();
     for (const [hash, query] of matching(
@@ -106,7 +104,6 @@ export function createRefresh({
         { cancelRefetch: false },
       ),
     );
-    // Marks detached reads stale directly: they are already found, so no further pass is needed.
     if (detach) for (const query of inflight.values()) query.invalidate();
     const deferred = loads.map(async ({ query, promise, refetch }) => {
       let marked: boolean;
@@ -126,7 +123,6 @@ export function createRefresh({
       if (!readAgain || job.cancelled()) return;
       await queryClient.query({ ...query.options, queryKey: query.queryKey });
     });
-    // Reads that start after the hold already show the change.
     const heldSince = held.size ? (since ?? tick()) : 0;
     for (const query of held.values()) {
       const target: RealtimeQueryTarget = { queryKey: query.queryKey, exact: true };
@@ -134,7 +130,6 @@ export function createRefresh({
       job.detach(
         holds.released(holders.get(query.queryHash)!).then(() => {
           if (job.cancelled()) return;
-          // The refresh would skip a query that is gone or was read since; skip its passes too.
           const current = queryClient.getQueryCache().get(query.queryHash);
           if (!current || (fetchStarts.get(current) ?? 0) > heldSince) return;
           return refresh([target], job, { since: heldSince, inflightReads });

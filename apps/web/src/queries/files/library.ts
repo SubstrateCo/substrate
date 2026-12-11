@@ -69,8 +69,6 @@ export function invalidateFileLibrary(
   const library = queryKeys.fileLibrary(organizationId);
   const ids = touched.recordIds ?? [];
   return invalidateTargets(client, [
-    // Not the previews: a file record's content never changes, and a preview reads the stored
-    // object again.
     { queryKey: [...library, "list"] },
     { queryKey: [...library, "record"] },
     { queryKey: [...library, "access"] },
@@ -97,12 +95,10 @@ export function useFileLibraryMutations(organizationId: string) {
   const refresh = (touched?: Parameters<typeof invalidateFileLibrary>[2]) =>
     invalidateFileLibrary(client, organizationId, touched);
   return {
-    // A new folder has nothing that names it yet.
     create: useMutation({
       mutationFn: (input: z.output<typeof createFolder>) => createFileFolder(organizationId, input),
       onSuccess: () => refresh(),
     }),
-    // A saved file links back to the record or message it came from.
     save: useMutation({
       mutationFn: (input: z.output<typeof saveFile>) => saveLibraryFile(organizationId, input),
       onSuccess: (_result, input) =>

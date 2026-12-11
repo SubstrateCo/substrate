@@ -61,7 +61,6 @@ for (const action of ["leave", "end", "remove"] as const) {
       expect(readRings).toHaveBeenCalledTimes(1);
       expect(rings.getCurrentResult().data).toEqual({ rings: [] });
 
-      // A later remote change must still be read, even just after the local response.
       await client.invalidateQueries({ queryKey: key });
       expect(snapshotGets).toBe(1);
     } finally {

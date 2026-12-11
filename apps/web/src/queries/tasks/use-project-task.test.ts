@@ -26,7 +26,6 @@ test("an open task comes from the project detail without its own read", () => {
 });
 
 test("an archived task, opened from the Archived tab or a link, loads and then opens", () => {
-  // Before the fix, a task missing from the open list was unavailable at once.
   expect(projectTaskState(detail, "archived", pending)).toEqual({ status: "loading" });
   expect(
     projectTaskState(detail, "archived", { data: archived, isPending: false, error: null }),
@@ -34,7 +33,6 @@ test("an archived task, opened from the Archived tab or a link, loads and then o
 });
 
 test("the task just archived from its open details stays open, now archived", () => {
-  // The archive moves it out of the open list; its own read returns it archived.
   const after = { tasks: [] };
   expect(projectTaskState(after, "open", pending)).toEqual({ status: "loading" });
   const read = { ...open, archivedAt: "2026-12-02T00:00:00.000Z" };

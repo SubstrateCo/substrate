@@ -13,7 +13,6 @@ export const realtimeSyncMachine = defineMachine({
     ready: { from: open, to: "syncing" },
     synced: { from: ["syncing"], to: "live" },
     syncFailed: { from: ["syncing"], to: "degraded" },
-    // A sync in progress decides the state; background outcomes wait for it.
     reconciled: { from: ["idle", "live", "degraded"], to: "live" },
     failed: { from: ["idle", "live", "degraded"], to: "degraded" },
     forbidden: { from: open, to: "revoked" },

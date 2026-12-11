@@ -65,8 +65,6 @@ export function createPresenceSubscription({
       return;
     watched = next;
     const attempt = ++generation;
-    // Keep continuously watched actors stable during navigation. Reconnects and access
-    // rechecks still discard known state before requesting a fresh snapshot.
     if (force) clear();
     else {
       queryClient.setQueryData<PresenceSnapshot>(key, (previous = {}) =>
@@ -139,7 +137,6 @@ export function createPresenceSubscription({
           }
           return next;
         });
-        // Each entry also says whether its actor is in a call: listed in `calls` or not.
         const calls = new Set(event.calls);
         queryClient.setQueryData<PresenceCallsSnapshot>(callsKey, (previous = {}) => {
           const next = { ...previous };

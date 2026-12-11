@@ -257,7 +257,6 @@ test("access rechecks reset a mounted snapshot observer, then force a fresh unch
     expect(observer.getCurrentResult().data).toEqual({});
     await cache.receive(event);
     expect(observer.getCurrentResult().data).toBeUndefined();
-    // Request only after reset finishes, or its fresh response would be erased.
     f.subscription.refresh();
     expect(watches).toEqual([
       { actorIds: ["alice", "bob"] },
@@ -363,7 +362,6 @@ test("an entry without its actor in calls ends that actor's call, and a disconne
     calls: ["alice", "bob"],
   });
   expect(calls()).toEqual({ alice: true, bob: true });
-  // Alice's call ended while she stayed active; Bob is not in this event and keeps his call.
   f.subscription.receive({
     type: "presence",
     version: 1,

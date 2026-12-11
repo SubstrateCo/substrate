@@ -127,7 +127,6 @@ export async function patchMessageReactions(
       if (reads.get(messageId) === read) reads.delete(messageId);
       return false;
     }
-    // A newer read of this message applies its own, newer reactions.
     if (reads.get(messageId) !== read) return true;
     reads.delete(messageId);
     writeReactions(client, messageId, pages, reactions);

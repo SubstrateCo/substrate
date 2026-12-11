@@ -38,11 +38,9 @@ export function recheckPrivate(queryClient: QueryClient, predicate: QueryPredica
   for (const query of queryClient.getQueryCache().findAll({ predicate })) {
     if (query.getObserversCount() === 0)
       queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
-    // A disabled query is not read again, so nothing would check its value.
     else if (query.isDisabled()) query.reset();
   }
   const along = (query: Query) => writtenAlongRead(queryClient, query, predicate);
-  // Cancels reads in flight: they may have started before the access change.
   return Promise.all([
     queryClient.invalidateQueries({ predicate: (query) => predicate(query) && !along(query) }),
     queryClient.invalidateQueries({

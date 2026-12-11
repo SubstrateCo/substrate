@@ -76,8 +76,6 @@ export function useRecordSectionsPending(
       (!!hiding.relatedContext && !relatedContext.isFetched) ||
       (!!hiding.followUps && !followUps.isFetched) ||
       (!!hiding.meetingsOf && !meetings.isFetched));
-  // Wait only for the first load. A read that starts later, such as the messages of a discussion
-  // the person just started, must not unmount the open record and the work in it.
   const [shown, setShown] = useState<string | null>(null);
   if (!pending && enabled && shown !== entityId) setShown(entityId);
   return pending && shown !== entityId;

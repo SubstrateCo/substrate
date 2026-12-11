@@ -32,7 +32,6 @@ export async function invalidateChangedMessage(
   change?: MessageChange,
   { loadUnread = unreadCounts }: { loadUnread?: typeof unreadCounts } = {},
 ) {
-  // Callers have the message ID, but not its thread. Reuse the loaded message when available.
   const message = messageId
     ? client
         .getQueryCache()
@@ -40,7 +39,6 @@ export async function invalidateChangedMessage(
         .flatMap((query) => messageHistoryCache.read(query) ?? [])
         .find((row) => row.id === messageId)
     : undefined;
-  // Without the loaded message, its thread is unknown, so the whole conversation refreshes.
   const targets = domainTargets(
     "messaging",
     organizationId,
@@ -48,7 +46,6 @@ export async function invalidateChangedMessage(
     message ? change : undefined,
     { messageId, threadId: message ? (message.threadId ?? null) : undefined },
   );
-  // A change of one message changes only its conversation's unread row.
   const unread = hashKey(queryKeys.messageUnread(organizationId));
   const recount =
     !!message &&

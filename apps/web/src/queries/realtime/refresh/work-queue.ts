@@ -35,7 +35,6 @@ interface Entry {
 export function createWorkQueue() {
   const queued: Entry[] = [];
   const running = new Set<Entry>();
-  // Work that revocation or disposal can still cancel: running or detached.
   const live = new Set<Entry>();
   const entry = (kind: WorkKind, run: Run): Entry => {
     let cancelled = false;

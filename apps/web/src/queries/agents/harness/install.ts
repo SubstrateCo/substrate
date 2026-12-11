@@ -40,7 +40,6 @@ export function harnessInstallQueryOptions(
           const last = previous();
           let next = await bridge.readInstall({ jobId, cursor: last?.cursor ?? 0 });
           let result = appendInstallOutput(last, next);
-          // A terminal job has a fixed, bounded log. Drain it before polling stops.
           while (next.status !== "running" && next.hasMore) {
             next = await bridge.readInstall({ jobId, cursor: next.cursor });
             result = appendInstallOutput(result, next);
@@ -53,8 +52,6 @@ export function harnessInstallQueryOptions(
 
 export function useHarnessInstallMutations(userId: string, organizationId: string) {
   const client = useQueryClient();
-  // A new or updated CLI changes what is detected and which models and sign-ins it offers. The
-  // picker pins the catalogs it opens with, so stale ones are dropped instead of kept for a refetch.
   const refreshHarnesses = () =>
     Promise.all([
       invalidateTargets(client, [{ queryKey: queryKeys.allHarnessStatus(userId) }]),

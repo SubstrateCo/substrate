@@ -50,8 +50,6 @@ export function useConversationTarget(
     }
     return undefined;
   }, [cache, client, historyFilter, conversationId, messageId, options.queryKey]);
-  // Keep this derived, not seeded into the target cache: invalidation or loss of the authorized
-  // history must immediately restore the server lookup, including moved-message recovery.
   const root = useSyncExternalStore(subscribe, snapshot);
   const lookupOptions = useMemo(() => ({ ...options, enabled: !root }), [options, root]);
   const lookup = useQuery(lookupOptions);

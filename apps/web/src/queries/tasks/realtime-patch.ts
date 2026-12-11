@@ -65,7 +65,6 @@ export function createProjectPatcher({
     const query = client.getQueryCache().find({ queryKey: key, exact: true });
     const updates = query?.state.dataUpdateCount;
     let applied = false;
-    // More tasks than one hint may name is a bulk change: read the detail whole.
     if (ids.length > realtimeTaskLimit || !canPatchProject(client, organizationId, projectId)) {
       for (const waiter of waiters) waiter.resolve(false);
       return;

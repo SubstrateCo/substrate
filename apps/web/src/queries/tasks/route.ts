@@ -9,13 +9,9 @@ export async function loadTasksRoute(
 ) {
   const { queryClient, organizationId } = context;
   await Promise.all([
-    queryClient.query(projectsQueryOptions(organizationId)).catch(() => {
-      // Keep directory failures in the workspace's existing error and retry view.
-    }),
+    queryClient.query(projectsQueryOptions(organizationId)).catch(() => {}),
     taskId
-      ? queryClient.query(taskQueryOptions(organizationId, taskId)).catch(() => {
-          // Task details retain their own access, unavailable and retry states.
-        })
+      ? queryClient.query(taskQueryOptions(organizationId, taskId)).catch(() => {})
       : undefined,
   ]);
 }

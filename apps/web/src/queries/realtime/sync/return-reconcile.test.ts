@@ -27,7 +27,6 @@ test("a window hidden for five minutes or more reconciles once when it returns",
   const f = windowAt();
   f.window.leave();
   f.at(5 * 60_000);
-  // Focus and visibility both report the return.
   f.window.back();
   f.window.back();
   expect(f.reconciles()).toBe(1);

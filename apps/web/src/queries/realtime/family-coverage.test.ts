@@ -117,8 +117,6 @@ test("a renamed contact refreshes the calendar events that name it, and a compan
       [other, event(crypto.randomUUID())],
     ]),
   ).toEqual([naming]);
-  // Owned deals show their company's name and sit under the responsible key, which every
-  // record detail hint refreshes.
   const company = crypto.randomUUID();
   const deals: QueryKey = [...queryKeys.responsible("org"), "deals"];
   const { audience: _companyAudience, ...companyRenamed } = recordHint(

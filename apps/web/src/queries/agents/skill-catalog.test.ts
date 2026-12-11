@@ -7,7 +7,6 @@ import { skillPackagesOptions, subscribeSkillChanges } from "./skill-catalog";
 import { expect, test } from "bun:test";
 
 test("skill packages refresh on the desktop's change event, not on a timer", () => {
-  // Baseline: the packages view scanned the skills folder over the bridge every 60 s while open.
   // SAFETY: the options only read the controller's scan, which this one implements.
   const controller = { scan: async () => ({ skills: [] }) } as never;
   const options = skillPackagesOptions("user", "org", "a1", "opencode", controller);
