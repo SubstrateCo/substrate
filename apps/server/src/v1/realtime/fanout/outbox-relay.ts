@@ -15,7 +15,8 @@ const outboxRetryMs = 11_000;
 interface Dependencies {
   claim: () => Promise<OutboxBatch[]>;
   send: (message: string) => Promise<void>;
-  finish: (id: string) => Promise<void>;
+  /** Queues the batched outbox delete. Does not wait for it. */
+  finish: (id: string) => void;
   reportFailure: (message: string) => void;
 }
 
@@ -37,7 +38,7 @@ export const createOutboxRelay = Effect.fn("createOutboxRelay")(function* (
           dependencies.reportFailure("Realtime relay could not publish; it will retry.");
           return;
         }
-        await dependencies.finish(batch.id);
+        dependencies.finish(batch.id);
       }
       if (batches.length < claimLimit) return;
     }

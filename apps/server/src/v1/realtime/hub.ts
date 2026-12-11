@@ -16,6 +16,7 @@ import type { HeldView } from "@substrate/database/trusted";
 
 import { changesIdentity } from "../../shared/workspace-changes";
 import type { PresenceRealtime } from "../presence/realtime";
+import { Effect, Exit, Scope } from "effect";
 
 export interface Change extends Partial<RecordDetail> {
   id: string;
@@ -236,7 +237,7 @@ export function createRealtimeHub(
   const isStopped = () => stopped;
   let running = false;
   let nextHeartbeat = 0;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let tickScope: Scope.Closeable | undefined;
 
   /**
    * The leases of these views, except where another connection of the same person on this
@@ -722,14 +723,24 @@ export function createRealtimeHub(
       }
     },
     start() {
-      if (timer || isStopped()) return;
-      timer = setInterval(() => void this.tick(), Math.min(heartbeatMs, 10_000));
-      timer.unref();
+      if (tickScope || isStopped()) return;
+      const scope = Effect.runSync(Scope.make());
+      tickScope = scope;
+      const tick = () => this.tick();
+      const interval = Math.min(heartbeatMs, 10_000);
+      Effect.runSync(
+        Effect.gen(function* () {
+          for (;;) {
+            yield* Effect.sleep(interval);
+            yield* Effect.promise(tick);
+          }
+        }).pipe(Effect.forkIn(scope)),
+      );
     },
     stop() {
       stopped = true;
-      if (timer) clearInterval(timer);
-      timer = undefined;
+      if (tickScope) void Effect.runPromise(Scope.close(tickScope, Exit.void));
+      tickScope = undefined;
       for (const connection of connections) remove(connection, 1001, "Server stopping");
     },
     get size() {

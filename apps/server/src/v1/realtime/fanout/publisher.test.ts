@@ -1,7 +1,8 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { batchOutboxFinish, createRefreshPublisher } from "./publisher";
+import { createOutboxFinisher, createRefreshPublisher } from "./publisher";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 test("delivery failure does not turn a committed operation into an error", async () => {
   let failures = 0;
@@ -63,38 +64,61 @@ test("a stored batch that fails to publish stays for the relay", async () => {
 
 test("concurrently published batches leave the outbox in one delete, and only once published", async () => {
   const deletes: string[][] = [];
-  const finisher = batchOutboxFinish(async (ids) => {
-    deletes.push(ids);
-  }, 60_000);
-  const publish = createRefreshPublisher(
-    async (message) => {
-      if (message.includes("unsent")) throw new Error("Valkey unavailable");
-    },
-    () => {},
-    { record: async () => {}, finish: finisher.finish, retry: () => {} },
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const finisher = yield* createOutboxFinisher(async (ids) => {
+        deletes.push(ids);
+      }, 60_000);
+      const publish = createRefreshPublisher(
+        async (message) => {
+          if (message.includes("unsent")) throw new Error("Valkey unavailable");
+        },
+        () => {},
+        { record: async () => {}, finish: finisher.finish, retry: () => {} },
+      );
+      const batch = (id: string) => ({ id, changes: [{ ...hint, id: `${id}-event` }] });
+      yield* Effect.promise(() =>
+        Promise.all(["first", "second", "unsent", "third"].map((id) => publish([hint], batch(id)))),
+      );
+      // Publishing does not wait for the delete; nothing is deleted before the flush.
+      expect(deletes).toEqual([]);
+      yield* finisher.flush;
+      expect(deletes).toEqual([["first", "second", "third"]]);
+      yield* finisher.flush;
+      expect(deletes).toHaveLength(1);
+    }).pipe(Effect.scoped),
   );
-  const batch = (id: string) => ({ id, changes: [{ ...hint, id: `${id}-event` }] });
-  await Promise.all(["first", "second", "unsent", "third"].map((id) => publish([hint], batch(id))));
-  // Publishing does not wait for the delete; nothing is deleted before the flush.
-  expect(deletes).toEqual([]);
-  await finisher.flush();
-  expect(deletes).toEqual([["first", "second", "third"]]);
-  await finisher.flush();
-  expect(deletes).toHaveLength(1);
+});
+
+test("closing the scope flushes queued outbox deletes", async () => {
+  const deletes: string[][] = [];
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const finisher = yield* createOutboxFinisher(async (ids) => {
+        deletes.push(ids);
+      }, 60_000);
+      finisher.finish("queued");
+    }).pipe(Effect.scoped),
+  );
+  expect(deletes).toEqual([["queued"]]);
 });
 
 test("a failed outbox delete leaves the rows for the relay without failing later deletes", async () => {
   const deletes: string[][] = [];
   let fail = true;
-  const finisher = batchOutboxFinish(async (ids) => {
-    if (fail) throw new Error("Database unavailable");
-    deletes.push(ids);
-  }, 1);
-  await finisher.finish("lost");
-  await finisher.flush();
-  fail = false;
-  await finisher.finish("next");
-  await finisher.flush();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const finisher = yield* createOutboxFinisher(async (ids) => {
+        if (fail) throw new Error("Database unavailable");
+        deletes.push(ids);
+      }, 1);
+      finisher.finish("lost");
+      yield* finisher.flush;
+      fail = false;
+      finisher.finish("next");
+      yield* finisher.flush;
+    }).pipe(Effect.scoped),
+  );
   expect(deletes).toEqual([["next"]]);
 });
 

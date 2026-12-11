@@ -14,7 +14,7 @@ import { createPresenceStore } from "../presence/store/store";
 import { createPresenceSubscription } from "../presence/subscription";
 import { createRealtimeSubscription } from "./fanout/subscription";
 import { createRealtimeHub, type Change, type RealtimeHub } from "./hub";
-import { coalesceReceivers } from "./receivers";
+import { createReceiverCoalescer, type ReceiverResolver } from "./receivers";
 import { Clock, Effect } from "effect";
 
 export async function dispatchRealtimeChanges(
@@ -59,16 +59,16 @@ export function createRealtimeService({
     },
   );
   const presence = createPresenceRealtime(db, store, presenceSubscription);
+  // The coalescer is scoped to the service start. Lookups before start fail at once.
+  let resolveReceiver: ReceiverResolver = () =>
+    Promise.reject(new Error("Receiver coalescer is not started."));
   const hub = createRealtimeHub({
     presence,
     viewing: {
       extend: (views) => extendHeldViews(db, views),
       end: (views) => endHeldViews(db, views),
     },
-    authenticate: createRealtimeAuthenticator(
-      auth.api,
-      coalesceReceivers((identities) => resolveReceivers(db, identities)),
-    ),
+    authenticate: createRealtimeAuthenticator(auth.api, (identity) => resolveReceiver(identity)),
     recipients: (audience, candidates) => audienceRecipients(db, audience, candidates),
     reportFailure: () => {
       failures++;
@@ -120,6 +120,9 @@ export function createRealtimeService({
           hub.stop();
           store.close();
         }),
+      );
+      resolveReceiver = yield* createReceiverCoalescer((identities) =>
+        resolveReceivers(db, identities),
       );
       yield* Effect.tryPromise({
         try: async () => {

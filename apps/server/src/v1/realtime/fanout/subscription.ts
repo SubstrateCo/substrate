@@ -1,8 +1,10 @@
 import { realtimeAudience, realtimeDetail, realtimeDomain } from "@substrate/contracts/realtime";
 
 import { environment } from "../../../environment";
+import { BackgroundWorkError } from "../../../shared/background-work-error";
 import type { Change } from "../hub";
 import { RedisClient } from "bun";
+import { Clock, Deferred, Effect, Exit, Queue, Random, Scope } from "effect";
 import { z } from "zod";
 
 const changes = z.array(
@@ -13,6 +15,11 @@ const changes = z.array(
     ...realtimeDetail,
   }),
 );
+
+/** Reconnect delay doubles from this base to the cap. A connection that lived a minute resets it. */
+const reconnectBaseMs = 1_000;
+const reconnectMaxMs = 30_000;
+const reconnectResetAfterMs = 60_000;
 
 export function createRealtimeSubscription({
   receive,
@@ -25,55 +32,108 @@ export function createRealtimeSubscription({
   url?: string;
   topic?: string;
 }) {
-  let client: RedisClient | undefined;
-  let retry: ReturnType<typeof setTimeout> | undefined;
+  const scope = Effect.runSync(Scope.make());
+  const firstReady = Promise.withResolvers<void>();
+  let started = false;
   let stopped = false;
-  const isStopped = () => stopped;
+  let activeClient: RedisClient | undefined;
 
-  async function connect() {
-    if (stopped) return;
-    const current = new RedisClient(url, {
-      autoReconnect: false,
-      enableOfflineQueue: false,
-      connectionTimeout: 1_000,
-    });
-    client = current;
-    function unavailable() {
-      if (stopped || client !== current) return;
-      setAvailable(false);
-      current.onclose = null;
-      current.close();
-      clearTimeout(retry);
-      retry = setTimeout(() => void connect(), 1_000);
-      retry.unref();
-    }
-    current.onclose = unavailable;
-    try {
-      await current.connect();
-      await current.subscribe(topic, (message) => {
-        try {
-          const batch = changes.parse(JSON.parse(message));
-          void receive(batch).catch(unavailable);
-        } catch {
-          unavailable();
-        }
+  // One connection. Messages queue in arrival order; a parse failure, a receive failure,
+  // or a closed socket ends the attempt, and the scoped client closes with it.
+  const attempt = Effect.scoped(
+    Effect.gen(function* () {
+      const down = yield* Deferred.make<void, BackgroundWorkError>();
+      const queue = yield* Queue.unbounded<Change[]>();
+      const fail = (cause: unknown) =>
+        Deferred.doneUnsafe(
+          down,
+          Exit.fail(
+            new BackgroundWorkError({
+              cause: cause instanceof Error ? cause : new Error("Realtime subscription failed."),
+            }),
+          ),
+        );
+      const client = yield* Effect.acquireRelease(
+        Effect.sync(
+          () =>
+            new RedisClient(url, {
+              autoReconnect: false,
+              enableOfflineQueue: false,
+              connectionTimeout: 1_000,
+            }),
+        ),
+        (current) =>
+          Effect.sync(() => {
+            current.onclose = null;
+            current.close();
+            if (activeClient === current) activeClient = undefined;
+          }),
+      );
+      activeClient = client;
+      client.onclose = () => fail(new Error("Realtime subscription connection closed."));
+      yield* Effect.tryPromise({
+        try: () => client.connect(),
+        catch: (cause) => new BackgroundWorkError({ cause }),
       });
-      if (!isStopped() && client === current) setAvailable(true);
-    } catch {
-      unavailable();
+      yield* Effect.tryPromise({
+        try: () =>
+          client.subscribe(topic, (message) => {
+            try {
+              Queue.offerUnsafe(queue, changes.parse(JSON.parse(message)));
+            } catch (cause) {
+              fail(cause);
+            }
+          }),
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      });
+      setAvailable(true);
+      firstReady.resolve();
+      // The down Deferred only ever fails in `fail` above. Its success value never arrives,
+      // so the empty batch here only satisfies the race type.
+      const downBatch: Change[] = [];
+      for (;;) {
+        const batch = yield* Effect.raceFirst(
+          Queue.take(queue),
+          Deferred.await(down).pipe(Effect.as(downBatch)),
+        );
+        yield* Effect.tryPromise({
+          try: () => receive(batch),
+          catch: (cause) => new BackgroundWorkError({ cause }),
+        });
+      }
+    }),
+  );
+
+  const loop = Effect.gen(function* () {
+    const clock = yield* Clock.Clock;
+    let delayMs = reconnectBaseMs;
+    for (;;) {
+      const startedAt = clock.currentTimeMillisUnsafe();
+      yield* Effect.exit(attempt);
+      setAvailable(false);
+      firstReady.resolve();
+      if (clock.currentTimeMillisUnsafe() - startedAt >= reconnectResetAfterMs)
+        delayMs = reconnectBaseMs;
+      const jitter = yield* Random.nextBetween(0.75, 1.25);
+      yield* Effect.sleep(delayMs * jitter);
+      delayMs = Math.min(delayMs * 2, reconnectMaxMs);
     }
-  }
+  });
 
   return {
     start() {
+      if (started || stopped) return firstReady.promise;
+      started = true;
       setAvailable(false);
-      return connect();
+      Effect.runSync(loop.pipe(Effect.forkIn(scope)));
+      return firstReady.promise;
     },
     stop() {
+      if (stopped) return;
       stopped = true;
-      clearTimeout(retry);
       setAvailable(false);
-      client?.close();
+      activeClient?.close();
+      void Effect.runPromise(Scope.close(scope, Exit.void));
     },
   };
 }

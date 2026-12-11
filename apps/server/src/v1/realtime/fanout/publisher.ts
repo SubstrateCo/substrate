@@ -2,50 +2,90 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { OutboxBatch, RealtimeChange } from "@substrate/database/trusted";
 
 import { environment } from "../../../environment";
+import { BackgroundWorkError } from "../../../shared/background-work-error";
 import { RedisClient } from "bun";
+import { Clock, Effect, Latch, Queue } from "effect";
 
 export interface OutboxStore {
   record: (hints: RealtimeHint[]) => Promise<void>;
-  finish: (id: string) => Promise<void>;
+  /** Queues a published row for the batched delete. Never waits for the delete. */
+  finish: (id: string) => void;
   /** Asks the relay to deliver a batch that failed to publish once it is due. */
   retry: () => void;
 }
+
+const flushSignal = Symbol("outbox-flush");
 
 /**
  * Deletes published outbox rows together: the rows that finish within `delayMs` leave in one
  * statement. `finish` only queues, so publishing never waits for the delete. The relay claims a
  * row no sooner than 10 seconds after its commit, so keep `delayMs` far below that. A row whose
- * delete fails, or is still queued when the process stops, stays for the relay.
+ * delete fails, or is still queued when the process stops, stays for the relay. Closing the scope
+ * flushes what is queued.
  */
-export function batchOutboxFinish(finish: (ids: string[]) => Promise<void>, delayMs = 50) {
-  let pending: string[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const running = new Set<Promise<void>>();
-  function flush() {
-    clearTimeout(timer);
-    timer = undefined;
-    const ids = pending;
-    pending = [];
-    if (ids.length) {
-      const deleting = finish(ids)
-        .catch(() => {})
-        .finally(() => running.delete(deleting));
-      running.add(deleting);
+export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* (
+  finish: (ids: string[]) => Promise<void>,
+  delayMs = 50,
+) {
+  const clock = yield* Clock.Clock;
+  const queue = yield* Queue.unbounded<string | typeof flushSignal>();
+  const idle = yield* Latch.make();
+  // Idle starts closed: a flush before the loop first runs must wait for the delete.
+  yield* Latch.close(idle);
+  const flush = Effect.gen(function* () {
+    Queue.offerUnsafe(queue, flushSignal);
+    yield* idle.await;
+  });
+  const loop = Effect.gen(function* () {
+    for (;;) {
+      yield* Latch.close(idle);
+      const batch: string[] = [];
+      let flushing = false;
+      // The first id opens the batch window. A flush on an empty queue settles at once.
+      while (!batch.length) {
+        const event = yield* Queue.take(queue);
+        if (event === flushSignal) {
+          yield* Latch.open(idle);
+          continue;
+        }
+        batch.push(event);
+      }
+      const deadline = clock.currentTimeMillisUnsafe() + delayMs;
+      while (!flushing) {
+        const remaining = deadline - clock.currentTimeMillisUnsafe();
+        if (remaining <= 0) break;
+        const event = yield* Effect.raceFirst(
+          Queue.take(queue),
+          Effect.sleep(remaining).pipe(Effect.as(undefined)),
+        );
+        if (event === undefined) break;
+        if (event === flushSignal) flushing = true;
+        else batch.push(event);
+      }
+      yield* Effect.tryPromise({
+        try: () => finish(batch),
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      }).pipe(
+        Effect.catch(() => Effect.void),
+        Effect.uninterruptible,
+      );
+      if (Queue.sizeUnsafe(queue) === 0) yield* Latch.open(idle);
     }
-    return Promise.all(running).then(() => {});
-  }
+  });
+  yield* loop.pipe(Effect.ensuring(Latch.open(idle)), Effect.forkScoped);
+  yield* Effect.addFinalizer(() =>
+    flush.pipe(
+      Effect.timeout("5 seconds"),
+      Effect.catch(() => Effect.void),
+    ),
+  );
   return {
     finish(this: void, id: string) {
-      pending.push(id);
-      if (!timer) {
-        timer = setTimeout(() => void flush(), delayMs);
-        timer.unref();
-      }
-      return Promise.resolve();
+      Queue.offerUnsafe(queue, id);
     },
     flush,
   };
-}
+});
 
 export function createRefreshPublisher(
   send: (message: string) => Promise<void>,
@@ -70,7 +110,13 @@ export function createRefreshPublisher(
       outbox.retry();
       return;
     }
-    if (stored) await outbox.finish(stored.id).catch(() => {});
+    if (stored) {
+      try {
+        outbox.finish(stored.id);
+      } catch {
+        // The row stays in the outbox for the relay.
+      }
+    }
   };
 }
 

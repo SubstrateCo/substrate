@@ -21,9 +21,11 @@ import { createPostHog } from "./integrations/posthog/client";
 import { createStripeBilling } from "./integrations/stripe/client";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
+import { BackgroundWorkError } from "./shared/background-work-error";
 import { createCommittedPublisher } from "./shared/committed";
 import { createRateLimiter } from "./shared/rate-limit/store";
 import { createScopes } from "./shared/scope/scope";
+import { createWakeLoop } from "./shared/wake-loop";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
 import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
@@ -41,7 +43,7 @@ import { createMeetingSweeper } from "./v1/meetings/sweeper";
 import { createSharingMail } from "./v1/messaging/sharing/mail";
 import { createPush } from "./v1/notifications/push";
 import { createOutboxRelay } from "./v1/realtime/fanout/outbox-relay";
-import { batchOutboxFinish, createRedisPublisher } from "./v1/realtime/fanout/publisher";
+import { createOutboxFinisher, createRedisPublisher } from "./v1/realtime/fanout/publisher";
 import { createRealtimeRoutes } from "./v1/realtime/routes";
 import { createRealtimeService } from "./v1/realtime/service";
 import { Effect, Exit, Scope } from "effect";
@@ -59,7 +61,12 @@ const { mail, billingMail } = Effect.runSync(
 const closeMail = () => Effect.runPromise(Scope.close(mailScope, Exit.void));
 const posthog = environment.posthogApiKey ? createPostHog(environment.posthogApiKey) : undefined;
 const analytics = createAnalytics(posthog, (fact) => resolveMessageAnalytics(readOnlyDb, fact));
-const published = batchOutboxFinish((ids) => finishOutbox(db, ids));
+const outboxScope = Effect.runSync(Scope.make());
+const published = Effect.runSync(
+  createOutboxFinisher((ids) => finishOutbox(db, ids)).pipe(
+    Effect.provideService(Scope.Scope, outboxScope),
+  ),
+);
 const refresh = createRedisPublisher({
   record: async (hints) => {
     await recordOutbox(db, hints);
@@ -67,7 +74,6 @@ const refresh = createRedisPublisher({
   finish: published.finish,
   retry: () => Effect.runSync(outboxRelay.retry),
 });
-const outboxScope = Effect.runSync(Scope.make());
 const outboxRelay = Effect.runSync(
   createOutboxRelay({
     claim: () => claimOutbox(db),
@@ -226,10 +232,7 @@ const server = Bun.serve({
 });
 console.log(`Substrate API listening on ${server.url}`);
 
-let cleaning = false;
 async function cleanup() {
-  if (cleaning) return;
-  cleaning = true;
   try {
     await services.files.cleanup();
   } catch (error) {
@@ -239,13 +242,17 @@ async function cleanup() {
     await pruneRecords(db);
   } catch (error) {
     console.error("Record cleanup failed", error instanceof Error ? error.name : "Unknown error");
-  } finally {
-    cleaning = false;
   }
 }
-void cleanup();
-const cleanupTimer = setInterval(() => void cleanup(), 60 * 60_000);
-cleanupTimer.unref();
+Effect.runSync(
+  createWakeLoop(
+    Effect.tryPromise({
+      try: cleanup,
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    }),
+    { backstopMs: 60 * 60_000 },
+  ).pipe(Effect.provideService(Scope.Scope, workerScope)),
+);
 
 // Without Stripe nobody can pay, so no locked workspace is ever deleted.
 if (stripe)
@@ -260,10 +267,7 @@ if (stripe)
     }).pipe(Effect.provideService(Scope.Scope, workerScope)),
   );
 
-let reviewing = false;
 async function scheduleReviews() {
-  if (reviewing) return;
-  reviewing = true;
   try {
     await publish(await fireReviews(db));
   } catch (error) {
@@ -271,19 +275,22 @@ async function scheduleReviews() {
       "Subscription review scheduling failed",
       error instanceof Error ? error.name : "Unknown error",
     );
-  } finally {
-    reviewing = false;
   }
 }
-const reviewTimer = setInterval(() => void scheduleReviews(), 10 * 60_000);
-reviewTimer.unref();
+Effect.runSync(
+  createWakeLoop(
+    Effect.tryPromise({
+      try: scheduleReviews,
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    }),
+    { backstopMs: 10 * 60_000 },
+  ).pipe(Effect.provideService(Scope.Scope, workerScope)),
+);
 
 let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
-  clearInterval(cleanupTimer);
-  clearInterval(reviewTimer);
   rateLimiter.close();
   void server
     .stop(true)
@@ -293,7 +300,7 @@ function shutdown() {
     .then(() => stopPush())
     .then(() => stopCalendarSync())
     .then(() => stopOutboxRelay())
-    .then(() => published.flush())
+    .then(() => Effect.runPromise(published.flush))
     .then(() => refresh.close())
     .then(() => closeMail())
     .then(() => analytics.drain())
