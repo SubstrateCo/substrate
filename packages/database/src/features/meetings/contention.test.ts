@@ -165,7 +165,6 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
         ),
       );
     expect(removed?.leftAt).toBeInstanceOf(Date);
-    // The start rang everyone; repeated rings to the one person still away reuse that ring.
     expect(
       await db
         .select()
@@ -189,7 +188,6 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
         ),
     ).toHaveLength(1);
     const after = await db.select().from(realtimeOutbox);
-    // Only the removal commits hints: the start already rang this person, so no ring changed.
     expect(after).toHaveLength(before.length + 1);
     const changes = after
       .filter((row) => !before.some((old) => old.id === row.id))

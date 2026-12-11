@@ -121,7 +121,6 @@ test("fresh global approval and channel consent cannot revive an endpoint revoke
   await host.connections.disconnect(connectionId);
   await connectOrganizations(host, partner);
   await shareChannel(host, conversationId);
-  // No sweep or meeting request observes the gap before fresh consent is committed.
   await expectRevokedEndpoint(partner, old);
 });
 
@@ -141,7 +140,6 @@ test("removing and readding a channel member cannot revive their old meeting end
 
   await host.messaging.removeMember(conversationId, fixture.bob);
   await host.messaging.addMembers(conversationId, ["bob@example.com"]);
-  // Readdition finishes before the first meeting reconciliation after removal.
   await expectRevokedEndpoint(bob, old);
 });
 

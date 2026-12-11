@@ -154,7 +154,6 @@ export function createMeetingService({
         })),
       };
     } catch (error) {
-      // Retire only this generation. The other direction and participant stay live.
       await repository.fail(reserved.connection.id, operationId).then(publish);
       if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
       throw error;
@@ -257,7 +256,6 @@ export function createMeetingService({
     },
     join(this: void, scope: WorkspaceScope, input: z.output<typeof meetingJoinInput>) {
       return serviceResult(async () => {
-        // Verify eligibility before issuing relay credentials, and recheck on admission.
         await scope.repositories.meetings.verifyAccess(input.conversationId, input.threadId);
         sfu.requireAvailable();
         limitIce(scope.userId);
@@ -272,8 +270,6 @@ export function createMeetingService({
               input.durationMinutes,
             )
             .then(publish);
-          // Admission retires only this person's replaced endpoints. Other pending cleanup
-          // belongs to the sweeper, not the new participant's connection critical path.
           await Promise.all(
             replacedParticipantIds.map((endpointId) =>
               cleanup({ endpointId }).catch(() => undefined),
@@ -293,7 +289,6 @@ export function createMeetingService({
         limitIce(scope.userId);
         const issued = await ice.issue(scope.organizationId);
         try {
-          // Keep the live credential usable if replacement issuance fails.
           if (current.turnUsername) await ice.revoke(current.turnUsername);
           await scope.repositories.meetings
             .storeIce(input, current.turnUsername, issued.username)

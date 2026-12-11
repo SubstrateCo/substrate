@@ -32,7 +32,6 @@ async function started(emails = ["bob@example.com"]) {
   const meetings = createMeetingRepository(f.db, identity);
   await meetings.enable(channel.id);
   const joined = await meetings.join(channel.id);
-  // Budgets here are for a call after its start rings end; pending rings widen the member scope.
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {
     sources: { microphone: false, camera: false, screen: false },
@@ -72,7 +71,6 @@ test("a heartbeat that changes nothing renews presence without reconciling the c
     demands: [{ participantId: input.participantId, kind: "audio" as const }],
   };
   await bob.meetings.heartbeat(heartbeat);
-  // Alice publishes her microphone on a send connection.
   const [connection] = await f.db
     .insert(meetingConnections)
     .values({
@@ -99,7 +97,6 @@ test("a heartbeat that changes nothing renews presence without reconciling the c
   expect(
     steady.result.result.call?.participants.find((p) => p.id === second.result.participantId),
   ).toMatchObject({ receiveAudio: true, receiveVideo: false });
-  // Alice publishes audio because Bob asks for it.
   expect(
     steady.result.result.call?.participants.find((p) => p.id === input.participantId)?.publishKinds,
   ).toEqual(["audio"]);
@@ -116,16 +113,12 @@ test("a heartbeat that changes nothing renews presence without reconciling the c
     .from(meetingEndpoints)
     .where(eq(meetingEndpoints.id, second.result.participantId));
   expect(renewed!.heartbeatAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
-  // Was 15: a second reconcile read the connections and the pending rings again, and the
-  // snapshot read the connections a third time. Then 12, until the call's endpoints, tracks,
-  // demands and connections came in one statement.
   expect(steady.statements).toBe(9);
 });
 
 test("a heartbeat that lists a publication hints only the call and costs one write", async () => {
   const input = await started();
   const alice = await f.forSession("alice");
-  // Bob listens to Alice, so her microphone stays open once it is listed.
   const bob = await f.forSession("bob");
   const second = await bob.meetings.join(input.conversationId);
   await bob.meetings.heartbeat({
@@ -171,8 +164,6 @@ test("a heartbeat that lists a publication hints only the call and costs one wri
     .from(meetingTracks)
     .where(eq(meetingTracks.connectionId, connection!.id));
   expect(track?.awaitingMedia).toBe(false);
-  // A plain renewal plus the release UPDATE and its hint's outbox row. Was 16: it also ran a second
-  // reconcile, which does not read whether a publication is listed.
   expect(released.statements).toBe(11);
   const again = await measureDatabaseWork(() => alice.meetings.heartbeat(heartbeat));
   expect(again.result.hints).toEqual([]);
@@ -191,7 +182,6 @@ test("closed tracks of a long call stay out of call state, and closing one again
       providerSessionId: "alice-session",
     })
     .returning();
-  // Fifty camera toggles leave fifty closed publications.
   const closed = await f.db
     .insert(meetingTracks)
     .values(
@@ -232,7 +222,6 @@ test("call checks read only the call's people, not every member of a large chann
   const second = await bob.meetings.join(input.conversationId);
   const all = await meetingMembers(f.db, input.conversationId);
   expect(all).toHaveLength(27);
-  // Carol is no participant: the scope holds the viewer, and Alice (host) and Bob (in the call).
   const scoped = await meetingMembers(f.db, input.conversationId, {
     actorIds: [all.find((person) => person.userId === "listener-0")!.actorId],
     callId: input.callId,
@@ -240,7 +229,6 @@ test("call checks read only the call's people, not every member of a large chann
   expect(new Set(scoped.map((person) => person.userId))).toEqual(
     new Set(["alice", "bob", "listener-0"]),
   );
-  // The snapshot and a heartbeat still see both participants with their names.
   const snapshot = await bob.meetings.snapshot(input.conversationId);
   expect(new Set(snapshot.call?.participants.map((p) => p.displayName))).toEqual(
     new Set(["Alice", "Bob"]),
@@ -535,7 +523,6 @@ test("meeting sweep skips idle transactions, avoids duplicate live ring reconcil
   await f.verifyEmails();
   const idle = await measureDatabaseWork(async () => {
     for await (const _ of sweepMeetingState(f.db)) {
-      // Drain generator.
     }
   });
   expect(idle.statements).toBeLessThanOrEqual(2);
@@ -549,7 +536,6 @@ test("meeting sweep skips idle transactions, avoids duplicate live ring reconcil
   });
   const live = await measureDatabaseWork(async () => {
     for await (const _ of sweepMeetingState(f.db)) {
-      // Drain generator.
     }
   });
   expect(live.statements).toBeLessThanOrEqual(12);

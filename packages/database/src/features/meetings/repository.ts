@@ -90,7 +90,6 @@ function connectionIn(
 }
 
 export async function claimCall(db: DatabaseExecutor, call: Call) {
-  // Queue call writers before they read policy or dependent state.
   const [claimed] = await db
     .update(meetingCalls)
     .set({ version: sql`${meetingCalls.version} + 1` })
@@ -160,8 +159,6 @@ export async function callState(db: DatabaseExecutor, call: Call, closedTracks =
 
 async function closeTracks(db: DatabaseExecutor, ids: string[]) {
   if (!ids.length) return;
-  // Call writers are serialized before reading or changing tracks, including provider cleanup.
-  // Closing a source also removes every subscription, even if a receiver keeps asking for it.
   for (const state of ["active", "pending"] as const) {
     const closed = await db
       .update(meetingTracks)
@@ -252,7 +249,6 @@ async function retireEndpoint(
     else await hintEndpoint(db, endpoint.id);
   }
   if (updated && call) hintCallMessage(db, call);
-  // Only the end of a live endpoint changes whether its person is in a call, not a later removal.
   if (updated && !endpoint.endedAt) await hintEndpointPresence(db, endpoint);
   const tracks = await db
     .select()
@@ -325,8 +321,6 @@ export async function reconcileCall(
   const members =
     preloadedMembers ??
     (call.conversationId ? await meetingMembers(db, call.conversationId, { callId: call.id }) : []);
-  // Endpoint, track and demand writers hold the call claim. Connection leases can
-  // change without it, so read those again even when reusing the claimed state.
   let { endpoints, tracks, demands, connections } = preloadedState
     ? {
         ...preloadedState,
@@ -403,7 +397,6 @@ export async function reconcileCall(
     const endedAt = timedOut ? call.endsAt! : new Date();
     await db.update(meetingCalls).set({ endedAt }).where(eq(meetingCalls.id, call.id));
     hintCall(db, call, false);
-    // Set first, so the endpoints it retires hint the ended call without a scope.
     call.endedAt = endedAt;
     for (const endpoint of live) await retireEndpoint(db, endpoint, false, call);
     hintCallMessage(db, call);
@@ -490,8 +483,6 @@ async function snapshotOf(
       tracks.filter((track) => track.providerTrackName).map((track) => track.connectionId),
     ),
   ];
-  // Claimed state holds every connection of the call. A track turns active only after its
-  // connection has its provider session, so that state already shows the session.
   const mediaConnections =
     preloaded?.connections ??
     (connectionIds.length
@@ -510,7 +501,6 @@ async function snapshotOf(
       hostActorId: call.hostActorEntityId,
       startedAt: call.startedAt.toISOString(),
       endsAt: call.endsAt?.toISOString(),
-      // Read before the state below: an unclaimed snapshot may be newer than this, never older.
       revision: call.version,
       participants: live.map((e) => ({
         id: e.id,
@@ -675,8 +665,6 @@ function meetingRepository(
     participantId: string,
   ) {
     const endpoint = endpointIn(endpoints, actorId, participantId);
-    // Admitted media control is presence too. Never renew an endpoint that already expired:
-    // withCall reconciles expiry and access before this guarded write.
     const [renewed] = await tx
       .update(meetingEndpoints)
       .set({ heartbeatAt: new Date() })
@@ -694,7 +682,6 @@ function meetingRepository(
       return { conversationId };
     },
     async snapshot(conversationId: string, threadId?: string) {
-      // Only a lookup: access below checks the conversation and thread before anything returns.
       const scope = await sourceThread(db, conversationId, threadId);
       const { members } = await access(db, conversationId, threadId, {
         liveCall: liveCallId(conversationId, scope),
@@ -761,7 +748,6 @@ function meetingRepository(
           );
         if (!candidate) throw new ConflictError("The meeting changed. Try again.");
         const call = await claimCall(tx, candidate);
-        // The person who starts a call rings every member of the conversation.
         const { channel, member, members } = await access(
           tx,
           conversationId,
@@ -770,7 +756,6 @@ function meetingRepository(
         );
         if (call.endedAt || (call.endsAt && call.endsAt.getTime() <= Date.now()))
           throw new ConflictError("This meeting has ended.");
-        // Do not expire a just-created empty call before its first endpoint is inserted.
         const previous = await tx
           .select()
           .from(meetingEndpoints)
@@ -832,7 +817,6 @@ function meetingRepository(
             effectsFor(tx).hint(hint);
           await ringMeetingMembers(tx, call, endpoint, members);
         }
-        // A started call is new to every view of the conversation; a join only to the call.
         hintCall(tx, call, !started);
         if (!started) hintCallMessage(tx, call);
         return {
@@ -941,7 +925,6 @@ function meetingRepository(
               sending.has(t.providerTrackName),
           );
           if (withheld.length) {
-            // The publisher's media flows: list these publications and let receivers pull them.
             const released = await tx
               .update(meetingTracks)
               .set({ awaitingMedia: false })
@@ -957,11 +940,8 @@ function meetingRepository(
               .returning();
             const byId = new Map(released.map((row) => [row.id, row]));
             state.tracks = state.tracks.map((t) => byId.get(t.id) ?? t);
-            // Listing a publication changes what receivers see, not what reconcileCall decides.
             hintCall(tx, call);
           }
-          // A renewal that changes no receive flag or demand leaves the state that withCall has
-          // just reconciled in this transaction. Rings change only when that run retired someone.
           if (!changed && !state.changed) return snapshotOf(tx, input.conversationId, state);
           const updated = await reconcileCall(tx, call, state.members, state);
           return snapshotOf(tx, input.conversationId, updated);
@@ -1047,7 +1027,6 @@ function meetingRepository(
             tx,
             tracks.filter((t) => t.state === "active" || t.state === "pending").map((t) => t.id),
           );
-          // Closing a track that already closed is allowed, so this reads closed tracks too.
         },
         { closedTracks: true },
       );
@@ -1254,7 +1233,6 @@ function meetingRepository(
               sessionId: connections.find((c) => c.id === t.connectionId)?.providerSessionId,
             })),
           };
-          // Closing names tracks by id, and they may have closed already.
         },
         { closedTracks: operation === "close" },
       );
@@ -1323,7 +1301,6 @@ function meetingRepository(
             const matches = state.tracks.filter(
               (track) => track.connectionId === connection.id && track.mid === mid,
             );
-            // A rejected attempt can leave a closed row with the mid its retry reuses.
             const track = matches.find((track) => track.state !== "closed") ?? matches[0];
             if (!track) throw new AccessDeniedError();
             return track;
@@ -1349,7 +1326,6 @@ function meetingRepository(
       sessionId: string,
       appId: string,
     ) {
-      // Persist even if revocation won. Cleanup must know every allocated session.
       const connection = await run(async (tx) => {
         const [attached] = await tx
           .update(meetingConnections)
@@ -1466,7 +1442,6 @@ function meetingRepository(
             if (rows.some((row) => !row.sourceTrackId)) hintCall(tx, call);
           }
           if (missing.length) {
-            // The SFU allocated these mids. Record them so cleanup can close them there.
             const midCase = sql.join(
               mids.flatMap((track) =>
                 missing.includes(track.id) ? [sql`WHEN ${track.id}::uuid THEN ${track.mid}`] : [],
@@ -1686,7 +1661,6 @@ export async function meetingTurnCleanupWork(
   scope?: string | { endpointId?: string; callId?: string },
   limit = 50,
 ) {
-  // Connection-scoped cleanup does not end a participant or revoke its shared credential.
   // oxlint-disable-next-line deslop/no-runtime-typeof -- Cleanup shares the media cleanup scope, which also accepts a connection ID.
   if (typeof scope === "string") return [];
   return db

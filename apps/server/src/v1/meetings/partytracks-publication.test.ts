@@ -158,7 +158,6 @@ test("PartyTracks receiving authorizes the exact native session and track pair",
     mid: "0",
   });
   const requests = s.mediaRequests.length;
-  // A pair that names no receivable publication never reaches the provider.
   expect(
     await sdk.tracks(
       s.bob,

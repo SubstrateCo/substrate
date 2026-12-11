@@ -102,7 +102,6 @@ export function createPartytracksService({
     const trackIds = allocations.map((track) => track.id);
     try {
       if (trackIds.length) {
-        // The SFU allocated nothing, so these rows close without provider cleanup.
         await repository.close({ ...target, trackIds }).then(publish);
         await finishMeetingCleanup(db, target.connectionId, trackIds, false, operationId).then(
           publish,
@@ -209,7 +208,6 @@ export function createPartytracksService({
               .then(publish);
           } catch (error) {
             if (!(error instanceof AccessDeniedError)) throw error;
-            // One ended publication must not fail the other pulls the SDK batched with it.
             const resolved = [];
             for (const track of input.tracks.length > 1 ? input.tracks : []) {
               try {
@@ -222,7 +220,6 @@ export function createPartytracksService({
               }
             }
             if (!resolved.length) {
-              // With no tracks, this checks only that the caller is still a participant.
               await repository.resolvePublications(context, []).then(publish);
               // The SDK retries a pull only when a successful response omits its track.
               return { tracks: [] };
@@ -282,7 +279,6 @@ export function createPartytracksService({
             await finishMeetingCleanup(db, connection.id, failed, false).then(publish);
           }
           const needsAnswer = result.requiresImmediateRenegotiation ?? false;
-          // A pull whose publication closed meanwhile is lost. Cleanup closes it on the SFU.
           const { lost } = await repository
             .finish(target, reserved.operationId, mids, needsAnswer, "duplex", !local)
             .then(publish);
@@ -357,7 +353,6 @@ export function createPartytracksService({
           );
           await repository.close({ ...target, trackIds }).then(publish);
           const result = await provider.closeNegotiated(sessionId, mids, input.sessionDescription);
-          // Unconfirmed mids stay closing for the cleanup worker. The answer applies anyway.
           const closed = tracks.flatMap((track) =>
             track.mid && result.closed.includes(track.mid) ? [track.id] : [],
           );
@@ -366,7 +361,6 @@ export function createPartytracksService({
           );
           return result.response;
         } catch (error) {
-          // After a definite rejection the tracks stay closing for the cleanup worker.
           const released =
             error instanceof SfuError &&
             error.rejected &&
@@ -423,7 +417,6 @@ export function createPartytracksService({
               )
               .then(publish);
           } catch (error) {
-            // Another request took the connection first: wait for it again.
             const taken =
               error instanceof ConflictError &&
               busy(await connectionFor(scope, context, sessionId), true);

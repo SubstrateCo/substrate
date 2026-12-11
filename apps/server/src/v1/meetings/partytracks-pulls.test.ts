@@ -58,7 +58,6 @@ test("a stale publication in an SDK pull batch does not fail the other pulls", a
     ),
   );
   expect(result.tracks).toEqual([expect.objectContaining({ ...key("audio"), mid: "0" })]);
-  // A publication the receiver cannot resolve is never forwarded to the provider.
   expect(s.mediaRequests.at(-1)!.body).toEqual({ tracks: [remote("audio")] });
   expect(await receiverState()).toMatchObject({
     connection: { retiredAt: null, operationId: null, needsAnswer: false },
@@ -91,7 +90,6 @@ test("an SDK pull with no publication still fails for a caller who is not a part
     success: false,
     error: { code: "NOT_FOUND" },
   });
-  // Access revoked after the session check: the empty answer must not hide the revocation.
   const meetings = s.bob.repositories.meetings;
   let revoked = false;
   const revoking = {
@@ -174,7 +172,6 @@ test("a pull whose publication closes during negotiation completes the others an
   s.failPulls([], true);
   s.beforeAllocation(async () => {
     s.beforeAllocation(async () => {});
-    // The publisher turns its camera off while the receiver's pull is at the SFU.
     value(
       await sdk.close(s.alice, s.a, sender.sessionId, {
         tracks: [{ mid: "1" }],
@@ -204,7 +201,6 @@ test("a pull whose publication closes during negotiation completes the others an
     { kind: "video", state: "closing" },
   ]);
 
-  // The SFU allocated the lost pull. Cleanup closes it there once the offer is answered.
   value(
     await sdk.answer(s.bob, s.b, receiver.sessionId, {
       sessionDescription: { type: "answer", sdp: "v=0\r\n" },

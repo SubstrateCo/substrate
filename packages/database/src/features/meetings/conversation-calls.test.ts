@@ -79,7 +79,6 @@ test("the server ends an expired call and every endpoint without the host being 
     await rejection(meetings("bob").join(channel.id, undefined, undefined, callId)),
   ).toBeInstanceOf(ConflictError);
   for await (const _ of sweepMeetingState(fixture.db)) {
-    // The normal server sweep owns expiry, even with no renderer requests.
   }
   const [ended] = await fixture.db.select().from(meetingCalls).where(eq(meetingCalls.id, callId));
   expect(ended!.endedAt).toEqual(endsAt);
@@ -116,11 +115,44 @@ test("concurrent first joins create one call and one ordinary chat root without 
     endedAt: null,
     participantCount: 2,
   });
-  // The page reads the call within its own statement, exactly as the batch read shows it.
   expect(rows[0]!.meeting).toEqual(
     (await messageMeetings(fixture.db, [rows[0]!.id])).get(rows[0]!.id)!.meeting,
   );
   expect(rows[0]!.canModify).toBe(false);
+});
+
+test("call messages count live people while open and distinct historical people after ending", async () => {
+  const channel = await conversation();
+  const alice = await meetings().join(channel.id);
+  const bob = await meetings("bob").join(channel.id);
+  const callId = alice.snapshot.call!.id;
+  const messageId = alice.snapshot.call!.threadId!;
+  const counts = async () => {
+    const rows = await fixture.messaging("alice").listMessages(channel.id);
+    const batch = await messageMeetings(fixture.db, [messageId]);
+    return [
+      rows.find((row) => row.id === messageId)?.meeting?.participantCount,
+      batch.get(messageId)?.meeting?.participantCount,
+    ];
+  };
+  expect(await counts()).toEqual([2, 2]);
+  await fixture.db
+    .update(meetingEndpoints)
+    .set({ heartbeatAt: new Date(0) })
+    .where(eq(meetingEndpoints.id, bob.participantId));
+  expect(await counts()).toEqual([1, 1]);
+  const rejoined = await meetings("bob").join(channel.id);
+  expect(await counts()).toEqual([2, 2]);
+  const input = {
+    organizationId: fixture.orgA,
+    conversationId: channel.id,
+    callId,
+    participantId: rejoined.participantId,
+  };
+  await meetings("bob").leave(input);
+  expect(await counts()).toEqual([1, 1]);
+  await meetings().end({ conversationId: channel.id, callId });
+  expect(await counts()).toEqual([2, 2]);
 });
 
 test("archiving lets a live call accept joins but prevents a replacement call", async () => {
@@ -253,7 +285,6 @@ for (const kind of ["channel", "dm", "group"] as const)
     await meetings("bob").join(channel.id, undefined, undefined, joined.snapshot.call!.id);
     rings = await fixture.db.select().from(meetingRings);
     expect(rings).toHaveLength(1);
-    // A thread call is a new call, so its start rings the members again.
     const root = await fixture.messaging("alice").sendMessage(channel.id, "Thread");
     const thread = await meetings().join(channel.id, undefined, root.id);
     rings = await fixture.db.select().from(meetingRings);

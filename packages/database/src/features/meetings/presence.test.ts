@@ -42,7 +42,12 @@ test("an endpoint's start and end tell presence about its person, and a heartbea
   expect(presenceHints(bobJoined)).toEqual([["user", "bob"]]);
   const left = await bob.meetings.leave({ ...a, participantId: bobJoined.result.participantId });
   expect(presenceHints(left)).toEqual([["user", "bob"]]);
-  // A client that stops its heartbeat is ended by the meeting sweep, which tells presence too.
+  const removed = await alice.meetings.remove({
+    ...a,
+    participantId: bobJoined.result.participantId,
+  });
+  expect(presenceHints(removed)).toEqual([]);
+  expect(await usersInCall(f.db, ["alice", "bob"])).toEqual(new Set(["alice"]));
   await f.db
     .update(meetingEndpoints)
     .set({ heartbeatAt: new Date(0) })

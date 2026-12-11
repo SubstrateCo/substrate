@@ -20,7 +20,6 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
   cleanupTurn(): Promise<void>;
 }) {
   const clock = yield* Clock.Clock;
-  // Stop scheduling before draining the independent provider cleanup passes.
   const cleanupScope = yield* Scope.fork(yield* Effect.scope);
   let sweeping = false;
   async function sweep() {
@@ -55,7 +54,6 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
   }
   const loop = yield* createWakeLoop(
     Effect.gen(function* () {
-      // Most checks find no call, ring or cleanup: one read spares the sweep and the cleanup reads.
       const hasWork = yield* Effect.tryPromise({
         try: () => meetings.hasWork(),
         catch: (cause) => new BackgroundWorkError({ cause }),

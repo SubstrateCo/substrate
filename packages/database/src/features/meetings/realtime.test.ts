@@ -27,7 +27,6 @@ async function started() {
   const conversationId = channel.result.id;
   await alice.meetings.enable(conversationId);
   const joined = await alice.meetings.join(conversationId);
-  // Ring tests here ring by hand; `conversation-calls.test.ts` covers the rings a call start sends.
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.result.snapshot.call!.id));
   const a = {
     sources: { microphone: false, camera: false, screen: false },
@@ -74,7 +73,6 @@ test("starting and ending a call hint the conversation; joining and leaving hint
   };
   const inCall = [callHint(a.conversationId), messageHint];
   const expected = [conversationHint(a.conversationId), messageHint];
-  // The start also rings Bob, which hints both actors.
   expect(joined.hints).toHaveLength(5);
   expect(joined.hints).toEqual(
     expect.arrayContaining([

@@ -51,7 +51,6 @@ test("without meeting work the sweeper checks once a minute instead of every 5 s
   await s.clock.advance(5 * 60_000);
   expect(s.probes).toEqual([0, 60_000, 120_000, 180_000, 240_000, 300_000]);
   expect(s.sweeps).toEqual([]);
-  // Unrelated hints do not wake it.
   s.clock.runSync(s.sweeper.changed([{ domain: "messaging" }]));
   await s.clock.advance(5_000);
   expect(s.probes).toHaveLength(6);
@@ -66,7 +65,6 @@ test("a meetings hint starts the 5 s sweep, which runs while work remains", asyn
   expect(s.sweeps).toEqual([15_000, 20_000, 25_000]);
   expect(s.cleanups).toEqual(s.sweeps);
   expect(s.turnCleanups).toEqual(s.sweeps);
-  // Hints during a live call do not add runs.
   s.clock.runSync(s.sweeper.changed([meetingHint]));
   s.clock.runSync(s.sweeper.changed([meetingHint]));
   s.setWork(false);
@@ -88,4 +86,25 @@ test("a blocked relay pass cannot hold later SFU cleanup passes behind it", asyn
   } finally {
     release.resolve();
   }
+});
+
+test("shutdown cancels the next sweep before waiting for a running provider cleanup", async () => {
+  const release = Promise.withResolvers<void>();
+  const s = await setup(() => release.promise, true);
+  let stopping: Promise<void> | undefined;
+  let stopped = false;
+  try {
+    await s.clock.advance(0);
+    expect(s.turnCleanups).toEqual([0]);
+    stopping = s.clock.stop().then(() => {
+      stopped = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(stopped).toBe(false);
+    expect(s.clock.pending()).toEqual([]);
+  } finally {
+    release.resolve();
+    await (stopping ?? s.clock.stop());
+  }
+  expect(stopped).toBe(true);
 });
