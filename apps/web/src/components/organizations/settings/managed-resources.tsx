@@ -1,5 +1,6 @@
 import {
   managedResourceActions,
+  managedResourceTypes,
   resourceActionLabels,
   type ManagedResource,
   type ResourceAction,
@@ -8,22 +9,44 @@ import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsPanel } from "@/components/layout/settings-page";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { AppTable, createAppColumnHelper } from "@/components/table";
+import { Input } from "@/components/ui/input";
 import { resourceState } from "@/lib/resource-state";
 import { managedResourcesQueryOptions, useManageResource } from "@/queries/organizations/resources";
 import { Archive, ArchiveRestore, Blocks, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 const actionIcons = { archive: Archive, restore: ArchiveRestore, delete: Trash2 };
+const filterFields: FilterField<"type" | "status">[] = [
+  {
+    id: "type",
+    label: "Type",
+    kind: "option",
+    icon: Blocks,
+    multiple: true,
+    options: managedResourceTypes.map((type) => ({ value: type, label: recordTypes[type].label })),
+  },
+  {
+    id: "status",
+    label: "Status",
+    kind: "option",
+    icon: Archive,
+    options: [
+      { value: "active", label: "Active" },
+      { value: "archived", label: "Archived" },
+    ],
+  },
+];
 const column = createAppColumnHelper<ManagedResource>();
 const columns = column.columns([
   column.accessor("name", {
@@ -48,12 +71,22 @@ const columns = column.columns([
 
 export function ManagedResources({ organizationId }: { organizationId: string }) {
   const list = useQuery(managedResourcesQueryOptions(organizationId));
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<FilterValue<"type" | "status">>({});
   const manage = useManageResource(organizationId);
   const fallback = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<{ entityId: string; action: ResourceAction }>(fallback);
   const resource = resourceState(list);
   const onRetry = () => void list.refetch();
   const target = resource.data?.find((row) => row.entityId === dialog.value?.entityId);
+  const rows = resource.data?.filter(
+    (row) =>
+      row.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+      (!filters.type?.values.length || filters.type.values.includes(row.type)) &&
+      (!filters.status?.values.length ||
+        filters.status.values.includes(row.archived ? "archived" : "active")),
+  );
+  const filtered = !!search.trim() || !!filters.type || !!filters.status;
   const action = dialog.value?.action;
   let description = "The resource becomes active again. Existing access stays unchanged.";
   if (action === "delete")
@@ -86,11 +119,27 @@ export function ManagedResources({ organizationId }: { organizationId: string })
       );
     });
   return (
-    <SettingsPanel
-      title="Resources"
-      description="Archive or delete workspace resources. Managing a resource does not give you access to its content."
-    >
-      <div ref={fallback} tabIndex={-1}>
+    <PageSection>
+      <p className="shrink-0 text-sm text-muted-foreground">
+        Archive, restore or delete projects, CRM records, tables, interfaces and channels.
+      </p>
+      <PageToolbar>
+        <Input
+          type="search"
+          aria-label="Search resources"
+          placeholder="Search resources…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className="w-full sm:w-64"
+        />
+        <FilterBar fields={filterFields} value={filters} onValueChange={setFilters} />
+        {rows && (
+          <span className="ml-auto text-sm text-muted-foreground">
+            {rows.length} {rows.length === 1 ? "resource" : "resources"}
+          </span>
+        )}
+      </PageToolbar>
+      <div ref={fallback} tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
         {resource.status === "unavailable" && (
           <ErrorState
             title="Resources unavailable"
@@ -111,32 +160,41 @@ export function ManagedResources({ organizationId }: { organizationId: string })
           </div>
         )}
         {resource.data && (
-          <div className="space-y-3">
-            <AppTable
-              name="Organization resources"
-              columns={columns}
-              data={resource.data}
-              getRowId={(row) => row.entityId}
-              empty={{
-                title: "No resources",
-                description: "Projects, CRM records, tables, interfaces and channels appear here.",
-                icon: Blocks,
-                variant: "compact",
-              }}
-              rowActions={{ label: (row) => `${row.name} actions`, width: "w-24", render: actions }}
-              renderMobileRow={(row) => (
-                <>
-                  <div className="flex min-w-0 items-start justify-between gap-3">
-                    <span className="min-w-0 font-medium wrap-anywhere">{row.name}</span>
-                    <RowActions label={`${row.name} actions`}>{actions(row)}</RowActions>
-                  </div>
-                  <span className="text-sm text-muted-foreground">
-                    {recordTypes[row.type].label} · {row.archived ? "Archived" : "Active"}
-                  </span>
-                </>
-              )}
-            />
-          </div>
+          <AppTable
+            key={JSON.stringify([search, filters])}
+            name="Organization resources"
+            columns={columns}
+            data={rows ?? []}
+            pagination={{ mode: "client", pageSize: 10 }}
+            getRowId={(row) => row.entityId}
+            empty={{
+              title: filtered ? "No matching resources" : "No resources",
+              description: filtered
+                ? "Try another search or clear your filters."
+                : "Projects, CRM records, tables, interfaces and channels appear here.",
+              icon: Blocks,
+              variant: "compact",
+            }}
+            rowActions={{
+              label: (row) => `${row.name} actions`,
+              width: "w-24",
+              render: actions,
+              alwaysVisible: true,
+            }}
+            renderMobileRow={(row) => (
+              <>
+                <div className="flex min-w-0 items-start justify-between gap-3">
+                  <span className="min-w-0 font-medium wrap-anywhere">{row.name}</span>
+                  <RowActions label={`${row.name} actions`} alwaysVisible>
+                    {actions(row)}
+                  </RowActions>
+                </div>
+                <span className="text-sm text-muted-foreground">
+                  {recordTypes[row.type].label} · {row.archived ? "Archived" : "Active"}
+                </span>
+              </>
+            )}
+          />
         )}
       </div>
       {target && action && (
@@ -162,6 +220,6 @@ export function ManagedResources({ organizationId }: { organizationId: string })
           }
         />
       )}
-    </SettingsPanel>
+    </PageSection>
   );
 }

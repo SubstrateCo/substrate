@@ -8,11 +8,12 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { AppTable, createAppColumnHelper } from "@/components/table";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
 import { actorIdentity } from "@/lib/actors/identity";
@@ -38,6 +39,7 @@ interface ManagedConversationRow {
 
 export function ManagedConversations({ organizationId }: { organizationId: string }) {
   const list = useQuery(managedConversationsQueryOptions(organizationId));
+  const [search, setSearch] = useState("");
   const columns = useMemo(() => managedColumns(organizationId), [organizationId]);
   const fallback = useRef<HTMLDivElement>(null);
   const { value: dialog, open, close, restoreFocus } = useStateDialog<string>(fallback);
@@ -46,6 +48,11 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
   const resource = resourceState(list);
   const onRetry = () => void list.refetch();
   const target = resource.data?.find((row) => row.id === dialog);
+  const rows = resource.data?.filter((row) =>
+    `${row.name ?? "Group message"} ${row.ownerName}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
   const name = target
     ? conversationLabel({ ...target, name: target.name ?? "this group message" })
     : "this group message";
@@ -57,11 +64,27 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
     />
   );
   return (
-    <SettingsSection
-      title="Conversations"
-      description="Delete channels and group messages without reading them. Only resource owners can change membership."
-    >
-      <div ref={fallback} tabIndex={-1}>
+    <PageSection>
+      <p className="shrink-0 text-sm text-muted-foreground">
+        View owners and members, or delete channels and group messages. Only resource owners can
+        change membership.
+      </p>
+      <PageToolbar>
+        <Input
+          type="search"
+          aria-label="Search conversations"
+          placeholder="Search conversations or owners…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className="w-full sm:w-72"
+        />
+        {rows && (
+          <span className="ml-auto text-sm text-muted-foreground">
+            {rows.length} {rows.length === 1 ? "conversation" : "conversations"}
+          </span>
+        )}
+      </PageToolbar>
+      <div ref={fallback} tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
         {resource.status === "unavailable" && (
           <ErrorState
             title="Conversations unavailable"
@@ -82,47 +105,49 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
           </div>
         )}
         {resource.data && (
-          <div className="space-y-3">
-            <AppTable
-              name="Channels and group messages"
-              columns={columns}
-              data={resource.data}
-              getRowId={(row) => row.id}
-              empty={{
-                variant: "compact",
-                icon: Hash,
-                title: "No channels or group messages",
-                description:
-                  "Channels and group messages people create in this organization appear here.",
-              }}
-              rowActions={{
-                label: (row) => `${conversationName(row)} actions`,
-                width: "w-24",
-                render: actions,
-              }}
-              renderMobileRow={(row) => (
-                <>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <KindIcon row={row} />
-                    <p className="min-w-0 flex-1 font-medium wrap-anywhere">
-                      {conversationName(row)}
-                    </p>
-                    <RowActions label={`${conversationName(row)} actions`}>
-                      {actions(row)}
-                    </RowActions>
-                  </div>
-                  <dl className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
-                    <dt className="text-muted-foreground">Owner</dt>
-                    <dd className="col-span-2 wrap-anywhere">{row.ownerName}</dd>
-                    <dt className="text-muted-foreground">Members</dt>
-                    <dd className="col-span-2">
-                      <MemberSummary organizationId={organizationId} row={row} />
-                    </dd>
-                  </dl>
-                </>
-              )}
-            />
-          </div>
+          <AppTable
+            key={search}
+            name="Channels and group messages"
+            columns={columns}
+            data={rows ?? []}
+            pagination={{ mode: "client", pageSize: 10 }}
+            getRowId={(row) => row.id}
+            empty={{
+              variant: "compact",
+              icon: Hash,
+              title: search.trim() ? "No matching conversations" : "No channels or group messages",
+              description: search.trim()
+                ? "Try another conversation or owner name."
+                : "Channels and group messages people create in this organization appear here.",
+            }}
+            rowActions={{
+              alwaysVisible: true,
+              label: (row) => `${conversationName(row)} actions`,
+              width: "w-24",
+              render: actions,
+            }}
+            renderMobileRow={(row) => (
+              <>
+                <div className="flex min-w-0 items-center gap-2">
+                  <KindIcon row={row} />
+                  <p className="min-w-0 flex-1 font-medium wrap-anywhere">
+                    {conversationName(row)}
+                  </p>
+                  <RowActions label={`${conversationName(row)} actions`} alwaysVisible>
+                    {actions(row)}
+                  </RowActions>
+                </div>
+                <dl className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
+                  <dt className="text-muted-foreground">Owner</dt>
+                  <dd className="col-span-2 wrap-anywhere">{row.ownerName}</dd>
+                  <dt className="text-muted-foreground">Members</dt>
+                  <dd className="col-span-2">
+                    <MemberSummary organizationId={organizationId} row={row} />
+                  </dd>
+                </dl>
+              </>
+            )}
+          />
         )}
       </div>
       {dialog && target && (
@@ -144,7 +169,7 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
           }
         />
       )}
-    </SettingsSection>
+    </PageSection>
   );
 }
 

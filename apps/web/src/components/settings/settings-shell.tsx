@@ -73,6 +73,7 @@ export function SettingsShell({
     organization.data?.id === organizationId ? organization.data.role : undefined,
   );
   const pathname = useLocation({ select: (location) => location.pathname });
+  const resourcesPage = pathname === "/settings/organization/conversations";
   const groups: SettingsNavGroup[] = [accountGroup];
   if (organizationId)
     groups.push({
@@ -118,7 +119,11 @@ export function SettingsShell({
           <SidebarNav label="Settings sections" groups={navigation} />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent variant="page" width="reading">
+      <PageContent
+        variant="page"
+        width={resourcesPage ? "full" : "reading"}
+        scroll={resourcesPage ? "content" : "page"}
+      >
         {children}
       </PageContent>
     </PageLayout>

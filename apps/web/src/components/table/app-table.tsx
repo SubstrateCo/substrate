@@ -122,6 +122,7 @@ type AppTableProps<TData extends RowData> = {
     render: (row: TData) => ReactNode;
     width?: AppColumnMeta["width"];
     pinned?: boolean;
+    alwaysVisible?: boolean;
   };
   onRowClick?: (row: TData) => void;
   renderMobileRow?: (row: TData) => ReactNode;
@@ -464,6 +465,7 @@ function withRowActions<TData extends RowData>(
       cell: ({ row, column }) => (
         <RowActions
           label={rowActions.label(row.original)}
+          alwaysVisible={rowActions.alwaysVisible}
           className={cn("justify-end", column.getIsPinned() && "opacity-100")}
         >
           {rowActions.render(row.original)}

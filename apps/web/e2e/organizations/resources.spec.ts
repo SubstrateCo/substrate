@@ -11,6 +11,7 @@ test("an organization owner cleans up an unshared project without joining it", a
   await sender.page.goto(
     `/settings/organization/conversations?workspaceId=${actors.sender.organizationId}`,
   );
+  await sender.page.getByRole("searchbox", { name: "Search resources", exact: true }).fill(created.name);
   const table = sender.page.getByRole("table", { name: "Organization resources" });
   const row = table.getByRole("row").filter({ hasText: created.name });
   await expect(row).toBeVisible();
