@@ -177,6 +177,22 @@ test("visible-root budget preserves auto navigation for empty and populated thre
   }
 });
 
+test("updating a visible root on the latest page needs no cache enumeration", () => {
+  const s = setup();
+  const scans = spyOn(s.client.getQueryCache(), "findAll");
+  try {
+    act(() => {
+      s.client.setQueryData(s.options.queryKey, [{ ...message(), replyCount: 5 }]);
+    });
+    expect(s.view.container.textContent).toBe("root:5");
+    expect(requests).toEqual([]);
+    expect(scans).not.toHaveBeenCalled();
+  } finally {
+    scans.mockRestore();
+    s.close();
+  }
+});
+
 test("visible-root budget stops reusing a root when its history is invalidated", async () => {
   const s = setup();
   try {

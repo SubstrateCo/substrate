@@ -1,6 +1,6 @@
 import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
-import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, skipToken, type Query, type QueryClient } from "@tanstack/react-query";
 
 import { hasHistoryPatch } from "./messages/history-patches";
 import { getMessageTargets } from "@/api/context/links";
@@ -116,10 +116,8 @@ export const discussionPreviewOptions = (
             conversationId,
             threadId ?? undefined,
           );
-          const reusable = latest?.isActive() && !latest.isStale() && !hasHistoryPatch(latest);
-          const settled = latest?.state.status === "success" && latest.state.fetchStatus === "idle";
           const rows =
-            reusable && settled && !client.getQueryState(queryKey)?.isInvalidated
+            latest && reusableHistory(latest) && !client.getQueryState(queryKey)?.isInvalidated
               ? latest.state.data
               : undefined;
           if (threadId) {
@@ -162,6 +160,17 @@ export const messagesQueryOptions = (
       : skipToken,
     retry: false,
   });
+
+export function reusableHistory<T>(query: Query<T>) {
+  return (
+    query.isActive() &&
+    !query.isStale() &&
+    !query.state.isInvalidated &&
+    query.state.status === "success" &&
+    query.state.fetchStatus === "idle" &&
+    !hasHistoryPatch(query)
+  );
+}
 
 export function latestMessagePage(
   client: QueryClient,

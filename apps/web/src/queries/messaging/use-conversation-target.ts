@@ -4,8 +4,8 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 import { messageTargetOptions } from "../context/links";
 import { queryKeys } from "../keys";
-import { hasHistoryPatch } from "./messages/history-patches";
-import { messageHistoryCache } from "./options";
+import { latestMessagePage, messageHistoryCache, reusableHistory } from "./options";
+import type { Message } from "@/api/messaging/requests";
 
 export function useConversationTarget(
   organizationId: string,
@@ -33,23 +33,23 @@ export function useConversationTarget(
   );
   const snapshot = useCallback(() => {
     if (!messageId || client.getQueryState(options.queryKey)?.status === "error") return undefined;
+    const matches = (message: Message) =>
+      message.id === messageId &&
+      message.conversationId === conversationId &&
+      message.threadId === null &&
+      !message.deletedAt;
+    const latest = latestMessagePage(client, organizationId, conversationId);
+    if (latest && reusableHistory(latest)) {
+      const root = latest.state.data?.find(matches);
+      if (root) return root;
+    }
     for (const query of cache.findAll(historyFilter)) {
-      const settled = query.state.status === "success" && query.state.fetchStatus === "idle";
-      const fresh = !query.isStale() && !query.state.isInvalidated && !hasHistoryPatch(query);
-      if (!query.isActive() || !fresh || !settled) continue;
-      const root = messageHistoryCache
-        .read(query)
-        ?.find(
-          (message) =>
-            message.id === messageId &&
-            message.conversationId === conversationId &&
-            message.threadId === null &&
-            !message.deletedAt,
-        );
+      if (query === latest || !reusableHistory(query)) continue;
+      const root = messageHistoryCache.read(query)?.find(matches);
       if (root) return root;
     }
     return undefined;
-  }, [cache, client, historyFilter, conversationId, messageId, options.queryKey]);
+  }, [cache, client, historyFilter, organizationId, conversationId, messageId, options.queryKey]);
   const root = useSyncExternalStore(subscribe, snapshot);
   const lookupOptions = useMemo(() => ({ ...options, enabled: !root }), [options, root]);
   const lookup = useQuery(lookupOptions);
