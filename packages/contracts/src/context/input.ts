@@ -8,6 +8,13 @@ export const contextRecordLink = contextEntity.extend({ otherEntityId: z.uuid() 
 export type RecordLinkInput = z.output<typeof contextRecordLink>;
 /** Follows (true) or unfollows (false) a record's discussion until the person changes it again. */
 export const contextFollow = contextEntity.extend({ following: z.boolean() });
+export const discussionTarget = z.object({
+  kind: z.enum(["conversation", "thread"]),
+  conversationId: z.uuid().nullable(),
+  threadId: z.uuid().nullable(),
+  unavailable: z.boolean(),
+});
+export type DiscussionTarget = z.output<typeof discussionTarget>;
 export const contextMessage = workspaceInput.extend({ messageId: z.uuid() });
 export const contextMessagePageLimit = 50;
 export const contextMessagePage = workspaceInput.extend({
@@ -109,6 +116,7 @@ export const contextSourceTask = contextMessage.extend({
   requestId: z.uuid(),
   projectEntityId: z.uuid(),
   ...createTaskFields.shape,
+  useSourceThreadAsDiscussion: z.boolean().optional(),
 });
 export const contextNotificationPage = workspaceInput.extend({
   after: z.uuid().optional(),

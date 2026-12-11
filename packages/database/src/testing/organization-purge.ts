@@ -118,7 +118,13 @@ async function fillRecordDetails(
     ), reference AS (
       INSERT INTO message_entity_references (organization_id, conversation_id, message_id,
         entity_id, entity_type, purpose, created_by_actor_entity_id)
-      VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'source', ${f.alice})
+       VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'source', ${f.alice})
+    ), fixed_discussion AS (
+      UPDATE tasks SET source_thread_discussion = true WHERE entity_id = ${task}
+    ), discussion_reference AS (
+      INSERT INTO message_entity_references (organization_id, conversation_id, message_id,
+        entity_id, entity_type, purpose, created_by_actor_entity_id)
+      VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'discussion', ${f.alice})
     ), record_attachment AS (
       INSERT INTO entity_attachments (organization_id, entity_id, file_organization_id, file_id,
         added_by_actor_entity_id, position)

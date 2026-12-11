@@ -7,6 +7,38 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
+test("task comments subscriptions hear only their fixed source thread and require channel access too", async () => {
+  const x = await subscriptionFixture(f);
+  const channel = await f
+    .messaging("bob")
+    .createConversation({ kind: "channel", name: "private-bugs", private: true });
+  const root = await f.messaging("bob").sendMessage(channel.id, "Bug report");
+  const other = await f.messaging("bob").sendMessage(channel.id, "Unrelated report");
+  await f.messaging("bob").addMembers(channel.id, ["alice@example.com"]);
+  const task = await f.context().createTaskFromMessage({
+    requestId: crypto.randomUUID(),
+    projectEntityId: x.project.entityId,
+    title: "Fix report",
+    messageId: root.id,
+    useSourceThreadAsDiscussion: true,
+  });
+  const subscription = await x.subscribe({
+    scope: "record",
+    recordId: task.entityId,
+    groups: ["comments"],
+    instructions: "Watch this bug's discussion.",
+  });
+  await f.messaging("bob").sendMessage(channel.id, "Unrelated comment", other.id);
+  expect(await x.items()).toEqual([]);
+  const reply = await f.messaging("bob").sendMessage(channel.id, "Reproduced", root.id);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [reply.id] }),
+  ]);
+  await f.messaging("bob").removeMember(channel.id, f.alice);
+  await f.messaging("bob").sendMessage(channel.id, "Private update after revocation", root.id);
+  expect((await x.reload(subscription)).eventsMatched).toBe(1);
+});
+
 async function discussed() {
   const x = await subscriptionFixture(f);
   await x.alice.permissions.grant({

@@ -12,11 +12,17 @@ test("opening a record discussion publishes its hints and returns the conversati
   const hints: RealtimeHint[] = [
     { audience: realtimeKeys.conversation(conversationId), domain: "messaging" },
   ];
-  const discussion = mock(async () => ({ result: conversationId, hints }));
+  const target = {
+    conversationId,
+    threadId: null,
+    kind: "conversation" as const,
+    unavailable: false,
+  };
+  const discussion = mock(async () => ({ result: target, hints }));
   const publish = mock(async (_hints: RealtimeHint[]) => {});
   scope.repositories = {
     ...scope.repositories,
-    context: { ...scope.repositories.context, discussion },
+    context: { ...scope.repositories.context, openDiscussion: discussion },
   };
   const service = createContextService({
     publish: createCommittedPublisher({
@@ -29,7 +35,7 @@ test("opening a record discussion publishes its hints and returns the conversati
   });
   expect(
     await service.openDiscussion(scope, { organizationId: scope.organizationId, entityId }),
-  ).toEqual({ success: true, data: { conversationId } });
+  ).toEqual({ success: true, data: target });
   expect(discussion).toHaveBeenCalledWith(entityId);
   expect(publish).toHaveBeenCalledWith(hints, undefined);
 });

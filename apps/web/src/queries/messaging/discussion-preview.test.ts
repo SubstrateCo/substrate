@@ -25,6 +25,8 @@ const stored: Message[] = Array.from({ length: 60 }, (_, index) => ({
 }));
 const reads = { preview: 0, history: 0 };
 let pending: Promise<Message[]> | undefined;
+let threadRows: Message[] | undefined;
+const threadReads: string[] = [];
 const requests = { ...(await import("@/api/messaging/requests")) };
 await mock.module("@/api/messaging/requests", () => ({
   ...requests,
@@ -32,10 +34,16 @@ await mock.module("@/api/messaging/requests", () => ({
     reads.preview++;
     return stored.slice(-5);
   },
-  listMessages: async () => {
+  listMessages: async ({ data }: Parameters<typeof requests.listMessages>[0]) => {
     reads.history++;
-    return pending ?? stored.slice(-50);
+    if (data.threadId) threadReads.push(data.threadId);
+    return threadRows ?? pending ?? stored.slice(-50);
   },
+}));
+const contextRequests = { ...(await import("@/api/context/links")) };
+await mock.module("@/api/context/links", () => ({
+  ...contextRequests,
+  getMessageTargets: async () => [{ root: stored[0], message: stored[0] }],
 }));
 const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
 const { discussionPreviewOptions, messagesQueryOptions } = await import("./options");
@@ -46,6 +54,33 @@ afterEach(() => {
   reads.preview = 0;
   reads.history = 0;
   pending = undefined;
+  threadRows = undefined;
+  threadReads.length = 0;
+});
+
+test("a fixed-thread preview reads only that root and its replies, not the channel timeline", async () => {
+  const root = stored[0]!;
+  threadRows = Array.from({ length: 6 }, (_, index) => ({
+    ...root,
+    id: `reply-${index}`,
+    threadId: root.id,
+  }));
+  const client = new QueryClient();
+  try {
+    client.setQueryData(discussionPreviewOptions("org", "conversation").queryKey, stored.slice(-5));
+    const preview = await client.query(discussionPreviewOptions("org", "conversation", root.id));
+    expect(preview.map((message) => message.id)).toEqual([
+      root.id,
+      "reply-2",
+      "reply-3",
+      "reply-4",
+      "reply-5",
+    ]);
+    expect(threadReads).toEqual([root.id]);
+    expect(reads.preview).toBe(0);
+  } finally {
+    client.clear();
+  }
 });
 
 for (const state of [

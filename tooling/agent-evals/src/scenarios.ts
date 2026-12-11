@@ -33,6 +33,7 @@ import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { recordScenarios } from "./scenarios/records.ts";
 import { stressScenarios } from "./scenarios/stress.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
+import { taskSourceDiscussionScenarios } from "./scenarios/task-source-discussion.ts";
 import { threadMoveScenarios } from "./scenarios/thread-moves.ts";
 import { webCorrectionScenarios } from "./scenarios/web-corrections.ts";
 import { webScenarios } from "./scenarios/web.ts";
@@ -50,6 +51,7 @@ const certificateDay = spokenDay(6);
 const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
+  ...taskSourceDiscussionScenarios,
   ...automaticThreadFollowScenarios,
   ...marketplaceScenarios,
   {

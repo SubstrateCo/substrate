@@ -5,7 +5,8 @@ import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../../errors";
 import { membershipHints } from "../../../realtime/routing";
-import { requireMessage } from "../../access";
+import { completeThreadTasks, pendingThreadTasks } from "../../../tasks/discussion-completion";
+import { requireMessage, claimConversationChange } from "../../access";
 import { writeMembers } from "../../conversations/members";
 import { requireDiscussionPost } from "../../discussions";
 import { messagingMessages } from "../../schema";
@@ -30,7 +31,7 @@ export async function setMessageSettled(
   const rootId = message.threadId ?? message.id;
   const [root] = message.threadId
     ? await db
-        .select({ deletedAt: messagingMessages.deletedAt })
+        .select({ deletedAt: messagingMessages.deletedAt, settledAt: messagingMessages.settledAt })
         .from(messagingMessages)
         .where(eq(messagingMessages.id, rootId))
     : [message];
@@ -39,6 +40,11 @@ export async function setMessageSettled(
     throw change.replies === "root"
       ? new ValidationError("This thread's root message was deleted, so it cannot be settled.")
       : new AccessDeniedError();
+  const pending =
+    change.settled && !root.settledAt && conversation.hasThreadDiscussions
+      ? await pendingThreadTasks(ctx, rootId, conversation.organizationId)
+      : [];
+  if (pending.length) await claimConversationChange(db, conversation);
   const joined =
     (
       await writeMembers(
@@ -80,5 +86,6 @@ export async function setMessageSettled(
       messageId: rootId,
       threadId: null,
     });
+  if (updated && change.settled) await completeThreadTasks(ctx, pending);
   return { messageId: rootId, conversationId: conversation.id };
 }

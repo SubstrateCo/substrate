@@ -2,6 +2,7 @@ import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools
 import { askRequestPayload, parseSessionKey } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { requireOpenRecord } from "../../../core/entities/archive";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
@@ -9,6 +10,7 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { createAsyncRequest } from "../../agent-work/requests/async-requests";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
+import { sourceThreadDiscussion } from "../../messaging/discussion-target";
 import { ensureDiscussion } from "../../messaging/discussions";
 import { messagingMessages } from "../../messaging/schema";
 import { replyTarget, turnPlace, type ServerTurn } from "../execution/turn";
@@ -102,14 +104,33 @@ export function publishingTools(
       if (!input.body.trim() && !input.attachments?.length)
         throw new ValidationError("Set body or include at least one attachment.");
       const starts = input.to || input.topLevel ? null : await threadStart();
+      let destination;
+      if (input.to?.recordId) {
+        await ctx.requireAccess(input.to.recordId, "comment");
+        await requireOpenRecord(ctx, input.to.recordId);
+        const fixed = await sourceThreadDiscussion(ctx, identity, input.to.recordId);
+        if (fixed) {
+          if (!fixed.conversationId || !fixed.threadId) throw new AccessDeniedError();
+          if (
+            input.to.conversationId ||
+            input.topLevel ||
+            (input.to.threadId && input.to.threadId !== fixed.threadId)
+          )
+            throw new ValidationError(
+              "This record has a fixed main discussion. Use to.recordId alone to reply in its source thread.",
+            );
+          destination = { conversationId: fixed.conversationId, threadId: fixed.threadId };
+        }
+      }
       const target =
         starts ??
         replyTarget(
           turn,
-          input.to && {
-            conversationId: await replyConversation(ctx, input.to),
-            threadId: input.to.threadId,
-          },
+          destination ??
+            (input.to && {
+              conversationId: await replyConversation(ctx, input.to),
+              threadId: input.to.threadId,
+            }),
           input.topLevel,
         );
       let message;

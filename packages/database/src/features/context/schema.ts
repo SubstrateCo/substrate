@@ -5,7 +5,17 @@ import { actors } from "../../core/actors/schema";
 import { entities } from "../../core/entities/schema";
 import { entityType } from "../../core/entities/type";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  foreignKey,
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 export const messageEntityReferences = pgTable(
   "message_entity_references",
@@ -41,5 +51,11 @@ export const messageEntityReferences = pgTable(
     }),
     index("message_reference_target_idx").on(table.organizationId, table.entityId),
     index("message_reference_conversation_idx").on(table.conversationId),
+    uniqueIndex("message_reference_discussion_unique")
+      .on(table.organizationId, table.entityId)
+      .where(sql`${table.purpose} = 'discussion'`),
+    index("message_reference_discussion_thread_idx")
+      .on(table.conversationId, table.messageId)
+      .where(sql`${table.purpose} = 'discussion'`),
   ],
 );

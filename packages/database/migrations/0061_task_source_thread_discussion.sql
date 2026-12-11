@@ -1,0 +1,2 @@
+ALTER TABLE "tasks" ADD COLUMN "source_thread_discussion" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "message_reference_discussion_unique" ON "message_entity_references" USING btree ("organization_id","entity_id") WHERE "message_entity_references"."purpose" = 'discussion';

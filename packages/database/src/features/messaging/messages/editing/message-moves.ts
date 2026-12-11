@@ -14,6 +14,7 @@ import {
 import { agentSessions } from "../../../agent-work/queue/sessions.schema";
 import { agentRequests } from "../../../agent-work/requests/requests.schema";
 import { agentRoutines } from "../../../agent-work/routines/routines.schema";
+import { messageEntityReferences } from "../../../context/schema";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
 import { messageChangeHints } from "../../../realtime/routing";
 import { loadConversation } from "../../access";
@@ -60,6 +61,21 @@ export async function messageConversations(db: DatabaseExecutor, messageIds: str
 /** Fails while a message that would become a reply starts a thread or is a place of agent work. */
 async function requireMovableRoots(db: DatabaseExecutor, conversationId: string, ids: string[]) {
   if (!ids.length) return;
+  const [discussion] = await db
+    .select({ id: messageEntityReferences.messageId })
+    .from(messageEntityReferences)
+    .where(
+      and(
+        eq(messageEntityReferences.conversationId, conversationId),
+        inArray(messageEntityReferences.messageId, ids),
+        eq(messageEntityReferences.purpose, "discussion"),
+      ),
+    )
+    .limit(1);
+  if (discussion)
+    throw new ValidationError(
+      "This message is a task's fixed main discussion. Move the whole thread to another channel instead.",
+    );
   const [reply] = await db
     .select({ id: messagingMessages.id })
     .from(messagingMessages)

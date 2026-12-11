@@ -54,8 +54,15 @@ export const tasksWrite = z.discriminatedUnion("action", [
       action: z.literal("createTask"),
       parentTaskEntityId: z.uuid().optional(),
       attachmentFileIds: attachmentFileIds.optional(),
+      requestId: z.uuid().optional(),
+      sourceMessageId: z.uuid().optional(),
+      useSourceThreadAsDiscussion: z.boolean().optional(),
     })
-    .extend(createTaskFields.shape),
+    .extend(createTaskFields.shape)
+    .refine(
+      (input) => !input.useSourceThreadAsDiscussion || !!input.sourceMessageId,
+      "Select a source channel message for the main discussion.",
+    ),
   taskRequest
     .extend({ action: z.literal("updateTask") })
     .extend(taskFields.partial().shape)

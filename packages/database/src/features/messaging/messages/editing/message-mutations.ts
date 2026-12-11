@@ -145,7 +145,7 @@ export async function mutateMessageAs(
   });
   for (const hint of referenceChangeHints(conversation.organizationId, referenced))
     context.effects.hint(hint);
-  await hintDiscussionChange(context, conversation);
+  await hintDiscussionChange(context, conversation, updated);
   return updated;
 }
 

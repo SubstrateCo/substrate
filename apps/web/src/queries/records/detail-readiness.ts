@@ -48,7 +48,7 @@ export function useRecordSectionsPending(
   });
   const conversationId = discussion.data?.conversationId ?? null;
   const messages = useQuery({
-    ...discussionPreviewOptions(organizationId, conversationId),
+    ...discussionPreviewOptions(organizationId, conversationId, discussion.data?.threadId),
     enabled: enabled && !!hiding.discussion && !!conversationId,
   });
   const relatedContext = useQuery({

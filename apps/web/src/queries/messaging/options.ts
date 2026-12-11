@@ -3,6 +3,7 @@ import type { RecordArchiveView } from "@substrate/contracts/workspace";
 import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
 import { hasHistoryPatch } from "./messages/history-patches";
+import { getMessageTargets } from "@/api/context/links";
 import {
   getDeleteImpact,
   listConversations,
@@ -100,11 +101,24 @@ export const conversationListCache = cachedQuery<typeof conversationsQueryOption
 export const discussionPreviewOptions = (
   organizationId: string,
   conversationId: string | null | undefined,
+  threadId?: string | null,
 ) =>
   queryOptions({
-    queryKey: queryKeys.discussionPreview(organizationId, conversationId ?? ""),
+    queryKey: threadId
+      ? [...queryKeys.discussionPreview(organizationId, conversationId ?? ""), threadId]
+      : queryKeys.discussionPreview(organizationId, conversationId ?? ""),
     queryFn: conversationId
-      ? ({ signal, client }) => {
+      ? async ({ signal, client }) => {
+          if (threadId) {
+            const [roots, replies] = await Promise.all([
+              getMessageTargets({
+                data: { organizationId, targets: [{ conversationId, messageId: threadId }] },
+                signal,
+              }),
+              listMessages({ data: { organizationId, conversationId, threadId }, signal }),
+            ]);
+            return [...roots.map(({ root }) => root), ...replies.slice(-4)];
+          }
           const latest = client.getQueryCache().find<Awaited<ReturnType<typeof listMessages>>>({
             queryKey: messagesQueryOptions(organizationId, conversationId).queryKey,
             exact: true,

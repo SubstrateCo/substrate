@@ -8,8 +8,10 @@ import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import { writeMembers } from "./conversations/members";
+import { sourceThreadDiscussion } from "./discussion-target";
 import { discussionOf, ensureDiscussion } from "./discussions";
 import { messagingMessages, messagingParticipants } from "./schema";
+import { createMessagingService } from "./service";
 import { mentionsActor } from "./threads/following";
 import { and, eq, exists, isNotNull, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -124,6 +126,14 @@ export async function recordFollowing(
   if (scope.actorEntityId) throw new AccessDeniedError();
   await ctx.requireAccess(entityId, "view", { type: discussionTypes });
   const conversationId = await discussionOf(ctx, entityId);
+  const fixed = conversationId ? undefined : await sourceThreadDiscussion(ctx, scope, entityId);
+  if (fixed) {
+    if (!fixed.conversationId || !fixed.threadId) throw new AccessDeniedError();
+    return createMessagingService(ctx.db, scope).threadFollowing(
+      fixed.conversationId,
+      fixed.threadId,
+    );
+  }
   const actor = ctx.scope.actorEntityId;
   const [state] = await ctx.db.execute<{ following: boolean; explicit: boolean }>(sql`SELECT
     ${recordFollowed(ctx.db, { entityId, conversationId }, actor)} AS following,
@@ -145,8 +155,17 @@ export async function setRecordFollowing(
   if (scope.actorEntityId) throw new AccessDeniedError();
   return context.transaction(async (ctx) => {
     const { entity } = await ctx.requireAccess(entityId, "view", { type: discussionTypes });
-    const actorEntityId = ctx.scope.actorEntityId;
     const existing = await discussionOf(ctx, entityId);
+    const fixed = existing ? undefined : await sourceThreadDiscussion(ctx, scope, entityId);
+    if (fixed) {
+      if (!fixed.conversationId || !fixed.threadId) throw new AccessDeniedError();
+      return createMessagingService(ctx.db, scope).setThreadFollowing(
+        fixed.conversationId,
+        fixed.threadId,
+        following,
+      );
+    }
+    const actorEntityId = ctx.scope.actorEntityId;
     if (existing) {
       const [choice] = await recordChoice(ctx.db, existing, actorEntityId);
       if (choice?.following === following) return { following, explicit: true };

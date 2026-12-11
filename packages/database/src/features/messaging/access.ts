@@ -14,6 +14,7 @@ import {
   isForeignKeyViolation,
   ValidationError,
 } from "../../errors";
+import { messageEntityReferences } from "../context/schema";
 import { channelArchivedAt, conversationName } from "./channel-record";
 import { messagingConversations, messagingMessages, messagingParticipants } from "./schema";
 import { messagingConnections } from "./sharing.schema";
@@ -536,7 +537,16 @@ export async function requireThreadRoot(
 
 export type Conversation = typeof messagingConversations.$inferSelect & {
   archivedAt?: Date | null;
+  hasThreadDiscussions?: boolean;
 };
+
+/** Read with the conversation, so unrelated message writes need no extra lookup. */
+export function hasThreadDiscussions() {
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM ${messageEntityReferences} r
+    WHERE r.conversation_id = ${messagingConversations.id} AND r.purpose = 'discussion'
+  )`;
+}
 /** Reads a conversation by ID. The caller authorizes. */
 async function conversationRow(db: DatabaseExecutor, id: string): Promise<Conversation> {
   const [row] = await db
@@ -637,6 +647,7 @@ export async function loadConversation(
       ...getTableColumns(messagingConversations),
       name: conversationName(),
       archivedAt: channelArchivedAt(),
+      hasThreadDiscussions: hasThreadDiscussions(),
     })
     .from(messagingConversations)
     .where(and(eq(messagingConversations.id, id), visibleConversations(db, scope)));
@@ -654,6 +665,7 @@ export async function requireMessage(
       message: messagingMessages,
       conversation: messagingConversations,
       archivedAt: channelArchivedAt(),
+      hasThreadDiscussions: hasThreadDiscussions(),
     })
     .from(messagingMessages)
     .innerJoin(
@@ -664,6 +676,10 @@ export async function requireMessage(
   if (!row) throw new AccessDeniedError();
   return {
     message: row.message,
-    conversation: { ...row.conversation, archivedAt: row.archivedAt },
+    conversation: {
+      ...row.conversation,
+      archivedAt: row.archivedAt,
+      hasThreadDiscussions: row.hasThreadDiscussions,
+    },
   };
 }

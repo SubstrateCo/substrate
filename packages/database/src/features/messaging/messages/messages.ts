@@ -43,6 +43,7 @@ import {
   visibleConversations,
   visibleMessage,
 } from "../access";
+import { hasThreadDiscussions } from "../access";
 import { channelArchivedAt } from "../channel-record";
 import { writeMembers } from "../conversations/members";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
@@ -255,11 +256,15 @@ export async function sendMessageAs(
         where p.conversation_id = ${messagingConversations.id}
           and p.actor_entity_id = ${actor.entityId})`,
       subscribed: conversationSubscribed(),
+      hasThreadDiscussions: hasThreadDiscussions(),
     })
     .from(messagingConversations)
     .where(and(eq(messagingConversations.id, conversationId), visibleConversations(tx, scope)));
   if (!authored) throw new AccessDeniedError();
-  const { conversation } = authored;
+  const conversation = {
+    ...authored.conversation,
+    hasThreadDiscussions: authored.hasThreadDiscussions,
+  };
   const archived = !!authored.archivedAt;
   let completing = false;
   if (archived && actor.type === "agent" && originTurnId) {
@@ -385,10 +390,17 @@ export async function sendMessageAs(
     attachmentCount: attachments.length,
     referencedAgentIds: effects.referencedAgentIds,
   });
-  await hintDiscussionChange(ctx, conversation);
+  await hintDiscussionChange(ctx, conversation, created);
   const wakeHints = archived
     ? []
-    : await routeMessage(tx, scope, created, conversation.kind, authored.subscribed);
+    : await routeMessage(
+        tx,
+        scope,
+        created,
+        conversation.kind,
+        authored.subscribed,
+        authored.hasThreadDiscussions ? conversation.organizationId : undefined,
+      );
   for (const hint of [
     ...messageChangeHints(
       {

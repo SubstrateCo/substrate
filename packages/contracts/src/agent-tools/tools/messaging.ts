@@ -319,7 +319,7 @@ export const messagingTools = {
     targets: [{ field: "messageId", access: "message" }],
     title: "Settle thread",
     description:
-      "Mark a thread as settled when its discussion is finished, or reopen it with settled false. messageId can be the root or any reply; the tool settles the root. A settled thread folds into one row in its conversation for everyone, and later replies keep it settled. Use it when your owner says a thread or question is done, resolved, handled or closed out. Settle only what your owner points to. It posts nothing, so tell your owner with reply. Runs immediately without a separate approval. A deleted message cannot be settled.",
+      "Mark a thread as settled when its discussion is finished, or reopen it with settled false. messageId can be the root or any reply; the tool settles the root. A settled thread folds into one row in its conversation for everyone, and later replies keep it settled. Settling also completes work records that use this thread as their main discussion, with their normal edit and archive checks. Reopening the thread does not reopen those records. Use it when your owner says a thread or question is done, resolved, handled or closed out. Settle only what your owner points to. It posts nothing, so tell your owner with reply. Runs immediately without a separate approval. A deleted message cannot be settled.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -356,7 +356,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Publish your result to your owner. Without a target it replies in the turn's thread; in a DM, in the thread of your owner's latest message. Keep answers to your owner, answers to questions and follow-ups on existing work there. Set topLevel to post a new top-level message instead, for new work that stands on its own, such as an announcement your owner asks you to post or a new topic. A background turn without a thread, such as a routine run, already posts at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId, and to.threadId to reply under a root message there or topLevel for a new top-level message. A record discussion is shared with everyone who can open the record, and posting needs comment access. When the post comes from a channel thread, mention that thread with @[thread:<root id>] so readers can open where it was discussed. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
+      "Publish your result to your owner. Without a target it replies in the turn's thread; in a DM, in the thread of your owner's latest message. Keep answers to your owner, answers to questions and follow-ups on existing work there. Set topLevel to post a new top-level message instead, for new work that stands on its own, such as an announcement your owner asks you to post or a new topic. A background turn without a thread, such as a routine run, already posts at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId, and to.threadId to reply under a root message there or topLevel for a new top-level message. Exception: when a record's main discussion is a fixed channel thread, use to.recordId alone; the server selects that thread, and channel access and audience still apply. A record's separate discussion is shared with everyone who can open the record. Posting through to.recordId needs comment access on the record. When posting in a separate discussion from a channel thread, mention that thread with @[thread:<root id>] so readers can open the context. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -391,7 +391,7 @@ export const messagingTools = {
             recordId: id
               .optional()
               .describe(
-                "A record whose shared discussion gets the post. Set this or conversationId.",
+                "A record whose main discussion gets the post. Set this or conversationId. If its main discussion is a fixed channel thread, use recordId alone: the server selects that thread. Do not set topLevel or a different threadId.",
               ),
             threadId: id
               .optional()

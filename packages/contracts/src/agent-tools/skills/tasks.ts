@@ -52,6 +52,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - Write a short title that starts with a verb, for example "Write launch checklist".
 - Put context, links and acceptance criteria in the description. It accepts Markdown.
 - If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
+- For a bug report or work already discussed in a channel, also set \`useSourceThreadAsDiscussion: true\`. The task's main discussion is then that channel thread; a source reply selects its root. Choose this on create only: it cannot be changed or removed later. Do not use it for a private chat or a record discussion. Without this flag, the source stays context and the task has its own discussion.
 - The source message's files, such as a screenshot in a bug report, then show on the task in \`sourceAttachments\` for readers who can open the message. Check them with \`read_file\` to describe the problem; do not ask for the file again.
 - \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task. It runs only in interactive turns.
 - For a follow-up on a customer record, such as "follow up with Acme next week", set \`sourceRecordId\` to the contact, company, deal or interaction instead of \`sourceMessageId\`. The task then shows as that record's follow-up.
@@ -88,10 +89,11 @@ These follow the substrate-records skill: only when your owner asks, and deletio
 
 ## Shared discussions
 
-- \`get_record\` returns \`detail.discussionConversationId\`, or null when nobody has opened the discussion.
-- Read it with \`read_conversation\`; use \`read_thread\` for replies. Task view access permits reading, but posting requires comment access.
+- \`get_record\` returns \`detail.discussion\`. When \`kind\` is \`thread\`, read \`threadId\` with \`read_thread\`. It is the original channel thread, not a separate task conversation. Channel access is still required; task access grants none. If \`unavailable\` is true, do not start a replacement discussion.
+- Otherwise \`detail.discussionConversationId\` is the task's own conversation, or null when nobody has opened it. Read it with \`read_conversation\`; use \`read_thread\` for replies. Task view access permits reading, but posting requires comment access.
 - In an interactive turn, post in it with \`reply\` using \`to.recordId\` set to the task ID. This opens the discussion when nobody has. Do not write messages through another path.
-- Discussion access comes from the task. There are no separate members or sharing controls. Task discussion messages and mentions do not wake agents.
+- For a fixed channel thread, use \`reply { to: { recordId: taskId }, body, requestId }\` without \`topLevel\` or \`threadId\`: the server selects the original thread. Replies reach the channel thread's audience, not just project members. For a separate task discussion, access comes from the task.
+- Completing the last task whose main discussion is a thread settles that thread automatically. Settling the thread completes its linked tasks. These writes keep normal access and archive checks. Do not make a second call to sync them. Reopening either side does not change the other side, so manual overrides stay.
 
 ## Links between tasks
 
@@ -115,7 +117,7 @@ export const tasksGuide: AppGuide = {
   inputs: [
     "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
-    "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, sourceRecordId? }",
+    "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }",
     "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }",
     "update_tasks { requestId, updates: [{ taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }] }",
     "create_project { requestId, name, description?, taskLabels?: [{ name, color }] }",

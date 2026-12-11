@@ -29,6 +29,7 @@ export function DiscussionPreview({
   conversationLink,
   add,
   tools,
+  threadId,
 }: {
   conversationId: string | null;
   messages: Message[];
@@ -39,9 +40,14 @@ export function DiscussionPreview({
   /** What a record panel offers instead of the section while the discussion has no messages. */
   add?: ReactNode;
   tools?: ReactNode;
+  threadId?: string | null;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const latest = messages.filter((message) => !message.threadId).slice(-previewLimit);
+  const latest = messages
+    .filter((message) =>
+      threadId ? message.id === threadId || message.threadId === threadId : !message.threadId,
+    )
+    .slice(-previewLimit);
   // References resolve in their message's context, as in the conversation itself.
   const context = useQuery(
     messagePageOptions(

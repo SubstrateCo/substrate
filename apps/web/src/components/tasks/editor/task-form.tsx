@@ -5,12 +5,13 @@ import { assignableActors } from "@substrate/contracts/tasks/project-access";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
 
-import { useId, useRef, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { PendingButton } from "../../feedback/actions/pending-button";
 import { TaskLabelPicker } from "../labels/task-label-picker";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
+import { TaskDiscussionPicker } from "./task-discussion-picker";
 import { changedTaskFields } from "./task-patch";
 import { AttachFilesButton, AttachmentDraftList } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
@@ -163,6 +164,9 @@ export function TaskCreateForm({
 }) {
   const { organizationId, save, mutate } = useTaskSave(onSaved);
   const uploads = useAttachmentUploads();
+  const requestId = useRef(crypto.randomUUID());
+  const [discussionSource, setDiscussionSource] =
+    useState<Parameters<typeof TaskDiscussionPicker>[0]["value"]>(null);
   const pending = save.isPending;
   const attachmentsReady = !uploads.items.length || uploads.ready;
   const assignees = assignableActors(detail);
@@ -178,6 +182,9 @@ export function TaskCreateForm({
         ...draft,
         parentTaskEntityId,
         attachmentFileIds: uploads.fileIds,
+        requestId: requestId.current,
+        sourceMessageId: discussionSource?.id,
+        useSourceThreadAsDiscussion: !!discussionSource,
       }),
   });
   const submit = () => {
@@ -208,6 +215,11 @@ export function TaskCreateForm({
     >
       <div className="@container min-w-0 space-y-4">
         <TaskTextFields form={form} />
+        <TaskDiscussionPicker
+          value={discussionSource}
+          onChange={setDiscussionSource}
+          disabled={pending}
+        />
         <TaskScheduleFields form={form} assignees={assignees} actors={detail.actors} />
         {!!detail.project.taskLabels.length && (
           <Field>

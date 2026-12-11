@@ -1,0 +1,1 @@
+CREATE INDEX "message_reference_discussion_thread_idx" ON "message_entity_references" USING btree ("conversation_id","message_id") WHERE "message_entity_references"."purpose" = 'discussion';

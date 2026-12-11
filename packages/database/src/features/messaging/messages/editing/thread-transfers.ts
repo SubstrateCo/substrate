@@ -13,7 +13,11 @@ import {
 } from "../../../../errors";
 import { messageEntityReferences } from "../../../context/schema";
 import { meetingCalls } from "../../../meetings/schema";
-import { messageChangeHints, referenceChangeHints } from "../../../realtime/routing";
+import {
+  messageChangeHints,
+  referenceChangeHints,
+  recordChangeHints,
+} from "../../../realtime/routing";
 import {
   claimConversationChange,
   loadConversation,
@@ -29,7 +33,7 @@ import {
   messagingReactions,
 } from "../../schema";
 import { messagingThreadFollowers } from "../../threads/following.schema";
-import { and, eq, exists, inArray, isNull, not, or, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, not, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export interface ThreadTransfer {
@@ -253,10 +257,11 @@ export async function transferThreads(
   await forgetUnreadableThreads(db, destination.id, roots);
 
   const referenced = await db
-    .selectDistinct({
+    .select({
       entityId: messageEntityReferences.entityId,
       accessEntityId: entities.accessEntityId,
       entityType: entities.entityType,
+      discussion: sql<boolean>`bool_or(${messageEntityReferences.purpose} = 'discussion')`,
     })
     .from(messageEntityReferences)
     .innerJoin(
@@ -266,11 +271,15 @@ export async function transferThreads(
         eq(entities.entityId, messageEntityReferences.entityId),
       ),
     )
-    .where(inArray(messageEntityReferences.messageId, messageIds));
+    .where(inArray(messageEntityReferences.messageId, messageIds))
+    .groupBy(messageEntityReferences.entityId, entities.accessEntityId, entities.entityType);
   for (const hint of [
     ...messageChangeHints({ conversationId: source.id, organizationId: source.organizationId }),
     { audience: realtimeKeys.conversation(destination.id), domain: "messaging" as const },
     ...referenceChangeHints(destination.organizationId, referenced),
+    ...referenced
+      .filter((record) => record.discussion)
+      .flatMap((record) => recordChangeHints(destination.organizationId, record, ["discussion"])),
   ])
     ctx.effects.hint(hint);
   return { conversationId: destination.id, threadId: null, messageIds: roots };

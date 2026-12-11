@@ -1,5 +1,5 @@
 import { atLeast, type ReadWriteLevel } from "@substrate/contracts/access/levels";
-import type { ContextEntityType } from "@substrate/contracts/context/input";
+import type { ContextEntityType, DiscussionTarget } from "@substrate/contracts/context/input";
 import { discussionTypes } from "@substrate/contracts/records";
 
 import type { DatabaseExecutor } from "../../core/executor";
@@ -10,6 +10,7 @@ import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { requireMessage, visibleConversations } from "../messaging/access";
+import { bindSourceThread, sourceThreadDiscussion } from "../messaging/discussion-target";
 import { discussionOf, ensureDiscussion } from "../messaging/discussions";
 import { messageViews, selectMessages } from "../messaging/messages/messages";
 import { recordFollowing, setRecordFollowing } from "../messaging/record-following";
@@ -206,7 +207,13 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
   return {
     messagePage: (messageIds: string[]) => messagePage(context, scope, messageIds),
     ...contextRecordLinks(context),
-    async createTaskFromMessage(input: CreateTaskInput & { requestId: string; messageId: string }) {
+    async createTaskFromMessage(
+      input: CreateTaskInput & {
+        requestId: string;
+        messageId: string;
+        useSourceThreadAsDiscussion?: boolean;
+      },
+    ) {
       return transaction(async (ctx) => {
         const { conversation, message } = await requireMessage(ctx.db, scope, input.messageId);
         if (message.deletedAt) throw new AccessDeniedError();
@@ -222,6 +229,7 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
           assigneeActorEntityId: input.assigneeActorEntityId ?? null,
           dueDate: input.dueDate ?? null,
           parentTaskEntityId: input.parentTaskEntityId ?? null,
+          useSourceThreadAsDiscussion: input.useSourceThreadAsDiscussion,
         });
         const existing = await previousRequest(
           ctx,
@@ -237,8 +245,10 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
           { entityId: task.entityId, entityType: "task", accessEntityId: task.projectEntityId },
           { conversation, message },
         );
+        if (input.useSourceThreadAsDiscussion)
+          await bindSourceThread(ctx, scope, task.entityId, input.messageId);
         await recordRequest(ctx, "task_from_message", input.requestId, task.entityId);
-        return task;
+        return { ...task, sourceThreadDiscussion: !!input.useSourceThreadAsDiscussion };
       });
     },
     async attach(messageId: string, entityId: string) {
@@ -256,9 +266,30 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
     /** Opens the record's discussion on first use and returns its conversation ID. */
     discussion: (entityId: string) => ensureDiscussion(context, entityId),
     /** The record's discussion, or null while nobody has opened it. */
-    async findDiscussion(entityId: string) {
+    async findDiscussion(entityId: string): Promise<DiscussionTarget> {
       await context.requireAccess(entityId, "view", { type: discussionTypes });
-      return { conversationId: await discussionOf(context, entityId) };
+      return (
+        (await sourceThreadDiscussion(context, scope, entityId)) ?? {
+          kind: "conversation",
+          conversationId: await discussionOf(context, entityId),
+          threadId: null,
+          unavailable: false,
+        }
+      );
+    },
+    async openDiscussion(entityId: string) {
+      await context.requireAccess(entityId, "view", { type: discussionTypes });
+      const fixed = await sourceThreadDiscussion(context, scope, entityId);
+      if (fixed) {
+        if (fixed.unavailable) throw new AccessDeniedError();
+        return fixed;
+      }
+      return {
+        kind: "conversation" as const,
+        conversationId: await ensureDiscussion(context, entityId),
+        threadId: null,
+        unavailable: false,
+      };
     },
     /** Whether the person follows the record's discussion, and whether by their own choice. */
     recordFollowing: (entityId: string) => recordFollowing(context, scope, entityId),

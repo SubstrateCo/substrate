@@ -29,11 +29,13 @@ const kinds: Record<Purpose, LinkKind> = {
   source: "origin",
   mention: "mention",
   association: "attachment",
+  discussion: "discussion",
 };
 const purposes: Record<LinkKind, Purpose> = {
   origin: "source",
   mention: "mention",
   attachment: "association",
+  discussion: "discussion",
 };
 
 export async function recordsOfMessages(

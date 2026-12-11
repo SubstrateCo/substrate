@@ -6,9 +6,11 @@ import { createPortal } from "react-dom";
 import { RecordFollowAction } from "@/components/context/discussions/record-follow-action";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
 import { PanelAddAction } from "@/components/records/panel/panel-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { useRecordPanel } from "@/components/records/panel/record-panel-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -42,18 +44,35 @@ export function RecordDiscussion({
     enabled: visible,
   });
   const conversationId = lookup.data?.conversationId ?? null;
+  const threadId = lookup.data?.threadId ?? null;
   const messages = useQuery({
-    ...discussionPreviewOptions(organizationId, conversationId),
+    ...discussionPreviewOptions(organizationId, conversationId, threadId),
     enabled: visible,
   });
   const lookingUp = lookup.isPending;
   const start = () =>
     discussion.mutate(entityId, {
-      onSuccess: ({ conversationId }) => void navigate(messageLink(organizationId, conversationId)),
+      onSuccess: ({ conversationId, threadId }) => {
+        if (conversationId)
+          void navigate(messageLink(organizationId, conversationId, threadId ?? undefined));
+      },
       onError: (error) =>
         toast.error(actionErrorMessage(error, "Couldn’t open this discussion. Try again.")),
     });
   const canOpen = !!conversationId || !archived;
+  const target = conversationId
+    ? messageLink(organizationId, conversationId, threadId ?? undefined)
+    : undefined;
+  if (lookup.data?.unavailable)
+    return (
+      <PanelSection id="discussion" aria-label="Discussion" title="Discussion">
+        <ContentNotice
+          variant="inline"
+          title="Main discussion unavailable"
+          description="The original thread was removed or you no longer have access. This task keeps that discussion."
+        />
+      </PanelSection>
+    );
   return (
     <>
       {canOpen &&
@@ -66,11 +85,7 @@ export function RecordDiscussion({
               size="icon-sm"
               aria-label={conversationId ? "Open discussion" : "Start discussion"}
               disabled={discussion.isPending || lookingUp}
-              onClick={() =>
-                conversationId
-                  ? void navigate(messageLink(organizationId, conversationId))
-                  : start()
-              }
+              onClick={() => (conversationId ? void navigate(target!) : start())}
             >
               <MessageCircle aria-hidden="true" />
             </Button>
@@ -79,6 +94,7 @@ export function RecordDiscussion({
         )}
       <DiscussionPreview
         conversationId={conversationId}
+        threadId={threadId}
         messages={resourceState(messages).data ?? []}
         loading={lookingUp || (!!conversationId && messages.isPending)}
         error={lookup.error ?? messages.error}
@@ -87,9 +103,9 @@ export function RecordDiscussion({
           canOpen &&
           (conversationId ? (
             <Button asChild variant="ghost" size="xs">
-              <Link {...messageLink(organizationId, conversationId)}>
+              <Link {...target!}>
                 <MessageCircle aria-hidden="true" />
-                Start discussion
+                {threadId ? "Open original thread" : "Start discussion"}
               </Link>
             </Button>
           ) : (
@@ -115,8 +131,8 @@ export function RecordDiscussion({
           <div className="flex items-center gap-2">
             {conversationId ? (
               <Button asChild variant="link" size="xs" className="-ml-2 w-fit">
-                <Link {...messageLink(organizationId, conversationId)}>
-                  View full conversation
+                <Link {...target!}>
+                  {threadId ? "View original thread" : "View full conversation"}
                   <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
                 </Link>
               </Button>
@@ -136,7 +152,7 @@ export function RecordDiscussion({
                 </Button>
               )
             )}
-            {conversationId && !lookup.error && !messages.error && (
+            {conversationId && !threadId && !lookup.error && !messages.error && (
               <ConversationLinks
                 conversationId={conversationId}
                 onMessage={(messageId) =>

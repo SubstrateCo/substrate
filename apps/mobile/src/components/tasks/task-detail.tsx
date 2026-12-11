@@ -123,7 +123,10 @@ function TaskInProject({
     retry: false,
     mutationFn: () =>
       recordRequests.discussion({ organizationId: scope.organizationId, entityId: taskId }),
-    onSuccess: (result) => onOpenConversation?.(result.conversationId),
+    onSuccess: (result) => {
+      if (result.conversationId)
+        onOpenConversation?.(result.conversationId, result.threadId ?? undefined);
+    },
   });
 
   if (query.isPending || (detail && !listed && archivedRead.isPending))
@@ -254,7 +257,7 @@ function TaskInProject({
           <DetailSection title="Discussion">
             <Row
               title={discussion.isPending ? "Opening discussion…" : "Open discussion"}
-              subtitle="Messages shared with this task's readers"
+              subtitle="Opens the main discussion; channel access may apply"
               chevron
               onPress={
                 discussion.isPending

@@ -81,7 +81,7 @@ export function referenceQuery(draft: string, caret: number): ReferenceQuery | n
   };
 }
 
-export type MessageReferencePurpose = "source" | "mention" | "association";
+export type MessageReferencePurpose = "source" | "mention" | "association" | "discussion";
 
 type WorkLink = { entityId: string; purpose: MessageReferencePurpose; canRemove: boolean };
 

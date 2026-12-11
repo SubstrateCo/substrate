@@ -56,9 +56,9 @@ export function createContextService({
       return serviceResult(() => scope.repositories.context.findDiscussion(input.entityId));
     },
     openDiscussion(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
-      return serviceResult(async () => ({
-        conversationId: await publish(await scope.repositories.context.discussion(input.entityId)),
-      }));
+      return serviceResult(async () =>
+        publish(await scope.repositories.context.openDiscussion(input.entityId)),
+      );
     },
     getRecordFollowing(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
       return serviceResult(() => scope.repositories.context.recordFollowing(input.entityId));

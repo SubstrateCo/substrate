@@ -19,6 +19,7 @@ import { requireTaskLabels } from "../projects/labels";
 import { archivedTaskMessage, claimProjectChange } from "./access";
 import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
+import { prepareTaskThreadCompletion, settleCompletedTaskThread } from "./discussion-completion";
 import { requireAssignee } from "./lifecycle/assignment";
 import { taskChanges } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
@@ -190,6 +191,10 @@ export function taskRepository(context: RepositoryContext) {
         await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
         const changes = taskChanges(task, input);
         if (!changes.length) return task;
+        const completion =
+          input.status === "completed" && task.status !== "completed"
+            ? await prepareTaskThreadCompletion(ctx, task)
+            : undefined;
         const title = input.title === undefined ? undefined : requiredText(input.title, 300);
         const [row] = await tx
           .update(tasks)
@@ -235,6 +240,7 @@ export function taskRepository(context: RepositoryContext) {
         if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
         if (unassigned)
           await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
+        await settleCompletedTaskThread(ctx, completion);
         return updated;
       });
     },

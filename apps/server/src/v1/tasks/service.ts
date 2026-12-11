@@ -78,6 +78,16 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
             await repos.projects.setPicture(input.projectEntityId, input.image);
             break;
           case "createTask":
+            if (input.sourceMessageId)
+              return {
+                id: (
+                  await repos.context.createTaskFromMessage({
+                    ...input,
+                    requestId: input.requestId ?? crypto.randomUUID(),
+                    messageId: input.sourceMessageId,
+                  })
+                ).entityId,
+              };
             return { id: (await repos.tasks.create(input)).entityId };
           case "updateTask":
             await repos.tasks.update(input.taskEntityId, input, input.projectEntityId);
