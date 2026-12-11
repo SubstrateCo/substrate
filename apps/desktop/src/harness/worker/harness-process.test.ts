@@ -1,9 +1,10 @@
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
-import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { createHarnessProcess } from "./harness-process.ts";
-import { afterEach, expect, test, vi } from "bun:test";
+import { createHarnessProcess, makeHarnessProcess } from "./harness-process.ts";
+import { afterEach, expect, test } from "bun:test";
+import { Effect, ManagedRuntime } from "effect";
+import { TestClock } from "effect/testing";
 import type { ForkOptions } from "electron";
 import { rejects } from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -14,7 +15,12 @@ class FakeChild extends EventEmitter {
   readonly sent: Sent[] = [];
   private waiters: { method: string; resolve: (message: Sent) => void }[] = [];
   killed = false;
+  failNextPost = false;
   postMessage(message: Sent) {
+    if (this.failNextPost) {
+      this.failNextPost = false;
+      throw new Error("IPC channel closed.");
+    }
     this.sent.push(message);
     for (const waiter of this.waiters.filter((entry) => entry.method === message.method)) {
       this.waiters.splice(this.waiters.indexOf(waiter), 1);
@@ -39,8 +45,10 @@ class FakeChild extends EventEmitter {
 
 const turnId = "0d6f4c3e-8b4f-4c39-9d7e-3f1c2a5b6e71";
 
-afterEach(() => {
-  vi.useRealTimers();
+const cleanups: (() => Promise<void>)[] = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
 function open(sessionId: string) {
@@ -68,21 +76,30 @@ function event(sessionId: string, body: Partial<HarnessEvent>): HarnessEvent {
   } as HarnessEvent;
 }
 
-async function started(timeouts?: { commandMs?: number; requestMs?: number }) {
+async function started(timeouts?: { commandMs?: number; requestMs?: number }, initialize = true) {
+  const runtime = ManagedRuntime.make(TestClock.layer());
+  await runtime.runPromise(TestClock.setTime(0));
+  const clock = await runtime.runPromise(TestClock.testClockWith(Effect.succeed));
   const events: HarnessEvent[] = [];
   const diagnostics: { event: string; fields: Record<string, string | number | boolean | null> }[] =
     [];
   const child = new FakeChild();
-  const worker = createHarnessProcess(
-    { fork: () => child },
-    "entry",
-    "account",
-    (entry) => events.push(entry),
-    async () => ({ success: true, data: {} }),
-    async () => ({ success: true, data: {} }),
-    { ...timeouts, log: (event, fields = {}) => diagnostics.push({ event, fields }) },
+  const worker = runtime.runSync(
+    makeHarnessProcess(
+      { fork: () => child },
+      "entry",
+      "account",
+      (entry) => events.push(entry),
+      async () => ({ success: true, data: {} }),
+      async () => ({ success: true, data: {} }),
+      { ...timeouts, log: (event, fields = {}) => diagnostics.push({ event, fields }) },
+    ),
   );
-  child.answer("initialize");
+  cleanups.push(async () => {
+    child.kill();
+    await runtime.dispose();
+  });
+  if (initialize) child.answer("initialize");
   const current = child;
   async function openSession(sessionId: string) {
     const sent = current.posted("execute");
@@ -91,7 +108,15 @@ async function started(timeouts?: { commandMs?: number; requestMs?: number }) {
     current.answer("execute", { id: sessionId });
     await pending;
   }
-  return { worker, events, child: current, openSession, diagnostics };
+  return {
+    worker,
+    events,
+    child: current,
+    openSession,
+    diagnostics,
+    advance: (ms: number) => runtime.runPromise(TestClock.adjust(ms)),
+    deadlines: () => clock.stateUnsafe().sleeps.map(([at]) => at),
+  };
 }
 
 function closed(events: HarnessEvent[]) {
@@ -241,7 +266,6 @@ test("worker exit closes every open session with its live turn", async () => {
 });
 
 test("a slow session command fails alone; the worker and its sessions keep running", async () => {
-  vi.useFakeTimers();
   const f = await started({ commandMs: 20 });
   await f.openSession("session-1");
   const compact = f.worker.request("execute", {
@@ -250,7 +274,7 @@ test("a slow session command fails alone; the worker and its sessions keep runni
     sessionId: "session-1",
   });
   const failed = rejects(compact, { code: "timeout" });
-  await advanceTimersAsync(20);
+  await f.advance(20);
   await failed;
   expect(f.child.killed).toBe(false);
   expect(closed(f.events)).toEqual([]);
@@ -273,11 +297,10 @@ test("a slow session command fails alone; the worker and its sessions keep runni
 });
 
 test("a hung worker request stops the worker and closes its sessions", async () => {
-  vi.useFakeTimers();
   const f = await started({ requestMs: 20 });
   await f.openSession("session-1");
   const stopped = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
-  await advanceTimersAsync(20);
+  await f.advance(20);
   await stopped;
   expect(f.child.killed).toBe(true);
   expect(f.diagnostics).toContainEqual({
@@ -292,6 +315,106 @@ test("dispose closes every open session", async () => {
   await f.openSession("session-1");
   f.worker.dispose();
   expect(closed(f.events)).toEqual([["session-1", "worker_exited", null, null]]);
+});
+
+test("worker exit rejects all pending calls and releases its event listeners", async () => {
+  const f = await started();
+  const firstSent = f.child.posted("inspect");
+  const first = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
+  await firstSent;
+  const secondSent = f.child.posted("inspect");
+  const second = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
+  await secondSent;
+  f.child.emit("exit", 1);
+  await Promise.all([first, second]);
+  expect(f.child.listenerCount("message")).toBe(0);
+  expect(f.child.listenerCount("exit")).toBe(0);
+  expect(f.deadlines()).toEqual([]);
+  await rejects(f.worker.request("inspect"), { code: "worker-stopped" });
+});
+
+test("a completed request releases its deadline without stopping the worker", async () => {
+  const f = await started({ requestMs: 20 });
+  const sent = f.child.posted("inspect");
+  const result = f.worker.request("inspect");
+  await sent;
+  expect(f.deadlines()).toEqual([20]);
+  f.child.answer("inspect", []);
+  expect(await result).toEqual([]);
+  expect(f.deadlines()).toEqual([]);
+  await f.advance(20);
+  expect(f.child.killed).toBe(false);
+});
+
+test("an IPC send failure stops the worker instead of leaving a pending request", async () => {
+  const f = await started();
+  await f.openSession("session-1");
+  f.child.failNextPost = true;
+  await rejects(f.worker.request("inspect"), { code: "worker-stopped" });
+  expect(f.child.killed).toBe(true);
+  expect(closed(f.events)).toEqual([["session-1", "worker_exited", null, null]]);
+});
+
+test("initialization timeout rejects callers waiting for readiness", async () => {
+  const f = await started({ requestMs: 20 }, false);
+  const pending = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
+  await f.advance(20);
+  await pending;
+  expect(f.child.killed).toBe(true);
+  expect(f.child.sent.map((entry) => entry.method)).toEqual(["initialize"]);
+  expect(f.deadlines()).toEqual([]);
+});
+
+for (const acknowledged of [true, false])
+  test(`dispose stops the worker ${acknowledged ? "on acknowledgement" : "at its deadline"}`, async () => {
+    const f = await started();
+    const sent = f.child.posted("inspect");
+    const pending = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
+    await sent;
+    f.worker.dispose();
+    f.worker.dispose();
+    if (acknowledged) f.child.answer("dispose");
+    else {
+      await f.advance(1_999);
+      expect(f.child.killed).toBe(false);
+      await f.advance(1);
+    }
+    await pending;
+    expect(f.child.killed).toBe(true);
+    expect(f.child.sent.filter((entry) => entry.method === "dispose")).toHaveLength(1);
+    expect(f.deadlines()).toEqual([]);
+  });
+
+test("a failed shutdown send still releases the worker and pending calls", async () => {
+  const f = await started();
+  const sent = f.child.posted("inspect");
+  const pending = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
+  await sent;
+  f.child.failNextPost = true;
+  f.worker.dispose();
+  await pending;
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(f.child.killed).toBe(true);
+  expect(f.deadlines()).toEqual([]);
+});
+
+test("proxy work cannot reply after the worker exits", async () => {
+  const child = new FakeChild();
+  const response = Promise.withResolvers<{ success: true; data: {} }>();
+  createHarnessProcess(
+    { fork: () => child },
+    "entry",
+    "account",
+    () => {},
+    () => response.promise,
+    async () => ({ success: true, data: {} }),
+  );
+  child.answer("initialize");
+  child.emit("message", { id: 7, api: { tool: "upload_file" } });
+  child.kill();
+  response.resolve({ success: true, data: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(child.sent.map((entry) => entry.method)).toEqual(["initialize"]);
 });
 
 for (const code of ["resume-failed", "not-initialized", "ENOENT", "toString", undefined])

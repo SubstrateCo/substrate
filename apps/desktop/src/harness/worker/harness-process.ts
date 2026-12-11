@@ -25,6 +25,7 @@ import {
   type HarnessWorkerCall,
   type HarnessWorkerRequest,
 } from "./protocol.ts";
+import { Cause, Clock, Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
 import type { ForkOptions, UtilityProcess } from "electron";
 import type { EventEmitter } from "node:events";
 
@@ -52,14 +53,21 @@ interface WorkerRequestFields {
   sessionId?: string;
 }
 
-export function createHarnessProcess(
+class WorkerProxyError extends Schema.TaggedError<
+  WorkerProxyError,
+  { readonly brand: unique symbol }
+>()("WorkerProxyError", {
+  cause: Schema.Defect(),
+}) {}
+
+export const makeHarnessProcess = Effect.fnUntraced(function* (
   processes: {
     fork: (
       entry: string,
       args: string[],
       options: ForkOptions,
     ) => Pick<UtilityProcess, "postMessage"> &
-      Pick<EventEmitter, "on"> & {
+      Pick<EventEmitter, "on" | "off"> & {
         kill(): void;
       };
   },
@@ -74,7 +82,11 @@ export function createHarnessProcess(
   }),
   onAuthChange?: (harness: HarnessKind) => void,
   onStatusChange?: (harness: HarnessKind) => void,
-): HarnessWorker {
+): Effect.fn.Return<HarnessWorker> {
+  const services = yield* Effect.context<never>();
+  const runSync = Effect.runSyncWith(services);
+  const runFork = Effect.runForkWith(services);
+  const runPromiseExit = Effect.runPromiseExitWith(services);
   const workerId = crypto.randomUUID();
   const log = diagnosticLog(options.log, { workerId });
   const env = Object.fromEntries(
@@ -102,11 +114,27 @@ export function createHarnessProcess(
       "no_proxy",
     ].flatMap((key) => (process.env[key] ? [[key, process.env[key]!]] : [])),
   );
-  const child = processes.fork(entry, [], {
-    serviceName: "Substrate Harness",
-    env,
-    stdio: "ignore",
-  });
+  const scope = Scope.makeUnsafe("parallel");
+  const clock = yield* Clock.Clock;
+  let exited = false;
+  const child = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      processes.fork(entry, [], {
+        serviceName: "Substrate Harness",
+        env,
+        stdio: "ignore",
+      }),
+    ),
+    (child) =>
+      Effect.sync(() => {
+        try {
+          if (!exited) child.kill();
+        } finally {
+          child.off("exit", onExit);
+          child.off("message", onMessage);
+        }
+      }),
+  ).pipe(Scope.provide(scope));
   let nextID = 0;
   let disposed = false;
   let stoppedOnce = false;
@@ -114,9 +142,7 @@ export function createHarnessProcess(
   const pending = new Map<
     number,
     {
-      resolve: (value: IpcValue) => void;
-      reject: (reason: Error) => void;
-      timer: ReturnType<typeof setTimeout>;
+      response: Deferred.Deferred<IpcValue, HarnessWorkerError>;
       started: number;
       fields: WorkerRequestFields;
     }
@@ -125,12 +151,10 @@ export function createHarnessProcess(
     if (stoppedOnce) return;
     stoppedOnce = true;
     disposed = true;
-    for (const request of pending.values()) {
-      clearTimeout(request.timer);
-      request.reject(new HarnessWorkerError("worker-stopped"));
-    }
     pending.clear();
     closeOpenSessions();
+    // A deadline can close its own scope. Do not wait for that fiber here.
+    runFork(Scope.close(scope, Exit.void));
   }
   function closeOpenSessions() {
     for (const event of open.exited()) {
@@ -146,145 +170,176 @@ export function createHarnessProcess(
     key: "apiResponse" | "localResponse" | "credentialResponse",
   ) {
     if (disposed) return;
-    void handler(request).then(
-      (result) => {
-        if (!disposed) child.postMessage({ [key]: id, result });
-      },
-      (cause: unknown) => {
-        log("harness.worker.proxy-failed", {
-          level: "error",
-          requestId: id,
-          channel: key,
-          ...diagnosticError(cause),
-        });
-        // The worker logs the cause; the agent is told only that the operation is unavailable.
-        const error = (cause instanceof Error && cause.message) || "Request failed.";
-        if (!disposed)
-          child.postMessage({ [key]: id, error: error.slice(0, proxyErrorMaxCharacters) });
-      },
+    runSync(
+      Effect.tryPromise({
+        try: () => handler(request),
+        catch: (cause) => new WorkerProxyError({ cause }),
+      }).pipe(
+        Effect.match({
+          onSuccess: (result) => ({ [key]: id, result }),
+          onFailure: ({ cause }) => {
+            log("harness.worker.proxy-failed", {
+              level: "error",
+              requestId: id,
+              channel: key,
+              ...diagnosticError(cause),
+            });
+            // The worker logs the cause; the agent is told only that the operation is unavailable.
+            const error = (cause instanceof Error && cause.message) || "Request failed.";
+            return { [key]: id, error: error.slice(0, proxyErrorMaxCharacters) };
+          },
+        }),
+        Effect.flatMap((message) =>
+          Effect.try({
+            try: () => {
+              if (!disposed) child.postMessage(message);
+            },
+            catch: () => new HarnessWorkerError("worker-stopped"),
+          }),
+        ),
+        Effect.catch(() => Effect.sync(stopped)),
+        Effect.forkIn(scope, { startImmediately: true }),
+      ),
     );
   }
   log("harness.worker.started", { level: "info" });
-  child.on("exit", (code: number) => {
+  function onExit(code: number) {
+    exited = true;
     log("harness.worker.exited", {
       level: disposed ? "info" : "error",
       exitCode: code,
       expected: disposed,
     });
     stopped();
-  });
-  child.on(
-    "message",
-    (message: {
-      id: number;
-      result?: IpcValue;
-      error?: string;
-      code?: string;
-      event?: HarnessEvent;
-      api?: WorkspaceApiRequest;
-      local?: LocalToolRequest;
-      credential?: McpCredentialRequest;
-      authChanged?: HarnessKind;
-      statusChanged?: HarnessKind;
-    }) => {
-      if (message.statusChanged) {
-        if (!disposed && harnessKinds.includes(message.statusChanged))
-          onStatusChange?.(message.statusChanged);
+  }
+  function onMessage(message: {
+    id: number;
+    result?: IpcValue;
+    error?: string;
+    code?: string;
+    event?: HarnessEvent;
+    api?: WorkspaceApiRequest;
+    local?: LocalToolRequest;
+    credential?: McpCredentialRequest;
+    authChanged?: HarnessKind;
+    statusChanged?: HarnessKind;
+  }) {
+    if (message.statusChanged) {
+      if (!disposed && harnessKinds.includes(message.statusChanged))
+        onStatusChange?.(message.statusChanged);
+      return;
+    }
+    if (message.authChanged) {
+      if (!disposed && harnessKinds.includes(message.authChanged))
+        onAuthChange?.(message.authChanged);
+      return;
+    }
+    if (message.api) {
+      answer(message.id, message.api, proxy, "apiResponse");
+      return;
+    }
+    if (message.local) {
+      answer(message.id, message.local, localTools, "localResponse");
+      return;
+    }
+    if (message.credential) {
+      answer(message.id, message.credential, credentials, "credentialResponse");
+      return;
+    }
+    if (message.event) {
+      if (disposed) return;
+      const event = harnessEventSchema.safeParse(message.event);
+      if (!event.success) {
+        log("harness.worker.invalid-event", { level: "error" });
+        stopped();
         return;
       }
-      if (message.authChanged) {
-        if (!disposed && harnessKinds.includes(message.authChanged))
-          onAuthChange?.(message.authChanged);
-        return;
-      }
-      if (message.api) {
-        answer(message.id, message.api, proxy, "apiResponse");
-        return;
-      }
-      if (message.local) {
-        answer(message.id, message.local, localTools, "localResponse");
-        return;
-      }
-      if (message.credential) {
-        answer(message.id, message.credential, credentials, "credentialResponse");
-        return;
-      }
-      if (message.event) {
-        if (disposed) return;
-        const event = harnessEventSchema.safeParse(message.event);
-        if (!event.success) {
-          log("harness.worker.invalid-event", { level: "error" });
-          child.kill();
-          stopped();
-          return;
-        }
-        open.observe(event.data);
-        onEvent(event.data);
-        return;
-      }
-      const request = pending.get(message.id);
-      if (!request) {
-        log("harness.worker.unmatched-response", { level: "warn", requestId: message.id });
-        return;
-      }
-      pending.delete(message.id);
-      clearTimeout(request.timer);
-      const fields = {
-        ...request.fields,
-        ms: Date.now() - request.started,
-      };
-      if (message.error)
-        log("harness.worker.request-failed", {
-          ...fields,
-          level: "error",
-          code: isHarnessErrorCode(message.code) ? message.code : "harness-error",
-        });
-      else log("harness.worker.request-completed", { ...fields, level: "info" });
-      if (message.error)
-        request.reject(
+      open.observe(event.data);
+      onEvent(event.data);
+      return;
+    }
+    const request = pending.get(message.id);
+    if (!request) {
+      log("harness.worker.unmatched-response", { level: "warn", requestId: message.id });
+      return;
+    }
+    pending.delete(message.id);
+    const fields = {
+      ...request.fields,
+      ms: clock.currentTimeMillisUnsafe() - request.started,
+    };
+    if (message.error)
+      log("harness.worker.request-failed", {
+        ...fields,
+        level: "error",
+        code: isHarnessErrorCode(message.code) ? message.code : "harness-error",
+      });
+    else log("harness.worker.request-completed", { ...fields, level: "info" });
+    if (message.error)
+      Deferred.doneUnsafe(
+        request.response,
+        Effect.fail(
           new HarnessWorkerError(isHarnessErrorCode(message.code) ? message.code : "harness-error"),
-        );
-      else request.resolve(message.result);
-    },
-  );
+        ),
+      );
+    else Deferred.doneUnsafe(request.response, Effect.succeed(message.result));
+  }
+  child.on("exit", onExit);
+  child.on("message", onMessage);
+
+  async function runRequest(fiber: Fiber.Fiber<IpcValue, HarnessWorkerError>): Promise<IpcValue> {
+    const exit = await runPromiseExit(Fiber.join(fiber));
+    if (Exit.isSuccess(exit)) return exit.value;
+    if (Cause.hasInterruptsOnly(exit.cause)) throw new HarnessWorkerError("worker-stopped");
+    throw Cause.squash(exit.cause);
+  }
+
   function send(call: HarnessWorkerCall): Promise<IpcValue> {
     if (disposed) return Promise.reject(new HarnessWorkerError("worker-stopped"));
     const command = call.method === "execute" ? call.value : undefined;
-    return new Promise((resolve, reject) => {
-      const id = ++nextID;
-      const fields: WorkerRequestFields = {
-        workerRequestId: id,
-        method: call.method,
-      };
-      if (command) {
-        fields.command = command.type;
-        fields.sessionId = command.sessionId;
-      }
-      log("harness.worker.request-started", { ...fields, level: "info" });
-      const timer = command
-        ? setTimeout(() => {
-            log("harness.worker.request-timeout", {
-              ...fields,
-              level: "warn",
-              deadlineMs: options.commandMs ?? commandTimeoutMs[command.type],
-              workMayContinue: true,
-            });
-            pending.delete(id);
-            reject(new HarnessWorkerError("timeout"));
-          }, options.commandMs ?? commandTimeoutMs[command.type])
-        : setTimeout(() => {
-            log("harness.worker.request-timeout", {
-              ...fields,
-              level: "error",
-              deadlineMs: options.requestMs ?? requestTimeoutMs,
-              workMayContinue: false,
-            });
-            child.kill();
-            stopped();
-          }, options.requestMs ?? requestTimeoutMs);
-      pending.set(id, { resolve, reject, timer, started: Date.now(), fields });
-      child.postMessage({ id, workerId, ...call } satisfies HarnessWorkerRequest);
-    });
+    const fiber = runSync(
+      Effect.gen(function* () {
+        const id = ++nextID;
+        const fields: WorkerRequestFields = {
+          workerRequestId: id,
+          method: call.method,
+        };
+        if (command) {
+          fields.command = command.type;
+          fields.sessionId = command.sessionId;
+        }
+        log("harness.worker.request-started", { ...fields, level: "info" });
+        const response = Deferred.makeUnsafe<IpcValue, HarnessWorkerError>();
+        const deadlineMs = command
+          ? (options.commandMs ?? commandTimeoutMs[command.type])
+          : (options.requestMs ?? requestTimeoutMs);
+        pending.set(id, { response, started: clock.currentTimeMillisUnsafe(), fields });
+        yield* Effect.try({
+          try: () => child.postMessage({ id, workerId, ...call } satisfies HarnessWorkerRequest),
+          catch: () => new HarnessWorkerError("worker-stopped"),
+        }).pipe(Effect.tapError(() => Effect.sync(stopped)));
+        return yield* Deferred.await(response).pipe(
+          Effect.timeoutOrElse({
+            duration: deadlineMs,
+            orElse: () =>
+              Effect.gen(function* () {
+                log("harness.worker.request-timeout", {
+                  ...fields,
+                  level: command ? "warn" : "error",
+                  deadlineMs,
+                  workMayContinue: !!command,
+                });
+                if (!command) stopped();
+                return yield* Effect.fail(
+                  new HarnessWorkerError(command ? "timeout" : "worker-stopped"),
+                );
+              }),
+          }),
+          Effect.ensuring(Effect.sync(() => pending.delete(id))),
+        );
+      }).pipe(Effect.forkIn(scope, { startImmediately: true })),
+    );
+    return runRequest(fiber);
   }
   async function request(call: HarnessWorkerCall): Promise<IpcValue> {
     if (call.method !== "execute" || call.value.type !== "open") return send(call);
@@ -311,15 +366,24 @@ export function createHarnessProcess(
     dispose() {
       if (disposed) return;
       const shutdown = send({ method: "dispose" });
+      // A failed send can close the scope before the shutdown fiber starts.
+      void shutdown.catch(() => {});
       disposed = true;
       closeOpenSessions();
-      const deadline = setTimeout(stop, shutdownTimeoutMs);
-      function stop() {
-        clearTimeout(deadline);
-        child.kill();
-        stopped();
-      }
-      void shutdown.then(stop, stop);
+      runSync(
+        Effect.tryPromise({ try: () => shutdown, catch: () => undefined }).pipe(
+          Effect.ignore,
+          Effect.timeoutOrElse({ duration: shutdownTimeoutMs, orElse: () => Effect.void }),
+          Effect.andThen(Effect.sync(stopped)),
+          Effect.forkIn(scope, { startImmediately: true }),
+        ),
+      );
     },
   };
+});
+
+export function createHarnessProcess(
+  ...args: Parameters<typeof makeHarnessProcess>
+): HarnessWorker {
+  return Effect.runSync(makeHarnessProcess(...args));
 }
