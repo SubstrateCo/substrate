@@ -42,51 +42,40 @@ export function createRefresh({
   /** Advances the logical clock that `fetchStarts` uses and returns the new time. */
   tick: () => number;
 }) {
-  const targetFilter = (target: RealtimeQueryTarget, predicate: (query: Query) => boolean) => {
+  const targetFilter = (target: RealtimeQueryTarget) => {
     const { exceptHarness, ...rest } = target;
     // The broad refresh also skips link titles: each read fetches a third-party page.
     const skipped = (query: Query) =>
       keepsHarnessRead(query, userId) || isLinkMetadataKey(query.queryKey);
-    return queryTargetFilter(
-      rest,
-      (query) => (!exceptHarness || !skipped(query)) && predicate(query),
-    );
+    return queryTargetFilter(rest, (query) => !exceptHarness || !skipped(query));
   };
   return async function refresh(
     targets: RealtimeQueryTarget[],
     job: WorkJob,
     { since, isCurrentRead, inflightReads = "await" }: RefreshOptions = {},
   ): Promise<void> {
+    if (!targets.length) return;
     const holders = holds.holders();
+    const filters = targets.map(targetFilter);
+    const active = filters.filter((filter) => filter.refetchType !== "none");
+    const stale = filters.filter((filter) => filter.refetchType === "none");
+    const refetched = (query: Query) => active.some((filter) => matchQuery(filter, query));
     const readSince = (query: Query) =>
       (since !== undefined && (fetchStarts.get(query) ?? 0) > since) || !!isCurrentRead?.(query);
     const fetchedSince = (query: Query) =>
-      readSince(query) || writtenAlongRead(queryClient, query, (carrier) => refetched(carrier));
-    const matching = (predicate: (query: Query) => boolean) =>
-      new Map(
-        targets
-          .flatMap((target) =>
-            queryClient
-              .getQueryCache()
-              .findAll(targetFilter(target, (query) => !fetchedSince(query) && predicate(query))),
-          )
-          .map((query) => [query.queryHash, query]),
-      );
-    const refetched = (query: Query) =>
-      targets.some(
-        (target) =>
-          target.refetchType !== "none" &&
-          matchQuery(
-            targetFilter(target, () => true),
-            query,
-          ),
-      );
+      readSince(query) || writtenAlongRead(queryClient, query, refetched);
     const held = new Map<string, Query>();
     const inflight = new Map<string, Query>();
-    for (const [hash, query] of matching(
-      (query) => holders.has(query.queryHash) || query.state.fetchStatus !== "idle",
-    ))
+    const pending = queryClient.getQueryCache().findAll({
+      predicate: (query) =>
+        (holders.has(query.queryHash) || query.state.fetchStatus !== "idle") &&
+        filters.some((filter) => matchQuery(filter, query)) &&
+        !fetchedSince(query),
+    });
+    for (const query of pending) {
+      const hash = query.queryHash;
       (holders.has(hash) ? held : inflight).set(hash, query);
+    }
     const loads = [...inflight.values()].map((query) => ({
       query,
       refetch: refetched(query),
@@ -95,15 +84,21 @@ export function createRefresh({
     const detach = inflightReads === "detach";
     // Invalidating a query with a read in flight waits for that read.
     const waited = (query: Query) => !detach || !inflight.has(query.queryHash);
-    const invalidations = targets.map((target) =>
-      queryClient.invalidateQueries(
-        targetFilter(
-          target,
-          (query) => !fetchedSince(query) && waited(query) && !held.has(query.queryHash),
-        ),
-        { cancelRefetch: false },
-      ),
-    );
+    const invalidate = (group: typeof filters, refetchType: "active" | "none") =>
+      group.length
+        ? queryClient.invalidateQueries(
+            {
+              refetchType,
+              predicate: (query) =>
+                waited(query) &&
+                !held.has(query.queryHash) &&
+                group.some((filter) => matchQuery(filter, query)) &&
+                !fetchedSince(query),
+            },
+            { cancelRefetch: false },
+          )
+        : Promise.resolve();
+    const invalidations = [invalidate(stale, "none"), invalidate(active, "active")];
     if (detach) for (const query of inflight.values()) query.invalidate();
     const deferred = loads.map(async ({ query, promise, refetch }) => {
       let marked: boolean;

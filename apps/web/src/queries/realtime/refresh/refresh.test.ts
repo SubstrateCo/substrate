@@ -73,6 +73,49 @@ const taskChange = () =>
     taskIds: ["task"],
   }) satisfies RealtimeEvent;
 
+test("a burst of 20 realtime targets refreshes active matches in at most four cache passes", async () => {
+  const client = new QueryClient();
+  const targets = Array.from({ length: 20 }, (_, i) => ({
+    queryKey: ["project", i],
+    refetchType: i % 2 ? ("none" as const) : undefined,
+  }));
+  const reads: number[] = [];
+  const observers = Array.from(
+    { length: 21 },
+    (_, i) =>
+      new QueryObserver(client, {
+        queryKey: ["project", i],
+        initialData: "old",
+        staleTime: Infinity,
+        queryFn: async () => {
+          reads.push(i);
+          return "new";
+        },
+      }),
+  );
+  const stops = observers.map((observer) => observer.subscribe(() => {}));
+  const refresh = createRefresh({
+    queryClient: client,
+    userId: "user",
+    fetchStarts: new WeakMap(),
+    holds: createOptimisticHolds(client),
+    tick: () => 0,
+  });
+  const scans = countScans(client);
+  try {
+    await refresh(targets, { cancelled: () => false, detach: () => {} });
+    expect(reads.sort((a, b) => a - b)).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
+    for (const [i, observer] of observers.entries()) {
+      expect(observer.getCurrentResult().data).toBe(i < 20 && i % 2 === 0 ? "new" : "old");
+      expect(observer.getCurrentResult().isStale).toBe(i % 2 === 1);
+    }
+    expect(scans()).toBeLessThanOrEqual(4);
+  } finally {
+    for (const stop of stops) stop();
+    client.clear();
+  }
+});
+
 async function changeDuringWrite(optimistic: boolean) {
   const client = new QueryClient();
   const projectKey = queryKeys.project("org", "project");
