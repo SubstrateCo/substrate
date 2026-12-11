@@ -127,7 +127,6 @@ export function MobileWorkspaceNav({
       [`${previousWorkspace}:${previousAppPath}`]: previousLocation.search,
     }));
   }
-  // Reopen other apps where they were left; tapping the current app returns to its start.
   const searchFor = (to: string) => {
     if (to !== appPath) return destinations[`${workspaceId}:${to}`] ?? { workspaceId };
     return { workspaceId };

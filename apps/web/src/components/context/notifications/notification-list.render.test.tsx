@@ -1,0 +1,266 @@
+import "@/components/test-support";
+import type { AgentStatusView } from "@substrate/contracts/agent-work";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import type { ComponentProps, ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import type { GroupRead } from "@/queries/context/notifications/groups";
+import { queryKeys } from "@/queries/keys";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { expect, mock, spyOn, test } from "bun:test";
+
+let live = false;
+const attention = { count: 3, organizations: [{ organizationId: "org", count: 1 }] };
+const notice = {
+  id: "notice",
+  groupKey: "thread:root",
+  newestCursor: "original-cursor",
+  unreadCount: 1,
+  kind: "reply",
+  entityType: null,
+  conversationId: "conversation",
+  messageId: "reply",
+};
+const work = {
+  entityId: "task",
+  entityType: "task",
+  title: "Private assigned work",
+  location: "project",
+};
+const focus = { updates: [notice], work: [work], routines: [], invitations: [] };
+let focusResponse = focus;
+const needsYou = { requests: [], turns: [], items: [] };
+const agents: AgentStatusView[] = [];
+const unread = { unread: true };
+const updates = { items: [], nextCursor: null };
+const scope = { organizationId: "org", userId: "viewer" };
+const apps = { enabled: () => true };
+const needsYouQuery = { queryKey: ["needs-you"], queryFn: async () => needsYou };
+const agentStatusQuery = { queryKey: ["agent-status"], queryFn: async () => agents };
+const attentionQuery = {
+  queryKey: queryKeys.attention("viewer"),
+  queryFn: async () => attention,
+};
+const focusQuery = { queryKey: ["focus"], queryFn: async () => focusResponse };
+const updatesQuery = {
+  queryKey: ["updates"],
+  queryFn: async () => updates,
+  initialPageParam: null,
+  getNextPageParam: () => undefined,
+};
+const unreadQuery = { queryKey: ["unread"], queryFn: async () => unread };
+type NotificationReadTarget = NonNullable<GroupRead> & { read: boolean };
+const mutate = mock((_input: NotificationReadTarget, callbacks?: { onSuccess?: () => void }) =>
+  callbacks?.onSuccess?.(),
+);
+const success = mock(
+  (_message: string, _options?: { action: { label: string; onClick: () => void } }) => {},
+);
+const readMutation = { mutate, isPending: false };
+const readAllMutation = { mutate: mock(), isPending: false };
+const taskMutation = { mutate: mock(), isPending: false };
+await mock.module("sonner", () => ({ toast: { success, error: mock() } }));
+await mock.module("@/components/workspace/workspace-scope-context", () => ({
+  useWorkspaceScope: () => scope,
+}));
+await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
+  useOrganizationApps: () => apps,
+}));
+await mock.module("@/queries/realtime/health", () => ({ useRealtimeLive: () => live }));
+await mock.module("@/queries/pagination/first-page", () => ({ useFirstPageOnLeave: () => {} }));
+await mock.module("@/queries/agent-work/needs-you", () => ({ useNeedsYouAgents: () => agents }));
+await mock.module("@/queries/agent-work/server", () => ({
+  needsYouOptions: () => needsYouQuery,
+  agentStatusOptions: () => agentStatusQuery,
+}));
+await mock.module("@/queries/attention/options", () => ({
+  attentionOptions: () => attentionQuery,
+  focusOptions: () => focusQuery,
+}));
+await mock.module("@/queries/context/notifications/groups", () => ({
+  notificationGroupsOptions: () => updatesQuery,
+  notificationUnreadOptions: () => unreadQuery,
+}));
+await mock.module("@/queries/context/notifications/mutations", () => ({
+  useSetNotificationRead: () => readMutation,
+  useReadNotifications: () => readAllMutation,
+}));
+await mock.module("@/queries/tasks/mutations", () => ({
+  useTaskUpdate: () => taskMutation,
+}));
+const childrenOnly = ({ children }: { children: ReactNode }) => children;
+await mock.module("@/components/layout/page-layout", () => ({
+  PageLayout: childrenOnly,
+  PageContent: childrenOnly,
+}));
+await mock.module("@/components/agent-work/app/needs-you/work-console-layout", () => ({
+  WorkConsoleLayout: ({
+    header,
+    list,
+    detail,
+  }: {
+    header: ReactNode;
+    list: ReactNode;
+    detail: ReactNode;
+  }) => (
+    <>
+      {header}
+      {list}
+      {detail}
+    </>
+  ),
+}));
+await mock.module("./inbox-assigned", () => ({ AssignedWork: () => null }));
+await mock.module("./inbox-updates", () => ({ InboxUpdates: () => null }));
+type FocusModule = typeof import("./inbox-focus");
+await mock.module("./inbox-focus", () => ({
+  InboxFocus: ({
+    messages,
+    work,
+    onSelect,
+    onOpenMessage,
+    onReadMessage,
+    error,
+  }: ComponentProps<FocusModule["InboxFocus"]>) => (
+    <>
+      <p>{error ? "Missing Focus rows" : "Focus rows retained"}</p>
+      {messages.map((message) => (
+        <div key={message.id}>
+          <Button type="button" onClick={() => onOpenMessage(message.id)}>
+            Open source
+          </Button>
+          <Button type="button" onClick={() => onReadMessage(message.id, true)}>
+            Read update
+          </Button>
+        </div>
+      ))}
+      {work.map((item) => (
+        <Button
+          type="button"
+          key={item.entityId}
+          onClick={() => onSelect({ kind: "work", work: item })}
+        >
+          Select {item.title}
+        </Button>
+      ))}
+    </>
+  ),
+  FocusDetail: ({ item }: ComponentProps<FocusModule["FocusDetail"]>) =>
+    item.kind === "work" ? <p>Detail: {item.work.title}</p> : null,
+}));
+const { NotificationList } = await import("./notification-list");
+
+function setup() {
+  focusResponse = focus;
+  mutate.mockClear();
+  success.mockClear();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(needsYouQuery.queryKey, needsYou);
+  client.setQueryData(agentStatusQuery.queryKey, agents);
+  client.setQueryData(focusQuery.queryKey, focusResponse);
+  client.setQueryData(attentionQuery.queryKey, attention);
+  client.setQueryData(unreadQuery.queryKey, unread);
+  client.setQueryData(updatesQuery.queryKey, {
+    pages: [updates],
+    pageParams: [null],
+  });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <NotificationList />
+    </QueryClientProvider>,
+  );
+  return { client, view };
+}
+
+for (const realtime of [false, true])
+  test(`opening a source reads quietly; triage and undo keep the original cursor (live: ${realtime})`, async () => {
+    live = realtime;
+    const { client, view } = setup();
+    const invalidates = spyOn(client, "invalidateQueries");
+    try {
+      fireEvent.click(view.getByRole("button", { name: "Open source" }));
+      expect(mutate.mock.calls[0]?.[0]).toEqual({
+        groupKey: "thread:root",
+        through: "original-cursor",
+        read: true,
+      });
+      expect(success).not.toHaveBeenCalled();
+      fireEvent.click(view.getByRole("button", { name: "Read update" }));
+      expect(success).toHaveBeenCalledTimes(1);
+      act(() => {
+        focusResponse = {
+          ...focus,
+          updates: [{ ...notice, newestCursor: "later-arrival" }],
+        };
+        client.setQueryData(focusQuery.queryKey, focusResponse);
+      });
+      act(() => success.mock.calls[0]![1]!.action.onClick());
+      expect(mutate.mock.calls.at(-1)?.[0]).toEqual({
+        groupKey: "thread:root",
+        through: "original-cursor",
+        read: false,
+      });
+      expect(invalidates.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+        realtime ? [] : Array(3).fill(queryKeys.attention("viewer")),
+      );
+    } finally {
+      invalidates.mockRestore();
+      view.unmount();
+      client.clear();
+    }
+  });
+
+test("failed refreshes retain loaded Focus rows, but missing data reports the failure", async () => {
+  const { client, view } = setup();
+  try {
+    await act(async () => {
+      client
+        .getQueryCache()
+        .find({ queryKey: ["focus"], exact: true })!
+        .setState({
+          status: "error",
+          error: new Error("Refresh failed"),
+        });
+    });
+    expect(view.getByText("Focus rows retained")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Select Private assigned work" })).toBeTruthy();
+    act(() => {
+      client
+        .getQueryCache()
+        .find({ queryKey: ["focus"], exact: true })!
+        .setState({
+          data: undefined,
+        });
+    });
+    await waitFor(() => expect(view.getByText("Missing Focus rows")).toBeTruthy());
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
+test("a selected Focus detail disappears when the refreshed access-filtered list removes its record", async () => {
+  const { client, view } = setup();
+  try {
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Select Private assigned work" }));
+    });
+    expect(view.getByText("Detail: Private assigned work")).toBeTruthy();
+    focusResponse = { ...focus, work: [] };
+    await act(async () => {
+      await client.refetchQueries({ queryKey: focusQuery.queryKey, exact: true });
+    });
+    await waitFor(() => expect(view.queryByText("Detail: Private assigned work")).toBeNull());
+    expect(view.queryByRole("button", { name: "Select Private assigned work" })).toBeNull();
+  } finally {
+    await act(async () => {
+      view.unmount();
+      await client.cancelQueries();
+      client.clear();
+    });
+  }
+});

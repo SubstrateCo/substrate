@@ -47,7 +47,6 @@ export function RecordDiscussion({
     enabled: visible,
   });
   const lookingUp = lookup.isPending;
-  // The first use creates the record's discussion, then opens it.
   const start = () =>
     discussion.mutate(entityId, {
       onSuccess: ({ conversationId }) => void navigate(messageLink(organizationId, conversationId)),

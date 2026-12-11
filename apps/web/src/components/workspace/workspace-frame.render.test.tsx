@@ -1,0 +1,192 @@
+import "@/components/test-support";
+import { ApiError } from "@substrate/contracts/http-result";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import type { ReactNode } from "react";
+
+import { act, render, waitFor } from "@testing-library/react";
+import { expect, mock, test } from "bun:test";
+
+const childrenOnly = ({ children }: { children: ReactNode }) => children;
+const organization = { name: "Workspace", role: "member" };
+const needsYou = { requests: [], turns: [], items: [] };
+const attention = {
+  count: 3,
+  organizations: [
+    { organizationId: "org", count: 0 },
+    { organizationId: "other", count: 3 },
+  ],
+};
+const organizationQuery = {
+  queryKey: ["organization", "org"],
+  queryFn: async () => organization,
+};
+const needsYouQuery = { queryKey: ["needs-you"], queryFn: async () => needsYou };
+const attentionQuery = { queryKey: ["attention"], queryFn: async () => attention };
+const unreadQuery = { queryKey: ["unread"], queryFn: async () => [] };
+const preferencesMutation = { mutate: () => {} };
+const router = { ...(await import("@tanstack/react-router")) };
+await mock.module("@tanstack/react-router", () => ({
+  ...router,
+  Link: ({
+    to,
+    children,
+    activeOptions: _activeOptions,
+    activeProps: _activeProps,
+    ...props
+  }: {
+    to: string;
+    children: ReactNode;
+    activeOptions?: object;
+    activeProps?: object;
+  }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+  Navigate: ({ to }: { to: string }) => <p>Redirect to {to}</p>,
+  useNavigate: () => () => {},
+}));
+const hotkeys = { ...(await import("@tanstack/react-hotkeys")) };
+await mock.module("@tanstack/react-hotkeys", () => ({
+  ...hotkeys,
+  useHotkeys: () => {},
+}));
+await mock.module("@/components/context/search/workspace-tools", () => ({
+  WorkspaceSearchProvider: childrenOnly,
+  WorkspaceTools: () => null,
+}));
+await mock.module("@/components/context/search/workspace-search-request", () => ({
+  useWorkspaceSearch: () => ({ openSearch: () => {} }),
+}));
+await mock.module("@/components/agent-work/workspace-activity", () => ({
+  WorkspaceActivity: () => null,
+}));
+await mock.module("@/components/billing/workspace-billing-setup", () => ({
+  WorkspaceBillingSetup: () => null,
+}));
+await mock.module("@/components/desktop-updates/desktop-updates", () => ({
+  DesktopUpdateRail: () => null,
+}));
+await mock.module("@/components/layout/sheet/workspace-sheets", () => ({
+  WorkspaceSheets: childrenOnly,
+  WorkspaceSheetLayer: () => null,
+}));
+await mock.module("@/components/meetings/ringing/meeting-ring-inbox", () => ({
+  MeetingRingInbox: () => null,
+}));
+await mock.module("@/components/organizations/switcher/organization-switcher", () => ({
+  OrganizationSwitcher: () => null,
+}));
+await mock.module("@/components/presence/use-presence", () => ({ useActorPresence: () => ({}) }));
+await mock.module("@/components/feedback/actions/action-tooltip", () => ({
+  ActionTooltip: childrenOnly,
+}));
+await mock.module("@/components/workspace/user-menu", () => ({ UserMenu: () => null }));
+const shortcuts = { ...(await import("@/components/shortcuts/use-shortcut")) };
+await mock.module("@/components/shortcuts/use-shortcut", () => ({
+  ...shortcuts,
+  useShortcut: () => undefined,
+  ariaKeyShortcuts: () => "",
+}));
+await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
+  useOrganizationApps: () => ({ enabled: () => false }),
+}));
+await mock.module("@/hooks/use-media-query", () => ({ useMediaQuery: () => true }));
+await mock.module("@/lib/desktop/bridges", () => ({ attentionBridge: () => undefined }));
+await mock.module("@/lib/push/app-badge", () => ({ applyAppBadge: async () => {} }));
+await mock.module("@/queries/agent-work/bridge/sync", () => ({
+  useAgentWorkBridgeSync: () => {},
+}));
+await mock.module("@/queries/agent-work/server", () => ({
+  needsYouOptions: () => needsYouQuery,
+}));
+await mock.module("@/queries/attention/options", () => ({
+  attentionOptions: () => attentionQuery,
+}));
+await mock.module("@/queries/messaging/unread/read-state", () => ({
+  unreadCountsOptions: () => unreadQuery,
+}));
+await mock.module("@/queries/notifications/preferences", () => ({
+  useUpdateAccountNotificationPreferences: () => preferencesMutation,
+}));
+await mock.module("@/queries/organizations/options", () => ({
+  currentOrganizationQueryOptions: () => organizationQuery,
+}));
+await mock.module("@/queries/realtime/health", () => ({ useRealtimeLive: () => false }));
+const { WorkspaceFrame } = await import("./workspace-frame");
+
+function setup() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(organizationQuery.queryKey, organization);
+  client.setQueryData(["unread"], []);
+  client.setQueryData(needsYouQuery.queryKey, needsYou);
+  client.setQueryData(attentionQuery.queryKey, attention);
+  const view = render(
+    <QueryClientProvider client={client}>
+      <WorkspaceFrame userId="viewer" organizationId="org" name="Viewer">
+        <p>Private workspace content</p>
+      </WorkspaceFrame>
+    </QueryClientProvider>,
+  );
+  return { client, view };
+}
+
+test("another workspace's Focus count cannot mark this workspace's Inbox unread", async () => {
+  const { client, view } = setup();
+  try {
+    expect(view.getByRole("link", { name: "Inbox" })).toBeTruthy();
+    act(() => {
+      client.setQueryData(["attention"], {
+        count: 4,
+        organizations: [
+          { organizationId: "org", count: 1 },
+          { organizationId: "other", count: 3 },
+        ],
+      });
+    });
+    await waitFor(() =>
+      expect(view.getByRole("link", { name: "Inbox, needs your attention" })).toBeTruthy(),
+    );
+    act(() => {
+      client.setQueryData(["needs-you"], {
+        requests: [],
+        turns: [],
+        items: [{ id: "item", userAgentId: "agent", turnId: null }],
+      });
+    });
+    await waitFor(() =>
+      expect(view.getByRole("link", { name: "Inbox, needs your action" })).toBeTruthy(),
+    );
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
+for (const code of ["FORBIDDEN", "BILLING_REQUIRED"] as const)
+  test(`a ${code} refresh removes already loaded workspace content`, async () => {
+    const { client, view } = setup();
+    try {
+      expect(view.getByText("Private workspace content")).toBeTruthy();
+      act(() => {
+        client
+          .getQueryCache()
+          .find({ queryKey: ["organization", "org"], exact: true })!
+          .setState({
+            status: "error",
+            error: new ApiError(code, "Workspace unavailable", code === "FORBIDDEN" ? 403 : 402),
+          });
+      });
+      await waitFor(() => expect(view.queryByText("Private workspace content")).toBeNull());
+      if (code === "BILLING_REQUIRED")
+        expect(view.getByText("Redirect to /billing-locked")).toBeTruthy();
+      else expect(view.queryByRole("button", { name: "Search" })).toBeNull();
+    } finally {
+      view.unmount();
+      client.clear();
+    }
+  });

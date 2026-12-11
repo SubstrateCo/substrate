@@ -117,10 +117,7 @@ export function NotificationList() {
   const focused = focusItems.find((item) => focusItemId(item) === selectedId);
   const change = useSetNotificationRead(organizationId);
   const readAll = useReadNotifications(organizationId);
-  // Reading an update can clear a Focus row, so the count and the list refresh with it.
   const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
-  // While realtime is live, a read that changed something hints notifications, which refresh
-  // attention too.
   const refreshFocusAfterRead = () => (live ? undefined : refreshFocus());
   const complete = useTaskUpdate(
     organizationId,
@@ -154,7 +151,6 @@ export function NotificationList() {
     });
   };
   const back = () => setSelectedId(undefined);
-  // Opening the source reads the update; the undo toast is only for explicit triage.
   const open = (id: string) => {
     if ((groups.get(id) ?? focusGroups.get(id))?.unreadCount) mark(id, true, true);
   };
@@ -194,7 +190,6 @@ export function NotificationList() {
         onOpenMessage={open}
         onReadMessage={mark}
         loading={needsYou.isPending || focus.isPending}
-        // A failed refresh over loaded rows is the query's toast, so only missing rows count.
         error={(needsYou.isError && !needsYou.data) || (focus.isError && !focus.data)}
         organizationId={organizationId}
         onRetry={() => {
@@ -204,7 +199,6 @@ export function NotificationList() {
       />
     );
   if (section === "assigned") list = <AssignedWork today={today} />;
-  // The tab counts what the Inbox dot and the dock badge count for this workspace.
   const count =
     attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   const onFilters = (next: NotificationFilters) => {

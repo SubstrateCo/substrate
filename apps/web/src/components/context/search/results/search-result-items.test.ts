@@ -32,7 +32,6 @@ const enabled = (...apps: AppId[]) => ({
 test("results hide records whose app is off", () => {
   const kinds = (...apps: AppId[]) =>
     searchResultItems(hits, "team", enabled(...apps)).map((item) => item.id);
-  // Companies and contacts are core, so they stay with every app off.
   expect(kinds()).toEqual(["acme", "maya", "reply"]);
   expect(kinds("tasks")).toEqual(["task", "project", "acme", "maya", "reply"]);
   expect(kinds("crm")).toEqual(["acme", "renewal", "maya", "reply"]);

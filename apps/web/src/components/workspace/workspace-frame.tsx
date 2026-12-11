@@ -117,7 +117,6 @@ export function WorkspaceFrame({
     agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
   };
   const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
-  // The Inbox dot is the workspace's Focus count; agent work in it shows the warning tone.
   const focusCount =
     attention?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   const inboxBadge = {
@@ -135,7 +134,6 @@ export function WorkspaceFrame({
       OS
     </Link>
   );
-  // The workspace locked while it was open: its next read of the workspace says so.
   if (isBillingRequired(organization.error)) return <Navigate to="/billing-locked" replace />;
   const userMenu = (
     <UserMenu

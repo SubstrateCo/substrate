@@ -43,7 +43,6 @@ export function AssignedWork({ today }: { today: string }) {
   const apps = useOrganizationApps();
   const tasksEnabled = apps.enabled("tasks");
   const crmEnabled = apps.enabled("crm");
-  // Responsible keys refresh whenever a record's details change, such as its status or due date.
   const taskQuery = useQuery({
     queryKey: [...queryKeys.responsible(organizationId), "tasks"],
     queryFn: ({ signal }) => getAssignedTasks({ data: { organizationId }, signal }),
@@ -63,7 +62,6 @@ export function AssignedWork({ today }: { today: string }) {
   const tasks = tasksEnabled ? (taskQuery.data ?? { items: [], hasMore: false }) : undefined;
   const deals = crmEnabled ? (dealQuery.data ?? { items: [], hasMore: false }) : undefined;
   const loading = (tasksEnabled && taskQuery.isPending) || (crmEnabled && dealQuery.isPending);
-  // A failed refresh over loaded work is the query's toast, so only work that never loaded counts.
   const error =
     (tasksEnabled && taskQuery.isError && !taskQuery.data) ||
     (crmEnabled && dealQuery.isError && !dealQuery.data);
@@ -78,7 +76,6 @@ export function AssignedWork({ today }: { today: string }) {
   ];
   if (!work.length && error)
     return <ErrorState title="Couldn't load your work" onRetry={onRetry} />;
-  // Undated work sorts last; otherwise the soonest date comes first, as each list arrives.
   const sorted = work.toSorted((a, b) => (due(a) ?? "9999").localeCompare(due(b) ?? "9999"));
   const shown = filter === "all" ? sorted : sorted.filter((item) => item.kind === filter);
   const groups = dueGroups(shown, due, today);

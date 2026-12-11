@@ -147,7 +147,6 @@ export function WorkspaceSearch({
     if (!search.pending)
       void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch());
   };
-  // People and agents that match the search. Choosing one opens your direct message with them.
   const peopleResults = kind === "all" && people.length > 0 && (
     <CommandGroup heading="People">
       {people.map((match) => (

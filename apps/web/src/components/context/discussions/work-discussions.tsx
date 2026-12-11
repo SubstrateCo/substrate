@@ -272,7 +272,6 @@ function DiscussionItem({
 }) {
   const descriptionId = useId();
   const conversation = discussionConversationName(item);
-  // A record's own discussion is named after its record type, such as "Deal discussion".
   const record = item.discussionType ? recordTypes[item.discussionType].label : "Record";
   const title = `${
     {
