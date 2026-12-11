@@ -198,7 +198,15 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
                 if (error instanceof GoogleError) return error;
                 throw error;
               },
-            });
+            }).pipe(
+              Effect.timeoutOrElse({
+                duration: requestTimeoutMs,
+                orElse: () =>
+                  Effect.fail(
+                    new GoogleUnavailable("provider_unreachable", "Google is unreachable."),
+                  ),
+              }),
+            );
             return [undefined, Duration.zero] satisfies [void, Duration.Duration];
           }
           const retry = count - 1;
