@@ -39,6 +39,12 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 - Split repositories and tests by domain. Keep test files beside the code they test, with shared fixtures in a test-support module.
 - Use index files for public exports, not implementation.
 
+## Effect adoption
+
+- Prefer Effect (Effect.ts) in application code where it provides a clear benefit. Take reasonable opportunities to adopt it within the task's scope.
+- Do not turn a small fix into an Effect migration.
+- When a task touches large parts of a system or subsystem, assess whether an Effect migration is worthwhile. Ask the user to approve the scope before starting that migration.
+
 ## Performance
 
 - Put per-change results in the PR description or commit body: workflow and conditions, metric, before → after, and evidence labeled measured, derived from code, or unverified.
