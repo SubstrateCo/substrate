@@ -1,20 +1,24 @@
 import { clearingHttpCache } from "./http-cache.ts";
 import { expect, spyOn, test } from "bun:test";
 
-test("ending the session clears the HTTP cache before the session stops", async () => {
-  const steps: string[] = [];
+test("session teardown waits for a pending HTTP cache clear to finish", async () => {
+  const clearing = Promise.withResolvers<void>();
+  let stopped = false;
   const ended = clearingHttpCache(
-    () => ({
-      clearCache: async () => {
-        steps.push("cache cleared");
-      },
-    }),
+    () => ({ clearCache: () => clearing.promise }),
     () => {
-      steps.push("session stopped");
+      stopped = true;
     },
   );
-  await ended();
-  expect(steps).toEqual(["cache cleared", "session stopped"]);
+  const ending = ended();
+  try {
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+  } finally {
+    clearing.resolve();
+    await ending;
+  }
+  expect(stopped).toBe(true);
 });
 
 test("a failed cache clear does not block the sign-out", async () => {
