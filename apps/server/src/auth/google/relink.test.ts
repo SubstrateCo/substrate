@@ -27,6 +27,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     db: f.db,
     mail: {
       resetPassword: noMail,
+      passwordChanged: noMail,
       verifyEmail: noMail,
       organizationInvitation: noMail,
       sharingInvitation: noMail,

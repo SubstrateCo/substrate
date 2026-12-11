@@ -55,6 +55,7 @@ import { z } from "zod";
 
 const accountOwner = z.object({ userId: z.string() });
 const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calendarProviders) });
+const passwordChangeResult = z.object({ user: z.object({ id: z.string(), email: z.string() }) });
 
 export function createAuth(deps: {
   analytics: Pick<Analytics, "identifyUser" | "identifyOrganization">;
@@ -77,6 +78,18 @@ export function createAuth(deps: {
     publishOrganizationChange,
     publishOrganizationDeletion,
   } = deps.realtime;
+  const passwordChanged = async (user: { id: string; email: string }) => {
+    await publishSessionChange({ userId: user.id });
+    try {
+      await Effect.runPromise(mail.passwordChanged(user.email));
+    } catch (error) {
+      // The password has changed already. A failed notice must not invite a retry with the old one.
+      console.error(
+        "Password change email failed",
+        error instanceof Error ? error.name : "Unknown error",
+      );
+    }
+  };
   const provisionMember = async (input: {
     organization: { id: string };
     user: { id: string; name: string };
@@ -132,7 +145,7 @@ export function createAuth(deps: {
         }
       },
       onPasswordReset: async ({ user }) => {
-        await publishSessionChange({ userId: user.id });
+        await passwordChanged(user);
       },
     },
     emailVerification: {
@@ -206,6 +219,11 @@ export function createAuth(deps: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/change-password") {
+          if (!isTrustedOrigin(ctx.headers?.get("origin"), environment.trustedOrigins))
+            throw new APIError("FORBIDDEN", { message: "Invalid request origin." });
+          if (ctx.body) ctx.body.revokeOtherSessions = true;
+        }
         if (ctx.path === "/two-factor/enable" || ctx.path === "/two-factor/disable") {
           const current = await getSessionFromCtx(ctx, { disableCookieCache: true });
           if (current) await clearOperatorMfa(db, current.user.id);
@@ -232,6 +250,10 @@ export function createAuth(deps: {
         await authorizePictureMutation(mutation, session, createStorageRepository(db));
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/change-password") {
+          const changed = passwordChangeResult.safeParse(ctx.context.returned);
+          if (changed.success) await passwordChanged(changed.data.user);
+        }
         if (
           ctx.path === "/two-factor/verify-totp" ||
           ctx.path === "/two-factor/verify-backup-code"

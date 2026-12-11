@@ -24,6 +24,7 @@ function setup(send: () => Effect.Effect<void, MailDeliveryError>) {
       db,
       mail: {
         resetPassword: unexpectedMail,
+        passwordChanged: unexpectedMail,
         verifyEmail: unexpectedMail,
         organizationInvitation: unexpectedMail,
         sharingInvitation: send,

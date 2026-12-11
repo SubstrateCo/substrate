@@ -35,6 +35,7 @@ async function fixture(
     db,
     mail: {
       resetPassword: unexpectedMail,
+      passwordChanged: () => Effect.void,
       verifyEmail: unexpectedMail,
       organizationInvitation: unexpectedMail,
       sharingInvitation: unexpectedMail,
@@ -188,7 +189,10 @@ test("an invitation email failure is logged and does not turn the saved invitati
 });
 
 test("password reset publishes a valid user hint instead of a bulk-update count", async () => {
-  const { options, hints } = await fixture();
+  const sent: string[] = [];
+  const { options, hints } = await fixture({
+    passwordChanged: (to) => Effect.sync(() => void sent.push(to)),
+  });
   const after = options.databaseHooks.account.update.after;
   await after(1);
   expect(hints).toEqual([]);
@@ -204,6 +208,68 @@ test("password reset publishes a valid user hint instead of a bulk-update count"
     },
   });
   expect(hints).toEqual([{ audience: ["user", "alice"], domain: "session" }]);
+  expect(sent).toEqual(["alice@example.test"]);
+});
+
+test("password changes require revoking other sessions even when the client opts out", async () => {
+  const { options, context } = await fixture();
+  const body = {
+    currentPassword: "old-password",
+    newPassword: "new-password",
+    revokeOtherSessions: false,
+  };
+  const input = {
+    path: "/change-password",
+    context,
+    headers: new Headers({ origin: environment.trustedOrigins[0]! }),
+  };
+  Object.assign(input, { body });
+  await options.hooks.before(input);
+  expect(body.revokeOtherSessions).toBe(true);
+});
+
+test("only successful password changes send a security email and refresh the owner's sessions", async () => {
+  const sent: string[] = [];
+  const { options, context, hints } = await fixture({
+    passwordChanged: (to) => Effect.sync(() => void sent.push(to)),
+  });
+  const after = (returned: APIError | { user: { id: string; email: string }; token: string }) => {
+    const input = {
+      path: "/change-password",
+      context: { ...context, returned },
+      headers: new Headers(),
+    };
+    return options.hooks.after(input);
+  };
+  await after(new APIError("BAD_REQUEST", { message: "Invalid password" }));
+  expect(sent).toEqual([]);
+  expect(hints).toEqual([]);
+  await after({ user: { id: "alice", email: "alice@example.test" }, token: "new-session" });
+  expect(sent).toEqual(["alice@example.test"]);
+  expect(hints).toEqual([{ audience: ["user", "alice"], domain: "session" }]);
+});
+
+test("password-change email failure does not fail a completed password change or expose secrets", async () => {
+  const { options, context, hints } = await fixture({
+    passwordChanged: () =>
+      Effect.fail(new MailDeliveryError({ cause: new Error("SMTP unavailable") })),
+  });
+  const report = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const input = {
+      path: "/change-password",
+      context: {
+        ...context,
+        returned: { user: { id: "alice", email: "alice@example.test" }, token: "secret-session" },
+      },
+      headers: new Headers(),
+    };
+    await options.hooks.after(input);
+    expect(report.mock.calls).toEqual([["Password change email failed", "MailDeliveryError"]]);
+    expect(hints).toEqual([{ audience: ["user", "alice"], domain: "session" }]);
+  } finally {
+    report.mockRestore();
+  }
 });
 
 test("account row updates still notify their owner and empty results do not publish", async () => {

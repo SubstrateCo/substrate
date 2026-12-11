@@ -19,6 +19,7 @@ test("an unsupported Google grant cannot create or overwrite a server account, e
     db: f.db,
     mail: {
       resetPassword: noMail,
+      passwordChanged: noMail,
       verifyEmail: noMail,
       organizationInvitation: noMail,
       sharingInvitation: noMail,

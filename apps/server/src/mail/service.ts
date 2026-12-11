@@ -2,6 +2,7 @@ import { environment } from "../environment";
 import { MailDeliveryError } from "./errors";
 import {
   organizationInvitationMessage,
+  passwordChangedMessage,
   resetPasswordMessage,
   sharingInvitationMessage,
   verifyEmailMessage,
@@ -24,6 +25,7 @@ function createMailService(send: SendMail, origins: MailOrigins) {
   return {
     verifyEmail: (to: string, url: string) => send(to, () => verifyEmailMessage(url, origins)),
     resetPassword: (to: string, url: string) => send(to, () => resetPasswordMessage(url, origins)),
+    passwordChanged: (to: string) => send(to, () => passwordChangedMessage(origins)),
     organizationInvitation: (
       to: string,
       invitation: { id: string; organizationName: string },

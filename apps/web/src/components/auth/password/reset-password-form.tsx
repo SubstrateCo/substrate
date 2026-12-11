@@ -5,20 +5,11 @@ import { NativeField, NativeForm } from "../../forms/native-form";
 import { AuthFrame } from "../auth-frame";
 import { AuthLink } from "../auth-link";
 import { formText } from "../form-values";
+import { checkPasswordsMatch } from "./check-passwords-match";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { useAuthLink } from "@/hooks/use-auth-href";
 import { useResetPassword } from "@/queries/auth/mutations";
-
-function checkPasswordsMatch(form: HTMLFormElement | null, revalidate = false) {
-  const password = form?.elements.namedItem("password");
-  const confirm = form?.elements.namedItem("confirm");
-  if (!(password instanceof HTMLInputElement) || !(confirm instanceof HTMLInputElement)) return;
-  confirm.setCustomValidity(
-    confirm.value && confirm.value !== password.value ? "The passwords don’t match." : "",
-  );
-  if (revalidate) confirm.dispatchEvent(new Event("input", { bubbles: true }));
-}
 
 export function ResetPasswordForm({
   token,

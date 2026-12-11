@@ -76,8 +76,9 @@ export function desktopAPITransport({
     if (installationId) headers.set(desktopInstallationHeader, installationId);
     if (url.pathname.startsWith("/api/auth/")) {
       const path = url.pathname.slice("/api/auth".length);
-      const profileUpdate = path === "/update-user" && init.method === "POST";
-      if (path !== "/get-session" && !path.startsWith("/organization/") && !profileUpdate) {
+      const accountUpdate =
+        (path === "/update-user" || path === "/change-password") && init.method === "POST";
+      if (path !== "/get-session" && !path.startsWith("/organization/") && !accountUpdate) {
         return new Response("Use the desktop auth bridge.", { status: 403 });
       }
       let result = new Response("Auth unavailable", { status: 502 });
