@@ -1,0 +1,128 @@
+import { harnessCodesWithClassification } from "@substrate/contracts/harness-runtime";
+
+import { Duration, Effect, Predicate, Schedule, Schema } from "effect";
+import { z } from "zod";
+
+export class AgentWorkOutageError extends Schema.TaggedError<
+  AgentWorkOutageError,
+  { readonly brand: unique symbol }
+>()("AgentWorkOutageError", {
+  code: Schema.String,
+  message: Schema.String,
+  retryAfterSeconds: Schema.optional(Schema.Number),
+  cause: Schema.optional(Schema.Defect()),
+}) {}
+
+export class AgentWorkDefinitiveError extends Schema.TaggedError<
+  AgentWorkDefinitiveError,
+  { readonly brand: unique symbol }
+>()("AgentWorkDefinitiveError", {
+  code: Schema.String,
+  message: Schema.String,
+  retryAfterSeconds: Schema.optional(Schema.Number),
+  cause: Schema.optional(Schema.Defect()),
+}) {}
+
+export class AgentWorkReleasedError extends Schema.TaggedError<
+  AgentWorkReleasedError,
+  { readonly brand: unique symbol }
+>()("AgentWorkReleasedError", {
+  code: Schema.String,
+  message: Schema.String,
+  retryAfterSeconds: Schema.optional(Schema.Number),
+  cause: Schema.optional(Schema.Defect()),
+}) {}
+
+export type AgentWorkFailure =
+  | AgentWorkOutageError
+  | AgentWorkDefinitiveError
+  | AgentWorkReleasedError;
+
+const outageCodes = new Set([
+  "CLIENT_INCOMPATIBLE",
+  "RATE_LIMITED",
+  "SERVICE_UNAVAILABLE",
+  ...harnessCodesWithClassification("transient"),
+]);
+const releasedCodes = new Set(["CONFLICT", "NOT_FOUND", "FORBIDDEN"]);
+
+export function isAgentWorkFailure(cause: unknown): cause is AgentWorkFailure {
+  return (
+    cause instanceof AgentWorkOutageError ||
+    cause instanceof AgentWorkDefinitiveError ||
+    cause instanceof AgentWorkReleasedError
+  );
+}
+
+/** The one place a wire code becomes a typed failure. */
+export function agentWorkFailure(
+  code: string,
+  message?: string,
+  retryAfterSeconds?: number,
+): AgentWorkFailure {
+  const fields = { code, message: message ?? code, retryAfterSeconds } satisfies {
+    code: string;
+    message: string;
+    retryAfterSeconds?: number;
+  };
+  if (outageCodes.has(code)) return new AgentWorkOutageError(fields);
+  if (releasedCodes.has(code)) return new AgentWorkReleasedError(fields);
+  return new AgentWorkDefinitiveError(fields);
+}
+
+export type FailureClassification =
+  | {
+      readonly kind: "outage";
+      readonly code: string | undefined;
+      readonly retryAfterSeconds: number;
+    }
+  | {
+      readonly kind: "transient";
+      readonly code: string | undefined;
+      readonly retryAfterSeconds: number;
+    }
+  | { readonly kind: "released"; readonly code: string }
+  | { readonly kind: "definitive"; readonly code: string };
+
+const codedError = z.object({ code: z.string() });
+const retryAfterError = z.object({ retryAfterSeconds: z.number().nonnegative() });
+
+export function classifyFailure(cause: unknown): FailureClassification {
+  if (cause instanceof AgentWorkOutageError)
+    return {
+      kind: "outage",
+      code: cause.code,
+      retryAfterSeconds: cause.retryAfterSeconds ?? 0,
+    };
+  if (cause instanceof AgentWorkReleasedError) return { kind: "released", code: cause.code };
+  if (cause instanceof AgentWorkDefinitiveError) return { kind: "definitive", code: cause.code };
+  // Runtime work wraps harness failures; classify the coded cause inside.
+  if (Predicate.isObject(cause) && cause._tag === "RuntimeWorkError" && "cause" in cause)
+    return classifyFailure(cause.cause);
+
+  const retryAfterSeconds = retryAfterError.safeParse(cause).data?.retryAfterSeconds ?? 0;
+  const code = codedError.safeParse(cause).data?.code;
+  if (code !== undefined) {
+    if (outageCodes.has(code)) return { kind: "outage", code, retryAfterSeconds };
+    if (releasedCodes.has(code)) return { kind: "released", code };
+    return { kind: "definitive", code };
+  }
+  // fetch rejects with a TypeError when the network is gone.
+  if (cause instanceof TypeError) return { kind: "outage", code: undefined, retryAfterSeconds };
+  return { kind: "transient", code: undefined, retryAfterSeconds };
+}
+
+const outageBackoffMaxMs = 5 * 60_000;
+const outageBackoff = Schedule.exponential(Duration.seconds(5));
+
+/** Exponential outage backoff from 5s, capped at 5 minutes, floored by the server's retry-after. */
+export function retryDelayMs(attempts: number, retryAfterSeconds: number): number {
+  const step = Effect.runSync(Schedule.toStep(outageBackoff));
+  let duration = Duration.zero;
+  // A schedule step counts its own calls. The cap binds from the seventh failure on.
+  for (let i = 0; i < Math.min(attempts, 7); i++) [duration] = Effect.runSync(step(0, undefined));
+  return Math.max(
+    Math.min(Duration.toMillis(duration), outageBackoffMaxMs),
+    retryAfterSeconds * 1000,
+  );
+}

@@ -5,8 +5,13 @@ import {
   type CompatibilityPolicy,
 } from "@substrate/contracts/compatibility";
 
+import {
+  AgentWorkDefinitiveError,
+  AgentWorkOutageError,
+  AgentWorkReleasedError,
+} from "../runtime/failures.ts";
 import { runtimeFixture } from "../runtime/test-support.ts";
-import { AgentWorkServerError, createServerCall } from "./agent-work-server.ts";
+import { createServerCall } from "./agent-work-server.ts";
 import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { z } from "zod";
@@ -81,7 +86,7 @@ test.each([
     fetchAPI: async () => Response.json(response),
   });
   await rejects(call("/agent-work/host/reconcile", {}, z.object({ ready: z.boolean() })), {
-    name: "Error",
+    constructor: AgentWorkDefinitiveError,
     code: "INVALID_RESPONSE",
     message: "/agent-work/host/reconcile",
   });
@@ -100,7 +105,10 @@ test.each(["UNAUTHENTICATED", "FORBIDDEN", "WORKSPACE_CHANGED", "NOT_FOUND"])(
       },
     });
     await rejects(call("/agent-work/host/reconcile", {}, z.object({ ready: z.boolean() })), {
-      constructor: AgentWorkServerError,
+      constructor:
+        code === "UNAUTHENTICATED" || code === "WORKSPACE_CHANGED"
+          ? AgentWorkDefinitiveError
+          : AgentWorkReleasedError,
       code,
       message: "Request rejected",
     });
@@ -131,7 +139,7 @@ test.each(["headers", "body"] as const)(
     });
     try {
       const pending = call("/agent-work/host/sync", {}, z.unknown());
-      const rejected = rejects(pending, TypeError);
+      const rejected = rejects(pending, AgentWorkOutageError);
       await waiting.promise;
       controller.abort(new DOMException("Timed out", "TimeoutError"));
       // Reject immediately if no deadline was supplied, rather than hanging the test.
@@ -157,7 +165,7 @@ test("a request after a timeout can succeed with a fresh deadline", async () => 
     },
   });
   try {
-    await rejects(call("/agent-work/host/reconcile", {}, z.unknown()), TypeError);
+    await rejects(call("/agent-work/host/reconcile", {}, z.unknown()), AgentWorkOutageError);
     expect(await call("/agent-work/host/reconcile", {}, z.object({ ready: z.boolean() }))).toEqual({
       ready: true,
     });

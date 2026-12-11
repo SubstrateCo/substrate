@@ -12,6 +12,7 @@ import {
 } from "@substrate/contracts/compatibility";
 
 import type { AgentWorkServer } from "../ports.ts";
+import { AgentWorkOutageError, agentWorkFailure } from "../runtime/failures.ts";
 import { z } from "zod";
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -31,18 +32,6 @@ const result = z.union([
     }),
   }),
 ]);
-
-export class AgentWorkServerError extends Error {
-  readonly code: string;
-  constructor(
-    code: string,
-    message?: string,
-    public readonly retryAfterSeconds?: number,
-  ) {
-    super(message ?? code);
-    this.code = code;
-  }
-}
 
 const agentRequestState = z.object({
   status: z.enum(agentRequestStatuses),
@@ -89,23 +78,26 @@ export function createServerCall(options: {
         return null;
       });
     } catch (error) {
-      // The host treats TypeError as a network outage and keeps work retryable.
       if (signal.aborted)
-        throw new TypeError("Agent work server request timed out.", { cause: error });
+        throw new AgentWorkOutageError({
+          code: "TIMEOUT",
+          message: "Agent work server request timed out.",
+          cause: error,
+        });
       throw error;
     }
     const parsed = result.safeParse(json);
-    if (!parsed.success) throw new AgentWorkServerError("INVALID_RESPONSE", path);
+    if (!parsed.success) throw agentWorkFailure("INVALID_RESPONSE", path);
     if (!parsed.data.success) {
       if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
-      throw new AgentWorkServerError(
+      throw agentWorkFailure(
         parsed.data.error.code,
         parsed.data.error.message,
         parsed.data.error.retryAfterSeconds,
       );
     }
     const data = schema.safeParse(parsed.data.data);
-    if (!data.success) throw new AgentWorkServerError("INVALID_RESPONSE", path);
+    if (!data.success) throw agentWorkFailure("INVALID_RESPONSE", path);
     return data.data;
   };
 }

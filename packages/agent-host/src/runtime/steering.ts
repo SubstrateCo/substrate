@@ -5,10 +5,11 @@ import { harnessCodesWithClassification } from "@substrate/contracts/harness-run
 import type { SteerReport } from "../ports.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
+import { classifyFailure } from "./failures.ts";
 import type { InputReceipts } from "./input-receipts.ts";
 import { createScopedMemory } from "./memory/memory.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
-import { errorCode, type TurnExecutor } from "./turn-executor.ts";
+import type { TurnExecutor } from "./turn-executor.ts";
 
 const undeliveredSteerCodes = harnessCodesWithClassification("undelivered");
 
@@ -41,7 +42,7 @@ export function createSteering(
         text,
       });
     } catch (error) {
-      const code = errorCode(error);
+      const code = classifyFailure(error).code;
       context.log("Could not add a message to the live turn.");
       await reportSteer(
         state,

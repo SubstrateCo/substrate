@@ -1,7 +1,8 @@
+import { AgentWorkOutageError } from "./failures.ts";
 import { deferred } from "./test-support.ts";
-import { createRuntimeWork, runtimeCall } from "./work.ts";
+import { createRuntimeWork, RuntimeWorkError, runtimeCall } from "./work.ts";
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Cause, Effect, Exit, Option } from "effect";
 
 test("closing runtime work drains accepted writes and refuses later work", async () => {
   const work = createRuntimeWork(() => {});
@@ -65,4 +66,28 @@ test("event lanes preserve write order, recover from failure, and drain independ
   await Effect.runPromise(first.drain);
   expect(written).toEqual(["other", "first", "next"]);
   expect(failures).toEqual(["Could not persist the first event."]);
+});
+
+test("runtime calls keep typed agent-work failures and wrap unknown causes", async () => {
+  const outage = new AgentWorkOutageError({ code: "TIMEOUT", message: "Timed out." });
+  const outageExit = await Effect.runPromiseExit(
+    runtimeCall(async () => {
+      throw outage;
+    }),
+  );
+  expect(Exit.isFailure(outageExit)).toBe(true);
+  if (Exit.isFailure(outageExit))
+    expect(Option.getOrThrow(Cause.findErrorOption(outageExit.cause))).toBe(outage);
+
+  const unknownExit = await Effect.runPromiseExit(
+    runtimeCall(async () => {
+      throw new Error("Write failed.");
+    }),
+  );
+  expect(Exit.isFailure(unknownExit)).toBe(true);
+  if (Exit.isFailure(unknownExit)) {
+    const failure = Option.getOrThrow(Cause.findErrorOption(unknownExit.cause));
+    expect(failure).toBeInstanceOf(RuntimeWorkError);
+    if (failure instanceof RuntimeWorkError) expect(failure.cause).toBeInstanceOf(Error);
+  }
 });

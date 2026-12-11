@@ -1,3 +1,4 @@
+import { isAgentWorkFailure } from "./failures.ts";
 import { Clock, Effect, Fiber, Schema, Scope, Exit, Semaphore } from "effect";
 
 export class RuntimeWorkError extends Schema.TaggedError<
@@ -8,7 +9,8 @@ export class RuntimeWorkError extends Schema.TaggedError<
 export function runtimeCall<A>(task: () => Promise<A>) {
   return Effect.tryPromise({
     try: task,
-    catch: (cause) => new RuntimeWorkError({ cause }),
+    // Typed agent-work failures keep their code; only unknown causes become defects.
+    catch: (cause) => (isAgentWorkFailure(cause) ? cause : new RuntimeWorkError({ cause })),
   });
 }
 

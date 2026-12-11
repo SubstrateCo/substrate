@@ -46,7 +46,7 @@ import {
 } from "@substrate/harness-runtime";
 
 import type { AgentWorkServer, CatalogAgent, HostApi, HostFinish } from "../ports.ts";
-import { AgentWorkServerError } from "../server/agent-work-server.ts";
+import { agentWorkFailure } from "./failures.ts";
 import { createAgentWorkRuntime } from "./runtime.ts";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -250,7 +250,7 @@ function fakeControlPlane(clock: () => number) {
     const turn = turns.get(turnId);
     const holds = turn?.leased === true && live(turn) && turn.turn.attempt === attempt;
     if (!turn || !holds)
-      throw new AgentWorkServerError("CONFLICT", "This device no longer runs this turn.");
+      throw agentWorkFailure("CONFLICT", "This device no longer runs this turn.");
     return turn;
   }
 
@@ -476,8 +476,7 @@ function fakeControlPlane(clock: () => number) {
       }
       if (turn.turn.attempt !== input.attempt) return;
       const entry = turn.items.find((candidate) => candidate.id === receipt.id);
-      if (!entry)
-        throw new AgentWorkServerError("FORBIDDEN", "Input no longer belongs to this turn.");
+      if (!entry) throw agentWorkFailure("FORBIDDEN", "Input no longer belongs to this turn.");
       if (receipt.result === "undelivered") {
         turn.items.splice(turn.items.indexOf(entry), 1);
         entry.status = "pending";

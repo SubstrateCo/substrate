@@ -1,7 +1,7 @@
 import type { HostReceiptInput, InputReceipt } from "@substrate/contracts/agent-work/control";
 
 import type { RuntimeContext } from "./context.ts";
-import { errorCode } from "./turn-executor.ts";
+import { classifyFailure } from "./failures.ts";
 
 type Receipt = Omit<HostReceiptInput, "organizationId" | "installationId">;
 type TurnRef = Pick<Receipt, "turnId" | "attempt">;
@@ -17,7 +17,7 @@ export function createInputReceipts(context: RuntimeContext) {
     try {
       await context.host.receipt(context.organizationId, input);
     } catch (error) {
-      const code = errorCode(error);
+      const code = classifyFailure(error).code;
       if (code !== "FORBIDDEN" && code !== "NOT_FOUND") {
         context.log("Could not report agent input delivery.");
         return;

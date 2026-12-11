@@ -16,7 +16,6 @@ import {
 } from "@substrate/contracts/agent-work";
 import { interruptionNote, type HostTurn } from "@substrate/contracts/agent-work/control";
 import {
-  harnessCodesWithClassification,
   type HarnessCommand,
   type HarnessEvent,
   type HarnessFolder,
@@ -36,6 +35,7 @@ import {
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
+import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures.ts";
 import { createScopedMemory, memoryChanges } from "./memory/memory.ts";
 import { reflectInput } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
@@ -43,45 +43,13 @@ import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { runtimeCall, type RuntimeWork, type RuntimeWorkError } from "./work.ts";
 import { Deferred, Effect } from "effect";
 import { createHash } from "node:crypto";
-import { z } from "zod";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-const transientHarnessCodes = harnessCodesWithClassification("transient");
-const outageBackoffMs = 5_000;
-const outageBackoffMaxMs = 5 * 60_000;
 const unknownFailureRetries = 6;
 const unknownFailureWindowMs = 30 * 60_000;
 const reportDelayMs = 2_000;
 const stopTimeoutMs = 20_000;
-const releasedCodes = new Set(["CONFLICT", "NOT_FOUND", "FORBIDDEN"]);
-
-const codedError = z.object({ code: z.string() });
-
-export function errorCode(cause: unknown) {
-  return codedError.safeParse(cause).data?.code;
-}
-
-/**
- * A known outage: the harness, the worker or the network is gone for now. fetch rejects with
- * a TypeError when the network fails; the controller uses a code when it cannot verify the
- * session.
- */
-function outage(cause: unknown) {
-  const code = errorCode(cause);
-  if (code !== undefined)
-    return (
-      code === "CLIENT_INCOMPATIBLE" ||
-      code === "RATE_LIMITED" ||
-      code === "SERVICE_UNAVAILABLE" ||
-      transientHarnessCodes.has(code)
-    );
-  return cause instanceof TypeError;
-}
-
-function transient(cause: unknown) {
-  return errorCode(cause) === undefined || outage(cause);
-}
 
 function endedStatus(interruption: TurnInterruption | null) {
   return interruption === "stop" ? "cancelled" : "interrupted";
@@ -149,7 +117,8 @@ export function createTurnExecutor(
       const status = await context.host.progress(org, state.turnId, input);
       if (status === "stopping") context.changed({});
     } catch (error) {
-      if (!transient(error)) context.changed({});
+      const failure = classifyFailure(error);
+      if (failure.kind === "definitive" || failure.kind === "released") context.changed({});
     }
   }
 
@@ -189,7 +158,9 @@ export function createTurnExecutor(
       unreported.delete(turn.turnId);
       return result;
     } catch (error) {
-      if (transient(error)) unreported.set(turn.turnId, { attempt: turn.attempt, input });
+      const failure = classifyFailure(error);
+      if (failure.kind === "outage" || failure.kind === "transient")
+        unreported.set(turn.turnId, { attempt: turn.attempt, input });
       else unreported.delete(turn.turnId);
       context.log("Could not report the end of an agent turn.");
       return null;
@@ -261,24 +232,21 @@ export function createTurnExecutor(
     const state = live.get(turn.turnId);
     if (state) return lostNative(state, { close: true });
     synchronized = false;
+    const failure = classifyFailure(cause);
     const now = context.now();
     const previous = backoff.get(turn.sessionId);
     const failures = { attempts: (previous?.attempts ?? 0) + 1, since: previous?.since ?? now };
     backoff.set(turn.sessionId, failures);
     if (
-      !outage(cause) &&
+      failure.kind !== "outage" &&
       (failures.attempts > unknownFailureRetries || now - failures.since >= unknownFailureWindowMs)
     ) {
       backoff.delete(turn.sessionId);
       return needsAttention(turn, "failed", "The agent's work could not start. Try again.");
     }
-    const retryAfter =
-      z.object({ retryAfterSeconds: z.number().nonnegative() }).safeParse(cause).data
-        ?.retryAfterSeconds ?? 0;
-    const delay = Math.max(
-      Math.min(outageBackoffMs * 2 ** (failures.attempts - 1), outageBackoffMaxMs),
-      retryAfter * 1000,
-    );
+    const retryAfterSeconds =
+      failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0;
+    const delay = retryDelayMs(failures.attempts, retryAfterSeconds);
     const result = await context.host
       .retryLater(org, turn.turnId, { attempt: turn.attempt, delayMs: delay })
       .catch(() => "kept" as const);
@@ -539,7 +507,7 @@ export function createTurnExecutor(
     try {
       status = await context.host.start(org, turn.id, start);
     } catch (error) {
-      if (releasedCodes.has(errorCode(error) ?? "")) return context.changed({});
+      if (classifyFailure(error).kind === "released") return context.changed({});
       return retryLater(ref, error);
     }
     if (status === "stopping") return endUnstarted(ref, turn.interruption ?? "stop");
@@ -586,14 +554,15 @@ export function createTurnExecutor(
       if (!context.transportAvailable()) return;
       opened = await context.harness.execute(open);
     } catch (error) {
-      if (errorCode(error) === "resume-failed")
+      const failure = classifyFailure(error);
+      if (failure.code === "resume-failed")
         return needsAttention(
           ref,
           "resume_failed",
           "The agent's previous session could not resume.",
         );
-      if (transient(error)) return retryLater(ref, error);
-      if (errorCode(error) === "invalid-workspace")
+      if (failure.kind === "outage" || failure.kind === "transient") return retryLater(ref, error);
+      if (failure.code === "invalid-workspace")
         return needsAttention(
           ref,
           "failed",
@@ -677,7 +646,9 @@ export function createTurnExecutor(
       if (live.get(turn.id) !== state) return;
       await Effect.runPromise(state.events.drain);
       if (live.get(turn.id) !== state) return;
-      if (transient(error)) return lostNative(state, { close: true });
+      const failure = classifyFailure(error);
+      if (failure.kind === "outage" || failure.kind === "transient")
+        return lostNative(state, { close: true });
       return needsAttention(ref, "failed", "The agent's turn could not start.");
     }
     backoff.delete(session.id);
@@ -1021,7 +992,7 @@ export function createTurnExecutor(
       }),
       Effect.catch((error) =>
         Effect.succeed<InterruptResult>(
-          errorCode(error.cause) === "no-live-turn" ? "gone" : "failed",
+          classifyFailure(error).code === "no-live-turn" ? "gone" : "failed",
         ),
       ),
       Effect.raceFirst(Deferred.await(state.ended).pipe(Effect.as<InterruptResult>("gone"))),
@@ -1049,7 +1020,9 @@ export function createTurnExecutor(
   const end = Effect.fn("agentHost.end")(function* (
     turnIds: string[],
     interruption: TurnInterruption,
-    stopNative: (states: LiveTurn[]) => Effect.Effect<void, RuntimeWorkError> = closeSessions,
+    stopNative: (
+      states: LiveTurn[],
+    ) => Effect.Effect<void, RuntimeWorkError | AgentWorkFailure> = closeSessions,
   ) {
     const states = turnIds.flatMap((turnId) => {
       const state = live.get(turnId);
