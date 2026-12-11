@@ -71,7 +71,7 @@ export type EmitHostEvent = (scope: SessionScope, body: HarnessEventBody, turn?:
 export interface LiveTurn {
   turnId: string;
   generation: number;
-  settled: Deferred.Deferred<TurnResult>;
+  settled: Deferred.Deferred<void>;
   force(result: TurnResult): void;
   escalateInterrupt?: () => void;
 }

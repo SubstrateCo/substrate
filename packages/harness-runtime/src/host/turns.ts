@@ -49,14 +49,15 @@ export function createTurnController<Binding>(options: TurnControllerOptions<Bin
         throw new HarnessError("not-connected", "The session is closing.");
       if (!command.input.text.trim()) throw new HarnessError("empty-input", "Turn input is empty.");
       const bound = provider && { turnId: command.turnId, binding: bindTurn(provider, command) };
-      const settled = Deferred.makeUnsafe<TurnResult>();
+      const settled = Deferred.makeUnsafe<void>();
+      const forced = Deferred.makeUnsafe<TurnResult>();
       const interruptRequested = Deferred.makeUnsafe<void>();
       const turn: LiveTurn = {
         turnId: command.turnId,
         generation: command.generation,
         settled,
         force: (result) => {
-          Deferred.doneUnsafe(settled, Effect.succeed(result));
+          Deferred.doneUnsafe(forced, Effect.succeed(result));
         },
         escalateInterrupt: () => {
           Deferred.doneUnsafe(interruptRequested, Effect.void);
@@ -114,18 +115,18 @@ export function createTurnController<Binding>(options: TurnControllerOptions<Bin
             ),
             Effect.forkScoped({ startImmediately: true }),
           );
-          return yield* Effect.raceFirst(native, Deferred.await(settled));
+          return yield* Effect.raceFirst(native, Deferred.await(forced));
         }).pipe(
           Effect.scoped,
           Effect.tap((result) =>
             Effect.sync(() => {
-              Deferred.doneUnsafe(settled, Effect.succeed(result));
               emit(scope, { type: "turn.completed", result }, turn);
               log("harness.turn.completed", { level: "info", status: result.status });
             }),
           ),
           Effect.ensuring(
             Effect.sync(() => {
+              Deferred.doneUnsafe(settled, Effect.void);
               if (live.state === "draining") void options.onDrained(live)?.catch(() => {});
             }),
           ),
