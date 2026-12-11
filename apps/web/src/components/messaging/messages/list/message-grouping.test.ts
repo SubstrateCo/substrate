@@ -97,6 +97,59 @@ test("adjacent deleted messages from several authors collapse into one run", () 
   ]);
 });
 
+test("run authors keep actor identities separate from name-only authors", () => {
+  expect(
+    timeline([
+      message("a", "alice", at(8, 9, 0), deleted),
+      message("b", "alice", at(8, 9, 1), { ...deleted, authorActorEntityId: null }),
+      message("c", "alice", at(8, 9, 2), { ...deleted, authorActorEntityId: "other-alice" }),
+      message("d", "renamed", at(8, 9, 3), { ...deleted, authorActorEntityId: "alice" }),
+      message("e", "alice", at(8, 9, 4), { ...deleted, authorActorEntityId: undefined }),
+      message("f", "alice", at(8, 9, 5), { ...deleted, authorActorEntityId: "" }),
+    ]),
+  ).toEqual([
+    {
+      run: [
+        ["a", false],
+        ["b", false],
+        ["c", false],
+        ["d", false],
+        ["e", false],
+        ["f", true],
+      ],
+      authors: ["a", "b", "c"],
+    },
+  ]);
+});
+
+test("collapsed runs collect authors within a linear identity-read budget", () => {
+  for (const size of [32, 256]) {
+    for (const state of [deleted, { settledAt: at(8, 12, 0) }]) {
+      let identityReads = 0;
+      const messages = Array.from({ length: size * 2 }, (_, index) => ({
+        ...message(String(index), `author-${index % size}`, at(8, 9, 0), state),
+        get authorActorEntityId() {
+          identityReads++;
+          return `author-${index % size}`;
+        },
+      }));
+
+      const entries = timelineRows(messages);
+      const reads = identityReads;
+      expect(entries).toHaveLength(1);
+      const run = entries[0]!;
+      expect(run.kind).toBe("deletedAt" in state ? "deleted-run" : "settled-run");
+      if (run.kind === "message") throw new Error("Expected a collapsed run");
+      expect(run.rows.map((row) => row.message)).toEqual(messages);
+      expect(run.authors.map((author) => author.id)).toEqual(
+        messages.slice(0, size).map((message) => message.id),
+      );
+      // Includes adjacent-message grouping and run deduplication, not just Set lookups.
+      expect(reads).toBeLessThanOrEqual(4 * messages.length);
+    }
+  }
+});
+
 test("the message after a run shows its header", () => {
   expect(
     timeline([

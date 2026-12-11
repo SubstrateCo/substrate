@@ -63,8 +63,16 @@ export function timelineRows<T extends Message>(
     if (run.length > 0 && run.length >= minimumRun[runKind]) {
       const [first] = run;
       const authors: T[] = [];
-      for (const { message } of run)
-        if (!authors.some((author) => sameAuthor(author, message))) authors.push(message);
+      const actorIds = new Set<string>();
+      const names = new Set<string>();
+      for (const { message } of run) {
+        const actorId = message.authorActorEntityId;
+        const seen = actorId ? actorIds : names;
+        const key = actorId || message.authorName;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        authors.push(message);
+      }
       entries.push({
         kind: runKind,
         id: first!.message.id,
