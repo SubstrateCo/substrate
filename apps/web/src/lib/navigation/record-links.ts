@@ -1,5 +1,5 @@
 import type { ContextTargetType } from "@substrate/contracts/context/input";
-import type { CrmExport } from "@substrate/contracts/crm/input";
+import type { CrmExport, CrmRecordKind } from "@substrate/contracts/crm/input";
 
 import { linkOptions } from "@tanstack/react-router";
 
@@ -57,7 +57,7 @@ function recordOverlayLink(organizationId: string, entityId: string) {
     resetScroll: false,
   });
 }
-export type MessageSource = { type: "deal" | "company" | "contact"; entityId: string };
+export type MessageSource = { type: CrmRecordKind; entityId: string };
 
 export function messageLink(
   organizationId: string,

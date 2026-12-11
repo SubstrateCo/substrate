@@ -1,5 +1,5 @@
 import { contextEntityTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
-import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { ChannelMembership, ConversationKind } from "@substrate/contracts/messaging/input";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { Link } from "@tanstack/react-router";
@@ -32,7 +32,7 @@ export type SearchResultItem = {
   excerpt?: string;
   authorName?: string;
   createdAt?: string;
-  membership?: "joined" | "left" | "none";
+  membership?: ChannelMembership;
   memberCount?: number;
 };
 

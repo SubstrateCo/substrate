@@ -1,3 +1,5 @@
+import type { ChannelMembership } from "@substrate/contracts/messaging/input";
+
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
@@ -144,7 +146,7 @@ test("channel browse lists readable channels by name with membership and live me
     });
   const channel = (
     row: { id: string; name: string | null },
-    membership: "joined" | "left" | "none",
+    membership: ChannelMembership,
     memberCount: number,
   ) => ({
     id: row.id,

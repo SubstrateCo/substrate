@@ -1,3 +1,5 @@
+import type { ActorType } from "@substrate/contracts/records";
+
 import { joinedActorAvatar } from "../../../core/actors/avatar";
 import {
   joinActorProfile,
@@ -294,4 +296,3 @@ export async function setOwner(db: DatabaseExecutor, conversation: Conversation,
     });
   }
 }
-import type { ActorType } from "@substrate/contracts/records";

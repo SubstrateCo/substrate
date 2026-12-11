@@ -1,3 +1,5 @@
+import type { CrmRecordKind } from "@substrate/contracts/crm/input";
+
 import { useState } from "react";
 
 import { CompanyForm } from "./companies/company-form";
@@ -13,7 +15,7 @@ import type { RecordTarget } from "@/lib/navigation";
 export type MessageToCrmSheetProps = {
   organizationId: string;
   messageId: string;
-  kind: "company" | "contact" | "deal";
+  kind: CrmRecordKind;
   onClose: () => void;
   onCreated: (target: RecordTarget) => void;
 };

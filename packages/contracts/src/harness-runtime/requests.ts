@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const nativeRequestKinds = ["permission", "input"] as const;
+export type NativeRequestKind = (typeof nativeRequestKinds)[number];
+
 const text = (max: number) => z.string().max(max);
 
 const approvalOption = z.strictObject({

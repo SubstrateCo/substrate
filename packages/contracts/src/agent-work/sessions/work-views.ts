@@ -13,6 +13,7 @@ import type {
   TurnInterruption,
   TurnOutcome,
   TurnOutputView,
+  TurnProgressState,
   TurnSourceMessage,
   TurnStatus,
 } from "./turns.ts";
@@ -135,7 +136,7 @@ export interface AgentPresenceView {
   anchorMessageId: string | null;
   /** The thread of the work in this conversation, or null at the top level. */
   threadId: string | null;
-  status: "running" | "waiting";
+  status: TurnProgressState;
 }
 
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */

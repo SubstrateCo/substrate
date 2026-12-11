@@ -1,4 +1,5 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
+import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -20,7 +21,6 @@ import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/state
 import type { QueryScope } from "@/queries/keys";
 import { Archive, FolderKanban, Plus } from "lucide-react-native";
 
-type ProjectView = "active" | "archived";
 type Section = { title: string; data: ProjectSummary[] };
 
 export function TasksScreen({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
@@ -48,7 +48,7 @@ export function TasksScreen({ organizationId, onOpenRecord }: WorkspaceScreenPro
 
 function EnabledTasks({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
   const scope = useRecordScope(organizationId);
-  const [view, setView] = useState<ProjectView>("active");
+  const [view, setView] = useState<RecordArchiveView>("active");
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const projects = useQuery(recordQueries.projects(scope, view));
@@ -149,7 +149,7 @@ function EnabledTasks({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
   );
 }
 
-function emptyTitle(view: ProjectView, search: string) {
+function emptyTitle(view: RecordArchiveView, search: string) {
   if (search) return "No projects match";
   return view === "archived" ? "No archived projects" : "No projects yet";
 }
@@ -161,7 +161,7 @@ function SectionFooter({
   onCreate,
 }: {
   section: Section;
-  view: ProjectView;
+  view: RecordArchiveView;
   search: string;
   onCreate: () => void;
 }) {

@@ -9,7 +9,10 @@ const minWidth = 320;
 
 type PageContentProps = ComponentProps<"div"> &
   (
-    | ({ variant: "page" | "pane" } & Omit<ComponentProps<typeof PageBody>, "children" | "variant">)
+    | ({ variant: NonNullable<ComponentProps<typeof PageBody>["variant"]> } & Omit<
+        ComponentProps<typeof PageBody>,
+        "children" | "variant"
+      >)
     | { variant?: "layout"; width?: never; scroll?: never; header?: never; footer?: never }
   );
 

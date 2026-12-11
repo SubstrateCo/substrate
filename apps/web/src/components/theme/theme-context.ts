@@ -1,9 +1,9 @@
 import { createContext, useContext } from "react";
 
-import type { createThemeStore } from "./theme-store";
+import type { applyTheme, createThemeStore } from "./theme-store";
 
 type ThemeContextValue = ReturnType<ReturnType<typeof createThemeStore>["getSnapshot"]> & {
-  resolvedTheme: "light" | "dark";
+  resolvedTheme: Parameters<typeof applyTheme>[0];
   setTheme: ReturnType<typeof createThemeStore>["setTheme"];
 };
 

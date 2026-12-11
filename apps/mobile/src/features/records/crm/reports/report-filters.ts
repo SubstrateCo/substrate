@@ -1,3 +1,6 @@
+import type { DealOutcome } from "@substrate/contracts/crm/input";
+import { crmReportFilters } from "@substrate/contracts/crm/report-input";
+
 import { oneOf, type DateRange, type FilterOption } from "../../filters";
 import { reportPeriod } from "./report-period";
 
@@ -14,12 +17,12 @@ export type ReportFilters = {
   stageId?: string;
   ownerActorEntityId?: string;
   currency?: string;
-  outcome?: "open" | "won" | "lost";
+  outcome?: DealOutcome;
   staleDays: number;
 };
 
 export const staleDayBounds = { min: 1, max: 3650 } as const;
-const outcomes = ["open", "won", "lost"] as const;
+const outcomes = crmReportFilters.shape.outcome.unwrap().options;
 const currencyCode = /^[A-Z]{3}$/;
 
 export function initialReportFilters(today: string): ReportFilterValue {

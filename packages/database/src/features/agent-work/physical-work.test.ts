@@ -1,4 +1,4 @@
-import { sessionKeys } from "@substrate/contracts/agent-work";
+import { sessionKeys, type TurnProgressState } from "@substrate/contracts/agent-work";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../core/devices/repository";
@@ -230,7 +230,7 @@ test("host start and progress return the turn status from their writes", async (
   };
   expect(started.result.hints).toContainEqual(presence);
   expect(started.statements).toBe(7);
-  const report = (input: { activity?: string; state?: "waiting" | "running" }) =>
+  const report = (input: { activity?: string; state?: TurnProgressState }) =>
     measureDatabaseWork(() => host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input }));
   const reading = await report({ activity: "Reading" });
   expect(reading.result.result).toEqual({ status: "running" });

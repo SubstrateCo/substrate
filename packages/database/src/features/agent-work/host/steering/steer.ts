@@ -3,6 +3,7 @@ import {
   triggerRegistry,
   type InboxStatus,
 } from "@substrate/contracts/agent-work";
+import type { InputReceipt } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../../../core/effects";
@@ -274,7 +275,7 @@ async function steerHeldTurn(
   };
 }
 
-export type SteerResult = "delivered" | "undelivered" | "uncertain" | "inaccessible";
+export type SteerResult = Extract<InputReceipt, { kind: "item" }>["result"];
 
 export async function reportSteer(
   db: DatabaseExecutor,

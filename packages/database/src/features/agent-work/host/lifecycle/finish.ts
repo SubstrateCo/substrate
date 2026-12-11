@@ -3,8 +3,8 @@ import {
   type TurnAttentionReason,
   type TurnInterruption,
   type TurnOutcome,
-  type TurnStatus,
 } from "@substrate/contracts/agent-work";
+import type { HostFinishInput } from "@substrate/contracts/agent-work/control";
 import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -20,10 +20,7 @@ import { liveStatuses, type TurnRow } from "../held-turn";
 import { and, desc, eq, inArray, ne, isNotNull } from "drizzle-orm";
 
 export interface FinishTurnInput {
-  status: Extract<
-    TurnStatus,
-    "completed" | "cancelled" | "interrupted" | "needs_attention" | "failed"
-  >;
+  status: HostFinishInput["status"];
   outcome?: TurnOutcome | null;
   error?: string | null;
   attentionReason?: TurnAttentionReason | null;

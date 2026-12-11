@@ -1,6 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextSearchBatchKind, ContextSearchKind } from "@substrate/contracts/context/input";
-import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { ChannelMembership, ConversationKind } from "@substrate/contracts/messaging/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinActorAccount, joinedActorName, memberPicture } from "../../core/actors/joined-profile";
@@ -49,7 +49,6 @@ import {
 } from "drizzle-orm";
 import { alias, type PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
-type ChannelMembership = "joined" | "left" | "none";
 interface SearchResult {
   id: string;
   kind: Exclude<ContextSearchKind, "all">;

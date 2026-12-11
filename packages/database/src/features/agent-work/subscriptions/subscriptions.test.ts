@@ -17,6 +17,7 @@ import {
   includeAgentsRefused,
   updateSubscription,
   type SubscriptionRow,
+  type SubscriptionCaller,
 } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -44,7 +45,7 @@ test("an agent subscribes at once, but only its owner includes agents", async ()
   const update = (
     row: SubscriptionRow,
     changes: Parameters<typeof updateSubscription>[2],
-    caller: "agent" | "owner",
+    caller: SubscriptionCaller,
   ) => x.run((tx) => updateSubscription(tx, row, changes, caller));
   await refused(update(created, { includeAgents: true }, "agent"), includeAgentsRefused);
 

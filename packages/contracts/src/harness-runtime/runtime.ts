@@ -3,6 +3,7 @@ import { harnessIdSchema, harnessKinds } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
+import { nativeRequestKinds } from "./requests.ts";
 import type { SkillPackages, SkillSourcePreview, SkillUpdateFrequency } from "./skill-packages.ts";
 import { z } from "zod";
 
@@ -202,7 +203,7 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("request.opened"),
     requestId: z.string(),
-    kind: z.enum(["permission", "input"]),
+    kind: z.enum(nativeRequestKinds),
     data: z.unknown(),
   }),
   /** The native agent withdrew an open request, or it timed out, before the host answered. */

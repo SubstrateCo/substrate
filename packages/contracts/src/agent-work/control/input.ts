@@ -1,5 +1,10 @@
 import { organizationId } from "../../workspace.ts";
-import { turnAttentionReasons, turnInterruptions, turnOutcomes } from "../sessions/turns.ts";
+import {
+  turnAttentionReasons,
+  turnInterruptions,
+  turnOutcomes,
+  turnProgressStates,
+} from "../sessions/turns.ts";
 import { agentActivityMaxLength } from "../status.ts";
 import { turnSourceMessageSchema, turnUsageSchema } from "./turns.ts";
 import { z } from "zod";
@@ -47,7 +52,7 @@ export const hostProgressInput = z.strictObject({
   ...device,
   attempt,
   /** waiting: the turn waits for the owner. running: it runs again. */
-  state: z.enum(["running", "waiting"]).optional(),
+  state: z.enum(turnProgressStates).optional(),
   activity: z.string().max(agentActivityMaxLength).nullable().optional(),
   usage: turnUsageSchema.optional(),
   /** The turn's visible source messages, for placement. Recorded once, before the turn runs. */

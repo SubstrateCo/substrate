@@ -1,3 +1,5 @@
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
+
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -138,4 +140,3 @@ test("task lists leave archived tasks out unless asked; the project detail marks
   const { taskCounts } = await alice.projects.getWithTaskCounts(made.entityId);
   expect(taskCounts).toEqual([{ status: "not_started", total: 1 }]);
 });
-import type { RecordArchiveState } from "@substrate/contracts/workspace";

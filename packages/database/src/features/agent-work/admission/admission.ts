@@ -136,7 +136,7 @@ export type SubscriptionTrigger = {
 type ReviewTrigger = {
   type: "review";
   agent: AgentRef;
-  reason: "setup" | "weekly";
+  reason: Extract<InboxSourceRef, { source: "subscription_review" }>["reason"];
   period: string;
   place: TurnPlace;
   body: string;

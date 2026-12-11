@@ -1,8 +1,13 @@
-import type { Theme } from "@substrate/contracts/desktop/window-ipc";
+import { methods, type Theme } from "@substrate/contracts/desktop/window-ipc";
 import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import { defineScopedPreference, definePreference } from "./preference";
 import { calendarViewModes, type CalendarViewMode } from "@/lib/calendar/events/days";
+import { contactsSections, type ContactsSection } from "@/lib/contacts/sections";
+import {
+  conversationOpeningPositions,
+  type ConversationOpeningPosition,
+} from "@/lib/messaging/conversations";
 import { sectionStates, type SavedPanelSections } from "@/lib/records/panel-sections";
 import { z } from "zod";
 
@@ -19,7 +24,7 @@ const workspaceKey =
  */
 export const preferences = {
   theme: definePreference<Theme>("substrate-theme", {
-    schema: z.enum(["light", "dark", "system"]),
+    schema: methods.setTheme.input,
     fallback: "system",
     format: "text",
   }),
@@ -36,10 +41,10 @@ export const preferences = {
     schema: z.array(z.string()),
     fallback: ["😂", "👍", "🙌"],
   }),
-  conversationOpening: definePreference<"unread" | "latest">(
+  conversationOpening: definePreference<ConversationOpeningPosition>(
     "substrate:messaging:conversation-opening",
     {
-      schema: z.enum(["unread", "latest"]),
+      schema: z.enum(conversationOpeningPositions),
       fallback: "unread",
     },
   ),
@@ -56,14 +61,11 @@ export const preferences = {
     (projectEntityId: string) => `substrate:tasks:${projectEntityId}:collapsed-sections`,
     { schema: z.partialRecord(z.enum(taskStatusValues), z.boolean()), fallback: {} },
   ),
-  taskSwimlane: definePreference<"none" | "label" | "assignee" | "priority">(
-    "substrate:tasks:swimlane",
-    {
-      schema: z.enum(["none", "label", "assignee", "priority"]),
-      fallback: "none",
-      format: "text",
-    },
-  ),
+  taskSwimlane: definePreference("substrate:tasks:swimlane", {
+    schema: z.enum(["none", "label", "assignee", "priority"]),
+    fallback: "none" as const,
+    format: "text",
+  }),
   taskDescriptionExpanded: definePreference("substrate:tasks:description-expanded", {
     schema: z.boolean(),
     fallback: false,
@@ -99,13 +101,13 @@ export const preferences = {
     (userId: string) => `substrate:${userId}:push-prompt-dismissed`,
     { schema: z.boolean(), fallback: false },
   ),
-  contactsSection: definePreference<"people" | "companies">("substrate:contacts:section", {
-    schema: z.enum(["people", "companies"]),
+  contactsSection: definePreference<ContactsSection>("substrate:contacts:section", {
+    schema: z.enum(contactsSections),
     fallback: "people",
   }),
-  filesLayout: definePreference<"list" | "grid">("substrate:files:layout", {
+  filesLayout: definePreference("substrate:files:layout", {
     schema: z.enum(["list", "grid"]),
-    fallback: "list",
+    fallback: "list" as const,
   }),
   /** Record panel sections the person folded, hid, or opened, by panel type and section. */
   recordPanelSections: definePreference<SavedPanelSections>("substrate:records:panel-sections", {

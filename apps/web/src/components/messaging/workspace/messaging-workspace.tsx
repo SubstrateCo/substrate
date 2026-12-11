@@ -2,6 +2,7 @@ import type { StartableConversationKind } from "@substrate/contracts/messaging/i
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import { recordTypes } from "@substrate/contracts/records";
+import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -65,7 +66,7 @@ export function MessagingWorkspace({
   sheet?: boolean;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
-  const [listState, setListState] = useState<"active" | "archived">("active");
+  const [listState, setListState] = useState<RecordArchiveView>("active");
   const conversations = useQuery(conversationsQueryOptions(organizationId, undefined, listState));
   const listed =
     !conversationId || !!conversations.data?.some((item) => item.id === conversationId);

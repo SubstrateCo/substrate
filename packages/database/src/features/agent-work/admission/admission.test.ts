@@ -1,4 +1,4 @@
-import { sessionKeys, wakeDedupeKeys } from "@substrate/contracts/agent-work";
+import { sessionKeys, wakeDedupeKeys, type InboxSourceRef } from "@substrate/contracts/agent-work";
 
 import {
   decideAdmission,
@@ -33,7 +33,7 @@ const dm = sessionKeys.dm("c1");
 
 const admitted = (
   key: string,
-  reason: "mention" | "direct_message" = "mention",
+  reason: NonNullable<Extract<InboxSourceRef, { source: "owner_message" }>["reason"]> = "mention",
 ): AdmissionDecision => ({
   type: "admit",
   source: "owner_message",

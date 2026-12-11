@@ -16,6 +16,7 @@ export type StartableConversationKind = z.infer<typeof conversationKind>;
  */
 export const storedConversationKind = z.enum([...conversationKind.options, "discussion"]);
 export type ConversationKind = z.infer<typeof storedConversationKind>;
+export type ChannelMembership = "joined" | "left" | "none";
 
 export const isDirectConversation = (kind: ConversationKind) =>
   kind === "dm" || kind === "agent_dm";

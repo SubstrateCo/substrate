@@ -1,9 +1,8 @@
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
-import type { AgentConfiguration } from "@substrate/contracts/agents";
 
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { AttentionAgentAvatar } from "../work-ui";
 import { workEntryRow } from "./activity/work-entry-row";
@@ -51,7 +50,7 @@ export function RoutinesOverview({
   onSelect,
   onManage,
 }: {
-  agents: Pick<AgentConfiguration, "id" | "name" | "avatar">[];
+  agents: ComponentProps<typeof UpcomingRoutines>["agents"];
   catalog: ResourceState<unknown>;
   onRetryCatalog: () => void;
   onSelect: (agentId: string, target: { turnId?: string; itemId?: string }) => void;

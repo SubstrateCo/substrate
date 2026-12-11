@@ -4,7 +4,7 @@ import type { SubscriptionFigures } from "@substrate/contracts/agent-work";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { admit } from "../../admission/admission";
+import { admit, type AdmissionTrigger } from "../../admission/admission";
 import { ownerDirectMessage } from "../../admission/facts";
 import type { AgentRef } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
@@ -59,7 +59,7 @@ function weeklyReviewBody(
 async function admitReview(
   db: DatabaseExecutor,
   agent: AgentRef,
-  review: { reason: "setup" | "weekly"; period: string; place: TurnPlace; body: string },
+  review: Omit<Extract<AdmissionTrigger, { type: "review" }>, "type" | "agent">,
   now: Date,
 ) {
   const { items, hints } = await admit(db, [{ type: "review", agent, ...review }], now);

@@ -1,3 +1,5 @@
+import type { ActorType } from "@substrate/contracts/records";
+
 import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
 import { entities } from "../../../core/entities/schema";
@@ -76,4 +78,3 @@ export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: str
       rows.map((row) => ({ ...row, updatedAt: new Date(row.updatedAt) })),
   );
 }
-import type { ActorType } from "@substrate/contracts/records";

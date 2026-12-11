@@ -1,3 +1,5 @@
+import { crmRecordKinds } from "@substrate/contracts/crm/input";
+
 import { createFileRoute } from "@tanstack/react-router";
 
 import { MessagingWorkspace } from "@/components/messaging/workspace/messaging-workspace";
@@ -11,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
     messageId: z.uuid().optional(),
     messageView: z.literal("auto").optional(),
     turnId: z.uuid().optional(),
-    sourceType: z.enum(["deal", "company", "contact"]).optional(),
+    sourceType: z.enum(crmRecordKinds).optional(),
     sourceId: z.uuid().optional(),
     sheet: z.boolean().optional(),
   }),

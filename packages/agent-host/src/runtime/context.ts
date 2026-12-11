@@ -1,4 +1,5 @@
 import type {
+  AgentRequestKind,
   MemorySource,
   TurnInterruption,
   TurnSourceMessage,
@@ -54,7 +55,7 @@ export type TurnOutput =
       body?: string;
     }
   | { kind: "record"; entityType: EntityType; id: string }
-  | { kind: "request"; id: string; requestKind: "question" | "proposal" };
+  | { kind: "request"; id: string; requestKind: Exclude<AgentRequestKind, "permission"> };
 
 export interface LiveTurn {
   turnId: string;

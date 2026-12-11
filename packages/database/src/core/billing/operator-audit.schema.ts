@@ -1,3 +1,5 @@
+import type { OperatorBillingAction } from "@substrate/contracts/operator";
+
 import { user } from "../authentication/schema";
 import { organization } from "../organizations/schema";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
@@ -31,4 +33,3 @@ export const operatorBillingAudit = pgTable(
     index("operator_billing_audit_user_idx").on(table.operatorUserId),
   ],
 );
-import type { OperatorBillingAction } from "@substrate/contracts/operator";

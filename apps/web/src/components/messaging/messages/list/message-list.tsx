@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel, isSameDay } from "@/lib/format/date";
+import type { ConversationOpeningPosition } from "@/lib/messaging/conversations";
 import { messagePageOptions } from "@/queries/context/links";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
@@ -64,7 +65,7 @@ export function MessageList({
   firstUnreadMessageId?: string | null;
   unreadReplies?: ReadonlyMap<string, number>;
   positionReady?: boolean;
-  openingPosition?: "unread" | "latest";
+  openingPosition?: ConversationOpeningPosition;
   onLatestVisibleChange?: (visible: boolean) => void;
 }) {
   const { organizationId } = useWorkspaceScope();

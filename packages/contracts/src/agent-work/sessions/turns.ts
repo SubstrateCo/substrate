@@ -72,6 +72,8 @@ export const turnStatuses = [
   "failed",
 ] as const;
 export type TurnStatus = (typeof turnStatuses)[number];
+export const turnProgressStates = ["running", "waiting"] as const satisfies readonly TurnStatus[];
+export type TurnProgressState = (typeof turnProgressStates)[number];
 export const liveTurnStatuses: readonly TurnStatus[] = [
   "assigned",
   "running",

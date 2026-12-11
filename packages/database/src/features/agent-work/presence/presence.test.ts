@@ -1,4 +1,8 @@
-import { sessionKeys, type AgentPresenceView } from "@substrate/contracts/agent-work";
+import {
+  sessionKeys,
+  type AgentPresenceView,
+  type TurnProgressState,
+} from "@substrate/contracts/agent-work";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../../core/devices/repository";
@@ -218,7 +222,7 @@ test("a turn's start, pause, resume and end each hint the conversation once", as
   expect((await x.bob.conversationWork(x.channel.id)).presence).toEqual([]);
   const started = await x.host.start(turnId, { attempt: 1, droppedItemIds: [] });
   expect(presenceHints(started.hints)).toEqual([presenceHint(x.channel.id)]);
-  const progress = (input: { activity?: string; state?: "waiting" | "running" }) =>
+  const progress = (input: { activity?: string; state?: TurnProgressState }) =>
     x.host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input });
   expect(presenceHints((await progress({ activity: "Reading" })).hints)).toEqual([]);
   expect(presenceHints((await progress({ state: "waiting" })).hints)).toEqual([

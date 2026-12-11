@@ -1,10 +1,10 @@
-import { crmList, crmWrite } from "../../crm/input.ts";
+import { crmList, crmRecordKinds, crmWrite } from "../../crm/input.ts";
 import { currencyCode } from "../../crm/report-input.ts";
 import { companyRecord, contactListItem, dealRecord } from "./customer-results.ts";
 import { byAction, id, jsonRecord, page, pageInput, requestId, type ToolTarget } from "./shared.ts";
 import { z } from "zod";
 
-const kind = z.enum(["company", "contact", "deal"]);
+const kind = z.enum(crmRecordKinds);
 const mutations = byAction(crmWrite.options);
 
 /** The company and contacts a deal names. */

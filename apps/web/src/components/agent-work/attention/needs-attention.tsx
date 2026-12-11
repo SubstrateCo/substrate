@@ -5,12 +5,10 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attentionReasonText } from "@/lib/agent-work/status";
-import { useAttentionAction } from "@/queries/agent-work/mutations";
+import { useAttentionAction, type AttentionAction } from "@/queries/agent-work/mutations";
 import { CircleAlert } from "lucide-react";
 
-type NeedsAttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
-
-const failures: Record<NeedsAttentionAction, string> = {
+const failures: Record<AttentionAction, string> = {
   retry: "We couldn’t retry. Try again.",
   dismiss: "We couldn’t dismiss this. Try again.",
   startFresh: "We couldn’t start a fresh session. Try again.",
@@ -19,7 +17,7 @@ const failures: Record<NeedsAttentionAction, string> = {
 };
 
 type ActionButton = {
-  action: NeedsAttentionAction;
+  action: AttentionAction;
   label: string;
   variant: "default" | "outline" | "ghost";
 };

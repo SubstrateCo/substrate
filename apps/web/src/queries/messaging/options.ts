@@ -1,3 +1,5 @@
+import type { RecordArchiveView } from "@substrate/contracts/workspace";
+
 import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
 import { hasHistoryPatch } from "./messages/history-patches";
@@ -49,7 +51,7 @@ export const deleteImpactQueryOptions = (organizationId: string, conversationId?
 export const conversationsQueryOptions = (
   organizationId: string,
   conversationId?: string,
-  state: "active" | "archived" = "active",
+  state: RecordArchiveView = "active",
 ) =>
   queryOptions({
     queryKey: queryKeys.conversationList(organizationId, conversationId, state),

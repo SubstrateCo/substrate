@@ -6,3 +6,6 @@
  */
 export const relationTypes = ["related_to", "blocks", "duplicates", "created_from"] as const;
 export type RelationType = (typeof relationTypes)[number];
+
+export const relationDirections = ["outgoing", "incoming", "none"] as const;
+export type RelationDirection = (typeof relationDirections)[number];

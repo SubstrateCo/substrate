@@ -13,6 +13,7 @@ export const recordListFields = {
   archived: z.enum(["active", "archived", "all"]).default("active"),
 };
 export type RecordArchiveState = z.output<typeof recordListFields.archived>;
+export type RecordArchiveView = Exclude<RecordArchiveState, "all">;
 
 /** The file format of a record export. */
 export const exportFormat = z.enum(["csv", "json"]);

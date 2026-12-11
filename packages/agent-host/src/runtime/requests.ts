@@ -1,9 +1,11 @@
 import type { NewTurnEvent } from "@substrate/client-storage/agent-work";
+import type { TurnContext } from "@substrate/contracts/agent-tools";
 import {
   blockingRequestTimeoutMs,
   denyResponse,
   type AgentRequestPayload,
   type AgentRequestResponse,
+  type TurnProgressState,
 } from "@substrate/contracts/agent-work";
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 import {
@@ -17,7 +19,6 @@ import {
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 
 type RequestOpened = Extract<HarnessEventBody, { type: "request.opened" }>;
-type TurnRef = { turnId: string; attempt: number };
 
 interface OpenRequest {
   serverId: string | null;
@@ -41,13 +42,13 @@ function fallbackResponse(payload: AgentRequestPayload): AgentRequestResponse {
 export function createRequestBridge(
   context: RuntimeContext,
   turns: {
-    report(live: LiveTurn, state: "waiting" | "running"): void;
+    report(live: LiveTurn, state: TurnProgressState): void;
     isLive(live: LiveTurn): boolean;
   },
 ) {
   const open = new Map<string, OpenRequest>();
   const key = (turnId: string, nativeRequestId: string) => `${turnId}:${nativeRequestId}`;
-  const append = (turn: TurnRef, events: NewTurnEvent[]) =>
+  const append = (turn: TurnContext, events: NewTurnEvent[]) =>
     context.store.events.append(context.organizationId, turn, events, context.now());
 
   async function respond(request: OpenRequest, response: AgentRequestResponse) {
@@ -246,7 +247,7 @@ export function createRequestBridge(
         ]).catch(() => {});
       }
     },
-    async closeOrphans(turn: TurnRef) {
+    async closeOrphans(turn: TurnContext) {
       const events = await context.store.events.ofKinds(context.organizationId, turn.turnId, [
         "request",
         "request_resolved",

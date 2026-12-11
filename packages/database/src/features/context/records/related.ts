@@ -5,6 +5,7 @@ import {
 } from "@substrate/contracts/context/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 import type { EntityType } from "@substrate/contracts/records";
+import type { RelationDirection } from "@substrate/contracts/records/relations";
 
 import { joinedActorAvatar } from "../../../core/actors/avatar";
 import {
@@ -26,7 +27,6 @@ import { recordAdapter } from "./adapters";
 import { and, desc, eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
-type RelatedDirection = "none" | "outgoing" | "incoming";
 type MessagePurpose = MessageReferencePurpose | "discussion";
 
 /** A record related to another one, as its reader may see it. */
@@ -40,7 +40,7 @@ export interface RelatedRecord {
   location: string | null;
   /** A structural relation, such as "project", or a link relation, such as "related_to". */
   relation: string;
-  direction: RelatedDirection;
+  direction: RelationDirection;
 }
 
 interface Page<T> {
@@ -125,7 +125,7 @@ export function relatedIds(organizationId: string, type: ContextTargetType, enti
   return structure ? sql`SELECT structure.id FROM (${structure}) structure UNION ${links}` : links;
 }
 
-type RecordRow = Omit<RelatedRecord, "direction"> & { direction?: RelatedDirection };
+type RecordRow = Omit<RelatedRecord, "direction"> & { direction?: RelationDirection };
 
 async function structurePage(
   ctx: RepositoryContext,

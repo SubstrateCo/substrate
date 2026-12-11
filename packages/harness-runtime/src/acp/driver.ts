@@ -1,6 +1,7 @@
 import type {
   HarnessPlan,
   McpTransport,
+  NativeRequestKind,
   ToolProgress,
   Usage,
 } from "@substrate/contracts/harness-runtime";
@@ -95,7 +96,7 @@ export type AcpUpdate =
 export type AcpOutput = Exclude<AcpUpdate, { type: "commands" | "config" }>;
 
 export interface AcpClientRequest<R> {
-  kind: "permission" | "input";
+  kind: NativeRequestKind;
   sessionId?: string;
   data: unknown;
   deny(): R;

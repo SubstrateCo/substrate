@@ -1,4 +1,5 @@
 import type { CrmFromMessageResult } from "@substrate/contracts/crm/from-message";
+import type { CrmRecordKind } from "@substrate/contracts/crm/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
 import { result } from "../../../server/integration/test-support/api";
@@ -20,7 +21,7 @@ async function privateSource(account: Actor) {
   return { channel, message };
 }
 
-async function openCreate(user: Client, channelId: string, kind: "company" | "contact" | "deal") {
+async function openCreate(user: Client, channelId: string, kind: CrmRecordKind) {
   const { page } = user;
   await visit(user, channelId);
   const source = page.getByRole("article").filter({ hasText: privateBody });
@@ -46,7 +47,7 @@ async function createFromMessage(
   user: Client,
   channelId: string,
   messageId: string,
-  kind: "company" | "contact" | "deal",
+  kind: CrmRecordKind,
 ) {
   const { page } = user;
   const editor = await openCreate(user, channelId, kind);

@@ -1,3 +1,5 @@
+import type { CrmRecordKind } from "@substrate/contracts/crm/input";
+
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -26,7 +28,7 @@ export function SourceMessageActionSheet({
   onOpenRecord: (record: RecordTarget) => void;
   onOpenConversation: (conversationId: string, messageId?: string) => void;
 }) {
-  const [crmKind, setCrmKind] = useState<"company" | "contact" | "deal">();
+  const [crmKind, setCrmKind] = useState<CrmRecordKind>();
   function created(record: RecordTarget) {
     onClose();
     onOpenRecord(record);

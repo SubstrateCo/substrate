@@ -1,3 +1,4 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
 import { requireUnarchived as requireUnarchivedRecord } from "../../core/entities/archive";
@@ -113,4 +114,3 @@ export async function requireContextTarget<Level extends Minimum = "view">(
     accessEntityId: entity.accessEntityId,
   };
 }
-import type { PermissionLevel } from "@substrate/contracts/access/levels";

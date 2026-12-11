@@ -1,3 +1,4 @@
+import type { TurnContext } from "@substrate/contracts/agent-tools";
 import type {
   HostCommandBody,
   HostReceiptInput,
@@ -43,4 +44,3 @@ export function createInputReceipts(context: RuntimeContext) {
   };
 }
 export type InputReceipts = ReturnType<typeof createInputReceipts>;
-import type { TurnContext } from "@substrate/contracts/agent-tools";

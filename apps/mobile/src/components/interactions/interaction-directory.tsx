@@ -46,7 +46,7 @@ export function InteractionDirectory({
   onOpenRecord,
 }: {
   scope: QueryScope;
-  type: "people" | "companies";
+  type: DirectoryInput["type"];
   onOpenRecord: OnOpenRecord;
 }) {
   const [search, setSearch] = useState("");

@@ -13,7 +13,9 @@ import type { FilterField, FilterValue } from "./types";
 import { expect, test } from "bun:test";
 import { CalendarDays, UserRound } from "lucide-react";
 
-const assignee: FilterField<"assignee" | "period"> = {
+type FieldId = "assignee" | "period";
+
+const assignee: FilterField<FieldId> = {
   id: "assignee",
   label: "Assignee",
   icon: UserRound,
@@ -26,7 +28,7 @@ const assignee: FilterField<"assignee" | "period"> = {
     { value: "b", label: "Ben" },
   ],
 };
-const period: FilterField<"assignee" | "period"> = {
+const period: FilterField<FieldId> = {
   id: "period",
   label: "Period",
   icon: CalendarDays,
@@ -45,7 +47,7 @@ test("operator labels follow the number of values", () => {
 });
 
 test("clearing removes optional filters and keeps required ones", () => {
-  const value: FilterValue<"assignee" | "period"> = {
+  const value: FilterValue<FieldId> = {
     assignee: { operator: "is", values: ["a"] },
     period: { operator: "is", values: ["7d"] },
   };
@@ -56,7 +58,7 @@ test("clearing removes optional filters and keeps required ones", () => {
 });
 
 test("a filter can be added only while a field has no pill", () => {
-  const periodOnly: FilterValue<"assignee" | "period"> = {
+  const periodOnly: FilterValue<FieldId> = {
     period: { operator: "is", values: ["7d"] },
   };
   expect(canAddFilter(fields, periodOnly)).toBe(true);

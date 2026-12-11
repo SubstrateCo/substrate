@@ -1,3 +1,5 @@
+import { contactIdentifierSearch } from "../../contacts/input.ts";
+import { crmReportFilters } from "../../crm/report-input.ts";
 import { id, level, timestamp } from "./shared.ts";
 import { z } from "zod";
 
@@ -27,7 +29,7 @@ export const companyRecord = z
 const identifier = z
   .object({
     id,
-    type: z.enum(["email", "phone"]),
+    type: contactIdentifierSearch.shape.type,
     value: z.string(),
     isPrimary: z.boolean(),
   })
@@ -75,7 +77,7 @@ export const dealRecord = z
     version: z.number().int(),
     stageId: id,
     stageName: z.string().nullable().optional().describe("Present on lists and record reads."),
-    outcome: z.enum(["open", "won", "lost"]),
+    outcome: crmReportFilters.shape.outcome.unwrap(),
     ownerActorEntityId: id,
     companyEntityId: id.nullable(),
     amount: z.string().nullable(),

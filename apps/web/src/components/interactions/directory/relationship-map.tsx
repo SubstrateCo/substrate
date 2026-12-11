@@ -1,3 +1,4 @@
+import type { InteractionProfileType } from "@substrate/contracts/context/interactions";
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
@@ -474,4 +475,3 @@ function MeetingLink({
     </Link>
   );
 }
-import type { InteractionProfileType } from "@substrate/contracts/context/interactions";

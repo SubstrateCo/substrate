@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import { ContentNotice } from "../content-notice";
 import { RetryLink } from "./retry-link";
 import { Button } from "@/components/ui/button";
@@ -35,4 +37,3 @@ export function ErrorState({
     />
   );
 }
-import type { ComponentProps } from "react";

@@ -27,6 +27,7 @@ import {
   commitCalendarSync,
   failCalendarSync,
   resumeRelinkedCalendars,
+  type CalendarSyncFailure,
 } from "./sync";
 import { expect, test } from "bun:test";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
@@ -376,7 +377,7 @@ test("cancelled event IDs mark existing events cancelled", async () => {
 test("a failed sync records its outcome and releases the lease", async () => {
   const { calendar } = await connectAlice();
   const now = new Date();
-  const fail = async (outcome: "retry" | "reauth_required" | "reset") => {
+  const fail = async (outcome: CalendarSyncFailure) => {
     await f.db.update(calendars).set({ syncCursor: "cursor", syncStatus: "active" });
     const claim = await leaseCalendar(f.db, calendar.entityId);
     const { result } = await failCalendarSync(f.db, { claim, outcome, errorCode: "http_500", now });

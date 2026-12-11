@@ -103,7 +103,7 @@ export function InteractionDirectory({
   period: InteractionTimeline;
   days: InteractionDays;
   onDaysChange: (days: InteractionDays) => void;
-  type: "people" | "companies";
+  type: DirectoryInput["type"];
   onSourceCalendarChange: (value: SourceCalendarFilter) => void;
 }) {
   const [params, setParams] = useInteractionSearch();

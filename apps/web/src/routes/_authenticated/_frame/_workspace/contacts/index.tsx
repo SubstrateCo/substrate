@@ -2,13 +2,14 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ContactsWorkspace } from "@/components/contacts/contacts-workspace";
 import { recordCollectionSearch } from "@/components/records/collection/record-collection-search";
+import { contactsSections } from "@/lib/contacts/sections";
 import { preferences } from "@/lib/device-preferences";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/contacts/")({
   component: ContactsRoute,
   validateSearch: z.object({
-    section: z.enum(["people", "companies"]).optional(),
+    section: z.enum(contactsSections).optional(),
     recordId: z.uuid().optional(),
     search: recordCollectionSearch.shape.search,
     archived: recordCollectionSearch.shape.archived,

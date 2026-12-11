@@ -1,4 +1,4 @@
-import { sessionKeys } from "@substrate/contracts/agent-work";
+import { sessionKeys, type TurnProgressState } from "@substrate/contracts/agent-work";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../../../core/devices/repository";
@@ -313,7 +313,7 @@ test("a turn that could not start waits again after a delay; a started one is ke
 
 test("progress hints say when only the activity text changed, and repeat nothing", async () => {
   const x = await runningTurn();
-  const report = async (input: { activity?: string | null; state?: "running" | "waiting" }) =>
+  const report = async (input: { activity?: string | null; state?: TurnProgressState }) =>
     (await x.host.progress(x.claimed.turn.id, { attempt: 1, consumedItemIds: [], ...input })).hints;
   const audience = realtimeKeys.user("alice");
   const workOrganizationId = f.orgA;

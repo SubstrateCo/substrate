@@ -6,6 +6,9 @@ import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts"
 import { crmReportFilters, currencyCode } from "./report-input.ts";
 import { z } from "zod";
 
+export const crmRecordKinds = ["company", "contact", "deal"] as const;
+export type CrmRecordKind = (typeof crmRecordKinds)[number];
+
 export const crmList = workspaceInput.extend(recordListFields);
 /** The pipeline board reads only open deals, so closed ones do not fill its pages. */
 export const crmDealList = crmList.extend({ outcome: crmReportFilters.shape.outcome });

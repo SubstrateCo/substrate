@@ -1,4 +1,5 @@
 import type { NotificationFilter } from "@substrate/contracts/context/notification-groups";
+import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
 import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
 
@@ -316,7 +317,7 @@ export const queryKeys = {
   conversationList: (
     organizationId: string,
     conversationId?: string,
-    state: "active" | "archived" = "active",
+    state: RecordArchiveView = "active",
   ) =>
     [
       ...queryKeys.conversations(organizationId),

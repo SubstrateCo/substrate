@@ -30,7 +30,8 @@ export function useTheme() {
     colorScheme: scheme,
     colors: THEME[scheme],
     metrics,
-    setColorScheme: (value: "light" | "dark" | "system") => theme.setColorScheme(value),
+    setColorScheme: (value: Parameters<typeof theme.setColorScheme>[0]) =>
+      theme.setColorScheme(value),
     toggleColorScheme: () => theme.toggleColorScheme(),
   };
 }

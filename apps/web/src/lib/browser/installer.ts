@@ -1,3 +1,6 @@
+import type { BrowserPlatform } from "./platform";
+import type { ResourceStatus } from "@/lib/resource-state";
+
 export type InstallerPlatform = "windows" | "mac";
 
 const installerPlatforms = ["windows", "mac"] as const satisfies InstallerPlatform[];
@@ -33,11 +36,10 @@ export type InstallMode =
   | { kind: "browser" };
 
 export function installMode(
-  release: "loading" | "unavailable" | "error" | "stale" | "ready",
+  release: ResourceStatus,
   primary: InstallerPlatform | undefined,
 ): InstallMode {
   if (release === "loading") return { kind: "loading" };
   if (release === "error" || release === "unavailable") return { kind: "error" };
   return primary ? { kind: "download", platform: primary } : { kind: "browser" };
 }
-import type { BrowserPlatform } from "./platform";

@@ -1,6 +1,7 @@
 import { contextTargetTypes } from "../../context/input.ts";
 import { libraryRecord } from "../../files/library.ts";
 import { recordTypesWith } from "../../records/registry.ts";
+import { relationDirections } from "../../records/relations.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
 import { companyDetail, contactDetail, dealDetail } from "./customer-results.ts";
@@ -52,7 +53,7 @@ const relatedRecord = z.object({
   archived: z.boolean(),
   location: id.nullable(),
   relation: z.string(),
-  direction: z.enum(["none", "incoming", "outgoing"]),
+  direction: z.enum(relationDirections),
 });
 const linkInput = z.strictObject({
   requestId,

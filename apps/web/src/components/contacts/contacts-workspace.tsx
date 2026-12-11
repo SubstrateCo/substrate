@@ -8,9 +8,8 @@ import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { RecordCollection } from "@/components/records/collection/record-collection";
 import type { RecordCollectionFilters } from "@/components/records/collection/record-collection-search";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import type { ContactsSection } from "@/lib/contacts/sections";
 import { Building2, Users } from "lucide-react";
-
-type ContactsSection = "people" | "companies";
 
 const sections = [
   { value: "people", label: "People", icon: Users },

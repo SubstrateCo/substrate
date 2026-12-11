@@ -2,6 +2,7 @@ import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/i
 import type { InteractionWrite } from "@substrate/contracts/context/interactions";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
+import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
 import {
   infiniteQueryOptions,
@@ -24,16 +25,20 @@ import { queryKeys, type QueryScope } from "@/queries/keys";
 
 const pageLimit = 100;
 const noCursor = <T>(): T | undefined => undefined;
-type Archive = "active" | "archived";
 type ListRead<Row> = (
-  input: { organizationId: string; search: string; archived: Archive; afterEntityId?: string },
+  input: {
+    organizationId: string;
+    search: string;
+    archived: RecordArchiveView;
+    afterEntityId?: string;
+  },
   options: { signal: AbortSignal },
 ) => Promise<Row[]>;
 
 function searchPages<Row, Key extends QueryKey>(
   scope: QueryScope,
   queryKey: Key,
-  { search, archived }: { search: string; archived: Archive },
+  { search, archived }: { search: string; archived: RecordArchiveView },
   read: ListRead<Row>,
   entityIdOf: (row: Row) => string,
 ) {
@@ -68,7 +73,7 @@ export const recordQueries = {
       staleTime: 30_000,
       retry: false,
     }),
-  projects: (scope: QueryScope, archived: Archive = "active") =>
+  projects: (scope: QueryScope, archived: RecordArchiveView = "active") =>
     queryOptions({
       queryKey: queryKeys.list(scope, "tasks", { projects: archived }),
       queryFn: ({ signal }) =>
@@ -106,7 +111,7 @@ export const recordQueries = {
       staleTime: Infinity,
       retry: false,
     }),
-  contacts: (scope: QueryScope, search: string, archived: Archive = "active") =>
+  contacts: (scope: QueryScope, search: string, archived: RecordArchiveView = "active") =>
     searchPages(
       scope,
       queryKeys.list(scope, "contacts", { search, archived }),
@@ -121,7 +126,7 @@ export const recordQueries = {
         recordRequests.contact({ organizationId: scope.organizationId, entityId }, { signal }),
       retry: false,
     }),
-  companies: (scope: QueryScope, search: string, archived: Archive = "active") =>
+  companies: (scope: QueryScope, search: string, archived: RecordArchiveView = "active") =>
     searchPages(
       scope,
       queryKeys.list(scope, "contacts", { companies: archived, search }),
@@ -136,7 +141,7 @@ export const recordQueries = {
         recordRequests.company({ organizationId: scope.organizationId, entityId }, { signal }),
       retry: false,
     }),
-  deals: (scope: QueryScope, search: string, archived: Archive = "active") =>
+  deals: (scope: QueryScope, search: string, archived: RecordArchiveView = "active") =>
     searchPages(
       scope,
       queryKeys.list(scope, "crm", { deals: archived, search }),
