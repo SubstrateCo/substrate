@@ -32,7 +32,7 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
   harness: HarnessPort;
   agents: AgentDirectory;
   /** Admission gate owned by the host transport, not by server control. */
-  transportAvailable?: () => boolean;
+  transportAvailable: () => boolean;
   changed(change: AgentWorkChange): void;
   /**
    * Tells the renderer, without a host cycle. Transcript progress names only the turn; the

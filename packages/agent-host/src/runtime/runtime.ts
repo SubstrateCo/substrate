@@ -50,10 +50,10 @@ export function createAgentWorkRuntime(
 
   const context: RuntimeContext = {
     ...base,
-    transportAvailable: () => !draining && !stopped && (base.transportAvailable?.() ?? true),
+    transportAvailable: () => !draining && !stopped && base.transportAvailable(),
     harness: {
       synchronize: () =>
-        context.transportAvailable?.() === false
+        !context.transportAvailable()
           ? Promise.reject(new TypeError("Agent transport is suspended."))
           : base.harness.synchronize(),
       closeOrganization: (organizationId) => base.harness.closeOrganization(organizationId),
@@ -61,7 +61,7 @@ export function createAgentWorkRuntime(
         if (
           command.type !== "close" &&
           command.type !== "interrupt" &&
-          context.transportAvailable?.() === false
+          !context.transportAvailable()
         )
           return Promise.reject(new TypeError("Agent transport is suspended."));
         return base.harness.execute(command);
@@ -119,7 +119,7 @@ export function createAgentWorkRuntime(
     throw new Error("Memory entry not found on this desktop.");
   }
 
-  const active = () => !draining && !stopped && (context.transportAvailable?.() ?? true);
+  const active = () => !draining && !stopped && context.transportAvailable();
 
   async function cycle() {
     await receipts.flush();

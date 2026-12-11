@@ -103,7 +103,7 @@ export function createHarnessController(options: {
   mcpServers: LocalMcpServers;
   workspaces: LocalWorkspaces;
   pickWorkspace: () => Promise<string | null>;
-  onResult?: Parameters<typeof createMcpApiProxy>[0]["onResult"];
+  onResult: Parameters<typeof createMcpApiProxy>[0]["onResult"];
   approval?: Parameters<typeof createMcpApiProxy>[0]["approval"];
   onAuthChange?: (change: HarnessChange) => void;
   onStatusChange?: (change: HarnessChange) => void;

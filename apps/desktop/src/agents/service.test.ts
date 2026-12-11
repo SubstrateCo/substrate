@@ -91,7 +91,12 @@ afterEach(async () => {
 });
 
 async function serviceFixture(
-  overrides: Pick<Parameters<typeof createAgentWorkService>[0], "openStore" | "createRuntime"> = {},
+  overrides: Partial<
+    Pick<
+      Parameters<typeof createAgentWorkService>[0],
+      "openStore" | "createRuntime" | "blocked" | "log"
+    >
+  > = {},
 ) {
   await mkdir(join(tmpdir(), "opencode"), { recursive: true });
   const root = await mkdtemp(join(tmpdir(), "opencode", "agent-work-service-"));
@@ -116,6 +121,8 @@ async function serviceFixture(
     device: { name: "Laptop", platform: "win32" },
     accountsDirectory: root,
     notify: () => {},
+    log: () => {},
+    blocked: () => false,
     harness: {
       synchronize: async () => {},
       execute: async () => {
@@ -254,6 +261,79 @@ test("calls cannot open agent work before start or after stop", async () => {
   await f.service.call("homedAgents");
   await f.service.stop();
   await expectUnavailable(f.service);
+});
+
+test("a blocked desktop cannot register or open agent work until the gate allows it", async () => {
+  let blocked = true;
+  const f = await serviceFixture({ blocked: () => blocked });
+  f.service.start();
+  await expectUnavailable(f.service);
+  expect(f.sessionChecks()).toBe(0);
+  expect(f.registeredOrganizations).toEqual([]);
+  blocked = false;
+  f.service.start();
+  await f.service.call("homedAgents");
+  expect(f.registeredOrganizations).toHaveLength(1);
+});
+
+test("tool results cannot silently succeed without an organization runtime", async () => {
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  await Promise.resolve(
+    expect(
+      f.service.observeToolCall(
+        { ...unscopedLocalCall, organizationId: "missing-org", tool: "list_projects", input: {} },
+        { success: true, data: [] },
+      ),
+    ).rejects.toThrow("Tool result could not be recorded"),
+  );
+});
+
+test("a failed tool-result write is reported and cannot claim to be recorded", async () => {
+  const logs: string[] = [];
+  const f = await serviceFixture({
+    log: (message) => logs.push(message),
+    createRuntime: (...args) => ({
+      ...createAgentWorkRuntime(...args),
+      observeToolCall: async () => {
+        throw new Error("Transcript storage unavailable.");
+      },
+    }),
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  await Promise.resolve(
+    expect(
+      f.service.observeToolCall(
+        { ...unscopedLocalCall, tool: "list_projects", input: {} },
+        { success: true, data: [] },
+      ),
+    ).rejects.toThrow("Transcript storage unavailable."),
+  );
+  expect(logs).toContain("Tool result could not be recorded.");
+});
+
+test("missing harness runtimes are reported during operation but not after shutdown", async () => {
+  const logs: string[] = [];
+  const f = await serviceFixture({ log: (message) => logs.push(message) });
+  f.service.start();
+  await f.service.call("homedAgents");
+  const event = {
+    type: "session.closed" as const,
+    sessionId: "session-1",
+    organizationId: "missing-org",
+    turnId: null,
+    generation: null,
+    timestamp: Date.now(),
+    reason: "closed" as const,
+  };
+  f.service.onHarnessEvent(event);
+  expect(logs).toContain("Harness event has no organization runtime.");
+  logs.length = 0;
+  await f.service.stop();
+  f.service.onHarnessEvent(event);
+  expect(logs).toEqual([]);
 });
 
 async function liveServiceFixture() {
@@ -748,6 +828,43 @@ test("an organization stops running when its last agent moves away", async () =>
   await flush();
   await f.service.call("homedAgents");
   expect(f.closedOrganizations).toEqual(["org-2"]);
+});
+
+test("events from a retiring organization do not report a missing runtime", async () => {
+  const logs: string[] = [];
+  let closing = () => {};
+  const f = await serviceFixture({
+    log: (message) => logs.push(message),
+    createRuntime: (...args) => {
+      const runtime = createAgentWorkRuntime(...args);
+      return {
+        ...runtime,
+        async shutdown() {
+          closing();
+          await runtime.shutdown();
+        },
+      };
+    },
+  });
+  closing = () =>
+    f.service.onHarnessEvent({
+      type: "session.closed",
+      reason: "closed",
+      organizationId: "org-2",
+      sessionId: "old-session",
+      turnId: null,
+      generation: null,
+      timestamp: Date.now(),
+    });
+  f.homeAgentsIn("org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  f.homeAgentsIn();
+  f.service.onRealtime(change("agents"));
+  await flush();
+  await f.service.call("homedAgents");
+  expect(f.closedOrganizations).toEqual(["org-2"]);
+  expect(logs).not.toContain("Harness event has no organization runtime.");
 });
 
 test("local tools reach the runtime of the call's organization", async () => {

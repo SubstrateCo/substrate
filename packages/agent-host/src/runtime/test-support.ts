@@ -814,7 +814,7 @@ export async function runtimeFixture(
         organizationId,
         store,
         server,
-        transportAvailable: options.transportAvailable,
+        transportAvailable: options.transportAvailable ?? (() => true),
         host: control.api,
         harness: {
           synchronize: async () => {

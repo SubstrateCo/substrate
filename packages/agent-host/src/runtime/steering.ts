@@ -27,7 +27,7 @@ export function createSteering(
   }
 
   async function steerInput(state: LiveTurn, itemId: string, text: string) {
-    if (context.transportAvailable?.() === false || state.stopping || state.released) {
+    if (!context.transportAvailable() || state.stopping || state.released) {
       await reportSteer(state, itemId, "undelivered");
       return false;
     }
@@ -114,7 +114,7 @@ export function createSteering(
   }
 
   async function wrapUp(state: LiveTurn) {
-    if (context.transportAvailable?.() === false || state.stopping || state.released) return;
+    if (!context.transportAvailable() || state.stopping || state.released) return;
     if (state.kind !== "unattended" || state.wrappedUp || !state.capabilities.steer) return;
     state.wrappedUp = true;
     await context.harness

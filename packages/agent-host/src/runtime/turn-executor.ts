@@ -577,7 +577,7 @@ export function createTurnExecutor(
     if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     let opened;
     try {
-      if (context.transportAvailable?.() === false) return;
+      if (!context.transportAvailable()) return;
       opened = await context.harness.execute(open);
     } catch (error) {
       if (errorCode(error) === "resume-failed")
@@ -655,7 +655,7 @@ export function createTurnExecutor(
     };
     live.set(turn.id, state);
     try {
-      if (context.transportAvailable?.() === false) return;
+      if (!context.transportAvailable()) return;
       await context.harness.execute({
         type: "turn",
         organizationId: org,
@@ -767,7 +767,7 @@ export function createTurnExecutor(
       const finished = state.released ? null : await reportEnd(state, input);
       // Keep the unfinished attempt and its tool evidence for server-authoritative recovery.
       // A rejected finish is not proof that the server ended this attempt.
-      if (!finished && context.transportAvailable?.() === false) return;
+      if (!finished && !context.transportAvailable()) return;
       const ended: TurnEventData["turn_finished"] = {
         status: finished?.status ?? status,
         outcome: input.outcome ?? null,
@@ -831,7 +831,7 @@ export function createTurnExecutor(
   }
 
   async function nudgeUnsentAnswer(state: LiveTurn, result: TurnResult) {
-    if (context.transportAvailable?.() === false) return false;
+    if (!context.transportAvailable()) return false;
     const unsent =
       result.status === "completed" &&
       state.kind === "interactive" &&

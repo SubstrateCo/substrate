@@ -63,7 +63,7 @@ export function composeDesktop(options: {
   openExternal?: (url: string) => void;
   openCalendarEvent?: (target: CalendarEventTarget) => void;
   pickWorkspace?: () => Promise<string | null>;
-  blocked?: () => boolean;
+  blocked: () => boolean;
   onRealtimeIncompatible?: (policy: CompatibilityPolicy) => void;
   onRealtimeHandshakeIncompatible?: () => void;
 }) {
@@ -176,7 +176,7 @@ export function composeDesktop(options: {
   let stopPresence: (() => void) | undefined;
   const realtime = {
     connect(input: { organizationId: string | null }) {
-      if (options.blocked?.()) return;
+      if (options.blocked()) return;
       notificationOrganization = input.organizationId;
       notifications.disconnect();
       void meetingReminders?.connect(input.organizationId);

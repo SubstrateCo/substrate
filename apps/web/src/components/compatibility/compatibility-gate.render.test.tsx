@@ -49,3 +49,22 @@ test("runtime recovery makes the workspace inert without replacing a composer or
   expect(composer.closest("[inert]")).toBeNull();
   expect(composer).toHaveProperty("value", "Unsent work");
 });
+
+test("missing desktop safety bridges block interaction even when the server is compatible", async () => {
+  const controller = createCompatibilityController(
+    Object.assign(async () => Response.json({ supportedProtocols: [1] }), {
+      preconnect: globalThis.fetch.preconnect,
+    }),
+  );
+  await controller.check();
+  const view = render(
+    <CompatibilityGate controller={controller} desktopUnavailable>
+      <Textarea aria-label="Message draft" defaultValue="Unsent work" />
+    </CompatibilityGate>,
+  );
+  const composer = view.getByRole("textbox", { name: "Message draft", hidden: true });
+  expect(composer.closest("[inert]")).not.toBeNull();
+  expect(composer).toHaveProperty("value", "Unsent work");
+  expect(view.getByRole("dialog").textContent).toContain("Desktop safety checks are unavailable");
+  expect(view.queryByRole("button", { name: "Check again" })).toBeNull();
+});

@@ -132,6 +132,7 @@ export function fixture(
   const controller = createHarnessController({
     ...connection,
     authority,
+    onResult: () => {},
     onAuthChange: (change) => authChanges.push(change),
     onStatusChange: (change) => statusChanges.push(change),
     onSkillsChange: (change) => skillsChanges.push(change),

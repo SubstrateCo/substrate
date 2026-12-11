@@ -668,6 +668,18 @@ test("an organization switch ends live work as interrupted with its resume note"
   });
 });
 
+test("an unavailable transport cannot claim or start queued work at startup", async () => {
+  let available = false;
+  const f = await started({ transportAvailable: () => available });
+  const sent = await f.message();
+  expect(f.hostCalls("reconcile")).toEqual([]);
+  expect(f.turns()).toEqual([]);
+  available = true;
+  await f.runtime.start();
+  await f.settle();
+  expect(f.turns().map((turn) => turn.turnId)).toContain(sent.turnId);
+});
+
 test("compatibility suspension closes native work and retains evidence for server recovery", async () => {
   let available = true;
   const f = await started({ transportAvailable: () => available });

@@ -101,12 +101,12 @@ export function createAgentWorkService(options: {
   accountsDirectory: string;
   migrationsDirectory?: string;
   notify(change: AgentWorkChange): void;
-  log?: (message: string) => void;
+  log: (message: string) => void;
   openStore?: (path: string, migrationsDirectory?: string) => Promise<AgentWorkStore>;
   createRuntime?: typeof createAgentWorkRuntime;
-  blocked?: () => boolean;
+  blocked: () => boolean;
 }) {
-  const log = options.log ?? (() => {});
+  const log = options.log;
   const openStore =
     options.openStore ??
     ((path: string, migrationsDirectory?: string) =>
@@ -130,6 +130,7 @@ export function createAgentWorkService(options: {
   let active: Active | undefined;
   let ensuring: Promise<Active | undefined> | undefined;
   let stopping: Promise<void> | undefined;
+  const retiringOrganizations = new Set<string>();
   let state: AgentWorkServiceState = "stopped";
   /** Realtime is live from its ready message until its connection changes. */
   let realtimeLive = false;
@@ -147,7 +148,7 @@ export function createAgentWorkService(options: {
     return true;
   }
 
-  const accepting = () => !options.blocked?.() && agentWorkServiceMachine.canFire(state, "stop");
+  const accepting = () => !options.blocked() && agentWorkServiceMachine.canFire(state, "stop");
   const available = (current: Active | undefined) =>
     active === current &&
     (state === "running" || (state === "verifying" && current?.generation === authority.generation))
@@ -180,7 +181,7 @@ export function createAgentWorkService(options: {
         enabledApps: async () => (await authority.appSettings(organizationId)).enabledApps,
         now: () => Date.now(),
         log,
-        transportAvailable: () => !options.blocked?.(),
+        transportAvailable: () => !options.blocked(),
       },
       {
         notify: (change) => options.notify(change),
@@ -210,8 +211,19 @@ export function createAgentWorkService(options: {
     if (superseded()) return;
     if (!homed.has(current.organizationId)) homed.set(current.organizationId, []);
     const stopped = [...current.runtimes].filter(([organizationId]) => !homed.has(organizationId));
-    for (const [organizationId] of stopped) current.runtimes.delete(organizationId);
-    await Promise.all(stopped.map(([, runtime]) => stopRuntime(runtime)));
+    for (const [organizationId] of stopped) {
+      retiringOrganizations.add(organizationId);
+      current.runtimes.delete(organizationId);
+    }
+    await Promise.all(
+      stopped.map(async ([organizationId, runtime]) => {
+        try {
+          await stopRuntime(runtime);
+        } finally {
+          retiringOrganizations.delete(organizationId);
+        }
+      }),
+    );
     // A newer session may already name other organizations: the next check starts those.
     if (superseded()) return;
     const started = [...homed.keys()].flatMap((organizationId) => {
@@ -378,7 +390,7 @@ export function createAgentWorkService(options: {
     mcpConnections,
     workspaces,
     start() {
-      if (options.blocked?.()) return;
+      if (options.blocked()) return;
       if (transition("start")) void ensure();
       else transition("restart");
     },
@@ -452,16 +464,31 @@ export function createAgentWorkService(options: {
       if (event.domain === "session" || appsChanged) void ensure().then(resync);
     },
     onHarnessEvent(event: HarnessEvent) {
-      active?.runtimes.get(event.organizationId)?.onHarnessEvent(event);
+      const runtime = active?.runtimes.get(event.organizationId);
+      if (runtime) {
+        runtime.onHarnessEvent(event);
+        return;
+      }
+      if (retiringOrganizations.has(event.organizationId)) return;
+      if (active && (state === "running" || state === "verifying"))
+        log("Harness event has no organization runtime.");
     },
-    observeToolCall(
+    async observeToolCall(
       request: WorkspaceApiRequest,
       result: WorkspaceApiResult,
       decided?: { requestId: string },
     ) {
-      return active?.runtimes
-        .get(request.organizationId)
-        ?.observeToolCall(request, result, decided);
+      const runtime = active?.runtimes.get(request.organizationId);
+      if (!runtime) {
+        log("Tool result has no organization runtime.");
+        throw new Error("Tool result could not be recorded. Do not retry this call.");
+      }
+      try {
+        await runtime.observeToolCall(request, result, decided);
+      } catch (error) {
+        log("Tool result could not be recorded.");
+        throw error;
+      }
     },
     requestStatus(organizationId: string, requestId: string) {
       return server.requestStatus(organizationId, requestId);

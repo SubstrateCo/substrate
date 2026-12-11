@@ -78,17 +78,29 @@ function CopyMessageDrafts() {
 export function CompatibilityGate({
   children,
   controller = compatibility,
+  desktopUnavailable = false,
 }: {
   children: ReactNode;
   controller?: Pick<typeof compatibility, "subscribe" | "getSnapshot" | "check">;
+  desktopUnavailable?: boolean;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const update = useSyncExternalStore(browserUpdates.subscribe, browserUpdates.getSnapshot);
   const [checking, setChecking] = useState(false);
-  const blocked = state.status === "incompatible" || state.status === "unavailable";
+  const blocked =
+    desktopUnavailable || state.status === "incompatible" || state.status === "unavailable";
   const incompatible = state.status === "incompatible";
   let title = "Couldn’t connect to Substrate";
+  let description =
+    "We need to check the server before opening your workspace. A connection failure does not mean the app is outdated.";
   if (incompatible) title = "Update Substrate to continue";
+  if (incompatible)
+    description = "This app version cannot safely use the server. Your drafts are still open.";
+  if (desktopUnavailable) {
+    title = "Desktop safety checks are unavailable";
+    description =
+      "Restart or update the desktop app before opening your workspace. Compatibility and draft protection must be available.";
+  }
   let updateDescription = "Load the current app version to continue.";
   if (update === "unavailable")
     updateDescription =
@@ -125,14 +137,10 @@ export function CompatibilityGate({
           >
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
-              <DialogDescription>
-                {incompatible
-                  ? "This app version cannot safely use the server. Your drafts are still open."
-                  : "We need to check the server before opening your workspace. A connection failure does not mean the app is outdated."}
-              </DialogDescription>
+              <DialogDescription>{description}</DialogDescription>
             </DialogHeader>
             <DialogBody>
-              {incompatible && (
+              {incompatible && !desktopUnavailable && (
                 <>
                   <CopyMessageDrafts />
                   {isDesktop() ? (
@@ -156,16 +164,18 @@ export function CompatibilityGate({
                   )}
                 </>
               )}
-              <Button
-                variant="outline"
-                disabled={checking}
-                onClick={() => {
-                  setChecking(true);
-                  void controller.check(true).finally(() => setChecking(false));
-                }}
-              >
-                {checking ? "Checking…" : "Check again"}
-              </Button>
+              {!desktopUnavailable && (
+                <Button
+                  variant="outline"
+                  disabled={checking}
+                  onClick={() => {
+                    setChecking(true);
+                    void controller.check(true).finally(() => setChecking(false));
+                  }}
+                >
+                  {checking ? "Checking…" : "Check again"}
+                </Button>
+              )}
             </DialogBody>
           </DialogContent>
         </Dialog>

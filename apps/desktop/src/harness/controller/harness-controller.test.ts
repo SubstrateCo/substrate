@@ -380,6 +380,7 @@ describe("desktop harness authority", () => {
     const controller = createHarnessController({
       ...connection,
       authority: new DesktopSessionAuthority(connection),
+      onResult: () => {},
       accountsDirectory: "accounts",
       mcpServers: noMcpServers,
       workspaces: noWorkspaces,
