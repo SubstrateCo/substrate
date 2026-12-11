@@ -65,17 +65,22 @@ export const createFreemailRefresh = Effect.fn("createFreemailRefresh")(function
   const request = deps.fetch ?? fetch;
   let nextAttemptAt = 0;
   return yield* createWakeLoop(
-    Effect.tryPromise({
-      try: async () => {
-        if (nextAttemptAt > now()) return nextAttemptAt;
-        nextAttemptAt = now() + retryMs;
-        try {
+    Effect.gen(function* () {
+      if (nextAttemptAt > now()) return nextAttemptAt;
+      nextAttemptAt = now() + retryMs;
+      const expiresAt = yield* Effect.tryPromise({
+        try: async () => {
           const stored = await deps.store.read();
           if (stored) deps.replace(stored.domains);
-          const expiresAt = stored?.fetchedAt ? stored.fetchedAt.getTime() + 24 * hour : 0;
-          if (expiresAt > now()) return (nextAttemptAt = expiresAt);
+          return stored?.fetchedAt ? stored.fetchedAt.getTime() + 24 * hour : 0;
+        },
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      });
+      if (expiresAt > now()) return (nextAttemptAt = expiresAt);
+      const parsed = yield* Effect.tryPromise({
+        try: async (signal) => {
           const response = await request("https://freemails.asteroid.ai/v1/domains", {
-            signal: AbortSignal.timeout(15_000),
+            signal,
             redirect: "error",
             headers: { Accept: "application/json" },
           });
@@ -83,20 +88,36 @@ export const createFreemailRefresh = Effect.fn("createFreemailRefresh")(function
             nextAttemptAt = retryAt(response.headers.get("Retry-After"), now());
             await response.body?.cancel();
             deps.reportFailure();
-          } else {
-            const parsed = await readList(response);
+            return;
+          }
+          return readList(response);
+        },
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      }).pipe(
+        // Only network I/O is interruptible; the wake loop still drains persistence.
+        Effect.interruptible,
+        Effect.timeout(15_000),
+      );
+      if (parsed) {
+        yield* Effect.tryPromise({
+          try: async () => {
             const fetchedAt = new Date(now());
             await deps.store.save(parsed.domains, fetchedAt);
             deps.replace(parsed.domains);
             nextAttemptAt = fetchedAt.getTime() + 24 * hour;
-          }
-        } catch {
+          },
+          catch: (cause) => new BackgroundWorkError({ cause }),
+        });
+      }
+      return nextAttemptAt;
+    }).pipe(
+      Effect.catch(() =>
+        Effect.sync(() => {
           deps.reportFailure();
-        }
-        return nextAttemptAt;
-      },
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    }),
+          return nextAttemptAt;
+        }),
+      ),
+    ),
     {
       backstopMs: 24 * hour,
       reportFailure: deps.reportFailure,

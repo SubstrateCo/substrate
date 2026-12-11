@@ -154,3 +154,119 @@ test.each([
   expect(f.requests()).toBe(2);
   await stop();
 });
+
+test.each(["headers", "body"])(
+  "the Effect clock aborts stalled %s after 15 seconds",
+  async (stage) => {
+    await using clock = await effectClock();
+    const started = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<Response>();
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    let signal: AbortSignal | null | undefined;
+    let requests = 0;
+    let failures = 0;
+    let saves = 0;
+    const policy = createFreemailPolicy();
+    const worker = await clock.run(
+      createFreemailRefresh({
+        store: {
+          read: async () => ({ domains: ["saved.test"], fetchedAt: null }),
+          save: async () => {
+            saves++;
+          },
+        },
+        replace: policy.replace,
+        reportFailure: () => failures++,
+        fetch: async (_, init) => {
+          requests++;
+          if (requests > 1) return response(["fresh.test"]);
+          signal = init.signal;
+          signal?.addEventListener("abort", () => {
+            if (stage === "headers") stalled.reject(new Error("Request aborted"));
+            body?.error(new Error("Body aborted"));
+          });
+          started.resolve();
+          if (stage === "headers") return stalled.promise;
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                body = controller;
+                controller.enqueue(new TextEncoder().encode('{"count":1,"domains":['));
+              },
+            }),
+          );
+        },
+      }),
+    );
+    try {
+      await started.promise;
+      await clock.advance(14_999);
+      expect(signal?.aborted).toBe(false);
+      expect(failures).toBe(0);
+      await clock.advance(1);
+      expect(signal?.aborted).toBe(true);
+      await clock.run(worker.idle);
+      expect(failures).toBe(1);
+      expect(saves).toBe(0);
+      expect(() => policy.check("alice@saved.test")).toThrow();
+      await clock.advance(284_999);
+      expect(requests).toBe(1);
+      await clock.advance(1);
+      await clock.run(worker.idle);
+      expect(requests).toBe(2);
+      expect(saves).toBe(1);
+      expect(() => policy.check("alice@fresh.test")).toThrow();
+    } finally {
+      if (!signal?.aborted) {
+        stalled.resolve(response(["late.test"]));
+        body?.close();
+      }
+      await clock.stop();
+    }
+    expect(clock.pending()).toEqual([]);
+  },
+);
+
+test("scope closure drains a save beyond the network deadline before replacing the list", async () => {
+  await using clock = await effectClock();
+  const saving = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let saved = false;
+  let failures = 0;
+  const policy = createFreemailPolicy();
+  const scope = Effect.runSync(Scope.make());
+  await clock.run(
+    createFreemailRefresh({
+      store: {
+        read: async () => ({ domains: ["saved.test"], fetchedAt: null }),
+        save: async () => {
+          saving.resolve();
+          await release.promise;
+          saved = true;
+        },
+      },
+      replace: policy.replace,
+      reportFailure: () => failures++,
+      fetch: async () => response(["fresh.test"]),
+    }).pipe(Effect.provideService(Scope.Scope, scope)),
+  );
+  await saving.promise;
+  let stopped = false;
+  const stop = clock.run(Scope.close(scope, Exit.void)).then(() => {
+    stopped = true;
+  });
+  try {
+    await clock.advance(15_000);
+    expect(stopped).toBe(false);
+    expect(saved).toBe(false);
+    expect(failures).toBe(0);
+    expect(() => policy.check("alice@saved.test")).toThrow();
+    expect(() => policy.check("alice@fresh.test")).not.toThrow();
+  } finally {
+    release.resolve();
+    await stop;
+  }
+  expect(saved).toBe(true);
+  expect(() => policy.check("alice@fresh.test")).toThrow();
+  expect(clock.pending()).toEqual([]);
+});
