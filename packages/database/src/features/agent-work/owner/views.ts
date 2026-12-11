@@ -151,7 +151,6 @@ export async function turnOutputs(
           eq(agentRequests.organizationId, identity.organizationId),
         ),
       ),
-    // Every record type names the turn that created it, so a new type needs no change here.
     db
       .select({
         id: entities.entityId,
@@ -295,7 +294,6 @@ export async function requireOwnedAgent(
   identity: SessionIdentity,
   userAgentId: string,
 ) {
-  // Callers need the agent's settings, not its instructions or configuration.
   const [agent] = await db
     .select({
       id: userAgents.id,
@@ -464,7 +462,6 @@ export async function agentActivity(
   );
   const groups = new Map<string, ItemRow[]>();
   for (const item of queued) {
-    // Passive context is delivered to a live turn; it is not independently queued work.
     if (item.source === "thread_context") continue;
     const items = groups.get(item.sessionId) ?? [];
     items.push(item);
@@ -508,7 +505,6 @@ export async function agentActivity(
     queue,
     turns: views.slice(current.length),
     nextCursor,
-    // Scheduled work stops waiting when its first item is due; the host's claim hints after that.
     refreshInMs: earliestRefresh(
       queue.map((entry) =>
         entry.waitReason === "scheduled"
@@ -547,7 +543,6 @@ export async function conversationWork(
     .orderBy(desc(agentSessions.updatedAt), desc(agentSessions.id));
   const ids = rows.map((session) => session.id);
   const requests = await queryConversationRequests(db, identity, conversationId);
-  // The access check above covers presence: every reader of the conversation gets it.
   const presence = () => conversationPresence(db, identity, conversationId);
   if (!ids.length)
     return {

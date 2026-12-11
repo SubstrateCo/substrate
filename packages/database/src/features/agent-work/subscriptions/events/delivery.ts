@@ -77,7 +77,6 @@ async function messageRows(
 ) {
   if (!messageIds.length) return [];
   const owner = { userId: subscription.ownerUserId, organizationId: subscription.organizationId };
-  // A discussion comment names its record. A channel or group message has none.
   const rows = await db
     .select({
       id: messagingMessages.id,
@@ -192,8 +191,6 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
     );
     const readable = await readablePairs(db, subscription.organizationId, pairs);
     for (const { item, ref, subscription } of group) {
-      // A channel or group message is listed when the owner sees its conversation, which
-      // messageRows checked.
       const visible = (row: { entityId: string | null }) =>
         row.entityId === null ||
         readable.has(

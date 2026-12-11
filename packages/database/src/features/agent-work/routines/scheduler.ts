@@ -104,7 +104,6 @@ export async function fireRoutines(
   db: DatabaseExecutor,
   now = new Date(),
 ): Promise<Committed<number>> {
-  // Most ticks find nothing: a read without locks spares them the transaction.
   const [any] = await db
     .select({ id: agentRoutines.id })
     .from(agentRoutines)

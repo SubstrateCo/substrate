@@ -14,7 +14,9 @@ import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { ownerBatchWindowMs } from "../queue/items";
 import { recordTurnSources } from "../turns/turn-sources";
+import { queueBlocker } from "./activity-context";
 import { activityPageSize } from "./views";
 import { expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -66,6 +68,29 @@ test("activity says when scheduled work stops waiting, and nothing for other wai
   expect(scheduled.queue[0]?.waitReason).toBe("scheduled");
   expect(scheduled.refreshInMs).toBeGreaterThan(9 * 60_000);
   expect(scheduled.refreshInMs).toBeLessThanOrEqual(10 * 60_000);
+});
+
+test("the message batching window stays pickup work, while a later deadline is scheduled", async () => {
+  const x = await views();
+  await x.alice.sendMessage(x.dm.id, "Now");
+  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const [item] = await x.items();
+  const device = (await x.owner.listStatus())[0]!.device;
+  const now = new Date();
+  const waitReason = (delay: number) =>
+    queueBlocker({
+      enabled: true,
+      device,
+      session,
+      items: [{ ...item!, availableAt: new Date(now.getTime() + delay) }],
+      live: undefined,
+      attention: undefined,
+      occupied: 0,
+      agentAtCapacity: false,
+      now,
+    }).waitReason;
+  expect(waitReason(ownerBatchWindowMs)).toBe("pickup");
+  expect(waitReason(ownerBatchWindowMs + 1)).toBe("scheduled");
 });
 
 test("queue distinguishes a full desktop from work not yet picked up without exposing other agents", async () => {
@@ -289,7 +314,6 @@ test("a turn's outputs list every record it created, of any type, and not the on
     taskId: task.id,
     changes: { priority: "high" },
   });
-  // A record that an earlier turn or a person created is not this turn's output.
   await f.forActor(f.alice).projects.create({ name: "Other" });
 
   const turn = await x.owner.turn(claimed!.turn.id);
@@ -315,10 +339,8 @@ test("a turn shows the source messages its host reported first, and the requests
   await host.progress(claimed!.turn.id, {
     attempt: 1,
     consumedItemIds: [],
-    // A message the host names in another conversation is not kept.
     sourceMessages: [source(first), source(other, crypto.randomUUID())],
   });
-  // The first report wins.
   await host.progress(claimed!.turn.id, {
     attempt: 1,
     consumedItemIds: [],

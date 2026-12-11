@@ -365,7 +365,6 @@ test("status and needs-you say when they change by time alone, without another s
   expect(measured.result[0]).toMatchObject({ state: "needs_you" });
   expect(measured.result[0]!.refreshInMs).toBeLessThanOrEqual(60_000);
   expect(measured.result[0]!.refreshInMs).toBeGreaterThan(50_000);
-  // The aggregates and the live turns, as before.
   expect(measured.statements).toBe(2);
   const needsYou = await work.listNeedsYou();
   expect(needsYou.requests).toHaveLength(1);
@@ -391,7 +390,6 @@ test("status is derived from queued items, live turns and turns that need the ow
     .where(eq(agentTurns.id, turn.id));
   expect((await work.listStatus())[0]).toMatchObject({ state: "needs_you", activity: null });
   const needsYou = await work.listNeedsYou();
-  // The agent's needs_you entry comes from the status list above, not from Needs you.
   expect(needsYou).not.toHaveProperty("agents");
   expect(needsYou.turns).toEqual([
     expect.objectContaining({ id: turn.id, attentionReason: "unfinished_tool", place: null }),

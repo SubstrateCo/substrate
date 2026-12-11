@@ -206,8 +206,7 @@ export async function claimTurnIds(
   const limit = options.batchLimit ?? turnBatchLimit;
   await sweepExpiredLeases(db, now, { ownerUserId: identity.userId });
   await adoptHomeless(db, identity, now);
-  // Every live turn of the owner: the turns of its agents and of its devices are among them, so
-  // their slots come from this read. The unique slot indexes arbitrate concurrent claims.
+  // The unique slot indexes arbitrate concurrent claims.
   const live = await db
     .select({
       sessionId: agentTurns.sessionId,
@@ -425,7 +424,6 @@ export async function claimTurnIds(
       ...slots,
     });
     const submitted: Parameters<typeof setItemStatus>[3] = { turnId: turn.id, held: false };
-    // A returned batch stays frozen. New events belong to the next collection.
     if (thread?.source === "subscription_event" && thread.thread && !rotation)
       submitted.sourceRef = { ...thread, thread: { ...thread.thread, sealed: true } };
     await setItemStatus(
@@ -455,7 +453,6 @@ export async function claimTurnIds(
     free--;
     claimed.push(turn.id);
   }
-  // A subscription's firing changes its last fired time, which the subscription views show.
   if (claimed.length)
     effectsFor(db).hint({
       audience: realtimeKeys.user(identity.userId),

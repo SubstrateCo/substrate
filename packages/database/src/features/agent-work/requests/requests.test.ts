@@ -181,13 +181,11 @@ test("a decision claims an owned proposal in its update; only a failed claim rea
   const proposalId = await propose("reply", reply(channel.id, "Draft", root.id), turn);
   const recorded = recordQueries();
   await recorded.db.transaction((tx) => declineProposalInTransaction(tx, owner, proposalId));
-  // Baseline: a read of the request, then the guarded update.
   expect(
     recorded.queries.filter(
       (query) => query.startsWith("select") && query.includes('from "agent_requests" where'),
     ),
   ).toEqual([]);
-  // A closed proposal is a conflict; another person's is denied.
   expect(
     await rejection(f.db.transaction((tx) => declineProposalInTransaction(tx, owner, proposalId))),
   ).toBeInstanceOf(ConflictError);

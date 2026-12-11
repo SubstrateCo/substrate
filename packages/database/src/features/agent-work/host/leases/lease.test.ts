@@ -169,13 +169,11 @@ test("a heartbeat renews the leases of the device's live turns", async () => {
   );
   const { leaseExpiresAt } = await x.turnRow(x.claimed.turn.id);
   expect(leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now() + leaseMs - 10_000);
-  // BEGIN, the owner check, the device touch, the lease renewal and COMMIT.
   expect(measured.statements).toBe(5);
 });
 
 test("a desktop coming online or going offline hints its owner once", async () => {
   const x = await claimedTurn();
-  // The `devices` scope refreshes the owner's views and agents list; no host acts on it.
   const ownerHint: RealtimeHint = {
     audience: realtimeKeys.user("alice"),
     domain: "agent-work",
@@ -200,7 +198,6 @@ test("a desktop coming online or going offline hints its owner once", async () =
   const now = new Date();
   const swept = await sweepOfflineDevices(f.db, new Date(now.getTime() - 60_000), now);
   expect(swept.hints).toEqual([ownerHint]);
-  // The next sweep window starts where this one ended.
   const next = await sweepOfflineDevices(f.db, now, new Date(now.getTime() + 60_000));
   expect(next.hints).toEqual([]);
 });
@@ -223,18 +220,15 @@ test("a heartbeat of an owner whose email is no longer verified renews nothing",
 test("the next sweep is due when a lease counts as expired or a desktop leaves its online window", async () => {
   const x = await claimedTurn();
   const later = new Date(Date.now() + 60 * 60_000);
-  // After the desktop's online window below, whatever the day the test runs.
   const leaseEnd = new Date(Date.now() + 2 * 60 * 60_000);
   await f.db
     .update(agentTurns)
     .set({ leaseExpiresAt: leaseEnd })
     .where(eq(agentTurns.id, x.claimed.turn.id));
-  // The home device holds the lease: it counts as expired after the grace period.
   expect(await nextAgentSweepAt(f.db, later)).toEqual(new Date(leaseEnd.getTime() + leaseGraceMs));
   const seen = new Date(Date.now() - 30_000);
   await f.db.update(desktopDevices).set({ lastSeenAt: seen });
   expect(await nextAgentSweepAt(f.db, new Date())).toEqual(new Date(seen.getTime() + 90_000));
-  // A desktop whose window ended before the last sweep is not due again.
   expect(await nextAgentSweepAt(f.db, new Date(seen.getTime() + 90_000))).toEqual(
     new Date(leaseEnd.getTime() + leaseGraceMs),
   );

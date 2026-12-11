@@ -142,7 +142,6 @@ export async function statusViews(
     )
     .groupBy(agentRequests.userAgentId)
     .as("open_requests");
-  // Keep aggregates independent and scoped to each selected agent, without join fanout.
   const agents = await db
     .select({
       userAgentId: userAgents.id,
@@ -160,7 +159,6 @@ export async function statusViews(
         agentWorkItems,
         and(
           pending,
-          // Scheduled wakes and subscription batches are queued work only when due.
           or(
             notInArray(agentWorkItems.source, dueGatedSources),
             lte(agentWorkItems.availableAt, now),

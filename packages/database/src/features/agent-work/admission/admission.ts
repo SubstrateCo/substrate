@@ -413,7 +413,6 @@ function existingSession(session: ExistingSession): EnsureSessionInput | null {
 }
 
 export function decideAdmission(input: AdmissionInput): AdmissionDecision {
-  // A locked workspace runs nothing: no owner message, answer, routine, wake or review.
   if (input.locked) return { type: "deny", reason: "billing_required" };
   switch (input.type) {
     case "reflect": {
@@ -700,7 +699,6 @@ export async function admit(
       await supersedeOlderTicks(db, item);
       items.push(item);
     }
-  // The effects set keeps one hint per owner and workspace.
   return {
     items,
     hints: items.map((item) => ({

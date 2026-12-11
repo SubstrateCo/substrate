@@ -14,7 +14,6 @@ export async function receiveInput(
   const { receipt } = input;
   if (receipt.kind === "approval") {
     const turn = await requireDeviceTurn(db, identity, input.turnId);
-    // Late inline evidence still prevents a decision from starting another turn.
     await receiveInline(db, turn, [receipt.id]);
   } else {
     await reportSteer(db, identity, receipt.id, {

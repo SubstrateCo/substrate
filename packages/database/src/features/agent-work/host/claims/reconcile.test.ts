@@ -146,10 +146,8 @@ test("reconciliation says when the next delayed item becomes available", async (
   const idle = await host.reconcile({ busySessionIds: [], turns: [] });
   expect(idle.result).toEqual({ turns: [], inputs: [], nextAvailableAt: later.toISOString() });
   await x.alice.sendMessage(x.dm.id, "Now");
-  // Work available now that the host holds back: the full reconciliation still reports the time.
   const held = await host.reconcile({ busySessionIds: [session.id], turns: [] });
   expect(held.result).toEqual({ turns: [], inputs: [], nextAvailableAt: later.toISOString() });
-  // A host with live turns cycles anyway and gets no time.
   const busy = await host.reconcile({ busySessionIds: [], turns: [] });
   expect(busy.result.turns).toHaveLength(1);
   expect(busy.result.nextAvailableAt).toBeNull();

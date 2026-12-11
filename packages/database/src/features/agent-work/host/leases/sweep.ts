@@ -19,7 +19,6 @@ export async function sweepAgentLeases(
   db: DatabaseExecutor,
   now = new Date(),
 ): Promise<Committed<number>> {
-  // Most sweeps find nothing: a read without locks spares them the transaction.
   const [any] = await db
     .select({ id: agentTurns.id })
     .from(agentTurns)

@@ -98,7 +98,6 @@ export async function ensureThreadFollow(
     );
     if (existing && existing.expiresAt === null) return existing;
     if (existing && existing.expiresAt! > now) {
-      // A mention still requests individual work, but never overrides an explicit pause.
       if (existing.status === "paused") return existing;
       const [renewed] = await db
         .update(agentSubscriptions)
@@ -125,8 +124,7 @@ export async function ensureThreadFollow(
         .returning();
       if (!deleted) continue;
       // Claims lock queue items before updating a subscription's burst. Do not take those
-      // locks after this delete: a concurrent claim could deadlock. Missing follows' queued
-      // events are dropped on claim; a turn already running is left alone.
+      // locks after this delete: a concurrent claim could deadlock.
       changed(db, deleted);
     }
     const occupied = new Set(

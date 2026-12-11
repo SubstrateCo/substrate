@@ -2,7 +2,7 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../../../core/devices/repository";
-import { ConflictError } from "../../../../errors";
+import { AccessDeniedError, ConflictError } from "../../../../errors";
 import { agentTurnSourceMessages, agentWorkItems } from "../../../../schema";
 import { hostWork } from "../../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../../testing/agent-work/host";
@@ -66,7 +66,6 @@ test("a start records the sources of a turn that runs, without a progress post",
     .where(eq(agentTurnSourceMessages.turnId, claimed!.turn.id));
   expect(recorded).toEqual([{ messageId: source.id }]);
 
-  // A turn that does not run records none: its only item is dropped, so it is cancelled.
   await host.finish(claimed!.turn.id, {
     attempt: 1,
     status: "completed",
@@ -231,8 +230,6 @@ test("a turn that needs attention keeps its batch, and a resume note queues a re
     sourceRef: { source: "recovery", turnId: x.claimed.turn.id },
     lane: "system",
   });
-  // The finish reads the turn's session with the turn, also for the resume note. Before: one
-  // separate session read.
   const sessionReads = recorded.queries.filter((query) =>
     query.endsWith('from "agent_sessions" where "agent_sessions"."id" = $1'),
   );
@@ -261,6 +258,15 @@ test("only the device that holds the current attempt reports the turn", async ()
   const installationId = crypto.randomUUID();
   await registerDevice(f.db, "alice", { installationId, name: "Other", platform: "linux" });
   const other = await hostWork(f.db, { ...x.agent.identity, installationId });
+  expect(
+    await rejection(
+      other.progress(x.claimed.turn.id, {
+        attempt: 1,
+        consumedItemIds: [],
+        activity: "Foreign activity",
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(other.finish(x.claimed.turn.id, { ...input, attempt: 1 }))).toBeInstanceOf(
     Error,
   );
@@ -320,7 +326,6 @@ test("progress hints say when only the activity text changed, and repeat nothing
   };
   const reading = { activity: "Reading the thread" };
   expect([await report(reading), await report(reading)]).toEqual([[activity], []]);
-  // The state change also changes the agent's presence in its conversation.
   const presence: RealtimeHint = {
     audience: realtimeKeys.conversation(x.dm.id),
     domain: "messaging",

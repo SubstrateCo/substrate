@@ -65,10 +65,8 @@ test("matched events wait as one item per subscription: debounced, then started 
   const items = await x.items();
   expect(items).toHaveLength(1);
   expect(items[0]!.sourceRef).toMatchObject({ activityIds: [first, second], more: 0 });
-  // The debounce would pass the window, so the item starts when the window ends.
   expect(ms(items[0]!.availableAt)).toBe(ms(start) + subscriptionTiming.batchWindowMs);
 
-  // Past the cap, later events only count.
   const many = Array.from({ length: subscriptionLimits.eventIds }, () => crypto.randomUUID());
   await match(many, later);
   const [capped] = await x.items();
@@ -111,7 +109,6 @@ test("a subscription runs its burst back to back, then waits one refill without 
   const held = crypto.randomUUID();
   await match([held], at(now + 1_000));
   const [item] = await pending();
-  // The first turn's share of the burst is back one refill after it started.
   const earliestStart = claims[0]! + refillMs.container;
   expect(ms(item!.availableAt)).toBe(earliestStart);
   expect(item!.sourceRef).toMatchObject({ activityIds: [held] });

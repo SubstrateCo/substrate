@@ -159,7 +159,6 @@ export async function finishTurn(
   });
   await setItemStatus(db, settle.requeued, "requeue", { steered: false, turnId: null });
   await setItemStatus(db, settle.uncertain, "unconfirm", { reason: "no_consumption_evidence" });
-  // Nothing above writes the session, so the row read first is still current.
   if (input.resume) {
     if (session)
       await admit(

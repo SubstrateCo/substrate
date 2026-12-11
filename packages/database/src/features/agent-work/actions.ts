@@ -55,7 +55,6 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         if (projectId === undefined && parentTaskId === undefined)
           return labelIds === undefined ? task : tasks.update(taskId, { labelIds });
         const destination = projectId ?? task.projectEntityId;
-        // A task that changes project leaves its old parent behind unless a new one is named.
         let parent = parentTaskId;
         if (parent === undefined)
           parent = destination === task.projectEntityId ? task.parentTaskEntityId : null;

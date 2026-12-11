@@ -88,7 +88,6 @@ export function subscriptionCovers(subscription: Subscription, target: EventTarg
     case "responsible":
       return subscription.agentActorEntityId === target.responsibleActorEntityId;
     case "conversation":
-      // It hears messages in its conversation, not record events.
       return false;
   }
 }
@@ -391,7 +390,6 @@ export async function matchActivities(
   writerTurnId?: string,
 ): Promise<RealtimeHint[]> {
   const events = written.filter((event) => activityEventGroup[event.action] !== null);
-  // Only a covered record, or a new assignment that may need its system subscription, costs more.
   const assigned = events.some(
     (event) => responsibleAgent.safeParse(event.responsibleAgent).success,
   );

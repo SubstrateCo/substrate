@@ -42,7 +42,6 @@ export function queueBlocker({
   if (session.status === "closed") return blocked("session_closed");
   if (!device) return blocked("no_desktop");
   if (!device.online) return blocked("desktop_offline");
-  // The short message-batching window is not a scheduled task.
   if (items.every((item) => item.availableAt.getTime() > now.getTime() + ownerBatchWindowMs))
     return blocked("scheduled");
   if (attention) return blocked("needs_attention", attention);

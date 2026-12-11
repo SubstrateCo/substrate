@@ -24,7 +24,6 @@ test("a subscription still receives events after repeated silent turns", async (
     instructions: "Watch it.",
   });
   const at = clock();
-  // Exceed the former ten-silent-turn pause threshold.
   for (let index = 0; index < 11; index++) {
     const turn = await insertTurn(f.db, x.agent, x.turnIn(subscription));
     await x.run((tx) =>
@@ -51,7 +50,6 @@ test("declined proposals keep the subscription active", async () => {
   });
   const spec = x.turnIn(subscription);
   const at = clock();
-  // Exceed the former three-decline demotion threshold.
   for (let index = 0; index < 4; index++) {
     const proposal = await x.propose(
       "delete_records",

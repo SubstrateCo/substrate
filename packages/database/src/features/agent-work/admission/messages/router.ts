@@ -102,7 +102,6 @@ async function admitConversationMessage(
     }));
   if (!matches.length) return [];
   const hops = await eventAgentHops(db, writer, message.originTurnId);
-  // A shared channel can have followers from several workspaces. Check each in its own.
   const groups = new Map<string, typeof matches>();
   for (const match of matches) {
     const organizationId = match.subscription.organizationId;

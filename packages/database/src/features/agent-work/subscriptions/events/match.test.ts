@@ -28,7 +28,6 @@ async function lastActivity(entityId: string, actorEntityId: string) {
     .where(
       and(eq(entityActivity.entityId, entityId), eq(entityActivity.actorEntityId, actorEntityId)),
     )
-    // Two events in one clock tick keep their insert order: IDs are time-ordered.
     .orderBy(desc(entityActivity.createdAt), desc(entityActivity.id))
     .limit(1);
   return row!.id;
@@ -77,7 +76,6 @@ test("an agent-to-agent chain stops past three hops, and a person's event starts
     instructions: "Watch the launch task.",
   });
   await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
-  // A second agent runs a subscription turn that is already `hops` agent hops from a person.
   const writer = await x.sibling("Writer");
   const watched = await x.subscribe(
     { scope: "record", recordId: x.project.entityId, instructions: "Watch the project." },
@@ -126,7 +124,6 @@ test("an agent-to-agent chain stops past three hops, and a person's event starts
   await f.forActor(f.alice).tasks.update(x.task.entityId, { title: "By a person" });
   expect((await heard()).map((item) => item.agentHops)).toEqual([0]);
 
-  // One hop fewer is within the limit; the batch keeps its longest chain.
   await f.db
     .update(agentWorkItems)
     .set({ agentHops: subscriptionLimits.agentHops - 1 })
@@ -160,7 +157,6 @@ test("a legacy assignment event wakes the agent once, through its record event",
   expect(recordEvents).toHaveLength(1);
   expect(await x.items()).toEqual([]);
 
-  // A person's later change does reach the subscription.
   await f.forActor(f.bob).tasks.update(x.task.entityId, { title: "Ship it" });
   const heard = await lastActivity(x.task.entityId, f.bob);
   const items = await x.items();
@@ -287,7 +283,6 @@ test("a container subscription hears only the event groups it chose, and a pause
   expect(await x.items()).toHaveLength(1);
 
   await x.run((tx) => updateSubscription(tx, subscription, { paused: true }, "owner"));
-  // Pausing drops the queued batch, and later events do not match.
   expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
   await bob.tasks.update(x.task.entityId, { status: "in_review" });
   expect(await x.items()).toHaveLength(1);

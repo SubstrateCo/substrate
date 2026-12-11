@@ -37,7 +37,6 @@ test("each host-caused change names whether it can change what needs the owner",
   const host = createHostRepository(f.db, x.identity);
   const claim = () => commit(f.db, (tx) => claimTurns(tx, x.identity, {}, soon()));
 
-  // Claim, start, a state change: turns and status only.
   await x.alice.sendMessage(x.dm.id, "Start");
   const claimed = await claim();
   expect(scopes(claimed.hints)).toEqual(["host"]);
@@ -51,25 +50,21 @@ test("each host-caused change names whether it can change what needs the owner",
     state: "waiting",
   });
   expect(scopes(waiting.hints)).toEqual(["host"]);
-  // A turn's end can need the owner.
   expect(scopes((await host.finish(turn.id, { attempt: 1, ...finished })).hints)).toContain(
     "host-attention",
   );
 
-  // Retry later puts the turn back in the queue: turns and status only.
   await x.alice.sendMessage(x.dm.id, "Again");
   const [again] = (await claim()).result;
   const retried = await host.retryLater(again!.turn.id, { attempt: 1, delayMs: 0 });
   expect(retried.result).toEqual({ result: "requeued" });
   expect(scopes(retried.hints)).toEqual(["host"]);
 
-  // Recovery can end the turn as needing attention.
   const [recovering] = (await claim()).result;
   await host.start(recovering!.turn.id, { attempt: 1, droppedItemIds: [] });
   const recovered = await host.recover(recovering!.turn.id, { attempt: 1, unfinishedTool: false });
   expect(scopes(recovered.hints)).toEqual(["host-attention"]);
 
-  // A routine run's start counts the run, which routine views show.
   const routine = await x.session({
     key: sessionKeys.routine(crypto.randomUUID()),
     kind: "routine",
@@ -86,7 +81,6 @@ test("each host-caused change names whether it can change what needs the owner",
   ).toEqual(["host-attention"]);
 });
 
-// A proposed call needs the owner too: `committed.test.ts` checks its `host-attention` hint.
 test("a reply needs the owner only when it asks", async () => {
   const x = await hostFixture(f);
   const root = await x.alice.sendMessage(x.dm.id, "Please help");

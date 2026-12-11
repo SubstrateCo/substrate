@@ -101,10 +101,7 @@ export async function startTurn(
       { reason: "source_inaccessible" },
     );
   }
-  // The status this transaction wrote or read; null when a write found the turn changed.
   let status: TurnRow["status"] | null = turn.status;
-  // The turn's submitted items, read once after the drop above; nothing below changes them before
-  // the routine check.
   let read: Pick<ItemRow, "id" | "source" | "sourceRef">[] | undefined;
   const submitted = async () =>
     (read ??= await db
@@ -123,7 +120,6 @@ export async function startTurn(
       return { status: status ?? (await statusOf(db, turn.id)) };
     }
   }
-  // A routine run's start counts the run, which the routine views show.
   let routineRun = false;
   if (turn.status === "assigned") {
     status = await fire(db, turn, "run", {
@@ -156,11 +152,8 @@ export async function startTurn(
     }
   }
   const started = status ?? (await statusOf(db, turn.id));
-  // Sources of a turn that runs, sent with the start instead of a progress post right after it.
-  // The start's hint already refreshes what shows them.
   if (input.sourceMessages?.length && (started === "running" || started === "waiting"))
     await recordTurnSources(db, turn, input.sourceMessages);
-  // The turn began to run in this call: its conversations show the agent at work.
   if (turn.status === "assigned" && status === "running") {
     hintPresence(db, [session]);
     const common = await turnAnalytics(db, turn);
@@ -229,9 +222,6 @@ export async function progressTurn(
   if (input.activity !== undefined) values.activity = input.activity;
   if (input.usage) values.usage = input.usage;
   if (input.wrappedUp) values.autoContinue = false;
-  // Most posts carry only activity or usage: one guarded update checks what `requireDeviceTurn`
-  // and `holds` check, and returns the activity it replaced. Anything else, or a turn the update
-  // does not match, takes the full path below.
   if (!input.state && !input.sourceMessages && !input.consumedItemIds.length) {
     const [updated] = await db
       .update(agentTurns)
@@ -263,7 +253,6 @@ export async function progressTurn(
     await consumeEvidence(db, turn, input.consumedItemIds, now);
     return { status: turn.status };
   }
-  // Whether the state moved between running and waiting, which changes presence.
   let flipped = false;
   if (input.state === "waiting") flipped = (await fire(db, turn, "wait")) !== null;
   if (input.state === "running" && turn.status === "waiting")
@@ -291,7 +280,6 @@ export async function progressTurn(
       scope: "activity",
       workOrganizationId: turn.organizationId,
     });
-  // Evidence settles only a turn that needs attention, never the live turn the update matched.
   return { status: updated?.status ?? (await statusOf(db, turn.id)) };
 }
 
@@ -305,7 +293,6 @@ export async function finishHeldTurn(
   const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
   await receiveInline(db, turn, input.decidedRequestIds);
   const result = await finishTurn(db, turn, input, identity.deviceId, now, { session });
-  // A stopping turn left presence when it was stopped.
   if (result && isPresent(turn.status)) hintPresence(db, [session]);
   changed(db, turn, "host-attention");
   if (!result)
@@ -338,7 +325,6 @@ export async function recoverHeldTurn(
 ) {
   const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
   const decision = await recoverTurn(db, turn, input, identity.deviceId, now);
-  // Every recovery of a running or waiting turn ends it, sends it to the owner, or reassigns it.
   if (isPresent(turn.status)) hintPresence(db, [session]);
   changed(db, turn, "host-attention");
   return decision;

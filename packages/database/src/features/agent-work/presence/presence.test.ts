@@ -101,13 +101,11 @@ test("a member sees another member's agent working in a channel, with its anchor
     threadId: x.root.id,
     status: "running",
   };
-  // Exactly these fields: no turn, session, activity or other owner-only data.
   expect((await x.bob.conversationWork(x.channel.id)).presence).toStrictEqual([running]);
   await f.db.update(agentTurns).set({ status: "waiting" }).where(eq(agentTurns.id, turn.id));
   expect((await x.bob.conversationWork(x.channel.id)).presence).toStrictEqual([
     { ...running, status: "waiting" },
   ]);
-  // The owner sees their own agent's work in `turns`, not as presence.
   const own = await x.owner.conversationWork(x.channel.id);
   expect(own.presence).toEqual([]);
   expect(own.turns.map((row) => row.id)).toEqual([turn.id]);
@@ -125,7 +123,6 @@ test("a member of a connected organization in a shared channel sees the agent to
       status: "running",
     },
   ]);
-  // The presence hint's audience reaches them in their own workspace.
   expect(
     await receivesChange(f.db, outsiderIdentity, realtimeKeys.conversation(x.channel.id)),
   ).toBe(true);
@@ -136,7 +133,6 @@ test("a member of a connected organization in a shared channel sees the agent to
 test("the owner sees their own agent as presence from another workspace", async () => {
   const x = await presence();
   await insertTurn(f.db, x.agent, threadTurn(x.channel.id, x.root.id));
-  // The owner views of workspace B hold no work of an agent of workspace A.
   const from = (organizationId: string) =>
     conversationPresence(f.db, { userId: "alice", organizationId }, x.channel.id);
   expect(await from(f.orgB)).toEqual([
@@ -219,13 +215,11 @@ test("presence follows the published reply instead of a different source thread"
 test("a turn's start, pause, resume and end each hint the conversation once", async () => {
   const x = await presence();
   const turnId = await x.claimThreadTurn();
-  // A claimed turn is not working yet.
   expect((await x.bob.conversationWork(x.channel.id)).presence).toEqual([]);
   const started = await x.host.start(turnId, { attempt: 1, droppedItemIds: [] });
   expect(presenceHints(started.hints)).toEqual([presenceHint(x.channel.id)]);
   const progress = (input: { activity?: string; state?: "waiting" | "running" }) =>
     x.host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input });
-  // Activity text is not presence.
   expect(presenceHints((await progress({ activity: "Reading" })).hints)).toEqual([]);
   expect(presenceHints((await progress({ state: "waiting" })).hints)).toEqual([
     presenceHint(x.channel.id),
@@ -233,7 +227,6 @@ test("a turn's start, pause, resume and end each hint the conversation once", as
   expect((await x.bob.conversationWork(x.channel.id)).presence).toEqual([
     expect.objectContaining({ status: "waiting" }),
   ]);
-  // The same state again changes nothing.
   expect(presenceHints((await progress({ state: "waiting" })).hints)).toEqual([]);
   expect(presenceHints((await progress({ state: "running" })).hints)).toEqual([
     presenceHint(x.channel.id),
@@ -316,7 +309,6 @@ test("presence reads the live turns, not the conversation's or the workspace's h
   const rows = [...history(live), ...history(elsewhere)];
   for (let start = 0; start < rows.length; start += 1_000)
     await f.db.insert(agentTurns).values(rows.slice(start, start + 1_000));
-  // Sessions of other conversations.
   const [session] = await f.db
     .select()
     .from(agentSessions)
@@ -335,7 +327,6 @@ test("presence reads the live turns, not the conversation's or the workspace's h
   const recorded = recordQueries();
   expect(await conversationPresence(recorded.db, bobIdentity, x.channel.id)).toHaveLength(1);
   const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
-  // 6,002 turns, 3,001 of them in this conversation's session, 2 live; 3,003 sessions.
   const visited = (table: string) => rowsVisited(plan, (node) => node["Relation Name"] === table);
   expect(visited("agent_turns")).toBeLessThan(10);
   expect(visited("agent_sessions")).toBeLessThan(10);
@@ -352,12 +343,9 @@ test("conversation work reads presence in one statement", async () => {
         x.channel.id,
       ),
     );
-  // Bob has no sessions here: the visibility probe, his sessions, his requests and presence.
-  // Baseline: 3, without presence.
   const member = await read("bob");
   expect(member.result.presence).toHaveLength(1);
   expect(member.statements).toBe(4);
-  // Alice owns the turn: her sessions, items, turns and their details. Baseline: 11.
   const own = await read("alice");
   expect(own.result.turns).toHaveLength(1);
   expect(own.statements).toBe(12);

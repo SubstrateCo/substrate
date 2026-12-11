@@ -40,7 +40,6 @@ test("a delivered batch names each event the owner can read, without record text
     `- task ${x.task.entityId}: Title changed by member "Bob", ${event!.createdAt.toISOString()}`,
   ]);
   expect(body).not.toContain("Secret launch name");
-  // The body is built on delivery, not stored.
   const [stored] = await f.db
     .select()
     .from(agentWorkItems)

@@ -43,7 +43,6 @@ export async function stopTurns(
       domain: "agent-work",
       workOrganizationId: turn.organizationId,
     });
-  // A stopping turn no longer shows as presence; its later end does not hint again.
   await hintTurnPresence(
     db,
     stopped.filter((turn) => isPresent(turn.previous)),

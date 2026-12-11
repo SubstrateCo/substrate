@@ -126,7 +126,6 @@ test("a view counts its turns and decided proposals of the last 30 days", async 
   await x.run((tx) => approveProposalInTransaction(tx, x.owner, approved));
   const owner = await ownerAgentWork(f.db, x.owner);
   const [view] = await owner.listSubscriptions(x.agent.agentId);
-  // Both proposals came from one more turn; the turn from 31 days ago does not count.
   expect(view!.figures).toEqual({
     turns: 4,
     replies: 1,
@@ -184,7 +183,6 @@ test("a view says when the queued run starts and what it waits for", async () =>
     .update(agentTurns)
     .set({ status: "completed" })
     .where(eq(agentTurns.id, claimed!.turn.id));
-  // The burst is spent: the next start is one refill away.
   const burstFullAt = new Date(
     start + subscriptionTiming.burst * subscriptionTiming.refillMs.container,
   );
@@ -271,7 +269,6 @@ test("a setup review queues one background turn in the owner's direct conversati
     origin: { conversationId: x.dm.id, threadId: null },
   });
   expect(claimed!.turn.kind).toBe("unattended");
-  // A second click in the same minute queues nothing more.
   expect(await request()).toEqual({ itemId: null });
 
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));

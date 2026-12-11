@@ -135,11 +135,9 @@ export async function reconcileHost(
     if (result.items.length || result.waiting)
       inputs.push({ turnId, attempt: facts.attempt, ...result });
   }
-  // Steering can request a stop when owner work has waited beyond the grace period.
   return {
     turns: changed ? await syncTurns(db, identity) : live,
     inputs,
-    // A host with live turns reconciles on its regular cycle, so only an idle one needs the time.
     nextAvailableAt: live.length ? null : await nextAvailableAt(db, identity, now),
   };
 }

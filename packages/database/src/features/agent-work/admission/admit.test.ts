@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../../core/devices/repository";
-import { hostWork } from "../../../testing/agent-work/agent-work";
+import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { createMessagingService } from "../../messaging/service";
@@ -52,6 +52,12 @@ test("other people's and other agents' thread messages join the live thread turn
       threadId: x.root.id,
     },
   });
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const activity = await owner.agentActivity(x.agent.agentId);
+  expect(activity.currentTurns.map((turn) => turn.id)).toContain(x.claimed.turn.id);
+  expect(activity.queue.flatMap((entry) => entry.items.map((item) => item.id))).not.toContain(
+    batch!.id,
+  );
   await createMessagingService(f.db, x.agentIdentity).sendMessage(x.channel.id, "Mine", x.root.id);
   expect((await x.passive())[0]!.sourceRef).toMatchObject({ messageIds: [first.id, second.id] });
   await x.host.finish(x.claimed.turn.id, {

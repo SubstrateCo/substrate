@@ -104,8 +104,6 @@ export async function conversationPresence(
     .where(
       and(
         inArray(agentTurns.status, [...presenceStatuses]),
-        // The owner views show a person's own work only in the workspace of the agent. Elsewhere
-        // their own agent is presence too.
         or(
           ne(agentTurns.ownerUserId, identity.userId),
           ne(agentTurns.organizationId, identity.organizationId),

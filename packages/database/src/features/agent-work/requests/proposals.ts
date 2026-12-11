@@ -169,7 +169,6 @@ async function precheck(
 ) {
   const requestId = crypto.randomUUID();
   const parsed = parseInput(tool, input, requestId);
-  // Validate every target's type and deletion rules before storing the batch.
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });
     for (const recordId of batch.recordIds) {
@@ -179,11 +178,8 @@ async function precheck(
       await requireDeletable(ctx, recordId);
     }
   }
-  // A tool that always waits for the owner fails early on missing access. Any other proposed
-  // call is checked by its own handler when it runs, as a direct call would be.
   const definition: ToolDefinition = mcpTools[tool];
   if (definition.approval === "owner") await requireProposalTargets(ctx, identity, tool, parsed);
-  // Rules that the targets metadata cannot state.
   if (tool === "reply") {
     const reply = mcpTools.reply.input.parse({ ...input, requestId });
     if (!reply.to) throw new ValidationError("Reply to the turn's own place without approval.");
@@ -201,7 +197,6 @@ async function precheck(
       mcpTools.move_messages.input.parse({ ...input, requestId }),
     );
   } else if (tool === "delete_table_rows") {
-    // Each row must belong to the named table.
     const value = mcpTools.delete_table_rows.input.parse({ ...input, requestId });
     for (const mutation of value.mutations)
       await tablesRepository(ctx).getRow(value.tableId, mutation.rowId);
@@ -224,7 +219,6 @@ export async function checkProposalAccess(
     ),
   );
   const basis = await namedTargets(ctx, identity, namedUuids(action.input), recordTargetIds);
-  // A move runs only while each message is still where the agent saw it.
   if (tool === "move_messages") {
     const { messageIds } = mcpTools.move_messages.input.parse({
       ...action.input,

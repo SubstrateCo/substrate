@@ -7,11 +7,13 @@ import {
   subscriptionFixture,
 } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
 import { endDeletedAgentWork } from "../turns/stop";
 import {
   conversationFilterRefused,
   conversationKindRefused,
+  createSubscription,
   includeAgentsRefused,
   updateSubscription,
   type SubscriptionRow,
@@ -99,6 +101,35 @@ test("the same target returns the existing subscription, and each agent has a li
     x.subscribe({ scope: "record", recordId: x.task.entityId, instructions: "One more" }, "agent"),
   );
   expect(error).toBeInstanceOf(ValidationError);
+});
+
+test("concurrent subscriptions to the same target return the same saved subscription", async () => {
+  const x = await subscriptionFixture(f);
+  const input = { scope: "record" as const, recordId: x.task.entityId, instructions: "Watch." };
+  const held = Promise.withResolvers<number>();
+  const release = Promise.withResolvers<void>();
+  const creating = f.db.transaction(async (tx) => {
+    const result = await createSubscription(tx, x.agentRef, input, "agent");
+    held.resolve(await backendOf(tx));
+    await release.promise;
+    return result.subscription;
+  });
+  let raced: ReturnType<typeof x.subscribe> | undefined;
+  try {
+    const holder = await held.promise;
+    raced = x.subscribe(input, "agent");
+    await untilBlockedBy(holder, raced);
+  } finally {
+    release.resolve();
+    await creating;
+  }
+  const first = await creating;
+  expect((await raced).id).toBe(first.id);
+  const rows = await f.db
+    .select({ id: agentSubscriptions.id })
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.scopeEntityId, x.task.entityId));
+  expect(rows).toEqual([{ id: first.id }]);
 });
 
 test("an agent cannot subscribe to a record its owner cannot read, nor resume its owner's pause", async () => {

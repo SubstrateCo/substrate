@@ -100,7 +100,6 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
   const organizations = sql`${sql.param(organizationIds)}::text[]`;
   const owned = (table: typeof agentRequests | typeof agentTurns | typeof agentWorkItems) =>
     sql`${table.ownerUserId} = ${ownerUserId} AND ${table.organizationId} = ANY(${organizations})`;
-  // The list's order and limit, applied in each organization.
   const position = (table: typeof agentRequests | typeof agentTurns | typeof agentWorkItems) =>
     sql`row_number() OVER (PARTITION BY ${table.organizationId}
       ORDER BY ${table.createdAt} DESC, ${table.id} DESC)`;
@@ -128,7 +127,6 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
       SELECT organization_id, 'turn:' || id::text, user_agent_id
       FROM turns WHERE position <= ${listLimit}
       UNION ALL
-      -- An uncertain item of a listed turn is shown with that turn.
       SELECT organization_id, 'item:' || id::text, user_agent_id
       FROM items WHERE position <= ${listLimit} AND NOT EXISTS (
         SELECT 1 FROM turns WHERE turns.position <= ${listLimit}
@@ -136,7 +134,6 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
     )
     SELECT organization_id, key FROM listed
     UNION ALL
-    -- An agent that needs the owner for work the list does not show.
     SELECT ${actors.organizationId}, 'agent:' || ${userAgents.id}::text
     FROM ${userAgents}
     INNER JOIN ${actors} ON ${actors.userAgentId} = ${userAgents.id}
@@ -194,8 +191,6 @@ export async function queryNeedsYou(
       place: workPlace(session, "interactive", visible),
       createdAt: item.createdAt.toISOString(),
     })),
-    // A request leaves the list when it expires. Agents come from the status list, which carries
-    // its own refresh time.
     refreshInMs: earliestRefresh(
       requests.map((request) =>
         request.expiresAt ? Math.max(0, Date.parse(request.expiresAt) - now) : null,

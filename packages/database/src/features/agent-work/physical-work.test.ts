@@ -4,15 +4,17 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 import { registerDevice } from "../../core/devices/repository";
 import { RepositoryContext } from "../../core/repository-context";
 import { measureDatabaseWork } from "../../measurement";
-import { agentTurns, agentWorkItems, userAgents } from "../../schema";
+import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../schema";
 import { hostFixture, soon } from "../../testing/agent-work/host";
 import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
 import { insertTurn, threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../testing/locks";
 import { recordQueries } from "../../testing/queries";
 import { reconcileHost } from "./host/claims/reconcile";
 import { createHostRepository } from "./host/repository";
 import { agentActivity, conversationWork } from "./owner/views";
+import { ensureSession } from "./queue/sessions";
 import { subscriptionEventBodies } from "./subscriptions/events/delivery";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -31,8 +33,6 @@ test("idle reconciliation is one read-only probe", async () => {
     result: { turns: [], inputs: [], nextAvailableAt: null },
     hints: [],
   });
-  // Baseline: 7 executed statements in a write transaction (BEGIN, lease sweep, adoption, live
-  // turns, claim, device turns, COMMIT).
   expect(measured.statements).toBe(1);
   expect(recorded.queries).toHaveLength(1);
   expect(recorded.queries[0]!.toLowerCase()).not.toContain("update");
@@ -91,8 +91,6 @@ test("claim reconciliation hydrates its live work once", async () => {
   );
   expect(measured.result.turns).toHaveLength(1);
   expect(measured.result.turns[0]!.items[0]!.source).toBe("owner_message");
-  // Baseline: 21 executed statements, 19 recorded domain queries. Then 16 and 14, with reads of
-  // the agent's limit, its slots, the device's slots and the live turn ids.
   expect(measured.statements).toBeLessThanOrEqual(12);
   expect(recorded.queries.length).toBeLessThanOrEqual(10);
 });
@@ -109,7 +107,6 @@ test("wake, memory review and subscription review checks do not scan an agent's 
     status: "consumed" as const,
     createdAt: new Date(now.getTime() - i * 60_000),
   }));
-  // Other agents' work makes the history a small part of the table, as in production.
   const other = await x.sibling("Other agent");
   const session = await x.session({ key: sessionKeys.dm(crypto.randomUUID()), kind: "dm" }, other);
   const rows = [
@@ -140,7 +137,6 @@ test("wake, memory review and subscription review checks do not scan an agent's 
     const [row] = await f.db.execute<{ "QUERY PLAN": [{ Plan: ExplainNode }] }>(
       sql`EXPLAIN (ANALYZE, FORMAT JSON) ${check}`,
     );
-    // Baseline: each read all 5,001 rows of the agent (or the table) and removed them by filter.
     expect(visitedRows(row!["QUERY PLAN"][0].Plan)).toBeLessThan(10);
   }
 });
@@ -169,8 +165,47 @@ test("an existing agent session is read once, and a new one is written once", as
   const again = await measureDatabaseWork(() => x.session(input));
   expect(again.result).toEqual(created.result);
   expect(created.statements).toBe(2);
-  // Baseline: 2, an insert that found the row and a read.
   expect(again.statements).toBe(1);
+});
+
+test("concurrent creation of one session returns the winning row to both callers", async () => {
+  const x = await hostFixture(f);
+  const input = { key: sessionKeys.routine(crypto.randomUUID()), kind: "routine" as const };
+  const held = Promise.withResolvers<number>();
+  const release = Promise.withResolvers<void>();
+  const creating = f.db.transaction(async (tx) => {
+    const session = await ensureSession(
+      tx,
+      {
+        organizationId: f.orgA,
+        userAgentId: x.agent.agentId,
+        agentActorEntityId: x.agent.actorId,
+        ownerUserId: "alice",
+      },
+      input,
+      new Date(),
+    );
+    held.resolve(await backendOf(tx));
+    await release.promise;
+    return session;
+  });
+  let raced: ReturnType<typeof x.session> | undefined;
+  try {
+    const holder = await held.promise;
+    raced = x.session(input);
+    await untilBlockedBy(holder, raced);
+  } finally {
+    release.resolve();
+    await creating;
+  }
+  const first = await creating;
+  const second = await raced;
+  expect(second).toEqual(first);
+  const rows = await f.db
+    .select({ id: agentSessions.id })
+    .from(agentSessions)
+    .where(eq(agentSessions.key, input.key));
+  expect(rows).toEqual([{ id: first.id }]);
 });
 
 test("host start and progress return the turn status from their writes", async () => {
@@ -187,7 +222,6 @@ test("host start and progress return the turn status from their writes", async (
     host.start(turnId, { attempt: 1, droppedItemIds: [] }),
   );
   expect(started.result.result).toEqual({ status: "running" });
-  // The conversation's presence hint comes from the turn's read with its session: no statement.
   const presence: RealtimeHint = {
     audience: realtimeKeys.conversation(x.dm.id),
     domain: "messaging",
@@ -195,8 +229,6 @@ test("host start and progress return the turn status from their writes", async (
     conversationId: x.dm.id,
   };
   expect(started.result.hints).toContainEqual(presence);
-  // BEGIN, the device turn with its session, the submitted items, the guarded update, the hints'
-  // outbox row, the agent's analytics configuration and COMMIT.
   expect(started.statements).toBe(7);
   const report = (input: { activity?: string; state?: "waiting" | "running" }) =>
     measureDatabaseWork(() => host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input }));
@@ -205,18 +237,34 @@ test("host start and progress return the turn status from their writes", async (
   expect((await report({ state: "waiting" })).result.result).toEqual({ status: "waiting" });
   expect((await report({ state: "running" })).result.result).toEqual({ status: "running" });
   expect(statusReads()).toBe(0);
-  // BEGIN, the guarded update, the hint's outbox row and COMMIT. Baseline: 6, with a status
-  // read after the update; then 5, with a read of the device's turn before it.
   expect(reading.statements).toBe(4);
   expect(reading.result.hints).toEqual([
     expect.objectContaining({ domain: "agent-work", scope: "activity" }),
   ]);
-  // The same activity again renews the lease and sends no hint.
   const same = await report({ activity: "Reading" });
   expect(same.result.hints).toEqual([]);
   expect(same.statements).toBe(3);
-  const stale = await host.progress(turnId, { attempt: 2, consumedItemIds: [] });
+  const beforeStale = await x.turnRow(turnId);
+  const stale = await host.progress(turnId, {
+    attempt: 2,
+    consumedItemIds: [],
+    activity: "Stale activity",
+    usage: { inputTokens: 999 },
+    wrappedUp: true,
+  });
   expect(stale.result).toEqual({ status: "running" });
+  const afterStale = await x.turnRow(turnId);
+  expect({
+    activity: afterStale.activity,
+    usage: afterStale.usage,
+    autoContinue: afterStale.autoContinue,
+    leaseExpiresAt: afterStale.leaseExpiresAt,
+  }).toEqual({
+    activity: beforeStale.activity,
+    usage: beforeStale.usage,
+    autoContinue: beforeStale.autoContinue,
+    leaseExpiresAt: beforeStale.leaseExpiresAt,
+  });
   const finished = await measureDatabaseWork(() =>
     host.finish(turnId, {
       attempt: 1,
@@ -232,8 +280,6 @@ test("host start and progress return the turn status from their writes", async (
   );
   expect(finished.result.result).toMatchObject({ status: "completed" });
   expect(finished.result.hints).toContainEqual(presence);
-  // BEGIN, the turn with its session, its items, the turn update, the item update, the passive
-  // items, the session update, the agent's analytics configuration, the hint's outbox row and COMMIT.
   expect(finished.statements).toBe(10);
 });
 
@@ -265,9 +311,7 @@ test("activity batches current and historical turn details without reading sibli
   expect(measured.result.turns.map((turn) => turn.id)).toEqual(historical);
   expect(measured.result.currentTurns[0]!.itemIds).toEqual(claimed!.items.map((item) => item.id));
   expect(measured.result.subjects[claimed!.turn.id]).toBe("Start");
-  // The owner check reads the agent's settings, not its instructions. Baseline: the whole row.
   expect(recorded.queries.filter((query) => query.includes('"instructions"'))).toEqual([]);
-  // Baseline: 26 statements; separate current/history hydration plus all-agent status.
   expect(measured.statements).toBeLessThanOrEqual(17);
   expect(recorded.queries.length).toBeLessThanOrEqual(17);
 });
@@ -288,14 +332,12 @@ test("owner views check each conversation's visibility and read turn sources onc
   });
   const work = await conversationWork(ctx, x.owner, x.dm.id);
   expect(work.turns[0]!.outputs).toEqual([expect.objectContaining({ id: sent.messageId })]);
-  // Baseline: 3, the opened conversation, the session's place and the reply's conversation.
   expect(probes(recorded.queries)).toHaveLength(1);
   recorded.queries.length = 0;
   const activity = await agentActivity(ctx, x.owner, x.agent.agentId);
   expect(activity.currentTurns[0]!.outputs).toEqual([
     expect.objectContaining({ id: sent.messageId }),
   ]);
-  // Baseline: 2 probes, the session's place and the reply's conversation; 2 source reads.
   expect(probes(recorded.queries)).toHaveLength(1);
   expect(sourceReads(recorded.queries)).toHaveLength(1);
 });
@@ -311,7 +353,6 @@ test("subscription delivery batches repeated event references", async () => {
   expect(measured.result.size).toBe(4);
   expect(new Set(measured.result.values()).size).toBe(1);
   expect(measured.result.get("item-0")).toContain(`- task ${x.task.entityId}: Title changed`);
-  // Baseline: 9 statements for the same four event references.
   expect(measured.statements).toBeLessThanOrEqual(3);
   expect(recorded.queries.length).toBeLessThanOrEqual(3);
 });
@@ -357,14 +398,10 @@ test("reconciliation shares device occupancy and submits a batch per live turn",
     (query) => query.startsWith('update "agent_work_items"') && query.includes('"steered" ='),
   );
   expect(submissions).toHaveLength(2);
-  // The claim's read of the owner's live turns gives the device's occupancy too.
   const occupancy = recorded.queries.filter((query) =>
     query.startsWith('select "session_id" from "agent_turns"'),
   );
   expect(occupancy).toHaveLength(0);
-  // Baseline: 26 statements, 24 recorded; each turn read its turn, items, slots and rotation.
-  // Then 21 and 19, with separate reads of the device's occupancy and of the live turn ids; then
-  // 18 and 16, with reads of the agents' limits and live slots.
   expect(measured.statements).toBeLessThanOrEqual(16);
   expect(recorded.queries.length).toBeLessThanOrEqual(14);
   const unchanged = recordQueries();
@@ -372,7 +409,6 @@ test("reconciliation shares device occupancy and submits a batch per live turn",
     unchanged.db.transaction((tx) => reconcileHost(tx, x.identity, input, soon())),
   );
   expect(idle.result).toEqual({ turns: measured.result.turns, inputs: [], nextAvailableAt: null });
-  // Baseline: 20 statements, 18 recorded. Then 15 and 13, then 13 and 11.
   expect(idle.statements).toBeLessThanOrEqual(11);
   expect(unchanged.queries.length).toBeLessThanOrEqual(9);
 });

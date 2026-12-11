@@ -72,7 +72,6 @@ export async function ensureSession(
     })
     .returning();
   if (inserted) return inserted;
-  // A concurrent writer created it first.
   const [row] = await read();
   if (!row) throw new Error("The session was not saved.");
   return row;

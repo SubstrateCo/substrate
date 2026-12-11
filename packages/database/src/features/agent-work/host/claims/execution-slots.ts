@@ -6,7 +6,6 @@ import { and, eq, inArray } from "drizzle-orm";
 
 /** The free slots below `limit`, given the slots of the live turns that share them. */
 export function availableSlots(live: { slot: number }[], limit: number) {
-  // Lowering the limit lets existing turns drain, including slots above the new limit.
   if (live.length >= limit || live.some((turn) => turn.slot >= limit)) return [];
   const occupied = new Set(live.map((turn) => turn.slot));
   return Array.from({ length: limit }, (_, slot) => slot).filter((slot) => !occupied.has(slot));

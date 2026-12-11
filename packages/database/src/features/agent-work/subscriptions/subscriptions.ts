@@ -351,7 +351,6 @@ export async function createSubscription(
     .onConflictDoNothing()
     .returning();
   if (!row) {
-    // A concurrent call created the same subscription.
     const raced = await existingSubscription(db, agent, input.scope, target);
     if (!raced) throw new Error("The subscription was not saved.");
     return { subscription: raced, created: false };

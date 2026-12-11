@@ -63,7 +63,6 @@ test("a group message reaches the agent subscribed to the group; other conversat
 
 test("the agent never hears its own messages, and another agent's only when its owner includes them", async () => {
   const x = await conversationSubscriptionFixture(f);
-  // The root comes before the subscription so it matches nothing.
   const root = await x.post({ userId: "alice" }, "Status thread");
   const other = await x.sibling("Other");
   for (const agent of [x.agent, other])
@@ -125,7 +124,6 @@ test("a channel message that no subscription hears costs no subscription query",
     }).sendMessage(x.channel.id, "Hello");
     return recorded.queries.filter((query) => query.includes('"agent_subscriptions"'));
   };
-  // The conversation read carries the probe; no statement of its own reads subscriptions.
   const unheard = await send();
   expect(unheard).toHaveLength(1);
   expect(unheard[0]).toContain('from "messaging_conversations"');
@@ -137,7 +135,6 @@ test("an agent chain through a channel stops past the hop limit", async () => {
   const root = await x.post({ userId: "alice" }, "Thread");
   const subscription = await x.subscribeTo();
   await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
-  // A second agent runs a subscription turn that is already at the hop limit.
   const writer = await x.sibling("Writer");
   const watched = await x.subscribe(
     { scope: "record", recordId: x.project.entityId, instructions: "Watch the project." },
