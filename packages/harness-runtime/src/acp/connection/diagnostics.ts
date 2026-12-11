@@ -1,12 +1,12 @@
 import { runtimeLimits } from "../../limits.ts";
-import type { AcpConfigOption } from "../api.ts";
+import { acpAuthStates, type AcpConfigOption } from "../api.ts";
 import type { AcpDriverConnection, AcpSessionOpened } from "../driver.ts";
 import { z } from "zod";
 
 const { diagnosticCodeMaxCharacters: codeMaxCharacters } = runtimeLimits.acp;
 const diagnosticCode = z.object({ code: z.union([z.string().max(codeMaxCharacters), z.number()]) });
 const modelId = z.string();
-const authState = z.enum(["authenticated", "unauthenticated", "not_required", "unknown"]);
+const authState = z.enum(acpAuthStates);
 
 export type AcpDiagnosticFields = Record<string, string | number | boolean | null>;
 export type AcpDiagnosticLog = (event: string, fields: AcpDiagnosticFields) => void;

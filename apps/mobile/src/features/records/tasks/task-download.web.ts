@@ -1,5 +1,5 @@
 export async function prepareTaskDownload(filename: string) {
-  return async (response: Pick<Response, "arrayBuffer" | "blob">) => {
+  return async (response: Pick<Response, "blob">) => {
     const url = URL.createObjectURL(await response.blob());
     const anchor = document.createElement("a");
     anchor.href = url;

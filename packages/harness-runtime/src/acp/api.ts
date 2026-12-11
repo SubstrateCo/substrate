@@ -47,7 +47,13 @@ export interface AcpAuthMethod extends HarnessAuthMethod {
  * dist/v1/unstable/schema/types.gen.d.ts:2483 and dist/v2/unstable/schema/types.gen.d.ts:2943).
  * Values the client does not recognize are read as unknown, as the RFD requires.
  */
-export type AcpAuthState = "authenticated" | "unauthenticated" | "not_required" | "unknown";
+export const acpAuthStates = [
+  "authenticated",
+  "unauthenticated",
+  "not_required",
+  "unknown",
+] as const;
+export type AcpAuthState = (typeof acpAuthStates)[number];
 
 export interface AcpAuthStatus {
   state: AcpAuthState;
@@ -61,14 +67,8 @@ export interface AcpUrlRequest {
 }
 export type AcpUrlResponse = { action: "accept" } | { action: "decline" } | { action: "cancel" };
 
-const knownAuthStates: readonly AcpAuthState[] = [
-  "authenticated",
-  "unauthenticated",
-  "not_required",
-];
-
 export function acpAuthState(state: string): AcpAuthState {
-  return knownAuthStates.find((known) => known === state) ?? "unknown";
+  return acpAuthStates.find((known) => known === state) ?? "unknown";
 }
 
 export interface AcpConfigSelectValue {

@@ -101,6 +101,10 @@ export const interactionTimeline = interactionPeriod
   );
 export type InteractionPeriod = z.output<typeof interactionPeriod>;
 export type InteractionTimeline = z.output<typeof interactionTimeline>;
+export type InteractionTimelineCursor = Pick<
+  InteractionTimeline,
+  "beforeOccurredAt" | "beforeEntityId"
+>;
 export const interactionProfile = interactionRecord.extend({ type: z.enum(["person", "company"]) });
 export type InteractionProfileType = z.output<typeof interactionProfile>["type"];
 export const interactionDirectory = interactionPeriod

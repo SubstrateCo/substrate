@@ -1,5 +1,6 @@
 import type {
   InteractionKind,
+  InteractionTimelineCursor,
   InteractionTimeline as TimelineInput,
 } from "@substrate/contracts/context/interactions";
 
@@ -42,8 +43,6 @@ import { formatMonthYear } from "@/lib/format/date";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionTimelineOptions } from "@/queries/context/interactions";
 import { Activity } from "lucide-react";
-
-type Cursor = Pick<TimelineInput, "beforeOccurredAt" | "beforeEntityId">;
 
 export function InteractionTimeline({
   period,
@@ -140,7 +139,7 @@ function TimelinePage({
   pending: boolean;
   onShowEveryone?: () => void;
 }) {
-  const pages = useCursorPages<Cursor>();
+  const pages = useCursorPages<InteractionTimelineCursor>();
   const input: TimelineInput = { ...period, search, kind, origin, ...pages.cursor };
   const apps = useOrganizationApps();
   const query = useQuery({

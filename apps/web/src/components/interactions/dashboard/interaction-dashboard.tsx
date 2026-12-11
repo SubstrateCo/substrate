@@ -1,7 +1,7 @@
 import {
   interactionKinds,
   type InteractionPeriod,
-  type InteractionTimeline,
+  type InteractionTimelineCursor,
 } from "@substrate/contracts/context/interactions";
 
 import { bandX, barY, defineChart, stack } from "@tanstack/charts";
@@ -49,8 +49,6 @@ import {
 } from "@/queries/context/interactions";
 import { cn } from "cn";
 import { Activity, ChevronLeft, ChevronRight } from "lucide-react";
-
-type Cursor = Pick<InteractionTimeline, "beforeOccurredAt" | "beforeEntityId">;
 
 export function InteractionDashboard({
   period,
@@ -317,7 +315,7 @@ function InteractionChart({
 }
 
 function InteractionDay({ period }: { period: InteractionPeriod }) {
-  const pages = useCursorPages<Cursor>();
+  const pages = useCursorPages<InteractionTimelineCursor>();
   const query = useQuery({
     ...interactionTimelineOptions({ ...period, ...pages.cursor }),
     placeholderData: keepPreviousData,
