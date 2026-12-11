@@ -170,7 +170,11 @@ function MemberList({
           <PeopleFilter label="Filter members" value={query} onChange={setQuery} />
         </div>
       )}
-      <ul ref={listRef} tabIndex={-1} className={cn("p-1 outline-none", listClassName)}>
+      <ul
+        ref={listRef}
+        tabIndex={-1}
+        className={cn("p-1 outline-none [&_[data-slot=item]]:py-1.5", listClassName)}
+      >
         {groups.flatMap(({ org, owners }) => [
           <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
             {org.name}
@@ -185,7 +189,7 @@ function MemberList({
                           past every agent but the last. */}
                     <ul
                       aria-label={`Agents of ${member.name}`}
-                      className="ml-7 [&>li]:relative [&>li]:before:absolute [&>li]:before:-top-2 [&>li]:before:-left-1.5 [&>li]:before:h-7 [&>li]:before:w-3 [&>li]:before:rounded-bl-md [&>li]:before:border-b [&>li]:before:border-l [&>li]:before:border-border [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:inset-y-0 [&>li:not(:last-child)]:after:-left-1.5 [&>li:not(:last-child)]:after:border-l [&>li:not(:last-child)]:after:border-border"
+                      className="ml-7 [&>li]:relative [&>li]:before:absolute [&>li]:before:-top-2 [&>li]:before:-left-1.5 [&>li]:before:h-6.5 [&>li]:before:w-3 [&>li]:before:rounded-bl-md [&>li]:before:border-b [&>li]:before:border-l [&>li]:before:border-border [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:inset-y-0 [&>li:not(:last-child)]:after:-left-1.5 [&>li:not(:last-child)]:after:border-l [&>li:not(:last-child)]:after:border-border"
                     >
                       {agents.map((agent) => row(agent))}
                     </ul>
