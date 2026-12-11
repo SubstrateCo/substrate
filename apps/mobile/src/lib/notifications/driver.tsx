@@ -1,4 +1,4 @@
-import type { ToastOptions } from "./session";
+import type { ToastKind, ToastOptions } from "./session";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -21,7 +21,7 @@ function DismissToast({ id }: { id: string }) {
   );
 }
 
-function show(kind: "success" | "error", title: string, options?: ToastOptions) {
+function show(kind: ToastKind, title: string, options?: ToastOptions) {
   const id = `mobile-toast-${++nextId}`;
   return toast[kind](title, {
     ...options,

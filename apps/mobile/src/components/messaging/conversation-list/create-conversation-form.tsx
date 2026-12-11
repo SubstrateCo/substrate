@@ -1,5 +1,8 @@
 import type { ConversationDraft } from "@substrate/contracts/messaging/forms";
-import { messagingLimits } from "@substrate/contracts/messaging/input";
+import {
+  messagingLimits,
+  type StartableConversationKind,
+} from "@substrate/contracts/messaging/input";
 import type { PickedRecipient, PickerPerson } from "@substrate/contracts/people/picker";
 
 import { useState } from "react";
@@ -10,12 +13,13 @@ import {
   createConversationProblem,
   invitedRecipients,
 } from "@/features/messaging/conversations/recipients";
-import type { ConversationKind } from "@/features/messaging/types";
 import { SwitchField, TextField } from "@/features/records/ui/fields";
 import { FormSheet } from "@/features/records/ui/sheet";
 
 const titles = { dm: "New direct message", group: "New group message", channel: "New channel" };
 const recipientLabels = { dm: "To", group: "People", channel: "Add people (optional)" };
+
+export type ConversationFormKind = Exclude<StartableConversationKind, "agent_dm">;
 
 export function CreateConversationForm({
   kind,
@@ -25,7 +29,7 @@ export function CreateConversationForm({
   onSubmit,
   onClose,
 }: {
-  kind: Exclude<ConversationKind, "agent_dm" | "discussion">;
+  kind: ConversationFormKind;
   people: readonly PickerPerson[];
   pending: boolean;
   error: unknown;

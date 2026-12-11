@@ -3,6 +3,8 @@ export type ToastOptions = {
   action?: { label: string; onClick: () => void };
 };
 
+export type ToastKind = "success" | "error";
+
 type ToastSink = {
   success: (title: string, options?: ToastOptions) => void;
   error: (title: string, options?: ToastOptions) => void;
@@ -22,7 +24,7 @@ export function createToastSession(sink: ToastSink) {
     const capturedGeneration = generation;
     const capturedActive = active;
     const current = () => capturedActive && active && capturedGeneration === generation;
-    const show = (kind: "success" | "error", title: string, options?: ToastOptions) => {
+    const show = (kind: ToastKind, title: string, options?: ToastOptions) => {
       if (!current()) return;
       const action = options?.action;
       sink[kind](title, {

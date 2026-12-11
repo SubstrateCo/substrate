@@ -7,6 +7,7 @@ import { FlatList, View } from "react-native";
 import { AgentFace } from "../shared/agent-face";
 import { PanelSheet } from "../shared/panel-sheet";
 import { PersonAvatar } from "../shared/person-avatar";
+import type { ConversationFormKind } from "./create-conversation-form";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -17,7 +18,7 @@ import { Compass, Hash, Mail, Users } from "lucide-react-native";
 export type NewConversationChoice =
   | { kind: "person"; person: PickerPerson }
   | { kind: "agent"; agent: PickerAgent }
-  | { kind: "create"; conversation: "dm" | "group" | "channel" }
+  | { kind: "create"; conversation: ConversationFormKind }
   | { kind: "browse" };
 
 type Item =

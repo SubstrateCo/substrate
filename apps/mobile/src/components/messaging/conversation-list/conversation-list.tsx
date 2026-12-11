@@ -3,7 +3,7 @@ import { useState } from "react";
 import { SharingRequestsSheet } from "../sharing/sharing-requests-sheet";
 import { BrowseChannelsSheet } from "./browse-channels-sheet";
 import { ConversationListView } from "./conversation-list-view";
-import { CreateConversationForm } from "./create-conversation-form";
+import { CreateConversationForm, type ConversationFormKind } from "./create-conversation-form";
 import { ManagedConversationsSheet } from "./managed-conversations-sheet";
 import { NewConversationSheet, type NewConversationChoice } from "./new-conversation-sheet";
 import {
@@ -24,11 +24,10 @@ import {
 import { useConversationAdminAccess } from "@/features/messaging/queries/conversations/use-managed-conversations";
 import { useSharingInbox } from "@/features/messaging/queries/conversations/use-sharing";
 import { useMessagingScope } from "@/features/messaging/scope";
-import type { ConversationKind } from "@/features/messaging/types";
 
 type Panel =
   | { kind: "new" }
-  | { kind: "create"; conversation: Exclude<ConversationKind, "agent_dm" | "discussion"> }
+  | { kind: "create"; conversation: ConversationFormKind }
   | { kind: "browse" }
   | { kind: "manage" }
   | { kind: "invitations" };

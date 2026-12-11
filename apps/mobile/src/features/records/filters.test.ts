@@ -18,6 +18,8 @@ import {
 } from "./filters";
 import { expect, test } from "bun:test";
 
+type TestFilterId = "type" | "records";
+
 const type: FilterField<"type"> = {
   id: "type",
   label: "Type",
@@ -58,17 +60,17 @@ test("an emptied field is removed from the value", () => {
 });
 
 test("clearing removes optional filters and keeps required ones", () => {
-  const fields: FilterField<"type" | "records">[] = [type, records];
-  const value: FilterValue<"type" | "records"> = { type: ["call"], records: ["archived"] };
+  const fields: FilterField<TestFilterId>[] = [type, records];
+  const value: FilterValue<TestFilterId> = { type: ["call"], records: ["archived"] };
   expect(clearFilters(fields, value)).toEqual({
     records: ["archived"],
   });
 });
 
 test("a filter can be added only while some field has no pill", () => {
-  const fields: FilterField<"type" | "records">[] = [type, records];
-  const some: FilterValue<"type" | "records"> = { records: ["active"], type: [] };
-  const all: FilterValue<"type" | "records"> = { records: ["active"], type: ["call"] };
+  const fields: FilterField<TestFilterId>[] = [type, records];
+  const some: FilterValue<TestFilterId> = { records: ["active"], type: [] };
+  const all: FilterValue<TestFilterId> = { records: ["active"], type: ["call"] };
   expect(canAddFilter(fields, some)).toBe(true);
   expect(canAddFilter(fields, all)).toBe(false);
 });

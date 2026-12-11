@@ -5,6 +5,7 @@ import {
   isReferenceEntityKind,
   referenceKinds,
   type ReferenceKind,
+  type ReferenceQuery,
   type ReferenceTab,
 } from "@substrate/contracts/messaging/references";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
@@ -70,7 +71,7 @@ function mixedKinds(entityEnabled: (type: EntityType) => boolean) {
 }
 
 export function referenceTabs(
-  trigger: "@" | "#",
+  trigger: ReferenceQuery["trigger"],
   entityEnabled: (type: EntityType) => boolean,
 ): ReferenceTab[] {
   if (trigger === "#") return ["channel", "thread"];

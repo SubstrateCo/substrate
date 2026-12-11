@@ -4,7 +4,9 @@ import type { Conversation } from "@/features/messaging/types";
 import { cn } from "@/lib/utils";
 import { Bot, Hash, LockKeyhole, MessageCircle, Users } from "lucide-react-native";
 
-function conversationIcon(conversation: Pick<Conversation, "kind" | "private" | "subject">) {
+type IconConversation = Pick<Conversation, "kind" | "private" | "subject">;
+
+function conversationIcon(conversation: IconConversation) {
   if (conversation.subject) return recordIcons[conversation.subject.entityType];
   if (conversation.kind === "agent_dm") return Bot;
   if (conversation.kind === "channel") return conversation.private ? LockKeyhole : Hash;
@@ -15,7 +17,7 @@ export function ConversationKindIcon({
   conversation,
   className,
 }: {
-  conversation: Pick<Conversation, "kind" | "private" | "subject">;
+  conversation: IconConversation;
   className?: string;
 }) {
   return (
