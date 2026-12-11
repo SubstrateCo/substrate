@@ -12,26 +12,15 @@ import { test } from "node:test";
  * lists types; the test fails on stale entries, so this list can only shrink.
  */
 const allowed = {
-  "packages/contracts/src/agent-tools/tools/crm.ts": "CRM tool kinds; CRM per-type code.",
   "packages/database/src/features/calendar/completion/contact-name.ts":
     "Role mailbox names, not entity types.",
   "packages/database/src/features/context/access.ts": "Task and project per-type context code.",
-  "packages/database/src/features/crm/activity/timeline.ts": "CRM per-type timeline code.",
   "packages/database/src/features/crm/follow-ups.ts": "CRM follow-up sources; CRM per-type code.",
-  "apps/mobile/src/components/crm/interaction-rollup.tsx": "CRM per-type view.",
-  "apps/mobile/src/components/crm/message-to-crm-sheet.tsx": "CRM records made from a message.",
-  "apps/mobile/src/components/workspace/source-message-action.tsx":
-    "CRM records made from a message.",
   "apps/mobile/src/features/records/requests.ts": "Mobile record screens, which skip tables.",
   "apps/web/src/components/context/search/workspace-search.tsx":
     "Workspace search tabs mix tasks and projects with messages.",
-  "packages/database/src/features/mcp/records/search.ts":
-    "Agent search output keeps task and project rows in their own shapes.",
   "apps/web/src/lib/agent-work/requests/proposal-target.ts":
     "Proposal preview kinds mix tasks and projects with people and messages.",
-  "apps/web/src/lib/navigation/record-links.ts": "Per-type record navigation.",
-  "apps/web/src/routes/_authenticated/_frame/_workspace/messages.tsx":
-    "Message source search params; per-type navigation.",
 } satisfies Record<string, string>;
 
 /** The registry itself, and the domain files that register their types in it. */
@@ -147,7 +136,7 @@ void test("finds entity types in arrays, unions and arguments, not in cases or c
   assert.deepEqual(found(`requireAccess(id, "edit", { type: ["task", "project"] })`), [
     ["task", "project"],
   ]);
-  assert.deepEqual(found(`["task", "message", "channel"]`), []);
+  assert.deepEqual(found(`["task", "message", "not_a_record"]`), []);
   assert.deepEqual(found(`case "company":\ncase "deal":`), []);
   assert.deepEqual(found(`// "company" | "deal"\n/* ["task", "project"] */`), []);
   assert.deepEqual(found("const text = `${'company'} | deal`;"), []);

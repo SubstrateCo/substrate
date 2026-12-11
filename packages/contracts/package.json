@@ -71,6 +71,7 @@
     "./tasks/forms": "./src/tasks/forms.ts",
     "./messaging/forms": "./src/messaging/forms.ts",
     "./crm/forms": "./src/crm/forms.ts",
+    "./crm/records": "./src/crm/records.ts",
     "./contacts/forms": "./src/contacts/forms.ts",
     "./context/interaction-forms": "./src/context/interaction-forms.ts",
     "./tables/forms": "./src/tables/forms.ts",

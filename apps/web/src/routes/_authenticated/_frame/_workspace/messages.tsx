@@ -1,4 +1,4 @@
-import { crmRecordKinds } from "@substrate/contracts/crm/input";
+import { crmRecordKinds } from "@substrate/contracts/crm/records";
 
 import { createFileRoute } from "@tanstack/react-router";
 

@@ -1,5 +1,7 @@
 import type { RecordTypes } from "../records/registry.ts";
 
+export const crmRecordKinds = ["company", "contact", "deal"] as const;
+
 export const crmRecordTypes = {
   deal: {
     label: "Deal",

@@ -1,4 +1,5 @@
-import { crmList, crmRecordKinds, crmWrite } from "../../crm/input.ts";
+import { crmList, crmWrite } from "../../crm/input.ts";
+import { crmRecordKinds } from "../../crm/records.ts";
 import { currencyCode } from "../../crm/report-input.ts";
 import { companyRecord, contactListItem, dealRecord } from "./customer-results.ts";
 import { byAction, id, jsonRecord, page, pageInput, requestId, type ToolTarget } from "./shared.ts";

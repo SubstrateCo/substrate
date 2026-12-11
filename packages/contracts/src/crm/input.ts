@@ -3,10 +3,10 @@ import type { ActorType } from "../records/registry.ts";
 import { createTaskFields } from "../tasks/input.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
+import { crmRecordKinds } from "./records.ts";
 import { crmReportFilters, currencyCode } from "./report-input.ts";
 import { z } from "zod";
 
-export const crmRecordKinds = ["company", "contact", "deal"] as const;
 export type CrmRecordKind = (typeof crmRecordKinds)[number];
 export type CrmInteractionRollupKind = Exclude<CrmRecordKind, "contact">;
 export const ownerAccessDecision = z.enum(["require_existing_access", "keep_restricted"]);
