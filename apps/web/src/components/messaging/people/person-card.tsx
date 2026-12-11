@@ -14,6 +14,7 @@ import { ActorAvatar } from "@/components/people/actor-avatar";
 import { PersonCall } from "@/components/presence/person-call";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity, actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
@@ -175,15 +176,20 @@ function PersonHoverCardBody({
         }
         action={
           canMessage && (
-            <PendingButton
-              size="sm"
-              variant="outline"
-              pending={directMessage.isPending}
-              onClick={openDirectMessage}
-            >
-              <MessageCircle aria-hidden="true" />
-              Message
-            </PendingButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <PendingButton
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Message"
+                  pending={directMessage.isPending}
+                  onClick={openDirectMessage}
+                >
+                  <MessageCircle aria-hidden="true" />
+                </PendingButton>
+              </TooltipTrigger>
+              <TooltipContent>Message</TooltipContent>
+            </Tooltip>
           )
         }
       />
@@ -220,14 +226,16 @@ function Header({
   tags?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-start gap-3">
-      <ActorAvatar actor={actor} size="xl" />
+    <div className="flex min-w-0 items-center gap-2">
+      <ActorAvatar actor={actor} size="sm" />
       <div className="min-w-0 flex-1">
-        <p className="font-medium wrap-anywhere">{actor.name}</p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="min-w-0 font-medium wrap-anywhere">{actor.name}</p>
+          {tags}
+        </div>
         {secondary}
-        {tags && <div className="mt-1 flex flex-wrap gap-1">{tags}</div>}
-        {action && <div className="mt-2">{action}</div>}
       </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -287,9 +295,21 @@ function PersonCard({
   const actor = actorIdentity(profile);
   const secondary = profile.agent ? agentLine(profile.agent) : profile.email;
   const tags = [
-    profile.role && <Tag key="role">{roleLabel(profile.role)}</Tag>,
-    profile.external && <Tag key="external">External</Tag>,
-    profile.self && <Tag key="self">You</Tag>,
+    profile.role && (
+      <Tag key="role" size="sm">
+        {roleLabel(profile.role)}
+      </Tag>
+    ),
+    profile.external && (
+      <Tag key="external" size="sm">
+        External
+      </Tag>
+    ),
+    profile.self && (
+      <Tag key="self" size="sm">
+        You
+      </Tag>
+    ),
   ].filter(Boolean);
   return (
     <div className="space-y-3">
