@@ -41,9 +41,10 @@ await mock.module("@/api/messaging/requests", () => ({
   },
 }));
 const contextRequests = { ...(await import("@/api/context/links")) };
+const getMessageTargets = mock(async () => [{ root: stored[0], message: stored[0] }]);
 await mock.module("@/api/context/links", () => ({
   ...contextRequests,
-  getMessageTargets: async () => [{ root: stored[0], message: stored[0] }],
+  getMessageTargets,
 }));
 const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
 const { discussionPreviewOptions, messagesQueryOptions } = await import("./options");
@@ -56,6 +57,7 @@ afterEach(() => {
   pending = undefined;
   threadRows = undefined;
   threadReads.length = 0;
+  getMessageTargets.mockClear();
 });
 
 test("a fixed-thread preview reads only that root and its replies, not the channel timeline", async () => {
@@ -79,6 +81,32 @@ test("a fixed-thread preview reads only that root and its replies, not the chann
     expect(threadReads).toEqual([root.id]);
     expect(reads.preview).toBe(0);
   } finally {
+    client.clear();
+  }
+});
+
+test("a fixed-thread preview reuses fresh open replies but checks the root and refreshes on invalidation", async () => {
+  const client = new QueryClient();
+  const root = stored[0]!;
+  threadRows = stored.slice(1, 51).map((row) => ({ ...row, threadId: root.id }));
+  const history = new QueryObserver(client, {
+    ...messagesQueryOptions("org", "conversation", root.id),
+    staleTime: Infinity,
+  });
+  const stop = history.subscribe(() => {});
+  try {
+    await history.refetch();
+    const options = discussionPreviewOptions("org", "conversation", root.id);
+    const preview = await client.query(options);
+    expect(preview).toEqual([root, ...threadRows.slice(-4)]);
+    expect(getMessageTargets).toHaveBeenCalledTimes(1);
+    expect(threadReads).toEqual([root.id]);
+    threadRows = [...threadRows, { ...stored[51]!, threadId: root.id }];
+    await client.invalidateQueries({ queryKey: options.queryKey, exact: true });
+    expect(await client.query(options)).toEqual([root, ...threadRows.slice(-4)]);
+    expect(threadReads).toEqual([root.id, root.id]);
+  } finally {
+    stop();
     client.clear();
   }
 });

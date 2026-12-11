@@ -108,30 +108,29 @@ export const discussionPreviewOptions = (
       ? [...queryKeys.discussionPreview(organizationId, conversationId ?? ""), threadId]
       : queryKeys.discussionPreview(organizationId, conversationId ?? ""),
     queryFn: conversationId
-      ? async ({ signal, client }) => {
+      ? async ({ signal, client, queryKey }) => {
+          const latest = client.getQueryCache().find<Awaited<ReturnType<typeof listMessages>>>({
+            queryKey: messagesQueryOptions(organizationId, conversationId, threadId ?? undefined)
+              .queryKey,
+            exact: true,
+          });
+          const reusable = latest?.isActive() && !latest.isStale() && !hasHistoryPatch(latest);
+          const settled = latest?.state.status === "success" && latest.state.fetchStatus === "idle";
+          const rows =
+            reusable && settled && !client.getQueryState(queryKey)?.isInvalidated
+              ? latest.state.data
+              : undefined;
           if (threadId) {
             const [roots, replies] = await Promise.all([
               getMessageTargets({
                 data: { organizationId, targets: [{ conversationId, messageId: threadId }] },
                 signal,
               }),
-              listMessages({ data: { organizationId, conversationId, threadId }, signal }),
+              rows ?? listMessages({ data: { organizationId, conversationId, threadId }, signal }),
             ]);
             return [...roots.map(({ root }) => root), ...replies.slice(-4)];
           }
-          const latest = client.getQueryCache().find<Awaited<ReturnType<typeof listMessages>>>({
-            queryKey: messagesQueryOptions(organizationId, conversationId).queryKey,
-            exact: true,
-          });
-          const reusable = latest?.isActive() && !latest.isStale() && !hasHistoryPatch(latest);
-          const settled = latest?.state.status === "success" && latest.state.fetchStatus === "idle";
-          const invalidated = client.getQueryState(
-            queryKeys.discussionPreview(organizationId, conversationId),
-          )?.isInvalidated;
-          if (reusable && settled && !invalidated) {
-            const rows = latest.state.data;
-            if (rows) return rows.filter((message) => !message.threadId).slice(-5);
-          }
+          if (rows) return rows.filter((message) => !message.threadId).slice(-5);
           return listMessagePreview({ data: { organizationId, conversationId }, signal });
         }
       : skipToken,
