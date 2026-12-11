@@ -79,7 +79,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
    */
   const workRows = async (
     types: readonly WorkType[],
-    match: "name" | "content",
+    match: McpInput<"search">["match"],
     query: string,
     p: Page,
   ) => {

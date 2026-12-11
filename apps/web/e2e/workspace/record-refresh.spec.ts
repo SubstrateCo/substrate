@@ -1,3 +1,5 @@
+import type { CrmExport } from "@substrate/contracts/crm/input";
+
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm, writeCrm } from "../../../server/integration/test-support/crm";
 import type { Actor, Client } from "../test-support/fixtures";
@@ -242,4 +244,3 @@ for (const kind of ["companies", "deals"] as const) {
     await checkCollection(account, client, kind);
   });
 }
-import type { CrmExport } from "@substrate/contracts/crm/input";

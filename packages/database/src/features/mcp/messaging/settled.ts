@@ -1,4 +1,5 @@
 import type { McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type { MessageAuthorKind } from "@substrate/contracts/messaging/input";
 import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -14,7 +15,7 @@ type Settler = {
   settlerId: string | null;
   settlerName: string | null;
   settlerType: ActorType | null;
-  settlerKind: "owner" | "member" | "agent";
+  settlerKind: MessageAuthorKind;
 };
 
 /** The settled state of a row selected with `settlerSelection`: null while open. */

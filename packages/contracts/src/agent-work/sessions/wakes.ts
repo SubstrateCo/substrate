@@ -1,6 +1,6 @@
 import { attachmentRef } from "../../files/attachments.ts";
 import { agentRequestResponse } from "../../harness-runtime/requests.ts";
-import { storedConversationKind } from "../../messaging/input.ts";
+import { messageAuthorKinds, storedConversationKind } from "../../messaging/input.ts";
 import { proposalOutcome } from "../requests/proposals.ts";
 import {
   agentRequestKinds,
@@ -98,7 +98,7 @@ const agentSourceMessage = z.object({
   author: z.object({
     actorId: ref,
     name: z.string(),
-    kind: z.enum(["owner", "member", "agent"]),
+    kind: z.enum(messageAuthorKinds),
   }),
   body: z.string(),
   createdAt: z.string(),

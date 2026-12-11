@@ -1,3 +1,5 @@
+import type { InteractionCalendarFilter } from "@substrate/contracts/context/interactions";
+
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -102,7 +104,10 @@ export function InteractionsWorkspace({
     </Button>
   );
   const setSearch = (
-    value: InteractionCalendarFilter | { days: InteractionDays } | { loggedBy: InteractionLoggedBy },
+    value:
+      | InteractionCalendarFilter
+      | { days: InteractionDays }
+      | { loggedBy: InteractionLoggedBy },
   ) =>
     void navigate({
       to: "/interactions",
@@ -305,4 +310,3 @@ function PersonInteraction({ contactId, onClose }: { contactId: string; onClose:
     />
   );
 }
-import type { InteractionCalendarFilter } from "@substrate/contracts/context/interactions";

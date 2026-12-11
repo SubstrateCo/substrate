@@ -1,3 +1,5 @@
+import type { ContactsExport } from "@substrate/contracts/crm/input";
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
@@ -83,4 +85,3 @@ export function RecordPickerField({
     />
   );
 }
-import type { ContactsExport } from "@substrate/contracts/crm/input";

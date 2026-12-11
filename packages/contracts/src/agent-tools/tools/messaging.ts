@@ -4,6 +4,7 @@ import {
   conversationInput,
   conversationListInput,
   messagingLimits,
+  messageMoveDestinations,
   storedConversationKind,
 } from "../../messaging/input.ts";
 import { sidebarSectionLimits } from "../../messaging/sidebar/sidebar.ts";
@@ -290,7 +291,7 @@ export const messagingTools = {
           .describe(
             'The messages to move, all from the top level or all from one thread. With to "channel", only top-level messages: their replies move with them.',
           ),
-        to: z.enum(["thread", "top_level", "new_thread", "channel"]),
+        to: z.enum(messageMoveDestinations),
         threadId: id
           .optional()
           .describe(

@@ -1,3 +1,4 @@
+import type { MeetingConversationKind } from "@substrate/contracts/meetings";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { PresenceCall, UpdatePresencePreferences } from "@substrate/contracts/presence";
 import { AccessDeniedError, ValidationError } from "@substrate/database";
@@ -79,4 +80,3 @@ export function createPresenceService(deps: { db: Database; publish: CommittedPu
   };
 }
 export type PresenceService = ReturnType<typeof createPresenceService>;
-import type { MeetingConversationKind } from "@substrate/contracts/meetings";

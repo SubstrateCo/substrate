@@ -1,3 +1,5 @@
+import type { CrmExport } from "@substrate/contracts/crm/input";
+
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../server/integration/test-support/crm";
 import { visit, type Actor } from "../test-support/fixtures";
@@ -225,4 +227,3 @@ test("an owner shares, revokes and reassigns private deals, and reassignment nev
     ).toHaveCount(0);
   });
 });
-import type { CrmExport } from "@substrate/contracts/crm/input";

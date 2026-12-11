@@ -1,3 +1,4 @@
+import type { AttachmentRemovalStatus } from "@substrate/contracts/files/attachments";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import type { RepositoryContext } from "../../../../core/repository-context";
@@ -21,7 +22,7 @@ interface AttachmentSelection {
 }
 type Selection = AttachmentSelection[];
 interface RemovalResult extends AttachmentSelection {
-  status: "removed" | "missing_or_removed";
+  status: AttachmentRemovalStatus;
 }
 
 /** Approval delegates the person's existing message authority, never just read access. */

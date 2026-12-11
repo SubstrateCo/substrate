@@ -1,3 +1,4 @@
+import type { MeetingMediaService } from "@substrate/contracts/meetings";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import { BackgroundWorkError } from "../../shared/background-work-error";
@@ -82,4 +83,3 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
     },
   };
 });
-import type { MeetingMediaService } from "@substrate/contracts/meetings";

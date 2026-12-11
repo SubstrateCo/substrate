@@ -1,6 +1,7 @@
 import {
   MAX_ATTACHMENTS,
   attachmentLocator,
+  attachmentRemovalStatuses,
   fileSource,
   uploadedFileLocator,
 } from "../../files/attachments.ts";
@@ -127,7 +128,7 @@ export const fileTools = {
           messageId: id,
           attachmentId: id,
           filename: z.string(),
-          status: z.enum(["removed", "missing_or_removed"]),
+          status: z.enum(attachmentRemovalStatuses),
         }),
       ),
       messages: z.array(z.object({ messageId: id, attachments: fileRefs })),

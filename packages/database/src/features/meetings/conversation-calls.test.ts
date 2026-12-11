@@ -1,3 +1,5 @@
+import type { MeetingConversationKind } from "@substrate/contracts/meetings";
+
 import { user } from "../../core/authentication/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
@@ -313,4 +315,3 @@ test("call announcements do not admit agent work and agent-only conversations re
   const dm = await chat.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });
   expect(await rejection(meetings().join(dm.id))).toBeInstanceOf(AccessDeniedError);
 });
-import type { MeetingConversationKind } from "@substrate/contracts/meetings";

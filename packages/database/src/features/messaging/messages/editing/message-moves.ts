@@ -1,3 +1,5 @@
+import type { MessageMoveDestination } from "@substrate/contracts/messaging/input";
+
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
@@ -20,11 +22,9 @@ import { messagingMessages } from "../../schema";
 import { planThreadTransfer, transferThreads } from "./thread-transfers";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 
-type MessageDestination = "thread" | "top_level" | "new_thread" | "channel";
-
 export interface MessageMove {
   messageIds: string[];
-  to: MessageDestination;
+  to: MessageMoveDestination;
   /** The root message of the destination thread. Only with `to: "thread"`. */
   threadId?: string;
   /** The destination channel. Only with `to: "channel"`. */

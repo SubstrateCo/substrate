@@ -1,3 +1,5 @@
+import type { meetingCleanupWork } from "@substrate/database/trusted";
+
 import type { MeetingSfu } from "./sfu";
 import { SfuError } from "./sfu";
 
@@ -54,4 +56,3 @@ export async function cleanupSfuConnection(
     throw error;
   }
 }
-import type { meetingCleanupWork } from "@substrate/database/trusted";

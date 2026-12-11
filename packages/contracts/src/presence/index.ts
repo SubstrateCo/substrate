@@ -1,3 +1,4 @@
+import type { MeetingConversationKind } from "../meetings/meetings.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
@@ -76,4 +77,3 @@ export type PresencePreferences = z.infer<typeof presencePreferences>;
 export type PresenceClientMessage = z.infer<typeof presenceClientMessage>;
 export type PresenceEvent = z.infer<typeof presenceEvent>;
 export type UpdatePresencePreferences = z.infer<typeof updatePresencePreferences>;
-import type { MeetingConversationKind } from "../meetings/meetings.ts";

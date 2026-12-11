@@ -1,3 +1,4 @@
+import type { MessageAnalyticsFact } from "../../../core/analytics";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { messagingConversations, messagingMessages } from "../schema";
 import { randomUUID } from "node:crypto";
@@ -43,4 +44,3 @@ export function trackMessages(
     });
   }
 }
-import type { MessageAnalyticsFact } from "../../../core/analytics";
