@@ -241,7 +241,7 @@ export function nativeSessionRepository(run: RunTransaction) {
           )
           .all(),
       ),
-    /** The session read the rule updates up to this version. Its prefix stays as it is. */
+    /** Acknowledges only newer rule versions without changing the epoch's prefix. */
     readPolicyChanges: (
       organizationId: string,
       sessionId: string,

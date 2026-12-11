@@ -13,7 +13,9 @@ const responses = new Map([
   ],
 ]);
 
-function fixture(answer: (url: string) => Response = (url) => new Response(responses.get(url))) {
+function fixture(
+  answer: (url: string) => Response | Promise<Response> = (url) => new Response(responses.get(url)),
+) {
   let time = 0;
   const requested: string[] = [];
   const checks = createUpdateChecks({
@@ -39,11 +41,20 @@ test("each CLI's latest version is read from the release source the CLI itself c
   expect(await checks.latest("opencode")).toBe("2.4.4");
 });
 
-test("a known version is reused for six hours", async () => {
-  const f = fixture();
-  await f.checks.latest("claude");
+test("concurrent consumers share a check and reuse its version for six hours after completion", async () => {
+  const response = Promise.withResolvers<void>();
+  const f = fixture(async (url) => {
+    await response.promise;
+    return new Response(responses.get(url));
+  });
+  const first = f.checks.latest("claude");
+  f.advance(60_000);
+  const second = f.checks.latest("claude");
+  expect(f.requested).toHaveLength(1);
+  response.resolve();
+  expect(await Promise.all([first, second])).toEqual(["2.1.336", "2.1.336"]);
   f.advance(6 * 60 * 60_000 - 1);
-  await f.checks.latest("claude");
+  expect(await f.checks.latest("claude")).toBe("2.1.336");
   expect(f.requested).toHaveLength(1);
   f.advance(1);
   await f.checks.latest("claude");

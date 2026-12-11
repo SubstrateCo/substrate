@@ -11,8 +11,8 @@ interface Entry {
 }
 
 /**
- * The latest release of each CLI, from the URL the CLI itself checks. Results are kept for six
- * hours; a failed check is retried after thirty minutes and reads as unknown.
+ * Checks each CLI's own release source. Cache lifetimes start at completion: six hours for
+ * versions, thirty minutes for failures (unknown).
  */
 export function createUpdateChecks(
   options: {

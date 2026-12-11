@@ -186,6 +186,26 @@ test("epoch bookkeeping fails for a session of another organization and returns 
   expect(await nativeSessions.get("org-1", id)).toMatchObject({ epochTurns: 2, memoryCursor: 5 });
 });
 
+test("policy acknowledgments advance without rewriting the prefix or older and equal versions", async () => {
+  const id = await session();
+  const { nativeSessions } = fixture.store;
+  await open(id);
+  await nativeSessions.readPolicyChanges("org-1", id, 3, 2);
+  expect(await nativeSessions.get("org-1", id)).toMatchObject({
+    policyVersion: 3,
+    prefix: "prefix",
+    updatedAt: 2,
+  });
+  for (const [index, version] of [2, 3].entries()) {
+    await nativeSessions.readPolicyChanges("org-1", id, version, 3 + index);
+    expect(await nativeSessions.get("org-1", id)).toMatchObject({
+      policyVersion: 3,
+      prefix: "prefix",
+      updatedAt: 2,
+    });
+  }
+});
+
 test("outdated policy lists open sessions of one organization that do not rotate yet", async () => {
   const { store } = fixture;
   const current = await session();
