@@ -27,7 +27,7 @@ export const runUpdateCommand = Effect.fn("harness.runUpdateCommand")(function* 
       catch: (cause) =>
         new HarnessError("process-spawn", "Cannot start the update command.", { cause }),
     }),
-    (process) => Effect.promise(() => options.stop(process)),
+    (process) => options.stop(process),
   );
   return yield* Effect.callback<number | null, HarnessError>((resume) => {
     const decoders = [new TextDecoder(), new TextDecoder()];

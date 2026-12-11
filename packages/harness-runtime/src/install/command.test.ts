@@ -29,10 +29,11 @@ test("cancelling an update tolerates late spawn and stdin errors during process 
           // SAFETY: this fake supplies the streams and process events used by runUpdateCommand.
           return child as NativeProcess;
         },
-        stop: async () => {
-          stopping.resolve();
-          await release.promise;
-        },
+        stop: () =>
+          Effect.promise(async () => {
+            stopping.resolve();
+            await release.promise;
+          }),
       }),
     ),
   );

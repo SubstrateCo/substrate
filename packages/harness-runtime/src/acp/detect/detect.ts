@@ -6,6 +6,7 @@ import { searchPath } from "../../process/shell-path.ts";
 import type { AcpLaunch } from "../api.ts";
 import { acpManifest, type AcpManifestEntry } from "./manifest.ts";
 import { followNpmShim } from "./npm-shim.ts";
+import { Effect } from "effect";
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
@@ -151,7 +152,7 @@ async function detectCli(
   const { command } = located;
   let version: string | undefined;
   try {
-    version = parseVersion(await binaryVersion(command, signal));
+    version = parseVersion(await Effect.runPromise(binaryVersion(command), { signal }));
   } catch {
     return { code: "broken", reason: `${name} --version failed.` };
   }

@@ -5,6 +5,7 @@ import { launch, stopProcess } from "../process/process.ts";
 import { createInstalls } from "./jobs.ts";
 import { detected, missing } from "./test-support.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 import { tmpdir } from "node:os";
 
@@ -206,11 +207,11 @@ test("cancellation keeps the harness blocked until process cleanup finishes", as
   const f = fixture({
     detections: [detected("claude", "2.1.300")],
     script: waitForever,
-    stop: async (child) => {
-      await stopProcess(child);
+    stop: Effect.fnUntraced(function* (child) {
+      yield* stopProcess(child);
       stopping.resolve();
-      await release.promise;
-    },
+      yield* Effect.promise(() => release.promise);
+    }),
   });
   const started = await f.installs.start({ harness: "claude", action: "update" });
   const cancelled = f.installs.cancel({ jobId: started.jobId });

@@ -2,6 +2,7 @@ import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { launch, stopProcess, type NativeProcess } from "../../process/process.ts";
 import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
+import { Effect } from "effect";
 
 const { terminalTimeoutMs: loginTimeoutMs } = runtimeLimits.auth;
 
@@ -91,7 +92,7 @@ export function startTerminalLogin(
   const done = new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
       cancelled = true;
-      void stopProcess(child);
+      void Effect.runPromise(stopProcess(child));
     }, options.timeoutMs ?? loginTimeoutMs);
     timer.unref();
     child.once("error", () => {
@@ -113,7 +114,7 @@ export function startTerminalLogin(
     },
     async cancel() {
       cancelled = true;
-      await stopProcess(child);
+      await Effect.runPromise(stopProcess(child));
     },
     done,
   };

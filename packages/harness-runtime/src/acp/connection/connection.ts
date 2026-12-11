@@ -19,6 +19,7 @@ import {
   type AcpDiagnosticFields,
   type AcpDiagnosticLog,
 } from "./diagnostics.ts";
+import { Effect } from "effect";
 import { Readable, Writable } from "node:stream";
 
 export interface AcpProcess {
@@ -86,7 +87,7 @@ function spawnAcp(
       input: Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
     },
     exited,
-    stop: () => stopProcess(child),
+    stop: () => Effect.runPromise(stopProcess(child)),
   };
 }
 

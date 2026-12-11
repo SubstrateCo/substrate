@@ -1,5 +1,6 @@
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
+import { Effect } from "effect";
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EventEmitter } from "node:events";
@@ -94,37 +95,34 @@ export function launch(
   }) as NativeProcess;
 }
 
-/** True when the child exits within ms; false when ms passes first. */
-function exitWithin(exited: Promise<void>, ms: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), ms);
-    void exited.then(() => {
-      clearTimeout(timer);
-      resolve(true);
-    });
-  });
-}
+const exitWithin = (child: NativeProcess, ms: number) =>
+  Effect.callback<boolean>((resume) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resume(Effect.succeed(true));
+      return;
+    }
+    const exited = () => resume(Effect.succeed(true));
+    child.once("exit", exited);
+    return Effect.sync(() => child.off("exit", exited));
+  }).pipe(Effect.timeoutOrElse({ duration: ms, orElse: () => Effect.succeed(false) }));
 
 /**
- * Resolves once the child has exited, or once graceMs has passed after a forced kill.
- * Never rejects.
+ * Finishes once the child has exited, or once graceMs has passed after a forced kill.
  */
-export async function stopProcess(
+export const stopProcess = Effect.fn("harness.stopProcess")(function* (
   child: NativeProcess,
   graceMs: number = stopTimeoutMs,
-): Promise<void> {
+) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   if (!child.pid) {
     child.kill();
     return;
   }
-  // exitCode is set when "exit" is emitted, so a null exitCode means the listener is in time.
-  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
   if (process.platform !== "win32") {
     child.kill("SIGTERM");
-    if (await exitWithin(exited, graceMs)) return;
+    if (yield* exitWithin(child, graceMs)) return;
     child.kill("SIGKILL");
-    await exitWithin(exited, graceMs);
+    yield* exitWithin(child, graceMs);
     return;
   }
   // Native Windows launchers (including Scoop .exe shims) can own a second process.
@@ -133,53 +131,78 @@ export async function stopProcess(
   const killer = launch(taskkill, ["/PID", String(child.pid), "/T", "/F"], process.cwd());
   killer.stdout.resume();
   killer.stderr.resume();
-  const killed = await new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      killer.kill();
-      resolve(false);
-    }, stopTimeoutMs);
-    killer.once("error", () => {
-      clearTimeout(timer);
-      resolve(false);
+  const killed = yield* Effect.callback<boolean>((resume) => {
+    const finish = (killed: boolean) =>
+      resume(Effect.succeed(killed).pipe(Effect.ensuring(cleanup)));
+    const error = () => finish(false);
+    const exited = (code: number | null) => finish(code === 0);
+    const cleanup = Effect.sync(() => {
+      if (killer.exitCode === null && killer.signalCode === null) killer.kill();
+      killer.off("error", error);
+      killer.off("exit", exited);
     });
-    killer.once("exit", (code) => {
-      clearTimeout(timer);
-      resolve(code === 0);
-    });
-  });
+    killer.once("error", error);
+    killer.once("exit", exited);
+    return cleanup;
+  }).pipe(Effect.timeoutOrElse({ duration: stopTimeoutMs, orElse: () => Effect.succeed(false) }));
   // taskkill failed, timed out or did not start: terminate at least the direct child.
   if (!killed) child.kill();
-  await exitWithin(exited, graceMs);
-}
+  yield* exitWithin(child, graceMs);
+}, Effect.uninterruptible);
 
-export async function binaryVersion(executable: string, signal?: AbortSignal): Promise<string> {
-  signal?.throwIfAborted();
-  const child = launch(executable, ["--version"], process.cwd());
-  return new Promise((resolve, reject) => {
+export const binaryVersion = Effect.fn("harness.binaryVersion")(function* (
+  executable: string,
+  options: { launch?: typeof launch; timeoutMs?: number } = {},
+) {
+  yield* Effect.yieldNow;
+  const ignoreError = () => {};
+  const child = yield* Effect.acquireRelease(
+    Effect.try({
+      try: () => {
+        const child = (options.launch ?? launch)(executable, ["--version"], process.cwd());
+        child.on("error", ignoreError);
+        return child;
+      },
+      catch: (cause) =>
+        new HarnessError("process-spawn", "Cannot launch native harness.", { cause }),
+    }),
+    (child) =>
+      stopProcess(child).pipe(Effect.ensuring(Effect.sync(() => child.off("error", ignoreError)))),
+  );
+  return yield* Effect.callback<string, HarnessError>((resume) => {
     let output = "";
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new HarnessError("process-timeout", "Version inspection timed out."));
-    }, versionTimeoutMs);
-    const abort = () => child.kill();
-    signal?.addEventListener("abort", abort, { once: true });
-    child.stdout.on("data", (chunk: Buffer) => {
+    const finish = (result: Effect.Effect<string, HarnessError>) =>
+      resume(result.pipe(Effect.ensuring(cleanup)));
+    const data = (chunk: Buffer) => {
       output = (output + chunk.toString()).slice(0, versionOutputMaxCharacters);
+    };
+    const error = (cause: Error) =>
+      finish(
+        Effect.fail(new HarnessError("process-spawn", "Cannot launch native harness.", { cause })),
+      );
+    const close = (code: number | null) =>
+      finish(
+        code === 0
+          ? Effect.succeed(output.trim())
+          : Effect.fail(
+              new HarnessError("process-exit", `Native harness exited with code ${code}.`),
+            ),
+      );
+    const cleanup = Effect.sync(() => {
+      child.stdout.off("data", data);
+      child.off("error", error);
+      child.off("close", close);
     });
+    child.stdout.on("data", data);
     child.stderr.resume();
-    child.once("error", (error) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", abort);
-      if (signal?.aborted) return reject(signal.reason);
-      reject(new HarnessError("process-spawn", "Cannot launch native harness.", { cause: error }));
-    });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", abort);
-      if (signal?.aborted) return reject(signal.reason);
-      if (code !== 0)
-        reject(new HarnessError("process-exit", `Native harness exited with code ${code}.`));
-      else resolve(output.trim());
-    });
-  });
-}
+    child.once("error", error);
+    child.once("close", close);
+    return cleanup;
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: options.timeoutMs ?? versionTimeoutMs,
+      orElse: () =>
+        Effect.fail(new HarnessError("process-timeout", "Version inspection timed out.")),
+    }),
+  );
+}, Effect.scoped);
