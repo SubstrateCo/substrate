@@ -9,24 +9,34 @@ import { useState, type ReactNode } from "react";
 import { HeaderActivity, type HeaderAgentActivity } from "./conversation/header-activity";
 import { ActivityTurnTranscript } from "./transcript/turn-transcript";
 import { useStopTurn } from "./turns/use-stop-turn";
+import { WorkspaceAgentActivity } from "./workspace-agent-activity";
 import { isAccessFailure } from "@/api/access-failure";
 import { DesktopTitleBarContent } from "@/components/desktop/desktop-frame";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
-import { PersonRow } from "@/components/people/person-row";
 import { Button } from "@/components/ui/button";
 import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
-import { turnWorkLink } from "@/lib/agent-work/links";
 import { agentStatus, turnLabel } from "@/lib/agent-work/status";
 import { formatDuration } from "@/lib/agent-work/time";
+import { workspaceTurnLocation } from "@/lib/agent-work/workspace-location";
 import { agentActivityOptions, agentStatusOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { ArrowUpRight, ScrollText, Square } from "lucide-react";
+import {
+  ArrowRight,
+  FileText,
+  Hash,
+  ListTodo,
+  LockKeyhole,
+  MessageCircle,
+  MessagesSquare,
+  Square,
+} from "lucide-react";
 
 function WorkspaceTurnLabel({ turn }: { turn: AgentWorkTurnView }) {
   const now = useNow(true);
@@ -49,37 +59,23 @@ function WorkspaceTurnActions({
   userId,
   organizationId,
   turn,
-  link,
   onTranscript,
 }: {
   userId: string;
   organizationId: string;
   turn: AgentWorkTurnView;
-  link: ReturnType<typeof turnWorkLink>;
   onTranscript: (turnId: string) => void;
 }) {
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   return (
     <div role="group" aria-label="Run actions" className="flex shrink-0 items-center gap-0.5">
-      {link && (
-        <IconAction
-          label="Open conversation"
-          asChild
-          // oxlint-disable-next-line shadcn/no-restyle -- Keep compact desktop actions and full touch targets.
-          className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-        >
-          <Link {...link}>
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </IconAction>
-      )}
       <IconAction
         label="Open transcript"
         onClick={() => onTranscript(turn.id)}
         // oxlint-disable-next-line shadcn/no-restyle -- Keep compact desktop actions and full touch targets.
         className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
       >
-        <ScrollText aria-hidden="true" />
+        <FileText aria-hidden="true" />
       </IconAction>
       {(onStop || stopping) && (
         <ActionTooltip label="Stop run">
@@ -118,6 +114,8 @@ function ActiveAgentRow({
   const activity = useInfiniteQuery(
     agentActivityOptions(userId, organizationId, status.userAgentId),
   );
+  const conversations = useQuery(conversationsQueryOptions(organizationId));
+  const page = activity.data?.pages[0];
   const turns = activity.data?.pages[0]?.currentTurns.filter((turn) => isWorkingTurn(turn)) ?? [];
   let detail: ReactNode = (
     <span className="text-xs text-muted-foreground">{agentStatus(status).label}</span>
@@ -128,41 +126,72 @@ function ActiveAgentRow({
         Try again
       </Button>
     );
-  } else if (turns.length) {
-    detail = (
-      <div className="flex min-w-0 flex-col gap-1">
-        {turns.map((turn) => (
-          <WorkspaceTurnLabel key={turn.id} turn={turn} />
-        ))}
-      </div>
-    );
   }
   return (
-    <PersonRow
-      actor={{ kind: "agent", name: status.agent.name, avatar }}
-      mood="working"
-      status={detail}
-      actions={
-        !activity.error && turns.length > 0 ? (
-          <div className="flex flex-col gap-1">
-            {turns.map((turn) => {
-              const session = activity.data?.pages[0]?.sessions.find(
-                (entry) => entry.id === turn.sessionId,
+    <WorkspaceAgentActivity
+      name={status.agent.name}
+      avatar={avatar}
+      fallback={detail}
+      runs={
+        activity.error
+          ? []
+          : turns.map((turn) => {
+              const session = page?.sessions.find((entry) => entry.id === turn.sessionId);
+              const location = workspaceTurnLocation(
+                organizationId,
+                turn,
+                session,
+                isAccessFailure(conversations.error) ? [] : (conversations.data ?? []),
+                page?.subjects ?? {},
               );
-              const link = turnWorkLink(organizationId, turn, session);
-              return (
-                <WorkspaceTurnActions
-                  key={turn.id}
-                  userId={userId}
-                  organizationId={organizationId}
-                  turn={turn}
-                  link={link}
-                  onTranscript={onTranscript}
-                />
+              const Icon = {
+                channel: Hash,
+                thread: MessagesSquare,
+                conversation: MessageCircle,
+                hidden: LockKeyhole,
+                work: ListTodo,
+              }[location.icon];
+              const content = (
+                <>
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{location.shortLabel ?? location.label}</span>
+                </>
               );
-            })}
-          </div>
-        ) : undefined
+              return {
+                id: turn.id,
+                label: location.label,
+                location: location.link ? (
+                  <Link
+                    {...location.link}
+                    title={location.label}
+                    aria-label={`Open ${location.label}`}
+                    className="flex min-w-0 items-center gap-1 text-sm font-medium hover:underline"
+                  >
+                    {content}
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="ml-auto size-3 shrink-0 text-muted-foreground"
+                    />
+                  </Link>
+                ) : (
+                  <span
+                    title={location.label}
+                    className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"
+                  >
+                    {content}
+                  </span>
+                ),
+                activity: <WorkspaceTurnLabel turn={turn} />,
+                actions: (
+                  <WorkspaceTurnActions
+                    userId={userId}
+                    organizationId={organizationId}
+                    turn={turn}
+                    onTranscript={onTranscript}
+                  />
+                ),
+              };
+            })
       }
     />
   );

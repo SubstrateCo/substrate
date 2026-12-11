@@ -31,7 +31,7 @@ import {
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, CircleAlert, Clock, ScrollText, Square, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Clock, FileText, Square, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 
 type TurnProps = {
@@ -77,7 +77,7 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
           className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
           onClick={() => onTranscript(turn.id)}
         >
-          <ScrollText aria-hidden="true" />
+          <FileText aria-hidden="true" />
         </IconAction>
         {(onStop || stopping) && (
           <ActionTooltip label="Stop run">

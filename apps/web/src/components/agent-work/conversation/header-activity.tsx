@@ -89,7 +89,9 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
         size="sm"
         surface="rail"
       />
-      <span className="whitespace-nowrap tabular-nums">{agents.length} active</span>
+      <span className="whitespace-nowrap tabular-nums">
+        {agents.length} {agents.length === 1 ? "agent" : "agents"}
+      </span>
     </span>
   );
   return (
@@ -123,7 +125,7 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
         side="bottom"
         align="start"
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-80"
+        className="max-h-(--radix-popover-content-available-height) w-96"
         aria-label="Agents working"
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
@@ -139,7 +141,7 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
           if (mode === "hover") event.preventDefault();
         }}
       >
-        <ul className="max-h-80 min-h-0 overflow-y-auto overscroll-contain p-1 [&_[data-slot=item]]:py-1.5">
+        <ul className="max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1 [&_[data-slot=item]]:py-1.5">
           {[...groups].flatMap(([key, { owner, agents: owned }]) =>
             owner
               ? [
@@ -148,7 +150,11 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
                     actor={{ kind: "person", name: owner.name, image: owner.image ?? null }}
                   />,
                   <li key={`${key}:agents`}>
-                    <OwnedAgentsList ownerName={owner.name}>{owned.map(row)}</OwnedAgentsList>
+                    {owned.some((agent) => agent.row) ? (
+                      <ul aria-label={`Agents of ${owner.name}`}>{owned.map(row)}</ul>
+                    ) : (
+                      <OwnedAgentsList ownerName={owner.name}>{owned.map(row)}</OwnedAgentsList>
+                    )}
                   </li>,
                 ]
               : owned.map(row),
