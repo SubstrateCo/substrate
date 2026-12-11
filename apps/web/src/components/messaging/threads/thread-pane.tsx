@@ -51,6 +51,7 @@ export function ThreadPane({
   canPost?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const readOnly = !root || !!root.deletedAt || !!root.settledAt;
   const { messages: replies, history } = useMessageHistory({
     organizationId,
     conversationId,
@@ -105,6 +106,7 @@ export function ThreadPane({
               olderPage={history.hasPrevious}
               sending={history.sending}
               canPost={canPost}
+              readOnly={readOnly}
               previousDate={root?.createdAt}
               onLatestVisibleChange={setLatestVisible}
               header={
@@ -121,7 +123,7 @@ export function ThreadPane({
           )}
           <div className="mt-auto shrink-0">
             <AgentWorkNotice threadId={threadId} />
-            {canPost && (
+            {canPost && !readOnly && (
               <Composer
                 conversationId={conversationId}
                 threadId={threadId}
@@ -235,13 +237,17 @@ function ThreadAside({
         }
         actions={
           <>
-            {activeThreadId && conversation.joined && conversation.kind !== "discussion" && (
-              <ThreadFollowAction
-                organizationId={organizationId}
-                conversationId={conversation.id}
-                threadId={activeThreadId}
-              />
-            )}
+            {activeThreadId &&
+              !thread.root.deletedAt &&
+              !thread.root.settledAt &&
+              conversation.joined &&
+              conversation.kind !== "discussion" && (
+                <ThreadFollowAction
+                  organizationId={organizationId}
+                  conversationId={conversation.id}
+                  threadId={activeThreadId}
+                />
+              )}
             <IconAction label="Close thread" ref={close} onClick={onClose}>
               <X />
             </IconAction>

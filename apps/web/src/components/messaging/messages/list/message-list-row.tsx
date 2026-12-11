@@ -16,6 +16,7 @@ export const MessageListRow = memo(function MessageListRow({
   onThread,
   unreadReplies,
   canPost,
+  readOnly,
   canMoveThread,
   context,
   contextLoading,
@@ -29,6 +30,7 @@ export const MessageListRow = memo(function MessageListRow({
   onThread: ((id: string) => void) | undefined;
   unreadReplies: number | undefined;
   canPost: boolean;
+  readOnly: boolean;
   canMoveThread: boolean;
   context: MessagePageContext | undefined;
   contextLoading: boolean;
@@ -44,6 +46,7 @@ export const MessageListRow = memo(function MessageListRow({
       onThread={onThread}
       unreadReplies={unreadReplies}
       canPost={canPost}
+      readOnly={readOnly}
       canMoveThread={canMoveThread}
       context={{
         data: context,

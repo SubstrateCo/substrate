@@ -78,6 +78,7 @@ export function MessageItem({
   context,
   canPost = true,
   canMoveThread = false,
+  readOnly = false,
 }: {
   message: Message;
   grouped?: boolean;
@@ -90,6 +91,7 @@ export function MessageItem({
   canPost?: boolean;
   /** The conversation is a channel whose threads can move to another channel. */
   canMoveThread?: boolean;
+  readOnly?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
   const linked = useSearch({
@@ -103,6 +105,7 @@ export function MessageItem({
     if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });
   }, [highlighted]);
   const [editing, setEditing] = useState(false);
+  const interactive = !readOnly && !message.deletedAt && !message.settledAt;
   const { remove, settle } = useMessageMutations(
     organizationId,
     message.conversationId,
@@ -136,9 +139,9 @@ export function MessageItem({
   const launcher = () => (touch ? sheetOpener.current : actionsTrigger.current);
   const actions = useMessageActions({
     message,
-    canPost,
+    canPost: canPost && interactive,
     touch,
-    onThread,
+    onThread: interactive ? onThread : undefined,
     onReactions: () => open({ kind: "reactions", emoji: "" }, launcher()),
     onLink: () => open({ kind: "link" }, launcher()),
     onEdit: () => setEditing(true),
@@ -156,16 +159,17 @@ export function MessageItem({
           actionErrorMessage(error, "Your reaction couldn’t be saved. Try selecting it again."),
         ),
     });
-  const onReact = canPost ? react : undefined;
+  const onReact = canPost && interactive ? react : undefined;
   const author = messageAuthor(message);
-  const inEditor = !message.deletedAt && canPost && editing;
-  const onOpenActions = touch
-    ? () => {
-        const active = document.activeElement;
-        sheetOpener.current = active === document.body ? null : active;
-        setSheetOpen(true);
-      }
-    : undefined;
+  const inEditor = interactive && canPost && editing;
+  const onOpenActions =
+    touch && interactive
+      ? () => {
+          const active = document.activeElement;
+          sheetOpener.current = active === document.body ? null : active;
+          setSheetOpen(true);
+        }
+      : undefined;
   const attachmentScope = {
     organizationId,
     conversationId: message.conversationId,
@@ -191,6 +195,7 @@ export function MessageItem({
           <CallMessage
             message={{ ...message, meeting: message.meeting }}
             replies={
+              interactive &&
               onThread && (
                 <MessageRepliesLink
                   message={message}
@@ -218,7 +223,8 @@ export function MessageItem({
           <SettledNotice
             settledAt={message.settledAt}
             settledByName={message.settledByName}
-            onReopen={canPost ? toggleSettled : undefined}
+            onReopen={canPost && !readOnly ? toggleSettled : undefined}
+            onViewThread={onThread ? () => onThread(message.id) : undefined}
             pending={settle.isPending}
           />
         )}
@@ -270,6 +276,7 @@ export function MessageItem({
           onLongPress={inEditor ? undefined : onOpenActions}
           actionsOpen={sheetOpen}
           touchActions={
+            interactive &&
             !inEditor &&
             touch && (
               <Button
@@ -288,6 +295,7 @@ export function MessageItem({
             )
           }
           toolbar={
+            interactive &&
             !inEditor && (
               <MessageToolbar
                 message={message}
@@ -300,16 +308,18 @@ export function MessageItem({
           }
         >
           {content}
-          <MessageReactions
-            message={message}
-            onReact={onReact}
-            pending={reaction.isPending}
-            // A call shows its replies on the call line.
-            onThread={message.meeting ? undefined : onThread}
-            unreadReplies={unreadReplies}
-            onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
-          />
-          {touch && (
+          {interactive && (
+            <MessageReactions
+              message={message}
+              onReact={onReact}
+              pending={reaction.isPending}
+              // A call shows its replies on the call line.
+              onThread={message.meeting ? undefined : onThread}
+              unreadReplies={unreadReplies}
+              onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
+            />
+          )}
+          {touch && interactive && (
             <MessageActionSheet
               open={sheetOpen}
               onOpenChange={setSheetOpen}
@@ -319,7 +329,7 @@ export function MessageItem({
               actions={actions}
             />
           )}
-          {canPost && dialog?.kind === "delete" && (
+          {interactive && canPost && dialog?.kind === "delete" && (
             <ConfirmDialog
               destructive
               title="Delete message?"
@@ -333,7 +343,7 @@ export function MessageItem({
               onRestoreFocus={restoreFocus}
             />
           )}
-          {canPost && dialog?.kind === "link" && (
+          {interactive && canPost && dialog?.kind === "link" && (
             <LinkMessageWork
               messageId={message.id}
               linkedIds={context.data?.links.map((link) => link.entityId) ?? []}
@@ -341,10 +351,10 @@ export function MessageItem({
               onRestoreFocus={restoreFocus}
             />
           )}
-          {canPost && canMoveThread && dialog?.kind === "move" && (
+          {interactive && canPost && canMoveThread && dialog?.kind === "move" && (
             <MoveThreadDialog message={message} onClose={close} onRestoreFocus={restoreFocus} />
           )}
-          {dialog?.kind === "reactions" && (
+          {interactive && dialog?.kind === "reactions" && (
             <ReactionPeopleDialog
               message={message}
               initialEmoji={dialog.emoji}
@@ -401,11 +411,13 @@ function SettledNotice({
   settledAt,
   settledByName,
   onReopen,
+  onViewThread,
   pending,
 }: {
   settledAt: string | Date;
   settledByName: string | null;
   onReopen?: () => void;
+  onViewThread?: () => void;
   pending: boolean;
 }) {
   return (
@@ -413,6 +425,11 @@ function SettledNotice({
       <CircleCheck aria-hidden="true" className="size-3.5" />
       <span>{settledByName ? `Settled by ${settledByName}` : "Settled"}</span>
       <Timestamp value={settledAt} className="text-xs" />
+      {onViewThread && (
+        <Button type="button" variant="link" size="xs" onClick={onViewThread}>
+          View thread
+        </Button>
+      )}
       {onReopen && (
         <Button type="button" variant="link" size="xs" disabled={pending} onClick={onReopen}>
           Reopen
