@@ -41,6 +41,14 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 
 ## Effect adoption
 
+This repository uses the Effect Typescript library.
+
+Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
+**completely**, and follow the links in the file when required.
+
+If you need to learn more about particular Effect apis and concepts that the
+guide doesn't cover, search through the source code in `node_modules/effect/src`.
+
 - Prefer Effect (Effect.ts) in application code where it provides a clear benefit. Take reasonable opportunities to adopt it within the task's scope.
 - Do not turn a small fix into an Effect migration.
 - When a task touches large parts of a system or subsystem, assess whether an Effect migration is worthwhile. Ask the user to approve the scope before starting that migration.
