@@ -16,6 +16,7 @@ import type { McpCredentialSource, McpProxyLease } from "../mcp/mcp-proxy.ts";
 import type { McpLease } from "../mcp/mcp.ts";
 import type { SignInOptions, SignIns } from "../sign-in.ts";
 import type { NativeSessionState } from "./session-machine.ts";
+import type { Deferred, Scope } from "effect";
 
 export type ConnectNative = (
   harness: HarnessKind,
@@ -70,13 +71,15 @@ export type EmitHostEvent = (scope: SessionScope, body: HarnessEventBody, turn?:
 export interface LiveTurn {
   turnId: string;
   generation: number;
-  settled: Promise<void>;
+  settled: Deferred.Deferred<TurnResult>;
   force(result: TurnResult): void;
   escalateInterrupt?: () => void;
 }
 
 export interface SessionLifecycle {
   state: NativeSessionState;
+  /** Owns the session's close finalizer. Closing the session closes this scope. */
+  scope: Scope.Closeable;
   reason?: CloseReason;
   lease?: McpLease;
   routes?: McpProxyLease[];

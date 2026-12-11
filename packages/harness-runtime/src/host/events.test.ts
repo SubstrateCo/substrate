@@ -1,8 +1,9 @@
-import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
+import type { HarnessEvent, TurnResult } from "@substrate/contracts/harness-runtime";
 
 import type { AcpDiagnosticFields } from "../acp/connection/diagnostics.ts";
 import { createHostEvents } from "./events.ts";
 import { expect, test } from "bun:test";
+import { Deferred, Effect } from "effect";
 
 test("a failed subscriber cannot block terminal events or other subscribers", () => {
   const diagnostics: AcpDiagnosticFields[] = [];
@@ -15,7 +16,9 @@ test("a failed subscriber cannot block terminal events or other subscribers", ()
   });
   const unsubscribe = events.subscribe((event) => received.push(event));
   const scope = { organizationId: "org-a", sessionId: "session-a" };
-  const turn = { turnId: "turn-a", generation: 3, settled: Promise.resolve(), force: () => {} };
+  const settled = Deferred.makeUnsafe<TurnResult>();
+  Deferred.doneUnsafe(settled, Effect.succeed({ status: "interrupted" }));
+  const turn = { turnId: "turn-a", generation: 3, settled, force: () => {} };
   events.emit(scope, { type: "turn.completed", result: { status: "interrupted" } }, turn);
   events.emit(scope, { type: "session.closed", reason: "closed" });
   expect(received).toEqual([

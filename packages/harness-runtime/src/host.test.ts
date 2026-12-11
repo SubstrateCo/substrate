@@ -1121,6 +1121,39 @@ test("concurrent disposals wait for pending opens and their native cleanup", asy
   expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
 });
 
+test("disposal reports every session cleanup failure, not only the first", async () => {
+  const native = fakeNative();
+  let failed = 0;
+  const f = await host({
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      return {
+        ...adapter,
+        disconnect: async () => {
+          throw new Error(`disconnect failed ${++failed}`);
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute({ ...open, sessionId: "session-b" });
+    let failure: unknown;
+    try {
+      await f.host.dispose();
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(AggregateError);
+    if (failure instanceof AggregateError)
+      expect(
+        failure.errors.map((error) => (error instanceof Error ? error.message : String(error))),
+      ).toEqual(["disconnect failed 1", "disconnect failed 2"].toSorted());
+  } finally {
+    await f.host.dispose().catch(() => {});
+  }
+});
+
 test("a failed disconnect still ends its turn, revokes MCP and allows a fresh open", async () => {
   const native = fakeNative();
   let fail = true;

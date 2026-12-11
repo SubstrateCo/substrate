@@ -30,7 +30,7 @@ import type {
   OpeningSession,
   SessionLifecycle,
 } from "./types.ts";
-import { Effect } from "effect";
+import { Deferred, Effect, Exit, Scope } from "effect";
 
 interface SessionControllerOptions<Binding> extends Pick<
   HarnessHostOptions<Binding>,
@@ -51,6 +51,19 @@ interface SessionControllerOptions<Binding> extends Pick<
 
 const { nativeCloseWaitMs, minReapIntervalMs, maxReapIntervalMs, reapChecksPerKeepAlive } =
   runtimeLimits.host;
+
+/** One failure keeps its identity; several failures are reported together. */
+function throwAllFailed(results: PromiseSettledResult<unknown>[], message: string): void {
+  const failures = results.filter(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (failures.length === 1) throw failures[0].reason;
+  if (failures.length > 1)
+    throw new AggregateError(
+      failures.map((failure) => failure.reason),
+      message,
+    );
+}
 
 function sessionDefinition(agent: HarnessAgent, folder: HarnessSessionRef["folder"]) {
   const { managedSkills: _skills, tools, ...rest } = agent;
@@ -96,57 +109,68 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
     await prunePrefixFiles(folder, used, clock.now()).catch(() => 0);
   }
 
+  /** Registered in the session scope at open, so closing the scope always runs it. */
+  function registerCloseFinalizer(live: LiveSession) {
+    Effect.runSync(
+      Effect.addFinalizer(() =>
+        Effect.gen(function* () {
+          const turn = live.turn;
+          turn?.force({ status: "failed", error: "The native session closed." });
+          if (turn) yield* Deferred.await(turn.settled);
+          transitionSession(live, "disconnected");
+          sessions.delete(live.ref.id);
+          void prunePrefixes(live.folder);
+          emit(
+            { sessionId: live.ref.id, organizationId: live.ref.organizationId },
+            { type: "session.closed", reason: live.reason! },
+          );
+          live.log("harness.session.closed", { level: "info", reason: live.reason! });
+        }),
+      ).pipe(Effect.provideService(Scope.Scope, live.scope)),
+    );
+  }
+
   async function closeSession(live: LiveSession, reason: CloseReason) {
     if (live.closed) return live.closed;
     if (sessions.get(live.ref.id) !== live) return;
     if (live.state !== "closing") transitionSession(live, "close");
     live.reason ??= reason;
-    live.closed = runLifecycle(
-      Effect.gen(function* () {
-        yield* Effect.addFinalizer(() =>
-          Effect.gen(function* () {
-            const turn = live.turn;
-            turn?.force({ status: "failed", error: "The native session closed." });
-            if (turn) yield* Effect.promise(() => turn.settled);
-            transitionSession(live, "disconnected");
-            sessions.delete(live.ref.id);
-            void prunePrefixes(live.folder);
-            emit(
-              { sessionId: live.ref.id, organizationId: live.ref.organizationId },
-              { type: "session.closed", reason: live.reason! },
-            );
-            live.log("harness.session.closed", { level: "info", reason: live.reason! });
-          }),
-        );
-        live.log("harness.session.closing", { level: "info", reason: live.reason! });
-        releaseSessionResources(live);
-        yield* Effect.tryPromise({
-          try: () => live.adapter.disconnect(),
-          catch: (cause) => new NativeLifecycleError({ cause }),
-        }).pipe(
-          Effect.raceFirst(
-            hostDelay(clock, runtimeLimits.host.disconnectTimeoutMs).pipe(
-              Effect.andThen(
-                Effect.fail(
-                  new HarnessError(
-                    "request-timeout",
-                    "The native session did not disconnect in time.",
+    live.closed = (async () => {
+      live.log("harness.session.closing", { level: "info", reason: live.reason! });
+      releaseSessionResources(live);
+      try {
+        await runLifecycle(
+          Effect.tryPromise({
+            try: () => live.adapter.disconnect(),
+            catch: (cause) => new NativeLifecycleError({ cause }),
+          }).pipe(
+            Effect.raceFirst(
+              hostDelay(clock, runtimeLimits.host.disconnectTimeoutMs).pipe(
+                Effect.andThen(
+                  Effect.fail(
+                    new HarnessError(
+                      "request-timeout",
+                      "The native session did not disconnect in time.",
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Effect.tapError((error) =>
-            Effect.sync(() =>
-              live.log("harness.session.close-failed", {
-                level: "error",
-                ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
-              }),
+            Effect.tapError((error) =>
+              Effect.sync(() =>
+                live.log("harness.session.close-failed", {
+                  level: "error",
+                  ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+                }),
+              ),
             ),
           ),
         );
-      }).pipe(Effect.scoped),
-    );
+      } finally {
+        // The scope finalizer ends the turn and emits session.closed, also when disconnect failed.
+        await Effect.runPromise(Scope.close(live.scope, Exit.void));
+      }
+    })();
     return live.closed;
   }
 
@@ -191,6 +215,7 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
     });
     try {
       sessions.set(live.ref.id, live);
+      registerCloseFinalizer(live);
       void live.adapter.closed?.then(() => closeSession(live, "native_exited")).catch(() => {});
       const current = configurations
         .get(command.organizationId)
@@ -259,11 +284,12 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
         throw new HarnessError("session-closing", "The session closes after its live turn.");
       await closeSession(existing, existing.reason ?? "closed");
     }
-    const lifecycle: SessionLifecycle = { state: "opening" };
+    const lifecycle: SessionLifecycle = { state: "opening", scope: Scope.makeUnsafe() };
     const started = open(command, lifecycle)
       .catch((error) => {
         if (nativeSessionMachine.canFire(lifecycle.state, "openFailed"))
           transitionSession(lifecycle, "openFailed");
+        void Effect.runPromise(Scope.close(lifecycle.scope, Exit.void)).catch(() => {});
         throw error;
       })
       .finally(() => opening.delete(command.sessionId));
@@ -466,8 +492,7 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
           await closeSession(live, "closed");
         }),
       ]);
-      const failure = results.find((entry) => entry.status === "rejected");
-      if (failure?.status === "rejected") throw failure.reason;
+      throwAllFailed(results, "Harness sessions failed to close.");
     },
     dispose() {
       if (disposal) return disposal;
@@ -485,8 +510,7 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
         sessions.clear();
         await startupPrune;
         const cleanup = await Promise.allSettled([mcp?.close(), servers.close()]);
-        const failure = [...results, ...cleanup].find((entry) => entry.status === "rejected");
-        if (failure?.status === "rejected") throw failure.reason;
+        throwAllFailed([...results, ...cleanup], "Harness host disposal failed.");
       })();
       return disposal;
     },
