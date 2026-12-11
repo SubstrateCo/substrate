@@ -1,11 +1,10 @@
 import type { HarnessInspection, HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
 import type { StartUpdate } from "../install/harness-updater";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
@@ -14,6 +13,7 @@ import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-me
 import type { ModelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
+import { queryKeys } from "@/queries/keys";
 import { ArrowUpRight, CircleAlert, Laptop, RefreshCw } from "lucide-react";
 
 type Described = {
@@ -86,9 +86,19 @@ export function HarnessAvailability({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
   });
+  const client = useQueryClient();
+  const recheck = useMutation({
+    mutationFn: async () => {
+      const result = await status.refetch();
+      if (result.isError) return;
+      await client.invalidateQueries({
+        queryKey: queryKeys.harnessModels(userId, organizationId, harness).slice(0, -1),
+      });
+    },
+  });
   const entry = status.data?.find((item) => item.harness === harness);
   const label = harnessLabel(harness);
-  const refreshing = status.isFetching;
+  const refreshing = status.isFetching || recheck.isPending;
   const checking = desktop && status.isPending;
   let described: Described;
   if (!desktop)
@@ -125,15 +135,16 @@ export function HarnessAvailability({
         </Button>
       )}
       {desktop && (
-        <IconAction
-          label="Check again"
+        <Button
           type="button"
-          size="icon-xs"
+          size="xs"
+          variant="outline"
           disabled={refreshing}
-          onClick={() => void status.refetch()}
+          onClick={() => recheck.mutate()}
         >
           <RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} />
-        </IconAction>
+          Check again
+        </Button>
       )}
     </div>
   );
