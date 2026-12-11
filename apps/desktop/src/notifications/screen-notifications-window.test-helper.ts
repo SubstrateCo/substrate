@@ -12,7 +12,8 @@ const windows: Window[] = [];
 let rejectLoad: (reason: Error) => void = () => {};
 let dispatch: (
   event: { sender: Contents; senderFrame: Contents["mainFrame"] },
-  method: "ready",
+  method: "ready" | "setInteractive",
+  value?: boolean,
 ) => ScreenNotification[] | Promise<ScreenNotification[]> = () => [];
 
 class Contents extends EventEmitter {
@@ -23,7 +24,10 @@ class Contents extends EventEmitter {
   getURL() {
     return this.mainFrame.url;
   }
-  send() {}
+  removed: string[] = [];
+  send(_channel: string, event: { type: string; id: string }) {
+    if (event.type === "remove") this.removed.push(event.id);
+  }
   setWindowOpenHandler() {}
 }
 
@@ -39,7 +43,10 @@ class Window extends EventEmitter {
   setAlwaysOnTop() {}
   setContentProtection() {}
   setVisibleOnAllWorkspaces() {}
-  setIgnoreMouseEvents() {}
+  mouseCalls: { ignore: boolean; forward?: boolean }[] = [];
+  setIgnoreMouseEvents(ignore: boolean, options?: { forward: boolean }) {
+    this.mouseCalls.push({ ignore, ...options });
+  }
   setBounds() {}
   isDestroyed() {
     return this.destroyed;
@@ -118,6 +125,23 @@ const ready = (window: Window) =>
   dispatch({ sender: window.webContents, senderFrame: window.webContents.mainFrame }, "ready");
 async function scenario() {
   switch (process.argv[2]) {
+    case "mouse-work": {
+      const [card] = await ready(first);
+      for (let i = 0; i < 100; i++) {
+        const id = `meeting:${i}`;
+        notifications.center.post({ ...card!, id });
+        notifications.center.retract(id);
+      }
+      const callsAfterBurst = first.mouseCalls.length;
+      const sender = first.webContents;
+      const interactive = (value: boolean) =>
+        dispatch({ sender, senderFrame: sender.mainFrame }, "setInteractive", value);
+      await interactive(true);
+      await interactive(true);
+      notifications.center.retract("meeting");
+      await interactive(false);
+      return { callsAfterBurst, calls: first.mouseCalls, removed: sender.removed };
+    }
     case "wrong-document": {
       first.webContents.emit("did-finish-load");
       const before = state(first);

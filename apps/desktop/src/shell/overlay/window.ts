@@ -32,8 +32,13 @@ export function createOverlayWindow(options: {
   let recreateTimer: ReturnType<typeof setTimeout> | undefined;
   const live = () => (window && !window.isDestroyed() ? window : undefined);
 
-  function ignoreMouse(target = live()) {
-    target?.setIgnoreMouseEvents(true, { forward: true });
+  let interactive = false;
+  function setInteractive(value: boolean) {
+    const target = live();
+    if (!target || value === interactive || (value && !rendererReady)) return;
+    if (value) target.setIgnoreMouseEvents(false);
+    else target.setIgnoreMouseEvents(true, { forward: true });
+    interactive = value;
   }
 
   function place(target: BrowserWindow) {
@@ -91,7 +96,8 @@ export function createOverlayWindow(options: {
         visibleOnFullScreen: true,
         skipTransformProcessType: true,
       });
-    ignoreMouse(created);
+    created.setIgnoreMouseEvents(true, { forward: true });
+    interactive = false;
     const contents = created.webContents;
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
     contents.on("will-navigate", (event) => event.preventDefault());
@@ -207,16 +213,11 @@ export function createOverlayWindow(options: {
       showReady();
     },
     emit(event: ScreenNotificationEvent) {
-      if (event.type === "remove") ignoreMouse();
+      if (event.type === "remove") setInteractive(false);
       emitToRenderer(live(), eventChannel, event, options.rendererURL);
     },
     show,
     hide,
-    setInteractive(value: boolean) {
-      const target = live();
-      if (!target || !rendererReady) return;
-      if (value) target.setIgnoreMouseEvents(false);
-      else ignoreMouse(target);
-    },
+    setInteractive,
   };
 }

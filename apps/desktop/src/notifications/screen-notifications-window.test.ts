@@ -23,6 +23,20 @@ const hidden = { visible: false, destroyed: false, shown: 0 };
 const closed = { visible: false, destroyed: true, shown: 0 };
 const visible = { visible: true, destroyed: false, shown: 1 };
 
+test.concurrent("100 notification removals deliver every event with one initial mouse setting", async () => {
+  const result = await scenario("mouse-work");
+  expect(result.removed).toEqual([
+    ...Array.from({ length: 100 }, (_, i) => `meeting:${i}`),
+    "meeting",
+  ]);
+  expect(result.callsAfterBurst).toBe(1);
+  expect(result.calls).toEqual([
+    { ignore: true, forward: true },
+    { ignore: false },
+    { ignore: true, forward: true },
+  ]);
+});
+
 test.concurrent("a loaded wrong document never appears and is destroyed after the readiness deadline", async () => {
   expect(await scenario("wrong-document")).toEqual({ before: hidden, after: closed });
 });
