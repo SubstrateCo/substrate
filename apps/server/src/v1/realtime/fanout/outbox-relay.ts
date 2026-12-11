@@ -1,6 +1,8 @@
 import { outboxClaimLimit, type OutboxBatch } from "@substrate/database/trusted";
 
-import { createWakeLoop, systemTimers, type Timers } from "../../../shared/wake-loop";
+import { BackgroundWorkError } from "../../../shared/background-work-error";
+import { createWakeLoop } from "../../../shared/wake-loop";
+import { Clock, Effect } from "effect";
 
 /**
  * Finds batches that no publish failure announced: a crash, or another instance's failure. Clients
@@ -17,15 +19,14 @@ interface Dependencies {
   reportFailure: (message: string) => void;
 }
 
-export function createOutboxRelay(
+export const createOutboxRelay = Effect.fn("createOutboxRelay")(function* (
   dependencies: Dependencies,
   {
     claimLimit = outboxClaimLimit,
     maxRounds = 50,
-    timers = systemTimers,
-  }: { claimLimit?: number; maxRounds?: number; timers?: Timers } = {},
+  }: { claimLimit?: number; maxRounds?: number } = {},
 ) {
-  let running: Promise<void> | undefined;
+  const clock = yield* Clock.Clock;
   async function flush() {
     for (let round = 0; round < maxRounds; round++) {
       const batches = await dependencies.claim();
@@ -41,19 +42,21 @@ export function createOutboxRelay(
       if (batches.length < claimLimit) return;
     }
   }
-  function trigger() {
-    running ??= flush()
-      .catch(() => dependencies.reportFailure("Realtime relay is unavailable; it will retry."))
-      .finally(() => {
-        running = undefined;
-      });
-    return running;
-  }
-  const loop = createWakeLoop(trigger, { backstopMs: outboxBackstopMs, timers });
+  const loop = yield* createWakeLoop(
+    Effect.tryPromise({
+      try: flush,
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    }),
+    {
+      backstopMs: outboxBackstopMs,
+      reportFailure: () =>
+        dependencies.reportFailure("Realtime relay is unavailable; it will retry."),
+    },
+  );
   return {
-    trigger,
+    trigger: loop.wake().pipe(Effect.andThen(loop.idle)),
+    idle: loop.idle,
     /** Called after a publish failure: the relay runs once the stored batch is due. */
-    retry: () => loop.wake(timers.now() + outboxRetryMs),
-    start: () => loop.start(),
+    retry: Effect.suspend(() => loop.wake(clock.currentTimeMillisUnsafe() + outboxRetryMs)),
   };
-}
+});

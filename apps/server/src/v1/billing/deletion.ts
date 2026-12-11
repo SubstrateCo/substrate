@@ -12,7 +12,6 @@ import {
 import type { MailDeliveryError } from "../../mail/errors";
 import type { LockReason } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
-import { systemTimers, type Timers } from "../../shared/wake-loop";
 import type { OrganizationPurgeService } from "../organizations/purge-service";
 import { Effect } from "effect";
 
@@ -43,9 +42,9 @@ export function createOrganizationDeletion(deps: {
   db: Database;
   purge: Pick<OrganizationPurgeService, "purge">;
   mail: BillingMail;
-  timers?: Timers;
+  now?: () => number;
 }) {
-  const { db, mail, timers = systemTimers } = deps;
+  const { db, mail, now: currentTime = Date.now } = deps;
   /** Failing organizations: when their lease lets a retry in, and the last delay. */
   const retries = new Map<string, { at: number; delayMs: number }>();
   /**
@@ -63,7 +62,7 @@ export function createOrganizationDeletion(deps: {
       (retries.get(organizationId)?.delayMs ?? firstRetryMs / 2) * 2,
       maxRetryMs,
     );
-    const at = timers.now() + delayMs;
+    const at = currentTime() + delayMs;
     retries.set(organizationId, { at, delayMs });
     return new Date(at);
   }
@@ -85,7 +84,7 @@ export function createOrganizationDeletion(deps: {
       deletedMails.delete(organizationId);
     } catch (error) {
       const delayMs = Math.min(pending.delayMs * 2, maxRetryMs);
-      deletedMails.set(organizationId, { ...pending, at: timers.now() + delayMs, delayMs });
+      deletedMails.set(organizationId, { ...pending, at: currentTime() + delayMs, delayMs });
       console.warn(
         "Workspace deleted mail failed",
         organizationId,
@@ -95,7 +94,7 @@ export function createOrganizationDeletion(deps: {
   }
 
   async function process(organizationId: string): Promise<DeletionResult> {
-    const now = new Date(timers.now());
+    const now = new Date(currentTime());
     const lease = new Date(now.getTime() + leaseMs);
     const row = await claimDeletion(db, organizationId, now, lease);
     if (!row) return "busy";
@@ -127,7 +126,7 @@ export function createOrganizationDeletion(deps: {
         deletedMails.set(organizationId, {
           name: owners.name,
           emails: owners.emails,
-          at: timers.now(),
+          at: currentTime(),
           delayMs: firstRetryMs / 2,
         });
         await sendDeleted(organizationId);
@@ -146,7 +145,7 @@ export function createOrganizationDeletion(deps: {
       await recordDeletionNotice(db, organizationId, lease, {
         notifiedLockAt: step.access.lockedAt!,
         // Recorded after the send, so the 2 days count from no earlier than the mail.
-        finalWarningSentAt: step.kind === "final_warning" ? new Date(timers.now()) : null,
+        finalWarningSentAt: step.kind === "final_warning" ? new Date(currentTime()) : null,
       });
       retries.delete(organizationId);
       return "notified";

@@ -6,8 +6,10 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
+import { BackgroundWorkError } from "../../shared/background-work-error";
 import type { CommittedPublisher } from "../../shared/committed";
-import { createWakeLoop, systemTimers, type Timers } from "../../shared/wake-loop";
+import { createWakeLoop } from "../../shared/wake-loop";
+import { Clock, Effect } from "effect";
 
 /** Agent activity is checked again this soon: a claim or heartbeat may start a lease or window. */
 const agentActivityMs = 60_000;
@@ -18,36 +20,38 @@ const leaseBackstopMs = 5 * 60_000;
  * Ends the turns of hosts that went away and hints owners whose desktops went offline, when a
  * lease or an online window ends instead of every minute.
  */
-export function createLeaseSweeper(deps: {
+export const createLeaseSweeper = Effect.fn("createLeaseSweeper")(function* (deps: {
   db: Database;
   publish: CommittedPublisher;
-  timers?: Timers;
 }) {
-  const { db, publish, timers = systemTimers } = deps;
-  let devicesSweptAt = new Date(timers.now());
-  const loop = createWakeLoop(
-    async () => {
-      const now = new Date(timers.now());
-      const next = await nextAgentSweepAt(db, devicesSweptAt);
-      if (!next || next > now) return next?.getTime();
-      await publish(await sweepAgentLeases(db, now));
-      await publish(await sweepOfflineDevices(db, devicesSweptAt, now));
-      devicesSweptAt = now;
-      return (await nextAgentSweepAt(db, now))?.getTime();
-    },
+  const { db, publish } = deps;
+  const clock = yield* Clock.Clock;
+  let devicesSweptAt = new Date(clock.currentTimeMillisUnsafe());
+  const loop = yield* createWakeLoop(
+    Effect.tryPromise({
+      try: async () => {
+        const now = new Date(clock.currentTimeMillisUnsafe());
+        const next = await nextAgentSweepAt(db, devicesSweptAt);
+        if (!next || next > now) return next?.getTime();
+        await publish(await sweepAgentLeases(db, now));
+        await publish(await sweepOfflineDevices(db, devicesSweptAt, now));
+        devicesSweptAt = now;
+        return (await nextAgentSweepAt(db, now))?.getTime();
+      },
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    }),
     {
       backstopMs: leaseBackstopMs,
-      timers,
       reportFailure: () => console.error("Lease sweep failed"),
     },
   );
   return {
-    start: () => loop.start(),
-    idle: () => loop.idle(),
+    idle: loop.idle,
     /** Called with every hint this instance publishes or receives. */
     changed(hints: readonly Pick<RealtimeHint, "domain">[]) {
-      if (hints.some((hint) => hint.domain === "agent-work"))
-        loop.wake(timers.now() + agentActivityMs);
+      return hints.some((hint) => hint.domain === "agent-work")
+        ? loop.wake(clock.currentTimeMillisUnsafe() + agentActivityMs)
+        : Effect.void;
     },
   };
-}
+});

@@ -3,6 +3,7 @@ import { endHeldViews, extendHeldViews, type Database } from "@substrate/databas
 
 import { createRealtimeAuthenticator } from "../../auth/realtime/session";
 import type { Auth } from "../../auth/server";
+import { BackgroundWorkError } from "../../shared/background-work-error";
 import { createWakeLoop } from "../../shared/wake-loop";
 import {
   changesPresenceVisibility,
@@ -14,6 +15,7 @@ import { createPresenceSubscription } from "../presence/subscription";
 import { createRealtimeSubscription } from "./fanout/subscription";
 import { createRealtimeHub, type Change, type RealtimeHub } from "./hub";
 import { coalesceReceivers } from "./receivers";
+import { Clock, Effect } from "effect";
 
 export async function dispatchRealtimeChanges(
   hub: RealtimeHub,
@@ -79,22 +81,24 @@ export function createRealtimeService({
   // Sweeps when the next presence deadline is due. New deadlines are at least 75 s away (a lease)
   // or user-chosen (an away status), so a 60 s backstop that rereads the earliest one finds them.
   // While the store is unavailable it retries every 5 s, so availability returns promptly.
-  const sweeper = createWakeLoop(
-    async () => {
-      try {
-        const next = await store.sweep();
-        storeAvailable = true;
-        updateAvailability();
-        return next;
-      } catch {
-        storeAvailable = false;
-        updateAvailability();
-        return Date.now() + 5_000;
-      }
-    },
-    { backstopMs: 60_000 },
-  );
-  let stopSweeper: (() => Promise<void>) | undefined;
+  const sweep = Effect.gen(function* () {
+    const clock = yield* Clock.Clock;
+    return yield* Effect.tryPromise({
+      try: async () => {
+        try {
+          const next = await store.sweep();
+          storeAvailable = true;
+          updateAvailability();
+          return next;
+        } catch {
+          storeAvailable = false;
+          updateAvailability();
+          return clock.currentTimeMillisUnsafe() + 5_000;
+        }
+      },
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    });
+  });
   const subscription = createRealtimeSubscription({
     receive: async (changes) => {
       onChanges(changes);
@@ -108,18 +112,24 @@ export function createRealtimeService({
   return {
     hub,
     presence,
-    async start() {
-      await presenceSubscription.start();
-      await subscription.start();
-      stopSweeper = sweeper.start();
-      hub.start();
-    },
-    stop() {
-      void stopSweeper?.();
-      presenceSubscription.stop();
-      subscription.stop();
-      hub.stop();
-      store.close();
-    },
+    start: Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          presenceSubscription.stop();
+          subscription.stop();
+          hub.stop();
+          store.close();
+        }),
+      );
+      yield* Effect.tryPromise({
+        try: async () => {
+          await presenceSubscription.start();
+          await subscription.start();
+        },
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      });
+      yield* createWakeLoop(sweep, { backstopMs: 60_000 });
+      yield* Effect.sync(() => hub.start());
+    }),
   };
 }

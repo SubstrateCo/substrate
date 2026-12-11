@@ -9,11 +9,12 @@ import {
 
 import { member, organizationBilling, user } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
-import { fakeTimers } from "../../shared/test-support";
+import { effectClock } from "../../shared/test-support";
 import { createStripeBillingLoop } from "./stripe-loop";
 import { stripeBillingFixture } from "./test-support";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 const f = setupDatabase();
 const minute = 60_000;
@@ -23,14 +24,19 @@ const accessHint = (organizationId: string) => ({
   domain: "access" as const,
 });
 
-/** The billing fixture with a running loop on fake timers that start at the real clock. */
+/** The billing fixture with an Effect test clock that starts at the real clock. */
 async function running(fixture = stripeBillingFixture(f.db)) {
-  let loop: ReturnType<typeof createStripeBillingLoop> | undefined;
-  const clock = fakeTimers(Date.now(), () => loop!.idle());
-  loop = createStripeBillingLoop({ db: f.db, work: fixture.work, timers: clock.timers });
-  const stop = loop.start();
-  await clock.settle();
-  return { ...fixture, loop, clock, stop };
+  let idle = Effect.void;
+  const clock = await effectClock(Date.now(), () => idle);
+  const loop = await clock.run(createStripeBillingLoop({ db: f.db, work: fixture.work }));
+  idle = loop.idle;
+  await clock.run(loop.idle);
+  return {
+    ...fixture,
+    loop,
+    clock: { ...clock, settle: () => clock.run(loop.idle) },
+    stop: clock.stop,
+  };
 }
 
 const row = async (organizationId = f.orgA) =>
@@ -66,7 +72,7 @@ async function addMember(userId: string, organizationId = f.orgA) {
 test("a new organization runs its trial on its row alone: the loop creates no Stripe objects", async () => {
   await ensureOrganizationBilling(f.db, f.orgA);
   const { stripe, loop, clock, stop } = await running();
-  loop.changed([accessHint(f.orgA)]);
+  clock.runSync(loop.changed([accessHint(f.orgA)]));
   await clock.advance(15 * minute);
   await stop();
   expect(stripe.calls).toEqual([]);
@@ -117,7 +123,7 @@ test("seats follow membership, and a failed update is reconciled on the retry", 
   expect((await row()).stripeSeats).toBe(2);
   await addMember("carol");
   stripe.fail("setSeats");
-  loop.changed([accessHint(f.orgA)]);
+  clock.runSync(loop.changed([accessHint(f.orgA)]));
   await clock.settle();
   expect((await row()).stripeSeats).toBe(2);
   await addMember("dave");
@@ -125,7 +131,7 @@ test("seats follow membership, and a failed update is reconciled on the retry", 
   expect(stripe.callsOf("setSeats").at(-1)?.input).toMatchObject({ seats: 4 });
   expect((await row()).stripeSeats).toBe(4);
   await f.db.delete(member).where(eq(member.userId, "dave"));
-  loop.changed([accessHint(f.orgA)]);
+  clock.runSync(loop.changed([accessHint(f.orgA)]));
   await clock.settle();
   await stop();
   const [subscription] = stripe.subscriptions.values();
@@ -137,7 +143,7 @@ test("marking an organization complimentary cancels its live subscription", asyn
   const { fixture } = await setUp();
   const { stripe, loop, clock, stop } = await running(fixture);
   const marked = await markComplimentary(f.db, f.orgA, { until: null, note: "Partner" });
-  loop.changed(marked.hints);
+  clock.runSync(loop.changed(marked.hints));
   await clock.settle();
   await stop();
   expect([...stripe.subscriptions.values()].map(({ status }) => status)).toEqual(["canceled"]);
@@ -149,10 +155,12 @@ test("marking an organization complimentary cancels its live subscription", asyn
 test("unmarking starts a fresh trial on the row, and billing setup then gives it its own subscription", async () => {
   const { fixture, customerId, subscriptionId } = await setUp();
   const { stripe, loop, clock, stop } = await running(fixture);
-  loop.changed((await markComplimentary(f.db, f.orgA, { until: null, note: null })).hints);
+  clock.runSync(
+    loop.changed((await markComplimentary(f.db, f.orgA, { until: null, note: null })).hints),
+  );
   await clock.settle();
   const unmarked = await unmarkComplimentary(f.db, f.orgA);
-  loop.changed(unmarked.hints);
+  clock.runSync(loop.changed(unmarked.hints));
   await clock.settle();
   await stop();
   const trial = await row();
@@ -206,7 +214,7 @@ test.each([
     if (actual === "active") expect(reconciled.currentPeriodEnd).toEqual(renewed);
     // Reconciled rows are no longer due: hints and backstops read Stripe no more.
     const reads = stripe.callsOf("subscriptions").length;
-    loop.changed([accessHint(f.orgA)]);
+    clock.runSync(loop.changed([accessHint(f.orgA)]));
     await clock.advance(15 * minute);
     await stop();
     expect(stripe.callsOf("subscriptions")).toHaveLength(reads);
@@ -225,7 +233,7 @@ test("a row that still looks due after Stripe was read is read again only after 
     .where(eq(organizationBilling.organizationId, f.orgA));
   await clock.advance(15 * minute);
   const reads = stripe.callsOf("subscriptions").length;
-  loop.changed([accessHint(f.orgA)]);
+  clock.runSync(loop.changed([accessHint(f.orgA)]));
   await clock.settle();
   expect(stripe.callsOf("subscriptions")).toHaveLength(reads);
   await clock.advance(15 * minute);

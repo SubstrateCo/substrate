@@ -13,7 +13,7 @@ import { setupDatabase } from "../../../../../packages/database/src/testing/data
 import { MailDeliveryError } from "../../mail/errors";
 import type { WorkspaceDeletionNotice } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
-import { fakeTimers } from "../../shared/test-support";
+import { effectClock } from "../../shared/test-support";
 import { createMeetingIce } from "../meetings/ice/turn";
 import { createDisabledMeetingSfu } from "../meetings/sfu/sfu";
 import { createOrganizationPurgeService } from "../organizations/purge-service";
@@ -63,10 +63,10 @@ function fakeMail(now: () => number) {
   return { mail, sent, state };
 }
 
-function harness(options: { enabled?: boolean; failPurge?: Set<string> } = {}) {
-  let loop: ReturnType<typeof createOrganizationDeletionLoop> | undefined;
-  const clock = fakeTimers(start, () => loop!.idle());
-  const { mail, sent, state } = fakeMail(() => clock.timers.now());
+async function harness(options: { enabled?: boolean; failPurge?: Set<string> } = {}) {
+  let idle = Effect.void;
+  const clock = await effectClock(start, () => idle);
+  const { mail, sent, state } = fakeMail(clock.now);
   const purged: string[] = [];
   const purgeService = createOrganizationPurgeService({
     db: f.db,
@@ -85,13 +85,25 @@ function harness(options: { enabled?: boolean; failPurge?: Set<string> } = {}) {
       return result;
     },
   };
-  const deletion = createOrganizationDeletion({ db: f.db, purge, mail, timers: clock.timers });
-  loop = createOrganizationDeletionLoop({
+  const deletion = createOrganizationDeletion({ db: f.db, purge, mail, now: clock.now });
+  return {
+    clock,
+    async start() {
+      const loop = await clock.run(
+        createOrganizationDeletionLoop({ deletion, enabled: options.enabled ?? true }),
+      );
+      idle = loop.idle;
+      await clock.run(idle);
+      return clock.stop;
+    },
     deletion,
-    enabled: options.enabled ?? true,
-    timers: clock.timers,
-  });
-  return { clock, deletion, loop, mail, sent, state, purged, purge };
+    mail,
+    sent,
+    state,
+    purged,
+    purge,
+    [Symbol.asyncDispose]: clock.stop,
+  };
 }
 
 const exists = async (organizationId = f.orgA) =>
@@ -118,8 +130,8 @@ async function warned(organizationId: string, lockedAt: Date) {
 test("a trial that never paid: the owner is told, warned on day 5, and the workspace is purged on day 7, not a second sooner", async () => {
   const trialEnd = at(-30 * minute);
   await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt: trialEnd });
-  const h = harness();
-  const stop = h.loop.start();
+  await using h = await harness();
+  const stop = await h.start();
   await h.clock.settle();
   // The loop's one timer is the lock mail's due time, an hour after the trial's end.
   expect(h.clock.pending()).toEqual([trialEnd.getTime() + hour]);
@@ -140,7 +152,7 @@ test("a trial that never paid: the owner is told, warned on day 5, and the works
     at: trialEnd.getTime() + 5 * day,
   });
   expect(h.sent.at(-1)!.notice!.deletionAt).toEqual(deletionDueAt);
-  await h.clock.advance(deletionDueAt.getTime() - 1000 - h.clock.timers.now());
+  await h.clock.advance(deletionDueAt.getTime() - 1000 - h.clock.now());
   expect(await exists()).toBe(true);
   // The loop's timer is set for the deletion date itself.
   expect(h.clock.pending()).toContain(deletionDueAt.getTime());
@@ -167,8 +179,8 @@ test("a paid subscription that ended: the final warning comes on day 28 and the 
     subscriptionEndedAt: at(0),
     everPaid: true,
   });
-  const h = harness();
-  const stop = h.loop.start();
+  await using h = await harness();
+  const stop = await h.start();
   await h.clock.advance(30 * day);
   await stop();
   expect(kinds(h.sent)).toEqual([
@@ -182,7 +194,7 @@ test("a paid subscription that ended: the final warning comes on day 28 and the 
 
 test("a payment that lands after the schedule found the organization stops its purge", async () => {
   await warned(f.orgA, at(-7 * day));
-  const h = harness();
+  await using h = await harness();
   const { organizationIds } = await h.deletion.due(start, hour);
   expect(organizationIds).toEqual([f.orgA]);
   // The webhook's write lands between the probe and the step: Stripe reports the new subscription
@@ -199,7 +211,7 @@ test("a payment that lands after the schedule found the organization stops its p
 
 test("a complimentary mark that lands after the schedule found the organization stops its purge", async () => {
   await warned(f.orgA, at(-7 * day));
-  const h = harness();
+  await using h = await harness();
   expect((await h.deletion.due(start, hour)).organizationIds).toEqual([f.orgA]);
   await markComplimentary(f.db, f.orgA, { until: null, note: "Partner" });
   expect(await h.deletion.process(f.orgA)).toBe("not_due");
@@ -214,8 +226,8 @@ test("without a final warning there is no purge: it is sent first, and the purge
     trialEndsAt: at(-10 * day),
     notifiedLockAt: at(-10 * day),
   });
-  const h = harness();
-  const stop = h.loop.start();
+  await using h = await harness();
+  const stop = await h.start();
   await h.clock.settle();
   expect(await exists()).toBe(true);
   expect(kinds(h.sent)).toEqual([{ kind: "deletionWarning", to: "alice@example.com", at: start }]);
@@ -234,21 +246,21 @@ test("while mail is down, mails are retried with backoff and the purge waits; no
     trialEndsAt: at(-10 * day),
     notifiedLockAt: at(-10 * day),
   });
-  const h = harness();
+  await using h = await harness();
   h.state.failures = 1_000;
-  const stop = h.loop.start();
+  const stop = await h.start();
   await h.clock.advance(3 * day);
   expect(await exists()).toBe(true);
   expect(h.sent).toEqual([]);
   // Retries back off to one an hour, held by the lease, so no instance retries sooner.
   const lease = (await billing())!.deletionLeaseUntil!.getTime();
-  expect(lease - h.clock.timers.now()).toBeLessThanOrEqual(hour);
-  expect(lease).toBeGreaterThan(h.clock.timers.now());
+  expect(lease - h.clock.now()).toBeLessThanOrEqual(hour);
+  expect(lease).toBeGreaterThan(h.clock.now());
   h.state.failures = 0;
   await h.clock.advance(hour);
   const warning = h.sent.find(({ kind }) => kind === "deletionWarning")!;
   expect(warning).toBeDefined();
-  await h.clock.advance(2 * day - 1000 - (h.clock.timers.now() - warning.at));
+  await h.clock.advance(2 * day - 1000 - (h.clock.now() - warning.at));
   expect(await exists()).toBe(true);
   await h.clock.advance(1000);
   await stop();
@@ -258,9 +270,9 @@ test("while mail is down, mails are retried with backoff and the purge waits; no
 
 test("a failed deleted mail is retried after the purge", async () => {
   await warned(f.orgA, at(-7 * day));
-  const h = harness();
+  await using h = await harness();
   h.state.failures = 1;
-  const stop = h.loop.start();
+  const stop = await h.start();
   await h.clock.settle();
   expect(await exists()).toBe(false);
   expect(h.sent).toEqual([]);
@@ -273,8 +285,8 @@ test("a failed deleted mail is retried after the purge", async () => {
 
 test("each mail goes out once per lock period, and again in a new lock period", async () => {
   await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt: at(0) });
-  const h = harness();
-  const stop = h.loop.start();
+  await using h = await harness();
+  const stop = await h.start();
   await h.clock.advance(4 * day);
   expect(h.sent.map(({ kind }) => kind)).toEqual(["workspaceLocked"]);
   // The owner pays; the subscription later ends: a new lock period.
@@ -303,8 +315,8 @@ test("a failing purge does not hold up another organization, and is retried", as
   await warned(f.orgA, at(-7 * day));
   await warned(f.orgB, at(-7 * day));
   const failPurge = new Set([f.orgA]);
-  const h = harness({ failPurge });
-  const stop = h.loop.start();
+  await using h = await harness({ failPurge });
+  const stop = await h.start();
   await h.clock.settle();
   expect(h.purged).toEqual([f.orgB]);
   expect(await exists()).toBe(true);
@@ -320,9 +332,9 @@ test("a failing purge does not hold up another organization, and is retried", as
 
 test("with the kill switch off, nothing is mailed or purged and the database is not read", async () => {
   await warned(f.orgA, at(-7 * day));
-  const h = harness({ enabled: false });
+  await using h = await harness({ enabled: false });
   const { statements } = await measureDatabaseWork(async () => {
-    const stop = h.loop.start();
+    const stop = await h.start();
     await h.clock.advance(30 * day);
     await stop();
   });
@@ -333,8 +345,8 @@ test("with the kill switch off, nothing is mailed or purged and the database is 
 
 test("two instances at once send one mail and purge once", async () => {
   await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt: at(-day) });
-  const first = harness();
-  const second = harness();
+  await using first = await harness();
+  await using second = await harness();
   // A slow mail server: the first send is still open when the second instance tries.
   const reached = Promise.withResolvers<void>();
   const slow = Promise.withResolvers<void>();
@@ -367,9 +379,9 @@ test("a run with nothing due is one read-only statement and opens no transaction
     { organizationId: f.orgA, trialEndsAt: at(-day), notifiedLockAt: at(-day) },
     { organizationId: f.orgB, complimentary: true },
   ]);
-  const h = harness();
+  await using h = await harness();
   const { statements, result: pending } = await measureDatabaseWork(async () => {
-    const stop = h.loop.start();
+    const stop = await h.start();
     await h.clock.settle();
     const timers = h.clock.pending();
     await stop();

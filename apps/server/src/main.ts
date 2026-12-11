@@ -65,15 +65,18 @@ const refresh = createRedisPublisher({
     await recordOutbox(db, hints);
   },
   finish: published.finish,
-  retry: () => outboxRelay.retry(),
+  retry: () => Effect.runSync(outboxRelay.retry),
 });
-const outboxRelay = createOutboxRelay({
-  claim: () => claimOutbox(db),
-  send: refresh.send,
-  // Claimed batches wait at least 5 s before another claim, far beyond the 50 ms delete batch.
-  finish: published.finish,
-  reportFailure: (message) => console.warn(message),
-});
+const outboxScope = Effect.runSync(Scope.make());
+const outboxRelay = Effect.runSync(
+  createOutboxRelay({
+    claim: () => claimOutbox(db),
+    send: refresh.send,
+    // Claimed batches wait at least 5 s before another claim, far beyond the 50 ms delete batch.
+    finish: published.finish,
+    reportFailure: (message) => console.warn(message),
+  }).pipe(Effect.provideService(Scope.Scope, outboxScope)),
+);
 const repositories = createRepositories(db, { workspaceCacheMs: 30_000 });
 function forgetWorkspaces(filter?: { userId?: string; organizationId?: string }) {
   repositories.forgetWorkspaces(filter);
@@ -83,9 +86,9 @@ const publish = createCommittedPublisher({
   analytics,
   publish: (hints, stored) => {
     changesWorkspace(hints, forgetWorkspaces);
-    meetingSweeper.changed(hints);
-    leaseSweeper.changed(hints);
-    stripeBillingLoop?.changed(hints);
+    Effect.runSync(meetingSweeper.changed(hints));
+    Effect.runSync(leaseSweeper.changed(hints));
+    Effect.runSync(stripeBillingLoop?.changed(hints) ?? Effect.void);
     return refresh.publish(hints, stored);
   },
   sharingMail: { trigger: () => Effect.runSync(sharingMail.trigger) },
@@ -93,16 +96,27 @@ const publish = createCommittedPublisher({
     trigger: () => Effect.runSync(push.trigger),
     queueAgentWork: (userIds) => Effect.runSync(push.queueAgentWork(userIds)),
   },
-  routines: { wake: () => routineScheduler.wake() },
+  routines: { wake: () => Effect.runSync(routineScheduler.wake()) },
 });
 const stripeClient = environment.stripe ? createStripeBilling(environment.stripe) : undefined;
 const stripe = stripeClient && {
   client: stripeClient,
   work: createStripeBillingWork({ db, publish, stripe: stripeClient }),
 };
-const stripeBillingLoop = stripe && createStripeBillingLoop({ db, work: stripe.work });
-const routineScheduler = createRoutineScheduler({ db, publish });
-const leaseSweeper = createLeaseSweeper({ db, publish });
+const workerScope = Effect.runSync(Scope.make());
+const stripeBillingLoop =
+  stripe &&
+  Effect.runSync(
+    createStripeBillingLoop({ db, work: stripe.work }).pipe(
+      Effect.provideService(Scope.Scope, workerScope),
+    ),
+  );
+const routineScheduler = Effect.runSync(
+  createRoutineScheduler({ db, publish }).pipe(Effect.provideService(Scope.Scope, workerScope)),
+);
+const leaseSweeper = Effect.runSync(
+  createLeaseSweeper({ db, publish }).pipe(Effect.provideService(Scope.Scope, workerScope)),
+);
 const auth = createAuth({
   rateLimiter,
   analytics,
@@ -122,9 +136,9 @@ const realtime = createRealtimeService({
   auth,
   onChanges: (changes) => {
     changesWorkspace(changes, forgetWorkspaces);
-    meetingSweeper.changed(changes);
-    leaseSweeper.changed(changes);
-    stripeBillingLoop?.changed(changes);
+    Effect.runSync(meetingSweeper.changed(changes));
+    Effect.runSync(leaseSweeper.changed(changes));
+    Effect.runSync(stripeBillingLoop?.changed(changes) ?? Effect.void);
   },
 });
 // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
@@ -162,7 +176,9 @@ const services = createServices({
     environment.meetingSfu.apiURL !== "https://rtc.live.cloudflare.com/v1",
   ),
 });
-const meetingSweeper = createMeetingSweeper(services.meetings);
+const meetingSweeper = Effect.runSync(
+  createMeetingSweeper(services.meetings).pipe(Effect.provideService(Scope.Scope, workerScope)),
+);
 const scopes = createScopes({
   rateLimiter,
   api: sessions.api,
@@ -186,7 +202,6 @@ const push = Effect.runSync(
   ),
 );
 const stopPush = () => Effect.runPromise(Scope.close(pushScope, Exit.void));
-await realtime.start();
 const sharingMailScope = Effect.runSync(Scope.make());
 const sharingMail = Effect.runSync(
   createSharingMail({ db, mail, publish }).pipe(
@@ -201,7 +216,9 @@ const calendarSync = Effect.runSync(
   ),
 );
 const stopCalendarSync = () => Effect.runPromise(Scope.close(calendarSyncScope, Exit.void));
-const stopOutboxRelay = outboxRelay.start();
+const realtimeScope = Effect.runSync(Scope.make());
+await Effect.runPromise(realtime.start.pipe(Effect.provideService(Scope.Scope, realtimeScope)));
+const stopOutboxRelay = () => Effect.runPromise(Scope.close(outboxScope, Exit.void));
 const server = Bun.serve({
   port: environment.port,
   websocket: realtimeRoutes.websocket,
@@ -230,26 +247,18 @@ void cleanup();
 const cleanupTimer = setInterval(() => void cleanup(), 60 * 60_000);
 cleanupTimer.unref();
 
-const stopLeaseSweeper = leaseSweeper.start();
-
-const stopMeetingSweeper = meetingSweeper.start();
-
-const stopRoutineScheduler = routineScheduler.start();
-
-const stopStripeBilling = stripeBillingLoop?.start() ?? (async () => {});
-
 // Without Stripe nobody can pay, so no locked workspace is ever deleted.
-const organizationDeletion =
-  stripe &&
-  createOrganizationDeletionLoop({
-    enabled: environment.deleteLockedOrganizations,
-    deletion: createOrganizationDeletion({
-      db,
-      purge: services.organizationPurge,
-      mail: billingMail,
-    }),
-  });
-const stopOrganizationDeletion = organizationDeletion?.start() ?? (async () => {});
+if (stripe)
+  Effect.runSync(
+    createOrganizationDeletionLoop({
+      enabled: environment.deleteLockedOrganizations,
+      deletion: createOrganizationDeletion({
+        db,
+        purge: services.organizationPurge,
+        mail: billingMail,
+      }),
+    }).pipe(Effect.provideService(Scope.Scope, workerScope)),
+  );
 
 let reviewing = false;
 async function scheduleReviews() {
@@ -274,16 +283,12 @@ function shutdown() {
   if (stopping) return;
   stopping = true;
   clearInterval(cleanupTimer);
-  void stopLeaseSweeper();
-  void stopMeetingSweeper();
-  void stopRoutineScheduler();
-  void stopStripeBilling();
   clearInterval(reviewTimer);
-  realtime.stop();
   rateLimiter.close();
   void server
     .stop(true)
-    .then(() => stopOrganizationDeletion())
+    .then(() => Effect.runPromise(Scope.close(workerScope, Exit.void)))
+    .then(() => Effect.runPromise(Scope.close(realtimeScope, Exit.void)))
     .then(() => stopSharingMail())
     .then(() => stopPush())
     .then(() => stopCalendarSync())
