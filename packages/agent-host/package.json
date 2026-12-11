@@ -16,6 +16,7 @@
     "@substrate/contracts": "workspace:*",
     "@substrate/harness-runtime": "workspace:*",
     "effect": "^4.2.1",
+    "gpt-tokenizer": "^4.1.2",
     "zod": "catalog:"
   },
   "devDependencies": {

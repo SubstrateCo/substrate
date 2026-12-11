@@ -7,6 +7,7 @@ import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { classifyFailure } from "./failures.ts";
 import type { InputReceipts } from "./input-receipts.ts";
+import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { createScopedMemory } from "./memory/memory.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import type { TurnExecutor } from "./turn-executor.ts";
@@ -81,7 +82,18 @@ export function createSteering(
       for (const item of items) await reportSteer(state, item.id, "undelivered");
       return;
     }
+    const native = await context.store.nativeSessions.get(org, state.sessionId);
+    try {
+      new MemoryBudget(native?.prefix ?? "");
+    } catch (error) {
+      if (!(error instanceof MemoryBudgetError)) throw error;
+      context.log(error.message);
+      for (const item of items) await reportSteer(state, item.id, "undelivered");
+      return;
+    }
     for (const item of items) {
+      const budget = new MemoryBudget(native?.prefix ?? "");
+      const scopedMemory = createScopedMemory(context, state.userAgentId, budget);
       const rendered = hidden.has(item.id)
         ? []
         : envelopeItems(item, { sessionKind: state.session.kind, messages });
@@ -89,18 +101,18 @@ export function createSteering(
         await reportSteer(state, item.id, "inaccessible");
         continue;
       }
-      const scopedMemory = createScopedMemory(context, state.userAgentId);
+      const enriched =
+        state.session.kind === "memory"
+          ? rendered
+          : await Promise.all(rendered.map((entry) => scopedMemory(item, entry)));
       const text = renderEnvelope({
         time: new Date(context.now()).toISOString(),
         local: localTime(context.now()),
         session: state.session.kind,
         kind: state.kind,
         attempt: state.attempt,
-        changes: [],
-        items:
-          state.session.kind === "memory"
-            ? rendered
-            : await Promise.all(rendered.map((entry) => scopedMemory(item, entry))),
+        changes: budget.notice() ? [budget.notice()] : [],
+        items: enriched,
         resume: null,
       });
       if (await steerInput(state, item.id, text))

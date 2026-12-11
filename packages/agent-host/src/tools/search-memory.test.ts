@@ -1,0 +1,71 @@
+import type { MemoryEntry } from "@substrate/contracts/agent-work";
+
+import { memoryTokens } from "../runtime/memory/budget.ts";
+import { searchMemory } from "./search-memory.ts";
+import { expect, test } from "bun:test";
+
+function entry(index: number, text: string): MemoryEntry {
+  return {
+    id: `00000000-0000-4000-8000-${index.toString().padStart(12, "0")}`,
+    scope: { kind: "notes" },
+    text,
+    expiresAt: null,
+    originTurnId: null,
+    originConversationId: null,
+    originThreadId: null,
+    originPrivate: true,
+    sources: [],
+    createdAt: index,
+    updatedAt: index,
+  };
+}
+
+test("search returns complete entries in bounded pages without losing overflow entries", () => {
+  const entries = Array.from({ length: 50 }, (_, index) =>
+    entry(index, `${index} ${"<&".repeat(240)}`),
+  );
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = searchMemory(entries, { cursor });
+    expect(memoryTokens(JSON.stringify({ success: true, data: page }))).toBeLessThanOrEqual(4000);
+    expect(page.entries.length).toBeGreaterThan(0);
+    expect(page.entries.every((item) => item.originPrivate)).toBe(true);
+    seen.push(...page.entries.map((item) => item.id));
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  expect(seen).toEqual(entries.map((item) => item.id));
+});
+
+test("query, scope and ID filters narrow stored memory without dropping the privacy marker", () => {
+  const entries = [entry(1, "Waiting for Launch."), entry(2, "Waiting for draft.")];
+  expect(searchMemory(entries, { query: "launch", scope: { kind: "notes" } }).entries).toEqual([
+    expect.objectContaining({ id: entries[0]!.id, originPrivate: true }),
+  ]);
+  expect(searchMemory(entries, { scope: { kind: "profile" } }).entries).toEqual([]);
+  expect(searchMemory(entries, { id: entries[1]!.id }).entries).toEqual([
+    expect.objectContaining({ text: "Waiting for draft." }),
+  ]);
+});
+
+test("an oversized Unicode entry continues across bounded pages without losing text", () => {
+  const original = {
+    ...entry(1, "\u{10ffff}".repeat(1000)),
+    scope: { kind: "subscription" as const, id: crypto.randomUUID() },
+  };
+  let cursor: string | undefined;
+  let text = "";
+  let pages = 0;
+  do {
+    const page = searchMemory([original], { id: original.id, cursor });
+    expect(memoryTokens(JSON.stringify({ success: true, data: page }))).toBeLessThanOrEqual(4000);
+    const part = page.entries[0]!;
+    expect(part.offset).toBe(Array.from(text).length);
+    expect(part.complete).toBe(page.nextCursor === null);
+    text += part.text;
+    cursor = page.nextCursor ?? undefined;
+    pages++;
+  } while (cursor);
+  expect(pages).toBeGreaterThan(1);
+  expect(text).toBe(original.text);
+});

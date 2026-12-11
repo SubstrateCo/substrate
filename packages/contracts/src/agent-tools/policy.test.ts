@@ -31,8 +31,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 40,
-    hash: "63c54651897f448366f34ce1da8a536a0f70659804cd0ad9e260408a8390bcfc",
+    version: 41,
+    hash: "510e8f0d91457a9dc7f17a04d5959908f1647591a3ad5d92a496990e0c3b5f2e",
   });
 });
 

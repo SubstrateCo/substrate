@@ -55,7 +55,7 @@ test("routine tools run on the server; the host handles handoffs and memory", ()
       .filter(([, tool]) => tool.scope === "local")
       .map(([name]) => name)
       .sort(),
-  ).toEqual(["forget", "remember", "save_handoff", "update_memory"]);
+  ).toEqual(["forget", "remember", "save_handoff", "search_memory", "update_memory"]);
 });
 
 test("helper operations are not exposed", () => {

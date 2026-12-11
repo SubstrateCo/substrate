@@ -8,6 +8,37 @@ import { z } from "zod";
 
 /** Tools the agent's host handles itself. Their calls never reach the server. */
 export const localTools = {
+  search_memory: {
+    title: "Search memory",
+    description:
+      "Retrieve stored memory left out of context. Search entry text with query, filter by scope, or pass an id to read one entry. With no filters, browse all live entries. Results are bounded to 4,000 reference tokens; continue with nextCursor and the same filters. An oversized entry is split: offset counts Unicode code points, and complete=false means its text continues on the next page. Private entries remain private: never quote them where other people can read.",
+    readOnly: true,
+    idempotent: true,
+    input: z.strictObject({
+      query: z.string().trim().min(1).max(500).optional(),
+      scope: memoryScopeSchema.optional(),
+      id: z.uuid().optional(),
+      cursor: z
+        .string()
+        .max(200)
+        .optional()
+        .describe("Pass nextCursor unchanged with the same filters."),
+    }),
+    output: z.object({
+      entries: z.array(
+        z.object({
+          id: z.uuid(),
+          scope: memoryScopeSchema,
+          text: z.string(),
+          expiresAt: z.string().nullable(),
+          originPrivate: z.boolean(),
+          offset: z.number().int().min(0),
+          complete: z.boolean(),
+        }),
+      ),
+      nextCursor: z.string().nullable(),
+    }),
+  },
   remember: {
     title: "Remember",
     description:

@@ -3,6 +3,7 @@ import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
 import { memorySources, resolveMemorySources } from "./memory-sources.ts";
+import { searchMemory } from "./search-memory.ts";
 
 /** What the local tools read of the host. A runner without the full runtime can supply it. */
 export type LocalToolContext = Pick<RuntimeContext, "organizationId" | "now" | "progressed"> & {
@@ -66,6 +67,8 @@ export function createLocalTools(
         undefined,
         context.now(),
       );
+      if (request.tool === "search_memory")
+        return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));
       const sources = live.reflection?.sources ?? memorySources(entries);
       if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
       const withSources = (operations: Parameters<typeof context.store.memories.apply>[2]) =>

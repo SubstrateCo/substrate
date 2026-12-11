@@ -37,6 +37,7 @@ import {
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures.ts";
+import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { createScopedMemory, memoryChanges } from "./memory/memory.ts";
 import { reflectInput } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
@@ -377,17 +378,10 @@ export function createTurnExecutor(
     const messages = new Map(sources.messages.map((message) => [message.id, message]));
     const inaccessible = inaccessibleItems(batch, sources);
     const remaining = sortItems(batch.filter((item) => !inaccessible.includes(item)));
-    const scopedMemory = createScopedMemory(context, turn.userAgentId);
-    const items = (
-      await Promise.all(
-        remaining.map(async (item) => {
-          const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
-          return rendered
-            ? [session.kind === "memory" ? rendered : await scopedMemory(item, rendered)]
-            : [];
-        }),
-      )
-    ).flat();
+    const items = remaining.flatMap((item) => {
+      const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
+      return rendered ? [rendered] : [];
+    });
     const reflection = session.kind === "memory" ? await reflectInput(context, hostTurn) : null;
     if (reflection) for (const item of items) item.body = reflection.text;
     let threadSeenAt: string | null = null;
@@ -469,20 +463,40 @@ export function createTurnExecutor(
         : await prefix(native, agent, turn.handoff, main, profileAndNotes);
     const previous = await context.store.turnRuns.firstMemoryCursor(org, turn.id);
     const memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
-    const memory = main
-      ? await memoryChanges(
+    let memory: string | null = null;
+    let budget: MemoryBudget | undefined;
+    try {
+      if (main) {
+        budget = new MemoryBudget(managed.value);
+        memory = await memoryChanges(
           context,
           { ...native, prefix: managed.value, memoryCursor },
           profileAndNotes,
-        )
-      : null;
+          budget,
+        );
+        const scopedMemory = createScopedMemory(context, turn.userAgentId, budget);
+        const sources = new Map(loaded.remaining.map((item) => [item.id, item]));
+        for (let index = 0; index < loaded.items.length; index++) {
+          const item = loaded.items[index]!;
+          const source = sources.get(item.id);
+          if (source) loaded.items[index] = await scopedMemory(source, item);
+        }
+      }
+    } catch (error) {
+      if (error instanceof MemoryBudgetError) return needsAttention(ref, "failed", error.message);
+      return retryLater(ref, error);
+    }
     const envelope = renderEnvelope({
       time: new Date(context.now()).toISOString(),
       local: localTime(context.now()),
       session: session.kind,
       kind: turn.kind,
       attempt: turn.attempt,
-      changes: [...(await changes(native, turn.handoff)), ...(memory ? [memory] : [])],
+      changes: [
+        ...(await changes(native, turn.handoff)),
+        ...(memory ? [memory] : []),
+        ...(budget?.notice() ? [budget.notice()] : []),
+      ],
       items: loaded.items,
       resume,
     });

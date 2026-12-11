@@ -1,9 +1,10 @@
 import {
   createLocalTools,
+  createScopedMemory,
   handoffInstruction,
   memoryChanges,
   reflectInput,
-  scopedMemory,
+  MemoryBudget,
   type LocalToolTurn,
 } from "@substrate/agent-host";
 import {
@@ -516,12 +517,7 @@ export async function runScenario(
       for (const item of sortItems(batch)) {
         const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
         if (!rendered) continue;
-        // A subscription's or routine's own notes arrive beside its items, as the host does it.
-        items.push(
-          session.kind === "memory"
-            ? rendered
-            : await scopedMemory({ organizationId, now, store }, agent.id, item, rendered),
-        );
+        items.push(rendered);
       }
       if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
         const { conversationId, threadId } = session.origin;
@@ -570,14 +566,19 @@ export async function runScenario(
           await receipt("inaccessible");
           continue;
         }
+        const budget = new MemoryBudget(natives.get(session.id)?.prefix ?? "");
+        const scopedMemory = createScopedMemory({ organizationId, now, store }, agent.id, budget);
+        const enriched: EnvelopeItem[] = [];
+        for (const entry of rendered)
+          enriched.push(session.kind === "memory" ? entry : await scopedMemory(item, entry));
         const text = renderEnvelope({
           time: new Date(now()).toISOString(),
           local: localTime(now()),
           session: session.kind,
           kind: turn.kind,
           attempt: turn.attempt,
-          changes: [],
-          items: rendered,
+          changes: budget.notice() ? [budget.notice()] : [],
+          items: enriched,
           resume: null,
         });
         await host.execute({
@@ -609,7 +610,6 @@ export async function runScenario(
         ? await reflectInput({ organizationId, now, store }, hostTurn)
         : null;
       if (reflection) for (const item of loaded.items) item.body = reflection.text;
-      else for (const item of loaded.items) item.body = onClock(item.body);
       const review = reflection
         ? {
             through: reflection.through,
@@ -635,19 +635,36 @@ export async function runScenario(
         native.epoch > 0 && native.epochTurns === 0
           ? await store.handoffs.get(organizationId, session.id, native.epoch - 1)
           : undefined;
+      const budget = keeper ? undefined : new MemoryBudget(native.prefix);
       const memory = keeper
         ? null
         : await memoryChanges(
             { organizationId, now: () => memoryAt, store },
             { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
+            undefined,
+            budget,
           );
+      if (!keeper) {
+        const scopedMemory = createScopedMemory({ organizationId, now, store }, agent.id, budget);
+        const sources = new Map(loaded.batch.map((item) => [item.id, item]));
+        for (let index = 0; index < loaded.items.length; index++) {
+          const item = loaded.items[index]!;
+          const source = sources.get(item.id);
+          if (source) loaded.items[index] = await scopedMemory(source, item);
+        }
+        for (const item of loaded.items) item.body = onClock(item.body);
+      }
       const envelope = renderEnvelope({
         time: new Date(memoryAt).toISOString(),
         local: localTime(memoryAt),
         session: session.kind,
         kind: turn.kind,
         attempt: turn.attempt,
-        changes: [...(handoff ? [handoffChange(handoff)] : []), ...(memory ? [memory] : [])],
+        changes: [
+          ...(handoff ? [handoffChange(handoff)] : []),
+          ...(memory ? [memory] : []),
+          ...(budget?.notice() ? [budget.notice()] : []),
+        ],
         items: loaded.items,
         resume: null,
       });

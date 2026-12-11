@@ -8,6 +8,7 @@ import type { HostItem } from "@substrate/contracts/agent-work/control";
 
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
+import type { MemoryBudget } from "./budget.ts";
 
 export type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
   store: Pick<RuntimeContext["store"], "memories">;
@@ -18,6 +19,7 @@ export async function memoryChanges(
   native: Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">,
   /** The live profile and notes entries, when the caller already read them. */
   profileAndNotes?: () => Promise<MemoryEntry[]>,
+  budget?: MemoryBudget,
 ) {
   const org = context.organizationId;
   const now = context.now();
@@ -36,23 +38,49 @@ export async function memoryChanges(
           native.memoryCursor,
           now,
         );
-  const entries =
+  let entries =
     native.memoryCursor === null && native.prefix?.includes("## What you remember")
       ? delta.entries.filter((entry) => entry.scope.kind !== "profile")
       : delta.entries;
+  const rules =
+    native.memoryCursor === null
+      ? delta.entries.filter((entry) => entry.scope.kind === "profile" && !entries.includes(entry))
+      : [];
+  if (budget) {
+    const required = entries.filter((entry) => entry.scope.kind === "profile");
+    const notes = entries
+      .filter((entry) => entry.scope.kind === "notes")
+      .sort(
+        (a, b) =>
+          Number(b.text.startsWith(memoryTodoPrefix)) -
+            Number(a.text.startsWith(memoryTodoPrefix)) ||
+          b.updatedAt - a.updatedAt ||
+          a.id.localeCompare(b.id),
+      );
+    entries = required;
+    if (!budget.fits(renderMemoryChanges(entries, rules, delta.removedIds) ?? ""))
+      budget.require(renderMemoryChanges(entries, rules, delta.removedIds) ?? "");
+    for (const note of notes) {
+      const after = renderMemoryChanges([...entries, note], rules, delta.removedIds) ?? "";
+      // Check the complete candidate, so headings and expiry/ID metadata count too.
+      if (budget.fits(after)) entries.push(note);
+      else budget.omit();
+    }
+    budget.require(renderMemoryChanges(entries, rules, delta.removedIds) ?? "");
+  }
+  return renderMemoryChanges(entries, rules, delta.removedIds);
+}
+
+function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], removedIds: string[]) {
   // Work that a memory review set stands apart from what the agent only has to know.
   const todo = entries.filter(
     (entry) => entry.scope.kind === "notes" && entry.text.startsWith(memoryTodoPrefix),
   );
   const known = entries.filter((entry) => !todo.includes(entry));
-  const lines = [...known.map(memoryLine), ...delta.removedIds.map((id) => `- [${id}]`)];
+  const lines = [...known.map(memoryLine), ...removedIds.map((id) => `- [${id}]`)];
   // The first turn of a session restates the owner's rules in the turn itself. The prefix holds
   // them too, but a harness that checks whether an action was asked for reads the conversation:
   // without this, it refuses work that only a remembered rule asks for.
-  const rules =
-    native.memoryCursor === null
-      ? delta.entries.filter((entry) => entry.scope.kind === "profile" && !entries.includes(entry))
-      : [];
   const blocks = [
     ...(rules.length
       ? [
@@ -70,8 +98,9 @@ export async function memoryChanges(
 }
 
 /** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
-export function createScopedMemory(context: MemoryContext, agentId: string) {
+export function createScopedMemory(context: MemoryContext, agentId: string, budget?: MemoryBudget) {
   let loaded: Promise<MemoryEntry[]> | undefined;
+  const shown = new Set<string>();
   return async (source: HostItem, item: EnvelopeItem) => {
     const ref = source.sourceRef;
     const subscriptionId = "subscriptionId" in ref ? ref.subscriptionId : undefined;
@@ -94,13 +123,29 @@ export function createScopedMemory(context: MemoryContext, agentId: string) {
           ]
         : [subscriptionId ?? routineId!];
     const kind = routineId ? "routine" : "subscription";
-    const blocks = keys.map((id) => {
+    const blocks = keys.flatMap((id) => {
       const matching = entries.filter(
         (entry) => entry.scope.kind === kind && entry.scope.id === id,
       );
-      return scopedMemoryBlock(kind, id, matching);
+      if (!budget) return [scopedMemoryBlock(kind, id, matching)];
+      if (!matching.length) {
+        const empty = scopedMemoryBlock(kind, id, []);
+        return budget.include(`\n${empty}`) ? [empty] : [];
+      }
+      const selected: MemoryEntry[] = [];
+      for (const entry of matching) {
+        if (shown.has(entry.id)) continue;
+        shown.add(entry.id);
+        const block = scopedMemoryBlock(kind, id, [...selected, entry]);
+        if (budget.fits(`\n${block}`)) selected.push(entry);
+        else budget.omit();
+      }
+      if (!selected.length) return [];
+      const block = scopedMemoryBlock(kind, id, selected);
+      budget.require(`\n${block}`);
+      return [block];
     });
-    return { ...item, body: [item.body, ...blocks].join("\n") };
+    return blocks.length ? { ...item, body: [item.body, ...blocks].join("\n") } : item;
   };
 }
 
