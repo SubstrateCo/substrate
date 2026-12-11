@@ -135,6 +135,22 @@ test("a trial lasts 14 days from the organization's creation", () => {
   expect(trialEnd(now)).toEqual(at(14));
 });
 
+test.each([false, true])(
+  "missing access-end dates cannot make an organization due for deletion (ever paid: %s)",
+  (everPaid) => {
+    const facts = trial({ trialEndsAt: null, everPaid });
+    for (const elapsed of [0, 7, 30, 365]) {
+      const checkedAt = at(elapsed);
+      expect(billingAccess(facts, checkedAt)).toMatchObject({
+        state: "locked",
+        open: false,
+        lockedAt: checkedAt,
+        deletionDueAt: at(elapsed + (everPaid ? 30 : 7)),
+      });
+    }
+  },
+);
+
 test("billing is set up while a subscription can continue, and not before setup or after it ended", () => {
   const setUp = (subscriptionStatus: BillingFacts["subscriptionStatus"]) =>
     billingNotice(trial({ subscriptionStatus }), now)?.billingSetUp;

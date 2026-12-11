@@ -176,8 +176,6 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
       hasConnected = true;
       const generation = epoch;
       let attempts = 0;
-      // The last cursor received in this generation: a reconnect asks to resume from it. A new
-      // `connect` starts a new generation, whose first connection reads everything.
       let cursor: string | undefined;
       function open() {
         if (generation !== epoch || !transition("connect")) return;

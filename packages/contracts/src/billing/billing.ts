@@ -87,8 +87,6 @@ export function billingAccess(facts: BillingFacts, now: Date): BillingAccess {
       open: true,
     };
   if (trialEndsAt && now < trialEndsAt) return { ...base, state: "trial", open: true };
-  // A row always has a trial end or is complimentary; `now` only guards a row without either, so
-  // that it is never due for deletion.
   const lockedAt =
     later([
       trialEndsAt,

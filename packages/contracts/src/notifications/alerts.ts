@@ -81,7 +81,6 @@ export function shouldAlert(input: {
   now: Date;
 }) {
   const { workspace, conversation, now } = input;
-  // A followed record's update is for the feed only.
   if (input.kind === "update") return false;
   if (!alertsAllowed(input)) return false;
   if (input.kind === "assignment") return workspace.assignments;

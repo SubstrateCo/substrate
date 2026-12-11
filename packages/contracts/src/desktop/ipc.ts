@@ -51,7 +51,6 @@ export function handleBridge<M extends BridgeMethods>(
   },
 ) {
   return async (method: string, value?: IpcValue): Promise<BridgeResults<M>> => {
-    // Electron delivers renderer arguments untyped, so the method name is checked here too.
     const name = z.string().safeParse(method);
     if (!name.success || !Object.hasOwn(methods, name.data))
       throw new Error("Invalid bridge operation.");
