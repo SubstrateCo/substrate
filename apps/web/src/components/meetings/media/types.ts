@@ -1,12 +1,13 @@
 import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
-import type { MeetingSourceState } from "@substrate/contracts/meetings";
+import type { meetingQualityInput, MeetingSourceState } from "@substrate/contracts/meetings";
 
 import type { MeetingFallback } from "./fallback";
 import type { MeetingMediaMetrics } from "./stats";
 import type { PartyTracks } from "partytracks/client";
+import type { z } from "zod";
 
-export type MediaSource = "microphone" | "camera" | "screen";
-export type CameraQuality = "high" | "low";
+export type MediaSource = keyof MeetingSourceState;
+export type CameraQuality = z.output<typeof meetingQualityInput>["tracks"][number]["quality"];
 export interface AudioEnergySample {
   id: string;
   energy: number;
@@ -65,6 +66,10 @@ export interface MeetingMediaState {
   /** Only messages the user can act on. */
   error: string | null;
 }
+export type MeetingActiveConnectionState = Exclude<
+  MeetingMediaState["connection"],
+  "idle" | "left"
+>;
 export type MediaRecoveryReason =
   | "publication-stall"
   | "reception-stall"

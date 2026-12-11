@@ -17,7 +17,10 @@ import { MeetingMediaController } from "@/components/meetings/media/controller";
 import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/media/demand";
 import { meetingMediaError } from "@/components/meetings/media/errors";
 import { createMeetingMediaSignaling } from "@/components/meetings/media/signaling";
-import type { CameraQuality } from "@/components/meetings/media/types";
+import type {
+  CameraQuality,
+  MeetingActiveConnectionState,
+} from "@/components/meetings/media/types";
 import {
   MeetingAbsentMembers,
   MeetingCallStatus,
@@ -313,7 +316,7 @@ export function MeetingSession({
     (endReason !== "timed-out" && missing && snapshot.data?.call?.id === callId);
   const previousParticipants = useRef<Set<string> | null>(null);
   // Only the media transport shows on your tile. Control-plane failures show in the status row.
-  let connection: "connecting" | "connected" | "reconnecting" | "error" = "connected";
+  let connection: MeetingActiveConnectionState = "connected";
   if (media.connection === "connecting" || media.connection === "reconnecting")
     connection = media.connection;
   if (media.connection === "error") connection = "error";

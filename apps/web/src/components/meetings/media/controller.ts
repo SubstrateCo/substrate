@@ -25,6 +25,8 @@ import {
 } from "@/lib/device-preferences/media";
 import { BehaviorSubject, Subscription, of } from "rxjs";
 
+type DeviceSource = Exclude<MediaSource, "screen">;
+
 const sources: MediaSource[] = ["microphone", "camera", "screen"];
 const iceRefreshAgeMs = 11 * 60 * 60_000;
 /** The SDK retries rejected operations forever; Cloudflare's video-room invalidates a session after 15 s without an answer. */
@@ -376,7 +378,7 @@ export class MeetingMediaController {
     if (JSON.stringify(slot.encodings.value) !== JSON.stringify(encodings))
       slot.encodings.next(encodings);
   }
-  async setIntent(source: "microphone" | "camera", enabled: boolean) {
+  async setIntent(source: DeviceSource, enabled: boolean) {
     if (this.isLeft()) return;
     this.setLocal(source, { intended: enabled });
     if (enabled) await this.capture(source);
@@ -468,7 +470,7 @@ export class MeetingMediaController {
     }
     return this.schedule();
   }
-  private async capture(source: "microphone" | "camera") {
+  private async capture(source: DeviceSource) {
     if (this.isLeft()) return;
     ++this.deviceScan;
     const revision = ++this.captures[source];

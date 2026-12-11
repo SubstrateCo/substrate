@@ -1,9 +1,11 @@
+import type { MeetingDirection } from "@substrate/contracts/meetings";
+
 import type { MediaSource } from "./types";
 
 export type ConnectionQuality = "healthy" | "tolerable" | "unhealthy" | "bad";
 export interface MediaStatsBinding {
   trackId: string;
-  direction: "send" | "receive";
+  direction: Exclude<MeetingDirection, "duplex">;
   source: MediaSource;
   participantId?: string;
   expected: boolean;
@@ -11,7 +13,7 @@ export interface MediaStatsBinding {
 }
 export interface MediaTrackMetrics {
   trackId: string;
-  direction: "send" | "receive";
+  direction: MediaStatsBinding["direction"];
   source: MediaSource;
   participantId?: string;
   bytes: number;

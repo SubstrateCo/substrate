@@ -4,7 +4,8 @@ import { z } from "zod";
 const resourceId = z.string().min(1).max(256);
 export const partytracksConnection = z.object({ sessionId: resourceId });
 const mid = z.string().min(1).max(64);
-const track = z.object({
+const simulcastOrdering = z.enum(["none", "asciibetical"]);
+export const partytracksTrack = z.object({
   location: z.enum(["local", "remote"]),
   trackName: resourceId,
   sessionId: resourceId.optional(),
@@ -12,13 +13,13 @@ const track = z.object({
   simulcast: z
     .object({
       preferredRid: z.string().min(1).max(64),
-      priorityOrdering: z.enum(["none", "asciibetical"]).optional(),
-      ridNotAvailable: z.enum(["none", "asciibetical"]).optional(),
+      priorityOrdering: simulcastOrdering.optional(),
+      ridNotAvailable: simulcastOrdering.optional(),
     })
     .optional(),
 });
 export const partytracksTracks = z.object({
-  tracks: z.array(track).min(1).max(48),
+  tracks: z.array(partytracksTrack).min(1).max(48),
   sessionDescription: meetingDescription.optional(),
 });
 export const partytracksAnswer = z.object({
@@ -30,7 +31,7 @@ export const partytracksClose = z.object({
   force: z.literal(false),
 });
 export const partytracksQuality = z.object({
-  tracks: z.array(track.extend({ mid })).min(1).max(48),
+  tracks: z.array(partytracksTrack.extend({ mid })).min(1).max(48),
 });
 /** Native MIDs classify offered sources; labels never confer permission. */
 const partytracksSources = z

@@ -1,4 +1,4 @@
-import { meetingDescription } from "@substrate/contracts/meetings";
+import { meetingDescription, partytracksTrack } from "@substrate/contracts/meetings";
 
 import { ServiceError } from "../../../shared/service-result";
 import { z } from "zod";
@@ -6,7 +6,7 @@ import { z } from "zod";
 export type MeetingSfuConfig = { appId: string; appSecret: string; apiURL?: string };
 export type MeetingFetch = (url: string, init?: RequestInit) => Promise<Response>;
 const resource = z.object({
-  location: z.enum(["local", "remote"]).optional(),
+  location: partytracksTrack.shape.location.optional(),
   mid: z.string().optional(),
   trackName: z.string().optional(),
   sessionId: z.string().optional(),
@@ -20,17 +20,7 @@ const response = z.object({
   requiresImmediateRenegotiation: z.boolean().optional(),
   tracks: z.array(resource).optional(),
 });
-export type SfuTrack = {
-  location: "local" | "remote";
-  trackName: string;
-  mid?: string;
-  sessionId?: string;
-  simulcast?: {
-    preferredRid: string;
-    priorityOrdering?: "none" | "asciibetical";
-    ridNotAvailable?: "none" | "asciibetical";
-  };
-};
+export type SfuTrack = z.output<typeof partytracksTrack>;
 type SfuRequest = {
   tracks?: SfuTrack[] | { mid: string }[];
   sessionDescription?: z.output<typeof meetingDescription>;

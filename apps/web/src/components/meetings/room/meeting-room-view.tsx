@@ -3,6 +3,7 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
+import type { MeetingActiveConnectionState } from "@/components/meetings/media/types";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -128,7 +129,7 @@ export function MeetingRoomView({
 }: ComponentProps<typeof MeetingStage> & {
   title: string;
   timer?: ReactNode;
-  connection: "connecting" | "connected" | "reconnecting" | "error";
+  connection: MeetingActiveConnectionState;
   error?: string | null;
   controls: MeetingControlsProps;
   chat: ReactNode;

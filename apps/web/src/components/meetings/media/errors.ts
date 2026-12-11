@@ -1,5 +1,7 @@
 import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
 
+import type { MediaSource } from "./types";
+
 export function screenCaptureError(
   failure: Exclude<ScreenCaptureFailure, "cancelled"> | "busy",
 ): Error {
@@ -18,10 +20,7 @@ export function screenCaptureError(
   return new Error(messages[failure]);
 }
 
-export function meetingMediaError(
-  error: Error,
-  source?: "microphone" | "camera" | "screen",
-): string {
+export function meetingMediaError(error: Error, source?: MediaSource): string {
   let device = "Microphone or camera";
   if (source === "microphone") device = "Microphone";
   if (source === "camera") device = "Camera";
