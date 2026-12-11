@@ -87,7 +87,6 @@ function unreadPatch(
     stop: patch.stop,
     apply(rows: UnreadRows, shouldApply: () => boolean = () => true) {
       const settled = patch.settle(shouldApply);
-      // A newer read of this conversation applies its own, newer row.
       if (settled !== "write") return settled === "newer";
       const next = rows.find((row) => row.conversationId === conversationId && row.unreadCount);
       client.setQueryData<UnreadRows>(query.queryKey, (current) => {
@@ -183,7 +182,6 @@ export function conversationReadOptions(
 ) {
   return mutationOptions({
     mutationKey: conversationReadKey(organizationId),
-    // Offline, the read fails at once, as the lease renewals do; it does not wait to resume.
     networkMode: "always",
     mutationFn: async (data: ReadInput) => {
       const conversation = { organizationId, conversationId: data.conversationId };
@@ -296,8 +294,6 @@ export function viewConversation(
     holding = true;
   }
   const age = reader.lease?.key === key ? now() - reader.lease.at : Infinity;
-  // The lease the server held when this message arrived already read it. A live connection
-  // keeps the lease without renewals; if it lapsed anyway, the unread row shows it below.
   const fresh = holding && (connection.isLive() || age < leaseRenewal);
   let read = fresh;
   let skipped = fresh;
@@ -327,13 +323,9 @@ export function viewConversation(
   sync();
   const tick = () => {
     if (!holding || !isForeground()) return sync();
-    // A live connection keeps the lease: no request. A closed workspace renews nothing.
     if (connection.isLive() || !connection.isOpen()) return;
-    // Once this message was read, or arrived under the lease, a renewal only extends the lease.
     void lease(true, false, read).catch(() => {});
   };
-  // When the connection comes or goes, renew once: a new socket keeps only a live lease, and
-  // without one the periodic renewal takes over from the server.
   const unwatchLive = connection.watchLive(() => {
     if (holding && isForeground() && connection.isOpen())
       void lease(true, false, read).catch(() => {});
@@ -359,8 +351,6 @@ export function viewConversation(
     unwatch();
     unwatchLive();
     if (!holding) return;
-    // The next newest message of the same timeline or thread keeps the lease. Effects for it
-    // run before this microtask; otherwise the pane closed or moved, so the lease ends.
     let kept = false;
     reader.handover = { key, keep: () => (kept = true) };
     queueMicrotask(() => {
@@ -446,7 +436,6 @@ export function useConversationRead(
       queue.current = sent.catch(() => {});
       return sent.then(() => {});
     };
-    // A new message's hint reads this conversation's unread row into the loaded list.
     const watchUnread = (unread: () => void) =>
       client.getQueryCache().subscribe((event) => {
         if (event.type !== "updated" || event.action.type !== "success") return;

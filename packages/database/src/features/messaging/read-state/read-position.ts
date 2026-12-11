@@ -59,8 +59,6 @@ export async function advanceReadPosition(
         WHERE prior.${key} = ${targetKey} AND prior.actor_entity_id = ${actorEntityId}::uuid)
         IS DISTINCT FROM ${position.messageId} AS moved`;
   };
-  // The writes are disjoint; only one receives the authorized message. Read the prior
-  // position from this statement's snapshot, and retain authorization on a no-op write.
   const [position] = await db.execute<{
     at: string;
     threadId: string | null;

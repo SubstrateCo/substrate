@@ -336,7 +336,6 @@ test("a work change refreshes record labels that show the changed work, or recor
     try {
       await invalidateTargets(client, domainTargets("tasks", "org", undefined, undefined, detail));
       expect(client.getQueryState(task)?.isInvalidated).toBe(true);
-      // A task change leaves its project's other records as they were.
       for (const key of [project, taskLink])
         expect(client.getQueryState(key)?.isInvalidated).toBe(!detail.taskIds);
       for (const key of [other, foreign])
@@ -371,12 +370,59 @@ test("a task change refreshes notification groups only in its workspace", async 
   client.clear();
 });
 
+test("reaction changes match a pending history even when its previous snapshot omits the message", () => {
+  const client = new QueryClient();
+  const query = queryAt(client, queryKeys.messages("org", "conversation"), [{ id: "other" }]);
+  const filter = queryTargetFilter({
+    queryKey: queryKeys.conversationMessages("org", "conversation"),
+    withReactionMessage: "changed",
+  });
+  try {
+    expect(matchQuery(filter, query)).toBe(false);
+    for (const fetchStatus of ["fetching", "paused"] as const) {
+      query.setState({ fetchStatus });
+      expect(matchQuery(filter, query)).toBe(true);
+    }
+    query.setState({ fetchStatus: "idle" });
+    expect(matchQuery(filter, query)).toBe(false);
+    client.setQueryData(query.queryKey, [{ id: "changed" }]);
+    expect(matchQuery(filter, query)).toBe(true);
+  } finally {
+    client.clear();
+  }
+});
+
+test("deleting a root refreshes reply context pages, while editing a reply refreshes only its own", async () => {
+  for (const root of [true, false]) {
+    const client = new QueryClient();
+    const reply = queryKeys.messagePage("org", "conversation", ["reply"]);
+    const sibling = queryKeys.messagePage("org", "conversation", ["sibling"]);
+    const otherConversation = queryKeys.messagePage("org", "other", ["reply"]);
+    const otherWorkspace = queryKeys.messagePage("other", "conversation", ["reply"]);
+    for (const queryKey of [reply, sibling, otherConversation, otherWorkspace])
+      client.setQueryData(queryKey, []);
+    try {
+      await invalidateTargets(
+        client,
+        domainTargets("messaging", "org", "conversation", "edits", {
+          messageId: root ? "root" : "reply",
+          threadId: root ? null : "root",
+        }),
+      );
+      expect(client.getQueryState(reply)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(sibling)?.isInvalidated).toBe(root);
+      expect(client.getQueryState(otherConversation)?.isInvalidated).toBe(false);
+      expect(client.getQueryState(otherWorkspace)?.isInvalidated).toBe(false);
+    } finally {
+      client.clear();
+    }
+  }
+});
+
 test("every data matcher matches a query that has not loaded, and nothing loaded that no query declares", () => {
   const client = new QueryClient();
   const matches = <TData>(target: QueryTarget, queryKey: QueryKey, data?: TData) =>
     matchQuery(queryTargetFilter(target), queryAt(client, queryKey, data));
-  // Message pages and histories declare every key under their prefix, so only related lists and
-  // conversations have undeclared neighbours.
   const cases: { target: QueryTarget; key: QueryKey; undeclared?: QueryKey; data?: unknown }[] = [
     {
       target: { queryKey: queryKeys.messagePages("org"), withLinks: true },

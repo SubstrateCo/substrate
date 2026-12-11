@@ -55,8 +55,6 @@ export function readOperations(
     const mention = `@[person:${actor.entityId.toLowerCase()}]`;
     const mentions = (body: AnyPgColumn) => sql`strpos(lower(${body}), ${mention}) > 0`;
     const mentionCount = sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.body)}))::int`;
-    // The reader's level, resolved as alerts resolve it: their own, else the workspace level for
-    // channels, else all.
     const level = sql`coalesce(${messagingParticipants.notificationLevel},
       CASE WHEN ${messagingConversations.kind} = 'channel'
         THEN coalesce((SELECT ${notificationWorkspacePreferences.channels}
@@ -65,9 +63,6 @@ export function readOperations(
             AND ${notificationWorkspacePreferences.userId} = ${scope.userId}),
           ${defaultWorkspaceNotificationPreferences.channels})
         ELSE 'all' END)`;
-    // Unread messages that earn a number badge: mentions, plus timeline messages at level all,
-    // plus followed thread replies unless the level is nothing. Other unread messages only bold
-    // the conversation.
     const badgeCount = (badged: SQL) =>
       sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.body)} OR ${badged}))::int`;
     const timelineBadgeCount = badgeCount(sql`${level} = 'all'`);
@@ -116,8 +111,6 @@ export function readOperations(
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
       );
-    // Check each thread with unread replies once. An uncorrelated set is read once and hashed;
-    // a check correlated with the reply would scan its thread again for every unread reply.
     const candidates = db
       .selectDistinct({
         threadId: messagingMessages.threadId,
@@ -144,7 +137,6 @@ export function readOperations(
           actor.entityId,
         ),
       );
-    // A reply that mentions the reader counts even in a thread they unfollowed.
     const followed = or(
       mentions(messagingMessages.body),
       inArray(messagingMessages.threadId, followedThreads),
@@ -219,8 +211,6 @@ export function readOperations(
           messagingMessages,
           eq(messagingMessages.conversationId, messagingConversations.id),
         );
-    // Timeline messages and thread replies are disjoint. IDs need neither the
-    // counts/ordered aggregates nor the duplicate removal of a plain UNION.
     return selectIds()
       .leftJoin(messagingReadPositions, conditions.timelinePosition)
       .where(conditions.timeline)
@@ -236,7 +226,6 @@ export function readOperations(
     async unreadCounts(conversationId?: string): Promise<UnreadCount[]> {
       return unreadRows(conversationId);
     },
-    // Composable IDs for callers that count or deduplicate without loading the backlog.
     unreadMessageQuery,
     async unreadMessageIds() {
       const rows = await db.execute<{ id: string }>(await unreadMessageQuery());
@@ -274,11 +263,7 @@ export function readOperations(
             scope: "read",
             conversationId,
           });
-        // A message that arrives later moves the position, or is read under the lease with its
-        // notification. Nothing at or before the position became unread since the first read.
         if (options.renewal && !moved) return { read: true, moved, cleared: false };
-        // Keep a later statement snapshot: the position upsert can wait for a sender
-        // whose notification must be visible here, even when the position did not move.
         const cleared = await tx
           .update(notifications)
           .set({ readAt: sql`now()` })
@@ -356,7 +341,6 @@ export async function readForViewers(
           ),
         )
         .returning({ actorEntityId: messagingReadPositions.actorEntityId }));
-  // The author is never notified of their own message.
   return viewers.flatMap(({ actorEntityId }) =>
     actorEntityId === message.authorActorEntityId ? [] : [actorEntityId],
   );

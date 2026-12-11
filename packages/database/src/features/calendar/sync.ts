@@ -75,8 +75,6 @@ export function calendarSyncClaim(
     syncCursor: row.syncCursor,
     syncWindowStart: row.syncWindowStart,
     leaseToken,
-    // A successful run sets the next run one interval after it. A manual sync, a backfill, a
-    // resume and a retry all set another time or status.
     scheduled:
       row.syncStatus === "active" &&
       row.syncErrorCode === null &&
@@ -276,7 +274,6 @@ export async function claimCalendarSync(
   if (!claim) return { result: null, hints: [] };
   return {
     result: claim,
-    // Open calendar views show that a sync someone asked for, or the first one, runs now.
     hints: claim.scheduled
       ? []
       : [
@@ -395,7 +392,6 @@ async function writeCalendarSync(
   const created = [...incoming.keys()].flatMap((id) =>
     existing.has(id) ? [] : [[id, newId()] as const],
   );
-  // Whether this run wrote any event, title, attendee or cancellation.
   let changed = created.length > 0;
   for (const rows of chunks(created))
     await db.insert(entities).values(
@@ -408,7 +404,6 @@ async function writeCalendarSync(
         createdByActorEntityId: claim.ownerActorEntityId,
       })),
     );
-  // The calendar's owner adds each new event through the sync.
   const owner = new RepositoryContext(db, {
     organizationId,
     actorEntityId: claim.ownerActorEntityId,
@@ -423,7 +418,6 @@ async function writeCalendarSync(
         accessEntityId: calendarEntityId,
       })),
     );
-  // An event's title lives on its entity; the provider may rename an event we already hold.
   for (const rows of chunks([...existing])) {
     const renamed = await db.execute(sql`
       UPDATE ${entities} AS e SET title = v.title
@@ -457,7 +451,6 @@ async function writeCalendarSync(
         set: Object.fromEntries(
           updatedEventFields.map((field) => [field, excluded(calendarEvents[field])]),
         ),
-        // An unchanged event keeps its row. A full sync raises the generation, so it writes all.
         setWhere: sql`${eventFields(`"calendar_events"`)} IS DISTINCT FROM ${eventFields("excluded")}`,
       })
       .returning({ entityId: calendarEvents.entityId });
@@ -467,7 +460,6 @@ async function writeCalendarSync(
   const attendees = [...incoming.values()].flatMap((event) =>
     attendeeValues(organizationId, entityIds.get(event.providerEventId)!, event.attendees),
   );
-  // Remove only the attendees the provider no longer lists; unchanged attendees keep their rows.
   for (const ids of chunks([...entityIds.values()])) {
     const chunk = new Set(ids);
     const kept = attendees.flatMap((row) =>
@@ -521,16 +513,13 @@ async function writeCalendarSync(
     changed ||= cancelled.length > 0;
   }
 
-  // A full sync omits cancelled and deleted events. Cancel them as an incremental sync does, so
-  // their discussions, links and activity stay. Rows cancelled before keep their generation.
+  // A full sync omits cancelled and deleted events.
   if (result.fullSync)
     await db
       .update(calendarEvents)
       .set({ status: "cancelled", syncGeneration: generation })
       .where(and(ofCalendar, lt(calendarEvents.syncGeneration, generation), notCancelled));
 
-  // A scheduled run that wrote nothing leaves open views as they are. A full sync always writes:
-  // it moves every event to the new generation.
   if (!claim.scheduled || result.fullSync || changed)
     calendarChanged(db, organizationId, calendarEntityId);
   return { committed: true };
@@ -565,7 +554,6 @@ async function writeCalendarSyncFailure(
     };
   else if (outcome === "reauth_required")
     change = { syncStatus: "reauth_required", syncErrorCode: errorCode, nextSyncAt: null };
-  // An expired cursor is not an error the owner can act on: the next run is a full sync.
   else change = { syncStatus: "pending", syncCursor: null, syncErrorCode: null, nextSyncAt: now };
   change.syncLeaseToken = null;
   change.syncLeaseExpiresAt = null;

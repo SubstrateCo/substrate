@@ -7,6 +7,7 @@ import {
   calendarEvents,
   calendars,
   entities,
+  entityActivity,
   member,
   organizationApps,
 } from "../../schema";
@@ -173,7 +174,20 @@ test("a commit stores events and the cursor, clears the lease, and hints only th
   expect(row.nextSyncAt!.getTime()).toBe(now.getTime() + 5 * 60_000);
   const [event] = await eventRows(calendar.entityId);
   const [entity] = await f.db.select().from(entities).where(eq(entities.entityId, event!.entityId));
-  expect(entity).toMatchObject({ entityType: "calendar_event", accessEntityId: calendar.entityId });
+  expect(entity).toMatchObject({
+    entityType: "calendar_event",
+    accessEntityId: calendar.entityId,
+    createdByActorEntityId: f.alice,
+  });
+  expect(
+    await f.db
+      .select({
+        actorEntityId: entityActivity.actorEntityId,
+        action: entityActivity.action,
+      })
+      .from(entityActivity)
+      .where(eq(entityActivity.entityId, event!.entityId)),
+  ).toEqual([{ actorEntityId: f.alice, action: "created" }]);
   const attendees = await f.db
     .select()
     .from(calendarEventAttendees)
@@ -297,6 +311,9 @@ test("a full sync cancels events it no longer sees and keeps their records", asy
     ["c", "confirmed"],
   ]);
   const [stale] = await eventRows(calendar.entityId);
+  const activity = () =>
+    f.db.select().from(entityActivity).where(eq(entityActivity.entityId, stale!.entityId));
+  const activityBefore = await activity();
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "b" })], {
     fullSync: true,
   });
@@ -307,6 +324,7 @@ test("a full sync cancels events it no longer sees and keeps their records", asy
   ]);
   const [entity] = await f.db.select().from(entities).where(eq(entities.entityId, stale!.entityId));
   expect(entity?.deletedAt).toBeNull();
+  expect(await activity()).toEqual(activityBefore);
 
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "a" })]);
   expect((await eventRows(calendar.entityId))[0]).toMatchObject({
@@ -322,7 +340,11 @@ test("a full sync does not rewrite events that are already cancelled", async () 
   const version = async () =>
     (
       await f.db
-        .select({ status: calendarEvents.status, version: sql<string>`xmin::text` })
+        .select({
+          status: calendarEvents.status,
+          generation: calendarEvents.syncGeneration,
+          version: sql<string>`xmin::text`,
+        })
         .from(calendarEvents)
         .where(eq(calendarEvents.calendarEntityId, calendar.entityId))
     )[0];
@@ -331,6 +353,9 @@ test("a full sync does not rewrite events that are already cancelled", async () 
   await syncCalendarEvents(f.db, calendar.entityId, [], { fullSync: true });
   await syncCalendarEvents(f.db, calendar.entityId, [], { cancelledEventIds: ["a"] });
   expect(await version()).toEqual(cancelled);
+  expect((await calendarRow(calendar.entityId)).syncGeneration).toBeGreaterThan(
+    cancelled!.generation,
+  );
 });
 
 test("cancelled event IDs mark existing events cancelled", async () => {
@@ -377,7 +402,12 @@ test("a failed sync records its outcome and releases the lease", async () => {
   });
 
   const reset = await fail("reset");
-  expect(reset).toMatchObject({ syncStatus: "pending", syncCursor: null, nextSyncAt: now });
+  expect(reset).toMatchObject({
+    syncStatus: "pending",
+    syncCursor: null,
+    syncErrorCode: null,
+    nextSyncAt: now,
+  });
   expect(reset.syncLeaseToken).toBeNull();
 
   const claim = await leaseCalendar(f.db, calendar.entityId);
@@ -429,7 +459,6 @@ test("linking the account again with calendar access resumes its stopped calenda
     syncCursor: null,
     nextSyncAt: now,
   });
-  // The owner's own pause stays.
   expect((await calendarRow(paused.entityId)).syncStatus).toBe("paused");
   const { result: claim } = await claimCalendarSync(f.db, {
     leaseMs: 60_000,

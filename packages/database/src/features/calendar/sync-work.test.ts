@@ -1,9 +1,9 @@
 import type { ProviderSyncResult } from "@substrate/contracts/calendar";
 
 import { calendarEvents, calendars } from "../../schema";
-import { connectCalendar, providerEvent } from "../../testing/calendar";
+import { connectCalendar, providerAttendee, providerEvent } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database/database";
-import { claimCalendarSync, commitCalendarSync } from "./sync";
+import { claimCalendarSync, commitCalendarSync, failCalendarSync } from "./sync";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
@@ -20,7 +20,6 @@ async function run(now: Date, result: Partial<ProviderSyncResult> = {}) {
     result: { fullSync: false, events: [], cancelledEventIds: [], nextCursor: "next", ...result },
   });
   expect(committed.result.committed).toBe(true);
-  // Hints that make open views of the calendar read it again.
   const hints = [...claimed.hints, ...committed.hints].filter(
     (hint) => "entityType" in hint && hint.entityType === "calendar",
   );
@@ -38,12 +37,10 @@ test("a scheduled sync that changes nothing writes no event and refreshes no vie
   const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
   const meeting = providerEvent({ providerEventId: "standup", title: "Standup" });
   const start = new Date(Date.now() + minute);
-  // The first sync is not on the schedule, so open views show it run and end.
   const first = await run(start, { fullSync: true, events: [meeting] });
   expect([first.scheduled, first.hints.length]).toEqual([false, 2]);
   const version = await eventVersion();
 
-  // Five minutes later the provider sends the same meeting again.
   const due = new Date(start.getTime() + 5 * minute);
   expect(await run(due, { events: [meeting] })).toEqual({ scheduled: true, hints: [] });
   expect(await eventVersion()).toBe(version);
@@ -53,13 +50,11 @@ test("a scheduled sync that changes nothing writes no event and refreshes no vie
     .where(eq(calendars.entityId, calendar.entityId));
   expect(row).toMatchObject({ lastSyncedAt: due, syncStatus: "active" });
 
-  // A changed meeting writes its row and refreshes open views.
   const later = new Date(due.getTime() + 5 * minute);
   const renamed = { ...meeting, location: "Room 2" };
   expect((await run(later, { events: [renamed] })).hints).toHaveLength(1);
   expect(await eventVersion()).not.toBe(version);
 
-  // A sync someone asks for shows that it runs and that it ended, even when nothing changed.
   await (await f.forSession("alice")).calendar.syncNow({ calendarEntityId: calendar.entityId });
   const asked = await run(new Date(later.getTime() + minute));
   expect(asked.scheduled).toBe(false);
@@ -73,7 +68,6 @@ test("a sync with one changed event writes only that event's rows", async () => 
   );
   const start = new Date(Date.now() + minute);
   await run(start, { fullSync: true, events: meetings });
-  // Row versions of each event and its entity title, by provider event id.
   const versions = async () =>
     Object.fromEntries(
       (
@@ -85,7 +79,6 @@ test("a sync with one changed event writes only that event's rows", async () => 
     );
   const before = await versions();
 
-  // The provider renames one meeting and moves another; it sends all three.
   const changed = [
     { ...meetings[0]!, title: "Renamed" },
     { ...meetings[1]!, location: "Room 2" },
@@ -95,10 +88,101 @@ test("a sync with one changed event writes only that event's rows", async () => 
     (await run(new Date(start.getTime() + 5 * minute), { events: changed })).hints,
   ).toHaveLength(1);
   const after = await versions();
-  // Only the renamed entity title and the moved event row are written.
   expect(after.a![1]).not.toBe(before.a![1]);
   expect(after.a![0]).toBe(before.a![0]);
   expect(after.b![0]).not.toBe(before.b![0]);
   expect(after.b![1]).toBe(before.b![1]);
   expect(after.c).toEqual(before.c!);
 });
+
+test.each(["title", "attendee", "cancellation"] as const)(
+  "a scheduled sync refreshes the calendar for a %s-only change",
+  async (change) => {
+    const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+    const meeting = providerEvent({ providerEventId: "standup" });
+    const start = new Date(Date.now() + minute);
+    await run(start, { fullSync: true, events: [meeting] });
+    const due = new Date(start.getTime() + 5 * minute);
+    const result =
+      change === "cancellation"
+        ? { cancelledEventIds: [meeting.providerEventId] }
+        : {
+            events: [
+              {
+                ...meeting,
+                ...(change === "title"
+                  ? { title: "Renamed" }
+                  : { attendees: [providerAttendee("new@example.com")] }),
+              },
+            ],
+          };
+    const synced = await run(due, result);
+    expect(synced.scheduled).toBe(true);
+    expect(synced.hints).toEqual([
+      expect.objectContaining({ entityId: calendar.entityId, aspects: ["detail"] }),
+    ]);
+  },
+);
+
+test.each(["empty", "unchanged"] as const)(
+  "a scheduled full sync refreshes an %s calendar and advances its generation",
+  async (kind) => {
+    const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+    const events = kind === "empty" ? [] : [providerEvent({ providerEventId: "standup" })];
+    const start = new Date(Date.now() + minute);
+    await run(start, { fullSync: true, events });
+    const version = kind === "unchanged" ? await eventVersion() : null;
+    const synced = await run(new Date(start.getTime() + 5 * minute), {
+      fullSync: true,
+      events,
+    });
+    expect(synced.scheduled).toBe(true);
+    expect(synced.hints).toEqual([
+      expect.objectContaining({ entityId: calendar.entityId, aspects: ["detail"] }),
+    ]);
+    const [row] = await f.db
+      .select({ generation: calendars.syncGeneration })
+      .from(calendars)
+      .where(eq(calendars.entityId, calendar.entityId));
+    expect(row?.generation).toBe(2);
+    expect(
+      await f.db
+        .select({ generation: calendarEvents.syncGeneration })
+        .from(calendarEvents)
+        .where(eq(calendarEvents.calendarEntityId, calendar.entityId)),
+    ).toEqual(events.map(() => ({ generation: 2 })));
+    if (version !== null) expect(await eventVersion()).not.toBe(version);
+  },
+);
+
+test.each(["backfill", "resume", "retry"] as const)(
+  "a %s refreshes open views even when no events change",
+  async (reason) => {
+    const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+    const start = new Date(Date.now() + minute);
+    await run(start, { fullSync: true });
+    const alice = await f.forSession("alice");
+    if (reason === "backfill") {
+      await alice.calendar.backfill({ calendarEntityId: calendar.entityId });
+    } else if (reason === "resume") {
+      await alice.calendar.update({ calendarEntityId: calendar.entityId, paused: true });
+      await alice.calendar.update({ calendarEntityId: calendar.entityId, paused: false });
+    } else {
+      const now = new Date(start.getTime() + 5 * minute);
+      const { result: claim } = await claimCalendarSync(f.db, { leaseMs: minute, now });
+      const failed = await failCalendarSync(f.db, {
+        claim: claim!,
+        outcome: "retry",
+        errorCode: "http_500",
+        now,
+      });
+      expect(failed.result.committed).toBe(true);
+    }
+    const synced = await run(new Date(start.getTime() + 30 * minute));
+    expect(synced.scheduled).toBe(false);
+    expect(synced.hints).toEqual([
+      expect.objectContaining({ entityId: calendar.entityId, aspects: ["detail"] }),
+      expect.objectContaining({ entityId: calendar.entityId, aspects: ["detail"] }),
+    ]);
+  },
+);

@@ -116,7 +116,6 @@ function discussesWork(
   projectId: string,
   matchesTask: ((id: string) => boolean) | undefined,
 ) {
-  // A discussion's record is the work itself, or a record in the project.
   return (
     !loaded(query) ||
     !!cachedShows(query).subjects?.some((subject) =>
@@ -141,7 +140,6 @@ function searchesMessages(query: Query, prefixLength: number) {
 }
 
 function showsReactionMessage(query: Query, messageId: string) {
-  // A pending page can contain messages absent from its previous snapshot.
   if (!loaded(query) || query.state.fetchStatus !== "idle") return true;
   return !!cachedShows(query).messages?.includes(messageId);
 }
@@ -270,7 +268,6 @@ function changedMessageTargets(
       inConversation: conversationId,
       inThread: rootId,
     },
-    // A root's context pages may show the replies it deleted.
     messagePagesTarget(organizationId, conversationId, threadId ? messageId : undefined),
     ...(settled
       ? []
@@ -318,7 +315,6 @@ function workTargets(
   taskIds: string[] | undefined,
 ): QueryTarget[] {
   const shared: QueryTarget[] = [
-    // CRM timelines list contact interactions, which no work change touches.
     { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
@@ -328,7 +324,6 @@ function workTargets(
       { queryKey: queryKeys.projects(organizationId) },
       { queryKey: queryKeys.tasks(organizationId), withId: projectId },
       { queryKey: [...queryKeys.tasks(organizationId), "location"] },
-      // A container change may reach any of its records' files; attachment keys name only the record.
       { queryKey: queryKeys.recordAttachments(organizationId) },
       { queryKey: queryKeys.related(organizationId, projectId) },
       { queryKey: queryKeys.activity(organizationId, projectId) },
@@ -340,7 +335,6 @@ function workTargets(
     ];
   return [
     { queryKey: queryKeys.project(organizationId, projectId) },
-    // Archived tasks are read apart from the project: its Archived tab and a task opened alone.
     { queryKey: queryKeys.projectArchivedTasks(organizationId, projectId) },
     ...taskIds.flatMap((taskId) => [
       { queryKey: queryKeys.projectTask(organizationId, projectId, taskId) },
@@ -494,9 +488,7 @@ function membershipTargets(organizationId: string, conversationId?: string): Que
     { queryKey: queryKeys.managedConversations(organizationId) },
     { queryKey: queryKeys.conversationSharing(organizationId) },
     { queryKey: queryKeys.deleteImpact(organizationId, conversationId) },
-    // An agent that joins or leaves changes how its mentions read in the conversation.
     { queryKey: queryKeys.messagePages(organizationId, conversationId) },
-    // Search results show whether the reader joined a channel.
     ...searchTargets(organizationId),
   ];
 }
@@ -509,7 +501,6 @@ function membershipTargets(organizationId: string, conversationId?: string): Que
  */
 function removedTargets(organizationId: string, conversationId: string): QueryTarget[] {
   return [
-    // Reset, not removed: an open view reads again and shows the conversation unavailable.
     ...[
       queryKeys.conversationMessages(organizationId, conversationId),
       queryKeys.conversationLinks(organizationId, conversationId),
@@ -549,15 +540,11 @@ export function domainTargets(
       if (scope === "read")
         return [
           { queryKey: queryKeys.messageUnread(organizationId) },
-          // A follow change names its thread. A read that names only its conversation changes
-          // no follow state.
           ...followTargets(organizationId, conversationId, detail.threadId ?? null),
         ];
-      // Conversation members get their own hint; the workspace sees membership in its lists.
       if (scope === "members") return membershipTargets(organizationId, conversationId);
       if (scope === "removed" && conversationId)
         return removedTargets(organizationId, conversationId);
-      // Sections and placements show only in the person's list and sections.
       if (scope === "sidebar")
         return [
           { queryKey: queryKeys.conversationList(organizationId), exact: true },
@@ -565,15 +552,11 @@ export function domainTargets(
         ];
       if (scope === "reactions" && conversationId)
         return reactionTargets(organizationId, conversationId, detail);
-      // No message, unread count or list changed. The messaging policy refreshes the reader's
-      // agent-work read of the conversation, whose key this workspace-only list cannot name.
       if (scope === "agent-presence") return [];
       const changed = changedMessageTargets(organizationId, conversationId, scope, detail);
       if (changed) return changed;
       return [
         { queryKey: queryKeys.messageUnread(organizationId) },
-        // Writing in a thread, or a mention in it, makes the person follow it. A new message
-        // changes only its own thread's state; a new top-level message changes none.
         ...(scope !== "messages" || detail.threadId === undefined
           ? [{ queryKey: queryKeys.threadFollowing(organizationId) }]
           : followTargets(organizationId, conversationId, detail.threadId)),
@@ -598,7 +581,6 @@ export function domainTargets(
           : []),
         {
           queryKey: queryKeys.messageTargets(organizationId, conversationId),
-          // A new message changes only its thread's root, whose reply count it raises.
           withReactionMessage: previewedMessage(scope, detail),
         },
         ...searchTargets(organizationId).map((target) =>
@@ -714,8 +696,6 @@ export function invalidateTargets(
     if (action !== "stale" && action !== "refetch") continue;
     if (action === "refetch" && query.isActive() && !query.isStatic()) {
       refetched.add(query);
-      // TanStack restarts a read in flight only when the query has data; restart a first load too,
-      // unless it started after the change settled and so already shows it.
       if (
         query.state.fetchStatus !== "idle" &&
         query.state.data === undefined &&

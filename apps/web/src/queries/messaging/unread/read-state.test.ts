@@ -1,6 +1,6 @@
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { MutationObserver, onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
 import { testRealtimeCache } from "../../realtime/test-support";
@@ -67,7 +67,6 @@ async function readWithEchoFirst(response: "ok" | "lost") {
       .mutate({ conversationId: "conversation", messageId: "message", viewing: true })
       .catch(() => {});
     await advanceTimersAsync(0);
-    // The server commits the read and sends its echo before the response reaches the client.
     await cache.receive({
       version: 1,
       type: "change",
@@ -98,6 +97,35 @@ test("a read whose response is lost after the commit still reads its echo's chan
   expect(await readWithEchoFirst("lost")).toBe(1);
 });
 
+test("an offline first read fails instead of waiting to resume when connectivity returns", async () => {
+  vi.useFakeTimers();
+  const wasOnline = onlineManager.isOnline();
+  const client = new QueryClient();
+  const failure = new Error("Offline");
+  const read = vi.fn(async () => {
+    throw failure;
+  });
+  onlineManager.setOnline(false);
+  try {
+    const observer = new MutationObserver(
+      client,
+      conversationReadOptions(client, "org", false, read),
+    );
+    const result = observer
+      .mutate({ conversationId: "conversation", messageId: "message", viewing: true })
+      .catch((error: Error) => error);
+    await advanceTimersAsync(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(observer.getCurrentResult().isPaused).toBe(false);
+    expect(observer.getCurrentResult().status).toBe("error");
+    expect(await result).toBe(failure);
+  } finally {
+    onlineManager.setOnline(wasOnline);
+    client.clear();
+    vi.useRealTimers();
+  }
+});
+
 function paneReads(fail: (call: number) => boolean = () => false) {
   const reader: ConversationReader = {};
   const sent: {
@@ -110,11 +138,11 @@ function paneReads(fail: (call: number) => boolean = () => false) {
   const start = Date.now();
   let stop: (() => void) | undefined;
   let onUnread: (() => void) | undefined;
-  const show = (messageId: string) => {
+  const show = (messageId: string, key = "org:conversation:") => {
     stop?.();
     stop = viewConversation(
       reader,
-      "org:conversation:",
+      key,
       async (viewing, first = false, renewal = false) => {
         sent.push({ messageId, viewing, first, renewal, at: Date.now() - start });
         if (fail(sent.length)) throw new Error("Unavailable");
@@ -134,6 +162,46 @@ function paneReads(fail: (call: number) => boolean = () => false) {
   return { sent, show, stop: () => stop?.(), unreadArrives: () => onUnread?.() };
 }
 
+test("switching to another timeline ends the old lease and reads the new timeline", async () => {
+  vi.useFakeTimers();
+  const pane = paneReads();
+  try {
+    pane.show("first");
+    await advanceTimersAsync(5_000);
+    pane.show("reply", "org:conversation:thread");
+    await advanceTimersAsync(0);
+    expect(
+      pane.sent
+        .filter(({ messageId }) => messageId === "first")
+        .map(({ viewing, first }) => [viewing, first]),
+    ).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    expect(pane.sent.filter(({ messageId }) => messageId === "reply")).toMatchObject([
+      { messageId: "reply", viewing: true, first: true, renewal: false },
+    ]);
+  } finally {
+    pane.stop();
+    await advanceTimersAsync(0);
+    vi.useRealTimers();
+  }
+});
+
+test("closing a pane ends its lease and cancels future renewals", async () => {
+  vi.useFakeTimers();
+  const pane = paneReads();
+  try {
+    pane.show("first");
+    await advanceTimersAsync(5_000);
+    pane.stop();
+    await advanceTimersAsync(60_000);
+    expect(pane.sent.map(({ viewing }) => viewing)).toEqual([true, false]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a message that arrives under a fresh viewing lease sends no read; the next renewal carries it", async () => {
   vi.useFakeTimers();
   const pane = paneReads();
@@ -148,6 +216,7 @@ test("a message that arrives under a fresh viewing lease sends no read; the next
       ["first", true, 0],
       ["second", true, 30_000],
     ]);
+    expect(pane.sent[1]!.renewal).toBe(true);
   } finally {
     pane.stop();
     vi.useRealTimers();
@@ -162,10 +231,8 @@ test("a message still unread under a lease that another device ended is read at 
     await advanceTimersAsync(5_000);
     pane.show("second");
     await advanceTimersAsync(0);
-    // Closing the pane on another device ended the shared lease, so the server left it unread.
     pane.unreadArrives();
     await advanceTimersAsync(0);
-    // At once, not at the next renewal 30 seconds after the first read.
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
       ["first", true],
       ["second", true],
@@ -198,7 +265,6 @@ test("only the periodic lease renewal of a read already sent says it is a renewa
 
 test("a message read after its lease failed to renew is sent at once", async () => {
   vi.useFakeTimers();
-  // The renewal at 30 seconds fails.
   const pane = paneReads((call) => call === 2);
   try {
     pane.show("first");
@@ -295,12 +361,10 @@ test("while realtime is live, a focused pane sends one read and nothing for a qu
   const pane = livePane();
   try {
     pane.show("first");
-    // Before: a renewal every 30 s, 2 requests a minute, and a read to end the lease.
     await advanceTimersAsync(60_000);
     pane.stop();
     await advanceTimersAsync(0);
     expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
-    // The connection held the lease and lets go of it when the pane closes.
     expect(pane.holds).toEqual([true, false]);
   } finally {
     vi.useRealTimers();
@@ -318,7 +382,6 @@ test("while realtime is live, messages arriving after the first 30 s still send 
     pane.show("third");
     await advanceTimersAsync(0);
     expect(pane.sent.map(({ messageId }) => messageId)).toEqual(["first"]);
-    // If another device ended the shared lease, the unread row shows it and the read goes at once.
     pane.unreadArrives();
     await advanceTimersAsync(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
@@ -362,7 +425,6 @@ test("when the connection drops the pane renews at once and every 30 s, and once
     await advanceTimersAsync(60_000);
     pane.setLive(true);
     await advanceTimersAsync(60_000);
-    // Seconds after the first read: the drop, two renewals while down, the return, then none.
     expect(pane.sent.map(({ at }) => Math.round(at / 1000))).toEqual([0, 10, 30, 60, 70]);
   } finally {
     pane.stop();
@@ -376,8 +438,6 @@ test("signing out sends no read: neither a renewal as the socket ends nor one to
   try {
     pane.show("first");
     await advanceTimersAsync(10_000);
-    // Before: the lost connection renewed the lease, and the closing pane ended it, both over
-    // HTTP with a session that was already gone (2 requests).
     pane.close();
     await advanceTimersAsync(40_000);
     pane.stop();

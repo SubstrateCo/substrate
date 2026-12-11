@@ -170,7 +170,6 @@ test("calendar record hints never read the provider's calendar list", async () =
     [...events, event, settings, provider].map((key) => !!client.getQueryState(key)?.isInvalidated);
   const reset = () => {
     for (const key of [...events, settings, provider]) client.setQueryData(key, []);
-    // An event detail names contacts through these lists; the rest of it is not read here.
     client.setQueryData([...event], { interactions: [], attendees: [] });
   };
   try {

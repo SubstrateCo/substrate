@@ -146,16 +146,20 @@ test("an author viewing the timeline or a thread reads their own message as they
   await mark(dm.id, first.id, { viewing: true });
   const own = await bobSends("mine");
   expect(own.hints).not.toContainEqual(bobAlert());
+  expect(await noticeFor(own.result.id, f.bob)).toBeUndefined();
   const renewed = await mark(dm.id, own.result.id, { viewing: true, renewal: true });
   expect(renewed.result).toEqual({ read: true, moved: false, cleared: false });
   expect(renewed.hints).toEqual([]);
   await mark(dm.id, first.id, { threadId: first.id, viewing: true });
   const reply = await bobSends("my reply", first.id);
+  expect(reply.hints).not.toContainEqual(bobAlert());
+  expect(await noticeFor(reply.result.id, f.bob)).toBeUndefined();
   const inThread = await mark(dm.id, reply.result.id, { viewing: true, renewal: true });
   expect(inThread.result.moved).toBe(false);
-  // Alice, who is not viewing, still gets both and their alerts.
   expect(own.hints).toContainEqual(alertFor(f.orgA, f.alice));
   expect(await noticeFor(own.result.id, f.alice)).toEqual({ readAt: null });
+  expect(reply.hints).toContainEqual(alertFor(f.orgA, f.alice));
+  expect(await noticeFor(reply.result.id, f.alice)).toEqual({ readAt: null });
 });
 
 test("a renewal that does not move the position leaves notifications alone", async () => {
@@ -184,7 +188,6 @@ test("a renewal that does not move the position leaves notifications alone", asy
     .from(messagingReadPositions)
     .where(eq(messagingReadPositions.actorEntityId, f.bob));
   expect(position!.viewingUntil!.getTime()).toBeGreaterThan(Date.now());
-  // A renewal that moves the position, and any first read, still clear.
   const second = (await send(dm.id, "second")).result;
   await f.db
     .update(messagingReadPositions)

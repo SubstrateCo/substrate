@@ -127,7 +127,6 @@ export function taskUpdateOptions(
         client,
         { ...input, action: "updateTask", organizationId, projectEntityId },
         input.taskEntityId,
-        // A failed write sends no hint; its optimistic patch is read back.
         !error && realtimeHealth.isLive(organizationId),
       ),
   });
@@ -156,7 +155,6 @@ export function invalidateTasksWrite(
   if (input.action === "archiveTask" || input.action === "restoreTask") {
     const archived = input.action === "archiveTask";
     const archiveKey = queryKeys.projectArchivedTasks(organizationId, input.projectEntityId);
-    // A restored task comes back from the Archived tab or from its own read.
     const restored = archived
       ? undefined
       : (client
@@ -175,7 +173,6 @@ export function invalidateTasksWrite(
     );
     const cached = client.getQueryData<ProjectData>(projectKey);
     const listed = cached?.tasks.find((task) => task.entityId === input.taskEntityId);
-    // An archived task leaves the open list; its own read keeps it open where it is shown.
     if (archived && cached && listed) {
       const item: ProjectTask = {
         ...listed,
@@ -184,7 +181,6 @@ export function invalidateTasksWrite(
       };
       client.setQueryData(taskKey, item);
     }
-    // Move the row between the list and the Archived tab now; the refetch below confirms it.
     client.setQueryData<ProjectData>(
       queryKeys.project(organizationId, input.projectEntityId),
       (detail) => detail && moveArchivedTask(detail, input.taskEntityId, archived, restored),
@@ -299,23 +295,15 @@ function removedWorkResets(
  */
 function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[] {
   const { action } = input;
-  // Follow-ups list open tasks created from a CRM record, which `followUpTargets` narrows.
   const followUps = [...queryKeys.crm(organizationId), "follow-ups"];
-  // A task's location is its project ID; only a move or a deletion changes it.
   const locations = [...queryKeys.tasks(organizationId), "location"];
-  // A task's own read is its description, which only a description edit changes.
   const descriptions = [...queryKeys.tasks(organizationId), "task"];
-  // Attachments change only through their own mutations or a deletion.
   const attachments = queryKeys.recordAttachments(organizationId);
-  // Project edits and archiving record no activity; related feeds list messages.
   const activity = queryKeys.activity(organizationId);
   const related = queryKeys.related(organizationId);
-  // Notifications show a record's title, type and project to its readers.
   const notifications = queryKeys.notifications(organizationId);
-  // Labels and discussion lists show a record's title, status, project and archived state.
   const labels = queryKeys.messagePages(organizationId);
   const discussions = queryKeys.conversations(organizationId);
-  // Record labels show a record's title, type and location, not its archived state.
   const recordNames = queryKeys.recordLabels(organizationId);
   const unmoved = [followUps, locations, attachments, descriptions];
   switch (action) {
@@ -392,13 +380,11 @@ function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): 
     case "deleteTask":
       return [
         ...work(input.projectEntityId, [input.taskEntityId]),
-        // The deleted subtree stays in the task's project.
         ...followUpsIn(input.projectEntityId),
         ...removedWorkResets(client, organizationId, true),
       ];
     case "archiveProject":
     case "restoreProject":
-      // Archiving changes which lists show the project's tasks, discussions and backlinks.
       return [
         ...work(input.projectEntityId),
         { queryKey: queryKeys.tasks(organizationId) },
@@ -407,7 +393,6 @@ function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): 
       ];
     case "addTaskLink":
     case "removeTaskLink":
-      // The other end of a link may be in another project.
       return [
         ...work(input.projectEntityId, [input.taskEntityId]),
         { queryKey: queryKeys.projectDetails(organizationId) },
@@ -430,7 +415,6 @@ function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): 
           { queryKey: queryKeys.related(organizationId, entityId) },
           { queryKey: queryKeys.activity(organizationId, entityId) },
         ]),
-        // Project access decides who can read its tasks' discussions.
         { queryKey: queryKeys.messaging(organizationId), mode: "reset" },
       ];
     }
@@ -439,7 +423,6 @@ function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): 
     case "updateProject":
       return [
         ...work(input.projectEntityId),
-        // Only the project's own discussion shows its name; task discussions show its ID.
         {
           queryKey: queryKeys.conversations(organizationId),
           discussesWork: { projectId: input.projectEntityId, taskIds: [input.projectEntityId] },
@@ -460,7 +443,6 @@ function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): 
       ];
     case "archiveTask":
     case "restoreTask":
-      // Archiving changes which backlinks show the task.
       return [
         ...work(input.projectEntityId, [input.taskEntityId]),
         { queryKey: queryKeys.related(organizationId) },

@@ -64,7 +64,6 @@ async function viewedDm() {
 
 test("a held view keeps the lease alive in one statement for the timeline and the thread", async () => {
   const { dm, root, views } = await viewedDm();
-  // The read's 45 s lease runs down to 1 s, as after 44 s without a renewal.
   await age(1);
   const measured = await measureDatabaseWork(() => extendHeldViews(f.db, views));
   // Before: each pane renewed over HTTP every 30 s (BEGIN, read, COMMIT and the request).
@@ -72,7 +71,6 @@ test("a held view keeps the lease alive in one statement for the timeline and th
   expect(measured.result).toBe(2);
   const { timeline, thread } = await leases();
   expect(timeline!.getTime()).toBeGreaterThan(Date.now() + (heldViewingSeconds - 5) * 1000);
-  // The thread kept its longer lease from the read: an extension never shortens one.
   expect(thread!.getTime()).toBeGreaterThan(Date.now() + 40_000);
   const reply = await send(dm.id, "reply", root.id);
   const message = await send(dm.id, "in the timeline");
@@ -85,7 +83,6 @@ test("an ended or expired lease stays ended: later messages are unread and alert
   const { dm, views } = await viewedDm();
   expect(await endHeldViews(f.db, views)).toBe(2);
   expect(await leases()).toEqual({ timeline: null, thread: null });
-  // Nothing revives an ended lease: only a checked read starts one.
   expect(await extendHeldViews(f.db, views)).toBe(0);
   const ended = await send(dm.id, "after the pane closed");
   expect(ended.hints).toContainEqual(bobAlert());
@@ -102,7 +99,6 @@ test("an ended or expired lease stays ended: later messages are unread and alert
 test("a held view reaches only its own person's lease", async () => {
   const { dm, views } = await viewedDm();
   await age(1);
-  // Alice names Bob's conversation, but holds no lease there.
   expect(await extendHeldViews(f.db, [{ actorEntityId: f.alice, conversationId: dm.id }])).toBe(0);
   expect(await endHeldViews(f.db, [{ actorEntityId: f.alice, conversationId: dm.id }])).toBe(0);
   expect((await leases()).timeline!.getTime()).toBeLessThan(Date.now() + 2000);

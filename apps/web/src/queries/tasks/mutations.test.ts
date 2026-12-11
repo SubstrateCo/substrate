@@ -1,11 +1,72 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { taskUpdateOptions } from "./mutations";
+import { invalidateTasksWrite, taskUpdateOptions } from "./mutations";
 import { expect, test } from "bun:test";
 
 const projectKey = queryKeys.project("org", "project");
 const taskKey = queryKeys.task("org", "task");
+
+test("changing project task labels invalidates its activity without refreshing unrelated activity or backlinks", async () => {
+  const client = new QueryClient();
+  const activity = queryKeys.activity("org", "project");
+  const otherActivity = queryKeys.activity("org", "other");
+  const related = queryKeys.related("org", "project");
+  for (const key of [activity, otherActivity, related]) client.setQueryData(key, []);
+  try {
+    await invalidateTasksWrite(
+      client,
+      {
+        action: "updateProject",
+        organizationId: "org",
+        projectEntityId: "project",
+        name: "Project",
+        description: "",
+        taskLabelChanges: { remove: ["label"] },
+      },
+      "project",
+      false,
+    );
+    expect(client.getQueryState(activity)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(otherActivity)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(related)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+
+test("deleting a parent invalidates follow-ups for its descendants and unloaded lists, not other projects", async () => {
+  const client = new QueryClient();
+  const followUps = [...queryKeys.crm("org"), "follow-ups"];
+  const descendant = [...followUps, "descendant"];
+  const otherProject = [...followUps, "other"];
+  const unloaded = [...followUps, "unloaded"];
+  client.setQueryData(descendant, {
+    tasks: [{ entityId: "child", projectEntityId: "project" }],
+  });
+  client.setQueryData(otherProject, {
+    tasks: [{ entityId: "other-task", projectEntityId: "other-project" }],
+  });
+  client.getQueryCache().build(client, { queryKey: unloaded });
+  try {
+    await invalidateTasksWrite(
+      client,
+      {
+        action: "deleteTask",
+        organizationId: "org",
+        projectEntityId: "project",
+        taskEntityId: "parent",
+      },
+      "parent",
+      false,
+    );
+    expect(client.getQueryState(descendant)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(unloaded)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(otherProject)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
 
 test("an optimistic label edit patches only its task and restores the selection after a failed write", async () => {
   const client = new QueryClient();

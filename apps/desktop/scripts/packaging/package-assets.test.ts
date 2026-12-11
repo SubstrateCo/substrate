@@ -136,6 +136,28 @@ test("installed asset-only optional packages are included; missing optional pack
   await rejects(access(join(f.output, "absentPeer")));
 });
 
+test("native optional packages without main or exports still ship their binaries", async () => {
+  const f = await fixture();
+  const sdk = await installed(f.source, "sdk", {
+    optionalDependencies: { "native-binary": "1" },
+  });
+  const binary = join(sdk, "node_modules", "native-binary");
+  await asset(binary, "package.json", JSON.stringify({ name: "native-binary", version: "2.0.0" }));
+  await asset(binary, "vendor/cli.exe", new Uint8Array([0, 255, 11]));
+  await stageInstalledPackages({
+    names: ["sdk"],
+    fromDirectory: f.source,
+    nodeModulesDirectory: f.output,
+  });
+  expect(new Uint8Array(await readFile(join(f.output, "native-binary/vendor/cli.exe")))).toEqual(
+    new Uint8Array([0, 255, 11]),
+  );
+  expect(JSON.parse(await readFile(join(f.output, "native-binary/package.json"), "utf8"))).toEqual({
+    name: "native-binary",
+    version: "2.0.0",
+  });
+});
+
 test("excluded packages are skipped with their own dependencies while the rest of the graph is staged", async () => {
   const f = await fixture();
   const adapter = await installed(f.source, "adapter", {
@@ -332,7 +354,6 @@ test("a launch package ships its bin as one bundled script that runs without nod
     type: "module",
     bin: { adapter: "./dist/index.js" },
   });
-  // Resolve the script the way harness-runtime detect.ts does, then run it with no dependencies on disk.
   const manifestPath = createRequire(join(f.root, "app", "entry.mjs")).resolve(
     "@scope/adapter/package.json",
   );
