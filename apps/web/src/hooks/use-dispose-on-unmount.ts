@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
 /**
- * Runs `dispose` once the component unmounts. A development StrictMode replay runs cleanup and
- * setup back to back; the deferred generation check keeps the resource alive in that case.
+ * Defers disposal to a microtask. The generation fence keeps the resource alive during
+ * StrictMode's setup-cleanup-setup replay.
  */
 export function useDisposeOnUnmount<T>(resource: T, dispose: (resource: T) => void) {
   const generation = useRef(0);

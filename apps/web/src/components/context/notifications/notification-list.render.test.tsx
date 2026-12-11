@@ -217,7 +217,7 @@ for (const realtime of [false, true])
 test("failed refreshes retain loaded Focus rows, but missing data reports the failure", async () => {
   const { client, view } = setup();
   try {
-    await act(async () => {
+    act(() => {
       client
         .getQueryCache()
         .find({ queryKey: ["focus"], exact: true })!
@@ -246,21 +246,14 @@ test("failed refreshes retain loaded Focus rows, but missing data reports the fa
 test("a selected Focus detail disappears when the refreshed access-filtered list removes its record", async () => {
   const { client, view } = setup();
   try {
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Select Private assigned work" }));
-    });
+    fireEvent.click(view.getByRole("button", { name: "Select Private assigned work" }));
     expect(view.getByText("Detail: Private assigned work")).toBeTruthy();
     focusResponse = { ...focus, work: [] };
-    await act(async () => {
-      await client.refetchQueries({ queryKey: focusQuery.queryKey, exact: true });
-    });
+    await client.refetchQueries({ queryKey: focusQuery.queryKey, exact: true });
     await waitFor(() => expect(view.queryByText("Detail: Private assigned work")).toBeNull());
     expect(view.queryByRole("button", { name: "Select Private assigned work" })).toBeNull();
   } finally {
-    await act(async () => {
-      view.unmount();
-      await client.cancelQueries();
-      client.clear();
-    });
+    view.unmount();
+    client.clear();
   }
 });

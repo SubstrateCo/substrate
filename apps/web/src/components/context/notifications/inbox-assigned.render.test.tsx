@@ -21,11 +21,13 @@ await mock.module("@tanstack/react-router", () => ({
     children,
     to: _to,
     search: _search,
+    resetScroll: _resetScroll,
     ...props
   }: {
     children: ReactNode;
     to?: string;
     search?: object;
+    resetScroll?: boolean;
   }) => (
     <a href="/record" {...props}>
       {children}
