@@ -8,7 +8,7 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import type { WorkListRow } from "../work-list";
 import { WorkDetail } from "./work-detail";
@@ -85,7 +85,8 @@ export function AgentActivity({
     ...turnOptions(userId, organizationId, selectedTurnId ?? ""),
     enabled: !!selectedTurnId,
   });
-  const pages = resourceState(activity).data?.pages ?? [];
+  const data = resourceState(activity).data;
+  const pages = useMemo(() => data?.pages ?? [], [data]);
   const first = pages.at(0);
   // Only a running turn's label counts seconds. Without one, the page renders once a minute,
   // not every second.
@@ -95,11 +96,14 @@ export function AgentActivity({
   ].some((turn) => liveTurnStatuses.includes(turn.status));
   const now = useNow(true, counting ? 1000 : 60_000);
   const page = pages.at(Math.min(pageIndex, pages.length - 1));
-  const sessions = new Map(
-    pages.flatMap((entry) => entry.sessions).map((session) => [session.id, session]),
+  const sessions = useMemo(
+    () => new Map(pages.flatMap((entry) => entry.sessions).map((session) => [session.id, session])),
+    [pages],
   );
-  const requests = (resourceState(needsYou).data?.requests ?? []).filter(
-    (request) => request.userAgentId === agentId,
+  const allRequests = resourceState(needsYou).data?.requests;
+  const requests = useMemo(
+    () => allRequests?.filter((request) => request.userAgentId === agentId) ?? [],
+    [allRequests, agentId],
   );
   const current = (first?.currentTurns ?? []).map((turn) =>
     turnEntry(turn, first?.subjects[turn.id], sessions.get(turn.sessionId), requests),
@@ -107,36 +111,48 @@ export function AgentActivity({
   const waiting = (first?.queue ?? []).map((queue) =>
     queueEntry(queue, sessions.get(queue.sessionId)),
   );
-  const history = (page?.turns ?? []).map((turn) =>
-    turnEntry(turn, page?.subjects[turn.id], sessions.get(turn.sessionId), requests, true),
+  const history = useMemo(
+    () =>
+      page?.turns.map((turn) =>
+        turnEntry(turn, page.subjects[turn.id], sessions.get(turn.sessionId), requests, true),
+      ) ?? [],
+    [page, sessions, requests],
   );
   const entries = [...current, ...waiting, ...history];
-  const all = [
-    ...current,
-    ...waiting,
-    ...pages.flatMap((page) =>
-      page.turns.map((turn) =>
-        turnEntry(turn, page.subjects[turn.id], sessions.get(turn.sessionId), requests, true),
-      ),
-    ),
-  ];
   const selectedData = resourceState(selectedTurn).data;
-  const selectedEntry = selectedItemId
-    ? all.find((entry) =>
-        entry.kind === "queue"
-          ? entry.queue.items.some((item) => item.id === selectedItemId)
-          : entry.turn.itemIds.includes(selectedItemId),
-      )
-    : (all.find((entry) => entry.id === selectedTurnId) ??
-      (selectedData?.userAgentId === agentId
-        ? turnEntry(selectedData, undefined, sessions.get(selectedData.sessionId), requests)
-        : undefined));
+  function findSelection() {
+    if (!selectedItemId && !selectedTurnId) return;
+    const live = [...current, ...waiting].find((entry) => {
+      if (!selectedItemId) return entry.id === selectedTurnId;
+      return entry.kind === "queue"
+        ? entry.queue.items.some((item) => item.id === selectedItemId)
+        : entry.turn.itemIds.includes(selectedItemId);
+    });
+    if (live) return live;
+    for (const candidate of pages) {
+      const index = candidate.turns.findIndex((turn) =>
+        selectedItemId ? turn.itemIds.includes(selectedItemId) : turn.id === selectedTurnId,
+      );
+      if (index < 0) continue;
+      if (candidate === page) return history[index];
+      const turn = candidate.turns[index]!;
+      return turnEntry(
+        turn,
+        candidate.subjects[turn.id],
+        sessions.get(turn.sessionId),
+        requests,
+        true,
+      );
+    }
+    if (!selectedItemId && selectedData?.userAgentId === agentId)
+      return turnEntry(selectedData, undefined, sessions.get(selectedData.sessionId), requests);
+  }
   const selected =
     isAccessFailure(activity.error) || isAccessFailure(selectedTurn.error)
       ? undefined
-      : selectedEntry;
+      : findSelection();
   const onSelect = (id: string) => {
-    const entry = all.find((entry) => entry.id === id);
+    const entry = entries.find((entry) => entry.id === id);
     if (entry?.kind === "queue") {
       onSelectQueue(id);
     } else {
