@@ -107,6 +107,11 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
         aria-label="Agents working"
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest("a[href]")) {
+            setMode("closed");
+          }
+        }}
         onPointerLeave={(event) => {
           if (event.pointerType === "mouse") leave();
         }}

@@ -1,6 +1,7 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
@@ -8,10 +9,12 @@ import { HeaderActivity, type HeaderAgentActivity } from "./conversation/header-
 import { ActivityTurnTranscript } from "./transcript/turn-transcript";
 import { TurnStatus } from "./turns/turn-work";
 import { isAccessFailure } from "@/api/access-failure";
+import { DesktopTitleBarContent } from "@/components/desktop/desktop-frame";
+import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
+import { turnWorkLink } from "@/lib/agent-work/links";
 import { agentStatus } from "@/lib/agent-work/status";
 import { agentActivityOptions, agentStatusOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
@@ -43,9 +46,22 @@ function ActiveAgentStatus({
     return <span className="text-xs text-muted-foreground">{agentStatus(status).label}</span>;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {turns.map((turn) => (
-        <TurnStatus key={turn.id} turn={turn} onTranscript={onTranscript} />
-      ))}
+      {turns.map((turn) => {
+        const session = activity.data?.pages[0]?.sessions.find(
+          (entry) => entry.id === turn.sessionId,
+        );
+        const link = turnWorkLink(organizationId, turn, session);
+        return (
+          <div key={turn.id} className="flex min-w-0 flex-col items-start gap-1">
+            <TurnStatus turn={turn} onTranscript={onTranscript} />
+            {link && (
+              <Button variant="link" size="xs" asChild>
+                <Link {...link}>Open conversation</Link>
+              </Button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -89,26 +105,33 @@ export function WorkspaceActivity({
   const ownIds = new Set(agents.map((agent) => agent.id));
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
-      <HeaderActivity agents={[...agents, ...presence.filter((agent) => !ownIds.has(agent.id))]} />
+      <DesktopTitleBarContent>
+        <div
+          data-workspace-status-bar
+          className="flex h-10 min-w-0 shrink-0 items-center justify-center bg-rail px-3 text-rail-foreground empty:invisible"
+        >
+          <HeaderActivity
+            agents={[...agents, ...presence.filter((agent) => !ownIds.has(agent.id))]}
+          />
+        </div>
+      </DesktopTitleBarContent>
       {transcript && (
-        <Sheet
+        <PageSheet
           open
+          label="Agent transcript"
           onOpenChange={(open) => {
             if (!open) setTranscript(undefined);
           }}
         >
-          <SheetContent showCloseButton={false} aria-describedby={undefined}>
-            <SheetTitle className="sr-only">Agent transcript</SheetTitle>
-            <ActivityTurnTranscript
-              standalone
-              agentId={transcript.agent.userAgentId}
-              agentName={transcript.agent.agent.name}
-              device={transcript.agent.device?.name}
-              turnId={transcript.turnId}
-              onClose={() => setTranscript(undefined)}
-            />
-          </SheetContent>
-        </Sheet>
+          <ActivityTurnTranscript
+            standalone
+            agentId={transcript.agent.userAgentId}
+            agentName={transcript.agent.agent.name}
+            device={transcript.agent.device?.name}
+            turnId={transcript.turnId}
+            onClose={() => setTranscript(undefined)}
+          />
+        </PageSheet>
       )}
     </WorkspaceScopeContext>
   );

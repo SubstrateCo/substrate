@@ -22,7 +22,6 @@ import {
   WorkspaceTools,
 } from "@/components/context/search/workspace-tools";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
-import { DesktopTitleBarContent } from "@/components/desktop/desktop-frame";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
@@ -205,21 +204,14 @@ export function WorkspaceFrame({
                 notice={organization.data?.billing}
                 owner={organization.data?.role === "owner"}
               />
-              <DesktopTitleBarContent>
-                <div
-                  data-workspace-status-bar
-                  className="flex h-10 min-w-0 shrink-0 items-center justify-center bg-rail px-3 text-rail-foreground empty:invisible"
-                >
-                  {organizationId && !isAccessFailure(organization.error) && (
-                    <WorkspaceActivity
-                      key={organizationId}
-                      userId={userId}
-                      organizationId={organizationId}
-                      presence={agentPresence}
-                    />
-                  )}
-                </div>
-              </DesktopTitleBarContent>
+              {organizationId && !isAccessFailure(organization.error) && (
+                <WorkspaceActivity
+                  key={organizationId}
+                  userId={userId}
+                  organizationId={organizationId}
+                  presence={agentPresence}
+                />
+              )}
               {organization.error && (
                 <FloatingNotice className="p-3">
                   <ErrorState
