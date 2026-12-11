@@ -2,27 +2,50 @@ import { remarkLinkPreviews } from "./remark-link-previews";
 import type { MarkdownNode } from "./transform-text";
 import { expect, test } from "bun:test";
 
-test("only the first two standalone recognized URLs expand, not unknown domains or inline links", () => {
-  const paragraph = (url: string, standalone = true): MarkdownNode => ({
-    type: "paragraph",
+const paragraph = (...urls: string[]): MarkdownNode => ({
+  type: "paragraph",
+  children: urls.flatMap((url, index) => [
+    ...(index ? [{ type: "text", value: "\n" }] : []),
+    { type: "link", url, children: [{ type: "text", value: url }] },
+  ]),
+});
+const groupHrefs = (node: MarkdownNode) =>
+  JSON.parse(node.data?.hProperties?.["data-link-previews"] ?? "[]");
+
+test("groups adjacent bare links including ordinary websites and deduplicates destinations", () => {
+  const tree = {
+    type: "root",
     children: [
-      ...(!standalone ? [{ type: "text", value: "Read " }] : []),
-      { type: "link", url, children: [{ type: "text", value: url }] },
+      paragraph("https://example.com", "https://x.com/a/status/1"),
+      paragraph("https://example.com", "https://youtu.be/dQw4w9WgXcQ"),
     ],
-  });
-  const children = [
-    paragraph("https://example.com"),
-    paragraph("https://github.com/acme/work", false),
-    paragraph("https://github.com/acme/work/issues/1"),
-    paragraph("https://www.reddit.com/r/acme/comments/abc/plan"),
-    paragraph("https://docs.google.com/document/d/abc"),
-  ];
-  remarkLinkPreviews()({ type: "root", children });
-  expect(children.map((node) => !!node.data?.hProperties?.["data-link-preview"])).toEqual([
-    false,
-    false,
-    true,
-    true,
-    false,
+  };
+  remarkLinkPreviews()(tree);
+  expect(tree.children).toHaveLength(1);
+  expect(groupHrefs(tree.children[0]!)).toEqual([
+    "https://example.com",
+    "https://x.com/a/status/1",
+    "https://youtu.be/dQw4w9WgXcQ",
   ]);
+});
+
+test("keeps labelled and inline links as authored and leaves over-budget links readable", () => {
+  const labelled = paragraph("https://example.com");
+  labelled.children![0]!.children![0]!.value = "Read this";
+  const inline = paragraph("https://example.com");
+  inline.children!.unshift({ type: "text", value: "Read " });
+  const overflow = paragraph("https://example.com/5");
+  const tree = {
+    type: "root",
+    children: [
+      labelled,
+      inline,
+      ...[1, 2, 3, 4].map((n) => paragraph(`https://example.com/${n}`)),
+      overflow,
+    ],
+  };
+  remarkLinkPreviews()(tree);
+  expect(tree.children.slice(0, 2)).toEqual([labelled, inline]);
+  expect(groupHrefs(tree.children[2]!)).toHaveLength(4);
+  expect(tree.children[3]).toBe(overflow);
 });

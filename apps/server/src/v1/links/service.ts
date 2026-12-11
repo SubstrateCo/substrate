@@ -1,23 +1,24 @@
 import { publicFailure, success } from "@substrate/contracts/result";
+import type { LinkMetadata } from "@substrate/contracts/urls";
 import type { WorkspaceIdentity } from "@substrate/database";
 
 import { ratePolicies } from "../../shared/rate-limit/policies";
 import type { RateLimiter } from "../../shared/rate-limit/types";
-import { readPublicPageTitle } from "./page-title";
+import { readPublicPageMetadata } from "./page-title";
 import { createHash } from "node:crypto";
 
 export function createLinkMetadataService(options: {
   /** Off in test stacks: every link then has no title, as for a page without one. */
   fetchTitles?: boolean;
-  read?: (href: string) => Promise<string | null>;
+  read?: (href: string) => Promise<LinkMetadata | null>;
   now?: () => number;
   rateLimiter: RateLimiter;
 }) {
   const fetchTitles = options.fetchTitles ?? true;
-  const read = options.read ?? readPublicPageTitle;
+  const read = options.read ?? readPublicPageMetadata;
   const now = options.now ?? Date.now;
-  const cache = new Map<string, { expires: number; title: string | null }>();
-  const pending = new Map<string, Promise<string | null>>();
+  const cache = new Map<string, { expires: number; metadata: LinkMetadata }>();
+  const pending = new Map<string, Promise<LinkMetadata>>();
   /** One link's title, through the cache, the per-user quota and the limit on pages fetched at once. */
   async function metadata(scope: WorkspaceIdentity, input: { href: string }) {
     if (!fetchTitles) return success({ title: null });
@@ -26,7 +27,7 @@ export function createLinkMetadataService(options: {
     const href = input.href.split("#", 1)[0]!;
     const key = createHash("sha256").update(`${scope.organizationId}\0${href}`).digest("hex");
     const cached = cache.get(key);
-    if (cached && cached.expires > time) return success({ title: cached.title });
+    if (cached && cached.expires > time) return success(cached.metadata);
     if (!pending.has(key) && pending.size >= 32)
       return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
     try {
@@ -45,18 +46,19 @@ export function createLinkMetadataService(options: {
     if (!work) {
       work = read(href)
         .catch(() => null)
-        .then((title) => {
+        .then((result) => {
+          const metadata = result ?? { title: null };
           const completed = now();
           if (cache.size >= 1000)
             for (const [id, entry] of cache) if (entry.expires <= completed) cache.delete(id);
           if (cache.size >= 1000) cache.delete(cache.keys().next().value!);
-          cache.set(key, { title, expires: completed + (title ? 60 : 5) * 60_000 });
-          return title;
+          cache.set(key, { metadata, expires: completed + (metadata.title ? 60 : 5) * 60_000 });
+          return metadata;
         });
       pending.set(key, work);
     }
     try {
-      return success({ title: await work });
+      return success(await work);
     } finally {
       pending.delete(key);
     }
@@ -72,9 +74,7 @@ export function createLinkMetadataService(options: {
       return success({
         titles: input.hrefs.map((href, index) => {
           const result = results[index]!;
-          return result.success
-            ? { href, title: result.data.title }
-            : { href, limited: true as const };
+          return result.success ? { href, ...result.data } : { href, limited: true as const };
         }),
       });
     },

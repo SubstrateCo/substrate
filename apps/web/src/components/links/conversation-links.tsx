@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { groupLinks } from "./group-links";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -113,7 +114,7 @@ function ConversationLinksContent({
                 {source.threadId ? "Jump to reply" : "Jump to message"}
               </Button>
             </div>
-            {source.links.map((link) => (
+            {groupLinks(source.links.map((link) => link.href)).map((link) => (
               <LinkPreview key={link.href} link={link} />
             ))}
           </li>

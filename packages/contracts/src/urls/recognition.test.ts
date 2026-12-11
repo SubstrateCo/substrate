@@ -43,16 +43,19 @@ describe("URL recognition", () => {
     }
   });
 
-  test.each(["x.com", "www.x.com"])("recognizes X links on %s", (host) => {
-    const href = `https://${host}/user/status/123?s=20#reply`;
-    expect(recognizeUrl(href)).toMatchObject({
-      provider: "x",
-      site: "X",
-      title: "X",
-      kind: "page",
-      href,
-    });
-  });
+  test.each(["x.com", "www.x.com", "twitter.com", "www.twitter.com"])(
+    "recognizes X links on %s",
+    (host) => {
+      const href = `https://${host}/user/status/123?s=20#reply`;
+      expect(recognizeUrl(href)).toMatchObject({
+        provider: "x",
+        site: "X",
+        title: "Post by @user",
+        kind: "page",
+        href,
+      });
+    },
+  );
 
   test.each(["reddit.com", "www.reddit.com", "old.reddit.com", "redd.it"])(
     "recognizes Reddit links on %s",

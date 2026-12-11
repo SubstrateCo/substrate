@@ -437,7 +437,7 @@ function DiscussionBody({ body, context }: { body: string; context: MessageConte
         overflows && "mask-b-from-70%",
       )}
     >
-      <ReferencedMessageBody context={context} body={body} />
+      <ReferencedMessageBody context={context} body={body} linkPreviews={false} />
     </div>
   );
 }

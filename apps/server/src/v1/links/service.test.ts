@@ -17,7 +17,7 @@ test("deduplicates public title requests and keeps cached data scoped to the wor
     rateLimiter: allowRateLimiter,
     read: async () => {
       requests++;
-      return "Release notes";
+      return { title: "Release notes" };
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
@@ -34,6 +34,33 @@ test("deduplicates public title requests and keeps cached data scoped to the wor
   expect(requests).toBe(1);
   await service.metadata({ ...scope, organizationId: "other" }, input);
   expect(requests).toBe(2);
+});
+
+test("a batch and cached read retain description, thumbnail, and author profile metadata", async () => {
+  let reads = 0;
+  const metadata = {
+    title: "Post by Ada",
+    description: "Small details matter.",
+    siteName: "X",
+    author: "Ada",
+    authorUrl: "https://x.com/ada",
+    image: "https://example.com/cover.jpg",
+  };
+  const service = createLinkMetadataService({
+    rateLimiter: allowRateLimiter,
+    read: async () => {
+      reads++;
+      return metadata;
+    },
+  });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  const href = "https://x.com/ada/status/1";
+  expect(await service.titles(scope, { hrefs: [href] })).toEqual({
+    success: true,
+    data: { titles: [{ href, ...metadata }] },
+  });
+  expect(await service.metadata(scope, { href })).toEqual({ success: true, data: metadata });
+  expect(reads).toBe(1);
 });
 
 test("with title fetching on, the default reader refuses private and loopback addresses without a request", async () => {
@@ -62,7 +89,7 @@ test("with title fetching off, every link has no title and no page is looked up 
     fetchTitles: false,
     read: async () => {
       reads++;
-      return "Release notes";
+      return { title: "Release notes" };
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
@@ -84,7 +111,7 @@ test("a limiter outage leaves plain links usable and performs zero upstream fetc
     },
     read: async () => {
       reads++;
-      return "Title";
+      return { title: "Title" };
     },
   });
   expect(
@@ -125,7 +152,7 @@ test("section links share in-flight and cached titles, but query strings stay di
     rateLimiter: allowRateLimiter,
     read: async (href) => {
       hrefs.push(href);
-      return "Guide";
+      return { title: "Guide" };
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
@@ -152,7 +179,7 @@ test("expired entries do not evict a still-fresh title when the cache is full", 
     now: () => time,
     read: async (href) => {
       hrefs.push(href);
-      return href.endsWith("/guide") ? "Guide" : null;
+      return href.endsWith("/guide") ? { title: "Guide" } : null;
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
@@ -175,7 +202,7 @@ test("denied metadata admission performs zero additional fetches while cached ti
     rateLimiter: quotaLimiter(),
     read: async () => {
       reads++;
-      return "Public page";
+      return { title: "Public page" };
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
@@ -198,7 +225,7 @@ test("a batch reads each link once, in order, and marks only the links over the 
     rateLimiter: quotaLimiter(),
     read: async (href) => {
       reads++;
-      return href.endsWith("/none") ? null : `Title ${href.slice(-1)}`;
+      return href.endsWith("/none") ? null : { title: `Title ${href.slice(-1)}` };
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
@@ -235,7 +262,7 @@ test("a batch reads each link once, in order, and marks only the links over the 
 
 test("concurrent limiter admissions cannot start more than 32 page fetches", async () => {
   const admitted = Promise.withResolvers<void>();
-  const page = Promise.withResolvers<string>();
+  const page = Promise.withResolvers<{ title: string }>();
   let reads = 0;
   const service = createLinkMetadataService({
     rateLimiter: {
@@ -258,7 +285,7 @@ test("concurrent limiter admissions cannot start more than 32 page fetches", asy
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(reads).toBe(32);
   } finally {
-    page.resolve("Title");
+    page.resolve({ title: "Title" });
     await Promise.all(requests);
   }
   expect(await requests[32]).toMatchObject({

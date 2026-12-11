@@ -252,7 +252,7 @@ export function TurnTimeline({
                 }
               >
                 <div className="mb-1 text-xs font-medium text-muted-foreground">Agent</div>
-                <MessageMarkdown body={entry.text} />
+                <MessageMarkdown body={entry.text} linkPreviews={false} />
               </TimelineText>
             );
           case "tools":

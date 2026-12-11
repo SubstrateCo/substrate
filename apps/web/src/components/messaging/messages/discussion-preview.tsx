@@ -92,6 +92,7 @@ export function DiscussionPreview({
                   ) : (
                     <div className="line-clamp-3 max-h-16 overflow-hidden wrap-anywhere">
                       <ReferencedMessageBody
+                        linkPreviews={false}
                         context={pageMessageContext(context, message.id)}
                         body={
                           message.body || (message.attachments.length ? "Shared an attachment" : "")
