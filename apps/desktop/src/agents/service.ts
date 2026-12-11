@@ -1,6 +1,5 @@
 import {
   createAgentWorkRuntime,
-  createTranscriptRetention,
   createAgentWorkServer,
   createHostApi,
   createServerCall,
@@ -28,8 +27,10 @@ import {
   DesktopSessionAuthority,
   HarnessAccessDenied,
 } from "../session/desktop-session-authority.ts";
+import { createAccountResources } from "./account-resources.ts";
 import { dispatchAgentWork } from "./bridge/agent-work-bridge.ts";
 import { agentWorkServiceMachine, type AgentWorkServiceState } from "./service-machine.ts";
+import { Effect, Exit, Scope } from "effect";
 import { lstat, mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -44,12 +45,9 @@ interface Active {
   organizationId: string;
   store: AgentWorkStore;
   runtimes: Map<string, AgentWorkRuntime>;
-  /** Stops the installation's heartbeat and the account's transcript retention. */
-  stopTimers: () => void;
+  scope: Scope.Closeable;
 }
 
-/** The device is the installation's, so one heartbeat renews the leases of every organization. */
-const heartbeatMs = 60_000;
 /**
  * Agent-work scopes that never give a host new work: activity text, a home host's own calls on its
  * own turns (that host acts on the call's result), and a desktop coming online or going offline.
@@ -161,11 +159,8 @@ export function createAgentWorkService(options: {
 
   async function retire(current: Active) {
     transition("retire");
-    current.stopTimers();
-    await Promise.all([...current.runtimes.values()].map(stopRuntime));
-    current.runtimes.clear();
+    await Effect.runPromise(Scope.close(current.scope, Exit.void));
     if (active === current) active = undefined;
-    current.store.close();
     transition("retired");
   }
 
@@ -250,40 +245,37 @@ export function createAgentWorkService(options: {
     if (active) await retire(active);
     if (!accepting() || generation !== authority.generation) return undefined;
     const accountDirectory = join(options.accountsDirectory, auth.accountKey);
-    const store = await openStore(await storePath(accountDirectory), options.migrationsDirectory);
-    if (!accepting() || generation !== authority.generation) {
-      store.close();
-      return undefined;
+    const scope = Effect.runSync(Scope.make());
+    let current: Active | undefined;
+    try {
+      const resources = await Effect.runPromise(
+        createAccountResources({
+          openStore: async () =>
+            openStore(await storePath(accountDirectory), options.migrationsDirectory),
+          heartbeat: () => server.heartbeat(),
+          log,
+        }).pipe(Effect.provideService(Scope.Scope, scope)),
+      );
+      if (!accepting() || generation !== authority.generation) return undefined;
+      authority.invalidateCatalog();
+      current = {
+        identity,
+        generation,
+        organizationId: auth.organizationId,
+        store: resources.store,
+        runtimes: resources.runtimes,
+        scope,
+      };
+      active = current;
+      await reconcileRuntimes(current, generation);
+      resources.startRetention();
+      return current;
+    } catch (error) {
+      if (active === current) active = undefined;
+      throw error;
+    } finally {
+      if (!current || active !== current) await Effect.runPromise(Scope.close(scope, Exit.void));
     }
-    authority.invalidateCatalog();
-    const runtimes = new Map<string, AgentWorkRuntime>();
-    const heartbeat = setInterval(() => {
-      if (runtimes.size) void server.heartbeat().catch(() => log("Could not reach the server."));
-    }, heartbeatMs);
-    const retention = createTranscriptRetention({
-      store,
-      later(callback, milliseconds) {
-        const timer = setTimeout(callback, milliseconds);
-        return () => clearTimeout(timer);
-      },
-      now: () => Date.now(),
-      liveTurnIds: () => [...runtimes.values()].flatMap((runtime) => runtime.liveTurnIds()),
-      log,
-    });
-    active = {
-      identity,
-      generation,
-      organizationId: auth.organizationId,
-      store,
-      runtimes,
-      stopTimers: () => {
-        clearInterval(heartbeat);
-        retention.stop();
-      },
-    };
-    await reconcileRuntimes(active, generation);
-    void retention.start();
-    return active;
   }
 
   /** Each organization's runtime, for work that is not tied to one organization. */

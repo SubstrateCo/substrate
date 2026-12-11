@@ -27,6 +27,7 @@
     "@substrate/realtime-client": "workspace:*",
     "better-auth": "catalog:auth",
     "conf": "^16.0.0",
+    "effect": "^4.2.1",
     "electron-updater": "^6.8.11",
     "ws": "^8.22.1",
     "zod": "catalog:"

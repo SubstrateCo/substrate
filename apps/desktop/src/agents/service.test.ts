@@ -108,6 +108,7 @@ async function serviceFixture(
   let userId = "user-1";
   let sessionGate: ReturnType<typeof gate> | undefined;
   let registrationGate: ReturnType<typeof gate> | undefined;
+  let heartbeatGate: ReturnType<typeof gate> | undefined;
   let closeGate: ReturnType<typeof gate> | undefined;
   const closedOrganizations: string[] = [];
   const registeredOrganizations: string[] = [];
@@ -167,6 +168,7 @@ async function serviceFixture(
         registeredOrganizations.push(organizationId);
         await registrationGate?.wait();
       }
+      if (path.endsWith("/device/heartbeat")) await heartbeatGate?.wait();
       if (path.endsWith("/host/reconcile")) {
         syncedOrganizations.push((await new Response(init.body).json()).organizationId);
         return ok({ turns: claims.splice(0), inputs: [], nextAvailableAt: null });
@@ -180,6 +182,7 @@ async function serviceFixture(
   cleanup = async () => {
     sessionGate?.release();
     registrationGate?.release();
+    heartbeatGate?.release();
     closeGate?.release();
     await service.stop();
     await rm(root, { recursive: true, force: true });
@@ -237,6 +240,9 @@ async function serviceFixture(
     },
     holdRegistration() {
       return (registrationGate = gate());
+    },
+    holdHeartbeat() {
+      return (heartbeatGate = gate());
     },
     holdClose() {
       return (closeGate = gate());
@@ -577,6 +583,134 @@ test("a workspace change during store open closes the stale store before replace
     expect(opening.closed()).toBe(1);
     expect(f.registeredOrganizations).toEqual(["org-2"]);
     expect(f.syncedOrganizations.every((id) => id === "org-2")).toBe(true);
+  } finally {
+    pending.release();
+  }
+});
+
+test("an account change during store open closes the old store without starting its runtime", async () => {
+  const pending = gate();
+  const opening = heldOpen(pending);
+  const f = await serviceFixture({ openStore: opening.openStore });
+  try {
+    f.service.start();
+    await pending.entered;
+    f.account("user-2");
+    f.organization("org-2");
+    f.service.onRealtime(change("session"));
+    pending.release();
+    await f.service.call("homedAgents");
+    expect(opening.closed()).toBe(1);
+    expect(f.registeredOrganizations).toEqual(["org-2"]);
+    expect(f.syncedOrganizations.every((id) => id === "org-2")).toBe(true);
+  } finally {
+    pending.release();
+  }
+});
+
+test("stop drains transcript retention before closing the account store", async () => {
+  const pending = gate();
+  let closed = 0;
+  const f = await serviceFixture({
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const prune = store.events.pruneFinished;
+      store.events.pruneFinished = async (...args) => {
+        await pending.wait();
+        return prune(...args);
+      };
+      const counted: AgentWorkStore = Object.create(store, {
+        close: {
+          value: () => {
+            closed++;
+            store.close();
+          },
+        },
+      });
+      return counted;
+    },
+  });
+  try {
+    f.service.start();
+    await f.service.call("homedAgents");
+    await pending.entered;
+    let stopped = false;
+    const stopping = f.service.stop().then(() => {
+      stopped = true;
+    });
+    await flush();
+    expect(closed).toBe(0);
+    expect(stopped).toBe(false);
+    pending.release();
+    await stopping;
+    expect(closed).toBe(1);
+    expect(f.closedOrganizations).toEqual(["org-1"]);
+    await expectUnavailable(f.service);
+  } finally {
+    pending.release();
+  }
+});
+
+test("failed account startup closes partial runtimes and its store before retry", async () => {
+  let closed = 0;
+  let fail = true;
+  const f = await serviceFixture({
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const counted: AgentWorkStore = Object.create(store, {
+        close: {
+          value: () => {
+            closed++;
+            store.close();
+          },
+        },
+      });
+      return counted;
+    },
+    createRuntime(...args) {
+      if (args[0].organizationId === "org-2" && fail) {
+        fail = false;
+        throw new Error("Runtime unavailable.");
+      }
+      return createAgentWorkRuntime(...args);
+    },
+  });
+  f.homeAgentsIn("org-1", "org-2");
+  f.service.start();
+  await expectUnavailable(f.service);
+  expect(closed).toBe(1);
+  expect(f.closedOrganizations).toEqual(["org-1"]);
+  expect(f.registeredOrganizations).toEqual([]);
+  await f.service.call("homedAgents");
+  expect(f.registeredOrganizations).toHaveLength(2);
+  expect([...new Set(f.syncedOrganizations)].sort()).toEqual(["org-1", "org-2"]);
+  await f.service.stop();
+  expect(closed).toBe(2);
+});
+
+test("account retirement drains the old heartbeat before starting replacement runtimes", async () => {
+  jest.useFakeTimers();
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  const pending = f.holdHeartbeat();
+  try {
+    await advanceTimersAsync(60_000);
+    await pending.entered;
+    f.account("user-2");
+    f.organization("org-2");
+    f.service.onRealtime(change("session"));
+    const replacement = f.service.call("homedAgents");
+    await flush();
+    expect(f.registeredOrganizations).toEqual(["org-1"]);
+    pending.release();
+    await replacement;
+    expect(f.closedOrganizations).toEqual(["org-1"]);
+    expect(f.registeredOrganizations).toEqual(["org-1", "org-2"]);
+    await f.service.stop();
+    const heartbeats = f.heartbeats();
+    await advanceTimersAsync(60_000);
+    expect(f.heartbeats()).toBe(heartbeats);
   } finally {
     pending.release();
   }

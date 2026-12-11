@@ -48,6 +48,7 @@
     "typecheck": "bun run typecheck:railway && turbo run typecheck",
     "test": "bun --env-file=.env scripts/check-test-services.ts && bun run test:railway && turbo run test",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
+    "test:desktop": "turbo run test --filter=@substrate/desktop",
     "test:railway": "bun test ./.railway",
     "typecheck:railway": "bun check --project .railway/tsconfig.json",
     "analytics:meetings": "bun --env-file=.env .railway/functions/meeting-usage.ts",
