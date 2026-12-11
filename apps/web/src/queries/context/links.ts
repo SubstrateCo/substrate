@@ -33,32 +33,37 @@ export const messagePageOptions = (
   queryOptions({
     queryKey: queryKeys.messagePage(organizationId, conversationId, messageIds),
     queryFn: async ({ signal, client, queryKey }) => {
-      const refetch = client.getQueryData(queryKey) !== undefined;
-      const pages = client
-        .getQueryCache()
-        .findAll({ queryKey: queryKeys.messagePages(organizationId, conversationId) })
-        .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
+      const current = client.getQueryData<MessagePageContext[]>(queryKey);
       const cached = new Map<string, MessagePageContext>();
       const previous = new Map<string, MessagePageContext>();
-      for (const page of pages) {
-        for (const row of messagePageCache.read(page) ?? []) {
-          previous.set(row.messageId, row);
-          if (!refetch && page.state.status === "success" && !page.state.isInvalidated)
-            cached.set(row.messageId, row);
+      if (current) {
+        // Refetch every ID, retaining only this page's rows for structural sharing.
+        for (const row of current) previous.set(row.messageId, row);
+      } else {
+        const pages = client
+          .getQueryCache()
+          .findAll({ queryKey: queryKeys.messagePages(organizationId, conversationId) })
+          .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
+        for (const page of pages) {
+          for (const row of messagePageCache.read(page) ?? []) {
+            previous.set(row.messageId, row);
+            if (page.state.status === "success" && !page.state.isInvalidated)
+              cached.set(row.messageId, row);
+          }
         }
+        for (const id of messageIds)
+          if (!cached.has(id) && takeEmptyContext(client, id))
+            cached.set(
+              id,
+              replaceEqualDeep(previous.get(id), {
+                messageId: id,
+                messaging: [],
+                links: [],
+                people: [],
+                agents: [],
+              }),
+            );
       }
-      for (const id of messageIds)
-        if (!refetch && !cached.has(id) && takeEmptyContext(client, id))
-          cached.set(
-            id,
-            replaceEqualDeep(previous.get(id), {
-              messageId: id,
-              messaging: [],
-              links: [],
-              people: [],
-              agents: [],
-            }),
-          );
       const missing = messageIds.filter((id) => !cached.has(id));
       const batches = Array.from(
         { length: Math.ceil(missing.length / contextMessagePageLimit) },

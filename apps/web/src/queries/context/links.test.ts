@@ -164,6 +164,37 @@ test("an invalidated context page is not reused", async () => {
   }
 });
 
+test("refreshing one context page reads no historical pages and keeps unchanged rows stable", async () => {
+  const client = new QueryClient();
+  let title = "Original";
+  const { page, requests } = fakeMessagePageServer((id) => pageRow(id, id === "a" ? title : id));
+  const current = page("conversation", ["a", "b"]);
+  try {
+    const before = await client.query(current);
+    let reads = 0;
+    for (let i = 0; i < 50; i++) {
+      const id = `old-${i}`;
+      client.setQueryData(page("conversation", [id]).queryKey, [
+        {
+          ...pageRow(id),
+          get messageId() {
+            reads++;
+            return id;
+          },
+        },
+      ]);
+    }
+    title = "Renamed";
+    const after = await client.query({ ...current, staleTime: 0 });
+    expect(requests.at(-1)).toEqual(["a", "b"]);
+    expect(after[0]?.links[0]?.title).toBe(title);
+    expect(after[1]).toBe(before[1]);
+    expect(reads).toBe(0);
+  } finally {
+    client.clear();
+  }
+});
+
 test("a context page that refetches requests every ID", async () => {
   const client = new QueryClient();
   const { requests, page } = fakeMessagePageServer();
