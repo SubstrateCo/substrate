@@ -14,6 +14,8 @@ import { createReflection } from "./memory/reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
+import { createRuntimeWork } from "./work.ts";
+import { Effect, Exit, Scope } from "effect";
 
 const cycleIntervalMs = 30_000;
 /**
@@ -39,7 +41,13 @@ export function createAgentWorkRuntime(
 ) {
   let stopped = false;
   let draining = false;
-  const timers = new Set<() => void>();
+  const timers = Scope.makeUnsafe();
+  // Drain control work before native teardown; keep execution open for terminal events.
+  const control = createRuntimeWork(base.log);
+  const execution = createRuntimeWork(base.log);
+  let starting: Promise<void> | undefined;
+  let shuttingDown: Promise<void> | undefined;
+  let disposal: Promise<void> | undefined;
   let cycling: Promise<void> | undefined;
   let again = false;
   let hinted: (() => void) | undefined;
@@ -76,26 +84,33 @@ export function createAgentWorkRuntime(
       if (!stopped) options.notify(change);
     },
     later(callback, milliseconds) {
-      const clear = options.later(() => {
-        timers.delete(clear);
-        if (!stopped) callback();
-      }, milliseconds);
-      timers.add(clear);
-      return () => {
-        timers.delete(clear);
+      if (!active()) return () => {};
+      const timer = Scope.forkUnsafe(timers);
+      const clear = () => Effect.runSync(Scope.close(timer, Exit.void));
+      const cancel = options.later(() => {
         clear();
-      };
+        if (active())
+          void execution.run(async () => {
+            await callback();
+          }, "Could not run scheduled agent work.");
+      }, milliseconds);
+      Effect.runSync(Scope.addFinalizer(timer, Effect.sync(cancel)));
+      return clear;
     },
   };
   const org = context.organizationId;
   let executor: ReturnType<typeof createTurnExecutor>;
   const requests = createRequestBridge(context, {
-    report: (live, state) => void executor.progress(live, { attempt: live.attempt, state }),
+    report: (live, state) =>
+      void execution.run(
+        () => executor.progress(live, { attempt: live.attempt, state }),
+        "Could not report agent request state.",
+      ),
     isLive: (live) => executor.live.get(live.turnId) === live,
   });
   const epochs = createEpochs(context);
   let cycles = 0;
-  executor = createTurnExecutor(context, { requests, cycles: () => cycles });
+  executor = createTurnExecutor(context, { requests, cycles: () => cycles, work: execution });
   const receipts = createInputReceipts(context);
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
@@ -134,15 +149,20 @@ export function createAgentWorkRuntime(
     if (!active()) return;
     wakeAt(result.nextAvailableAt);
     await executor.reconcile(result.turns);
+    if (!active()) return;
     await steering.dispatch(result.inputs);
+    if (!active()) return;
     await reflect();
   }
 
   /** Memory reviews start from local transcripts, so their checks need no reconciliation. */
   function reflect() {
-    reflecting ??= reflection.dispatch().finally(() => {
-      reflecting = undefined;
-    });
+    if (!active()) return Promise.resolve();
+    reflecting ??= control
+      .run(() => reflection.dispatch(), "Could not check agent memory reviews.")
+      .finally(() => {
+        reflecting = undefined;
+      });
     return reflecting;
   }
 
@@ -185,7 +205,7 @@ export function createAgentWorkRuntime(
   function deliver() {
     if (!active()) return Promise.resolve();
     deliveredAt = context.now();
-    return requests.deliver().catch(() => context.log("Could not deliver agent answers."));
+    return control.run(() => requests.deliver(), "Could not deliver agent answers.");
   }
 
   function pump() {
@@ -194,24 +214,25 @@ export function createAgentWorkRuntime(
       again = true;
       return;
     }
-    cycling = cycle()
-      .catch(() => context.log("Could not reach Substrate for agent work."))
-      .finally(() => {
-        cycling = undefined;
-        if (again) {
-          again = false;
-          pump();
-        }
-      });
+    cycling = control.run(cycle, "Could not reach Substrate for agent work.").finally(() => {
+      cycling = undefined;
+      if (again) {
+        again = false;
+        pump();
+      }
+    });
   }
 
-  async function refreshSettings() {
-    await epochs
-      .refreshSettings()
-      .catch(() => context.log("Could not refresh agent sessions after a settings change."));
+  function refreshSettings() {
+    if (!active()) return Promise.resolve();
+    return control.run(
+      () => epochs.refreshSettings(),
+      "Could not refresh agent sessions after a settings change.",
+    );
   }
 
   function hint() {
+    if (!active()) return;
     hinted ??= context.later(() => {
       hinted = undefined;
       pump();
@@ -221,9 +242,9 @@ export function createAgentWorkRuntime(
 
   function dispose() {
     stopped = true;
-    for (const clear of timers) clear();
-    timers.clear();
+    Effect.runSync(Scope.close(timers, Exit.void));
     requests.dispose();
+    return (disposal ??= Promise.all([control.close(), execution.close()]).then(() => {}));
   }
 
   async function ranHere(turnId: string) {
@@ -231,28 +252,29 @@ export function createAgentWorkRuntime(
   }
 
   return {
-    async start() {
-      if (!active()) return;
-      await context.server
-        .register(options.device)
-        .catch(() => context.log("Could not register this desktop."));
-      if (!active()) return;
-      await epochs.rotateOutdatedPolicy().catch(() => {});
-      await refreshSettings();
-      if (!active()) return;
-      timers.add(
-        options.every(() => {
+    start() {
+      if (!active()) return Promise.resolve();
+      return (starting ??= control.run(async () => {
+        await context.server
+          .register(options.device)
+          .catch(() => context.log("Could not register this desktop."));
+        if (!active()) return;
+        await epochs.rotateOutdatedPolicy().catch(() => {});
+        await refreshSettings();
+        if (!active()) return;
+        const cancel = options.every(() => {
+          if (!active()) return;
           if (answersDue()) void deliver();
           if (!cycleDue()) {
-            if (active() && !cycling)
-              void reflect().catch(() => context.log("Could not check agent memory reviews."));
+            if (!cycling) void reflect();
             return;
           }
           pump();
-        }, cycleIntervalMs),
-      );
-      pump();
-      await cycling;
+        }, cycleIntervalMs);
+        Effect.runSync(Scope.addFinalizer(timers, Effect.sync(cancel)));
+        pump();
+        await cycling;
+      }, "Could not start agent work."));
     },
     dispose,
     /**
@@ -261,24 +283,34 @@ export function createAgentWorkRuntime(
      * the sessions close through closeOrganization, not through session commands. Their work
      * resumes when the organization is active again.
      */
-    async shutdown() {
+    shutdown() {
+      if (shuttingDown) return shuttingDown;
       draining = true;
       executor.markStopping("retire");
-      for (const clear of timers) clear();
-      timers.clear();
-      await cycling;
-      await executor.end([...executor.live.keys()], "retire", () =>
-        context.harness
-          .closeOrganization(org)
-          .catch(() => context.log("Could not close the organization's agent sessions.")),
-      );
-      dispose();
+      Effect.runSync(Scope.close(timers, Exit.void));
+      return (shuttingDown = (async () => {
+        try {
+          await control.close();
+          executor.markStopping("retire");
+          await executor.end([...executor.live.keys()], "retire", () =>
+            context.harness
+              .closeOrganization(org)
+              .catch(() => context.log("Could not close the organization's agent sessions.")),
+          );
+          await execution.close();
+          await receipts.flush();
+          await executor.reportEnds();
+        } finally {
+          await dispose();
+        }
+      })());
     },
     /**
      * Agents changed, or hints may have been missed: the next turn synchronizes the harness, and
      * sessions of agents whose apps changed rotate.
      */
     agentsChanged() {
+      if (!active()) return;
       executor.unsynchronize();
       void refreshSettings();
     },
@@ -293,7 +325,7 @@ export function createAgentWorkRuntime(
     },
     hint,
     onHarnessEvent(event: HarnessEvent) {
-      if (event.organizationId === org) executor.onEvent(event);
+      if (!stopped && event.organizationId === org) executor.onEvent(event);
     },
     /**
      * A held call waits on requestId in its live interactive turn. Until the returned function

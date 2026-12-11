@@ -636,8 +636,13 @@ export async function runtimeFixture(
   const changes: AgentWorkChange[] = [];
   const stillQueued: string[] = [];
   const capabilities = { ...noCapabilities, ...options.capabilities };
-  const timers: { at: number; callback: () => void; cleared: boolean }[] = [];
-  const intervals = new Map<number, () => void>();
+  const timers: {
+    at: number;
+    callback: () => void;
+    cleared: boolean;
+    source: "native" | "runtime";
+  }[] = [];
+  const intervals = new Set<{ milliseconds: number; callback: () => void }>();
   const catalog: CatalogAgent[] = options.agents ?? [
     {
       id: agentId,
@@ -704,8 +709,12 @@ export async function runtimeFixture(
     requestStatus: async () => ({ status: "pending", outcome: null }),
   };
 
-  function later(callback: () => void, milliseconds: number) {
-    const timer = { at: now + milliseconds, callback, cleared: false };
+  function later(
+    callback: () => void,
+    milliseconds: number,
+    source: "native" | "runtime" = "native",
+  ) {
+    const timer = { at: now + milliseconds, callback, cleared: false, source };
     timers.push(timer);
     return () => {
       timer.cleared = true;
@@ -851,10 +860,13 @@ export async function runtimeFixture(
           changes.push(change);
         },
         every(callback, milliseconds) {
-          intervals.set(milliseconds, callback);
-          return () => intervals.delete(milliseconds);
+          const interval = { milliseconds, callback };
+          intervals.add(interval);
+          return () => {
+            intervals.delete(interval);
+          };
         },
-        later,
+        later: (callback, milliseconds) => later(callback, milliseconds, "runtime"),
         realtimeLive: () => realtime.live,
       },
     );
@@ -943,7 +955,7 @@ export async function runtimeFixture(
      */
     async restart() {
       await settle();
-      runtime.dispose();
+      await runtime.dispose();
       unsubscribe();
       workerSessions.exited();
       open.clear();
@@ -961,9 +973,13 @@ export async function runtimeFixture(
     toolEndpoint: (sessionId: string) => open.get(sessionId)?.context.lease?.endpoint,
     synchronizations,
     async tick() {
-      intervals.get(30_000)?.();
+      for (const interval of intervals) if (interval.milliseconds === 30_000) interval.callback();
       await settle();
     },
+    scheduled: () => ({
+      intervals: intervals.size,
+      timers: timers.filter((timer) => !timer.cleared && timer.source === "runtime").length,
+    }),
     closedOrganizations,
     realtime,
     requestPosts,
@@ -1045,7 +1061,7 @@ export async function runtimeFixture(
     async close() {
       await settle();
       unsubscribe();
-      runtime.dispose();
+      await runtime.dispose();
       await host.dispose().catch(() => {});
       store.close();
       await rm(accountDirectory, { recursive: true, force: true });

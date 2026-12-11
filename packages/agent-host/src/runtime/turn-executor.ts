@@ -40,6 +40,8 @@ import { createScopedMemory, memoryChanges } from "./memory/memory.ts";
 import { reflectInput } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
+import { RuntimeWorkError, type RuntimeWork } from "./work.ts";
+import { Deferred, Effect } from "effect";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -114,6 +116,7 @@ export function createTurnExecutor(
     requests: RequestBridge;
     /** How many host cycles have read the live turns so far. */
     cycles: () => number;
+    work: RuntimeWork;
   },
 ) {
   const live = new Map<string, LiveTurn>();
@@ -169,7 +172,7 @@ export function createTurnExecutor(
       const created: PendingReport = { cancel: () => {}, consumed: new Set() };
       created.cancel = context.later(() => {
         if (reports.get(state.turnId) === created && live.get(state.turnId) === state)
-          void flush(state);
+          return flush(state);
       }, reportDelayMs);
       reports.set(state.turnId, created);
       pending = created;
@@ -221,6 +224,8 @@ export function createTurnExecutor(
   }
 
   async function needsAttention(turn: TurnRef, reason: TurnAttentionReason, error: string) {
+    const state = live.get(turn.turnId);
+    if (state) Deferred.doneUnsafe(state.ended, Effect.void);
     live.delete(turn.turnId);
     await deps.requests.closeTurn(turn.turnId);
     if (turn.handoff || keeperTurns.has(turn.turnId)) {
@@ -652,6 +657,7 @@ export function createTurnExecutor(
           }
         : null,
       chain: Promise.resolve(),
+      ended: Deferred.makeUnsafe<void>(),
     };
     live.set(turn.id, state);
     try {
@@ -720,6 +726,7 @@ export function createTurnExecutor(
   async function finish(state: LiveTurn, result: TurnResult, options: { resume?: string } = {}) {
     if (live.get(state.turnId) !== state) return;
     live.delete(state.turnId);
+    Deferred.doneUnsafe(state.ended, Effect.void);
     ending.add(state.turnId);
     try {
       await finishLive(state, result, options);
@@ -814,6 +821,7 @@ export function createTurnExecutor(
   async function lostNative(state: LiveTurn, options: { close?: boolean } = {}) {
     if (live.get(state.turnId) !== state) return;
     live.delete(state.turnId);
+    Deferred.doneUnsafe(state.ended, Effect.void);
     synchronized = false;
     ending.add(state.turnId);
     try {
@@ -996,18 +1004,29 @@ export function createTurnExecutor(
   async function interrupt(turnId: string): Promise<InterruptResult> {
     const state = live.get(turnId);
     if (!state) return "gone";
-    try {
-      const receipt = await context.harness.execute({
-        type: "interrupt",
-        organizationId: org,
-        sessionId: state.sessionId,
-        turnId,
-      });
-      state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
-      return "sent";
-    } catch (error) {
-      return errorCode(error) === "no-live-turn" ? "gone" : "failed";
-    }
+    return Effect.runPromise(
+      Effect.tryPromise({
+        try: () =>
+          context.harness.execute({
+            type: "interrupt",
+            organizationId: org,
+            sessionId: state.sessionId,
+            turnId,
+          }),
+        catch: (cause) => new RuntimeWorkError({ cause }),
+      }).pipe(
+        Effect.map((receipt): InterruptResult => {
+          state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
+          return "sent";
+        }),
+        Effect.catch((error) =>
+          Effect.succeed<InterruptResult>(
+            errorCode(error.cause) === "no-live-turn" ? "gone" : "failed",
+          ),
+        ),
+        Effect.raceFirst(Deferred.await(state.ended).pipe(Effect.as<InterruptResult>("gone"))),
+      ),
+    );
   }
 
   async function abandon(turnId: string, result: TurnResult) {
@@ -1055,7 +1074,7 @@ export function createTurnExecutor(
     state.stopping = interruption;
     const cancel = context.later(() => {
       if (live.get(turnId) === state)
-        void end([turnId], interruption).catch(() =>
+        return end([turnId], interruption).catch(() =>
           context.log("Could not end a stopped agent turn."),
         );
     }, stopTimeoutMs);
@@ -1066,16 +1085,21 @@ export function createTurnExecutor(
   }
 
   function launch(hostTurn: HostTurn) {
+    if (!context.transportAvailable()) return;
     const id = hostTurn.turn.id;
     if (hostTurn.session.kind === "memory") keeperTurns.add(id);
     starting.set(id, hostTurn.turn);
-    void start(hostTurn)
-      .catch(() => needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."))
-      .finally(() => {
-        starting.delete(id);
-        stopRequests.delete(id);
-        if (newerAttempt.delete(id)) context.changed({});
-      });
+    void deps.work.run(
+      () =>
+        start(hostTurn)
+          .catch(() => needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."))
+          .finally(() => {
+            starting.delete(id);
+            stopRequests.delete(id);
+            if (newerAttempt.delete(id)) context.changed({});
+          }),
+      "Could not start an agent turn.",
+    );
   }
 
   return {
@@ -1115,7 +1139,10 @@ export function createTurnExecutor(
           state.released = true;
           await end([state.turnId], "moved", interruptAndCloseSessions).catch(failed);
         } else if (turn.status === "stopping")
-          void requestStop(state.turnId, turn.interruption ?? "stop").catch(failed);
+          void deps.work.run(
+            () => requestStop(state.turnId, turn.interruption ?? "stop"),
+            "Could not end an agent turn.",
+          );
       }
       for (const hostTurn of turns) {
         const { turn } = hostTurn;
@@ -1153,32 +1180,41 @@ export function createTurnExecutor(
             (event.generation !== null && event.generation !== state.generation))
         )
           return;
-        outside = outside
-          .then(() => noteOutside(event, state))
-          .catch(() => context.log("Could not record context compaction."));
+        const previous = outside;
+        outside = deps.work.run(async () => {
+          await previous;
+          await noteOutside(event, state);
+        }, "Could not record context compaction.");
         return;
       }
-      if (event.type === "session.closed")
-        outside = outside.then(() => {
+      if (event.type === "session.closed") {
+        const previous = outside;
+        outside = deps.work.run(async () => {
+          await previous;
           compacting.delete(event.sessionId);
-        });
+        }, "Could not clear context compaction.");
+      }
       let state: LiveTurn | undefined;
       if (event.turnId) state = live.get(event.turnId);
       else if (event.type === "session.closed")
         state = [...live.values()].find((entry) => entry.sessionId === event.sessionId);
       else if (event.type === "text") {
-        outside = outside
-          .then(() => noteOutside(event))
-          .catch(() => context.log("Could not record agent output."));
+        const previous = outside;
+        outside = deps.work.run(async () => {
+          await previous;
+          await noteOutside(event);
+        }, "Could not record agent output.");
         return;
       }
       if (!state || state.sessionId !== event.sessionId) return;
       if (event.turnId && event.generation !== null && event.generation !== state.generation)
         return;
       const target = state;
-      target.chain = target.chain
-        .then(() => handle(target, event))
-        .catch(() => context.log("Could not record an agent event."));
+      const previous = target.chain;
+      target.chain = deps.work.run(async () => {
+        await previous;
+        await handle(target, event);
+      }, "Could not record an agent event.");
     },
     append,
     progress,

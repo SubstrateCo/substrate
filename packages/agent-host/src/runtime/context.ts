@@ -23,6 +23,7 @@ import type {
   HostStore,
   Logger,
 } from "../ports.ts";
+import type { Deferred } from "effect";
 
 export interface RuntimeContext extends HostCapabilities, Clock, Logger {
   organizationId: string;
@@ -39,7 +40,7 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
    * agent's ID also refreshes its memory, so only memory writes name it.
    */
   progressed(change: AgentWorkChange): void;
-  later(callback: () => void, milliseconds: number): () => void;
+  later(callback: () => void | Promise<void>, milliseconds: number): () => void;
 }
 
 export type TurnOutput =
@@ -92,4 +93,5 @@ export interface LiveTurn {
     private: boolean;
   } | null;
   chain: Promise<void>;
+  ended: Deferred.Deferred<void>;
 }

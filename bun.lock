@@ -302,6 +302,7 @@
         "@substrate/client-storage": "workspace:*",
         "@substrate/contracts": "workspace:*",
         "@substrate/harness-runtime": "workspace:*",
+        "effect": "^4.2.1",
         "zod": "catalog:",
       },
       "devDependencies": {

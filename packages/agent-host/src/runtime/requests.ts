@@ -147,7 +147,8 @@ export function createRequestBridge(
       const entry = key(live.turnId, event.requestId);
       open.set(entry, request);
       request.timer = context.later(() => {
-        if (open.get(entry) === request) void settle(request, fallbackResponse(payload), "expired");
+        if (open.get(entry) === request)
+          return settle(request, fallbackResponse(payload), "expired");
       }, blockingRequestTimeoutMs);
       let opened: { id: string };
       try {

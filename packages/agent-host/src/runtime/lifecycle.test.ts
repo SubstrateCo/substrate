@@ -3,7 +3,14 @@ import { interruptionNote } from "@substrate/contracts/agent-work/control";
 import type { HarnessCommand } from "@substrate/contracts/harness-runtime";
 
 import { handoffInstruction } from "./epochs.ts";
-import { agentId, CodeError, deferred, organizationId, runtimeFixture } from "./test-support.ts";
+import {
+  agentId,
+  CodeError,
+  deferred,
+  organizationId,
+  permissionRequest,
+  runtimeFixture,
+} from "./test-support.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -666,6 +673,259 @@ test("an organization switch ends live work as interrupted with its resume note"
     interruption: "retire",
     resume: interruptionNote("retire"),
   });
+});
+
+test("shutdown waits for a settings refresh before the local store can close", async () => {
+  const f = await started();
+  await f.message();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const read = f.store.nativeSessions.openForAgent;
+  f.store.nativeSessions.openForAgent = async (...args) => {
+    entered.resolve();
+    await release.promise;
+    return read(...args);
+  };
+  f.runtime.agentsChanged();
+  await entered.promise;
+  let stopped = false;
+  const shutdown = f.runtime.shutdown().then(() => {
+    stopped = true;
+  });
+  try {
+    await f.settle();
+    expect(stopped).toBe(false);
+  } finally {
+    release.resolve();
+    await shutdown;
+    f.store.nativeSessions.openForAgent = read;
+  }
+  expect(f.closedOrganizations).toEqual([organizationId]);
+});
+
+test("shutdown drains an answer delivery before closing its native session", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.emit(sent.turnId, {
+    type: "request.opened",
+    requestId: "permission-1",
+    kind: "permission",
+    data: permissionRequest,
+  });
+  f.answer({
+    requestId: "server-1",
+    userAgentId: agentId,
+    turnId: sent.turnId,
+    nativeRequestId: "permission-1",
+    response: { type: "approval", optionId: "allow" },
+  });
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  f.hooks.command = (command, next) => {
+    if (command.type !== "respond") return;
+    entered.resolve();
+    return release.promise.then(next);
+  };
+  await f.hint();
+  await entered.promise;
+  let stopped = false;
+  const shutdown = f.runtime.shutdown().then(() => {
+    stopped = true;
+  });
+  try {
+    await f.settle();
+    expect(stopped).toBe(false);
+    expect(f.closedOrganizations).toEqual([]);
+  } finally {
+    release.resolve();
+    await shutdown;
+  }
+  expect(f.closedRequests).toEqual(["delivered"]);
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "interrupted",
+    interruption: "retire",
+  });
+  const events = await f.runtime.turnEvents(sent.turnId);
+  expect(events.filter((event) => event.kind === "request_resolved")).toHaveLength(1);
+});
+
+test("shutdown waits for a pending turn start to report its retirement", async () => {
+  const f = await started();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  f.hooks.sources = () => {
+    entered.resolve();
+    return release.promise;
+  };
+  const sent = await f.message();
+  await entered.promise;
+  let stopped = false;
+  const shutdown = f.runtime.shutdown().then(() => {
+    stopped = true;
+  });
+  try {
+    await f.settle();
+    expect(stopped).toBe(false);
+  } finally {
+    release.resolve();
+    await shutdown;
+    await f.settle();
+  }
+  expect(f.turns()).toEqual([]);
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "interrupted",
+    interruption: "retire",
+  });
+});
+
+test("overlapping shutdowns close native sessions and finish each turn once", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await Promise.all([f.runtime.shutdown(), f.runtime.shutdown()]);
+  expect(f.closedOrganizations).toEqual([organizationId]);
+  expect(f.hostCalls("finish").filter((call) => call.turnId === sent.turnId)).toHaveLength(1);
+  expect(f.finished(sent.turnId)).toMatchObject({ interruption: "retire" });
+});
+
+test("shutdown flushes held turn ends without claiming more work", async () => {
+  const f = await started();
+  const sent = await f.message();
+  f.control.outage.host = true;
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.status(sent.turnId)).toBe("running");
+  f.control.outage.host = false;
+  const reconciles = f.hostCalls("reconcile").length;
+  await f.runtime.shutdown();
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "completed" });
+  expect(f.hostCalls("reconcile")).toHaveLength(reconciles);
+});
+
+test("shutdown waits for a turn end already being reported after it left the live set", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const finish = f.control.api.finish.bind(f.control.api);
+  f.control.api.finish = async (...args) => {
+    entered.resolve();
+    await release.promise;
+    return finish(...args);
+  };
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await entered.promise;
+  expect(f.runtime.liveTurnIds()).toEqual([]);
+  let stopped = false;
+  const shutdown = f.runtime.shutdown().then(() => {
+    stopped = true;
+  });
+  try {
+    await f.settle();
+    expect(stopped).toBe(false);
+  } finally {
+    release.resolve();
+    await shutdown;
+  }
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "completed" });
+  const events = await f.runtime.turnEvents(sent.turnId);
+  expect(events.filter((event) => event.kind === "turn_finished")).toHaveLength(1);
+});
+
+test("shutdown drains a standalone reflection check without another reconciliation", async () => {
+  const f = await started();
+  f.realtime.live = true;
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const purge = f.store.memories.purgeExpired;
+  f.store.memories.purgeExpired = async (...args) => {
+    entered.resolve();
+    await release.promise;
+    return purge(...args);
+  };
+  await f.advance(60_000);
+  const reconciles = f.hostCalls("reconcile").length;
+  await f.tick();
+  await entered.promise;
+  let stopped = false;
+  const shutdown = f.runtime.shutdown().then(() => {
+    stopped = true;
+  });
+  try {
+    await f.settle();
+    expect(stopped).toBe(false);
+  } finally {
+    release.resolve();
+    await shutdown;
+    f.store.memories.purgeExpired = purge;
+  }
+  expect(f.hostCalls("reconcile")).toHaveLength(reconciles);
+});
+
+test("shutdown releases a pending interrupt receipt when the native turn closes", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const receipt = deferred<void>();
+  f.hooks.command = (command) =>
+    command.type === "interrupt" ? receipt.promise.then(() => ({})) : undefined;
+  f.control.stop(sent.turnId);
+  await f.hint();
+  await f.runtime.shutdown();
+  receipt.reject(new Error("late interrupt failure"));
+  await f.settle();
+  expect(f.closedOrganizations).toEqual([organizationId]);
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "cancelled", interruption: "stop" });
+  expect(f.hostCalls("finish").filter((call) => call.turnId === sent.turnId)).toHaveLength(1);
+});
+
+test("concurrent starts share one runtime interval", async () => {
+  fixture = await runtimeFixture();
+  const f = fixture;
+  await Promise.all([f.runtime.start(), f.runtime.start()]);
+  expect(f.scheduled()).toEqual({ intervals: 1, timers: 0 });
+  expect(f.requestPosts.filter((post) => post.method === "register")).toHaveLength(1);
+  await f.runtime.shutdown();
+  expect(f.scheduled()).toEqual({ intervals: 0, timers: 0 });
+});
+
+test("shutdown cancels due, hint and report timers and refuses later wake-ups", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.emit(sent.turnId, {
+    type: "item.started",
+    itemId: "tool-1",
+    itemType: "mcp",
+    title: "Read file",
+  });
+  f.control.queue.nextAvailableAt = new Date(f.now() + 60_000).toISOString();
+  await f.runtime.sync();
+  f.runtime.hint();
+  expect(f.scheduled()).toEqual({ intervals: 1, timers: 3 });
+  await f.runtime.shutdown();
+  expect(f.scheduled()).toEqual({ intervals: 0, timers: 0 });
+  const reconciles = f.hostCalls("reconcile").length;
+  const requests = f.requestPosts.length;
+  f.runtime.hint();
+  f.runtime.agentsChanged();
+  await f.runtime.start();
+  await f.runtime.sync();
+  await f.advance(5 * 60_000);
+  await f.tick();
+  expect(f.hostCalls("reconcile")).toHaveLength(reconciles);
+  expect(f.requestPosts).toHaveLength(requests);
+  expect(f.scheduled()).toEqual({ intervals: 0, timers: 0 });
+});
+
+test("shutdown does not leave a retry timer from a late startup failure", async () => {
+  const f = await started();
+  const release = deferred<void>();
+  f.hooks.sources = () => release.promise;
+  await f.message();
+  const shutdown = f.runtime.shutdown();
+  release.reject(new TypeError("fetch failed"));
+  await shutdown;
+  expect(f.hostCalls("retryLater").map((call) => call.body)).toEqual([
+    { attempt: 1, delayMs: 5_000 },
+  ]);
+  expect(f.scheduled()).toEqual({ intervals: 0, timers: 0 });
 });
 
 test("an unavailable transport cannot claim or start queued work at startup", async () => {
