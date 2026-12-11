@@ -2,6 +2,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
+import { MailDeliveryError } from "../mail/errors";
 import type { MailService } from "../mail/service";
 import type { RateLimiter } from "../shared/rate-limit/types";
 import { ServiceError } from "../shared/service-result";
@@ -9,6 +10,7 @@ import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
 import { APIError } from "better-auth/api";
 import { expect, spyOn, test } from "bun:test";
+import { Effect } from "effect";
 
 async function fixture(
   mail: Partial<MailService> = {},
@@ -25,9 +27,8 @@ async function fixture(
     hints.push(...committed.hints);
     return committed.result;
   };
-  const unexpectedMail = async () => {
-    throw new Error("Hook tests must not send mail.");
-  };
+  const unexpectedMail = () =>
+    Effect.fail(new MailDeliveryError({ cause: new Error("Hook tests must not send mail.") }));
   const auth = createAuth({
     rateLimiter,
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
@@ -97,9 +98,7 @@ test.each(["resetPassword", "verifyEmail"] as const)(
   "%s email failures are logged without rejecting the auth callback",
   async (kind) => {
     const failure = new Error("SMTP unavailable");
-    const send = async () => {
-      throw failure;
-    };
+    const send = () => Effect.fail(new MailDeliveryError({ cause: failure }));
     const { options } = await fixture({ [kind]: send });
     const report = spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -124,7 +123,7 @@ test.each(["resetPassword", "verifyEmail"] as const)(
       expect(report.mock.calls).toEqual([
         [
           kind === "resetPassword" ? "Password reset email failed" : "Verification email failed",
-          "Error",
+          "MailDeliveryError",
         ],
       ]);
     } finally {
@@ -181,7 +180,7 @@ test("an invitation email failure is logged and does not turn the saved invitati
     };
     const result = await options.hooks.after(input);
     expect(result).toBeUndefined();
-    expect(report.mock.calls).toEqual([["Invitation email failed", "Error"]]);
+    expect(report.mock.calls).toEqual([["Invitation email failed", "MailDeliveryError"]]);
     expect(invitationChanges).toEqual([{ organizationId: "org", email: "alice@example.test" }]);
   } finally {
     report.mockRestore();

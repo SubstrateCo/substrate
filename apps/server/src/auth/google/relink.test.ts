@@ -9,6 +9,7 @@ import { createAuthPublisher } from "../realtime/publisher";
 import { createAuth } from "../server";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 const f = setupDatabase();
 
@@ -18,9 +19,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     hints.push(...committed.hints);
     return committed.result;
   };
-  const noMail = async () => {
-    throw new Error("Unexpected email");
-  };
+  const noMail = () => Effect.die(new Error("Unexpected email"));
   let syncs = 0;
   const auth = createAuth({
     rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },

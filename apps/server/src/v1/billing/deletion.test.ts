@@ -10,6 +10,7 @@ import {
   user,
 } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { MailDeliveryError } from "../../mail/errors";
 import type { WorkspaceDeletionNotice } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
 import { fakeTimers } from "../../shared/test-support";
@@ -20,6 +21,7 @@ import { createOrganizationDeletion } from "./deletion";
 import { createOrganizationDeletionLoop } from "./deletion-loop";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 const f = setupDatabase();
 const minute = 60_000;
@@ -41,14 +43,18 @@ interface MailState {
 function fakeMail(now: () => number) {
   const sent: Sent[] = [];
   const state: MailState = { failures: 0 };
-  async function record(entry: Sent) {
-    await state.onSend?.();
-    if (state.failures > 0) {
-      state.failures--;
-      throw new Error("SMTP unavailable");
-    }
-    sent.push(entry);
-  }
+  const record = (entry: Sent) =>
+    Effect.tryPromise({
+      try: async () => {
+        await state.onSend?.();
+        if (state.failures > 0) {
+          state.failures--;
+          throw new Error("SMTP unavailable");
+        }
+        sent.push(entry);
+      },
+      catch: (cause) => new MailDeliveryError({ cause }),
+    });
   const mail: BillingMail = {
     workspaceLocked: (to, notice) => record({ kind: "workspaceLocked", to, at: now(), notice }),
     deletionWarning: (to, notice) => record({ kind: "deletionWarning", to, at: now(), notice }),

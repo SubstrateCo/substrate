@@ -1,3 +1,9 @@
+import { mailRetryDelayMs } from "@substrate/database/messaging";
+
+import type { MailDeliveryError } from "../../../mail/errors";
+import type { SharingMailPersistenceError } from "./mail-errors";
+import { Clock, Effect, Result } from "effect";
+
 interface Invitation {
   id: string;
   email: string;
@@ -8,48 +14,52 @@ interface Invitation {
 }
 
 interface Dependencies {
-  claim: () => Promise<Invitation | null>;
-  send: (invitation: Invitation) => Promise<void>;
-  finish: (invitation: Invitation, sent: boolean) => Promise<void>;
-  reportFailure: (message: string) => void;
+  claim(): Effect.Effect<Invitation | null, SharingMailPersistenceError>;
+  send(invitation: Invitation): Effect.Effect<void, MailDeliveryError>;
+  finish(invitation: Invitation, sent: boolean): Effect.Effect<void, SharingMailPersistenceError>;
+  reportFailure(message: string): void;
 }
 
 /** The most invitations one run attempts. */
 export const sharingMailBatch = 30;
 
-export class SharingMailWorker {
-  private running: Promise<void> | undefined;
-
-  constructor(private readonly dependencies: Dependencies) {}
-
-  trigger() {
-    this.running ??= this.flush()
-      .catch(() =>
-        this.dependencies.reportFailure(
-          "Sharing invitation delivery is unavailable; pending mail will be retried.",
-        ),
-      )
-      .finally(() => {
-        this.running = undefined;
-      });
-  }
-
-  async idle() {
-    await this.running;
-  }
-
-  private async flush() {
-    for (let i = 0; i < sharingMailBatch; i++) {
-      const invitation = await this.dependencies.claim();
-      if (!invitation) return;
-      let sent = false;
-      try {
-        await this.dependencies.send(invitation);
-        sent = true;
-      } catch {
-        this.dependencies.reportFailure("Sharing invitation delivery failed; it will be retried.");
-      }
-      await this.dependencies.finish(invitation, sent);
-    }
-  }
+export interface SharingMailRunResult {
+  retryAt?: number;
+  backlog: boolean;
 }
+
+export const createSharingMailWorker = (
+  dependencies: Dependencies,
+): Effect.Effect<SharingMailRunResult> =>
+  Effect.gen(function* () {
+    let retryAt: number | undefined;
+    const flush = Effect.gen(function* () {
+      for (let i = 0; i < sharingMailBatch; i++) {
+        const invitation = yield* dependencies.claim();
+        if (!invitation) return { retryAt, backlog: false };
+        const result = yield* Effect.result(dependencies.send(invitation));
+        const sent = Result.isSuccess(result);
+        if (!sent)
+          yield* Effect.sync(() =>
+            dependencies.reportFailure("Sharing invitation delivery failed; it will be retried."),
+          );
+        // Settle the attempt even if SMTP failed. Only the stored claim permits another send.
+        yield* dependencies.finish(invitation, sent);
+        if (!sent) {
+          const now = yield* Clock.currentTimeMillis;
+          retryAt = Math.min(retryAt ?? Infinity, now + mailRetryDelayMs(invitation.attempt));
+        }
+      }
+      return { retryAt, backlog: true };
+    });
+    return yield* flush.pipe(
+      Effect.catchTag("SharingMailPersistenceError", () =>
+        Effect.sync(() => {
+          dependencies.reportFailure(
+            "Sharing invitation delivery is unavailable; pending mail will be retried.",
+          );
+          return { retryAt, backlog: false };
+        }),
+      ),
+    );
+  });

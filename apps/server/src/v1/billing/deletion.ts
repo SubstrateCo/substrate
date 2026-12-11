@@ -9,10 +9,12 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
+import type { MailDeliveryError } from "../../mail/errors";
 import type { LockReason } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
 import { systemTimers, type Timers } from "../../shared/wake-loop";
 import type { OrganizationPurgeService } from "../organizations/purge-service";
+import { Effect } from "effect";
 
 /**
  * How long one instance may mail or purge an organization before another may take over. A purge
@@ -67,8 +69,11 @@ export function createOrganizationDeletion(deps: {
   }
 
   /** Sends to every address; a failure stops at once, so the whole step is retried. */
-  async function sendAll(emails: string[], send: (to: string) => Promise<void>) {
-    for (const to of emails) await send(to);
+  async function sendAll(
+    emails: string[],
+    send: (to: string) => Effect.Effect<void, MailDeliveryError>,
+  ) {
+    await Effect.runPromise(Effect.forEach(emails, send, { concurrency: 1, discard: true }));
   }
 
   async function sendDeleted(organizationId: string) {

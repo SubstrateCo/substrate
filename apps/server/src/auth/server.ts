@@ -50,6 +50,7 @@ import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { admin, organization, twoFactor } from "better-auth/plugins";
+import { Effect } from "effect";
 import { z } from "zod";
 
 const accountOwner = z.object({ userId: z.string() });
@@ -122,7 +123,7 @@ export function createAuth(deps: {
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         try {
-          await mail.resetPassword(user.email, url);
+          await Effect.runPromise(mail.resetPassword(user.email, url));
         } catch (error) {
           console.error(
             "Password reset email failed",
@@ -139,7 +140,7 @@ export function createAuth(deps: {
       sendOnSignIn: true,
       sendVerificationEmail: async ({ user, url }) => {
         try {
-          await mail.verifyEmail(user.email, url);
+          await Effect.runPromise(mail.verifyEmail(user.email, url));
         } catch (error) {
           console.error(
             "Verification email failed",
@@ -332,10 +333,12 @@ export function createAuth(deps: {
         },
         sendInvitationEmail: async ({ id, email, organization }, request) => {
           try {
-            await mail.organizationInvitation(
-              email,
-              { id, organizationName: organization.name },
-              request,
+            await Effect.runPromise(
+              mail.organizationInvitation(
+                email,
+                { id, organizationName: organization.name },
+                request,
+              ),
             );
           } catch (error) {
             console.error(

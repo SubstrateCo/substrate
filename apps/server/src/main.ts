@@ -52,7 +52,11 @@ const rateLimiter = createRateLimiter({
   prefix: `${environment.realtimeChannel}:rate:v1`,
 });
 const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDatabase();
-const { mail, billingMail, close: closeMail } = createSmtpMail();
+const mailScope = Effect.runSync(Scope.make());
+const { mail, billingMail } = Effect.runSync(
+  createSmtpMail().pipe(Effect.provideService(Scope.Scope, mailScope)),
+);
+const closeMail = () => Effect.runPromise(Scope.close(mailScope, Exit.void));
 const posthog = environment.posthogApiKey ? createPostHog(environment.posthogApiKey) : undefined;
 const analytics = createAnalytics(posthog, (fact) => resolveMessageAnalytics(readOnlyDb, fact));
 const published = batchOutboxFinish((ids) => finishOutbox(db, ids));
@@ -84,7 +88,7 @@ const publish = createCommittedPublisher({
     stripeBillingLoop?.changed(hints);
     return refresh.publish(hints, stored);
   },
-  sharingMail: { trigger: () => sharingMail.trigger() },
+  sharingMail: { trigger: () => Effect.runSync(sharingMail.trigger) },
   push: {
     trigger: () => Effect.runSync(push.trigger),
     queueAgentWork: (userIds) => Effect.runSync(push.queueAgentWork(userIds)),
@@ -97,7 +101,6 @@ const stripe = stripeClient && {
   work: createStripeBillingWork({ db, publish, stripe: stripeClient }),
 };
 const stripeBillingLoop = stripe && createStripeBillingLoop({ db, work: stripe.work });
-const sharingMail = createSharingMail({ db, mail, publish });
 const routineScheduler = createRoutineScheduler({ db, publish });
 const leaseSweeper = createLeaseSweeper({ db, publish });
 const auth = createAuth({
@@ -184,7 +187,13 @@ const push = Effect.runSync(
 );
 const stopPush = () => Effect.runPromise(Scope.close(pushScope, Exit.void));
 await realtime.start();
-const stopSharingMail = sharingMail.start();
+const sharingMailScope = Effect.runSync(Scope.make());
+const sharingMail = Effect.runSync(
+  createSharingMail({ db, mail, publish }).pipe(
+    Effect.provideService(Scope.Scope, sharingMailScope),
+  ),
+);
+const stopSharingMail = () => Effect.runPromise(Scope.close(sharingMailScope, Exit.void));
 const calendarSyncScope = Effect.runSync(Scope.make());
 const calendarSync = Effect.runSync(
   createCalendarSync({ db, publish, providers: calendarProviders }).pipe(
@@ -269,12 +278,12 @@ function shutdown() {
   void stopMeetingSweeper();
   void stopRoutineScheduler();
   void stopStripeBilling();
-  void stopOrganizationDeletion();
   clearInterval(reviewTimer);
   realtime.stop();
   rateLimiter.close();
   void server
     .stop(true)
+    .then(() => stopOrganizationDeletion())
     .then(() => stopSharingMail())
     .then(() => stopPush())
     .then(() => stopCalendarSync())
