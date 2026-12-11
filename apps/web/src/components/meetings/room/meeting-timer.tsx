@@ -13,14 +13,15 @@ export function MeetingTimer({ startedAt, endsAt }: { startedAt: string; endsAt?
       aria-label="Meeting timer"
       className="mr-3 flex h-8 shrink-0 items-center gap-4 border-r pr-4 text-xs tabular-nums"
     >
-      <span className="flex w-28 items-center gap-2 whitespace-nowrap text-muted-foreground">
-        <Clock aria-hidden="true" className="size-3.5" />
-        {formatDuration(now - Date.parse(startedAt))} elapsed
-      </span>
-      {remaining !== undefined && (
+      {remaining === undefined ? (
+        <span className="flex w-28 items-center gap-2 whitespace-nowrap text-muted-foreground">
+          <Clock aria-hidden="true" className="size-3.5" />
+          {formatDuration(now - Date.parse(startedAt))} elapsed
+        </span>
+      ) : (
         <span
           className="w-36"
-          title={`This call ends for everyone in ${formatDuration(remaining)}.`}
+          title={`${formatDuration(now - Date.parse(startedAt))} elapsed. This call ends for everyone in ${formatDuration(remaining)}.`}
         >
           <Tag
             tone={warning ? "warning" : "default"}
