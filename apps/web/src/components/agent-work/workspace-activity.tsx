@@ -103,18 +103,19 @@ export function WorkspaceActivity({
       ),
     }));
   const ownIds = new Set(agents.map((agent) => agent.id));
+  const activeAgents = [...agents, ...presence.filter((agent) => !ownIds.has(agent.id))];
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
-      <DesktopTitleBarContent>
-        <div
-          data-workspace-status-bar
-          className="flex h-10 min-w-0 shrink-0 items-center justify-center bg-rail px-3 text-rail-foreground empty:invisible"
-        >
-          <HeaderActivity
-            agents={[...agents, ...presence.filter((agent) => !ownIds.has(agent.id))]}
-          />
-        </div>
-      </DesktopTitleBarContent>
+      {activeAgents.length > 0 && (
+        <DesktopTitleBarContent>
+          <div
+            data-workspace-status-bar
+            className="flex h-10 min-w-0 shrink-0 items-center justify-center bg-rail px-3 text-rail-foreground"
+          >
+            <HeaderActivity agents={activeAgents} />
+          </div>
+        </DesktopTitleBarContent>
+      )}
       {transcript && (
         <PageSheet
           open
