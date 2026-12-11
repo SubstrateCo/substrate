@@ -5,7 +5,7 @@ import { captureScreenshot } from "../test-support/screenshots";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
 
-async function managedRecord(actor: Actor, kind: "companies" | "contacts" | "deals") {
+async function managedRecord(actor: Actor, kind: CrmExport["kind"]) {
   const name = `Managed ${kind} ${crypto.randomUUID()}`;
   if (kind === "companies")
     return { ...(await createCrm(actor, { action: "createCompany", name })), name };
@@ -225,3 +225,4 @@ test("an owner shares, revokes and reassigns private deals, and reassignment nev
     ).toHaveCount(0);
   });
 });
+import type { CrmExport } from "@substrate/contracts/crm/input";

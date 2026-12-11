@@ -1,4 +1,4 @@
-import type { SharingConfirmation } from "@substrate/contracts/messaging/sharing";
+import type { SharingAction } from "@substrate/contracts/messaging/sharing";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -15,10 +15,6 @@ import {
 } from "../../api/sharing";
 import { messagingKeys } from "../../keys";
 import { useMessagingScope } from "../../scope";
-
-export type SharingAction =
-  | { kind: "share"; partnerOrganizationId: string }
-  | Pick<SharingConfirmation, "kind" | "id">;
 
 export function useSharingDetails(organizationId: string, conversationId: string) {
   const scope = useMessagingScope(organizationId);

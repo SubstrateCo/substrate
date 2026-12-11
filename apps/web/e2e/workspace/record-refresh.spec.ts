@@ -4,7 +4,7 @@ import type { Actor, Client } from "../test-support/fixtures";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
 
-type Kind = "companies" | "deals" | "contacts";
+type Kind = CrmExport["kind"];
 
 const detailPaths = {
   contacts: "/api/v1/contacts/record",
@@ -242,3 +242,4 @@ for (const kind of ["companies", "deals"] as const) {
     await checkCollection(account, client, kind);
   });
 }
+import type { CrmExport } from "@substrate/contracts/crm/input";

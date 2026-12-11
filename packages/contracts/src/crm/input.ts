@@ -115,6 +115,7 @@ export const crmRecordExport = crmExport.extend({ kind: z.literal("deals") });
 export const contactsExport = crmExport.extend({
   kind: z.enum(["contacts", "companies"]).default("contacts"),
 });
+export type ContactsExport = z.output<typeof contactsExport>;
 
 /** An actor from an authoritative current-organization response. */
 export type RecordActor = {

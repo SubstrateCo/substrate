@@ -34,6 +34,10 @@ export type SharingConfirmation = {
   name: string;
 };
 
+export type SharingAction =
+  | { kind: "share"; partnerOrganizationId: string }
+  | Pick<SharingConfirmation, "kind" | "id">;
+
 export const sharingInvitationInput = z.object({ invitationId: z.uuid() });
 export const sharingAcceptInput = sharingInvitationInput.extend({ organizationId });
 export const sharingRemoveInput = conversationTargetInput.extend({ actorId: z.uuid() });

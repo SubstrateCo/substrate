@@ -21,7 +21,7 @@ export function RecordPickerField({
   description,
 }: {
   scope: QueryScope;
-  kind: "companies" | "contacts";
+  kind: ContactsExport["kind"];
   label: string;
   value: string | null;
   initialLabel?: string;
@@ -83,3 +83,4 @@ export function RecordPickerField({
     />
   );
 }
+import type { ContactsExport } from "@substrate/contracts/crm/input";

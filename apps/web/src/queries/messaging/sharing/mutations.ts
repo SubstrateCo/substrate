@@ -1,4 +1,4 @@
-import type { SharingConfirmation } from "@substrate/contracts/messaging/sharing";
+import type { SharingAction } from "@substrate/contracts/messaging/sharing";
 
 import {
   mutationOptions,
@@ -20,10 +20,6 @@ import {
 } from "@/api/messaging/sharing";
 import { MeetingOrganizationContext } from "@/lib/meetings/meeting-organization-context";
 import { organizationActivationOptions } from "@/queries/organizations/selection-mutations";
-
-type SharingAction =
-  | { kind: "share"; partnerOrganizationId: string }
-  | Pick<SharingConfirmation, "kind" | "id">;
 
 export function useSharingAction(organizationId: string, conversationId: string) {
   const client = useQueryClient();
