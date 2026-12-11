@@ -318,23 +318,25 @@ export function createMcpConnectionService(options: {
         input.connection.id ??
         connectionId(input.connection.name, new Set(existing.map((entry) => entry.connection.id)));
       const connection = mcpConnectionSchema.parse({ ...input.connection, id });
-      const before = existing.find((entry) => entry.connection.id === id)?.connection;
       const changes: Record<string, string | null> = {};
       for (const [name, value] of Object.entries(input.secrets ?? {}))
         changes[name] = value === null ? null : options.cipher.encrypt(value);
-      const oauth = remoteOAuth(connection);
-      const previous = before && remoteOAuth(before);
-      if (
-        oauth &&
-        previous &&
-        (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
-      )
-        changes[oauthStateKey] = null;
-      const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
-      await store.save(organizationId, connection, now(), changes, moved);
-      if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
-      if (before && target(before) !== target(connection))
-        await store.setIcon(organizationId, id, null);
+      await locked(`${organizationId}/${id}`, async () => {
+        const before = (await store.get(organizationId, id))?.connection;
+        const oauth = remoteOAuth(connection);
+        const previous = before && remoteOAuth(before);
+        if (
+          oauth &&
+          previous &&
+          (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
+        )
+          changes[oauthStateKey] = null;
+        const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
+        await store.save(organizationId, connection, now(), changes, moved);
+        if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
+        if (before && target(before) !== target(connection))
+          await store.setIcon(organizationId, id, null);
+      });
       if (connection.transport !== "stdio") await refreshIcon(store, organizationId, id);
       return { id };
     },

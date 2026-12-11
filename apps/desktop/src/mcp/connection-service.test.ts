@@ -9,11 +9,13 @@ import {
 import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
 import { connectionId, createMcpConnectionService } from "./connection-service.ts";
 import type { SecretCipher } from "./vault.ts";
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 /** Reversible, and never equal to the plaintext. */
 const cipher: SecretCipher = {
@@ -65,7 +67,7 @@ const connected: ProbeResult = {
   ],
 };
 
-function service(probes: ProbeTarget[] = [], result: ProbeResult = connected) {
+function service(probes: ProbeTarget[] = [], result: ProbeResult = connected, fetch?: FetchLike) {
   return createMcpConnectionService({
     organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
     store: async (organizationId) => {
@@ -75,12 +77,141 @@ function service(probes: ProbeTarget[] = [], result: ProbeResult = connected) {
     cipher,
     openBrowser: () => {},
     now: () => 5_000,
+    fetch,
     probe: async (target) => {
       probes.push(target);
       return result;
     },
   });
 }
+
+async function heldRefresh() {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const tokenRequests: URLSearchParams[] = [];
+  const base = "https://oauth.example";
+  const metadata = {
+    issuer: base,
+    authorization_endpoint: `${base}/authorize`,
+    token_endpoint: `${base}/token`,
+    response_types_supported: ["code"],
+    code_challenge_methods_supported: ["S256"],
+  };
+  const mcp = service([], connected, async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.pathname === "/token") {
+      tokenRequests.push(new URLSearchParams(await request.text()));
+      started.resolve();
+      await release.promise;
+      return Response.json({
+        access_token: "access-2",
+        refresh_token: "refresh-2",
+        token_type: "Bearer",
+        expires_in: 3600,
+      });
+    }
+    throw new Error(`Unexpected OAuth request: ${url}`);
+  });
+  await mcp.save({
+    connection: {
+      id: "docs",
+      name: "Docs",
+      transport: "http",
+      url: `${base}/mcp`,
+      auth: { type: "oauth", clientId: "app" },
+    },
+  });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "docs",
+    cipher.encrypt(
+      JSON.stringify({
+        discovery: {
+          authorizationServerUrl: base,
+          resourceMetadata: { resource: `${base}/mcp`, authorization_servers: [base] },
+          authorizationServerMetadata: metadata,
+        },
+        tokens: {
+          access_token: "access-1",
+          refresh_token: "refresh-1",
+          token_type: "Bearer",
+          expires_in: 1,
+          obtainedAt: 0,
+        },
+      }),
+    ),
+    1,
+  );
+  return {
+    mcp,
+    started: started.promise,
+    release: release.resolve,
+    tokenRequests,
+    credentials: () => mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
+  };
+}
+
+test("sign-out waits for an in-flight refresh and removes its stored tokens", async () => {
+  const refresh = await heldRefresh();
+  const credentials = refresh.credentials();
+  await Promise.race([refresh.started, credentials]);
+  const signedOut = refresh.mcp.signOut({ id: "docs" });
+  // Let sign-out reach the connection lock while the token response is held.
+  await setImmediate();
+  refresh.release();
+  const [resolved] = await Promise.all([credentials, signedOut]);
+  expect(resolved).toMatchObject({ headers: { Authorization: "Bearer access-2" } });
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!)).tokens).toBeUndefined();
+  expect(await refresh.credentials()).toEqual({ status: "sign-in-required" });
+});
+
+test("concurrent credentials reuse the token saved by an in-flight refresh", async () => {
+  const refresh = await heldRefresh();
+  const first = refresh.credentials();
+  await Promise.race([refresh.started, first]);
+  const second = refresh.credentials();
+  // Both calls must overlap before the first token response is released.
+  await setImmediate();
+  refresh.release();
+  const credentials = await Promise.all([first, second]);
+  expect(credentials).toEqual([
+    { status: "ready", headers: { Authorization: "Bearer access-2" }, environment: {} },
+    { status: "ready", headers: { Authorization: "Bearer access-2" }, environment: {} },
+  ]);
+  expect(refresh.tokenRequests.map((request) => request.get("refresh_token"))).toEqual([
+    "refresh-1",
+  ]);
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!)).tokens).toMatchObject({
+    access_token: "access-2",
+    refresh_token: "refresh-2",
+  });
+});
+
+test("changing the OAuth client during a refresh does not restore the old client's tokens", async () => {
+  const refresh = await heldRefresh();
+  const credentials = refresh.credentials();
+  await Promise.race([refresh.started, credentials]);
+  const saved = refresh.mcp.save({
+    connection: {
+      id: "docs",
+      name: "Docs",
+      transport: "http",
+      url: "https://oauth.example/mcp",
+      auth: { type: "oauth", clientId: "new-app" },
+    },
+  });
+  // Let save overlap the held refresh, including its OAuth state invalidation.
+  await setImmediate();
+  refresh.release();
+  await Promise.all([credentials, saved]);
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  const state = secrets[oauthStateKey] ? JSON.parse(cipher.decrypt(secrets[oauthStateKey])) : {};
+  expect(state.tokens).toBeUndefined();
+  expect(await refresh.credentials()).toEqual({ status: "sign-in-required" });
+});
 
 test("secret values are stored sealed, listed by name only, and given only to the worker", async () => {
   const mcp = service();
