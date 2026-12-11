@@ -194,7 +194,9 @@ for (const code of ["FORBIDDEN", "BILLING_REQUIRED"] as const)
             error: new ApiError(code, "Workspace unavailable", code === "FORBIDDEN" ? 403 : 402),
           });
       });
-      await waitFor(() => expect(view.queryByText("Private workspace content")).toBeNull());
+      await waitFor(() =>
+        expect(view.queryByText("Private workspace content") === null).toBe(true),
+      );
       if (code === "BILLING_REQUIRED")
         expect(view.getByText("Redirect to /billing-locked")).toBeTruthy();
       else expect(view.queryByRole("button", { name: "Search" })).toBeNull();
