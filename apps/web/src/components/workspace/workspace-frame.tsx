@@ -193,7 +193,7 @@ export function WorkspaceFrame({
               <FloatingNoticeContext value={noticeLayer}>
                 {showSearch && (
                   <WorkspaceTools
-                    key={organizationId}
+                    key={`tools:${organizationId}`}
                     organizationId={organizationId}
                     userId={userId}
                   />
@@ -206,7 +206,7 @@ export function WorkspaceFrame({
                 />
                 {organizationId && !isAccessFailure(organization.error) && (
                   <WorkspaceActivity
-                    key={organizationId}
+                    key={`activity:${organizationId}`}
                     userId={userId}
                     organizationId={organizationId}
                     presence={agentPresence}

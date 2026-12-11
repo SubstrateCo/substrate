@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { act, render, waitFor } from "@testing-library/react";
-import { expect, mock, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 
 const childrenOnly = ({ children }: { children: ReactNode }) => children;
 const organization = { name: "Workspace", role: "member" };
@@ -134,6 +134,19 @@ function setup() {
   );
   return { client, view };
 }
+
+test("workspace tools and activity have distinct sibling identities", () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  const { client, view } = setup();
+  try {
+    expect(view.getByText("Private workspace content")).toBeTruthy();
+    expect(errors.mock.calls).toEqual([]);
+  } finally {
+    view.unmount();
+    client.clear();
+    errors.mockRestore();
+  }
+});
 
 test("another workspace's Focus count cannot mark this workspace's Inbox unread", async () => {
   const { client, view } = setup();
