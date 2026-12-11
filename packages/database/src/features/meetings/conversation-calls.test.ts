@@ -18,7 +18,7 @@ const fixture = setupDatabase();
 const meetings = (userId = "alice") =>
   createMeetingRepository(fixture.db, { userId, organizationId: fixture.orgA });
 
-async function conversation(kind: "channel" | "dm" | "group" = "channel") {
+async function conversation(kind: MeetingConversationKind = "channel") {
   await fixture.verifyEmails();
   return fixture.messaging("alice").createConversation({
     kind,
@@ -313,3 +313,4 @@ test("call announcements do not admit agent work and agent-only conversations re
   const dm = await chat.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });
   expect(await rejection(meetings().join(dm.id))).toBeInstanceOf(AccessDeniedError);
 });
+import type { MeetingConversationKind } from "@substrate/contracts/meetings";

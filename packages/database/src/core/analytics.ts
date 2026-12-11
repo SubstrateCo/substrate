@@ -7,6 +7,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { AppId } from "@substrate/contracts/apps";
 import type { HarnessKind, TurnKind } from "@substrate/contracts/harness-runtime";
+import type { MeetingMediaService } from "@substrate/contracts/meetings";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { ActorType, EntityType } from "@substrate/contracts/records";
 
@@ -98,7 +99,7 @@ interface MeetingUsageWindow {
 export interface InfrastructureAnalyticsEventProperties {
   meeting_usage_recorded: MeetingUsageWindow & {
     organization_id: string;
-    service: "sfu" | "turn";
+    service: MeetingMediaService;
     egress_bytes: number;
     ingress_bytes: number;
     audio_egress_bytes: number | null;

@@ -61,7 +61,7 @@ export type PresenceCall =
         conversationId: string;
         callId: string;
         threadId: string | null;
-        kind: "channel" | "dm" | "group";
+        kind: MeetingConversationKind;
         /** The channel's name. Direct messages and groups have none. */
         name: string | null;
         private: boolean;
@@ -76,3 +76,4 @@ export type PresencePreferences = z.infer<typeof presencePreferences>;
 export type PresenceClientMessage = z.infer<typeof presenceClientMessage>;
 export type PresenceEvent = z.infer<typeof presenceEvent>;
 export type UpdatePresencePreferences = z.infer<typeof updatePresencePreferences>;
+import type { MeetingConversationKind } from "../meetings/meetings.ts";

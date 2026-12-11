@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 
 import type { MeetingSoundController } from "@/components/meetings/sounds";
+import type { MeetingRing } from "@/components/meetings/sounds/lifecycle";
 
 /** Rings while `ring` is pending, and stops when it ends. Incoming rings unlock audio first. */
 export function useRingSound(
   sounds: MeetingSoundController | undefined,
   ring: { id: string; expiresAt: string } | undefined,
-  direction: "incoming" | "outgoing",
+  direction: MeetingRing["direction"],
 ) {
   const ringId = ring?.id;
   const expiresAt = ring?.expiresAt;

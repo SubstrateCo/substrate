@@ -7,7 +7,7 @@ type UsageSample = MeetingUsageSnapshot["samples"][number];
 const rowLimit = 10_000;
 export interface MeetingUsageSnapshot {
   day: string;
-  service: "sfu" | "turn";
+  service: InfrastructureAnalyticsEventProperties["meeting_usage_recorded"]["service"];
   resourceId: string;
   samples: {
     subjectId: string;

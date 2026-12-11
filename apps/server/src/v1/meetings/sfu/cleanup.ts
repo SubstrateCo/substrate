@@ -1,12 +1,10 @@
 import type { MeetingSfu } from "./sfu";
 import { SfuError } from "./sfu";
 
-type CleanupTrack = {
-  id: string;
-  mid: string | null;
-  sourceTrackId: string | null;
-  state: "pending" | "active" | "closing" | "closed";
-};
+type CleanupTrack = Pick<
+  Awaited<ReturnType<typeof meetingCleanupWork>>[number]["tracks"][number],
+  "id" | "mid" | "sourceTrackId" | "state"
+>;
 
 export async function cleanupSfuConnection(
   sfu: MeetingSfu,
@@ -56,3 +54,4 @@ export async function cleanupSfuConnection(
     throw error;
   }
 }
+import type { meetingCleanupWork } from "@substrate/database/trusted";

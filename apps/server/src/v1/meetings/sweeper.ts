@@ -36,8 +36,8 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
       sweeping = false;
     }
   }
-  const cleaning = new Set<"sfu" | "turn">();
-  async function cleanup(provider: "sfu" | "turn") {
+  const cleaning = new Set<MeetingMediaService>();
+  async function cleanup(provider: MeetingMediaService) {
     if (cleaning.has(provider)) return;
     cleaning.add(provider);
     try {
@@ -82,3 +82,4 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
     },
   };
 });
+import type { MeetingMediaService } from "@substrate/contracts/meetings";

@@ -14,8 +14,7 @@ import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 
 /** The conversations that hold meetings. */
-type MeetingKind = Extract<ConversationKind, "channel" | "dm" | "group">;
-const isMeetingKind = (kind: ConversationKind): kind is MeetingKind =>
+const isMeetingKind = (kind: ConversationKind): kind is MeetingConversationKind =>
   kind === "channel" || kind === "dm" || kind === "group";
 
 export function createPresenceService(deps: { db: Database; publish: CommittedPublisher }) {
@@ -80,3 +79,4 @@ export function createPresenceService(deps: { db: Database; publish: CommittedPu
   };
 }
 export type PresenceService = ReturnType<typeof createPresenceService>;
+import type { MeetingConversationKind } from "@substrate/contracts/meetings";

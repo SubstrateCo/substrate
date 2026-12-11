@@ -112,6 +112,10 @@ async function claimConnectionCall(db: DatabaseExecutor, connectionId: string) {
 /** A column value as `json_agg` returns it: the meeting tables hold no JSON columns. */
 type JsonColumnValue = string | number | boolean | null;
 type JsonRow = Partial<Record<string, JsonColumnValue>>;
+type CallMediaState = Pick<
+  Awaited<ReturnType<typeof callState>>,
+  "endpoints" | "tracks" | "demands"
+>;
 
 /** Rows that `json_agg` returned, mapped back through the table's columns as a select maps them. */
 function fromJson<T extends Table>(table: T, rows: JsonRow[] | null): T["$inferSelect"][] {
@@ -315,7 +319,7 @@ export async function reconcileCall(
   db: DatabaseExecutor,
   call: Call,
   preloadedMembers?: Awaited<ReturnType<typeof meetingMembers>>,
-  preloadedState?: Pick<Awaited<ReturnType<typeof callState>>, "endpoints" | "tracks" | "demands">,
+  preloadedState?: CallMediaState,
   options?: { reconcileRings?: boolean; closedTracks?: boolean },
 ) {
   const members =
@@ -429,7 +433,7 @@ async function snapshotOf(
   preloaded?: {
     call: Call;
     members: Awaited<ReturnType<typeof meetingMembers>>;
-  } & Pick<Awaited<ReturnType<typeof callState>>, "endpoints" | "tracks" | "demands"> &
+  } & CallMediaState &
     Partial<Pick<Awaited<ReturnType<typeof callState>>, "connections">>,
   threadId?: string,
   suppliedMembers?: Awaited<ReturnType<typeof meetingMembers>>,

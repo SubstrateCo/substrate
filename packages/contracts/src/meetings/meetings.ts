@@ -1,6 +1,9 @@
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
+export type MeetingConversationKind = "channel" | "dm" | "group";
+export type MeetingMediaService = "sfu" | "turn";
+
 export const meetingTargetInput = z.object({
   organizationId,
   conversationId: z.uuid(),
