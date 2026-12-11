@@ -1,7 +1,8 @@
 import { isIP } from "node:net";
 
 export const canonicalIpHeader = "x-substrate-client-ip";
-export type IpSource = "direct" | "railway";
+export const ipSources = ["direct", "railway"] as const;
+export type IpSource = (typeof ipSources)[number];
 
 function normalizeIp(value: string | null | undefined): string | null {
   if (!value || value.includes("%")) return null;
