@@ -139,30 +139,33 @@ export function ConversationPane({
   const addingMembers = dialog.value?.kind === "addMembers";
   const wide = useMediaQuery("(min-width: 768px)");
   const [panel, setPanel] = useState<"members" | "organizations" | "links">();
-  const { messages, history } = useMessageHistory({
-    organizationId,
-    conversationId: conversation.id,
-    aroundMessageId: target.data?.root.id,
-  });
-  const timeline = messages.data ?? [];
   const opening = useOpeningUnread(
     organizationId,
     conversation.id,
     messageId && !turnId ? target.data?.root.id : undefined,
   );
+  const openingPosition = usePreference(preferences.conversationOpening);
+  const { messages, history } = useMessageHistory({
+    organizationId,
+    conversationId: conversation.id,
+    aroundMessageId:
+      target.data?.root.id ??
+      (!messageId && openingPosition === "unread" ? (opening.messageId ?? undefined) : undefined),
+  });
+  const timeline = messages.data ?? [];
+  const positionReady =
+    opening.ready && !messages.isPlaceholderData && (!messageId || !!target.data);
   const [latestVisibleIn, setLatestVisibleIn] = useState<string>();
   const canMarkRead =
-    opening.ready &&
+    positionReady &&
     latestVisibleIn === conversation.id &&
     !messages.error &&
-    !messages.isPlaceholderData &&
     !history.hasPrevious;
   useConversationRead(
     organizationId,
     conversation.id,
     canMarkRead ? timeline.at(-1)?.id : undefined,
   );
-  const openingPosition = usePreference(preferences.conversationOpening);
   const resource = resourceState(messages);
   const unavailable = resource.status === "unavailable";
   const title = unavailable ? "Conversation unavailable" : conversationName(conversation);
@@ -301,7 +304,7 @@ export function ConversationPane({
         key={conversation.id}
         firstUnreadMessageId={opening.messageId}
         unreadReplies={opening.unreadReplies}
-        positionReady={opening.ready}
+        positionReady={positionReady}
         onLatestVisibleChange={(visible: boolean) =>
           setLatestVisibleIn(visible ? conversation.id : undefined)
         }
