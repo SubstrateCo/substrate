@@ -5,7 +5,9 @@ import {
   AccessDeniedError,
   ConflictError,
   isForeignKeyViolation,
+  postgresErrorCode,
   ValidationError,
+  violatedConstraint,
 } from "../../../../errors";
 import { agentSessions } from "../../../agent-work/queue/sessions.schema";
 import { agentRequests } from "../../../agent-work/requests/requests.schema";
@@ -159,7 +161,6 @@ async function planMessageMove(
       "All messages must be in the same place: the top level or one thread. Move each group with its own call.",
     );
 
-  // Each step sets thread_id on its messages. Earlier steps make the roots that later steps use.
   const steps: { ids: string[]; threadId: string | null }[] = [];
   let destination: string | null;
   if (move.to === "thread") {
@@ -246,8 +247,12 @@ export async function moveMessages(
       if (moved.length !== step.ids.length) throw new ConflictError(changed);
     }
   } catch (error) {
-    // A reply to one of these messages committed after the check above.
-    if (error instanceof Error && isForeignKeyViolation(error, "messaging_thread_root_fk"))
+    if (
+      error instanceof Error &&
+      (isForeignKeyViolation(error, "messaging_thread_root_fk") ||
+        (postgresErrorCode(error) === "23514" &&
+          violatedConstraint(error) === "messaging_thread_root_check"))
+    )
       throw new ValidationError(startsThread);
     throw error;
   }

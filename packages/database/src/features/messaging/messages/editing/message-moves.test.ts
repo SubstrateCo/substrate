@@ -1,6 +1,7 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import { sessionKeys, staleProposalError } from "@substrate/contracts/agent-work";
 
+import { RepositoryContext } from "../../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../../errors";
 import {
   agentRequests,
@@ -12,8 +13,10 @@ import { ownerAgentWork } from "../../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../../testing/agent-work/mcp";
 import { dmTurn, threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../../testing/locks";
 import { rejection } from "../../../../testing/rejection";
-import { messagePlaces } from "./message-moves";
+import { createMessagingService } from "../../service";
+import { messagePlaces, moveMessages } from "./message-moves";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -34,6 +37,53 @@ async function moveFixture() {
 }
 
 const places = (ids: string[]) => messagePlaces(f.db, ids);
+
+test("a reply committed after move planning keeps its root out of another thread", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "late-reply" });
+  const root = await alice.sendMessage(channel.id, "Root");
+  const destination = await alice.sendMessage(channel.id, "Destination");
+  const held = Promise.withResolvers<number>();
+  const release = Promise.withResolvers<void>();
+  const replying = f.db.transaction(async (tx) => {
+    const reply = await createMessagingService(tx, {
+      userId: "bob",
+      organizationId: f.orgA,
+    }).sendMessage(channel.id, "Committed while moving", root.id);
+    held.resolve(await backendOf(tx));
+    await release.promise;
+    return reply;
+  });
+  let moved: Promise<Error> | undefined;
+  try {
+    const holder = await held.promise;
+    moved = rejection(
+      f.db.transaction((tx) =>
+        moveMessages(
+          new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+          { userId: "alice", organizationId: f.orgA },
+          { messageIds: [root.id], to: "thread", threadId: destination.id },
+        ),
+      ),
+    );
+    await untilBlockedBy(holder, moved);
+  } finally {
+    release.resolve();
+    await replying;
+  }
+  const error = await moved;
+  expect(error).toBeInstanceOf(ValidationError);
+  expect(error.message).toBe(
+    "A message that has replies cannot move into a thread. Move its replies first.",
+  );
+  const reply = await replying;
+  expect(await places([root.id, reply.id, destination.id])).toEqual({
+    [root.id]: null,
+    [reply.id]: root.id,
+    [destination.id]: null,
+  });
+});
 
 test("agent replies move to the top level and start new threads like any message", async () => {
   const { alice, channel, call, move } = await moveFixture();
@@ -82,7 +132,6 @@ test("an approved move takes messages into new and existing threads and back to 
     other.id,
   ]);
 
-  // From a thread into a new thread: the earliest reply becomes a top-level root.
   await move({ messageIds: [other.id, answer.id], to: "new_thread" });
   expect(await places([answer.id, other.id])).toEqual({ [answer.id]: null, [other.id]: answer.id });
 
@@ -193,7 +242,6 @@ test("approval fails as stale when the thread moved to another channel after the
   });
 
   expect(await approve(toFirst)).toMatchObject({ status: "executed" });
-  // The root is still at the top level, so only its conversation shows that it moved.
   expect(await approve(toSecond)).toEqual({ status: "failed", error: staleProposalError });
   expect((await alice.listMessages(first.id)).map((message) => message.id)).toEqual([root.id]);
 });
@@ -210,7 +258,6 @@ test("agent work in a thread moves with it: sessions, requests, routines and tur
     { requestId: crypto.randomUUID(), messageIds: [reply.id], to: "top_level" },
     inThread,
   );
-  // An anchor and a thread on one request: two foreign keys share its conversation column.
   await f.db
     .update(agentRequests)
     .set({ anchorMessageId: reply.id })
@@ -268,7 +315,6 @@ test("agent work in a thread moves with it: sessions, requests, routines and tur
       status: "pending",
     },
   ]);
-  // The routine now posts in the destination channel, without approval again.
   expect(
     await f.db
       .select({
