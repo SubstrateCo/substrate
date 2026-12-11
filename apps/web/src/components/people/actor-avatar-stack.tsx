@@ -9,14 +9,24 @@ const sizes = {
   md: { stack: "-space-x-2", count: "size-8" },
 } as const;
 
+const surfaces = {
+  surface: "bg-surface ring-surface",
+  rail: "bg-rail ring-rail",
+} as const;
+
 /** The avatar fill is translucent, so each slot gets an opaque backing over the one below. */
-function Slot({ agent = false, children }: { agent?: boolean; children: ReactNode }) {
+function Slot({
+  agent = false,
+  surface,
+  children,
+}: {
+  agent?: boolean;
+  surface: keyof typeof surfaces;
+  children: ReactNode;
+}) {
   return (
     <span
-      className={cn(
-        "inline-flex bg-surface ring-2 ring-surface",
-        agent ? "rounded-md" : "rounded-full",
-      )}
+      className={cn("inline-flex ring-2", surfaces[surface], agent ? "rounded-md" : "rounded-full")}
     >
       {children}
     </span>
@@ -30,21 +40,23 @@ function Slot({ agent = false, children }: { agent?: boolean; children: ReactNod
 export function ActorAvatarStack({
   actors,
   size = "sm",
+  surface = "surface",
 }: {
   actors: readonly { key: string; actor: ActorIdentity }[];
   size?: keyof typeof sizes;
+  surface?: keyof typeof surfaces;
 }) {
   const shown = actors.length > 4 ? actors.slice(0, 3) : actors;
   const rest = actors.length - shown.length;
   return (
     <span aria-hidden="true" className={cn("flex shrink-0", sizes[size].stack)}>
       {shown.map(({ key, actor }) => (
-        <Slot key={key} agent={actor.kind === "agent"}>
+        <Slot key={key} agent={actor.kind === "agent"} surface={surface}>
           <ActorAvatar actor={actor} size={size} />
         </Slot>
       ))}
       {rest > 0 && (
-        <Slot>
+        <Slot surface={surface}>
           <span
             className={cn(
               "inline-flex items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground tabular-nums",

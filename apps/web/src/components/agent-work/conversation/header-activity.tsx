@@ -68,6 +68,7 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
           actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
         }))}
         size="sm"
+        surface="rail"
       />
       <span className="whitespace-nowrap tabular-nums">{agents.length} active</span>
     </span>
