@@ -28,6 +28,11 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { ChevronRight, CornerDownRight } from "lucide-react";
 
+function statusColumns(tasks: Task[]) {
+  const byStatus = Object.groupBy(tasks, (task) => task.status);
+  return taskStatusValues.map((status) => ({ status, rows: byStatus[status] ?? [] }));
+}
+
 export function TaskBoard({
   tasks,
   cues,
@@ -98,8 +103,7 @@ export function TaskBoard({
               )}
               <CollapsibleContent className="flex min-h-0 flex-1">
                 <Board aria-label={`${lane.name} by status`} className="overflow-visible">
-                  {taskStatusValues.map((status) => {
-                    const rows = lane.tasks.filter((task) => task.status === status);
+                  {statusColumns(lane.tasks).map(({ status, rows }) => {
                     return (
                       <TaskBoardColumn
                         key={status}

@@ -1,4 +1,4 @@
-import { taskStatusValues } from "@substrate/contracts/tasks";
+import { taskStatusLabels, taskStatusValues } from "@substrate/contracts/tasks";
 
 import {
   createMemoryHistory,
@@ -12,7 +12,7 @@ import { useState, type ReactNode } from "react";
 
 import type { Task } from "../types";
 import { isCompiled, renderCounter } from "@/components/test-support";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, within } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 const cards = renderCounter();
@@ -95,6 +95,28 @@ test("a patched task renders its own card, not all 28", () => {
   act(() => view.rerender(<Board list={patched} selectedId={tasks[3]!.entityId} />));
   expect(cards.counts()).toEqual({ [tasks[3]!.entityId]: 1 });
   view.unmount();
+});
+
+test("board status columns avoid repeated full-lane filtering and keep task order", () => {
+  let statusReads = 0;
+  const list = tasks.map((task) => ({
+    ...task,
+    get status() {
+      statusReads++;
+      return task.status;
+    },
+  }));
+
+  const view = render(<Board list={list} />);
+  for (const status of taskStatusValues) {
+    const column = within(view.getByRole("list", { name: `${taskStatusLabels[status]} tasks` }));
+    expect(column.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual(
+      tasks.flatMap((task) => (task.status === status ? [`Open ${task.title}`] : [])),
+    );
+  }
+  view.unmount();
+  // Include card rendering as well as column assignment.
+  expect(statusReads).toBeLessThanOrEqual(3 * tasks.length);
 });
 
 test("collapsing one assignee leaves the other lanes open and can be reversed", () => {
