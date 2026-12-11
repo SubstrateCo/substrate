@@ -1,6 +1,7 @@
 import "@/components/test-support";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
+import type { AgentSection } from "./configuration-sections";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
@@ -59,7 +60,7 @@ function fixture() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  function page(section: "skills" | "mcps", current = true) {
+  function page(section: AgentSection, current = true) {
     return (
       <QueryClientProvider client={client}>
         <TooltipProvider>

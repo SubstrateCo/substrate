@@ -16,7 +16,7 @@ const { useRestoreSelection } = await import("./use-restore-selection");
 
 afterEach(cleanup);
 
-async function fixture(to: "/messages" | "/tasks", initialUrl: string) {
+async function fixture(to: Parameters<typeof useRestoreSelection>[0], initialUrl: string) {
   const Selection = createContext<string | undefined>(undefined);
   function Page() {
     useRestoreSelection(to, useContext(Selection));

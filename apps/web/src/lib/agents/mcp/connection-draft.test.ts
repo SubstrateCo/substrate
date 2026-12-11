@@ -1,8 +1,4 @@
-import {
-  mcpOAuthCallbackPort,
-  oauthClientSecretKey,
-  type McpConnectionView,
-} from "@substrate/contracts/harness-runtime";
+import { mcpOAuthCallbackPort, oauthClientSecretKey } from "@substrate/contracts/harness-runtime";
 
 import {
   connectionFromDraft,
@@ -33,7 +29,7 @@ const remote = (overrides: Partial<McpConnectionDraft> = {}): McpConnectionDraft
   ...overrides,
 });
 
-const saved: Pick<McpConnectionView, "connection" | "storedSecrets"> = {
+const saved: NonNullable<Parameters<typeof draftFromConnection>[0]> = {
   connection: {
     id: "docs",
     name: "Docs",
