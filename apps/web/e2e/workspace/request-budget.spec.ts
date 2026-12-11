@@ -140,6 +140,24 @@ test("messaging stays within its request budget and reuses loaded data", async (
   });
 });
 
+test("empty project discussions do not download the conversation list", async ({
+  account,
+  client,
+}) => {
+  await storeTimeZone(account);
+  const work = await project(account);
+  const window = await client(account);
+  const requests = requestsOf(window);
+  await visit(window, undefined, "/tasks", { projectId: work.entityId });
+  await expect(window.page.getByRole("heading", { name: work.name }).first()).toBeVisible();
+  expect(await requests.take("before-discussions")).not.toContain(
+    "GET /api/v1/messaging/conversations",
+  );
+  await window.page.getByRole("tab", { name: "Discussions", exact: true }).click();
+  await expect(window.page.getByText("No discussions yet", { exact: true })).toBeVisible();
+  expect(await requests.take("empty-project-discussions")).toEqual(["GET /api/v1/context/related"]);
+});
+
 test("tasks and the deals board read each list once", async ({ account, client }) => {
   await storeTimeZone(account);
   // The window's first pipeline read creates the default stages without a hint, so it reads each
