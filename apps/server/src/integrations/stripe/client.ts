@@ -58,8 +58,7 @@ export function seatSubscription(
 ): StripeSeatSubscription {
   const item = subscription.items.data.find((entry) => entry.price.id === seatPriceId);
   const invoice = initialInvoice.safeParse(subscription.latest_invoice);
-  // Delayed payment methods can report active before their first invoice is paid. Billing must
-  // not grant paid access for that Checkout yet. A no-card trial remains legitimately trialing.
+  // Delayed payment methods can report active before their first invoice is paid.
   const initialPaymentPending =
     (subscription.status === "active" ||
       subscription.status === "past_due" ||
@@ -144,7 +143,6 @@ export function createStripeBilling(
     try {
       return await request();
     } catch (error) {
-      // Other errors (a timeout of our own, a bug) keep the generic service log.
       if (error instanceof Stripe.errors.StripeError)
         log("Stripe request failed", stripeFailure(operation, error));
       throw error;
@@ -239,14 +237,11 @@ export function createStripeBilling(
         .digest("hex");
       if (latest?.status === "open") {
         if (latest.metadata?.setup_fingerprint === fingerprint && latest.url) return latest.url;
-        // Only a changed setup (quantity or trial terms) replaces a session. Never expire a
-        // concurrent request's usable session merely because the owner opened setup again.
         try {
           await attempt("checkout.sessions.expire", () =>
             stripe.checkout.sessions.expire(latest.id),
           );
         } catch (error) {
-          // Another server may already have expired this same obsolete attempt.
           if (!(error instanceof Stripe.errors.StripeInvalidRequestError)) throw error;
           const current = await attempt("checkout.sessions.retrieve", () =>
             stripe.checkout.sessions.retrieve(latest.id),
@@ -254,15 +249,13 @@ export function createStripeBilling(
           if (current.status !== "expired") throw new StripeCheckoutPendingError();
         }
       }
-      // A Checkout may have completed since the service's sync. Incomplete subscriptions still
-      // belong to their original Checkout; neither they nor any other live subscription may fork.
       const current = await attempt("subscriptions.list", () =>
         stripe.subscriptions.list({ customer: input.customerId, status: "all", limit: 100 }),
       );
       if (current.data.some((subscription) => !ended.has(subscription.status)))
         throw new StripeCheckoutPendingError();
       // Every subscription is managed: Stripe is the merchant of record, also where the account's
-      // default would leave it off. A trial asks for no card, and pauses at its end without one.
+      // default would leave it off.
       const trial = input.trialEnd && {
         trial_end: seconds(input.trialEnd),
         trial_settings: { end_behavior: { missing_payment_method: "pause" as const } },
@@ -285,8 +278,6 @@ export function createStripeBilling(
           { idempotencyKey: `substrate-checkout-${input.customerId}-${latest?.id ?? "first"}` },
         ),
       );
-      // A delayed retry can get an attempt that has already completed or expired. A new HTTP
-      // request re-reads Stripe and either opens the portal or advances to its next generation.
       if (session.status !== "open" || !session.url) throw new StripeCheckoutPendingError();
       return session.url;
     },

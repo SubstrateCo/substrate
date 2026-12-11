@@ -46,7 +46,6 @@ export type ReferenceQuery = {
   query: string;
 };
 
-// "user:" and "agent:" pick people and agents, and a record type name picks that type.
 const mentionPrefix = new RegExp(`^(user|agent|${referenceEntityKinds.join("|")})s?:`, "i");
 const triggerThenUpToFourWords = /(?:^|\s)([@#])((?:[^\s@#[\]]+(?: [^\s@#[\]]+){0,3} ?)?)$/;
 

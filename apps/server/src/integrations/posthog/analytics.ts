@@ -25,7 +25,6 @@ export function createAnalytics(
     try {
       send();
     } catch {
-      // Analytics must not fail a committed mutation or leak event data in logs.
       console.warn("PostHog analytics enqueue failed");
     }
   }

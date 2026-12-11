@@ -1,7 +1,7 @@
 import type { AnalyticsEvent, MessageAnalyticsFact } from "@substrate/database";
 
 import { createAnalytics } from "./analytics";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { PostHog } from "posthog-node";
 
 function recorder() {
@@ -188,9 +188,18 @@ test("disabled analytics does no enrichment; enqueue and enrichment failures do 
       throw new Error("private");
     },
   );
-  expect(() => failed.track([event, fact])).not.toThrow();
-  await failed.drain();
-  expect(r.captured).toEqual([]);
+  const warnings = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect(() => failed.track([event, fact])).not.toThrow();
+    await failed.drain();
+    expect(r.captured).toEqual([]);
+    expect(warnings.mock.calls).toEqual([
+      ["PostHog analytics enqueue failed"],
+      ["PostHog message analytics enrichment failed"],
+    ]);
+  } finally {
+    warnings.mockRestore();
+  }
 });
 
 test("identity cache stays bounded and falls back for identities created before tracking", () => {

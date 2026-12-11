@@ -182,7 +182,6 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
           input: error,
           attempt: count,
         }: Schedule.InputMetadata<GoogleError | z.ZodError>) {
-          // Refresh consumes an attempt, but is allowed once even after HTTP retries run out.
           if (error instanceof GoogleReauthRequired && refreshToken) {
             if (refreshed)
               return yield* Effect.fail(
