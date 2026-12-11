@@ -1,8 +1,12 @@
 import { memoryLimits, type MemoryScope } from "@substrate/contracts/agent-work";
 
+import { openLocalDatabase, serialTransactions, type RunTransaction } from "../../database.ts";
+import { memories } from "../../schema/index.ts";
 import { AgentWorkStore } from "../store.ts";
 import { openTestStore } from "../test-support.ts";
+import { memoryRepository } from "./memories.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
 import { rejects } from "node:assert/strict";
 
 let fixture: Awaited<ReturnType<typeof openTestStore>>;
@@ -186,7 +190,6 @@ test("a purge runs no statement until an entry expires or a tombstone's retentio
     entries: [],
     removedIds: [],
   });
-  // A write may add an earlier expiry: the next purge reads again.
   const sooner = retained + 2 + 1_000;
   await fixture.store.memories.apply(
     "org",
@@ -206,6 +209,89 @@ test("a purge runs no statement until an entry expires or a tombstone's retentio
   expect(await purge(sooner - 1)).toEqual([]);
   expect((await purge(sooner)).length).toBeGreaterThan(0);
   expect(await list(undefined, sooner)).toEqual([]);
+});
+
+test("an apply overlapping purge completion invalidates its stale next-expiry deadline", async () => {
+  const statements: string[] = [];
+  const connection = await openLocalDatabase(fixture.path, undefined, (query) =>
+    statements.push(query),
+  );
+  const serial = serialTransactions(connection.database);
+  const committed = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let holdNextCommit = false;
+  const run: RunTransaction = async (operation) => {
+    const hold = holdNextCommit;
+    holdNextCommit = false;
+    const result = await serial(operation);
+    if (hold) {
+      committed.resolve();
+      await release.promise;
+    }
+    return result;
+  };
+  const repository = memoryRepository(run);
+  let purging: Promise<void> | undefined;
+  try {
+    await repository.apply(
+      "org",
+      "agent",
+      [
+        {
+          op: "add",
+          scope: { kind: "notes" },
+          text: "Later expiry",
+          expiresAt: new Date(now + 60_000).toISOString(),
+        },
+      ],
+      origin,
+      now,
+    );
+    holdNextCommit = true;
+    purging = repository.purgeExpired(now);
+    await committed.promise;
+    const earlier = now + 1_000;
+    const { createdIds } = await repository.apply(
+      "org",
+      "agent",
+      [
+        {
+          op: "add",
+          scope: { kind: "notes" },
+          text: "Earlier expiry",
+          expiresAt: new Date(earlier).toISOString(),
+        },
+      ],
+      origin,
+      now + 1,
+    );
+    release.resolve();
+    await purging;
+    statements.length = 0;
+    await repository.purgeExpired(earlier);
+    expect(statements.length).toBeGreaterThan(0);
+    const row = await run((tx) =>
+      tx
+        .select()
+        .from(memories)
+        .where(
+          and(
+            eq(memories.organizationId, "org"),
+            eq(memories.userAgentId, "agent"),
+            eq(memories.id, createdIds[0]!),
+          ),
+        )
+        .get(),
+    );
+    expect(row).toMatchObject({ text: "", removedAt: earlier, updatedAt: earlier });
+    statements.length = 0;
+    await repository.purgeExpired(earlier + 1);
+    expect(statements).toEqual([]);
+  } finally {
+    release.resolve();
+    await purging;
+    connection.close();
+  }
 });
 
 test("replace keeps the ID and expiry; remember replaces creates an ID and a tombstone", async () => {

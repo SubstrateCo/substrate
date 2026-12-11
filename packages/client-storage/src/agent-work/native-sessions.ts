@@ -168,7 +168,7 @@ export function nativeSessionRepository(run: RunTransaction) {
           .get();
         if (!row) throw missing();
       }),
-    /** Moves the epoch's thread cursor forward to a message's creation time. Never back. */
+    /** Records the epoch's delivered thread-message time. */
     advanceThreadCursor: (
       organizationId: string,
       sessionId: string,
@@ -190,9 +190,8 @@ export function nativeSessionRepository(run: RunTransaction) {
           .where(scoped(organizationId, sessionId));
       }),
     /**
-     * Asks for a new epoch. A session without a native session rotates at once. Otherwise the
-     * caller submits the epoch's handoff item to the server; the rotation stays pending until
-     * the handoff turn ends. Returns the epoch to hand off, or null when nothing is to submit.
+     * Requests rotation. A `submit` result requires a server handoff; keep the rotation pending
+     * until that handoff turn ends.
      */
     requestRotation: (
       organizationId: string,
