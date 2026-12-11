@@ -9,7 +9,7 @@ import {
   type QueryTarget,
 } from "./targets";
 import { queryAt } from "./test-support";
-import { expect, test } from "bun:test";
+import { expect, test, vi } from "bun:test";
 
 function controlledReads(client: QueryClient, queryKey: QueryKey, enabled = true) {
   const reads: PromiseWithResolvers<string>[] = [];
@@ -37,6 +37,25 @@ const settled = async (promise: Promise<unknown>) => {
   await Promise.resolve();
   return done;
 };
+
+test("one edit marks inactive targets stale in at most two cache passes", async () => {
+  const client = new QueryClient();
+  const targets = Array.from({ length: 20 }, (_, i) => ({ queryKey: [...key, i] }));
+  for (const target of targets) client.setQueryData(target.queryKey, "old");
+  client.setQueryData([...key, 20], "other");
+  const scans = vi.spyOn(client.getQueryCache(), "getAll");
+  try {
+    await invalidateTargets(client, targets);
+    expect(targets.every(({ queryKey }) => client.getQueryState(queryKey)?.isInvalidated)).toBe(
+      true,
+    );
+    expect(client.getQueryState([...key, 20])?.isInvalidated).toBe(false);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
+  } finally {
+    scans.mockRestore();
+    client.clear();
+  }
+});
 
 test("an idle active query reads again before the invalidation settles", async () => {
   const client = new QueryClient();

@@ -1,6 +1,6 @@
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
 
-import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
+import { matchQuery, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import type { CachedShows } from "./cached-data";
 import { calendarEventCache } from "./calendar/options";
@@ -679,41 +679,48 @@ export function invalidateTargets(
   targets: QueryTarget[],
   settledLoads?: ReadonlyMap<Query, Promise<unknown>>,
 ): Promise<void> {
-  const matched = new Map<Query, TargetAction>();
-  for (const target of targets) {
-    const action = targetAction(target);
-    for (const query of client.getQueryCache().findAll(queryTargetFilter(target))) {
-      const current = matched.get(query);
-      if (!current || actions.indexOf(action) > actions.indexOf(current))
-        matched.set(query, action);
-    }
+  if (!targets.length) return Promise.resolve();
+  const filters = targets
+    .map((target) => ({ action: targetAction(target), filter: queryTargetFilter(target) }))
+    .sort((a, b) => actions.indexOf(b.action) - actions.indexOf(a.action));
+  const matched = {
+    remove: new Set<Query>(),
+    reset: new Set<Query>(),
+    refetch: new Set<Query>(),
+    stale: new Set<Query>(),
+  };
+  for (const query of client.getQueryCache().getAll()) {
+    const match = filters.find(({ filter }) => matchQuery(filter, query));
+    if (match) matched[match.action].add(query);
   }
-  const withAction = (action: TargetAction) => (query: Query) => matched.get(query) === action;
-  client.removeQueries({ predicate: withAction("remove") });
-  const reset = client.resetQueries({ predicate: withAction("reset") });
-  const refetched = new Set<Query>();
-  for (const [query, action] of matched) {
-    if (action !== "stale" && action !== "refetch") continue;
-    if (action === "refetch" && query.isActive() && !query.isStatic()) {
-      refetched.add(query);
-      if (
-        query.state.fetchStatus !== "idle" &&
-        query.state.data === undefined &&
-        (!settledLoads || settledLoads.get(query) === query.promise)
-      )
-        void query.cancel({ silent: true });
-    } else if (query.state.fetchStatus !== "idle")
+  if (matched.remove.size)
+    client.removeQueries({ predicate: (query) => matched.remove.has(query) });
+  const pending = [];
+  if (matched.reset.size)
+    pending.push(client.resetQueries({ predicate: (query) => matched.reset.has(query) }));
+  for (const query of matched.refetch) {
+    if (!query.isActive() || query.isStatic()) {
+      matched.refetch.delete(query);
+      matched.stale.add(query);
+    } else if (
+      query.state.fetchStatus !== "idle" &&
+      query.state.data === undefined &&
+      (!settledLoads || settledLoads.get(query) === query.promise)
+    )
+      void query.cancel({ silent: true });
+  }
+  for (const query of matched.stale) {
+    if (query.state.fetchStatus !== "idle")
       void markStaleAfterInflight(client, query, query.promise).catch(() => {});
   }
-  return Promise.all([
-    reset,
-    client.invalidateQueries({
-      predicate: (query) => {
-        const action = matched.get(query);
-        return action === "stale" || (action === "refetch" && !refetched.has(query));
-      },
-      refetchType: "none",
-    }),
-    client.invalidateQueries({ predicate: (query) => refetched.has(query) }),
-  ]).then(() => {});
+  if (matched.stale.size)
+    pending.push(
+      client.invalidateQueries({
+        predicate: (query) => matched.stale.has(query),
+        refetchType: "none",
+      }),
+    );
+  if (matched.refetch.size)
+    pending.push(client.invalidateQueries({ predicate: (query) => matched.refetch.has(query) }));
+  return Promise.all(pending).then(() => {});
 }
