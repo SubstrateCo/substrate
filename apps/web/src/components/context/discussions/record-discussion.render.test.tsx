@@ -37,14 +37,17 @@ await mock.module("@/components/messaging/messages/discussion-preview", () => ({
   ),
 }));
 const links = { ...(await import("@/api/context/links")) };
+const listConversations = mock(async () => [{ id: "group", kind: "group" }]);
 await mock.module("@/api/context/links", () => ({
   ...links,
+  getRelatedContext: async () => ({ messages: { items: [] } }),
   getRecordDiscussion: async () => ({ conversationId }),
   openRecordDiscussion: create,
 }));
 const messaging = { ...(await import("@/api/messaging/requests")) };
 await mock.module("@/api/messaging/requests", () => ({
   ...messaging,
+  listConversations,
   listMessagePreview: async () => {
     reads.preview++;
     return stored.slice(-5);
@@ -59,6 +62,9 @@ const { relatedRecordsOptions } = await import("@/queries/records/related");
 const { recordAttachmentsOptions } = await import("@/queries/files/attachments");
 const { useRecordSectionsPending } = await import("@/queries/records/detail-readiness");
 const { RecordDiscussion } = await import("./record-discussion");
+const { WorkDiscussions } = await import("./work-discussions");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { relatedContextOptions } = await import("@/queries/context/links");
 const { messageLink } = await import("@/lib/navigation/record-links");
 
 afterEach(() => {
@@ -68,6 +74,39 @@ afterEach(() => {
   conversationId = "conversation";
   navigate.mockClear();
   create.mockClear();
+  listConversations.mockClear();
+});
+
+test("empty related discussions skip the conversation list until there is a row to label", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <WorkDiscussions entityId="record" variant="page" />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  try {
+    await waitFor(() => expect(view.getByText("No discussions yet")).toBeTruthy());
+    expect(listConversations).not.toHaveBeenCalled();
+    const { queryKey } = relatedContextOptions("org", "record");
+    client.setQueryData<unknown>(queryKey, [
+      {
+        messageId: "message",
+        conversationId: "group",
+        conversationName: null,
+        purpose: "mention",
+        createdAt: "2026-01-01T00:00:00Z",
+        deletedAt: "2026-01-02T00:00:00Z",
+        authorName: "Alex",
+      },
+    ]);
+    await waitFor(() => expect(view.getByText("Group message")).toBeTruthy());
+    expect(listConversations).toHaveBeenCalledTimes(1);
+  } finally {
+    view.unmount();
+    client.clear();
+  }
 });
 
 test("starting a missing discussion waits for creation before navigating to the returned conversation", async () => {

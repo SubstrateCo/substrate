@@ -90,14 +90,14 @@ export function WorkDiscussions({
     ...recordDiscussionOptions(organizationId, entityId),
     enabled: visible && omitOwnDiscussion,
   });
-  const conversations = useQuery({
-    ...conversationsQueryOptions(organizationId),
-    enabled: visible,
-  });
   const relatedRows = resourceState(related).data ?? [];
   const shownRows = omitOwnDiscussion
     ? (outsideDiscussion(relatedRows, ownDiscussion.data) ?? [])
     : relatedRows;
+  const conversations = useQuery({
+    ...conversationsQueryOptions(organizationId),
+    enabled: visible && shownRows.length > 0,
+  });
   const items: Discussion[] = shownRows.map((item) => {
     const conversation = conversations.data?.find((entry) => entry.id === item.conversationId);
     return {
