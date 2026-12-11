@@ -1,17 +1,16 @@
-import type { InteractionTimeline } from "@substrate/contracts/context/interactions";
+import {
+  interactionDayRanges,
+  interactionOrigins,
+  type InteractionTimeline,
+} from "@substrate/contracts/context/interactions";
 
 import { oneOf, type FilterValue } from "../filters";
 import { interactionKinds } from "../format";
 
-export type InteractionDays = "all" | "7" | "30";
-export type InteractionOrigin = "manual" | "message_publication" | "calendar_event";
+export type InteractionDays = (typeof interactionDayRanges)[number];
+export type InteractionOrigin = (typeof interactionOrigins)[number];
 type TimelinePeriod = Pick<InteractionTimeline, "from" | "until" | "allTime">;
 
-const interactionOrigins = [
-  "manual",
-  "message_publication",
-  "calendar_event",
-] as const satisfies readonly InteractionOrigin[];
 const boundedDays = ["7", "30"] as const satisfies readonly InteractionDays[];
 
 export function interactionPeriod(days: InteractionDays, now = new Date()) {

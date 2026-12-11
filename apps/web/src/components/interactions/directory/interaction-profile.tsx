@@ -15,6 +15,7 @@ import {
   type SourceCalendarFilter,
 } from "../filters/interaction-filters";
 import { RecordOverlayLink } from "../interaction-link";
+import type { InteractionProfileTab } from "../interaction-types";
 import { InteractionTimeline } from "../timeline/interaction-timeline";
 import { RelationshipMap } from "./relationship-map";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -67,7 +68,7 @@ export function InteractionProfile({
   entityId: string;
   type: InteractionProfileType;
   period: TimelineInput;
-  tab: "activity" | "map";
+  tab: InteractionProfileTab;
   days: InteractionDays;
   onDaysChange: (days: InteractionDays) => void;
   createAction?: ReactNode;

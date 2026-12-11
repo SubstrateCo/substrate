@@ -16,7 +16,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo, useState } from "react";
 
-import { interactionDay } from "../filters/interaction-filters";
+import { interactionDay, type InteractionDays } from "../filters/interaction-filters";
 import {
   InteractionRecordLink,
   OwnInteractionsNotice,
@@ -58,7 +58,7 @@ export function InteractionDashboard({
 }: {
   period: InteractionPeriod;
   dates: string[];
-  days: "7" | "30";
+  days: Exclude<InteractionDays, "all">;
   onShowEveryone: () => void;
 }) {
   const [selectedDay, setSelectedDay] = useState<string>();

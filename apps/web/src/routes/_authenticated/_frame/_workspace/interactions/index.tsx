@@ -1,10 +1,16 @@
 import {
   interactionDirectory,
+  interactionDayRanges,
   interactionTimeline,
 } from "@substrate/contracts/context/interactions";
 
 import { createFileRoute } from "@tanstack/react-router";
 
+import { interactionLoggedBy } from "@/components/interactions/filters/interaction-filters";
+import {
+  interactionProfileTabs,
+  interactionSections,
+} from "@/components/interactions/interaction-types";
 import { InteractionsWorkspace } from "@/components/interactions/interactions-workspace";
 import { z } from "zod";
 
@@ -13,17 +19,14 @@ const timeline = interactionTimeline.shape;
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/interactions/")({
   validateSearch: z.object({
-    section: z
-      .enum(["dashboard", "timeline", "people", "companies", "person", "company"])
-      .optional()
-      .default("dashboard"),
-    days: z.enum(["7", "30", "all"]).optional().default("30"),
-    loggedBy: z.enum(["me", "anyone"]).optional().default("me"),
+    section: z.enum(interactionSections).optional().default("dashboard"),
+    days: z.enum(interactionDayRanges).optional().default("30"),
+    loggedBy: z.enum(interactionLoggedBy).optional().default("me"),
     sourceCalendarEntityIds: z.array(z.uuid()).max(50).optional(),
     excludedSourceCalendarEntityIds: z.array(z.uuid()).max(50).optional(),
     profileId: z.uuid().optional(),
     recordId: z.uuid().optional(),
-    tab: z.enum(["activity", "map"]).optional(),
+    tab: z.enum(interactionProfileTabs).optional(),
     // Search keys share one type across routes, so these names differ from the tasks route's.
     profileScope: timeline.scope,
     search: z.string().max(200).optional(),

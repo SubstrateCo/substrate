@@ -11,6 +11,7 @@ const calendarEntityIds = z
 export const interactionKinds = ["email", "meeting", "call", "message", "note", "other"] as const;
 /** How the interaction was recorded. The database enum and every origin list derive from this. */
 export const interactionOrigins = ["manual", "message_publication", "calendar_event"] as const;
+export const interactionDayRanges = ["7", "30", "all"] as const;
 /** How a contact took part: a meeting's organizer, or anyone else. */
 export const interactionParticipantRoles = ["participant", "organizer"] as const;
 export type InteractionKind = (typeof interactionKinds)[number];

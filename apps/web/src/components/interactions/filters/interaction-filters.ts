@@ -1,6 +1,9 @@
 import {
   interactionKinds,
   interactionOrigins,
+  interactionDayRanges,
+  interactionDirectory,
+  interactionTimeline,
   type InteractionKind,
   type InteractionDirectory,
   type InteractionPeriod,
@@ -15,10 +18,10 @@ import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
 type FilterClause = NonNullable<FilterValue[string]>;
 
-export type InteractionDays = "7" | "30" | "all";
+export type InteractionDays = (typeof interactionDayRanges)[number];
 export type InteractionOrigin = NonNullable<InteractionTimeline["origin"]>;
 export type InteractionScope = NonNullable<InteractionTimeline["scope"]>;
-export type InteractionLoggedBy = "me" | "anyone";
+export type InteractionLoggedBy = (typeof interactionLoggedBy)[number];
 export type InteractionFilterId =
   | "period"
   | "loggedBy"
@@ -48,10 +51,9 @@ export type InteractionFilters = {
   countUntil?: number;
 };
 
-const interactionDays = ["7", "30", "all"] as const;
-const interactionLoggedBy = ["me", "anyone"] as const;
-const interactionScopes = ["related", "linked"] as const;
-const countOperators = ["less than", "equal to", "greater than", "between"] as const;
+export const interactionLoggedBy = ["me", "anyone"] as const;
+const interactionScopes = interactionTimeline.shape.scope.unwrap().options;
+const countOperators = interactionDirectory.shape.countOperator.unwrap().options;
 
 function choice<T extends string>(
   value: FilterValue<InteractionFilterId>,
@@ -94,7 +96,7 @@ export function interactionFiltersFrom(
   current: InteractionFilters,
 ): InteractionFilters {
   return {
-    days: choice(value, "period", interactionDays) ?? current.days,
+    days: choice(value, "period", interactionDayRanges) ?? current.days,
     loggedBy: choice(value, "loggedBy", interactionLoggedBy) ?? current.loggedBy,
     kind: choice(value, "type", interactionKinds),
     origin: choice(value, "origin", interactionOrigins),

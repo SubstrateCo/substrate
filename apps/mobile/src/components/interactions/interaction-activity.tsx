@@ -6,7 +6,10 @@ import { ScrollView, View } from "react-native";
 import { InteractionRow } from "./interaction-row";
 import { Text } from "@/components/ui/text";
 import { interactionKindLabels } from "@/features/records/format";
-import { interactionPeriod } from "@/features/records/interactions/interaction-filters";
+import {
+  interactionPeriod,
+  type InteractionDays,
+} from "@/features/records/interactions/interaction-filters";
 import { recordRequests } from "@/features/records/requests";
 import type { OnOpenRecord } from "@/features/records/types";
 import { DetailSection, Property, Row, Segments } from "@/features/records/ui/rows";
@@ -20,7 +23,7 @@ export function InteractionActivity({
   scope: QueryScope;
   onOpenRecord: OnOpenRecord;
 }) {
-  const [days, setDays] = useState<"7" | "30">("7");
+  const [days, setDays] = useState<Exclude<InteractionDays, "all">>("7");
   const [day, setDay] = useState<string | null>(null);
   const query = useQuery({
     queryKey: queryKeys.list(scope, "interactions", { view: "activity", days }),

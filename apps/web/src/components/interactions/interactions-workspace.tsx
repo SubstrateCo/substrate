@@ -23,6 +23,7 @@ import {
 } from "./filters/interaction-filters";
 import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
+import type { InteractionProfileTab, InteractionSection } from "./interaction-types";
 import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
@@ -45,8 +46,6 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
 import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
-
-type InteractionSection = "dashboard" | "timeline" | "people" | "companies" | "person" | "company";
 
 const sections = [
   { value: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -87,7 +86,7 @@ export function InteractionsWorkspace({
   sourceCalendars: SourceCalendarFilter;
   profileId?: string;
   recordId?: string;
-  tab?: "activity" | "map";
+  tab?: InteractionProfileTab;
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/interactions/" });
