@@ -1,5 +1,6 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import type { FileSource } from "@substrate/contracts/files/attachments";
+import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
@@ -11,7 +12,7 @@ import { projectRepository } from "../projects/repository";
 import { taskRepository } from "../tasks/repository";
 import { resolveActor } from "./actor-alias";
 
-type Agent = { entityId: string; name: string; type: "human" | "agent" };
+type Agent = { entityId: string; name: string; type: ActorType };
 
 export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, agent: Agent) {
   const { db: tx } = ctx;

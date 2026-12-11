@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentsWorkspace } from "@/components/agent-work/app/agents-workspace-view";
-import { agentSettingsPages, agentViews } from "@/lib/agent-work/agent-sections";
+import { agentSections, agentSettingsPages, agentViews } from "@/lib/agent-work/agent-sections";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")({
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     messageId: z.uuid().optional(),
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
-    section: z.enum(["routines", "needs-you", "marketplace"]).optional(),
+    section: z.enum(agentSections).optional(),
     agentFilter: z.uuid().optional(),
     query: z.string().optional(),
     dateRange: z.enum(["today", "7d", "30d"]).optional(),

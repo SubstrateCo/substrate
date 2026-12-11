@@ -1,4 +1,4 @@
-import type { McpConnectionTest } from "@substrate/contracts/harness-runtime";
+import type { McpConnectionTest, McpTransport } from "@substrate/contracts/harness-runtime";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
@@ -12,7 +12,7 @@ import type { Icon } from "@modelcontextprotocol/sdk/types.js";
 
 export type ProbeTarget =
   | { transport: "stdio"; command: string; args: string[]; environment: Record<string, string> }
-  | { transport: "http" | "sse"; url: string; headers: Record<string, string> };
+  | { transport: Exclude<McpTransport, "stdio">; url: string; headers: Record<string, string> };
 
 const probeTimeoutMs = 20_000;
 const maxTools = 500;

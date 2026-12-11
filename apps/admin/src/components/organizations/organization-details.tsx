@@ -1,4 +1,5 @@
 import { ApiError } from "@substrate/contracts/http-result";
+import type { OperatorBillingAction } from "@substrate/contracts/operator";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -22,11 +23,13 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
   const client = useQueryClient();
   const detail = useQuery(organizationQuery(operator.user.id, organizationId));
   const [action, setAction] = useState<{
-    kind: "comp" | "uncomp";
+    kind: OperatorBillingAction;
     expectedUserId: string;
   } | null>(null);
   const mutation = useMutation({
-    mutationFn: (input: Parameters<typeof compOrganization>[1] & { action: "comp" | "uncomp" }) =>
+    mutationFn: (
+      input: Parameters<typeof compOrganization>[1] & { action: OperatorBillingAction },
+    ) =>
       input.action === "comp"
         ? compOrganization(organizationId, {
             expectedUserId: input.expectedUserId,

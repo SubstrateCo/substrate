@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { taskViews } from "@/components/tasks/list/task-filters";
 import { TasksWorkspace } from "@/components/tasks/workspace/tasks-workspace";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { loadTasksRoute } from "@/queries/tasks/route";
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")
     tab: z.enum(["tasks", "archived", "discussions", "settings"]).optional(),
     // Task list view and filters. Names such as `view` and `sort` have other types on other
     // routes, and shared names break `(previous) => ...` search updates across routes.
-    layout: z.enum(["list", "board"]).optional(),
+    layout: z.enum(taskViews).optional(),
     search: z.string().max(200).optional(),
     assignee: z.string().max(100).optional(),
     taskLabelIds: z.array(z.string().max(100)).max(100).optional(),

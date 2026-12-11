@@ -12,7 +12,7 @@ export function ErrorState({
   title: string;
   description?: string;
   onRetry?: () => void;
-  variant?: "pane" | "compact" | "inline";
+  variant?: ComponentProps<typeof ContentNotice>["variant"];
 }) {
   return (
     <ContentNotice
@@ -35,3 +35,4 @@ export function ErrorState({
     />
   );
 }
+import type { ComponentProps } from "react";

@@ -35,7 +35,7 @@ export async function changeOperatorBilling(
     organizationId: string;
     operatorUserId: string;
     operatorEmail: string;
-    action: "comp" | "uncomp";
+    action: OperatorBillingAction;
     reason: string;
     until: Date | null;
   },
@@ -78,3 +78,4 @@ export async function changeOperatorBilling(
     throw error;
   }
 }
+import type { OperatorBillingAction } from "@substrate/contracts/operator";

@@ -1,4 +1,4 @@
-import { applicationServerKey, isAppleMobile, pushState, type PushEnvironment } from "./support";
+import { applicationServerKey, pushState, type PushEnvironment } from "./support";
 import { expect, test } from "bun:test";
 
 const ready: PushEnvironment = {
@@ -35,15 +35,6 @@ test("iPhone and iPad need the app on the Home Screen first", () => {
   expect(pushState({ ...safari, standalone: true, pushManager: true, permission: "default" })).toBe(
     "off",
   );
-  expect(
-    isAppleMobile({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)", maxTouchPoints: 5 }),
-  ).toBe(true);
-  expect(
-    isAppleMobile({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)", maxTouchPoints: 5 }),
-  ).toBe(true);
-  expect(
-    isAppleMobile({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)", maxTouchPoints: 0 }),
-  ).toBe(false);
 });
 
 test("the server key decodes from unpadded base64url to bytes", () => {

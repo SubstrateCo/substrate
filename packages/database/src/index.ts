@@ -13,6 +13,7 @@ export type {
 } from "./core/analytics";
 export type {
   SessionIdentity,
+  WorkspaceIdentity,
   WorkspaceScope,
   OwnerSessionIdentity,
 } from "./core/session/identity";

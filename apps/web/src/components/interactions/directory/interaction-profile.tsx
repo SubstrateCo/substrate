@@ -1,4 +1,7 @@
-import type { InteractionTimeline as TimelineInput } from "@substrate/contracts/context/interactions";
+import type {
+  InteractionProfileType,
+  InteractionTimeline as TimelineInput,
+} from "@substrate/contracts/context/interactions";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -62,7 +65,7 @@ export function InteractionProfile({
   onSourceCalendarChange,
 }: {
   entityId: string;
-  type: "person" | "company";
+  type: InteractionProfileType;
   period: TimelineInput;
   tab: "activity" | "map";
   days: InteractionDays;

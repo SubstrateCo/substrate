@@ -1,6 +1,7 @@
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { discussionTypes, type EntityType } from "@substrate/contracts/records";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -207,10 +208,7 @@ export function conversationOperations(
 
   return {
     /** The Messages list, or only the selected conversation, which may be a record discussion. */
-    async listConversations(
-      selectedConversationId?: string,
-      state: "active" | "archived" | "all" = "active",
-    ) {
+    async listConversations(selectedConversationId?: string, state: RecordArchiveState = "active") {
       return read(async (tx) => {
         const { viewer, context, actor } = await authenticate(tx);
         const lifecycle = state === "archived" ? sql`NOT (${activeChannel()})` : activeChannel();

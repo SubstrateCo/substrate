@@ -1,10 +1,10 @@
 import { requireBillingAccess } from "../billing/access";
 import { touchDevice } from "../devices/repository";
 import type { DatabaseExecutor } from "../executor";
-import type { SessionIdentity } from "./identity";
+import type { WorkspaceIdentity } from "./identity";
 import { workspaceContext } from "./workspace";
 
-export interface DeviceIdentity extends Pick<SessionIdentity, "userId" | "organizationId"> {
+export interface DeviceIdentity extends WorkspaceIdentity {
   installationId: string;
 }
 

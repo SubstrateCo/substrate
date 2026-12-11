@@ -1,5 +1,9 @@
 import { atLeast } from "@substrate/contracts/access/levels";
-import { listLibrary, type LibraryRecord } from "@substrate/contracts/files/library";
+import {
+  listLibrary,
+  type LibraryRecord,
+  type ListLibrary,
+} from "@substrate/contracts/files/library";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -79,15 +83,15 @@ export function FilesWorkspace({
   kind,
 }: {
   folderId?: string;
-  view: "all" | "mine" | "shared";
+  view: ListLibrary["view"];
   query: string;
-  kind?: "file" | "folder";
+  kind?: ListLibrary["kind"];
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const pages = useCursorPages<string>();
   const navigateFiles = useNavigate({ from: "/files/" });
-  const filter = (next: { search?: string; fileKind?: "file" | "folder" }) => {
+  const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
     void navigateFiles({
       to: "/files",

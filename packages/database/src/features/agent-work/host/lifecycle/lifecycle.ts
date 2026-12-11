@@ -1,5 +1,6 @@
 import { inboxItemMachine, turnMachine } from "@substrate/contracts/agent-work";
 import type {
+  HostCommandBody,
   HostFinishInput,
   HostProgressInput,
   HostStartInput,
@@ -83,7 +84,7 @@ export async function startTurn(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
-  input: Omit<HostStartInput, "organizationId" | "installationId">,
+  input: HostCommandBody<HostStartInput>,
   now = new Date(),
 ) {
   const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
@@ -215,7 +216,7 @@ export async function progressTurn(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
-  input: Omit<HostProgressInput, "organizationId" | "installationId">,
+  input: HostCommandBody<HostProgressInput>,
   now = new Date(),
 ) {
   const values: Partial<typeof agentTurns.$inferInsert> = { leaseExpiresAt: leaseUntil(now) };
@@ -287,7 +288,7 @@ export async function finishHeldTurn(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
-  input: Omit<HostFinishInput, "organizationId" | "installationId">,
+  input: HostCommandBody<HostFinishInput>,
   now = new Date(),
 ) {
   const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);

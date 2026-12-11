@@ -1,8 +1,8 @@
 import { publicFailure, success } from "@substrate/contracts/result";
+import type { WorkspaceIdentity } from "@substrate/database";
 
 import { ratePolicies } from "../../shared/rate-limit/policies";
 import type { RateLimiter } from "../../shared/rate-limit/types";
-import type { WorkspaceScope } from "../../shared/scope/types";
 import { readPublicPageTitle } from "./page-title";
 import { createHash } from "node:crypto";
 
@@ -19,10 +19,7 @@ export function createLinkMetadataService(options: {
   const cache = new Map<string, { expires: number; title: string | null }>();
   const pending = new Map<string, Promise<string | null>>();
   /** One link's title, through the cache, the per-user quota and the limit on pages fetched at once. */
-  async function metadata(
-    scope: Pick<WorkspaceScope, "userId" | "organizationId">,
-    input: { href: string },
-  ) {
+  async function metadata(scope: WorkspaceIdentity, input: { href: string }) {
     if (!fetchTitles) return success({ title: null });
     const time = now();
     // Fragments are not sent to the website and cannot change its HTML title.
@@ -70,10 +67,7 @@ export function createLinkMetadataService(options: {
      * The titles of links shown together, each through metadata. A link over a limit is
      * marked limited, so the reader shows its fallback and asks again later.
      */
-    async titles(
-      scope: Pick<WorkspaceScope, "userId" | "organizationId">,
-      input: { hrefs: string[] },
-    ) {
+    async titles(scope: WorkspaceIdentity, input: { hrefs: string[] }) {
       const results = await Promise.all(input.hrefs.map((href) => metadata(scope, { href })));
       return success({
         titles: input.hrefs.map((href, index) => {

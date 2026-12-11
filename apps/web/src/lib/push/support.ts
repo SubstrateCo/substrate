@@ -24,12 +24,6 @@ export function pushState(environment: PushEnvironment): PushState {
   return environment.subscribed && environment.permission === "granted" ? "on" : "off";
 }
 
-/** iPadOS reports itself as a Mac, so a touch screen on a Mac user agent marks an iPad. */
-export function isAppleMobile(browser: Pick<Navigator, "userAgent" | "maxTouchPoints">) {
-  if (/iPhone|iPad|iPod/i.test(browser.userAgent)) return true;
-  return /Macintosh/i.test(browser.userAgent) && browser.maxTouchPoints > 1;
-}
-
 /** Push services take the server's public key as bytes. */
 export function applicationServerKey(publicKey: string) {
   const base64 = publicKey.replace(/-/g, "+").replace(/_/g, "/");

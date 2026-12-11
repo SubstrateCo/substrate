@@ -1,4 +1,5 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -11,7 +12,7 @@ import { iso } from "../formatting";
 export async function editOwnMessage(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  agent: { entityId: string; type: "human" | "agent" },
+  agent: { entityId: string; type: ActorType },
   input: McpInput<"edit_message">,
 ): Promise<McpOutput<"edit_message">> {
   const { message } = await requireMessage(ctx.db, identity, input.messageId);

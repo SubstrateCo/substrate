@@ -3,6 +3,7 @@ import type {
   HarnessAgent,
   HarnessEventBody,
   InterruptReceipt,
+  McpTransport,
   TurnInput,
   TurnKind,
   TurnResult,
@@ -31,7 +32,12 @@ export type ResolvedMcpServer =
       args: string[];
       environment: Record<string, string>;
     }
-  | { name: string; transport: "http" | "sse"; url: string; headers: Record<string, string> };
+  | {
+      name: string;
+      transport: Exclude<McpTransport, "stdio">;
+      url: string;
+      headers: Record<string, string>;
+    };
 
 export interface AdapterContext {
   log?: AcpDiagnosticLog;

@@ -1,4 +1,5 @@
 import type {
+  HostCommandBody,
   HostReconcileInput,
   HostReconcileResult,
 } from "@substrate/contracts/agent-work/control";
@@ -113,7 +114,7 @@ export async function probeHost(
 export async function reconcileHost(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
-  input: Omit<HostReconcileInput, "organizationId" | "installationId">,
+  input: HostCommandBody<HostReconcileInput>,
   now = new Date(),
 ): Promise<HostReconcileResult> {
   const known = await claimTurnIds(db, identity, { busySessionIds: input.busySessionIds }, now);

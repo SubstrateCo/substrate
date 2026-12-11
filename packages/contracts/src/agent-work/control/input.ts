@@ -6,6 +6,8 @@ import { z } from "zod";
 
 const id = z.uuid();
 const device = { organizationId, installationId: id };
+/** Host command data without the device fields supplied separately by the caller's scope. */
+export type HostCommandBody<T> = Omit<T, keyof typeof device>;
 const attempt = z.number().int().min(1).max(1000);
 const itemIds = (max: number) => z.array(id).max(max).default([]);
 const decidedRequestIds = z.array(id).max(100).optional();

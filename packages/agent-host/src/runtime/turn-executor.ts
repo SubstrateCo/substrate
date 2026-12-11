@@ -5,6 +5,7 @@ import {
   POLICY_ROTATE_BELOW,
   POLICY_VERSION,
   policyChangesSince,
+  type TurnContext,
 } from "@substrate/contracts/agent-tools";
 import {
   agentActivityMaxLength,
@@ -103,7 +104,7 @@ export function createTurnExecutor(
   let synchronized = false;
   const org = context.organizationId;
 
-  const append = (turn: Pick<TurnRef, "turnId" | "attempt">, events: NewTurnEvent[]) =>
+  const append = (turn: TurnContext, events: NewTurnEvent[]) =>
     context.store.events.append(org, turn, events, context.now());
 
   async function closeNative(sessionId: string) {
@@ -112,7 +113,7 @@ export function createTurnExecutor(
       .catch(() => {});
   }
 
-  async function progress(state: Pick<TurnRef, "turnId" | "attempt">, input: HostProgress) {
+  async function progress(state: TurnContext, input: HostProgress) {
     try {
       const status = await context.host.progress(org, state.turnId, input);
       if (status === "stopping") context.changed({});
@@ -152,7 +153,7 @@ export function createTurnExecutor(
     if (fields.consumed) pending.consumed.add(fields.consumed);
   }
 
-  async function reportEnd(turn: Pick<TurnRef, "turnId" | "attempt">, input: HostFinish) {
+  async function reportEnd(turn: TurnContext, input: HostFinish) {
     try {
       const result = await context.host.finish(org, turn.turnId, input);
       unreported.delete(turn.turnId);

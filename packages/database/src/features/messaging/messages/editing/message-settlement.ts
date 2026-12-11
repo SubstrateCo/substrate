@@ -1,4 +1,5 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
@@ -18,7 +19,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 export async function setMessageSettled(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  actor: { entityId: string; type: "human" | "agent" },
+  actor: { entityId: string; type: ActorType },
   change: { messageId: string; settled: boolean; replies: "root" | "reject" },
 ) {
   const { db } = ctx;

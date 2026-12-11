@@ -19,7 +19,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 
 
 export interface MemberActor {
   entityId: string;
-  type: "human" | "agent";
+  type: ActorType;
   /** The member's own organization. */
   organizationId: string;
 }
@@ -294,3 +294,4 @@ export async function setOwner(db: DatabaseExecutor, conversation: Conversation,
     });
   }
 }
+import type { ActorType } from "@substrate/contracts/records";

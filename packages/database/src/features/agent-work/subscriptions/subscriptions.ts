@@ -12,7 +12,7 @@ import type { EntityType } from "@substrate/contracts/records";
 import { effectsFor } from "../../../core/effects";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { SessionIdentity } from "../../../core/session/identity";
+import type { WorkspaceIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { requireThreadRoot, visibleConversations } from "../../messaging/access";
 import { messagingConversations } from "../../messaging/schema";
@@ -31,8 +31,6 @@ export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
 
 /** Who asks for a change. Only the owner includes other agents' changes. */
 export type SubscriptionCaller = "agent" | "owner";
-
-type Owner = Pick<SessionIdentity, "organizationId" | "userId">;
 
 export const includeAgentsRefused =
   "Only your owner can include changes made by other agents. Ask them in a reply if you need it.";
@@ -74,7 +72,7 @@ export interface SubscriptionChanges {
   destination?: TurnPlace | null;
 }
 
-const ownerOf = (agent: Pick<AgentRef, "organizationId" | "ownerUserId">): Owner => ({
+const ownerOf = (agent: Pick<AgentRef, "organizationId" | "ownerUserId">): WorkspaceIdentity => ({
   organizationId: agent.organizationId,
   userId: agent.ownerUserId,
 });
@@ -515,7 +513,7 @@ export async function deleteSubscription(db: DatabaseExecutor, row: Subscription
 /** A subscription of the owner's agent, or AccessDeniedError. */
 export async function requireSubscription(
   db: DatabaseExecutor,
-  owner: Owner,
+  owner: WorkspaceIdentity,
   subscriptionId: string,
   userAgentId?: string,
 ) {

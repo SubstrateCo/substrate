@@ -65,6 +65,7 @@ type RingContext = {
   endpoints: (typeof meetingEndpoints.$inferSelect)[];
 };
 type PreloadedRingContext = Omit<RingContext, "members"> & { members?: RingContext["members"] };
+type RingMembers = Pick<RingContext, "call" | "members">;
 
 async function ringContext(db: DatabaseExecutor, ring: Ring, preloaded?: PreloadedRingContext) {
   const call =
@@ -257,9 +258,9 @@ function meetingRingRepository(
     tx: DatabaseExecutor,
     rings: Ring[],
     actorId: string,
-    preloaded?: Map<string, Pick<RingContext, "call" | "members">>,
+    preloaded?: Map<string, RingMembers>,
   ): Promise<MeetingRing[]> {
-    const contexts = new Map<string, Pick<RingContext, "call" | "members">>(preloaded);
+    const contexts = new Map<string, RingMembers>(preloaded);
     for (const callId of new Set(rings.map((ring) => ring.callId))) {
       if (contexts.has(callId)) continue;
       const [call] = await tx.select().from(meetingCalls).where(eq(meetingCalls.id, callId));
@@ -416,7 +417,7 @@ function meetingRingRepository(
           );
         if (!rings.length) return { rings: [] };
         const byCall = new Map<string, RingContext | undefined>();
-        const visibleByCall = new Map<string, Pick<RingContext, "call" | "members">>();
+        const visibleByCall = new Map<string, RingMembers>();
         const result: Ring[] = [];
         for (const ring of rings) {
           let context: RingContext | undefined;

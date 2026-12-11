@@ -2,7 +2,7 @@ import type { Theme } from "@substrate/contracts/desktop/window-ipc";
 import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import { defineScopedPreference, definePreference } from "./preference";
-import type { CalendarViewMode } from "@/lib/calendar/events/days";
+import { calendarViewModes, type CalendarViewMode } from "@/lib/calendar/events/days";
 import { sectionStates, type SavedPanelSections } from "@/lib/records/panel-sections";
 import { z } from "zod";
 
@@ -48,7 +48,7 @@ export const preferences = {
     fallback: [],
   }),
   calendarView: definePreference<CalendarViewMode>("substrate:calendar:view", {
-    schema: z.enum(["agenda", "week", "month"]),
+    schema: z.enum(calendarViewModes),
     fallback: "agenda",
     format: "text",
   }),

@@ -16,11 +16,11 @@ import { inCallCondition } from "../meetings/presence";
 import { liveApprovedParticipant, visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingParticipants } from "../messaging/schema";
 import { resolveReceiver } from "../realtime/audience";
-import type { RealtimeReceiver } from "../realtime/audience";
+import type { ReceiverIdentity } from "../realtime/audience";
 import { presenceAccountPreferences, presencePreferences } from "./schema";
 import { and, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 
-export type PresenceIdentity = Pick<RealtimeReceiver, "userId" | "organizationId"> & {
+export type PresenceIdentity = ReceiverIdentity & {
   organizationId: string;
 };
 export interface PresencePerson extends PresenceIdentity {

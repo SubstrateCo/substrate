@@ -8,7 +8,7 @@ import { z } from "zod";
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/files/")({
   validateSearch: z.object({
     folderId: z.uuid().optional(),
-    view: z.enum(["all", "mine", "shared"]).optional(),
+    view: listLibrary.shape.view.unwrap().optional(),
     // Names such as `kind` have other types on other routes, and shared names break
     // `(previous) => ...` search updates across routes.
     search: z.string().max(200).optional(),

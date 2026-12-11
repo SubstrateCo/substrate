@@ -1,10 +1,13 @@
-import type { HostReceiptInput, InputReceipt } from "@substrate/contracts/agent-work/control";
+import type {
+  HostCommandBody,
+  HostReceiptInput,
+  InputReceipt,
+} from "@substrate/contracts/agent-work/control";
 
 import type { RuntimeContext } from "./context.ts";
 import { classifyFailure } from "./failures.ts";
 
-type Receipt = Omit<HostReceiptInput, "organizationId" | "installationId">;
-type TurnRef = Pick<Receipt, "turnId" | "attempt">;
+type Receipt = HostCommandBody<HostReceiptInput>;
 
 /** Retry delivery evidence, never the input itself: an unknown delivery must not be duplicated. */
 export function createInputReceipts(context: RuntimeContext) {
@@ -27,7 +30,7 @@ export function createInputReceipts(context: RuntimeContext) {
   }
 
   return {
-    async record(turn: TurnRef, receipt: InputReceipt) {
+    async record(turn: TurnContext, receipt: InputReceipt) {
       const input = { turnId: turn.turnId, attempt: turn.attempt, receipt };
       pending.set(key(input), input);
       await send(input);
@@ -40,3 +43,4 @@ export function createInputReceipts(context: RuntimeContext) {
   };
 }
 export type InputReceipts = ReturnType<typeof createInputReceipts>;
+import type { TurnContext } from "@substrate/contracts/agent-tools";

@@ -1,4 +1,5 @@
 import type { FileSource } from "@substrate/contracts/files/attachments";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { joinedActorAvatar } from "../../../core/actors/avatar";
 import {
@@ -65,7 +66,7 @@ function messageAuthorColumns(shared?: SQL) {
     authorName: joinedActorName(),
     authorImage: joinedActorPicture(actors, shared),
     authorAvatar: joinedActorAvatar(),
-    authorType: sql<"human" | "agent">`${actors.type}`,
+    authorType: sql<ActorType>`${actors.type}`,
     authorExternal: sql<boolean>`${actors.type} <> 'agent' AND ${member.id} is null`,
   };
 }
@@ -210,7 +211,7 @@ export async function messageViews(
 export async function sendMessageAs(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  author: { actor: { entityId: string; type: "human" | "agent" }; authorName: string },
+  author: { actor: { entityId: string; type: ActorType }; authorName: string },
   message: {
     conversationId: string;
     body: string;

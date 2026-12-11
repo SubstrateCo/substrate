@@ -9,7 +9,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { SessionIdentity } from "../../../core/session/identity";
+import type { WorkspaceIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
 import { requirePlace } from "../place";
@@ -23,8 +23,6 @@ import { and, desc, eq } from "drizzle-orm";
 export type RoutineRow = typeof agentRoutines.$inferSelect;
 
 export type RoutineAuthor = "owner" | "agent";
-
-type Owner = Pick<SessionIdentity, "organizationId" | "userId">;
 
 const revisedFields = [
   "name",
@@ -72,7 +70,7 @@ function checkSchedule(cron: string, timezone: string) {
 
 async function destinationOf(
   db: DatabaseExecutor,
-  owner: Owner,
+  owner: WorkspaceIdentity,
   userAgentId: string,
   place: TurnPlace | null,
 ): Promise<TurnPlace> {
@@ -98,7 +96,7 @@ function changed(db: DatabaseExecutor, row: Pick<RoutineRow, "ownerUserId" | "or
 
 export async function requireRoutine(
   db: DatabaseExecutor,
-  owner: Owner,
+  owner: WorkspaceIdentity,
   routineId: string,
   userAgentId?: string,
 ) {
@@ -117,7 +115,11 @@ export async function requireRoutine(
   return row;
 }
 
-export async function listRoutines(db: DatabaseExecutor, owner: Owner, userAgentId: string) {
+export async function listRoutines(
+  db: DatabaseExecutor,
+  owner: WorkspaceIdentity,
+  userAgentId: string,
+) {
   return db
     .select()
     .from(agentRoutines)
@@ -157,7 +159,7 @@ function checkLimits(input: { expiresAt?: string | null; maxRuns?: number | null
 
 export async function createRoutine(
   db: DatabaseExecutor,
-  owner: Owner,
+  owner: WorkspaceIdentity,
   userAgentId: string,
   input: NewRoutine,
   author: RoutineAuthor,

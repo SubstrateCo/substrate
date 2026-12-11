@@ -1,4 +1,8 @@
-import type { McpCredentialRequest, McpCredentials } from "@substrate/contracts/harness-runtime";
+import type {
+  McpCredentialRequest,
+  McpCredentials,
+  McpTransport,
+} from "@substrate/contracts/harness-runtime";
 
 import { runtimeLimits } from "../limits.ts";
 import { closeServer, listenOnLoopback } from "./loopback.ts";
@@ -24,7 +28,7 @@ export interface McpProxyRoute {
   organizationId: string;
   connectionId: string;
   name: string;
-  transport: "http" | "sse";
+  transport: Exclude<McpTransport, "stdio">;
   url: string;
   /** Plain headers from the connection's settings. */
   headers: Record<string, string>;

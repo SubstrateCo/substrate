@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ActorType } from "@substrate/contracts/records";
 
 import type { Message as ApiMessage } from "@/api/messaging/requests";
 
@@ -9,7 +10,7 @@ export type Message = {
   authorImage?: string | null;
   authorAvatar?: AgentAvatarCode | null;
   authorActorEntityId?: string | null;
-  authorType?: "human" | "agent";
+  authorType?: ActorType;
   authorExternal: boolean;
   createdAt: string | Date;
   editedAt?: string | Date | null;

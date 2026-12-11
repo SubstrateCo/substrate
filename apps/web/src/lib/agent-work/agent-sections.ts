@@ -1,6 +1,9 @@
 export const agentViews = ["messages", "work"] as const;
 export type AgentView = (typeof agentViews)[number];
 
+export const agentSections = ["routines", "needs-you", "marketplace"] as const;
+export type AgentSection = (typeof agentSections)[number];
+
 export const agentSettingsPages = [
   "overview",
   "appearance",

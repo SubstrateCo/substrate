@@ -4,6 +4,7 @@ import {
   type InteractionTimeline,
   type InteractionWrite,
   type InteractionDirectory,
+  type InteractionProfileType,
 } from "@substrate/contracts/context/interactions";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
@@ -36,5 +37,5 @@ export const getInteractionRecord = ({
 export const getInteractionProfile = ({
   data,
   signal,
-}: ApiInput<{ organizationId: string; entityId: string; type: "person" | "company" }>) =>
+}: ApiInput<{ organizationId: string; entityId: string; type: InteractionProfileType }>) =>
   readResult(api.context.interactions.profile.$get({ query: data }, { init: { signal } }));

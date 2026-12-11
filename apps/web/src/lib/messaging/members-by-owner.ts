@@ -1,5 +1,7 @@
+import type { ActorType } from "@substrate/contracts/records";
+
 type Member = {
-  type: "human" | "agent";
+  type: ActorType;
   userId: string | null;
   ownerUserId?: string | null;
   name: string;

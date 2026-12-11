@@ -4,6 +4,7 @@ import {
   profilePicturePath,
   projectIcon,
 } from "@substrate/contracts/files/pictures";
+import type { ActorType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
@@ -137,7 +138,7 @@ export function projectRepository(context: RepositoryContext) {
             name: string;
             image: string | null;
             avatar: string | null;
-            type: "human" | "agent";
+            type: ActorType;
             level: PermissionLevel;
           }[]
         >`coalesce(json_agg(json_build_object(${jsonObject({
@@ -187,7 +188,7 @@ export function projectRepository(context: RepositoryContext) {
             name: string;
             image: string | null;
             avatar: string | null;
-            type: "human" | "agent";
+            type: ActorType;
             assignable: boolean;
             email: string | null;
           }[]

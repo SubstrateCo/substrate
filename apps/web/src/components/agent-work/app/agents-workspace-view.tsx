@@ -38,7 +38,7 @@ import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
+import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentStatus } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState } from "@/lib/resource-state";
@@ -106,7 +106,7 @@ export function AgentsWorkspace({
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
-  section?: "routines" | "needs-you" | "marketplace";
+  section?: AgentSection;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });

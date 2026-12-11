@@ -1,4 +1,5 @@
 import { recordTypesWith } from "@substrate/contracts/records";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
@@ -355,7 +356,7 @@ test("archive_record archives a task, and list_tasks leaves it out unless asked"
       { requestId: crypto.randomUUID(), recordId: task.entityId, archived },
       turn,
     );
-  const listed = async (archived?: "active" | "archived" | "all") =>
+  const listed = async (archived?: RecordArchiveState) =>
     (await fixture.call("list_tasks", archived ? { archived } : {}, turn)).items.map((item) => [
       item.id,
       item.archived,

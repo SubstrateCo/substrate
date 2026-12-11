@@ -13,6 +13,7 @@ import {
 
 import { useState, type ReactNode } from "react";
 
+import { taskViews } from "@/components/tasks/list/task-filters";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test, vi } from "bun:test";
 import { z } from "zod";
@@ -67,7 +68,7 @@ async function fixture() {
       workspaceId: z.string(),
       projectId: z.string(),
       taskId: z.string().optional(),
-      layout: z.enum(["list", "board"]).optional(),
+      layout: z.enum(taskViews).optional(),
       tab: z.enum(["tasks", "archived"]).optional(),
     }),
     loaderDeps: ({ search }) => ({ taskId: search.taskId, workspaceId: search.workspaceId }),

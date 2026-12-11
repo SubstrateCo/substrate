@@ -21,7 +21,7 @@ export interface TaskExportRow {
     | "assigneeActorEntityId"
     | "dueDate"
   >;
-  assignee: { id: string; name: string; type: "human" | "agent" } | null;
+  assignee: { id: string; name: string; type: ActorType } | null;
   updatedAt: Date;
 }
 
@@ -76,3 +76,4 @@ export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: str
       rows.map((row) => ({ ...row, updatedAt: new Date(row.updatedAt) })),
   );
 }
+import type { ActorType } from "@substrate/contracts/records";

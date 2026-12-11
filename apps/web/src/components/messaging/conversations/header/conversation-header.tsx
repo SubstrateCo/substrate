@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -43,7 +44,7 @@ export type HeaderMember = {
   name: string;
   image?: string | null;
   avatar?: AgentAvatarCode | null;
-  type: "human" | "agent";
+  type: ActorType;
   agentId?: string | null;
   ownerUserId?: string | null;
   external?: boolean;

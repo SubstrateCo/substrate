@@ -1,8 +1,9 @@
 import { pushSubscriptionInput } from "@substrate/contracts/notifications/push";
 
-import { applicationServerKey, isAppleMobile, pushState, type PushState } from "./support";
+import { applicationServerKey, pushState, type PushState } from "./support";
 import { compatibility } from "@/api/compatibility/client";
 import { deletePushSubscription, savePushSubscription } from "@/api/notifications/push";
+import { isAppleMobile } from "@/lib/browser/platform";
 
 const compatibilityBlocked = () => compatibility.getSnapshot().status === "incompatible";
 

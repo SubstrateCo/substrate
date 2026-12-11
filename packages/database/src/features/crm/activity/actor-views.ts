@@ -27,7 +27,7 @@ export function crmActorView(
   personName: string | null,
   agentName: string | null,
   avatarCode: string | null,
-): Pick<ActivityActor, "type" | "displayName" | "avatar"> {
+) {
   const actor: Pick<ActivityActor, "type" | "displayName" | "avatar"> = {
     type,
     displayName:

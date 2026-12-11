@@ -1,5 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { managedPicture } from "@substrate/contracts/files/pictures";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
@@ -23,7 +24,7 @@ import { alias } from "drizzle-orm/pg-core";
 
 interface MessagingProfile {
   id: string;
-  type: "human" | "agent";
+  type: ActorType;
   name: string;
   self: boolean;
   external: boolean;

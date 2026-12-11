@@ -1,11 +1,12 @@
 import type { MessageRow } from "@substrate/contracts/messaging/message-layout";
+import type { ActorType } from "@substrate/contracts/records";
 
 const groupWindow = 5 * 60_000;
 
 type GroupedMessage = {
   authorActorEntityId: string | null;
   authorName: string;
-  authorType: "human" | "agent";
+  authorType: ActorType;
   createdAt: string | Date;
 };
 

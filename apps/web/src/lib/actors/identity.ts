@@ -1,11 +1,12 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ActorType } from "@substrate/contracts/records";
 
 export type ActorIdentity =
   | { kind: "person"; name: string; image: string | null }
   | { kind: "agent"; name: string; avatar: AgentAvatarCode | null };
 
 export type TypedActor = {
-  type?: "human" | "agent";
+  type?: ActorType;
   name: string;
   image?: string | null;
   avatar?: AgentAvatarCode | null;

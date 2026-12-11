@@ -204,6 +204,8 @@ export type RealtimeHint =
       scope?: never;
     });
 
+export type RealtimeHintTarget = Pick<RealtimeHint, "domain" | "audience">;
+
 /**
  * Where a connection's delivery stands, as `<stream>:<sequence>`: every change up to the sequence
  * is sent or not for the connection. A client that reconnects sends the last one it received as

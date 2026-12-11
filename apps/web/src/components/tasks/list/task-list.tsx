@@ -228,7 +228,7 @@ function TaskListBody({
   onToggle,
   ...rows
 }: TaskStatusGroupsProps & {
-  view: "list" | "board";
+  view: TaskView;
   swimlane: TaskSwimlane;
   labels: ProjectDetail["project"]["taskLabels"];
   actors: ProjectDetail["actors"];

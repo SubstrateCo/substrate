@@ -1,12 +1,13 @@
-export interface SessionIdentity {
+export interface WorkspaceIdentity {
   userId: string;
   organizationId: string;
+}
+
+export interface SessionIdentity extends WorkspaceIdentity {
   actorEntityId?: string;
 }
 
-export interface WorkspaceScope {
-  userId: string;
-  organizationId: string;
+export interface WorkspaceScope extends WorkspaceIdentity {
   actorEntityId: string;
   admin: boolean;
 }

@@ -1,4 +1,4 @@
-import type { HostReceiptInput } from "@substrate/contracts/agent-work/control";
+import type { HostCommandBody, HostReceiptInput } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
@@ -9,7 +9,7 @@ import { reportSteer } from "./steer";
 export async function receiveInput(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
-  input: Omit<HostReceiptInput, "organizationId" | "installationId">,
+  input: HostCommandBody<HostReceiptInput>,
 ) {
   const { receipt } = input;
   if (receipt.kind === "approval") {

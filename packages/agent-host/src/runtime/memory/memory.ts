@@ -9,10 +9,12 @@ import type { HostItem } from "@substrate/contracts/agent-work/control";
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
 
+type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
+  store: Pick<RuntimeContext["store"], "memories">;
+};
+
 export async function memoryChanges(
-  context: Pick<RuntimeContext, "organizationId" | "now"> & {
-    store: Pick<RuntimeContext["store"], "memories">;
-  },
+  context: MemoryContext,
   native: Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">,
   /** The live profile and notes entries, when the caller already read them. */
   profileAndNotes?: () => Promise<MemoryEntry[]>,
@@ -68,12 +70,7 @@ export async function memoryChanges(
 }
 
 /** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
-export function createScopedMemory(
-  context: Pick<RuntimeContext, "organizationId" | "now"> & {
-    store: Pick<RuntimeContext["store"], "memories">;
-  },
-  agentId: string,
-) {
+export function createScopedMemory(context: MemoryContext, agentId: string) {
   let loaded: Promise<MemoryEntry[]> | undefined;
   return async (source: HostItem, item: EnvelopeItem) => {
     const ref = source.sourceRef;

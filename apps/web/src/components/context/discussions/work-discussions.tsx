@@ -1,7 +1,7 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
-import { recordTypes, type EntityType } from "@substrate/contracts/records";
+import { recordTypes, type ActorType, type EntityType } from "@substrate/contracts/records";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -50,7 +50,7 @@ type Discussion = {
   authorName: string | null;
   authorImage?: string | null;
   authorAvatar?: AgentAvatarCode | null;
-  authorType?: "human" | "agent";
+  authorType?: ActorType;
   createdAt: string;
   body: string;
   deletedAt?: string | null;

@@ -11,7 +11,8 @@ import {
   parseDateOnly,
 } from "@/lib/format/date";
 
-export type CalendarViewMode = "agenda" | "week" | "month";
+export const calendarViewModes = ["agenda", "week", "month"] as const;
+export type CalendarViewMode = (typeof calendarViewModes)[number];
 type CalendarEventTimes = Pick<CalendarEventSummary, "startsAt" | "endsAt" | "allDay">;
 
 const agendaDays = 14;

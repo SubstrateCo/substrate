@@ -1,12 +1,7 @@
 import { messageRows, timelineFromPages } from "./message-rows";
 import { describe, expect, test } from "bun:test";
 
-const message = (
-  id: string,
-  createdAt: string,
-  author = "a",
-  authorType: "human" | "agent" = "human",
-) => ({
+const message = (id: string, createdAt: string, author = "a", authorType: ActorType = "human") => ({
   id,
   createdAt,
   authorActorEntityId: author,
@@ -39,3 +34,4 @@ describe("message rows", () => {
     expect(timelineFromPages([latest, older]).map((row) => row.id)).toEqual(["1", "2", "3", "4"]);
   });
 });
+import type { ActorType } from "@substrate/contracts/records";

@@ -4,7 +4,7 @@ import {
   type PresenceEvent,
   type PresenceState,
 } from "@substrate/contracts/presence";
-import type { RealtimeEvent, RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeEvent, RealtimeHintTarget } from "@substrate/contracts/realtime";
 import type { RealtimeReceiver } from "@substrate/database/realtime";
 import {
   authorizedPresencePeople,
@@ -90,7 +90,7 @@ function readWithinFreshness<T>(read: Promise<T>): Promise<T> {
  * workspace (membership, conversation participants, connections and shared channels). Access to
  * one record (`entity` and `actor` audiences: grants, moves, deletions) never changes presence.
  */
-export function changesPresenceVisibility(change: Pick<RealtimeHint, "audience" | "domain">) {
+export function changesPresenceVisibility(change: RealtimeHintTarget) {
   if (change.domain === "organization" || change.domain === "session") return true;
   return (
     change.domain === "access" && change.audience[0] !== "entity" && change.audience[0] !== "actor"
@@ -467,7 +467,7 @@ export function createPresenceRealtime(
         ),
       );
     },
-    async reauthorize(changes?: Pick<RealtimeHint, "audience" | "domain">[]) {
+    async reauthorize(changes?: RealtimeHintTarget[]) {
       await Promise.all(
         [...peers.values()].map((peer) =>
           enqueue(peer, async () => {

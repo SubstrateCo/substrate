@@ -1,4 +1,5 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
@@ -59,7 +60,7 @@ export async function ownsAgentAuthor(
 export async function mutateMessageAs(
   context: RepositoryContext,
   scope: Readonly<SessionIdentity>,
-  actor: { entityId: string; type: "human" | "agent" },
+  actor: { entityId: string; type: ActorType },
   messageId: string,
   body?: string,
 ) {

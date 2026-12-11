@@ -1,4 +1,4 @@
-import type { RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeHintTarget } from "@substrate/contracts/realtime";
 import { stripeBillingWork, type Database } from "@substrate/database/trusted";
 
 import { BackgroundWorkError } from "../../shared/background-work-error";
@@ -77,7 +77,7 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
 
   return {
     /** Runs when a hint may have changed an organization's members or billing row. */
-    changed(hints: Pick<RealtimeHint, "domain" | "audience">[]) {
+    changed(hints: RealtimeHintTarget[]) {
       return hints.some(
         (hint) =>
           (hint.domain === "organization" || hint.domain === "access") &&

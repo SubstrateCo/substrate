@@ -119,7 +119,7 @@ test("task lists leave archived tasks out unless asked; the project detail marks
   const { alice, project: made, parent, child } = await project();
   await alice.tasks.setArchived(parent.entityId, true);
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  const ids = async (archived?: "active" | "archived" | "all") =>
+  const ids = async (archived?: RecordArchiveState) =>
     (await queryTasks(ctx, { projectEntityId: made.entityId, archived }))
       .map((row) => row.task.entityId)
       .sort();
@@ -138,3 +138,4 @@ test("task lists leave archived tasks out unless asked; the project detail marks
   const { taskCounts } = await alice.projects.getWithTaskCounts(made.entityId);
   expect(taskCounts).toEqual([{ status: "not_started", total: 1 }]);
 });
+import type { RecordArchiveState } from "@substrate/contracts/workspace";

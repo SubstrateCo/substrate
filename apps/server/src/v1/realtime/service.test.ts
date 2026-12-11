@@ -1,4 +1,4 @@
-import type { RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeHint, RealtimeHintTarget } from "@substrate/contracts/realtime";
 
 import type { PresenceRealtime } from "../presence/realtime";
 import { createRealtimeHub } from "./hub";
@@ -6,7 +6,7 @@ import { dispatchRealtimeChanges } from "./service";
 import { expect, test } from "bun:test";
 
 test("dispatch forwards to presence only the changes that can alter who sees whom", async () => {
-  const reauthorizations: Pick<RealtimeHint, "audience" | "domain">[][] = [];
+  const reauthorizations: RealtimeHintTarget[][] = [];
   const preferences: string[] = [];
   const calls: string[] = [];
   const presence: PresenceRealtime = {

@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -199,7 +200,7 @@ function PersonHoverCardBody({
 
 type PersonCardProfile = {
   name: string;
-  type: "human" | "agent";
+  type: ActorType;
   self: boolean;
   external: boolean;
   email: string | null;

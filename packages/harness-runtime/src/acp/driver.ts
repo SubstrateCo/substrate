@@ -1,4 +1,9 @@
-import type { HarnessPlan, ToolProgress, Usage } from "@substrate/contracts/harness-runtime";
+import type {
+  HarnessPlan,
+  McpTransport,
+  ToolProgress,
+  Usage,
+} from "@substrate/contracts/harness-runtime";
 
 import type { JsonValue } from "../json.ts";
 import type {
@@ -21,7 +26,7 @@ export interface AcpTransport {
 export type AcpMcpServer =
   | {
       /** sse: the deprecated HTTP+SSE transport, sent only when the agent advertises it. */
-      type: "http" | "sse";
+      type: Exclude<McpTransport, "stdio">;
       name: string;
       url: string;
       headers: { name: string; value: string }[];

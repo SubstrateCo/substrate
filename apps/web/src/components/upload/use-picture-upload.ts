@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { cropImage, type CropArea } from "@/components/upload/crop/crop-image";
+import { cropImage, type CropArea, type CropMode } from "@/components/upload/crop/crop-image";
 import type { ImageCropDialogProps } from "@/components/upload/crop/image-crop-dialog";
 
 export function usePictureUpload({
@@ -14,7 +14,7 @@ export function usePictureUpload({
 }: Pick<ImageCropDialogProps, "file" | "uploading" | "uploadError" | "onUpload"> & {
   area: CropArea | null;
   rotation: number;
-  mode: "fit" | "fill";
+  mode: CropMode;
 }) {
   const [committing, setCommitting] = useState(false);
   const [crop, setCrop] = useState<

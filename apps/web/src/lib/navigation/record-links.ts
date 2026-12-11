@@ -3,7 +3,7 @@ import type { CrmExport } from "@substrate/contracts/crm/input";
 
 import { linkOptions } from "@tanstack/react-router";
 
-import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
+import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 
 export function workLink(organizationId: string, projectEntityId: string, taskEntityId?: string) {
   return linkOptions({
@@ -88,7 +88,7 @@ export function agentLink(
     itemId?: string;
     attentionId?: string;
     messageId?: string;
-    section?: "routines" | "needs-you" | "marketplace";
+    section?: AgentSection;
     routineDraft?: string;
   },
 ) {

@@ -1,6 +1,7 @@
 import { validatePicture } from "../file-validation";
 
 export type CropArea = { x: number; y: number; width: number; height: number };
+export type CropMode = "fit" | "fill";
 const maxImagePixels = 32_000_000;
 const maxImageDimension = 8192;
 
@@ -56,7 +57,7 @@ export async function cropImage(
   file: File,
   area: CropArea | null,
   rotation: number,
-  mode: "fit" | "fill",
+  mode: CropMode,
   signal?: AbortSignal,
   decode?: DecodePicture,
 ): Promise<Blob> {

@@ -8,16 +8,14 @@ import {
 } from "../../tasks/labels.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
+import { recordListFields } from "../../workspace.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
 import { actor, id, level, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
 const projectRef = z.object({ id, name: z.string() });
-const archivedFilter = z
-  .enum(["active", "archived", "all"])
-  .default("active")
-  .describe("active (default) | archived | all");
+const archivedFilter = recordListFields.archived.describe("active (default) | archived | all");
 
 const status = z
   .enum(taskStatusValues)

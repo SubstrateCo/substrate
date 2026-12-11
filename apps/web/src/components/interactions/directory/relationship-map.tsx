@@ -64,7 +64,7 @@ const toneOf = (type: ConnectionType): Tone => toneByType[type] ?? "other";
 const isLink = (connection: InteractionConnection) =>
   connection.relation === "related_to" || connection.relation === "created_from";
 
-type SubjectNode = Node<{ title: string; type: "person" | "company"; count: number }, "subject">;
+type SubjectNode = Node<{ title: string; type: InteractionProfileType; count: number }, "subject">;
 type ClusterNode = Node<{ type: ConnectionType; count: number }, "cluster">;
 type ConnectionNode = Node<{ connection: InteractionConnection }, "connection">;
 type GraphNode = SubjectNode | ClusterNode | ConnectionNode;
@@ -90,7 +90,7 @@ const wideFrom = 760;
  */
 export function RelationshipMap(props: {
   title: string;
-  type: "person" | "company";
+  type: InteractionProfileType;
   connections: InteractionConnection[];
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -146,7 +146,7 @@ function Graph({
   wide,
 }: {
   title: string;
-  type: "person" | "company";
+  type: InteractionProfileType;
   connections: InteractionConnection[];
   wide: boolean;
 }) {
@@ -202,7 +202,7 @@ function Graph({
 /** Positions every node and joins each connection to the profile. */
 function layoutGraph(
   title: string,
-  type: "person" | "company",
+  type: InteractionProfileType,
   connections: InteractionConnection[],
   wide: boolean,
 ) {
@@ -474,3 +474,4 @@ function MeetingLink({
     </Link>
   );
 }
+import type { InteractionProfileType } from "@substrate/contracts/context/interactions";

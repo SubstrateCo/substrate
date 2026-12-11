@@ -20,7 +20,7 @@ export const operatorBillingAudit = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     operatorUserId: text("operator_user_id").references(() => user.id, { onDelete: "set null" }),
     operatorEmail: text("operator_email").notNull(),
-    action: text("action").$type<"comp" | "uncomp">().notNull(),
+    action: text("action").$type<OperatorBillingAction>().notNull(),
     reason: text("reason").notNull(),
     before: jsonb("before").$type<OperatorBillingFacts>().notNull(),
     after: jsonb("after").$type<OperatorBillingFacts>().notNull(),
@@ -31,3 +31,4 @@ export const operatorBillingAudit = pgTable(
     index("operator_billing_audit_user_idx").on(table.operatorUserId),
   ],
 );
+import type { OperatorBillingAction } from "@substrate/contracts/operator";

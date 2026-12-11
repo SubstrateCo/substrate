@@ -6,7 +6,7 @@ import {
   type EventGroup,
 } from "@substrate/contracts/activity";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
-import type { EntityType } from "@substrate/contracts/records";
+import type { ActorType, EntityType } from "@substrate/contracts/records";
 
 import { actors } from "../../../../core/actors/schema";
 import { entities } from "../../../../core/entities/schema";
@@ -33,7 +33,7 @@ export type EventTarget = {
 };
 
 /** Who made the change. */
-export type EventWriter = { actorEntityId: string; kind: "human" | "agent" };
+export type EventWriter = { actorEntityId: string; kind: ActorType };
 
 /** A written activity event, as the activity writer returns it. */
 export type MatchedActivity = EventTarget & {

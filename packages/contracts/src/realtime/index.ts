@@ -28,6 +28,7 @@ export type {
   RealtimeAudience,
   RealtimeDomain,
   RealtimeHint,
+  RealtimeHintTarget,
   RealtimeScope,
   RealtimeEvent,
   RealtimeMessage,

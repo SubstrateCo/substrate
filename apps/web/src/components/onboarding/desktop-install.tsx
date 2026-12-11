@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { safeRedirect } from "@/lib/auth/navigation";
-import { desktop } from "@/lib/desktop/identity";
 import {
   browserInstallerPlatform,
   chooseInstallers,
@@ -16,8 +15,9 @@ import {
   type InstallerPlatform,
   installerPlatformNames,
   installMode,
-  isMobileBrowser,
-} from "@/lib/desktop/installer";
+} from "@/lib/browser/installer";
+import { isMobileBrowser } from "@/lib/browser/platform";
+import { desktop } from "@/lib/desktop/identity";
 import { resourceState } from "@/lib/resource-state";
 import { desktopReleaseQueryOptions } from "@/queries/desktop/release";
 import { ArrowUpRight, Download, Laptop } from "lucide-react";

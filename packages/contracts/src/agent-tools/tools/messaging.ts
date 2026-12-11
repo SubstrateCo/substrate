@@ -2,6 +2,7 @@ import { agentAsk } from "../../agent-work/requests/requests.ts";
 import { MAX_ATTACHMENTS, fileSource } from "../../files/attachments.ts";
 import {
   conversationInput,
+  conversationListInput,
   messagingLimits,
   storedConversationKind,
 } from "../../messaging/input.ts";
@@ -116,7 +117,7 @@ export const messagingTools = {
       .object({
         ...pageInput,
         kind: storedConversationKind.optional(),
-        state: z.enum(["active", "archived", "all"]).optional(),
+        state: conversationListInput.shape.state,
         activeSince: timestamp
           .optional()
           .describe("Return only conversations with activity at or after this time (ISO 8601)."),

@@ -1,4 +1,5 @@
 import { recordTypes } from "@substrate/contracts/records";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { AccessDeniedError, ValidationError } from "../../errors";
 import type { EntityAccess, RepositoryContext } from "../repository-context";
@@ -75,7 +76,7 @@ export function unarchivedCondition(organizationId: SQLWrapper | string, entityI
 /** Filters `entities` rows, or a header alias's rows, by archive state. */
 export function archiveFilter(
   header: { archivedAt: SQLWrapper },
-  state: "active" | "archived" | "all" = "active",
+  state: RecordArchiveState = "active",
 ): SQL | undefined {
   if (state === "all") return undefined;
   return state === "archived" ? isNotNull(header.archivedAt) : isNull(header.archivedAt);

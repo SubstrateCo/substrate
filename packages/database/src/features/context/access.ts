@@ -10,7 +10,7 @@ import { tasks } from "../tasks/tasks.schema";
 import { crmContextTargets, isCrmContextType } from "./crm/targets";
 import { and, eq } from "drizzle-orm";
 
-type Minimum = "view" | "edit" | "owner";
+type Minimum = Exclude<PermissionLevel, "comment">;
 
 export async function requireWork<Level extends Minimum = "view">(
   context: RepositoryContext,
@@ -113,3 +113,4 @@ export async function requireContextTarget<Level extends Minimum = "view">(
     accessEntityId: entity.accessEntityId,
   };
 }
+import type { PermissionLevel } from "@substrate/contracts/access/levels";

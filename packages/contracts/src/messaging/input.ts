@@ -1,5 +1,5 @@
 import { attachmentFileIds } from "../files/attachments.ts";
-import { workspaceInput } from "../workspace.ts";
+import { recordListFields, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 /** Input limits. The server validates them here, and the database service applies the same. */
@@ -23,7 +23,7 @@ export const isDirectConversation = (kind: ConversationKind) =>
 /** The Messages list, or only the named conversation, which may be a record discussion. */
 export const conversationListInput = workspaceInput.extend({
   conversationId: id.optional(),
-  state: z.enum(["active", "archived", "all"]).optional(),
+  state: recordListFields.archived.unwrap().optional(),
 });
 export const messageListInput = workspaceInput.extend({
   conversationId: id,
