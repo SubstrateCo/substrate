@@ -1,6 +1,11 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 
-import { panelReturnDelta, trackPanelHistory } from "./panel-history";
+import {
+  panelBackHref,
+  panelReturnDelta,
+  subscribePanelHistory,
+  trackPanelHistory,
+} from "./panel-history";
 import { expect, test } from "bun:test";
 
 const list = "/contacts?workspaceId=team";
@@ -92,4 +97,42 @@ test("superseded same-event navigations cannot prove a continuous return path", 
   history.push(`${list}&recordId=second`);
   await Promise.resolve();
   expect(panelReturnDelta(history, list, ["recordId"])).toBeUndefined();
+});
+
+test("panel Back traverses one known entry and Forward reopens the same record", async () => {
+  const history = historyAt();
+  await push(history, `${list}&recordId=first`);
+  await push(history, `${list}&recordId=second`);
+  expect(panelBackHref(history)).toBe(`${list}&recordId=first`);
+  history.back();
+  await Promise.resolve();
+  expect(history.location.href).toBe(`${list}&recordId=first`);
+  expect(panelBackHref(history)).toBeUndefined();
+  history.forward();
+  await Promise.resolve();
+  expect(history.location.href).toBe(`${list}&recordId=second`);
+  expect(panelReturnDelta(history, list, ["recordId"])).toBe(-2);
+});
+
+test("panel Back does not cross a changed conversation, app, workspace, or unknown history", async () => {
+  const history = historyAt("/messages?workspaceId=team&conversationId=one&messageId=root");
+  await push(history, "/messages?workspaceId=team&conversationId=two&record=contact");
+  expect(panelBackHref(history)).toBeUndefined();
+  await push(history, `${list}&recordId=first`);
+  expect(panelBackHref(history)).toBeUndefined();
+  await push(history, "/contacts?workspaceId=other&recordId=private");
+  expect(panelBackHref(history)).toBeUndefined();
+  expect(panelBackHref(historyAt(`${list}&recordId=direct`))).toBeUndefined();
+});
+
+test("the Back control is notified after the flushed history entry becomes known", async () => {
+  const history = historyAt();
+  await push(history, `${list}&recordId=first`);
+  let target: string | undefined;
+  const unsubscribe = subscribePanelHistory(history, () => {
+    target = panelBackHref(history);
+  });
+  await push(history, `${list}&recordId=second`);
+  expect(target).toBe(`${list}&recordId=first`);
+  unsubscribe();
 });

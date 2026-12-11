@@ -25,6 +25,7 @@ import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates"
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
+import { WorkspaceSheets, WorkspaceSheetLayer } from "@/components/layout/sheet/workspace-sheets";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import { OrganizationSwitcher } from "@/components/organizations/switcher/organization-switcher";
 import { useActorPresence } from "@/components/presence/use-presence";
@@ -147,90 +148,93 @@ export function WorkspaceFrame({
     />
   );
   return (
-    <WorkspaceActivityContext value={setAgentPresence}>
-      <WorkspaceSearchProvider>
-        <main
-          data-workspace-shell
-          className="group/shell flex h-(--app-height) min-h-0 flex-col-reverse overflow-hidden bg-rail md:flex-row"
-        >
-          {desktop ? (
-            <nav
-              aria-label="Apps"
-              className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
-            >
-              {switcher}
-              <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
-                {visibleApps.map(({ id, ...app }) => (
-                  <WorkspaceAppButton
-                    key={id}
-                    {...app}
-                    {...badges[id]}
-                    experimental={isExperimentalApp(id)}
-                  />
-                ))}
-                <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
-                  {showSearch && <WorkspaceSearchButton />}
-                  <DesktopUpdateRail />
-                  <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
-                </div>
-              </div>
-              {userMenu}
-            </nav>
-          ) : (
-            <MobileWorkspaceNav
-              apps={visibleApps}
-              badges={badges}
-              inboxBadge={inboxBadge}
-              switcher={switcher}
-              userMenu={userMenu}
-              searchable={showSearch}
-            />
-          )}
-          <div
-            ref={realtimeContainerRef}
-            className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
+    <WorkspaceSheets>
+      <WorkspaceActivityContext value={setAgentPresence}>
+        <WorkspaceSearchProvider>
+          <main
+            data-workspace-shell
+            className="group/shell flex h-(--app-height) min-h-0 flex-col-reverse overflow-hidden bg-rail md:flex-row"
           >
-            <FloatingNoticeContext value={noticeLayer}>
-              {showSearch && (
-                <WorkspaceTools
-                  key={organizationId}
-                  organizationId={organizationId}
-                  userId={userId}
-                />
-              )}
-              {organizationId && <MeetingRingInbox organizationId={organizationId} />}
-              <WorkspaceBillingSetup
-                organizationId={organizationId}
-                notice={organization.data?.billing}
-                owner={organization.data?.role === "owner"}
+            {desktop ? (
+              <nav
+                aria-label="Apps"
+                className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
+              >
+                {switcher}
+                <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
+                  {visibleApps.map(({ id, ...app }) => (
+                    <WorkspaceAppButton
+                      key={id}
+                      {...app}
+                      {...badges[id]}
+                      experimental={isExperimentalApp(id)}
+                    />
+                  ))}
+                  <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
+                    {showSearch && <WorkspaceSearchButton />}
+                    <DesktopUpdateRail />
+                    <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
+                  </div>
+                </div>
+                {userMenu}
+              </nav>
+            ) : (
+              <MobileWorkspaceNav
+                apps={visibleApps}
+                badges={badges}
+                inboxBadge={inboxBadge}
+                switcher={switcher}
+                userMenu={userMenu}
+                searchable={showSearch}
               />
-              {organizationId && !isAccessFailure(organization.error) && (
-                <WorkspaceActivity
-                  key={organizationId}
-                  userId={userId}
-                  organizationId={organizationId}
-                  presence={agentPresence}
-                />
-              )}
-              {organization.error && (
-                <FloatingNotice className="p-3">
-                  <ErrorState
-                    variant="compact"
-                    title="Couldn’t load workspace details"
-                    description="Some workspace controls may be unavailable. Try again to update your workspace details."
-                    onRetry={() => void organization.refetch()}
+            )}
+            <div
+              ref={realtimeContainerRef}
+              className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
+            >
+              <FloatingNoticeContext value={noticeLayer}>
+                {showSearch && (
+                  <WorkspaceTools
+                    key={organizationId}
+                    organizationId={organizationId}
+                    userId={userId}
                   />
-                </FloatingNotice>
-              )}
-              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                {!isAccessFailure(organization.error) && children}
-                <FloatingNoticeLayer ref={setNoticeLayer} />
-              </div>
-            </FloatingNoticeContext>
-          </div>
-        </main>
-      </WorkspaceSearchProvider>
-    </WorkspaceActivityContext>
+                )}
+                {organizationId && <MeetingRingInbox organizationId={organizationId} />}
+                <WorkspaceBillingSetup
+                  organizationId={organizationId}
+                  notice={organization.data?.billing}
+                  owner={organization.data?.role === "owner"}
+                />
+                {organizationId && !isAccessFailure(organization.error) && (
+                  <WorkspaceActivity
+                    key={organizationId}
+                    userId={userId}
+                    organizationId={organizationId}
+                    presence={agentPresence}
+                  />
+                )}
+                {organization.error && (
+                  <FloatingNotice className="p-3">
+                    <ErrorState
+                      variant="compact"
+                      title="Couldn’t load workspace details"
+                      description="Some workspace controls may be unavailable. Try again to update your workspace details."
+                      onRetry={() => void organization.refetch()}
+                    />
+                  </FloatingNotice>
+                )}
+                <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                  {!isAccessFailure(organization.error) && children}
+                  <WorkspaceSheetLayer />
+                  <FloatingNoticeLayer ref={setNoticeLayer} />
+                </div>
+              </FloatingNoticeContext>
+            </div>
+          </main>
+        </WorkspaceSearchProvider>
+      </WorkspaceActivityContext>
+    </WorkspaceSheets>
   );
 }
 

@@ -2,7 +2,7 @@ import { useRef, type RefObject } from "react";
 
 export type FocusFallback = RefObject<HTMLElement | null> | (() => void);
 
-function launcherOf(element: Element | null) {
+export function launcherOf(element: Element | null) {
   const list = element?.closest('[role="menu"], [role="listbox"]');
   if (!list?.id) return element;
   return document.querySelector(`[aria-controls="${CSS.escape(list.id)}"]`) ?? element;

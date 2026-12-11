@@ -119,6 +119,7 @@ export function WorkspaceActivity({
       {transcript && (
         <PageSheet
           open
+          transient
           label="Agent transcript"
           onOpenChange={(open) => {
             if (!open) setTranscript(undefined);

@@ -1,34 +1,33 @@
 import {
   useContext,
-  useEffect,
+  useId,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { launcherOf } from "@/components/feedback/dialogs/use-focus-return";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageSheetContext,
   PageSheetSuspendedContext,
   usePageSheet,
 } from "@/components/layout/sheet/page-sheet-context";
+import type { SheetState } from "@/components/layout/sheet/sheet-coordinator";
+import { useWorkspaceSheets } from "@/components/layout/sheet/workspace-sheets-context";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 
-const keepsSheetOpen = [
-  "button, a, input, textarea, select, label, [role=tab]",
-  "[data-radix-popper-content-wrapper]",
-  ...["popover", "dropdown-menu", "context-menu", "select", "combobox", "hover-card"].map(
-    (slot) => `[data-slot="${slot}-content"]`,
-  ),
-].join(", ");
-
-const pressKeepsSheetOpen = (target: EventTarget | null) =>
-  target instanceof Element && target.closest(keepsSheetOpen) !== null;
+const emptyState: SheetState = {};
+const fallbackSnapshot = () => emptyState;
+const fallbackSubscribe = () => () => {};
 
 const selectedTabInsteadOfUnselected = (element: HTMLElement) =>
   element.matches('[role="tab"][aria-selected="false"]')
@@ -43,38 +42,56 @@ export function PageSheet({
   label,
   children,
   className,
+  transient = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   children: ReactNode;
   className?: string;
+  transient?: boolean;
 }) {
-  const suspended = useContext(PageSheetSuspendedContext);
-  const open = requestedOpen && !suspended;
+  const id = useId();
+  const workspace = useWorkspaceSheets();
+  const sheets = workspace?.sheets;
+  const state = useSyncExternalStore(
+    sheets?.subscribe ?? fallbackSubscribe,
+    sheets?.snapshot ?? fallbackSnapshot,
+  );
+  const suspended = useContext(PageSheetSuspendedContext) && !transient;
+  const change = useRef(onOpenChange);
+  useLayoutEffect(() => {
+    change.current = onOpenChange;
+  });
+  useLayoutEffect(() => {
+    if (!sheets || !requestedOpen || suspended) return;
+    void sheets.open(id, { label, transient, dismiss: () => change.current(false) });
+    return () => sheets.remove(id);
+  }, [sheets, id, requestedOpen, suspended, label, transient]);
+  const active = !sheets || state.active === id;
+  const open = requestedOpen && !suspended && active;
   const wide = useMediaQuery("(min-width: 1024px)");
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [previous, setPrevious] = useState(children);
   if (open && previous !== children) setPrevious(children);
   const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (requestedOpen) opener.current = launcherOf(document.activeElement);
+  }, [requestedOpen]);
   const outside = useRef(false);
-  // Radix reports an outside press after its click, when the click may have removed the target,
-  // such as a picker option that swaps its list. Judge the target while it is still attached.
-  const press = useRef<{ event: Event; keepsOpen: boolean } | null>(null);
-  useEffect(() => {
-    const record = (event: PointerEvent) => {
-      press.current = { event, keepsOpen: pressKeepsSheetOpen(event.target) };
-    };
-    document.addEventListener("pointerdown", record, true);
-    return () => document.removeEventListener("pointerdown", record, true);
-  }, []);
+  const returnLabel = state.returnLabel;
+  let back = workspace?.back;
+  if (transient) back = returnLabel ? () => onOpenChange(false) : undefined;
+  const layer = workspace?.container ?? container;
   return (
     <PageSheetContext.Provider value={{ onClose: () => onOpenChange(false), label }}>
-      <div ref={setContainer} className="pointer-events-none absolute inset-0 z-20" />
-      {container && (
+      {!workspace && (
+        <div ref={setContainer} className="pointer-events-none absolute inset-0 z-20" />
+      )}
+      {layer && !suspended && (active || (!requestedOpen && !state.active)) && (
         <Sheet open={open} onOpenChange={onOpenChange} modal={!wide}>
           <SheetContent
-            container={container}
+            container={layer}
             showCloseButton={false}
             aria-describedby={undefined}
             aria-modal={!wide || undefined}
@@ -83,22 +100,23 @@ export function PageSheet({
               className,
             )}
             onOpenAutoFocus={(event) => {
-              opener.current = document.activeElement;
               outside.current = false;
               event.preventDefault();
-              container
+              layer
                 .querySelector<HTMLElement>('[data-slot="sheet-content"]')
                 ?.focus({ preventScroll: true });
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (suspended || outside.current) return;
+              if (outside.current) return;
+              const current = sheets?.snapshot().active;
+              if (current && current !== id) return;
               if (opener.current instanceof HTMLElement && opener.current.isConnected) {
                 selectedTabInsteadOfUnselected(opener.current)?.focus({ preventScroll: true });
               }
             }}
             onInteractOutside={(event) => {
-              if (event.detail.originalEvent.type === "focusin") {
+              if (wide || event.detail.originalEvent.type === "focusin") {
                 event.preventDefault();
                 return;
               }
@@ -107,18 +125,18 @@ export function PageSheet({
                 event.preventDefault();
                 return;
               }
-              if (
-                press.current?.event === original
-                  ? press.current.keepsOpen
-                  : pressKeepsSheetOpen(event.target)
-              ) {
-                event.preventDefault();
-                return;
-              }
               outside.current = true;
             }}
           >
             <SheetTitle className="sr-only">{label}</SheetTitle>
+            {back && (
+              <div className="shrink-0 border-b px-4 py-2">
+                <Button variant="link" size="sm" onClick={back}>
+                  <ArrowLeft aria-hidden="true" data-icon="inline-start" />
+                  {returnLabel ? `Back to ${returnLabel.toLowerCase()}` : "Back to previous panel"}
+                </Button>
+              </div>
+            )}
             {open ? children : previous}
           </SheetContent>
         </Sheet>

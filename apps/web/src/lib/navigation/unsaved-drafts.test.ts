@@ -1,5 +1,6 @@
 import {
   confirmDiscardDrafts,
+  confirmDiscardPanelDrafts,
   leaveDocument,
   registerUnsavedDraft,
   unsavedDraftNames,
@@ -51,6 +52,24 @@ describe("unsaved drafts", () => {
     expect(await confirmDiscardDrafts()).toBe(true);
     expect(ask).not.toHaveBeenCalled();
   });
+});
+
+test("switching panels protects record edits without asking to discard saved message drafts", async () => {
+  const stopMessages = registerDraftSource({ entries: () => [["thread", "Unsent reply"]] });
+  const ask = mock(async () => false);
+  const stopFallback = registerDraftConfirmation(ask);
+  expect(await confirmDiscardPanelDrafts()).toBe(true);
+  expect(ask).not.toHaveBeenCalled();
+  const stopPage = registerUnsavedDraft(ask, "Project edits");
+  expect(await confirmDiscardPanelDrafts()).toBe(true);
+  const stopRecord = registerUnsavedDraft(ask, "Task edits", true);
+  expect(await confirmDiscardPanelDrafts()).toBe(false);
+  expect(ask).toHaveBeenCalledWith(["Task edits"]);
+  expect(messageDraftText()).toBe("Unsent reply");
+  stopRecord();
+  stopPage();
+  stopFallback();
+  stopMessages();
 });
 
 test("unmounted conversation drafts prevent reload unless explicitly discarded", async () => {

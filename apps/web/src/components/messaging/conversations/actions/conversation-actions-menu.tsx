@@ -78,7 +78,13 @@ export function ConversationActionsMenu({
           </Button>
         </DropdownMenuTrigger>
       </ActionTooltip>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          if (document.querySelector('[data-slot="sheet-content"][data-state="open"]'))
+            event.preventDefault();
+        }}
+      >
         {leading}
         {leading && own && <DropdownMenuSeparator />}
         <ConversationActionItems {...props} />

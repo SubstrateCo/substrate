@@ -69,7 +69,7 @@ test("contact sheets dismiss back to their opener without closed-state entries",
       },
     ],
 
-    ...(["close", "escape", "outside"] as const).map((dismiss): [string, () => Promise<void>] => [
+    ...(["close", "escape"] as const).map((dismiss): [string, () => Promise<void>] => [
       `${dismiss} returns through contact history without adding a closed-state entry`,
       async () => {
         const user = await client(account);
@@ -84,8 +84,7 @@ test("contact sheets dismiss back to their opener without closed-state entries",
         const length = await page.evaluate(() => history.length);
         if (dismiss === "close")
           await sheet.getByRole("button", { name: "Close contact", exact: true }).click();
-        else if (dismiss === "escape") await page.keyboard.press("Escape");
-        else await page.mouse.click(400, 700);
+        else await page.keyboard.press("Escape");
         await expect(sheet).toHaveCount(0);
         await expect(page).toHaveURL(base);
         expect(await page.evaluate(() => history.length)).toBe(length);
@@ -117,6 +116,37 @@ test("contact history survives unscoped URLs, mouse navigation, direct loads, an
   });
   // Each step has its own page, so the steps run side by side.
   await parallelSteps([
+    [
+      "panel Back returns one record while Close returns to the list and Forward preserves both",
+      async () => {
+        const user = await client(account);
+        const { page } = user;
+        await visit(user, undefined, "/contacts");
+        for (const name of ["History first", "History second"]) {
+          await page.getByRole("link", { name, exact: true }).click();
+          await expect(
+            page.getByRole("dialog").getByRole("heading", { name, exact: true }),
+          ).toBeVisible();
+        }
+        const sheet = page.getByRole("dialog", { name: "Contact", exact: true });
+        const length = await page.evaluate(() => history.length);
+        await sheet.getByRole("button", { name: "Back to previous panel", exact: true }).click();
+        await expect(
+          sheet.getByRole("heading", { name: "History first", exact: true }),
+        ).toBeVisible();
+        await page.goForward();
+        await expect(
+          sheet.getByRole("heading", { name: "History second", exact: true }),
+        ).toBeVisible();
+        await sheet.getByRole("button", { name: "Close contact", exact: true }).click();
+        await expect(sheet).toHaveCount(0);
+        expect(await page.evaluate(() => history.length)).toBe(length);
+        await page.goForward();
+        await expect(
+          sheet.getByRole("heading", { name: "History first", exact: true }),
+        ).toBeVisible();
+      },
+    ],
     [
       "an unscoped app URL resolves its workspace before opening record history",
       async () => {
@@ -308,7 +338,7 @@ test("nested records, deals, tasks, and threads close without creating history e
         await visit(user, undefined, "/tasks");
         await expect(page).toHaveURL(new RegExp(`projectId=${created.entityId}`));
         await page
-          .getByRole("button", { name: /^Not started: History task/ })
+          .getByRole("link", { name: /^Not started: History task/ })
           .getByText("History task", { exact: true })
           .click();
         const sheet = page.getByRole("dialog", { name: "Task", exact: true });
@@ -343,6 +373,70 @@ test("nested records, deals, tasks, and threads close without creating history e
       },
     ],
 
+    [
+      "Escape dismisses shared links before its covered thread without adding history",
+      async () => {
+        const user = await client(account);
+        const { page } = user;
+        await visit(user);
+        await page
+          .getByRole("article")
+          .filter({ has: page.getByText("History root", { exact: true }) })
+          .getByRole("button", { name: /^1 reply/ })
+          .click();
+        const thread = page.getByRole("complementary", { name: "Thread", exact: true });
+        await expect(thread).toBeVisible();
+        const selected = page.url();
+        const length = await page.evaluate(() => history.length);
+        await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Shared links", exact: true }).click();
+        const links = page.getByRole("dialog", { name: "Shared links", exact: true });
+        await expect(links).toBeVisible();
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await expect(links).toBeFocused();
+        await page.mouse.click(400, 700);
+        await expect(links).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(links).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: "Conversation actions", exact: true }),
+        ).toBeFocused();
+        await expect(page).toHaveURL(selected);
+        await expect(thread.getByText("History reply", { exact: true })).toBeVisible();
+        await thread.getByRole("textbox", { name: "Reply in thread", exact: true }).focus();
+        await expect(page.getByRole("tooltip")).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(thread).toHaveCount(0);
+        expect(await page.evaluate(() => history.length)).toBe(length);
+        await page.goForward();
+        await expect(thread.getByText("History reply", { exact: true })).toBeVisible();
+      },
+    ],
+    [
+      "a utility cannot hide a newly opened record or return after that record closes",
+      async () => {
+        const user = await client(account);
+        const { page } = user;
+        await visit(user, undefined, "/messages", {
+          conversationId: channel.id,
+          sourceType: "contact",
+          sourceId: contact.entityId,
+        });
+        await page.getByRole("button", { name: "Conversation actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Shared links", exact: true }).click();
+        const links = page.getByRole("dialog", { name: "Shared links", exact: true });
+        await expect(links).toBeVisible();
+        await page.getByRole("link", { name: "Nested contact", exact: true }).click();
+        const record = page.getByRole("dialog", { name: "Contact", exact: true });
+        await expect(record).toBeVisible();
+        await expect(links).toHaveCount(0);
+        await record.getByRole("button", { name: "Close contact", exact: true }).click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await page.goForward();
+        await expect(record).toBeVisible();
+        await expect(links).toHaveCount(0);
+      },
+    ],
     [
       "closing a thread returns to the conversation without creating a history entry",
       async () => {

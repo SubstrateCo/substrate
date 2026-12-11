@@ -24,6 +24,7 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
+import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
@@ -210,10 +211,13 @@ function ThreadAside({
 }) {
   const { organizationId } = useWorkspaceScope();
   const close = useRef<HTMLButtonElement>(null);
+  useAsideDismiss(onClose, true, "Thread");
   useEffect(() => {
     const previous = document.activeElement;
     return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true });
     };
   }, []);
   useFocusWhenCovered(close);

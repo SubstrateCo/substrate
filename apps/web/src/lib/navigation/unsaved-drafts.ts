@@ -1,6 +1,6 @@
 type AskToDiscard = (names: readonly string[]) => Promise<boolean>;
 
-type Draft = { ask: AskToDiscard; name?: string };
+type Draft = { ask: AskToDiscard; name?: string; panel: boolean };
 
 const drafts = new Set<Draft>();
 type DraftSource = { entries: () => readonly (readonly [string, string])[] };
@@ -29,8 +29,8 @@ function hasUnsavedDrafts() {
   return drafts.size > 0 || [...sources].some((source) => source.entries().length > 0);
 }
 
-export function registerUnsavedDraft(ask: AskToDiscard, name?: string) {
-  const draft: Draft = { ask, name };
+export function registerUnsavedDraft(ask: AskToDiscard, name?: string, panel = false) {
+  const draft: Draft = { ask, name, panel };
   drafts.add(draft);
   return () => {
     drafts.delete(draft);
@@ -51,6 +51,13 @@ export async function confirmDiscardDrafts() {
   if (!hasUnsavedDrafts()) return true;
   const ask = fallbackAsk ?? first?.ask;
   return ask ? ask(unsavedDraftNames()) : false;
+}
+
+export async function confirmDiscardPanelDrafts() {
+  const panels = [...drafts].filter((draft) => draft.panel);
+  const first = panels.at(0);
+  if (!first) return true;
+  return first.ask([...new Set(panels.flatMap((draft) => (draft.name ? [draft.name] : [])))]);
 }
 
 export async function leaveDocument(

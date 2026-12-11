@@ -19,6 +19,7 @@ import { PaneState } from "@/components/feedback/states/pane-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
+import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -235,6 +236,7 @@ function TurnTranscript({
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   const now = useNow(live);
   const close = useRef<HTMLButtonElement>(null);
+  useAsideDismiss(onClose, !standalone, "Agent transcript");
   const canOpenConversation = (conversationId: string) =>
     conversations.data?.some((conversation) => conversation.id === conversationId) ?? false;
   const request = (id: string) => requests.find((entry) => entry.id === id);

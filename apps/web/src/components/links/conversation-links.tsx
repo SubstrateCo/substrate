@@ -53,7 +53,7 @@ export function ConversationLinksSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <PageSheet open={open} onOpenChange={setOpen} label="Shared links">
+    <PageSheet open={open} onOpenChange={setOpen} label="Shared links" transient>
       <PageSheetHeader title="Shared links" />
       <PageSheetBody className="flex flex-col">
         {open && (

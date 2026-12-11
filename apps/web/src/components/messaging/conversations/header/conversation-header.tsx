@@ -124,7 +124,7 @@ export function MembersSheet({
   ...props
 }: MemberListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <PageSheet open={open} onOpenChange={onOpenChange} label="Members">
+    <PageSheet open={open} onOpenChange={onOpenChange} label="Members" transient>
       <PageSheetHeader title="Members" />
       <PageSheetBody className="p-0">{open && <MemberList {...props} />}</PageSheetBody>
     </PageSheet>
@@ -252,7 +252,7 @@ export function OrganizationsSheet({
   ...props
 }: OrganizationListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <PageSheet open={open} onOpenChange={onOpenChange} label="Organizations">
+    <PageSheet open={open} onOpenChange={onOpenChange} label="Organizations" transient>
       <PageSheetHeader title="Organizations" />
       <PageSheetBody className="p-0">{open && <OrganizationList {...props} />}</PageSheetBody>
     </PageSheet>
