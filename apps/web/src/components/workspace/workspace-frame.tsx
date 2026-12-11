@@ -254,7 +254,7 @@ function WorkspaceAppButton({
   experimental?: boolean;
   unread?: boolean;
   unreadLabel?: string;
-  dotTone?: "primary" | "warning";
+  dotTone?: AppBadge["dotTone"];
 }) {
   const hotkey = useShortcut(shortcut);
   const accessibleLabel = experimental ? `${label} (Experimental)` : label;

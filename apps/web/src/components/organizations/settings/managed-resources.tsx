@@ -27,7 +27,8 @@ import { Archive, ArchiveRestore, Blocks, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 const actionIcons = { archive: Archive, restore: ArchiveRestore, delete: Trash2 };
-const filterFields: FilterField<"type" | "status">[] = [
+type ResourceFilterId = "type" | "status";
+const filterFields: FilterField<ResourceFilterId>[] = [
   {
     id: "type",
     label: "Type",
@@ -72,7 +73,7 @@ const columns = column.columns([
 export function ManagedResources({ organizationId }: { organizationId: string }) {
   const list = useQuery(managedResourcesQueryOptions(organizationId));
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<FilterValue<"type" | "status">>({});
+  const [filters, setFilters] = useState<FilterValue<ResourceFilterId>>({});
   const manage = useManageResource(organizationId);
   const fallback = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<{ entityId: string; action: ResourceAction }>(fallback);

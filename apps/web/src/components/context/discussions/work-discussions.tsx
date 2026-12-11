@@ -71,7 +71,7 @@ export function WorkDiscussions({
   sourceType?: MessageSource["type"];
   label?: string;
   emptyTitle?: string;
-  variant?: "inspector" | "page";
+  variant?: ListVariant;
   /** The section's header action while it lists discussions. */
   actions?: ReactNode;
   visible?: boolean;

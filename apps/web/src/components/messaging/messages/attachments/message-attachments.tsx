@@ -132,7 +132,7 @@ function ImageThumbnail({
   onOpen: () => void;
   onSize: (size: ImageSize | null) => void;
 }) {
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [status, setStatus] = useState<ImageView["status"]>("loading");
   if (status === "failed")
     return <AttachmentList attachments={[attachment]} href={() => href} compact />;
   return (

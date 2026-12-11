@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentProps, ComponentType, ReactNode } from "react";
 
 import {
   ContextMenuItem,
@@ -27,7 +27,8 @@ import {
  */
 export interface MenuKit {
   Item: ComponentType<{
-    variant?: "default" | "destructive";
+    variant?: ComponentProps<typeof DropdownMenuItem>["variant"] &
+      ComponentProps<typeof ContextMenuItem>["variant"];
     disabled?: boolean;
     onSelect?: (event: Event) => void;
     children: ReactNode;
