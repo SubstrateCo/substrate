@@ -1,4 +1,8 @@
-import { desktopLink, desktopPath } from "@substrate/contracts/desktop/links";
+import {
+  desktopLink,
+  desktopPath,
+  type InstallerPlatform,
+} from "@substrate/contracts/desktop/links";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -12,7 +16,6 @@ import {
   browserInstallerPlatform,
   chooseInstallers,
   type InstallMode,
-  type InstallerPlatform,
   installerPlatformNames,
   installMode,
 } from "@/lib/browser/installer";

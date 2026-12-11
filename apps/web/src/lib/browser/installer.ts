@@ -1,9 +1,7 @@
+import { installerPlatforms, type InstallerPlatform } from "@substrate/contracts/desktop/links";
+
 import type { BrowserPlatform } from "./platform";
 import type { ResourceStatus } from "@/lib/resource-state";
-
-export type InstallerPlatform = "windows" | "mac";
-
-const installerPlatforms = ["windows", "mac"] as const satisfies InstallerPlatform[];
 
 export const installerPlatformNames: Record<InstallerPlatform, string> = {
   windows: "Windows",

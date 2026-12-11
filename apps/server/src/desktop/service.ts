@@ -1,12 +1,14 @@
 import type { DesktopScheme } from "@substrate/contracts/desktop/identity";
-import { desktopLink, type desktopPath } from "@substrate/contracts/desktop/links";
+import {
+  desktopLink,
+  type desktopPath,
+  type InstallerPlatform,
+} from "@substrate/contracts/desktop/links";
 import { publicFailure, success } from "@substrate/contracts/result";
 
 import type { z } from "zod";
 
 type DesktopPath = z.output<typeof desktopPath>;
-
-export type InstallerPlatform = "windows" | "mac";
 
 export interface DesktopConfig {
   desktopScheme: DesktopScheme;
