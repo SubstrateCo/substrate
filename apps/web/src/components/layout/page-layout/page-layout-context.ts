@@ -5,7 +5,7 @@ export type PagePane = "sidebar" | "content" | "aside";
 export type PageLayoutContextValue = {
   id: string;
   depth: number;
-  mobileView?: "sidebar" | "content";
+  mobileView?: Exclude<PagePane, "aside">;
   /** Returns a phone from the content to the sidebar list. */
   onMobileBack?: () => void;
   hasAside: boolean;
