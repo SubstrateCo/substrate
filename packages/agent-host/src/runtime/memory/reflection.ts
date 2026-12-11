@@ -9,6 +9,7 @@ import type { HostTurn } from "@substrate/contracts/agent-work/control";
 import { memorySources } from "../../tools/memory-sources.ts";
 import { envelopeKinds, memoryLine, reviewEnvelope } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
+import type { MemoryContext } from "./memory.ts";
 
 export const reflectionIdleMs = 5 * 60_000;
 export const reflectionCheckMs = 60_000;
@@ -30,8 +31,8 @@ const reflectInstruction = [
 ].join("\n");
 
 /** What a memory review reads of the host. A runner without the full runtime can supply it. */
-export type ReviewContext = Pick<RuntimeContext, "organizationId" | "now"> & {
-  store: Pick<RuntimeContext["store"], "events" | "turnRuns" | "memoryReflections" | "memories">;
+export type ReviewContext = MemoryContext & {
+  store: Pick<RuntimeContext["store"], "events" | "turnRuns" | "memoryReflections">;
 };
 
 async function transcript(context: ReviewContext, agentId: string, through: string, after: string) {

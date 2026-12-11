@@ -8,6 +8,7 @@ import {
   wakeDedupeKeys,
   type InboxSource,
   type InboxSourceRef,
+  type RequestInboxSource,
   type SubscriptionScope,
   type SubscriptionStatus,
   type TurnStatus,
@@ -59,7 +60,7 @@ export type MessageTrigger = {
 
 export type RequestTrigger = {
   type: "request";
-  source: "answer" | "approval_result";
+  source: RequestInboxSource;
   request: {
     id: string;
     organizationId: string;

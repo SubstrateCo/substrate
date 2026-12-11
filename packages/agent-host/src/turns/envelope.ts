@@ -10,6 +10,7 @@ import {
   type EnvelopeTurn,
   type MemoryEntry,
   type ProposalOutcome,
+  type RequestInboxSource,
   type TriggerDefinition,
 } from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
@@ -176,7 +177,7 @@ function outcomeLine(outcome: ProposalOutcome | null) {
   }
 }
 
-function decisionLines(source: "answer" | "approval_result", request: AgentWakeRequestDetail) {
+function decisionLines(source: RequestInboxSource, request: AgentWakeRequestDetail) {
   const { payload } = request;
   if (source === "approval_result")
     return [

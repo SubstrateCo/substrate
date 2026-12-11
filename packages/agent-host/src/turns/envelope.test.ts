@@ -1,4 +1,8 @@
-import type { AgentSourceMessage, AgentWakeRequestDetail } from "@substrate/contracts/agent-work";
+import type {
+  AgentSourceMessage,
+  AgentWakeRequestDetail,
+  RequestInboxSource,
+} from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
 import { recordTypes } from "@substrate/contracts/records";
 
@@ -205,10 +209,7 @@ const question: AgentWakeRequestDetail = {
 
 const noMessages = new Map<string, AgentSourceMessage>();
 
-const decided = (
-  source: "answer" | "approval_result",
-  request: AgentWakeRequestDetail | null,
-): HostItem =>
+const decided = (source: RequestInboxSource, request: AgentWakeRequestDetail | null): HostItem =>
   row("a", 1, {
     source,
     sourceRef: { source, requestId: request?.id ?? "q1", anchorMessageId: null },

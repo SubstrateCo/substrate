@@ -64,6 +64,7 @@ export const inboxStatuses = [
 export type InboxStatus = (typeof inboxStatuses)[number];
 
 export type InboxSourceRef = HostItem["sourceRef"];
+export type RequestInboxSource = Extract<InboxSourceRef, { requestId: string }>["source"];
 
 export const turnStatuses = [
   "assigned",

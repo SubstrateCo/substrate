@@ -17,6 +17,7 @@ import {
   type TurnInterruption,
 } from "@substrate/contracts/agent-work";
 import type {
+  HostFinishResult,
   HostItem,
   HostSession,
   HostTurn,
@@ -281,7 +282,7 @@ function fakeControlPlane(clock: () => number) {
     const consumed = new Set(input.consumedItemIds ?? []);
     const queued = new Set(input.stillQueuedItemIds ?? []);
     const keep = input.status === "needs_attention";
-    const settled: Record<"consumed" | "requeued" | "uncertain", string[]> = {
+    const settled: Omit<HostFinishResult, "status"> = {
       consumed: [],
       requeued: [],
       uncertain: [],

@@ -5,6 +5,7 @@ import { utcTimestamp } from "../../timestamps.ts";
 import { z } from "zod";
 
 const id = z.uuid();
+export type ProposalDecision = "approve" | "decline";
 
 /**
  * A tool call that waits for the owner. The server stores it when an agent calls a tool that

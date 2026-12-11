@@ -6,6 +6,7 @@ import {
   type AgentRequestKind,
   type AgentRequestResponse,
   type ProposalOutcome,
+  type ProposalDecision,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -56,7 +57,7 @@ async function decideOwnedProposal(
   tx: DatabaseExecutor,
   identity: SessionIdentity,
   requestId: string,
-  event: "approve" | "decline",
+  event: ProposalDecision,
   values: Partial<typeof agentRequests.$inferInsert>,
 ) {
   const [decided] = await tx

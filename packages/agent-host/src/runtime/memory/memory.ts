@@ -9,7 +9,7 @@ import type { HostItem } from "@substrate/contracts/agent-work/control";
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
 
-type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
+export type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
   store: Pick<RuntimeContext["store"], "memories">;
 };
 

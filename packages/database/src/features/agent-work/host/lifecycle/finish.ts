@@ -4,7 +4,7 @@ import {
   type TurnInterruption,
   type TurnOutcome,
 } from "@substrate/contracts/agent-work";
-import type { HostFinishInput } from "@substrate/contracts/agent-work/control";
+import type { HostFinishInput, HostFinishResult } from "@substrate/contracts/agent-work/control";
 import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -95,7 +95,7 @@ export async function finishTurn(
   const consumed = new Set(input.consumedItemIds ?? []);
   const queued = new Set(input.stillQueuedItemIds ?? []);
   const keep = input.status === "needs_attention" && !memory;
-  const settle: Record<"consumed" | "requeued" | "uncertain", string[]> = {
+  const settle: Omit<HostFinishResult, "status"> = {
     consumed: [],
     requeued: [],
     uncertain: [],
