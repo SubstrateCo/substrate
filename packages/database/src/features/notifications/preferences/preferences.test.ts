@@ -63,6 +63,21 @@ test("the account time zone keeps the schedule and accepts only zones the databa
   expect((await settings.get()).schedule).toEqual(schedule);
 });
 
+test("an empty preference update works before a row exists and preserves saved settings afterward", async () => {
+  await f.verifyEmails();
+  const settings = await account("bob");
+  const defaults = await settings.get();
+  expect((await settings.update({})).result).toEqual(defaults);
+  const saved = await settings.update({
+    preview: "sender",
+    sound: false,
+    timeZone: "Asia/Tokyo",
+    schedule: { days: [1], start: 540, end: 1020, timeZone: "Europe/Berlin" },
+  });
+  expect((await settings.update({})).result).toEqual(saved.result);
+  expect(await settings.get()).toEqual(saved.result);
+});
+
 test("workspace settings belong to one membership", async () => {
   await f.verifyEmails();
   const bob = await f.forSession("bob");

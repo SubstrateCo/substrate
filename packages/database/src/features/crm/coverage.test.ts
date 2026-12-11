@@ -82,9 +82,6 @@ test("every CRM write is one whose hints are checked", async () => {
 test("each CRM write hints the readers of what it changes", async () => {
   const crm = (await f.forSession("alice")).crm;
   const pipeline = await crm.ensurePipeline();
-  // The default pipeline, made on the first read, changes nothing any reader holds: every pipeline
-  // read makes it first, no deal exists yet, and the settings read the same. Before: one workspace
-  // hint, so the reader re-read its CRM views (4 requests, once per workspace).
   expect(pipeline.hints).toEqual([]);
   expect(await crm.settings()).toEqual({ organizationId: f.orgA, defaultCurrency: null });
   const [stage] = pipeline.result;
@@ -142,6 +139,5 @@ test("each CRM write hints the readers of what it changes", async () => {
   const settings = await crm.updateSettings({ defaultCurrency: "EUR" });
   expect(settings.hints).toContainEqual(workspaceContext());
   const stages = await crm.configureStages([{ id: stage!.id, name: "Lead" }]);
-  // Before: stage changes sent no hint, so other readers kept old stage names.
   expect(stages.hints).toContainEqual(workspaceContext());
 });

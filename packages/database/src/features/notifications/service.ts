@@ -108,7 +108,6 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           actorImage: joinedActorPicture(actor),
           actorAvatar: joinedActorAvatar(actor),
           activityAction: entityActivity.action,
-          // How a record update ended is read from the record now; the event does not store it.
           recordState: sql<
             TaskStatus | DealOutcome | null
           >`CASE WHEN ${notifications.kind} = 'update' THEN coalesce(

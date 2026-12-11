@@ -169,7 +169,6 @@ export function accountNotificationRepository(db: DatabaseExecutor, userId: stri
         .values({ userId, ...values })
         .onConflictDoUpdate({
           target: notificationPreferences.userId,
-          // An empty update still writes one column, so the statement stays valid.
           set: Object.keys(values).length ? values : { userId },
         });
       changed(db, userId);

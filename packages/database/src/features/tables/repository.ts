@@ -307,7 +307,6 @@ function tableOperations(ctx: RepositoryContext) {
     return row;
   }
   async function getRow(tableId: string, rowId: string) {
-    // View access to a row is view access to its table, its container.
     await ctx.requireAccess(rowId, "view", { type: "table_row" });
     return readRow(tableId, rowId);
   }
@@ -504,7 +503,6 @@ function tableOperations(ctx: RepositoryContext) {
         input.primaryColumnId === undefined ? before.primaryColumnId : input.primaryColumnId;
       const primary = primaryColumn(columns, primaryColumnId);
       const previousPrimary = before.columns.find((column) => column.id === before.primaryColumnId);
-      // A select titles rows with its option names, so renaming an option retitles them too.
       const retitle =
         primaryColumnId !== before.primaryColumnId ||
         (primary?.type === "select" && optionNames(primary) !== optionNames(previousPrimary));
@@ -614,7 +612,6 @@ function tableOperations(ctx: RepositoryContext) {
     };
     const actorIds = cells.flatMap(selectedActors);
     if (actorIds.length) {
-      // Only the chosen people are read. The edit access the caller checked covers the table.
       const available = new Set(
         (await workspacePeople(db, scope, [...new Set(actorIds)])).map((person) => person.entityId),
       );
@@ -623,7 +620,6 @@ function tableOperations(ctx: RepositoryContext) {
           "An assignee is unavailable in this workspace. Choose an available person; agents cannot be assigned.",
         );
     }
-    // A row created in this write has no assignments yet.
     const replaced = cells.filter((cell) => !cell.write.fresh);
     if (replaced.length)
       await db
@@ -719,7 +715,6 @@ function tableOperations(ctx: RepositoryContext) {
       const beforeRows = new Map(
         (await repo.hydrate(existing, table.columns)).map((row) => [row.entityId, row]),
       );
-      // Actor and record cells are stored as structure, not in the row's values.
       const structuralColumns = new Set(
         table.columns
           .filter((column) => column.type === "actor" || column.type === "record")
@@ -729,7 +724,6 @@ function tableOperations(ctx: RepositoryContext) {
         Object.fromEntries(Object.entries(values).filter(([id]) => !structuralColumns.has(id)));
       const columnIds = new Set(table.columns.map((column) => column.id));
       const primary = table.columns.find((column) => column.id === table.primaryColumnId);
-      // Check every mutation in order first, then write each kind of change for all rows at once.
       const creates: { mutation: MutateRows["mutations"][number]; set: RowValues }[] = [];
       const deletes: { rowId: string; expectedVersion: number; before: RowCells }[] = [];
       const updates: {
@@ -862,7 +856,6 @@ function tableOperations(ctx: RepositoryContext) {
       await repo.writeActors(input.tableId, table.columns, cellWrites);
       await writeReferences(tx, input.tableId, table.columns, cellWrites);
       if (updates.length) {
-        // Marks each updated row as changed, and retitles it when its primary cell changed.
         const titles = updates.map(({ rowId, set, clear }) => ({
           entity_id: rowId,
           title:
@@ -894,14 +887,10 @@ function tableOperations(ctx: RepositoryContext) {
             entityType: entities.entityType,
             accessEntityId: entities.accessEntityId,
           });
-        // A new title shows wherever the row is named: links, notifications and search. Other
-        // cell changes reach readers through the table's rows hint below.
         for (const record of touched)
           if (retitled.has(record.entityId))
             tx.effects.hint(recordHint(scope.organizationId, record, ["detail"]));
       }
-      // Kept references can be hidden or no longer live. Read their stored IDs
-      // through the same live-reference filter used by getRow.
       const recordColumns = table.columns.filter((column) => column.type === "record");
       const referencesAfter = recordColumns.length
         ? await readReferences(
@@ -949,7 +938,6 @@ function tableOperations(ctx: RepositoryContext) {
           ),
         );
       }
-      // Each row's creation and the table's audit, in the order of the mutations, in one write.
       const activities: ActivityInput[] = [];
       const resultRows: (typeof tableRows.$inferSelect)[] = [];
       let created = 0;
@@ -975,8 +963,6 @@ function tableOperations(ctx: RepositoryContext) {
         const updated = updatedById.get(mutation.rowId);
         if (updated) resultRows.push(updated);
       }
-      // Row writes change the table's rows, and its row count when rows come or go, not the table
-      // itself: readers refresh only the rows. A new row's own hint names only its history.
       const tableAspects: RecordAspect[] =
         creates.length || deletes.length ? ["activity", "rows", "count"] : ["activity", "rows"];
       const createdIds = new Set(createdEntities.map((entity) => entity.entityId));
@@ -993,13 +979,10 @@ function tableOperations(ctx: RepositoryContext) {
           })),
         ],
         (entityId) => {
-          // The table's hint is sent once below, with the changed rows.
           if (entityId === input.tableId) return [];
           return createdIds.has(entityId) ? ["activity"] : undefined;
         },
       );
-      // When rows only changed, the hint names them (up to the hint's limit), so readers can
-      // leave pages that do not show them. Rows that come or go move every page after them.
       const changedRows =
         !creates.length && !deletes.length && updates.length <= realtimeTaskLimit
           ? updates.map((item) => item.rowId)

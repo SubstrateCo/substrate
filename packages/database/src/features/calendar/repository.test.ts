@@ -458,7 +458,7 @@ test("summaries report the owner's own response, or null when the owner is not l
   expect(details).toEqual(expected);
 });
 
-test("event detail derives attendee roles and matches the oldest readable contact", async () => {
+test("event detail orders organizers first by email, derives roles and matches the oldest readable contact", async () => {
   const { calendar } = await connectAlice();
   await f.verifyEmails();
   const older = await contactWithEmail("Jane Older", "jane@customer.com");
@@ -467,12 +467,13 @@ test("event detail derives attendee roles and matches the oldest readable contac
     providerEvent({
       providerEventId: "a",
       attendees: [
+        providerAttendee("z-organizer@else.com", { isOrganizer: true }),
+        providerAttendee("outside@example.com"),
         providerAttendee("alice@example.com", { isSelf: true, isOrganizer: true }),
         providerAttendee("room@example.com", { isResource: true }),
         providerAttendee("BOB@example.com"),
         providerAttendee("declined@else.com", { responseStatus: "declined" }),
         providerAttendee("JANE@customer.com", { displayName: "Jane" }),
-        providerAttendee("outside@example.com"),
       ],
     }),
   ]);
@@ -482,13 +483,14 @@ test("event detail derives attendee roles and matches the oldest readable contac
     detail.attendees.map((attendee) => [attendee.email, attendee.role, attendee.contact]),
   ).toEqual([
     ["alice@example.com", "self", null],
+    ["z-organizer@else.com", "new_contact", null],
     ["BOB@example.com", "member", null],
     ["declined@else.com", "declined", null],
     ["JANE@customer.com", "contact", { entityId: older.entityId, displayName: "Jane Older" }],
     ["outside@example.com", "new_contact", null],
     ["room@example.com", "resource", null],
   ]);
-  expect(detail).toMatchObject({ provider: "google", attendeeCount: 5 });
+  expect(detail).toMatchObject({ provider: "google", attendeeCount: 6 });
 });
 
 test("event outcome follows qualification, then the recorded interactions", async () => {
@@ -527,10 +529,11 @@ test("event outcome follows qualification, then the recorded interactions", asyn
   expect(await outcome("past")).toEqual({ state: "skipped", reason: "no_external_attendees" });
 
   const contact = await contactWithEmail("Jane", "jane@customer.com");
+  const otherContact = await contactWithEmail("Zoe", "zoe@customer.com");
   const interaction = await contextContactInteractionRepository(
     new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
   ).createInteraction({
-    participants: [contact.entityId],
+    participants: [otherContact.entityId, contact.entityId],
     kind: "meeting",
     occurredAt: new Date("2026-01-01T10:00:00.000Z"),
     summary: "Meeting",
@@ -546,6 +549,7 @@ test("event outcome follows qualification, then the recorded interactions", asyn
   expect(detail.outcome).toEqual({ state: "recorded" });
   expect(detail.interactions).toEqual([
     { entityId: interaction.entityId, contactEntityId: contact.entityId, contactName: "Jane" },
+    { entityId: interaction.entityId, contactEntityId: otherContact.entityId, contactName: "Zoe" },
   ]);
   expect(await alice.calendar.interactionSourceEvents([interaction.entityId])).toEqual({
     [interaction.entityId]: {

@@ -243,7 +243,6 @@ export function createNotificationGroups(
           (SELECT id FROM newest) AS "messageId"
       `);
       if (!result?.allowed) throw new AccessDeniedError();
-      // A read names the conversation whose alerts it read, when they were about messages.
       if (result.changed) {
         const hint: NotificationsHint = {
           audience: realtimeKeys.user(scope.userId),
@@ -253,8 +252,6 @@ export function createNotificationGroups(
         if (result.conversationId) hint.conversationId = result.conversationId;
         effectsFor(db).hint(hint);
       }
-      // Reading a thread's alerts reads the thread, through the newest message just marked.
-      // The timeline is not read: reading it through would also read older, unrelated messages.
       const threadId =
         read && groupKey.startsWith("thread:") ? groupKey.slice("thread:".length) : null;
       if (!threadId || !result.conversationId || !result.messageId) return;

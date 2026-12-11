@@ -43,7 +43,6 @@ export function interactionScope(
   );
   if (linkedOnly) return linked;
   const table = entityType === "company" ? contactAffiliations : crmDealContacts;
-  // An interaction with any of the record's people belongs to it.
   return or(
     linked,
     hasParticipant(
@@ -120,7 +119,6 @@ export async function timeline(
   entityId: string,
   options: Options = {},
 ) {
-  // Access checks the record's app: deals need CRM; contacts and companies are core.
   const access = await context.requireAccess(entityId, "view");
   const { entity } = access;
   if (Boolean(options.beforeOccurredAt) !== Boolean(options.beforeEntityId))

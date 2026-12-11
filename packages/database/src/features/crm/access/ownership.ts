@@ -65,7 +65,6 @@ export async function assignOwner(context: RepositoryContext, id: string, input:
     );
     if (entity.responsibleActorEntityId) {
       await readAssignmentAlerts(ctx, id, entity.responsibleActorEntityId);
-      // The previous owner hears that the deal left them.
       await notifyRecordUpdate(ctx, id, event.id, [entity.responsibleActorEntityId]);
     }
     return { entityId: id, ownerActorEntityId };

@@ -219,14 +219,12 @@ test("a delivered agent push is kept while its item waits and removed once it is
   const resolved = await ask("Which day?");
   await queueAgentPushes(f.db, ["alice"]);
   for (const claimed of await claimAgentPushes()) await finishPush(f.db, claimed, false);
-  // A push that still waits to be sent is not removed, even when its item no longer waits.
   await f.db
     .update(agentPushes)
     .set({ pushDueAt: sql`now() + interval '1 minute'` })
     .where(eq(agentPushes.key, resolved.key));
   await resolved.answer();
   expect((await pruneRecords(f.db)).settledAgentPushes).toBe(0);
-  // The waiting item keeps its row, so it is not pushed again.
   expect(await queueAgentPushes(f.db, ["alice"])).toBe(0);
 
   await f.db.update(agentPushes).set({ pushDueAt: null });

@@ -241,3 +241,38 @@ test("alerts roll back with the caller's transaction", async () => {
   expect(inserted).toHaveLength(1);
   expect(await stored(eventKey)).toEqual([]);
 });
+
+test("seen alerts are stored read without a push, while unseen alerts remain pending", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Seen alerts" });
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  const eventKey = crypto.randomUUID();
+  const { result, hints } = await commit(f.db, (tx) =>
+    notify(
+      aliceContext(tx),
+      [
+        {
+          kind: "assignment",
+          recipients: [{ actorEntityId: f.alice }, { actorEntityId: f.bob }],
+        },
+      ],
+      { entityId: project.entityId, eventKey },
+      { seenBy: [f.bob] },
+    ),
+  );
+  const rows = await f.db.select().from(notifications).where(eq(notifications.eventKey, eventKey));
+  expect(rows).toHaveLength(2);
+  const seen = rows.find((row) => row.recipientActorEntityId === f.bob)!;
+  const unseen = rows.find((row) => row.recipientActorEntityId === f.alice)!;
+  expect(seen.readAt).not.toBeNull();
+  expect(seen.pushDueAt).toBeNull();
+  expect(unseen.readAt).toBeNull();
+  expect(unseen.pushDueAt).not.toBeNull();
+  expect(result.map((row) => row.actorId)).toEqual([f.alice]);
+  expect(notificationAudiences(hints)).toEqual([String(realtimeKeys.actor(f.orgA, f.alice))]);
+});

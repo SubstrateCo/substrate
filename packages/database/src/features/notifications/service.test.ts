@@ -199,6 +199,12 @@ test("marking a thread group read reads the thread through its newest marked rep
     domain: "messaging",
     scope: "read",
   });
+  expect(marked.hints).toContainEqual({
+    audience: realtimeKeys.user("bob"),
+    domain: "notifications",
+    scope: "read",
+    conversationId: channel.id,
+  });
   const after = await counts();
   expect(after).toMatchObject({
     unreadReplyThreadIds: [root.id],
@@ -619,7 +625,6 @@ test("assignment notifications exclude self and unchanged assignments; read stat
     entityId: task.entityId,
     readAt: null,
   });
-  // Another person's read leaves the recipient's notification unread.
   await feed("alice").markEntityRead(task.entityId);
   expect((await feed("bob").list())[0]!.readAt).toBeNull();
   await feed("bob").markEntityRead(task.entityId);

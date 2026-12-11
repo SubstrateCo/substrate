@@ -95,7 +95,6 @@ export function toFeedItem(row: FeedRow) {
   };
   return {
     ...base,
-    // A record discussion's followers get its comments as replies.
     title:
       row.kind === "reply" && row.conversation.kind === "discussion"
         ? "New comment"

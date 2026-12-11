@@ -52,7 +52,6 @@ test("record updates say what changed, from the change and the record's current 
     toFeedItem({ ...base, kind: "update", entityId: "r1", work: task, ...row })?.change;
   expect(change({ activityAction: "status_changed", recordState: "completed" })).toBe("completed");
   expect(change({ activityAction: "status_changed", recordState: "canceled" })).toBe("canceled");
-  // Reopened since: the stored change no longer says how it ended.
   expect(change({ activityAction: "status_changed", recordState: "in_progress" })).toBe("updated");
   expect(change({ work: deal, activityAction: "stage_changed", recordState: "won" })).toBe("won");
   expect(change({ work: deal, activityAction: "stage_changed", recordState: "lost" })).toBe("lost");

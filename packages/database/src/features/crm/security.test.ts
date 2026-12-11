@@ -101,6 +101,31 @@ test("transition results and retries do not reveal a deleted company", async () 
   expect((await b.crm.transitionDeal(deal.entityId, input)).companyEntityId).toBeNull();
 });
 
+test("company filters cannot reveal deleted companies through either deal list", async () => {
+  const a = f.forActor(f.alice);
+  const b = f.forActor(f.bob);
+  const company = await a.companies.createCompany({ name: "Removed business" });
+  const [stage] = await a.crm.ensurePipeline();
+  const deal = await a.crm.createDeal({
+    title: "Shared pursuit",
+    companyEntityId: company.entityId,
+    stageId: stage!.id,
+  });
+  await a.crm.share(deal.entityId, f.bob, "view");
+  const filtered = [
+    () => b.crm.listDeals({ companyEntityId: company.entityId }),
+    () => b.crm.dealListPage({ companyEntityId: company.entityId }),
+  ];
+  for (const list of filtered)
+    expect((await list()).map((row) => row.entityId)).toEqual([deal.entityId]);
+  await removeCompany(company.entityId);
+  expect((await b.crm.listDeals()).map((row) => [row.entityId, row.companyEntityId])).toEqual([
+    [deal.entityId, null],
+  ]);
+  expect((await b.crm.dealListPage()).map((row) => row.entityId)).toEqual([deal.entityId]);
+  for (const list of filtered) expect(await list()).toEqual([]);
+});
+
 test("editing a deal preserves a company the editor cannot read", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);

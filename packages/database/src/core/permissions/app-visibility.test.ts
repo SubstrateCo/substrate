@@ -66,7 +66,6 @@ test("every entity type follows its apps: enabled, disabled, or without a row, p
       );
     }
 
-    // One statement, the organization taken from each row.
     const rows = await f.db.execute<{ organization_id: string; type: string; enabled: boolean }>(
       sql`SELECT o.id AS organization_id, t.type::text AS type,
           ${entityAppsEnabled(sql`o.id`, sql`t.type`)} AS enabled
@@ -96,7 +95,6 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
     stageId: stage!.id,
     contactEntityIds: [contact.entityId],
   });
-  // Bob reads the task through its project's grant and edits the deal through a direct grant.
   await alice.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.bob,
@@ -106,7 +104,6 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
   for (const other of [task.entityId, deal.entityId])
     await alice.links.create({ entityId: contact.entityId, otherEntityId: other });
   const agent = await ownedAgent(f, "bob");
-  // Each record with its type, its app, and Bob's level while the app is on.
   const records = [
     { type: "project", id: project.entityId, app: "tasks", level: "view" },
     { type: "task", id: task.entityId, app: "tasks", level: "view" },
@@ -153,7 +150,6 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
         { readable: shown(app), typed: shown(app), level: shown(app) ? level : null },
       ]),
     );
-    // Bob's agent uses Bob's grants.
     expect(await seenBy(f.bob)).toEqual(want);
     expect(await seenBy(agent.actorId)).toEqual(want);
     for (const { id, app } of records)
@@ -186,10 +182,8 @@ test("each access check names organization_apps once, in text that does not depe
 
   const app = statement(entityAppsEnabled(scope.organizationId, sql`t`));
   expect(uses(app.sql)).toBe(1);
-  // The gated types and their apps are part of the text, not parameters.
   expect(app.params).toEqual([scope.organizationId]);
 
-  // A readable check has two branches, grants and member-edited containers, with one check each.
   const readable = statement(readableCondition(scope, sql`x`));
   expect(uses(readable.sql)).toBe(2);
   expect(readable.sql).toBe(statement(readableCondition(other, sql`x`)).sql);

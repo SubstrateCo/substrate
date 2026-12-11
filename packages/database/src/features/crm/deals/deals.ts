@@ -44,7 +44,6 @@ export function crmDealsRepository(context: RepositoryContext) {
       options.ownerActorEntityId
         ? eq(dealHeader.responsibleActorEntityId, options.ownerActorEntityId)
         : undefined,
-      // A company the reader cannot open matches nothing, so the filter does not reveal it.
       options.companyEntityId
         ? and(
             eq(crmDeals.companyEntityId, options.companyEntityId),
@@ -310,7 +309,6 @@ export function crmDealsRepository(context: RepositoryContext) {
               access,
             )
           : null;
-        // Assignment alerts end with the work, and the deal's followers hear that it closed.
         if (previous.outcome !== input.outcome && input.outcome !== "open") {
           await readAssignmentAlerts(ctx, id);
           await notifyRecordUpdate(ctx, id, event!.id);

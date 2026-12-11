@@ -108,9 +108,7 @@ export async function notify(
   });
   const kind = matches.length ? sql<Kind>`CASE ${sql.join(matches, sql` `)} END` : sql<Kind>`NULL`;
   // Insert-select lists every column in table order. The id, creation time and push attempts
-  // repeat the column defaults. The joins use unique keys, so each actor is one row; the unique
-  // event key keeps one alert per recipient. Only unread rows wait for Web Push, and record
-  // updates never alert, so they never wait.
+  // repeat the column defaults.
   const readAt = seenBy.length
     ? sql<Date | null>`CASE WHEN ${inArray(actors.entityId, seenBy)} THEN now() END`
     : sql<Date | null>`NULL::timestamptz`;

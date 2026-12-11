@@ -33,14 +33,11 @@ test("the pipeline board reads all open deals it may show in one statement", asy
   await deals(30, stage!.id, "open", false);
   const bob = f.forActor(f.bob);
   const board = await measureDatabaseWork(() => bob.crm.boardDeals());
-  // Bob sees his 250 shared open deals: not the won ones, not Alice's private ones.
   expect(board.result.deals).toHaveLength(250);
   expect(board.result.truncated).toBe(false);
   expect(Object.keys(board.result.deals[0]!).toSorted()).toEqual(
     ["amount", "currency", "entityId", "stageId", "title"].toSorted(),
   );
-  // App check and one read. Before: 3 requests of 100, each with an app check, a page read and
-  // a company check: 9 statements and 3 round trips.
   expect(board.statements).toBe(2);
   expect((await bob.crm.boardDeals({ search: "deal 12" })).deals.length).toBeGreaterThan(0);
 });

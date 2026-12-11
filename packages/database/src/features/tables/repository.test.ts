@@ -16,7 +16,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { tablesRepository } from "./repository";
-import { dataTables } from "./schema";
+import { dataTables, tableRows } from "./schema";
 import { beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -199,7 +199,6 @@ test("batch row audits preserve sorted actors, omitted cells, empty assignments 
     ["row_deleted", { before: { [actor.id]: [f.bob], [text.id]: "Delete" }, after: null }],
     [
       "row_updated",
-      // Only the changed cells; the unchanged number is left out.
       {
         before: { [actor.id]: [f.alice], [text.id]: "Before" },
         after: { [actor.id]: [f.alice, f.bob].sort(), [text.id]: " After " },
@@ -225,6 +224,70 @@ test("batch row audits preserve sorted actors, omitted cells, empty assignments 
     before: { [actor.id]: [f.alice, f.bob].sort(), [text.id]: " After " },
     after: {},
   });
+});
+
+test("mixed batches return created and updated rows in mutation order and audit each row", async () => {
+  const { table, text } = await setup();
+  const { rows } = await repo().mutate(
+    mutations(table.entityId, [
+      { action: "create", values: { [text.id]: "Update" } },
+      { action: "create", values: { [text.id]: "Delete" } },
+    ]),
+  );
+  const updated = rows.find((row) => row.values[text.id] === "Update")!;
+  const deleted = rows.find((row) => row.values[text.id] === "Delete")!;
+  const input = mutations(table.entityId, [
+    {
+      action: "update",
+      rowId: updated.entityId,
+      expectedVersion: 1,
+      set: { [text.id]: "Updated" },
+    },
+    { action: "create", values: { [text.id]: "First new" } },
+    { action: "delete", rowId: deleted.entityId, expectedVersion: 1 },
+    { action: "create", values: { [text.id]: "Second new" } },
+  ]);
+  const result = await repo().mutate(input);
+  expect(result.rows.map((row) => row.values[text.id])).toEqual([
+    "Updated",
+    "First new",
+    "Second new",
+  ]);
+  expect(result.rows[0]!.entityId).toBe(updated.entityId);
+  expect(result.deletedRowIds).toEqual([deleted.entityId]);
+  const audits = await f.db
+    .select({
+      action: entityActivity.action,
+      rowId: entityActivity.relatedEntityId,
+      changes: entityActivity.changes,
+    })
+    .from(entityActivity)
+    .where(eq(entityActivity.requestId, input.requestId))
+    .orderBy(entityActivity.action, entityActivity.relatedEntityId);
+  expect(audits).toHaveLength(4);
+  expect(audits).toContainEqual({
+    action: "row_updated",
+    rowId: updated.entityId,
+    changes: { before: { [text.id]: "Update" }, after: { [text.id]: "Updated" } },
+  });
+  expect(audits).toContainEqual({
+    action: "row_deleted",
+    rowId: deleted.entityId,
+    changes: { before: { [text.id]: "Delete" }, after: null },
+  });
+  for (const row of result.rows.slice(1)) {
+    expect(audits).toContainEqual({
+      action: "row_created",
+      rowId: row.entityId,
+      changes: { before: null, after: row.values },
+    });
+    expect(
+      await f.db
+        .select({ action: entityActivity.action })
+        .from(entityActivity)
+        .where(eq(entityActivity.entityId, row.entityId)),
+    ).toEqual([{ action: "created" }]);
+  }
 });
 
 test("batch target reads reject missing, deleted, foreign-table and inaccessible rows atomically", async () => {
@@ -342,6 +405,12 @@ test("actor cells enforce organization boundaries and are filterable structural 
   );
   expect(page.rows).toHaveLength(1);
   expect(page.rows[0]!.values[actor.id]).toEqual([f.bob]);
+  expect(
+    await f.db
+      .select({ values: tableRows.values })
+      .from(tableRows)
+      .where(eq(tableRows.entityId, page.rows[0]!.entityId)),
+  ).toEqual([{ values: {} }]);
 });
 
 test("table schema versions guard every row write and column IDs are table scoped", async () => {
@@ -555,13 +624,22 @@ test("the first text column titles rows; creating, setting and clearing it rewri
   );
   expect(await titleOf(row.entityId)).toBe("Launch");
   expect((await repo().getRow(table.entityId, row.entityId)).title).toBe("Launch");
-  // Other cells leave the title alone.
+  const oldUpdatedAt = new Date("2000-01-01T00:00:00.000Z");
+  await f.db
+    .update(entities)
+    .set({ updatedAt: oldUpdatedAt })
+    .where(eq(entities.entityId, row.entityId));
   await repo().mutate(
     mutations(table.entityId, [
       { action: "update", rowId: row.entityId, expectedVersion: 2, set: { [number.id]: 2 } },
     ]),
   );
   expect(await titleOf(row.entityId)).toBe("Launch");
+  const [touched] = await f.db
+    .select({ updatedAt: entities.updatedAt })
+    .from(entities)
+    .where(eq(entities.entityId, row.entityId));
+  expect(touched!.updatedAt.getTime()).toBeGreaterThan(oldUpdatedAt.getTime());
   await repo().mutate(
     mutations(table.entityId, [
       { action: "update", rowId: row.entityId, expectedVersion: 3, clear: [text.id] },
@@ -585,7 +663,6 @@ test("changing the primary column or its option names retitles every row", async
       { action: "create", values: { [text.id]: "Second" } },
     ]),
   );
-  // A batch returns its rows in no set order.
   const rows = ["First", "Second"].map((name) =>
     created.rows.find((row) => row.values[text.id] === name)!,
   );

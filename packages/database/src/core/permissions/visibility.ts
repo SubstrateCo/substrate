@@ -143,7 +143,6 @@ export function readableCondition(
   minimum: PermissionLevel = "view",
   type?: EntityType,
 ) {
-  // A typed check needs one branch: grants are ignored on member-edited containers.
   if (type)
     return readableFrom(scope, [
       isMemberEdited(type)
