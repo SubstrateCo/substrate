@@ -9,6 +9,7 @@ import {
   TaskBlockedCue,
   TaskStatusMenu,
   type TaskItemProps,
+  type TaskRowProps,
 } from "../list/task-list-item";
 import { taskPriorityLabels } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
@@ -140,10 +141,7 @@ const TaskBoardRow = memo(function TaskBoardRow({
   onSelect,
   onStatusChange,
   ...card
-}: Omit<TaskItemProps, "onSelect" | "onStatusChange"> & {
-  onSelect: (id: string) => void;
-  onStatusChange?: (id: string, status: TaskStatus) => void;
-}) {
+}: TaskRowProps) {
   return (
     <TaskBoardCard
       {...card}

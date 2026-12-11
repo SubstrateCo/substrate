@@ -5,17 +5,10 @@ import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
 import { realtimeQueryTargets } from "./cache";
+import { testChange } from "./test-support";
 import { expect, test } from "bun:test";
 
 type Change = Extract<RealtimeEvent, { type: "change" }>;
-
-const change = (detail: Omit<Change, "version" | "type" | "id" | "organizationId">): Change => ({
-  version: 1,
-  type: "change",
-  id: crypto.randomUUID(),
-  organizationId: "org",
-  ...detail,
-});
 
 /** Which of the seeded keys a change's targets match. */
 function matched(event: Change, entries: [QueryKey, unknown][]) {
@@ -55,7 +48,7 @@ test("a person's new name or picture refreshes every read that shows it, and no 
     [...queryKeys.fileLibrary("org"), "list"],
   ];
   const entries = [...showsNames, ...showsIds].map((key): [QueryKey, unknown] => [key, {}]);
-  expect(matched(change({ domain: "profile" }), entries)).toEqual(showsNames);
+  expect(matched(testChange({ domain: "profile" }), entries)).toEqual(showsNames);
 });
 
 test("a renamed record refreshes only the table rows whose record cells name it", () => {
@@ -78,7 +71,7 @@ test("a renamed record refreshes only the table rows whose record cells name it"
     ["detail"],
   );
   const { audience: _audience, ...detail } = hint;
-  const keys = matched(change(detail), [
+  const keys = matched(testChange(detail), [
     [naming, { rows: [row("a", [contact])] }],
     [other, { rows: [row("b", [crypto.randomUUID()])] }],
     [openRow, row("open", [contact])],
@@ -90,7 +83,7 @@ test("an interface hint refreshes the interface list and that interface only", (
   const list: QueryKey = [...queryKeys.interfaces("org"), "list"];
   const named: QueryKey = [...queryKeys.interfaces("org"), "interface", "named"];
   const other: QueryKey = [...queryKeys.interfaces("org"), "interface", "other"];
-  const keys = matched(change({ domain: "interfaces", entityId: "named" }), [
+  const keys = matched(testChange({ domain: "interfaces", entityId: "named" }), [
     [list, []],
     [named, {}],
     [other, {}],
@@ -112,7 +105,7 @@ test("a renamed contact refreshes the calendar events that name it, and a compan
     ["detail"],
   );
   expect(
-    matched(change(renamed), [
+    matched(testChange(renamed), [
       [naming, event(contact)],
       [other, event(crypto.randomUUID())],
     ]),
@@ -124,7 +117,7 @@ test("a renamed contact refreshes the calendar events that name it, and a compan
     { entityId: company, entityType: "company", accessEntityId: company },
     ["detail"],
   );
-  expect(matched(change(companyRenamed), [[deals, { items: [] }]])).toEqual([deals]);
+  expect(matched(testChange(companyRenamed), [[deals, { items: [] }]])).toEqual([deals]);
 });
 
 test("a renamed company or contact refreshes the deal, contact and company details that name it", () => {
@@ -138,7 +131,7 @@ test("a renamed company or contact refreshes the deal, contact and company detai
     { entityId: company, entityType: "company", accessEntityId: company },
     ["detail"],
   );
-  const keys = matched(change(renamed), [
+  const keys = matched(testChange(renamed), [
     [deal, { company: { entityId: company }, contacts: [] }],
     [otherDeal, { company: null, contacts: [] }],
     [contact, { affiliations: [{ company: { entityId: company } }] }],

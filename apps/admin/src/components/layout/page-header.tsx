@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { cva } from "class-variance-authority";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { ArrowLeft } from "lucide-react";
 import { Slot } from "radix-ui";
@@ -85,7 +85,7 @@ export function PageHeader({
   description?: ReactNode;
   icon?: ReactNode;
   actions?: ReactNode;
-  variant?: "page" | "pane";
+  variant?: NonNullable<VariantProps<typeof pageHeaderVariants>["variant"]>;
   bordered?: boolean;
   className?: string;
   leading?: ReactNode;

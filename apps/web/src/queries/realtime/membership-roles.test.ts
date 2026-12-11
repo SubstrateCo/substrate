@@ -1,18 +1,15 @@
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { testRealtimeCache } from "./test-support";
+import { testChange, testRealtimeCache } from "./test-support";
 import type { unreadCounts } from "@/api/messaging/read-state";
 import type { listConversations } from "@/api/messaging/requests";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
-
-type Change = Extract<RealtimeEvent, { type: "change" }>;
 
 /** The messaging views one person can have open while someone joins public channel `c`. */
 const views = {
@@ -31,7 +28,7 @@ const views = {
   attention: { queryKey: queryKeys.attention("user"), data: {} },
 } satisfies Record<string, { queryKey: QueryKey; data: unknown }>;
 
-async function readsAfter(events: Omit<Change, "version" | "type" | "id" | "organizationId">[]) {
+async function readsAfter(events: Parameters<typeof testChange>[0][]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const reads = new Map<string, number>([
     ["listRow", 0],
@@ -60,14 +57,7 @@ async function readsAfter(events: Omit<Change, "version" | "type" | "id" | "orga
   };
   const cache = testRealtimeCache(client, { batchMs: 5, loadConversations, loadUnread });
   try {
-    for (const event of events)
-      await cache.receive({
-        version: 1,
-        type: "change",
-        id: crypto.randomUUID(),
-        organizationId: "org",
-        ...event,
-      });
+    for (const event of events) await cache.receive(testChange(event));
     await advanceTimersAsync(20);
     return Object.fromEntries([...reads].filter(([, count]) => count > 0));
   } finally {

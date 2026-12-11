@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { cva } from "class-variance-authority";
+import { cva, type VariantProps } from "class-variance-authority";
 
 const frameVariants = cva("flex min-h-0 min-w-0 flex-1 flex-col", {
   variants: {
@@ -33,9 +33,9 @@ export function PageBody({
   footer,
   children,
 }: {
-  variant?: "page" | "pane";
-  width?: "full" | "reading";
-  scroll?: "page" | "body" | "content";
+  variant?: NonNullable<VariantProps<typeof frameVariants>["variant"]>;
+  width?: NonNullable<VariantProps<typeof columnVariants>["width"]>;
+  scroll?: NonNullable<VariantProps<typeof frameVariants>["scroll"]>;
   header?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;

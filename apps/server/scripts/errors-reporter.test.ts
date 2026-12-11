@@ -1,11 +1,10 @@
 import ErrorsReporter from "./errors-reporter.js";
-import type { TestCase } from "@playwright/test/reporter";
 import { expect, test } from "bun:test";
 
 const testCase = {
   expectedStatus: "passed",
   titlePath: () => ["", "functional", "a workflow"],
-} satisfies Pick<TestCase, "expectedStatus" | "titlePath">;
+} satisfies Parameters<ErrorsReporter["onTestEnd"]>[0];
 
 function recorded() {
   const output: (string | undefined)[] = [];

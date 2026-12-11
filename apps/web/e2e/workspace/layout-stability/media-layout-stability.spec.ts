@@ -91,7 +91,9 @@ async function observationWindow(page: Page) {
   await page.waitForTimeout(700);
 }
 
-async function seedPreview(sender: Actor, bytes: Buffer, outcome: "loaded" | "failed") {
+type PreviewOutcome = "loaded" | "failed";
+
+async function seedPreview(sender: Actor, bytes: Buffer, outcome: PreviewOutcome) {
   const fileId = await upload(sender, bytes, `layout-preview-${outcome}.png`);
   const channel = await conversation(sender);
   await post(sender, "messaging/messages", {
@@ -110,7 +112,7 @@ async function checkPreview(
   viewer: Client,
   sender: Actor,
   channel: { id: string },
-  outcome: "loaded" | "failed",
+  outcome: PreviewOutcome,
   viewport: { width: number },
   testInfo: TestInfo,
 ) {

@@ -13,7 +13,7 @@ export function keepsHarnessRead(query: Query, userId: string) {
   return isHarnessKey(query.queryKey, userId) && query.state.status !== "error";
 }
 
-interface RefreshOptions {
+export interface RefreshOptions {
   /** The logical time of the change: reads started after it already show the change. */
   since?: number;
   isCurrentRead?: (query: Query) => boolean;

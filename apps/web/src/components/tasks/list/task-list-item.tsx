@@ -98,6 +98,11 @@ export type TaskItemProps = {
   statusPending?: boolean;
 };
 
+export type TaskRowProps = Omit<TaskItemProps, "onSelect" | "onStatusChange"> & {
+  onSelect: (id: string) => void;
+  onStatusChange?: (taskId: string, status: TaskStatus) => void;
+};
+
 export function TaskListItem({
   task,
   assignee,

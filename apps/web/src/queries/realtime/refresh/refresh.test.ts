@@ -7,7 +7,7 @@ import { messagePageCache } from "../../context/links";
 import { queryKeys } from "../../keys";
 import { testRealtimeCache } from "../test-support";
 import { createOptimisticHolds } from "./optimistic-holds";
-import { createRefresh, everything } from "./refresh";
+import { createRefresh, everything, type RefreshOptions } from "./refresh";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -133,7 +133,7 @@ test("a change held by an optimistic write keeps its value and scans the cache n
   expect(held.scans).toBeLessThanOrEqual(unheld.scans);
 });
 
-async function refreshEverything(inflightReads: "await" | "detach") {
+async function refreshEverything(inflightReads: NonNullable<RefreshOptions["inflightReads"]>) {
   const client = new QueryClient();
   for (let i = 0; i < 20; i++) client.setQueryData(["cached", i], i);
   const responses: PromiseWithResolvers<number>[] = [];

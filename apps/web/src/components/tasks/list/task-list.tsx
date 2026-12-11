@@ -21,7 +21,7 @@ import {
   type TaskFilters,
   type TaskView,
 } from "./task-filters";
-import { TaskListItem, TaskListRowPreview, type TaskItemProps } from "./task-list-item";
+import { TaskListItem, TaskListRowPreview, type TaskRowProps } from "./task-list-item";
 import { TaskFilterLayout, TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -347,10 +347,7 @@ const TaskListRow = memo(function TaskListRow({
   onSelect,
   onStatusChange,
   ...row
-}: Omit<TaskItemProps, "onSelect" | "onStatusChange"> & {
-  onSelect: (id: string) => void;
-  onStatusChange?: (taskId: string, status: TaskStatus) => void;
-}) {
+}: TaskRowProps) {
   return (
     <TaskListItem
       {...row}
