@@ -58,7 +58,7 @@ export function MessageReaction({
           {emoji} {count}
         </Button>
       </HoverCardTrigger>
-      <HoverCardContent side="top" align="start" collisionPadding={12}>
+      <HoverCardContent side="top" align="start" collisionPadding={12} className="w-max max-w-64">
         {open && (
           <ReactionPreview
             message={message}
@@ -92,51 +92,42 @@ function ReactionPreview({
   );
   const items = people.data?.pages.flatMap((page) => page.items).slice(0, 3);
   return (
-    <>
-      <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        <span className="text-base text-foreground" aria-hidden="true">
-          {emoji}
-        </span>
-        {count === 1 ? "1 person reacted" : `${count} people reacted`}
-      </p>
-      {people.isPending && (
-        <ul className="mt-1" aria-label="Loading reactions" aria-busy="true">
-          {Array.from({ length: Math.min(count, 3) }, (_, index) => (
-            <Item key={index} asChild size="xs">
-              <li aria-hidden="true">
-                <ItemMedia>
-                  <Skeleton className="size-6" />
-                </ItemMedia>
-                <ItemContent>
-                  <Skeleton className="h-4 w-24" />
-                </ItemContent>
-              </li>
-            </Item>
-          ))}
-        </ul>
-      )}
-      {!people.isPending &&
-        (people.isError ? (
+    <div className="flex items-start gap-2">
+      <span className="shrink-0 text-base" aria-hidden="true">
+        {emoji}
+      </span>
+      <div className="min-w-0">
+        {people.isPending && (
+          <div className="py-0.5" aria-label="Loading reactions" aria-busy="true">
+            <Skeleton className="h-4 w-24" />
+          </div>
+        )}
+        {!people.isPending && people.isError && (
           <ReactionNotice error={people.error} onRetry={() => void people.refetch()} />
-        ) : (
-          <ul className="mt-1" aria-label="People who reacted">
-            {items?.map((person) => (
-              <ReactionPerson key={person.actorId} person={person} />
+        )}
+        {!people.isPending && !people.isError && (
+          <p aria-label="People who reacted" className="text-sm wrap-anywhere">
+            {items?.map((person, index) => (
+              <span key={person.actorId}>
+                {index > 0 && (index === items.length - 1 ? " and " : ", ")}
+                <PersonCardTarget actorId={person.actorId} name={person.name}>
+                  <span className="rounded-sm font-medium underline-offset-2 hover:underline">
+                    {person.self ? "You" : person.name}
+                  </span>
+                </PersonCardTarget>
+              </span>
             ))}
-          </ul>
-        ))}
-      {count > 3 && (
-        <div className="mt-1 border-t pt-2">
-          <Button variant="ghost" size="sm" className="w-full justify-between" onClick={onViewAll}>
-            <span>
-              <span className="text-muted-foreground">+{count - 3} more</span>
-              <span className="mx-2 text-muted-foreground">·</span>View all
-            </span>
+            {count > 3 && <span className="text-muted-foreground"> +{count - 3} more</span>}
+          </p>
+        )}
+        {(count > 3 || message.reactions.length > 1) && (
+          <Button variant="link" size="xs" className="-ml-2" onClick={onViewAll}>
+            View all reactions
             <ArrowRight aria-hidden="true" />
           </Button>
-        </div>
-      )}
-    </>
+        )}
+      </div>
+    </div>
   );
 }
 
