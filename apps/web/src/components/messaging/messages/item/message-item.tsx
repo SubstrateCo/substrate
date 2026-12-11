@@ -313,7 +313,6 @@ export function MessageItem({
               message={message}
               onReact={onReact}
               pending={reaction.isPending}
-              // A call shows its replies on the call line.
               onThread={message.meeting ? undefined : onThread}
               unreadReplies={unreadReplies}
               onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}

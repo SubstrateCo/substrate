@@ -206,7 +206,6 @@ function ImageViewer({
   const dialog = useRef<HTMLDivElement>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
-  // State for the image on screen. Another attachment ID means a new image, which starts fresh.
   const [stored, setStored] = useState(() => initialView(attachment.id));
   const view = stored.id === attachment.id ? stored : initialView(attachment.id);
   const { idle, status, rotation, zoom, natural } = view;
@@ -246,7 +245,6 @@ function ImageViewer({
     const id = attachment.id;
     idleTimer.current = setTimeout(() => {
       if (dialog.current?.querySelector("[data-viewer-controls]:focus-within")) return;
-      // Only the image that started the timer goes idle.
       setStored((previous) => (previous.id === id ? { ...previous, idle: true } : previous));
     }, 2500);
   };

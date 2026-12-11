@@ -35,8 +35,6 @@ function snapshot(
 ): Snapshot {
   const canArrive = previous?.conversationId === conversationId && previous.watching && watching;
   const lastId = previous?.messages.at(-1)?.id;
-  // Prepending history and replacing a window are not arrivals. A rolling latest page can
-  // drop its oldest rows, but must still contain the previous tail before any new arrival.
   let afterTail = lastId === undefined;
   const rows = new Map<string, RowState>();
   for (const [index, message] of messages.entries()) {

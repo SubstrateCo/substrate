@@ -57,7 +57,6 @@ export function useMessageHistory({
     combine: pageQueries,
   });
   const pages: PageQuery[] = loaded.slice(0, current.pages.length);
-  // The joined rows keep their identity until a page changes, so unchanged rows skip rendering.
   const shown = useMemo(
     () =>
       joinHistory(
@@ -66,7 +65,6 @@ export function useMessageHistory({
       ),
     [loaded, current.pages.length, latest.data],
   );
-  // Until the new window loads, keep the previous one in place instead of a loading state.
   const opening: PageQuery[] = current.pages.length ? pages : [latest];
   const previous =
     !shown.rows && current.previous && !opening.some((page) => page.error)
@@ -109,7 +107,6 @@ export function useMessageHistory({
     ? edge(first, hasOlder(current.pages[0], first.data ?? []), () => {
         if (!first.data) return;
         if (current.pages.length) return move(withOlder(current.pages, first.data));
-        // The latest page becomes a fixed page that ends at its newest message: reuse its rows.
         const fixed = withOlder([], first.data);
         client.setQueryData(options(fixed[1]!).queryKey, first.data);
         move(fixed);
@@ -117,8 +114,7 @@ export function useMessageHistory({
     : ended;
   const newer =
     settled && !live && last
-      ? // An empty last page reached the newest message; the latest page joins it.
-        edge(last, !!last.data?.length, () => move(withNewer(current.pages, rows.at(-1))))
+      ? edge(last, !!last.data?.length, () => move(withNewer(current.pages, rows.at(-1))))
       : ended;
 
   const failed = [...pages, ...(live ? [latest] : [])].filter((page) => page.error);

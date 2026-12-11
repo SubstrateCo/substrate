@@ -51,7 +51,6 @@ export function EmojiPopover({
 }) {
   const [open, setOpen] = useState(false);
   const content = useRef<HTMLDivElement>(null);
-  // Prepare only this trigger's overlay shell on intent; Radix keeps the grid unmounted until open.
   const [panelOpened, preparePanel] = useOpenedOnce(open);
   const [tooltipOpened, onTooltipOpenChange] = useOpenedOnce();
   return (

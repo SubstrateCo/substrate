@@ -264,11 +264,9 @@ export function MessageActionsMenu({
   actions: MessageAction[][];
   trigger: RefObject<HTMLButtonElement | null>;
 }) {
-  // An afterClose action, such as opening the inline editor, runs once the menu has closed.
   // While the menu is open, its focus trap would pull focus back from the editor.
   const afterClose = useRef<(() => void) | null>(null);
   const groups = actions.filter((group) => group.length);
-  // Every message has this menu; its content mounts when a menu first opens.
   const [opened, onOpenChange] = useOpenedOnce();
   return (
     <DropdownMenu onOpenChange={onOpenChange}>

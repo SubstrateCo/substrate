@@ -74,10 +74,7 @@ export function MessageList({
       conversationId,
       messages.map((message) => message.id),
     ),
-    // A loaded page adds messages; the shown ones keep their context while it loads.
     placeholderData: keepPreviousData,
-    // A new message gives the page a new key and fresh rows. Selecting shares the result with
-    // the previous one, so a row whose context is equal keeps its object and does not render.
     select: samePage,
   });
   const contextById = new Map(context.data?.map((row) => [row.messageId, row]));
@@ -107,7 +104,6 @@ export function MessageList({
       clientWidth: node.clientWidth,
     };
     const below = node.scrollHeight - node.scrollTop - node.clientHeight;
-    // The end of an older window is not the latest message, so it is not followed.
     follow.current = below < 100 && !olderPage;
     if (positioned.current) {
       const reach = node.clientHeight * loadReach;
@@ -177,7 +173,6 @@ export function MessageList({
       const lastRow = messageArticles(node).at(-1);
       if (divider)
         node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
-      // Placeholders for newer messages sit below an older window: open at its last message.
       else if (olderPage && lastRow)
         node.scrollTop +=
           lastRow.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
@@ -195,8 +190,6 @@ export function MessageList({
   const checkEdges = useEffectEvent(() => {
     if (positioned.current) onScroll();
   });
-  // An edge that can load again, as after a page loads, loads at once if the reader is near it.
-  // A loaded page may have just changed the layout, so this restores the position first.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Check only when an edge's status changes.
   useLayoutEffect(() => checkEdges(), [older?.status, newer?.status]);
   const followLatest = useEffectEvent(() => {
@@ -222,14 +215,11 @@ export function MessageList({
   }, []);
   const showLatest = away && !olderPage;
   const showUnread = !away && !olderPage && openingPosition === "latest" && unreadAbove;
-  // A deleted message stays out of a collapsed run when it is something to reach: it has
-  // thread replies, a link targets it, or the unread divider sits on it.
   const pinned = (message: Message) =>
     message.replyCount > 0 ||
     message.id === linkedMessageId ||
     message.id === activeThreadId ||
     message.id === firstUnreadMessageId;
-  // A linked settled message stays open, so the link lands on its text.
   const settled = (message: Message) =>
     !!message.settledAt && message.id !== linkedMessageId && message.id !== activeThreadId;
   const messageRows = useMessageRows(messages, conversationId, positionReady && !olderPage);

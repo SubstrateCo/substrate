@@ -80,7 +80,6 @@ export function MessagingWorkspace({
   );
   const visitedIds = usePreference(preferences.recentConversations({ userId, organizationId }));
   const isMobile = useMediaQuery("(max-width: 767px)");
-  // Only the new message menu shows these, so they load when it opens.
   const [messageMenuOpen, setMessageMenuOpen] = useState(false);
   const {
     people,
@@ -89,7 +88,6 @@ export function MessagingWorkspace({
   } = useDirectMessageTargets(organizationId, userId, messageMenuOpen);
   const navigate = useNavigate({ from: "/messages" });
   const dismiss = usePanelReturn();
-  // A phone opened on Messages without a conversation starts at the list, like other chat apps.
   const [sidebarOpen, setSidebarOpen] = useState(
     () => !conversationId && window.matchMedia("(max-width: 767px)").matches,
   );
@@ -138,7 +136,6 @@ export function MessagingWorkspace({
       )
     : restored;
   useRestoreSelection("/messages", conversationId ? undefined : selected?.id);
-  // Only a sidebar conversation is reopened, so a linked record discussion is not remembered.
   const sidebarSelectedId =
     conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
   useEffect(() => {
@@ -165,7 +162,6 @@ export function MessagingWorkspace({
     create(kind);
   };
   const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
-    // Leaving or deleting the open conversation from its row also closes it, as the header does.
     if (removedId === selected?.id)
       await navigate({ to: "/messages", search: { workspaceId: organizationId } });
   });

@@ -43,7 +43,6 @@ export type TimelineEntry<T> =
       authors: T[];
     };
 
-// One settled message folds on its own; deleted messages fold only in pairs or more.
 const minimumRun: Record<RunKind, number> = { "deleted-run": 2, "settled-run": 1 };
 
 /**

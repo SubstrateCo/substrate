@@ -113,7 +113,6 @@ export function ConversationPane({
   const { subject } = conversation;
   const target = useConversationTarget(organizationId, conversation.id, messageId);
   const threadMessageId = messageThreadId(messageId, messageView, target.data);
-  // A link names the channel a thread was in when the link was copied. Find where it is now.
   const location = useQuery(
     messageLocationOptions(organizationId, target.error ? messageId : undefined),
   );
@@ -124,7 +123,6 @@ export function ConversationPane({
     location.data?.conversationId !== conversation.id
       ? location.data?.conversationId
       : undefined;
-  // A redirect must not restart when query results or router state re-render the pane.
   useEffect(() => {
     if (relocatedConversationId && messageId) {
       const link = messageLink(organizationId, relocatedConversationId, messageId);

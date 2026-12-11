@@ -1,21 +1,26 @@
 import type { Message } from "@/api/messaging/requests";
+import type { MessageContextState } from "@/components/context/references/use-message-references";
 import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
 import { act, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 const rows = renderCounter();
+const contexts = new Map<string, MessageContextState>();
 // Each list row renders one MessageItem per render; the stand-in counts them by message.
 await mock.module("../item/message-item", () => ({
   MessageItem: ({
     message,
     arriving = false,
     activeThread = false,
+    context,
   }: {
     message: Message;
     arriving?: boolean;
     activeThread?: boolean;
+    context: MessageContextState;
   }) => {
     rows.hit(message.id);
+    contexts.set(message.id, context);
     return (
       <article data-arriving={arriving} data-active-thread={activeThread}>
         {message.body}
@@ -27,19 +32,28 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
 }));
 const router = { ...(await import("@tanstack/react-router")) };
+let linkedMessageId: string | undefined;
 await mock.module("@tanstack/react-router", () => ({
   ...router,
   useSearch: ({ select }: { select?: (search: { messageId?: string }) => string | undefined }) =>
-    select?.({}),
+    select?.({ messageId: linkedMessageId }),
 }));
 const links = { ...(await import("@/queries/context/links")) };
+let contextGate: Promise<void> | undefined;
 await mock.module("@/queries/context/links", () => ({
   ...links,
   messagePageOptions: (organizationId: string, conversationId: string, ids: string[]) => ({
     queryKey: ["message-page", organizationId, conversationId, ids],
-    // The server returns one row per message, with empty lists when it has no context.
-    queryFn: async () =>
-      ids.map((messageId) => ({ messageId, messaging: [], links: [], people: [], agents: [] })),
+    queryFn: async () => {
+      await contextGate;
+      return ids.map((messageId) => ({
+        messageId,
+        messaging: [],
+        links: [],
+        people: [],
+        agents: [],
+      }));
+    },
   }),
 }));
 const Providers = await appProviders();
@@ -75,12 +89,14 @@ function List({
   positionReady = true,
   olderPage = false,
   activeThreadId,
+  firstUnreadMessageId,
 }: {
   messages: Message[];
   conversationId?: string;
   positionReady?: boolean;
   olderPage?: boolean;
   activeThreadId?: string;
+  firstUnreadMessageId?: string;
 }) {
   return (
     <Providers>
@@ -90,6 +106,7 @@ function List({
         positionReady={positionReady}
         olderPage={olderPage}
         activeThreadId={activeThreadId}
+        firstUnreadMessageId={firstUnreadMessageId}
       />
     </Providers>
   );
@@ -209,8 +226,72 @@ test("a new message in a history of 100 renders only its own row, not the other 
   await waitFor(() => expect(rows.counts().m0).toBe(2));
   rows.reset();
   act(() => view.rerender(<List messages={[...history, message(100)]} />));
-  // The new row mounts while its context loads, then renders once more with it.
   await waitFor(() => expect(rows.counts()).toEqual({ m100: 2 }));
   expect(view.getByText("Message 100")).toBeDefined();
   view.unmount();
+});
+
+test("a delayed context page keeps existing message context while only the new row waits", async () => {
+  const first = message(501);
+  const second = message(502);
+  const view = render(<List messages={[first]} />);
+  const gate = Promise.withResolvers<void>();
+  try {
+    await waitFor(() => expect(contexts.get(first.id)?.data?.messageId).toBe(first.id));
+    const previous = contexts.get(first.id)!.data;
+    contextGate = gate.promise;
+    act(() => view.rerender(<List messages={[first, second]} />));
+    await waitFor(() => expect(contexts.get(second.id)?.loading).toBe(true));
+    expect(contexts.get(first.id)?.data).toBe(previous);
+    expect(contexts.get(first.id)?.loading).toBe(false);
+    expect(contexts.get(second.id)?.data).toBeUndefined();
+    gate.resolve();
+    await waitFor(() => expect(contexts.get(second.id)?.loading).toBe(false));
+    expect(contexts.get(second.id)?.data?.messageId).toBe(second.id);
+  } finally {
+    gate.resolve();
+    contextGate = undefined;
+    view.unmount();
+  }
+});
+
+for (const reason of ["replies", "link", "active thread", "unread divider"] as const)
+  test(`a deleted message needed for ${reason} cannot disappear into a collapsed run`, () => {
+    const deleted = { deletedAt: "2026-12-07T12:00:00Z" };
+    const first = { ...message(1), ...deleted };
+    const target = { ...message(2), ...deleted, replyCount: reason === "replies" ? 1 : 0 };
+    const last = { ...message(3), ...deleted };
+    linkedMessageId = reason === "link" ? target.id : undefined;
+    const view = render(
+      <List
+        messages={[first, target, last]}
+        activeThreadId={reason === "active thread" ? target.id : undefined}
+        firstUnreadMessageId={reason === "unread divider" ? target.id : undefined}
+      />,
+    );
+    try {
+      expect(view.getByText(target.body)).toBeTruthy();
+      if (reason === "unread divider")
+        expect(view.getByRole("separator", { name: "New messages" })).toBeTruthy();
+    } finally {
+      linkedMessageId = undefined;
+      view.unmount();
+    }
+  });
+
+test("a linked settled message stays reachable while adjacent settled messages remain folded", () => {
+  const settledAt = "2026-12-07T12:00:00Z";
+  const first = { ...message(1), settledAt };
+  const target = { ...message(2), settledAt };
+  const last = { ...message(3), settledAt };
+  linkedMessageId = target.id;
+  const view = render(<List messages={[first, target, last]} />);
+  try {
+    expect(view.getByText(target.body)).toBeTruthy();
+    expect(view.queryByText(first.body)).toBeNull();
+    expect(view.queryByText(last.body)).toBeNull();
+  } finally {
+    linkedMessageId = undefined;
+    view.unmount();
+  }
 });

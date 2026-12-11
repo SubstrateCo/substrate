@@ -68,7 +68,6 @@ export function AddMembersDialog({
   const agents = (canAddAgents ? (catalog.data?.agents ?? []) : []).filter(
     (agent) => agent.enabled && !memberAgents.has(agent.id),
   );
-  // A channel's people load with the dialog; until then, everyone is offered.
   const current = useConversationMembers(organizationId, conversation) ?? conversation.members;
   const members = new Set(humanMembers(current).map((member) => member.userId));
   const workspacePeople = useQuery({

@@ -33,7 +33,6 @@ const channel: Conversation = {
 };
 
 test("a channel header given the whole conversation puts none of its fields on the icon", () => {
-  // The pane passes the conversation as `visibility`. Before, its fields reached the <svg>.
   const { container } = render(
     <Providers>
       <ConversationHeader title="launch" visibility={channel} />

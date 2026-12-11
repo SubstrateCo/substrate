@@ -81,7 +81,6 @@ export function Composer({
 }) {
   const drafts = useContext(ComposerDrafts);
   if (!drafts) throw new Error("Composer requires ComposerDraftProvider");
-  // Subscribed per draft: typing elsewhere, such as in the thread composer, does not render this one.
   const draft = useSyncExternalStore(
     (listener) => drafts.subscribe(draftKey, listener),
     () => drafts.get(draftKey) ?? "",

@@ -11,9 +11,9 @@ test("a keystroke in one composer notifies that composer, not the thread compose
   expect(notified).toEqual(["channel", "channel", "channel", "channel", "channel"]);
   expect(drafts.get("org:c1:channel")).toBe("Hello");
 
-  // Writing the same text, or clearing a draft that changed meanwhile, changes nothing.
   drafts.set("org:c1:channel", "Hello");
   drafts.clear("org:c1:channel", "Hel");
+  expect(drafts.get("org:c1:channel")).toBe("Hello");
   expect(notified).toHaveLength(5);
   drafts.clear("org:c1:channel", "Hello");
   expect(drafts.get("org:c1:channel")).toBe("");
@@ -43,4 +43,19 @@ test("recovery includes conversation and thread drafts even with no mounted comp
   ]);
   drafts.clear("org:c1:channel", "Unsent message");
   expect(drafts.entries()).toEqual([["org:c2:t1", "Unsent reply"]]);
+});
+
+test("a send completed after access was lost cannot clear a new draft written after access returns", async () => {
+  const drafts = createDraftStore();
+  const key = "org:c1:channel";
+  const delivered = Promise.withResolvers<void>();
+  drafts.set(key, "Sent before revocation");
+  const completed = delivered.promise.then(() => drafts.clear(key, "Sent before revocation"));
+  drafts.keep(() => false);
+  drafts.set(key, "New draft after access returns");
+  drafts.set("org:c1:t1", "Independent thread draft");
+  delivered.resolve();
+  await completed;
+  expect(drafts.get(key)).toBe("New draft after access returns");
+  expect(drafts.get("org:c1:t1")).toBe("Independent thread draft");
 });

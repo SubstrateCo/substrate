@@ -32,7 +32,6 @@ function RecordSheetLink({ children }: { children: string }) {
 
 export function ConversationSource({ source }: { source: MessageSource }) {
   const crm = useOrganizationApps().enabled("crm");
-  // Contacts and companies are core; a deal source needs the CRM app.
   const shown = source.type !== "deal" || crm;
   const name = useSourceName(source, shown);
   if (!shown || !name) return null;

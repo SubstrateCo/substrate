@@ -20,7 +20,6 @@ export function ComposerDraftProvider({
   children: ReactNode;
 }) {
   const client = useQueryClient();
-  // A store, not state: a keystroke re-renders only its own composer, not this provider.
   const [drafts] = useState(createDraftStore);
   const [references] = useState(() => new Map<string, WorkspaceReference[]>());
   const [requests] = useState(() => new Map<string, { id: string; body: string }>());

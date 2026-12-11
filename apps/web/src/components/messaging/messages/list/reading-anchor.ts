@@ -41,7 +41,6 @@ export function readAnchor<Row extends BoundedRow>(
   for (let index = low; index < rows.length; index++) {
     const row = rows[index]!;
     const bounds = row.getBoundingClientRect();
-    // With only placeholders in view, the first message below still holds the position.
     if (bounds.top >= viewport.bottom)
       return clipped ?? { node: row, top: bounds.top - viewport.top };
     if (bounds.top >= viewport.top) return { node: row, top: bounds.top - viewport.top };
