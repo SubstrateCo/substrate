@@ -104,6 +104,7 @@ export const crmWrite = z.discriminatedUnion("action", [
   }),
 ]);
 export type CrmWrite = z.output<typeof crmWrite>;
+export type CrmAccessWrite = Extract<CrmWrite, { action: "assignOwner" | "share" | "revoke" }>;
 export type DealOutcome = Extract<CrmWrite, { action: "transitionDeal" }>["outcome"];
 
 const crmExport = workspaceInput.extend({

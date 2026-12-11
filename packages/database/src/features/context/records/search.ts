@@ -1,3 +1,4 @@
+import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
 import { recordTypesWith } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
@@ -24,7 +25,7 @@ export interface RecordSearchInput {
    */
   match: "name" | "content" | "either";
   /** `edit` finds only records the reader can edit that are not archived. */
-  minimum?: "view" | "edit";
+  minimum?: ReadWriteLevel;
   /** A query of entity IDs, in its first column, that results must be in. */
   within?: SQL;
   /** A record that results leave out, such as the anchor of a related search. */

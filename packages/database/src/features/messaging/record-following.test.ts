@@ -1,3 +1,4 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
@@ -35,7 +36,7 @@ const noticesOf = async (messageId: string) =>
     .map((row) => `${row.recipientActorEntityId}:${row.kind}`)
     .sort();
 
-async function sharedTask(level: "view" | "comment" = "comment") {
+async function sharedTask(level: PermissionLevel = "comment") {
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });

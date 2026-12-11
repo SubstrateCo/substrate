@@ -1,3 +1,4 @@
+import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import {
   managedPicture,
@@ -434,7 +435,7 @@ export function projectRepository(context: RepositoryContext) {
         await changePermission(ctx, access, { actorEntityId });
       });
     },
-    async getPicture(entityId: string, minimum: "view" | "edit" = "view") {
+    async getPicture(entityId: string, minimum: ReadWriteLevel = "view") {
       const [row] = await db
         .select({ image: projects.image })
         .from(projects)

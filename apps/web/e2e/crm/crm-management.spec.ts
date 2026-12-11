@@ -1,4 +1,4 @@
-import type { CrmExport } from "@substrate/contracts/crm/input";
+import type { CrmAccessWrite, CrmExport } from "@substrate/contracts/crm/input";
 
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../server/integration/test-support/crm";
@@ -26,7 +26,7 @@ async function managedRecord(actor: Actor, kind: CrmExport["kind"]) {
   };
 }
 
-function managementWrite(page: Page, action: "share" | "revoke" | "assignOwner") {
+function managementWrite(page: Page, action: CrmAccessWrite["action"]) {
   return page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/v1/crm/mutations" &&

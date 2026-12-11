@@ -9,11 +9,11 @@ import {
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { effectsFor } from "../../../core/effects";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { WorkspaceIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { requireThreadRoot, visibleConversations } from "../../messaging/access";
 import { messagingConversations } from "../../messaging/schema";

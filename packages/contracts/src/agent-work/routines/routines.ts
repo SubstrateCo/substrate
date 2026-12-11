@@ -83,3 +83,4 @@ export interface AgentRoutineView {
   lastFiredAt: string | null;
   createdAt: string;
 }
+export type RoutineApprovalState = Pick<AgentRoutineView, "revision" | "approvedRevision">;

@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+export interface WorkspaceIdentity {
+  userId: string;
+  organizationId: string;
+}
+
 /** The workspace a request acts in. The server checks it against the active session. */
 export const organizationId = z.string().min(1).max(200);
 /** A request that names only its workspace. */

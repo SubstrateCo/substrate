@@ -1,7 +1,8 @@
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
 import { requireBillingAccess } from "../billing/access";
 import { touchDevice } from "../devices/repository";
 import type { DatabaseExecutor } from "../executor";
-import type { WorkspaceIdentity } from "./identity";
 import { workspaceContext } from "./workspace";
 
 export interface DeviceIdentity extends WorkspaceIdentity {

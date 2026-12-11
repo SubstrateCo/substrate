@@ -1,3 +1,5 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
+
 import type { ProjectDetail } from "../../src/components/tasks/types";
 import { post, type Actor } from "./fixtures";
 import { expect, type Page } from "@playwright/test";
@@ -24,7 +26,7 @@ export async function share(
   actor: Actor,
   projectEntityId: string,
   name: string,
-  level: "view" | "edit",
+  level: PermissionLevel,
 ) {
   const data = await detail(actor, projectEntityId);
   const target = data.actors.find((candidate) => candidate.name === name);

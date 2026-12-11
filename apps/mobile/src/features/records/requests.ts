@@ -202,24 +202,24 @@ export const recordRequests = {
 };
 
 const createdRecord = z.object({ entityId: z.uuid() });
-type Create<T, A> = Omit<Extract<T, { action: A }>, "action" | "organizationId">;
+export type RecordWriteData<T, A> = Omit<Extract<T, { action: A }>, "action" | "organizationId">;
 
 export const createRecord = {
-  contact: async (organizationId: string, data: Create<ContactWrite, "createContact">) =>
+  contact: async (organizationId: string, data: RecordWriteData<ContactWrite, "createContact">) =>
     createdRecord.parse(
       await recordRequests.mutateContact({ ...data, organizationId, action: "createContact" }),
     ).entityId,
-  company: async (organizationId: string, data: Create<CompanyWrite, "createCompany">) =>
+  company: async (organizationId: string, data: RecordWriteData<CompanyWrite, "createCompany">) =>
     createdRecord.parse(
       await recordRequests.mutateCompany({ ...data, organizationId, action: "createCompany" }),
     ).entityId,
-  deal: async (organizationId: string, data: Create<CrmWrite, "createDeal">) =>
+  deal: async (organizationId: string, data: RecordWriteData<CrmWrite, "createDeal">) =>
     createdRecord.parse(
       await recordRequests.mutateCrm({ ...data, organizationId, action: "createDeal" }),
     ).entityId,
   interaction: async (
     organizationId: string,
-    data: Create<InteractionWrite, "createInteraction">,
+    data: RecordWriteData<InteractionWrite, "createInteraction">,
   ) =>
     createdRecord.parse(
       await recordRequests.mutateInteraction({

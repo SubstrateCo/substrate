@@ -1,5 +1,5 @@
 import type { InteractionWrite } from "@substrate/contracts/context/interactions";
-import type { CrmTimelineMode, CrmWrite } from "@substrate/contracts/crm/input";
+import type { CrmAccessWrite, CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import {
   infiniteQueryOptions,
@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 
 import { refreshRecords } from "../invalidation";
-import { recordRequests } from "../requests";
+import { recordRequests, type RecordWriteData } from "../requests";
 import { messageRecordInput, recordPeople, type MessageRecordDraft } from "./crm-management";
 import { timelineCursor } from "./crm-timeline";
 import { queryKeys, type QueryScope } from "@/queries/keys";
@@ -100,8 +100,7 @@ export function useRecordPeople(scope: QueryScope) {
 export function useCrmAccessWrite(scope: QueryScope) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (data: Extract<CrmWrite, { action: "assignOwner" | "share" | "revoke" }>) =>
-      recordRequests.mutateCrm(data),
+    mutationFn: (data: CrmAccessWrite) => recordRequests.mutateCrm(data),
     onSuccess: () => refreshRecords(client, scope),
   });
 }
@@ -136,12 +135,7 @@ export function useCrmFromMessage(scope: QueryScope) {
 export function usePublishInteraction(scope: QueryScope) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (
-      data: Omit<
-        Extract<InteractionWrite, { action: "publishInteraction" }>,
-        "action" | "organizationId"
-      >,
-    ) =>
+    mutationFn: (data: RecordWriteData<InteractionWrite, "publishInteraction">) =>
       recordRequests.mutateInteraction({
         ...data,
         action: "publishInteraction",

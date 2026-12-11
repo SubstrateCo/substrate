@@ -3,13 +3,14 @@ import {
   sessionKeys,
   type AgentRoutineView,
   type RoutineChanges,
+  type RoutineApprovalState,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { WorkspaceIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
 import { requirePlace } from "../place";
@@ -62,8 +63,7 @@ export function routineView(row: RoutineRow): AgentRoutineView {
   };
 }
 
-export const routineApproved = (row: Pick<RoutineRow, "revision" | "approvedRevision">) =>
-  row.approvedRevision === row.revision;
+export const routineApproved = (row: RoutineApprovalState) => row.approvedRevision === row.revision;
 
 function checkSchedule(cron: string, timezone: string) {
   if (!validCron(cron, timezone)) throw new ValidationError("Invalid cron expression.");

@@ -1,4 +1,4 @@
-import { atLeast } from "@substrate/contracts/access/levels";
+import { atLeast, type ReadWriteLevel } from "@substrate/contracts/access/levels";
 import type { ContextEntityType } from "@substrate/contracts/context/input";
 import { discussionTypes } from "@substrate/contracts/records";
 
@@ -39,7 +39,7 @@ async function referenceEndpoints(
   scope: SessionIdentity,
   source: SourceMessage,
   target: ReferenceTarget,
-  level: "view" | "edit",
+  level: ReadWriteLevel,
 ) {
   const { message, conversation } = await requireMessage(ctx.db, scope, source.messageId);
   if (conversation.subjectEntityId)

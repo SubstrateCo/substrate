@@ -1,18 +1,18 @@
-export interface QueryScope {
-  userId: string;
-  organizationId: string;
-}
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
+export type QueryScope = Parameters<typeof queryKeys.workspace>[0];
 type QueryFilters = Readonly<
   Record<string, string | number | boolean | null | undefined | readonly string[]>
 >;
 
 export const queryKeys = {
   account: (userId: string) => ["account", userId] as const,
-  workspace: ({ userId, organizationId }: QueryScope) =>
+  workspace: ({ userId, organizationId }: WorkspaceIdentity) =>
     ["account", userId, "workspace", organizationId] as const,
-  domain: (scope: QueryScope, domain: string) => [...queryKeys.workspace(scope), domain] as const,
-  list: (scope: QueryScope, domain: string, filters: QueryFilters = {}) =>
+  domain: (scope: WorkspaceIdentity, domain: string) =>
+    [...queryKeys.workspace(scope), domain] as const,
+  list: (scope: WorkspaceIdentity, domain: string, filters: QueryFilters = {}) =>
     [...queryKeys.domain(scope, domain), "list", filters] as const,
-  detail: (scope: QueryScope, domain: string, id: string) =>
+  detail: (scope: WorkspaceIdentity, domain: string, id: string) =>
     [...queryKeys.domain(scope, domain), "detail", id] as const,
 };

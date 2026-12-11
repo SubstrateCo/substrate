@@ -29,7 +29,10 @@ import {
   messagingParticipants,
 } from "../messaging/schema";
 import { messageExcerpts } from "./message-references/message-excerpt";
-import { bodyMessagingReferences } from "./message-references/messaging-references";
+import {
+  bodyMessagingReferences,
+  type MessagingReference,
+} from "./message-references/messaging-references";
 import { relatedIds, requireRelatedAnchor } from "./records/related";
 import { searchableTypes, searchRecords } from "./records/search";
 import { messageEntityReferences } from "./schema";
@@ -220,7 +223,7 @@ export async function contextSearch(
         inArray(messagingMessages.id, relatedReferenceIds(messageEntityReferences.messageId)),
       );
     } else if (anchorKind === "message") {
-      const ids = (kind: "channel" | "thread") =>
+      const ids = (kind: MessagingReference["kind"]) =>
         anchorReferences.flatMap((reference) => (reference.kind === kind ? [reference.id] : []));
       const threadIds = ids("thread");
       relatedConversations = or(
