@@ -306,11 +306,6 @@ function PersonCard({
         External
       </Tag>
     ),
-    profile.self && (
-      <Tag key="self" size="sm">
-        You
-      </Tag>
-    ),
   ].filter(Boolean);
   return (
     <div className="space-y-3">
