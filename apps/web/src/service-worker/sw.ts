@@ -4,8 +4,10 @@ import { pushPayload } from "@substrate/contracts/notifications/push";
 
 import { applyAppBadge, badgeCount } from "../lib/push/app-badge";
 import { applicationServerKey } from "../lib/push/support";
+import { shareDrafts } from "../lib/sharing/browser-store";
 import { createWorkerCompatibility } from "./compatibility";
 import { createPushNotifications } from "./push-notifications";
+import { receiveShare, shareTargetPath } from "./share-target";
 import { setCacheNameDetails } from "workbox-core";
 import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
@@ -36,11 +38,16 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname === shareTargetPath,
+  ({ request }) => receiveShare(request, shareDrafts.capture),
+  "POST",
+);
+registerRoute(
   ({ url }) => url.origin === self.location.origin && url.pathname === compatibilityPath,
   ({ request }) => fetch(request, { cache: "no-store" }),
 );
 // App pages load from the cache. Requests to the API and the desktop routes always use the
-// network, and no API response is cached, so no workspace data stays after signing out.
+// network. Incoming shares use a separate, expiring cache that is cleared on browser sign-out.
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL("index.html"), {
     denylist: [/^\/api\//, /^\/desktop\//],

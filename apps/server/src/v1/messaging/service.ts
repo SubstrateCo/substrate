@@ -27,8 +27,8 @@ import type { conversationLinksInput } from "@substrate/contracts/urls/input";
 import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { createCommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope/types";
-import { serviceResult } from "../../shared/service-result";
+import type { UserScope, WorkspaceScope } from "../../shared/scope/types";
+import { ServiceError, serviceResult } from "../../shared/service-result";
 import { contentLinks } from "./link-content";
 import type { z } from "zod";
 
@@ -38,6 +38,9 @@ export function createMessagingService({
   publish: ReturnType<typeof createCommittedPublisher>;
 }) {
   return {
+    recentShareChannels(this: void, scope: UserScope) {
+      return serviceResult(() => scope.owner.recentShareChannels());
+    },
     setChannelArchived(
       this: void,
       scope: WorkspaceScope,
@@ -163,6 +166,11 @@ export function createMessagingService({
     },
     sendMessage(this: void, scope: WorkspaceScope, input: z.output<typeof messageInput>) {
       return serviceResult(async () => {
+        if (input.expectedUserId && input.expectedUserId !== scope.userId)
+          throw new ServiceError(
+            "FORBIDDEN",
+            "The signed-in account changed. Reload before sending.",
+          );
         const { messaging } = scope.repositories;
         const sent = await publish(
           await messaging.sendMessage(

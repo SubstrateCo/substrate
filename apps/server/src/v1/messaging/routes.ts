@@ -33,6 +33,9 @@ import { Hono } from "hono";
 
 export function createMessagingRoutes(services: MessagingService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
+    .get("/recent-channels", scopes.user(), async (c) =>
+      respond(c, await services.recentShareChannels(c.var.scope)),
+    )
     .get(
       "/conversations",
       v("query", conversationListInput),

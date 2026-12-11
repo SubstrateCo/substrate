@@ -14,6 +14,7 @@ import { isDesktop } from "@/lib/desktop/auth";
 import { schemaIssueMessage } from "@/lib/forms/validation-messages";
 import { registerServiceWorker } from "@/lib/push/register";
 import { captureInstallPrompt } from "@/lib/pwa/install";
+import { canStageShares, shareDrafts } from "@/lib/sharing/browser-store";
 import { z } from "zod";
 import "./styles.css";
 
@@ -22,6 +23,7 @@ z.config({ customError: schemaIssueMessage });
 if (!isDesktop()) {
   registerServiceWorker();
   captureInstallPrompt();
+  if (canStageShares()) void shareDrafts.prune().catch(() => {});
 }
 
 const queryClient = createAppQueryClient();

@@ -46,6 +46,29 @@ const service = createMessagingService({
 });
 const input = { organizationId: "org", conversationId: crypto.randomUUID() };
 
+test("a staged message cannot be sent as a different account even within the same workspace", async () => {
+  const scope = scopeFixture();
+  let writes = 0;
+  scope.repositories = {
+    ...scope.repositories,
+    messaging: {
+      ...scope.repositories.messaging,
+      sendMessage: async () => {
+        writes++;
+        throw new Error("The account guard must reject this before writing.");
+      },
+    },
+  };
+  expect(
+    await service.sendMessage(scope, {
+      ...input,
+      expectedUserId: "previous-account",
+      body: "Private shared content",
+    }),
+  ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(writes).toBe(0);
+});
+
 test("shared links offer no next page when only messages without links are older", async () => {
   const scope = linkSourceScope([
     "https://github.com/acme/app/issues/1",

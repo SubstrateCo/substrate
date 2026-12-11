@@ -52,6 +52,7 @@ import {
   hasPendingMeetingRings,
 } from "./features/meetings/rings/rings";
 import { createMessagingRepository } from "./features/messaging/service";
+import { recentShareChannels } from "./features/messaging/share-targets";
 import {
   readSharingInvitation,
   declineSharingInvitation,
@@ -126,6 +127,7 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
       createSharingService(db, { userId: owner.userId, organizationId }).accept(id),
   });
   return {
+    recentShareChannels: () => recentShareChannels(db, owner.userId),
     attention: () => accountAttention(db, owner.userId),
     agentAlerts: () => agentWorkAlerts(db, owner.userId),
     notifications: domain(

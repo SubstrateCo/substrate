@@ -48,6 +48,8 @@ export const messageInput = messageListInput
     body: z.string().trim().max(messagingLimits.body),
     attachmentFileIds: attachmentFileIds.optional(),
     requestId: z.uuid().optional(),
+    /** Reject a staged send if the browser has since signed in to a different account. */
+    expectedUserId: z.string().min(1).max(200).optional(),
   })
   .refine((input) => !!input.body || !!input.attachmentFileIds?.length, "Add text or a file.");
 export const reactionInput = workspaceInput.extend({

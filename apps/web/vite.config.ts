@@ -60,6 +60,12 @@ export default defineConfig(({ mode }) => {
           description: "Messages, tasks, agents and CRM in one workspace.",
           start_url: "/messages",
           scope: "/",
+          share_target: {
+            action: "/share/receive",
+            method: "POST",
+            enctype: "application/x-www-form-urlencoded",
+            params: { title: "title", text: "text", url: "url" },
+          },
           display: "fullscreen",
           // Match the dark --rail: some Android WebAPKs keep this navigation-bar color
           // after page theme changes. This also makes the launch splash dark in both themes.

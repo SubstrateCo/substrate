@@ -65,6 +65,10 @@ export const queryKeys = {
   sharingInvitations: ["sharing-invitations"] as const,
   session: ["auth", "session"] as const,
   user: (userId: string) => ["users", userId] as const,
+  incomingShare: (userId: string, draftId: string) =>
+    [...queryKeys.user(userId), "incoming-share", draftId] as const,
+  recentShareChannels: (userId: string) =>
+    [...queryKeys.user(userId), "recent-share-channels"] as const,
   attention: (userId: string) => [...queryKeys.user(userId), "attention"] as const,
   /** Under attention, so every change that refreshes the count refreshes the list. */
   attentionFocus: (userId: string, organizationId: string) =>
