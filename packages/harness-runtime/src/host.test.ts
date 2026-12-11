@@ -233,10 +233,8 @@ test("old prefix files go at start and when their last session closes", async ()
     await f.host.execute(other);
     await f.host.execute({ type: "close", organizationId: "org-a", sessionId: other.sessionId });
     for (let index = 0; index < 5; index++) await flushMicrotasks();
-    // The open session's file stays; the unused one went at start.
     expect(await readdir(prefixes)).toEqual([prefixFilePath(open.prefix).split("/").at(-1)!]);
     await f.host.execute({ type: "close", organizationId: "org-a", sessionId: open.sessionId });
-    // The prune runs after the close, on the file system.
     for (let wait = 0; wait < 50 && (await readdir(prefixes)).length; wait++)
       await new Promise((resolve) => setTimeout(resolve, 10));
     expect(await readdir(prefixes)).toEqual([]);
@@ -925,7 +923,6 @@ test("opens that wait on one pending open never open the same session twice", as
           record.disconnected = true;
         },
       };
-      // The first native process exits as soon as its session opens.
       return first ? { ...adapter, closed: Promise.resolve() } : adapter;
     },
   });
@@ -937,7 +934,6 @@ test("opens that wait on one pending open never open the same session twice", as
     await first;
     await Promise.all(waiting);
     await f.host.dispose();
-    // One replacement session, and disposal reaches every native process.
     expect(adapters).toHaveLength(2);
     expect(adapters.every((record) => record.disconnected)).toBe(true);
   } finally {

@@ -52,7 +52,6 @@ async function readState(root: string) {
 }
 
 async function writeState(root: string, state: SkillPackages["updates"]) {
-  // Unique per write: a frequency change can overlap an update's state writes.
   const temporary = await safePath(root, `updates.${randomUUID()}.tmp.json`);
   const target = await safePath(root, "updates.json");
   try {
@@ -308,7 +307,6 @@ export async function updateSkillPackages(
     }
     await runUpdate(root);
     for (const skill of await tracked(root)) await activate(directory, harness, root, skill.name);
-    // Re-read: the owner may change the frequency while the update runs.
     await changeState(root, (current) => ({
       ...current,
       lastAttemptAt: now,

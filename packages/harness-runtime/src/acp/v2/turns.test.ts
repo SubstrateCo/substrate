@@ -20,7 +20,6 @@ test(
       stopReason: "end_turn",
       background: [{ type: "subagent", sessionId: "child-1" }],
     });
-    // The subagent finished: the turn now waits quietGraceMs for the agent's follow-up.
     turns.onState({ state: "idle", stopReason: "end_turn", background: [] });
     const answer = Promise.withResolvers<PromptResponse>();
     const steered = turns.steer(() => answer.promise);
@@ -36,3 +35,47 @@ test(
   },
   quietGraceMs + 5_000,
 );
+
+test("a repeated idle does not replace the foreground stop reason", async () => {
+  const turns = new SessionTurns(() => {});
+  const done = turns.prompt(async () => ({ messageId: "u1" }));
+  turns.onUserMessage("u1");
+  await Bun.sleep(0);
+  turns.onState({ state: "running" });
+  turns.onState({
+    state: "idle",
+    stopReason: "end_turn",
+    background: [{ type: "subagent", sessionId: "child-1" }],
+  });
+  turns.onState({ state: "idle", stopReason: "max_tokens", background: [] });
+  turns.cancel();
+  expect(await done).toEqual({ stopReason: "end_turn" });
+});
+
+test("a background follow-up ends at its own idle without a second grace period", async () => {
+  const turns = new SessionTurns(() => {});
+  let ended = false;
+  const done = turns.prompt(async () => ({ messageId: "u1" }));
+  void done.then(() => (ended = true));
+  try {
+    turns.onUserMessage("u1");
+    await Bun.sleep(0);
+    turns.onState({ state: "running" });
+    turns.onState({
+      state: "idle",
+      stopReason: "end_turn",
+      background: [{ type: "subagent", sessionId: "child-1" }],
+    });
+    turns.onState({ state: "idle", stopReason: "end_turn", background: [] });
+    await Bun.sleep(0);
+    expect(ended).toBe(false);
+    turns.onState({ state: "running" });
+    turns.onState({ state: "idle", stopReason: "end_turn", background: [] });
+    await Bun.sleep(0);
+    expect(ended).toBe(true);
+    expect(await done).toEqual({ stopReason: "end_turn" });
+  } finally {
+    turns.cancel();
+    await done;
+  }
+});

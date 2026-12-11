@@ -192,7 +192,6 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
     try {
       sessions.set(live.ref.id, live);
       void live.adapter.closed?.then(() => closeSession(live, "native_exited")).catch(() => {});
-      // configure() closes only open sessions, so one that opened meanwhile checks itself.
       const current = configurations
         .get(command.organizationId)
         ?.agents.find((entry) => entry.id === agent.id && entry.enabled);
@@ -236,7 +235,6 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
       const pending = opening.get(command.sessionId);
       if (pending) {
         await pending.promise;
-        // Another waiter may have started the next open; check again before opening.
         continue;
       }
       const existing = sessions.get(command.sessionId);
@@ -289,7 +287,6 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
     await runLifecycle(
       Effect.tryPromise({
         try: async () => {
-          // Do not cancel the open itself: a late adapter must still be disconnected.
           await pending.promise.catch(() => {});
           await pending.lifecycle.closed;
         },

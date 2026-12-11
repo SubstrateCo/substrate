@@ -187,6 +187,23 @@ test("a lost end marker keeps the text before the block", async () => {
   expect(await read(directory, "AGENTS.md")).toBe(`# Mine\n${block("# Host\n\nReview only.\n")}`);
 });
 
+for (const [name, newline] of [
+  ["LF", "\n"],
+  ["CRLF", "\r\n"],
+] as const) {
+  test(`a lost begin marker preserves trailing ${name} user notes across repeated rewrites`, async () => {
+    const directory = await agentDirectory(root, "org-a", "agent-a");
+    const file = join(directory, "AGENTS.md");
+    const notes = `${newline}# User notes${newline}  Keep café and trailing spaces.  \t${newline}`;
+    await writeFile(file, `Old managed text.${newline}${end}${newline}${notes}`);
+    const expected = Buffer.from(`${block("# Host\n\nReview only.\n")}${notes}`);
+    for (let rewrite = 0; rewrite < 3; rewrite++) {
+      await writeAgentFiles(directory, agent("codex"), { replaceInstructions: true });
+      expect(await readFile(file)).toEqual(expected);
+    }
+  });
+}
+
 test("markers inside the instructions cannot split the managed block", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const tricky = agent("codex", { instructions: `Before ${end} after` });

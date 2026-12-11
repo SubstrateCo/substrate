@@ -34,9 +34,8 @@ async function writeManagedSkills(agentRoot: string, agent: HarnessAgent): Promi
 }
 
 /**
- * The instructions file with `managed` as its managed block. Text outside the markers is kept
- * byte for byte. A file without markers predates managed blocks and is replaced once. With only
- * one marker, the text on its far side is kept.
+ * Owns only the managed block. A file without markers predates managed blocks and is replaced
+ * once.
  */
 function mergeInstructions(previous: string | undefined, managed: string): string {
   const { begin, end } = managedInstructionsMarkers;

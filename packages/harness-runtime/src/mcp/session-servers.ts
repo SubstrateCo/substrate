@@ -71,7 +71,6 @@ export function createSessionServers(
           if (!proxy) {
             const starting = startProxy(credentials!);
             proxy = starting;
-            // A failed start is not kept: the next session tries again.
             void starting.catch(() => {
               if (proxy === starting) proxy = undefined;
             });

@@ -126,7 +126,6 @@ export class SessionUpdatesV2 {
       return text ? { type: "text", text, messageId: update.messageId } : undefined;
     }
     if (SessionUpdate.isAgentMessage(update)) {
-      // Omitted content leaves the message unchanged; null or [] clears it.
       if (update.content === undefined) return undefined;
       const next = (update.content ?? []).map(blockText).join("");
       const shown = this.messages.get(update.messageId) ?? "";

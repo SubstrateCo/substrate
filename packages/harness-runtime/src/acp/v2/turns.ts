@@ -92,7 +92,6 @@ export class SessionTurns {
           clearTimeout(turn.quiet);
           turn.quiet = undefined;
         }
-        // The follow-up started: its own idle ends the turn without another grace period.
         if (!turn.subagents) turn.heldForSubagents = false;
       }
       return;
@@ -109,15 +108,12 @@ export class SessionTurns {
       if (!turn) return;
       turn.subagents = listsSubagent(update.background);
       if (turn.subagents) turn.heldForSubagents = true;
-      // A repeated idle reports a new background list, not another completion: the turn keeps
-      // the idle that ended its foreground work.
       if (!turn.active) {
         if (turn.idle) this.finish(turn);
         return;
       }
       turn.active = false;
       turn.idle = update;
-      // A steer still held now would start a turn of its own: withdraw it.
       for (const submission of turn.submissions)
         if (submission.steer && !submission.acked) submission.withdraw.abort();
       this.finish(turn);
@@ -258,7 +254,6 @@ export class SessionTurns {
         });
         turn.quiet = setTimeout(() => {
           this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
-          // A steer sent during the wait is not settled yet: its settle calls finish again.
           if (turn.submissions.some((entry) => !entry.settled)) return;
           this.resolve(turn);
         }, quietGraceMs);

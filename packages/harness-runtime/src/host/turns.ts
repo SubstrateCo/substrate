@@ -115,8 +115,6 @@ export function createTurnController<Binding>(options: TurnControllerOptions<Bin
             ),
             Effect.forkScoped({ startImmediately: true }),
           );
-          // Losing the race stops observation, not the native process. Escalation drains
-          // the session so its explicit disconnect still runs.
           return yield* Effect.raceFirst(native, Deferred.await(forced));
         }).pipe(
           Effect.scoped,

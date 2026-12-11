@@ -89,7 +89,6 @@ function mcpToolConfig(tool: ToolDescriptor) {
     title: tool.title,
     description: tool.description,
     inputSchema: tool.input,
-    // Undefined publishes no output schema.
     outputSchema: tool.output,
     // Claude Code's per-tool alwaysLoad metadata; other clients may ignore it.
     // https://code.claude.com/docs/en/mcp#per-tool-alwaysload
@@ -180,7 +179,6 @@ async function callTool<Binding>(
     if (!live()) throw new Error("Credential revoked or expired");
     if (!lease.options.tools.includes(name)) throw new Error("Tool not offered on this lease");
     const turn = lease.context;
-    // The turn's own sequence map: a later bind must not renumber this turn's files.
     const outputs = lease.outputs;
     if (!turn)
       return {
@@ -228,14 +226,12 @@ async function callTool<Binding>(
     const { data } = result;
     const policy = provider.outputPolicy(name);
     const sequence = (outputs.get(name) ?? 0) + 1;
-    // Reserve before the write so a concurrent call of the same tool gets another file.
     if (policy === "offload") outputs.set(name, sequence);
     const offloaded =
       policy === "offload"
         ? await offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields)
         : undefined;
     if (!offloaded) return jsonResult(data);
-    // Code that calls the tool reads the whole result; a model reading text gets the summary.
     return {
       structuredContent: data,
       content: [{ type: "text", text: JSON.stringify(offloaded) }],
@@ -257,9 +253,7 @@ export async function createStartupMcp<Binding>(
   const log: McpLog = (event, fields) => {
     try {
       options.log?.(event, fields);
-    } catch {
-      // Diagnostics must never change a tool call's outcome.
-    }
+    } catch {}
   };
   const leases = new Map<string, LeaseState<Binding>>();
   const valid = (lease: LeaseState<Binding>) =>

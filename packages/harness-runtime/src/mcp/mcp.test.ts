@@ -294,7 +294,6 @@ test("results above the offload limit are written inside the folder and the text
     mcp.lease.bind(turn);
     const result = await mcp.client.callTool({ name: "list_projects", arguments: {} });
     const path = `.substrate/outputs/${binding.turnId}/list_projects-1.json`;
-    // Code reads the whole result; a model reading the text gets the summary and the path.
     expect(result.structuredContent).toEqual({ items, nextCursor: null });
     expect(JSON.parse(text(result))).toMatchObject({ truncated: true, path });
     expect(text(result)).not.toContain(items.at(-1)!.id);
@@ -520,6 +519,38 @@ test("failed calls are logged with the tool, the cause and the session", async (
     ]);
   } finally {
     await client.close();
+    await host.close();
+  }
+});
+
+test("a failing logger does not replace rejected or unavailable tool results", async () => {
+  const tools = testToolProvider(async (call) => {
+    if (call.tool === "list_projects") throw new Error("provider offline");
+    return { success: false, error: { code: "NOT_FOUND", message: "Missing record." } };
+  });
+  let logAttempts = 0;
+  const host = await createStartupMcp(tools.provider, {
+    log: () => {
+      logAttempts++;
+      throw new Error("logger offline");
+    },
+  });
+  const lease = host.issue(leaseOptions());
+  try {
+    lease.bind(turn);
+    const rejected = await lease.endpoint!.call("delete_record", { recordId: "missing" });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.parse(rejected.content[0].text)).toEqual({
+      code: "NOT_FOUND",
+      message: "Missing record.",
+      hint: testHint("NOT_FOUND"),
+    });
+    const unavailable = await lease.endpoint!.call("list_projects", {});
+    expect(unavailable.isError).toBe(true);
+    expect(unavailable.content[0].text).toContain("unavailable");
+    expect(unavailable.content[0].text).not.toContain("logger offline");
+    expect(logAttempts).toBe(2);
+  } finally {
     await host.close();
   }
 });

@@ -274,7 +274,6 @@ function jsonRpcRequestId(body: Buffer) {
 
 /** Rewrites the data of `endpoint` events in a server-sent event stream. */
 function endpointRewriter(rewrite: (data: string) => string) {
-  // Keeps a UTF-8 character that is split between chunks whole.
   const decoder = new StringDecoder("utf8");
   let buffered = "";
   let event = "";

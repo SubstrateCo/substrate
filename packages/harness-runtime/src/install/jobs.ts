@@ -158,7 +158,6 @@ export function createInstalls(options: InstallOptions) {
       );
     const target = await options.latest?.(harness).catch(() => undefined);
     await options.beforeStart?.(harness);
-    // dispose() may run while detection is pending; no command starts after it.
     if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
     const command = resolveUpdate(harness, detection.cli.command);
     const job: Job = {

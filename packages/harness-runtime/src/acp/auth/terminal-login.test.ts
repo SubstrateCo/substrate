@@ -1,3 +1,4 @@
+import * as nativeProcess from "../../process/process.ts";
 import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
 import {
   allowedLoginEnvironmentKey,
@@ -5,8 +6,10 @@ import {
   startTerminalLogin,
   stripAnsi,
 } from "./terminal-login.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
+import { PassThrough } from "node:stream";
 
 const script = `
 const [mode, ...rest] = process.argv.slice(1);
@@ -93,6 +96,33 @@ describe("terminal output", () => {
 });
 
 describe("terminal login process", () => {
+  test("a stdin pipe error after exit does not change the completed login", async () => {
+    const child: Pick<nativeProcess.NativeProcess, "stdin" | "stdout" | "stderr"> & EventEmitter =
+      Object.assign(new EventEmitter(), {
+        stdin: new PassThrough(),
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+      });
+    const spawn = spyOn(nativeProcess, "launch").mockImplementation(() => {
+      // SAFETY: this fake supplies the streams and process events used by startTerminalLogin.
+      return child as nativeProcess.NativeProcess;
+    });
+    try {
+      const { login } = run(["argv"]);
+      child.emit("close", 0, null);
+      expect(await login.done).toBe(true);
+      expect(() =>
+        child.stdin.emit("error", Object.assign(new Error("closed pipe"), { code: "EPIPE" })),
+      ).not.toThrow();
+      expect(await login.done).toBe(true);
+    } finally {
+      spawn.mockRestore();
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
+  });
+
   test("passes each method argument as its own argv entry, without a shell", async () => {
     const { login, output } = run(["argv", "--flag", "two words", "$(echo no)"]);
     expect(await login.done).toBe(true);

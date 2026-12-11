@@ -74,7 +74,6 @@ export function createHarnessReadiness(options: {
           entry.checkedAt = options.now();
           entry.inspection = { ...base, checkedAt: entry.checkedAt };
           changed(harness);
-          // Release metadata is optional enrichment, never part of the availability gate.
           void inspectHarness(harness, { ...sources, latest: (kind) => options.latest(kind) })
             .then((enriched) => {
               if (disposed || detections.get(harness) !== entry) return;

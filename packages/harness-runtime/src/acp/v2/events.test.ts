@@ -1,6 +1,6 @@
 import { HarnessError } from "../../errors.ts";
 import { acpAuthRequired } from "../api.ts";
-import { stopResultV2 } from "./events.ts";
+import { SessionUpdatesV2, stopResultV2 } from "./events.ts";
 import { expect, test } from "bun:test";
 
 test("an auth error in the final idle state requires native sign-in", () => {
@@ -28,5 +28,47 @@ test("a final-state error without details uses the fallback message", () => {
       code: "native-request",
       message: "The agent turn failed.",
     });
+  }
+});
+
+test("omitted message content preserves the text already shown", () => {
+  const updates = new SessionUpdatesV2();
+  expect(
+    updates.reduce({
+      sessionUpdate: "agent_message",
+      messageId: "message-a",
+      content: [{ type: "text", text: "Hello" }],
+    }),
+  ).toEqual({ type: "text", messageId: "message-a", text: "Hello" });
+  expect(
+    updates.reduce({ sessionUpdate: "agent_message", messageId: "message-a" }),
+  ).toBeUndefined();
+  expect(
+    updates.reduce({
+      sessionUpdate: "agent_message",
+      messageId: "message-a",
+      content: [{ type: "text", text: "Hello again" }],
+    }),
+  ).toEqual({ type: "text", messageId: "message-a", text: " again" });
+});
+
+test("null and empty message content reset the append-only baseline", () => {
+  for (const content of [null, []]) {
+    const updates = new SessionUpdatesV2();
+    updates.reduce({
+      sessionUpdate: "agent_message",
+      messageId: "message-a",
+      content: [{ type: "text", text: "Before" }],
+    });
+    expect(
+      updates.reduce({ sessionUpdate: "agent_message", messageId: "message-a", content }),
+    ).toBeUndefined();
+    expect(
+      updates.reduce({
+        sessionUpdate: "agent_message",
+        messageId: "message-a",
+        content: [{ type: "text", text: "After" }],
+      }),
+    ).toEqual({ type: "text", messageId: "message-a", text: "After" });
   }
 });

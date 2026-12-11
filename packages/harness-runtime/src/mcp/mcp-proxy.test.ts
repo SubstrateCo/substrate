@@ -76,7 +76,6 @@ test("the proxy adds the connection's credentials and plain headers upstream", a
   expect(response.headers.get("mcp-session-id")).toBe("s-1");
   expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 7, result: { tools: [] } });
   expect(remote.seen).toEqual([{ url: "/mcp", authorization: "Bearer vault-token", team: "eng" }]);
-  // Credentials are cached for the route until a server rejects them.
   await call(lease);
   expect(f.requests).toEqual([{ organizationId: "org-a", connectionId: "linear" }]);
 });

@@ -87,7 +87,6 @@ export function startTerminalLogin(
   };
   child.stdout.on("data", forward(0));
   child.stderr.on("data", forward(1));
-  // A closed pipe after exit must not crash the worker.
   child.stdin.on("error", () => {});
   const done = new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {

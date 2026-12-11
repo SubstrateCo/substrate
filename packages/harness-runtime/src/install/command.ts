@@ -20,9 +20,7 @@ export const runUpdateCommand = Effect.fn("harness.runUpdateCommand")(function* 
           PATH: options.path,
           ...command.env,
         });
-        // Cancellation can remove the callback listeners before spawn reports an error.
         process.once("error", () => {});
-        // A closed stdin may report EPIPE while the scoped process is stopping.
         process.stdin.on("error", () => {});
         return process;
       },

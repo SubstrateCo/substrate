@@ -56,10 +56,7 @@ export async function prepareHarnessEnvironment(
   const definition: HarnessDefinition = harnessDefinitions[harness];
   let prefixFile: string | undefined;
   if (definition.prefixChannel === "instructions") {
-    // Immutable prefix files keep concurrent sessions' policy and memory separate in one cwd.
-    // A file pruned while no session used it is written again here.
     prefixFile = await safePath(folder, prefixFilePath(prefix), false, true);
-    // A reused file becomes young again, so a prune keeps it while this session opens.
     const now = new Date();
     const reused = await utimes(prefixFile, now, now).then(
       () => true,

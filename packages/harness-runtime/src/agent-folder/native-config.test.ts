@@ -220,7 +220,6 @@ test("a paused agent gets its folder on reset, then keeps the skills saved into 
           },
         ],
       });
-      // Configuring writes nothing for a paused agent, so local file operations have no folder.
       await rejects(host.scanConfiguration(scope));
       await host.resetDefaults(scope);
       for (const skill of skills) await host.saveSkill({ ...scope, skill });

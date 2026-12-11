@@ -326,8 +326,6 @@ class AcpAdapter {
       throw new HarnessError("turn-not-live", "The turn ended before the input arrived.");
     if (outcome !== "injected")
       throw new HarnessError("native-request", `Steering returned ${outcome}.`);
-    // The agent took the input but answered after the turn ended, so the model may not have
-    // seen it. Report it as uncertain: neither consumed by that turn nor undelivered.
     if (this.turnState !== turn)
       throw new HarnessError(
         "native-request",
@@ -417,7 +415,6 @@ export async function createAcpAdapter(
       { log: options.log, model: options.context.model, ...deps },
     );
   } catch (error) {
-    // This deadline is the only signal here; when it ends the connect, it is a timeout.
     if (setupSignal.aborted)
       throw new HarnessError("process-timeout", "ACP initialize timed out.", { cause: error });
     throw error;

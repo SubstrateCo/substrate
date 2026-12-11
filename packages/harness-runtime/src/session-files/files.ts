@@ -32,7 +32,6 @@ async function readWithin(root: string, path: string, maxBytes: number): Promise
   const rel = relative(root, target);
   if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`))
     return { refused: "outside-folders" };
-  // Inside the folder, the only path safePath refuses is one through a symlink or junction.
   const resolved = await safePath(root, path).catch((error: Error) => {
     if (error instanceof HarnessError && error.code === "unsafe-path") return undefined;
     throw error;
@@ -78,7 +77,6 @@ export async function readSessionFile(folders: readonly string[], path: string, 
   for (const root of roots) {
     const read = await readWithin(root, path, maxBytes);
     if (!("refused" in read)) return read;
-    // The folder that holds the file explains the refusal best; a miss elsewhere says less.
     if (
       failure === "outside-folders" ||
       (failure === "not-found" && read.refused !== "outside-folders")

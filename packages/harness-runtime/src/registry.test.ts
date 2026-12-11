@@ -5,7 +5,7 @@ import {
 } from "./agent-folder/prefix-files.ts";
 import { prepareHarnessEnvironment } from "./registry.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, unlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -24,7 +24,15 @@ test("a reused old prefix file survives a prune while its session opens", async 
   const old = (Date.now() - 2 * prefixFileMinAgeMs) / 1000;
   await utimes(file, old, old);
   await prepareHarnessEnvironment("opencode", root, prefix);
-  // Another session of this folder closes before the opening one is in the host's open set.
   expect(await prunePrefixFiles(root, new Set(), Date.now())).toBe(0);
+  expect(await readFile(file, "utf8")).toBe(prefix);
+});
+
+test("opening restores a prefix file that was removed between sessions", async () => {
+  const prefix = "# Managed policy\n";
+  const file = join(root, prefixFilePath(prefix));
+  await prepareHarnessEnvironment("opencode", root, prefix);
+  await unlink(file);
+  await prepareHarnessEnvironment("opencode", root, prefix);
   expect(await readFile(file, "utf8")).toBe(prefix);
 });

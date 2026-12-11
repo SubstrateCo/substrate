@@ -615,7 +615,6 @@ test("a steer the agent confirms after its turn ended is uncertain, not consumed
       (error: Error) => error,
     );
     expect(await done).toMatchObject({ status: "completed", consumedInputIds: ["a"] });
-    // native-request is neither consumed nor undelivered: the owner's input is uncertain.
     expect(await steered).toMatchObject({ code: "native-request" });
     expect(f.events.some((event) => event.body.type === "input.consumed")).toBe(false);
   } finally {

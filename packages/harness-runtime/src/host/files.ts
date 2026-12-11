@@ -145,7 +145,6 @@ export function createHostFiles(options: HostFileOptions) {
         ?.agents.find((agent) => agent.id === scope.agentId && agent.harness === scope.harness);
       if (!agent)
         throw new HarnessError("agent-not-found", "Agent is not configured for this harness.");
-      // Explicit setup can prepare files while the agent remains paused.
       await writeAgentFiles(await directory(scope, true), agent, { replaceInstructions: true });
     },
   };

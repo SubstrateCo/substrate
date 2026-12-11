@@ -28,9 +28,7 @@ export function diagnosticLog(log?: AcpDiagnosticLog, context: AcpDiagnosticFiel
   return (event: string, fields: AcpDiagnosticFields = {}) => {
     try {
       log?.(event, { ...context, ...fields });
-    } catch {
-      // Diagnostics must never change an ACP operation's outcome.
-    }
+    } catch {}
   };
 }
 

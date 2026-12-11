@@ -53,6 +53,17 @@ test("logging failures do not prevent successful ACP operations", async () => {
   expect(await logOperation(log, "prompt", async () => "private reply")).toBe("private reply");
 });
 
+test("logging failures do not replace the original ACP failure", async () => {
+  const log = diagnosticLog(() => {
+    throw new Error("disk full");
+  });
+  const failure = new HarnessError("native-request", "Agent unavailable");
+  const result = await logOperation(log, "prompt", () => Promise.reject(failure)).catch(
+    (error: Error) => error,
+  );
+  expect(result).toBe(failure);
+});
+
 test("auth status is recorded without logging arbitrary operation results", async () => {
   const entries: AcpDiagnosticFields[] = [];
   const log = diagnosticLog((_event, fields) => entries.push(fields), { harness: "codex" });

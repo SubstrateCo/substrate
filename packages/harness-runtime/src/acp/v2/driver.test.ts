@@ -181,7 +181,6 @@ test("an idle that lists a running subagent keeps the turn open for the agent's 
   expect(ended).toBe(false);
   await gate(1);
   f.agent().release();
-  // The list is empty, but the agent may still start a follow-up: the grace period holds.
   await d.seen((update) => update.type === "text" && update.text === " (subagent finished)");
   expect(ended).toBe(false);
   await gate(2);
@@ -241,8 +240,6 @@ test("a cancel after the foreground idle ends a turn held for a subagent", async
   const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
   const done = f.connection.prompt(opened.sessionId, "go");
   await f.agent().until((record) => record.waits.includes("waitForRelease"));
-  // The agent has no foreground work to cancel, so it sends no cancelled idle. The subagent is
-  // never released: the turn ends only because of the cancel, with the reported stop reason.
   await f.connection.cancel(opened.sessionId);
   expect(await done).toEqual({ stopReason: "end_turn" });
   await f.live.close();

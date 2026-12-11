@@ -226,7 +226,6 @@ export function createSignIns(options: SignInOptions) {
     },
     write(input: { loginId: string; text: string }) {
       const login = find(input.loginId);
-      // Opening the verification link acknowledges URL elicitation without sending a code.
       if (login.status === "running" && login.verification && input.text === "") {
         login.verify?.();
         return;

@@ -68,7 +68,6 @@ test("a session with a working folder uploads from it and from its own folder", 
   await writeFile(join(folder, "saved.txt"), "saved");
   await writeFile(join(directory, "secret.txt"), "secret");
   const folders = [project, folder];
-  // A relative path starts at the working folder, where the agent's commands run.
   expect(await readSessionFile(folders, "out/clip.mp4", 5)).toEqual({
     filename: "clip.mp4",
     bytes: Buffer.from("video"),
@@ -76,7 +75,6 @@ test("a session with a working folder uploads from it and from its own folder", 
   expect((await readSessionFile(folders, join(project, "out", "clip.mp4"), 5)).filename).toBe(
     "clip.mp4",
   );
-  // Results the runtime saved in the agent's own folder stay readable by their relative path.
   expect((await readSessionFile(folders, "saved.txt", 5)).filename).toBe("saved.txt");
   expect((await readSessionFile(folders, join(folder, "saved.txt"), 5)).filename).toBe("saved.txt");
   const canonical = [await realpath(project), await realpath(folder)];
@@ -84,4 +82,28 @@ test("a session with a working folder uploads from it and from its own folder", 
     reason: "outside-folders",
     folders: canonical,
   });
+});
+
+test("relative reads prefer the working folder when both folders contain the path", async () => {
+  const project = join(directory, "project");
+  await mkdir(project);
+  await writeFile(join(project, "result.txt"), "workspace");
+  await writeFile(join(folder, "result.txt"), "managed");
+  expect(await readSessionFile([project, folder], "result.txt", 20)).toEqual({
+    filename: "result.txt",
+    bytes: Buffer.from("workspace"),
+  });
+});
+
+test("a file's refusal takes priority over a miss in another session folder", async () => {
+  const project = join(directory, "project");
+  await mkdir(project);
+  await writeFile(join(folder, "empty.txt"), "");
+  for (const folders of [
+    [project, folder],
+    [folder, project],
+  ]) {
+    await rejects(readSessionFile(folders, "empty.txt", 10), { reason: "empty" });
+    await rejects(readSessionFile(folders, join(folder, "empty.txt"), 10), { reason: "empty" });
+  }
 });
