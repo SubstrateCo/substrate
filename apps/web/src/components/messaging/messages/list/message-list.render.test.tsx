@@ -40,21 +40,21 @@ await mock.module("@tanstack/react-router", () => ({
 }));
 const links = { ...(await import("@/queries/context/links")) };
 let contextGate: Promise<void> | undefined;
+const contextRequests: string[][] = [];
 await mock.module("@/queries/context/links", () => ({
   ...links,
-  messagePageOptions: (organizationId: string, conversationId: string, ids: string[]) => ({
-    queryKey: ["message-page", organizationId, conversationId, ids],
-    queryFn: async () => {
+  messagePageOptions: (organizationId: string, conversationId: string, ids: string[]) =>
+    links.messagePageOptions(organizationId, conversationId, ids, async ({ data }) => {
+      contextRequests.push(data.messageIds);
       await contextGate;
-      return ids.map((messageId) => ({
+      return data.messageIds.map((messageId) => ({
         messageId,
         messaging: [],
         links: [],
         people: [],
         agents: [],
       }));
-    },
-  }),
+    }),
 }));
 const Providers = await appProviders();
 const { MessageList } = await import("./message-list");
@@ -118,6 +118,22 @@ test("the message list is the compiled production component", () => {
 
 const arriving = (view: ReturnType<typeof render>, body: string) =>
   view.getByText(body).getAttribute("data-arriving") === "true";
+
+test("deleted messages stay visible without sending their IDs for reference resolution", async () => {
+  const deleted = { ...message(40), deletedAt: new Date().toISOString() };
+  const live = message(41);
+  contexts.clear();
+  contextRequests.length = 0;
+  const view = render(<List messages={[deleted]} />);
+  try {
+    expect(view.getByText(deleted.body)).toBeTruthy();
+    act(() => view.rerender(<List messages={[deleted, live]} />));
+    await waitFor(() => expect(contexts.get(live.id)?.data?.messageId).toBe(live.id));
+    expect(contextRequests).toEqual([[live.id]]);
+  } finally {
+    view.unmount();
+  }
+});
 
 test("the active thread follows selection, clears on close, and keeps settled roots reachable", () => {
   const first = message(1);

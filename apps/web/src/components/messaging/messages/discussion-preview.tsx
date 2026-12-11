@@ -16,7 +16,7 @@ import { PanelSection } from "@/components/records/panel/panel-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
-import { messagePageOptions } from "@/queries/context/links";
+import { messageContextIds, messagePageOptions } from "@/queries/context/links";
 
 const previewLimit = 5;
 
@@ -53,7 +53,7 @@ export function DiscussionPreview({
     messagePageOptions(
       organizationId,
       conversationId ?? "",
-      conversationId ? latest.map((message) => message.id) : [],
+      conversationId ? messageContextIds(latest) : [],
     ),
   );
   return (

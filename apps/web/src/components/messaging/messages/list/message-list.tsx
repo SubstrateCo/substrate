@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel, isSameDay } from "@/lib/format/date";
 import type { ConversationOpeningPosition } from "@/lib/messaging/conversations";
-import { messagePageOptions } from "@/queries/context/links";
+import { messageContextIds, messagePageOptions } from "@/queries/context/links";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
 export function MessageList({
@@ -70,11 +70,7 @@ export function MessageList({
 }) {
   const { organizationId } = useWorkspaceScope();
   const context = useQuery({
-    ...messagePageOptions(
-      organizationId,
-      conversationId,
-      messages.map((message) => message.id),
-    ),
+    ...messagePageOptions(organizationId, conversationId, messageContextIds(messages)),
     placeholderData: keepPreviousData,
     select: samePage,
   });

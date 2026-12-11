@@ -15,6 +15,14 @@ import {
   type MessagePageContext,
 } from "@/api/context/links";
 import { loadMessageTarget } from "@/api/context/message-targets";
+import type { Message } from "@/api/messaging/requests";
+
+/** Timelines and their open threads must share the same page key. */
+export function messageContextIds(messages: readonly Pick<Message, "id" | "deletedAt">[]) {
+  const ids: string[] = [];
+  for (const message of messages) if (!message.deletedAt) ids.push(message.id);
+  return ids;
+}
 
 export const messagePageOptions = (
   organizationId: string,

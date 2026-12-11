@@ -32,7 +32,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
-import { messagePageOptions } from "@/queries/context/links";
+import { messageContextIds, messagePageOptions } from "@/queries/context/links";
 import { useConversationRead } from "@/queries/messaging/unread/read-state";
 import { MessagesSquare, X } from "lucide-react";
 
@@ -144,8 +144,8 @@ function useRootContext(
   contextMessageIds: string[],
   root?: Message,
 ): MessageContextState {
-  const reuseContext = !!root && contextMessageIds.includes(root.id);
-  const rootMessageIds = root ? [root.id] : [];
+  const reuseContext = !!root && !root.deletedAt && contextMessageIds.includes(root.id);
+  const rootMessageIds = root && !root.deletedAt ? [root.id] : [];
   const rootContext = useQuery({
     ...messagePageOptions(
       organizationId,
@@ -263,7 +263,7 @@ function ThreadAside({
           key={activeThreadId}
           conversationId={conversation.id}
           threadId={activeThreadId}
-          contextMessageIds={timeline.map((message) => message.id)}
+          contextMessageIds={messageContextIds(timeline)}
           root={thread.root}
           targetMessage={thread.message}
           canPost={conversation.canPost}
