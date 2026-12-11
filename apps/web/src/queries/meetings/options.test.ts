@@ -145,13 +145,13 @@ test("healthy heartbeat snapshots avoid GETs, but a stalled signaling queue stil
   const unsubscribe = observer.subscribe(() => {});
   try {
     for (let second = 5; second <= 60; second += 5) {
-      await advanceTimersAsync(5_000);
+      await advanceTimersAsync(5_000, 1_000);
       client.setQueryData(options.queryKey, activeMeeting);
     }
     expect(reads).toBe(0);
-    await advanceTimersAsync(14_000);
+    await advanceTimersAsync(14_000, 1_000);
     expect(reads).toBe(0);
-    await advanceTimersAsync(1_000);
+    await advanceTimersAsync(1_000, 1_000);
     expect(reads).toBe(1);
     expect(observer.getCurrentResult().data).toEqual(ended);
   } finally {
@@ -227,10 +227,10 @@ test("prejoin recovers missed changes with two snapshot GETs per minute", async 
   });
   const unsubscribe = observer.subscribe(() => {});
   try {
-    await advanceTimersAsync(30_000);
+    await advanceTimersAsync(30_000, 1_000);
     expect(reads).toBe(1);
     expect(observer.getCurrentResult().data).toEqual(activeMeeting);
-    await advanceTimersAsync(30_000);
+    await advanceTimersAsync(30_000, 1_000);
     expect(reads).toBe(2);
   } finally {
     unsubscribe();

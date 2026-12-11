@@ -1065,8 +1065,10 @@ test("a running turn's activity hints refresh at most once per 3 seconds and nev
   const client = new QueryClient();
   let server = 0;
   let reads = 0;
+  const readTimes: number[] = [];
   const read = async () => {
     reads++;
+    readTimes.push(Date.now());
     return server;
   };
   const observer = new QueryObserver(client, {
@@ -1082,10 +1084,11 @@ test("a running turn's activity hints refresh at most once per 3 seconds and nev
     for (let hint = 1; hint <= 20; hint++) {
       server = hint;
       await cache.receive({ ...change("agent-work"), scope: "activity" });
-      await advanceTimersAsync(500);
+      await advanceTimersAsync(500, 50);
     }
-    await advanceTimersAsync(10_000);
+    await advanceTimersAsync(10_000, 50);
     expect(reads).toBe(5);
+    expect(readTimes.slice(1).every((time, index) => time - readTimes[index]! >= 3_000)).toBe(true);
     expect(observer.getCurrentResult().data).toBe(20);
   } finally {
     cache.dispose();
