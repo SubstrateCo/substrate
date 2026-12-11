@@ -4,6 +4,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
 import { testRealtimeCache } from "../test-support";
+import { privateQueries, recheckPrivate, resetPrivate } from "./private-access";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -17,6 +18,28 @@ const access = () =>
     organizationId: "org",
     id: crypto.randomUUID(),
   }) as const;
+
+for (const change of ["recheck", "revoke"]) {
+  test(`${change} clears 100 unmounted private records in at most four cache passes`, async () => {
+    const client = new QueryClient();
+    const keys = Array.from({ length: 100 }, (_, i) => queryKeys.project("org", String(i)));
+    for (const key of keys) client.setQueryData(key, "private");
+    const other = queryKeys.project("other", "0");
+    client.setQueryData(other, "other");
+    const scans = vi.spyOn(client.getQueryCache(), "getAll");
+    const matches = privateQueries("org", "user");
+    try {
+      if (change === "recheck") await recheckPrivate(client, matches);
+      else await resetPrivate(client, "org", matches);
+      expect(keys.every((key) => !client.getQueryState(key))).toBe(true);
+      expect(client.getQueryData(other)).toBe("other");
+      expect(scans.mock.calls.length).toBeLessThanOrEqual(4);
+    } finally {
+      scans.mockRestore();
+      client.clear();
+    }
+  });
+}
 
 test("forbidden resets preserve mounted observers for a later authorized ready resync", async () => {
   const client = new QueryClient();
