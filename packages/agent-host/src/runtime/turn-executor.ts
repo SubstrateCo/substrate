@@ -40,7 +40,7 @@ import { createScopedMemory, memoryChanges } from "./memory/memory.ts";
 import { reflectInput } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
-import { RuntimeWorkError, type RuntimeWork } from "./work.ts";
+import { runtimeCall, type RuntimeWork, type RuntimeWorkError } from "./work.ts";
 import { Deferred, Effect } from "effect";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -117,6 +117,7 @@ export function createTurnExecutor(
     /** How many host cycles have read the live turns so far. */
     cycles: () => number;
     work: RuntimeWork;
+    schedule: (task: Effect.Effect<void>) => () => void;
   },
 ) {
   const live = new Map<string, LiveTurn>();
@@ -656,7 +657,7 @@ export function createTurnExecutor(
             committed: false,
           }
         : null,
-      chain: Promise.resolve(),
+      events: deps.work.serial(),
       ended: Deferred.makeUnsafe<void>(),
     };
     live.set(turn.id, state);
@@ -674,7 +675,7 @@ export function createTurnExecutor(
       });
     } catch (error) {
       if (live.get(turn.id) !== state) return;
-      await state.chain;
+      await Effect.runPromise(state.events.drain);
       if (live.get(turn.id) !== state) return;
       if (transient(error)) return lostNative(state, { close: true });
       return needsAttention(ref, "failed", "The agent's turn could not start.");
@@ -704,7 +705,7 @@ export function createTurnExecutor(
     const late = stopRequests.get(turn.id);
     if (late) {
       stopRequests.delete(turn.id);
-      await requestStop(turn.id, late);
+      await Effect.runPromise(requestStop(turn.id, late));
     }
     // A cycle that read the live turns while this one started could not steer into it: run
     // another. Without one, nothing for this turn waits, and hints bring what comes later.
@@ -999,72 +1000,75 @@ export function createTurnExecutor(
       context.changed({ userAgentId: latest.userAgentId });
   }
 
-  let outside = Promise.resolve();
+  const outside = deps.work.serial();
 
-  async function interrupt(turnId: string): Promise<InterruptResult> {
+  const interrupt = Effect.fn("agentHost.interrupt")(function* (
+    turnId: string,
+  ): Effect.fn.Return<InterruptResult> {
     const state = live.get(turnId);
     if (!state) return "gone";
-    return Effect.runPromise(
-      Effect.tryPromise({
-        try: () =>
-          context.harness.execute({
-            type: "interrupt",
-            organizationId: org,
-            sessionId: state.sessionId,
-            turnId,
-          }),
-        catch: (cause) => new RuntimeWorkError({ cause }),
-      }).pipe(
-        Effect.map((receipt): InterruptResult => {
-          state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
-          return "sent";
-        }),
-        Effect.catch((error) =>
-          Effect.succeed<InterruptResult>(
-            errorCode(error.cause) === "no-live-turn" ? "gone" : "failed",
-          ),
+    return yield* runtimeCall(() =>
+      context.harness.execute({
+        type: "interrupt",
+        organizationId: org,
+        sessionId: state.sessionId,
+        turnId,
+      }),
+    ).pipe(
+      Effect.map((receipt): InterruptResult => {
+        state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
+        return "sent";
+      }),
+      Effect.catch((error) =>
+        Effect.succeed<InterruptResult>(
+          errorCode(error.cause) === "no-live-turn" ? "gone" : "failed",
         ),
-        Effect.raceFirst(Deferred.await(state.ended).pipe(Effect.as<InterruptResult>("gone"))),
       ),
+      Effect.raceFirst(Deferred.await(state.ended).pipe(Effect.as<InterruptResult>("gone"))),
     );
-  }
+  });
 
   async function abandon(turnId: string, result: TurnResult) {
     const state = live.get(turnId);
     if (state) await finish(state, result);
   }
 
-  async function closeSessions(states: LiveTurn[]) {
-    for (const state of states) await closeNative(state.sessionId);
-  }
+  const closeSessions = Effect.fn("agentHost.closeSessions")(function* (states: LiveTurn[]) {
+    for (const state of states) yield* runtimeCall(() => closeNative(state.sessionId));
+  });
 
-  async function interruptAndCloseSessions(states: LiveTurn[]) {
+  const interruptAndCloseSessions = Effect.fn("agentHost.interruptAndCloseSessions")(function* (
+    states: LiveTurn[],
+  ) {
     for (const state of states) {
-      await interrupt(state.turnId);
-      await closeNative(state.sessionId);
+      yield* interrupt(state.turnId);
+      yield* runtimeCall(() => closeNative(state.sessionId));
     }
-  }
+  });
 
-  async function end(
+  const end = Effect.fn("agentHost.end")(function* (
     turnIds: string[],
     interruption: TurnInterruption,
-    stopNative: (states: LiveTurn[]) => Promise<void> = closeSessions,
+    stopNative: (states: LiveTurn[]) => Effect.Effect<void, RuntimeWorkError> = closeSessions,
   ) {
     const states = turnIds.flatMap((turnId) => {
       const state = live.get(turnId);
       return state ? [state] : [];
     });
     for (const state of states) state.stopping ??= interruption;
-    await stopNative(states);
+    yield* stopNative(states);
     for (const state of states) {
-      await state.chain;
-      await finish(state, { status: "interrupted" }).catch(() =>
-        context.log("Could not end an agent turn."),
+      yield* state.events.drain;
+      yield* runtimeCall(() => finish(state, { status: "interrupted" })).pipe(
+        Effect.catch(() => Effect.sync(() => context.log("Could not end an agent turn."))),
       );
     }
-  }
+  });
 
-  async function requestStop(turnId: string, interruption: TurnInterruption) {
+  const requestStop = Effect.fn("agentHost.requestStop")(function* (
+    turnId: string,
+    interruption: TurnInterruption,
+  ) {
     const state = live.get(turnId);
     if (!state) {
       if (starting.has(turnId)) stopRequests.set(turnId, interruption);
@@ -1072,32 +1076,43 @@ export function createTurnExecutor(
     }
     if (state.stopping) return;
     state.stopping = interruption;
-    const cancel = context.later(() => {
-      if (live.get(turnId) === state)
-        return end([turnId], interruption).catch(() =>
-          context.log("Could not end a stopped agent turn."),
-        );
-    }, stopTimeoutMs);
-    if ((await interrupt(turnId)) === "gone") {
+    const cancel = deps.schedule(
+      Effect.sleep(stopTimeoutMs).pipe(
+        Effect.raceFirst(Deferred.await(state.ended)),
+        Effect.andThen(
+          Effect.sync(() => {
+            if (context.transportAvailable() && live.get(turnId) === state)
+              deps.work.fork(end([turnId], interruption), "Could not end a stopped agent turn.");
+          }),
+        ),
+      ),
+    );
+    if ((yield* interrupt(turnId)) === "gone") {
       cancel();
-      await abandon(turnId, { status: "interrupted" });
+      yield* runtimeCall(() => abandon(turnId, { status: "interrupted" }));
     }
-  }
+  });
 
   function launch(hostTurn: HostTurn) {
     if (!context.transportAvailable()) return;
     const id = hostTurn.turn.id;
     if (hostTurn.session.kind === "memory") keeperTurns.add(id);
     starting.set(id, hostTurn.turn);
-    void deps.work.run(
-      () =>
-        start(hostTurn)
-          .catch(() => needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."))
-          .finally(() => {
+    deps.work.fork(
+      runtimeCall(() => start(hostTurn)).pipe(
+        Effect.catch(() =>
+          runtimeCall(() =>
+            needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."),
+          ),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
             starting.delete(id);
             stopRequests.delete(id);
             if (newerAttempt.delete(id)) context.changed({});
           }),
+        ),
+      ),
       "Could not start an agent turn.",
     );
   }
@@ -1137,10 +1152,12 @@ export function createTurnExecutor(
         const turn = byId.get(state.turnId);
         if (!turn || turn.attempt !== state.attempt) {
           state.released = true;
-          await end([state.turnId], "moved", interruptAndCloseSessions).catch(failed);
+          await Effect.runPromise(end([state.turnId], "moved", interruptAndCloseSessions)).catch(
+            failed,
+          );
         } else if (turn.status === "stopping")
-          void deps.work.run(
-            () => requestStop(state.turnId, turn.interruption ?? "stop"),
+          deps.work.fork(
+            requestStop(state.turnId, turn.interruption ?? "stop"),
             "Could not end an agent turn.",
           );
       }
@@ -1180,41 +1197,37 @@ export function createTurnExecutor(
             (event.generation !== null && event.generation !== state.generation))
         )
           return;
-        const previous = outside;
-        outside = deps.work.run(async () => {
-          await previous;
-          await noteOutside(event, state);
-        }, "Could not record context compaction.");
+        outside.run(
+          runtimeCall(() => noteOutside(event, state)),
+          "Could not record context compaction.",
+        );
         return;
       }
       if (event.type === "session.closed") {
-        const previous = outside;
-        outside = deps.work.run(async () => {
-          await previous;
-          compacting.delete(event.sessionId);
-        }, "Could not clear context compaction.");
+        outside.run(
+          Effect.sync(() => compacting.delete(event.sessionId)),
+          "Could not clear context compaction.",
+        );
       }
       let state: LiveTurn | undefined;
       if (event.turnId) state = live.get(event.turnId);
       else if (event.type === "session.closed")
         state = [...live.values()].find((entry) => entry.sessionId === event.sessionId);
       else if (event.type === "text") {
-        const previous = outside;
-        outside = deps.work.run(async () => {
-          await previous;
-          await noteOutside(event);
-        }, "Could not record agent output.");
+        outside.run(
+          runtimeCall(() => noteOutside(event)),
+          "Could not record agent output.",
+        );
         return;
       }
       if (!state || state.sessionId !== event.sessionId) return;
       if (event.turnId && event.generation !== null && event.generation !== state.generation)
         return;
       const target = state;
-      const previous = target.chain;
-      target.chain = deps.work.run(async () => {
-        await previous;
-        await handle(target, event);
-      }, "Could not record an agent event.");
+      target.events.run(
+        runtimeCall(() => handle(target, event)),
+        "Could not record an agent event.",
+      );
     },
     append,
     progress,

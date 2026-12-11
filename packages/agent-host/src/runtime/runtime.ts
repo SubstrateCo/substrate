@@ -8,14 +8,16 @@ import type { ChangeSink, RuntimeTimers } from "../ports.ts";
 import { createLocalTools } from "../tools/local-tools.ts";
 import { outputView, toolOutputs } from "../turns/tool-results.ts";
 import type { RuntimeContext } from "./context.ts";
+import { createRuntimeCycle } from "./cycle.ts";
 import { createEpochs } from "./epochs.ts";
 import { createInputReceipts } from "./input-receipts.ts";
 import { createReflection } from "./memory/reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
+import { createRuntimeClock, createRuntimeTimers } from "./timers.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
-import { createRuntimeWork } from "./work.ts";
-import { Effect, Exit, Scope } from "effect";
+import { createRuntimeWork, runtimeCall } from "./work.ts";
+import { Effect, Fiber } from "effect";
 
 const cycleIntervalMs = 30_000;
 /**
@@ -41,20 +43,19 @@ export function createAgentWorkRuntime(
 ) {
   let stopped = false;
   let draining = false;
-  const timers = Scope.makeUnsafe();
+  const clock = createRuntimeClock(base, options);
+  const timers = createRuntimeTimers(clock, options);
   // Drain control work before native teardown; keep execution open for terminal events.
-  const control = createRuntimeWork(base.log);
-  const execution = createRuntimeWork(base.log);
+  const control = createRuntimeWork(base.log, clock);
+  const execution = createRuntimeWork(base.log, clock);
   let starting: Promise<void> | undefined;
   let shuttingDown: Promise<void> | undefined;
   let disposal: Promise<void> | undefined;
-  let cycling: Promise<void> | undefined;
-  let again = false;
   let hinted: (() => void) | undefined;
   let reconciledAt = Number.NEGATIVE_INFINITY;
   let deliveredAt = Number.NEGATIVE_INFINITY;
   let due: (() => void) | undefined;
-  let reflecting: Promise<void> | undefined;
+  let reflecting: Fiber.Fiber<void> | undefined;
 
   const context: RuntimeContext = {
     ...base,
@@ -85,17 +86,21 @@ export function createAgentWorkRuntime(
     },
     later(callback, milliseconds) {
       if (!active()) return () => {};
-      const timer = Scope.forkUnsafe(timers);
-      const clear = () => Effect.runSync(Scope.close(timer, Exit.void));
-      const cancel = options.later(() => {
-        clear();
-        if (active())
-          void execution.run(async () => {
-            await callback();
-          }, "Could not run scheduled agent work.");
-      }, milliseconds);
-      Effect.runSync(Scope.addFinalizer(timer, Effect.sync(cancel)));
-      return clear;
+      return timers.schedule(
+        Effect.sleep(milliseconds).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              if (active())
+                execution.fork(
+                  runtimeCall(async () => {
+                    await callback();
+                  }),
+                  "Could not run scheduled agent work.",
+                );
+            }),
+          ),
+        ),
+      );
     },
   };
   const org = context.organizationId;
@@ -103,14 +108,19 @@ export function createAgentWorkRuntime(
   const requests = createRequestBridge(context, {
     report: (live, state) =>
       void execution.run(
-        () => executor.progress(live, { attempt: live.attempt, state }),
+        runtimeCall(() => executor.progress(live, { attempt: live.attempt, state })),
         "Could not report agent request state.",
       ),
     isLive: (live) => executor.live.get(live.turnId) === live,
   });
   const epochs = createEpochs(context);
   let cycles = 0;
-  executor = createTurnExecutor(context, { requests, cycles: () => cycles, work: execution });
+  executor = createTurnExecutor(context, {
+    requests,
+    cycles: () => cycles,
+    work: execution,
+    schedule: (task) => timers.schedule(task),
+  });
   const receipts = createInputReceipts(context);
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
@@ -136,34 +146,44 @@ export function createAgentWorkRuntime(
 
   const active = () => !draining && !stopped && context.transportAvailable();
 
-  async function cycle() {
-    await receipts.flush();
-    await executor.reportEnds();
+  const cycle = Effect.fn("agentHost.cycle")(function* () {
+    yield* runtimeCall(() => receipts.flush());
+    yield* runtimeCall(() => executor.reportEnds());
     if (!active()) return;
     reconciledAt = context.now();
     cycles++;
-    const result = await context.host.reconcile(org, {
-      busySessionIds: executor.busySessionIds(),
-      turns: steering.facts(),
-    });
+    const result = yield* runtimeCall(() =>
+      context.host.reconcile(org, {
+        busySessionIds: executor.busySessionIds(),
+        turns: steering.facts(),
+      }),
+    );
     if (!active()) return;
     wakeAt(result.nextAvailableAt);
-    await executor.reconcile(result.turns);
+    yield* runtimeCall(() => executor.reconcile(result.turns));
     if (!active()) return;
-    await steering.dispatch(result.inputs);
+    yield* runtimeCall(() => steering.dispatch(result.inputs));
     if (!active()) return;
-    await reflect();
-  }
+    yield* reflect();
+  });
+  const cycling = createRuntimeCycle(
+    control,
+    cycle(),
+    active,
+    "Could not reach Substrate for agent work.",
+  );
 
   /** Memory reviews start from local transcripts, so their checks need no reconciliation. */
   function reflect() {
-    if (!active()) return Promise.resolve();
-    reflecting ??= control
-      .run(() => reflection.dispatch(), "Could not check agent memory reviews.")
-      .finally(() => {
-        reflecting = undefined;
-      });
-    return reflecting;
+    return Effect.suspend(() => {
+      if (!active()) return Effect.void;
+      if (!reflecting || reflecting.pollUnsafe())
+        reflecting = control.fork(
+          runtimeCall(() => reflection.dispatch()),
+          "Could not check agent memory reviews.",
+        );
+      return reflecting ? Fiber.join(reflecting) : Effect.void;
+    });
   }
 
   /** One timer for the time the next queued item becomes available; the cycle covers later ones. */
@@ -205,28 +225,20 @@ export function createAgentWorkRuntime(
   function deliver() {
     if (!active()) return Promise.resolve();
     deliveredAt = context.now();
-    return control.run(() => requests.deliver(), "Could not deliver agent answers.");
+    return control.run(
+      runtimeCall(() => requests.deliver()),
+      "Could not deliver agent answers.",
+    );
   }
 
   function pump() {
-    if (!active()) return;
-    if (cycling) {
-      again = true;
-      return;
-    }
-    cycling = control.run(cycle, "Could not reach Substrate for agent work.").finally(() => {
-      cycling = undefined;
-      if (again) {
-        again = false;
-        pump();
-      }
-    });
+    cycling.wake();
   }
 
   function refreshSettings() {
     if (!active()) return Promise.resolve();
     return control.run(
-      () => epochs.refreshSettings(),
+      runtimeCall(() => epochs.refreshSettings()),
       "Could not refresh agent sessions after a settings change.",
     );
   }
@@ -242,9 +254,13 @@ export function createAgentWorkRuntime(
 
   function dispose() {
     stopped = true;
-    Effect.runSync(Scope.close(timers, Exit.void));
+    timers.close();
     requests.dispose();
-    return (disposal ??= Promise.all([control.close(), execution.close()]).then(() => {}));
+    return (disposal ??= Effect.runPromise(
+      Effect.all([control.close, execution.close], { concurrency: "unbounded" }).pipe(
+        Effect.asVoid,
+      ),
+    ));
   }
 
   async function ranHere(turnId: string) {
@@ -254,27 +270,30 @@ export function createAgentWorkRuntime(
   return {
     start() {
       if (!active()) return Promise.resolve();
-      return (starting ??= control.run(async () => {
-        await context.server
-          .register(options.device)
-          .catch(() => context.log("Could not register this desktop."));
-        if (!active()) return;
-        await epochs.rotateOutdatedPolicy().catch(() => {});
-        await refreshSettings();
-        if (!active()) return;
-        const cancel = options.every(() => {
+      return (starting ??= control.run(
+        Effect.gen(function* () {
+          yield* runtimeCall(() => context.server.register(options.device)).pipe(
+            Effect.catch(() => Effect.sync(() => context.log("Could not register this desktop."))),
+          );
           if (!active()) return;
-          if (answersDue()) void deliver();
-          if (!cycleDue()) {
-            if (!cycling) void reflect();
-            return;
-          }
+          yield* runtimeCall(() => epochs.rotateOutdatedPolicy()).pipe(Effect.ignore);
+          yield* runtimeCall(refreshSettings);
+          if (!active()) return;
+          timers.every(() => {
+            if (!active()) return;
+            if (answersDue()) void deliver();
+            if (!cycleDue()) {
+              if (!cycling.busy())
+                void control.run(reflect(), "Could not check agent memory reviews.");
+              return;
+            }
+            pump();
+          }, cycleIntervalMs);
           pump();
-        }, cycleIntervalMs);
-        Effect.runSync(Scope.addFinalizer(timers, Effect.sync(cancel)));
-        pump();
-        await cycling;
-      }, "Could not start agent work."));
+          yield* cycling.idle;
+        }),
+        "Could not start agent work.",
+      ));
     },
     dispose,
     /**
@@ -287,23 +306,25 @@ export function createAgentWorkRuntime(
       if (shuttingDown) return shuttingDown;
       draining = true;
       executor.markStopping("retire");
-      Effect.runSync(Scope.close(timers, Exit.void));
-      return (shuttingDown = (async () => {
-        try {
-          await control.close();
+      timers.close();
+      return (shuttingDown = Effect.runPromise(
+        Effect.gen(function* () {
+          yield* control.close;
           executor.markStopping("retire");
-          await executor.end([...executor.live.keys()], "retire", () =>
-            context.harness
-              .closeOrganization(org)
-              .catch(() => context.log("Could not close the organization's agent sessions.")),
+          yield* executor.end([...executor.live.keys()], "retire", () =>
+            runtimeCall(() => context.harness.closeOrganization(org)).pipe(
+              Effect.catch(() =>
+                Effect.sync(() =>
+                  context.log("Could not close the organization's agent sessions."),
+                ),
+              ),
+            ),
           );
-          await execution.close();
-          await receipts.flush();
-          await executor.reportEnds();
-        } finally {
-          await dispose();
-        }
-      })());
+          yield* execution.close;
+          yield* runtimeCall(() => receipts.flush());
+          yield* runtimeCall(() => executor.reportEnds());
+        }).pipe(Effect.ensuring(Effect.promise(dispose)), Effect.orDie),
+      ));
     },
     /**
      * Agents changed, or hints may have been missed: the next turn synchronizes the harness, and
@@ -320,7 +341,7 @@ export function createAgentWorkRuntime(
       if (options.agentsChanged) executor.unsynchronize();
       await refreshSettings();
       pump();
-      await cycling;
+      await Effect.runPromise(cycling.idle);
       await deliver();
     },
     hint,

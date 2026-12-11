@@ -23,6 +23,7 @@ import type {
   HostStore,
   Logger,
 } from "../ports.ts";
+import type { RuntimeLane } from "./work.ts";
 import type { Deferred } from "effect";
 
 export interface RuntimeContext extends HostCapabilities, Clock, Logger {
@@ -92,6 +93,6 @@ export interface LiveTurn {
     sources: Map<string, MemorySource[]>;
     private: boolean;
   } | null;
-  chain: Promise<void>;
+  events: RuntimeLane;
   ended: Deferred.Deferred<void>;
 }

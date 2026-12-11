@@ -206,6 +206,19 @@ test("a stop that the host never answers closes the native session after 20 s, a
   expect(f.finished(turn.turnId)).toMatchObject({ status: "cancelled" });
 });
 
+test("a stopped turn releases its deadline as soon as it completes", async () => {
+  const f = await started();
+  const sent = await f.message();
+  f.control.stop(sent.turnId);
+  await f.hint();
+  expect(f.scheduled()).toEqual({ intervals: 1, timers: 1 });
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "interrupted" } });
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "cancelled", interruption: "stop" });
+  expect(f.scheduled()).toEqual({ intervals: 1, timers: 0 });
+  await f.advance(20_000);
+  expect(f.hostCalls("finish").filter((call) => call.turnId === sent.turnId)).toHaveLength(1);
+});
+
 test("a stop while the session opens sends no turn and cancels it", async () => {
   const f = await started();
   const gate = deferred<void>();
@@ -828,6 +841,53 @@ test("shutdown waits for a turn end already being reported after it left the liv
   expect(f.finished(sent.turnId)).toMatchObject({ status: "completed" });
   const events = await f.runtime.turnEvents(sent.turnId);
   expect(events.filter((event) => event.kind === "turn_finished")).toHaveLength(1);
+});
+
+test("shutdown preserves queued transcript events before recording the turn's end", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const append = f.store.events.append;
+  f.store.events.append = async (...args) => {
+    if (args[1].turnId === sent.turnId && args[2].some((event) => event.kind === "tool_started")) {
+      entered.resolve();
+      await release.promise;
+    }
+    return append(...args);
+  };
+  await f.emit(sent.turnId, {
+    type: "item.started",
+    itemId: "tool-1",
+    itemType: "mcp",
+    title: "Read record",
+  });
+  await entered.promise;
+  await f.emit(sent.turnId, { type: "item.completed", itemId: "tool-1", status: "completed" });
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  let stopped = false;
+  const shutdown = f.runtime.shutdown().then(() => {
+    stopped = true;
+  });
+  try {
+    await f.settle();
+    expect(stopped).toBe(false);
+    expect(f.finished(sent.turnId)).toBeUndefined();
+    expect((await f.runtime.turnEvents(sent.turnId)).map((event) => event.kind)).toEqual([
+      "turn_started",
+    ]);
+  } finally {
+    release.resolve();
+    await shutdown;
+    f.store.events.append = append;
+  }
+  expect((await f.runtime.turnEvents(sent.turnId)).map((event) => event.kind)).toEqual([
+    "turn_started",
+    "tool_started",
+    "tool_completed",
+    "turn_finished",
+  ]);
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "interrupted", interruption: "retire" });
 });
 
 test("shutdown drains a standalone reflection check without another reconciliation", async () => {
