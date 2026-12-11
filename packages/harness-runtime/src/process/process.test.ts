@@ -7,14 +7,13 @@ import {
   windowsCommandExtensions,
   type NativeProcess,
 } from "./process.ts";
+import { processWithPipes } from "./test-support.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Cause, Effect, Exit } from "effect";
 import { throws } from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
 
 let root: string;
 beforeEach(async () => {
@@ -35,18 +34,12 @@ const posixOnly = test.skipIf(process.platform === "win32");
 const windowsOnly = test.skipIf(process.platform !== "win32");
 
 test("a shutdown deadline releases its exit listener even when the child never exits", async () => {
-  const child: Pick<NativeProcess, "stdin" | "stdout" | "stderr"> & EventEmitter = Object.assign(
-    new EventEmitter(),
-    {
-      pid: 4_000_001,
-      exitCode: null,
-      signalCode: null,
-      kill: () => true,
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-    },
-  );
+  const child = Object.assign(processWithPipes(), {
+    pid: 4_000_001,
+    exitCode: null,
+    signalCode: null,
+    kill: () => true,
+  });
   try {
     // SAFETY: the fake supplies the streams, termination state and events used by stopProcess.
     await Effect.runPromise(stopProcess(child as NativeProcess, 0));

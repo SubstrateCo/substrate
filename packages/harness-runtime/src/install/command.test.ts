@@ -1,19 +1,11 @@
 import type { NativeProcess } from "../process/process.ts";
+import { processWithPipes } from "../process/test-support.ts";
 import { runUpdateCommand } from "./command.ts";
 import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
-import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
 
 test("cancelling an update tolerates late spawn and stdin errors during process cleanup", async () => {
-  const child: Pick<NativeProcess, "stdin" | "stdout" | "stderr"> & EventEmitter = Object.assign(
-    new EventEmitter(),
-    {
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-    },
-  );
+  const child = processWithPipes();
   const listening = Promise.withResolvers<void>();
   const stopping = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();

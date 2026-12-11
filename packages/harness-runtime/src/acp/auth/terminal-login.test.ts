@@ -1,4 +1,5 @@
 import * as nativeProcess from "../../process/process.ts";
+import { processWithPipes } from "../../process/test-support.ts";
 import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
 import {
   allowedLoginEnvironmentKey,
@@ -7,9 +8,7 @@ import {
   stripAnsi,
 } from "./terminal-login.ts";
 import { describe, expect, spyOn, test } from "bun:test";
-import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
-import { PassThrough } from "node:stream";
 
 const script = `
 const [mode, ...rest] = process.argv.slice(1);
@@ -97,12 +96,7 @@ describe("terminal output", () => {
 
 describe("terminal login process", () => {
   test("a stdin pipe error after exit does not change the completed login", async () => {
-    const child: Pick<nativeProcess.NativeProcess, "stdin" | "stdout" | "stderr"> & EventEmitter =
-      Object.assign(new EventEmitter(), {
-        stdin: new PassThrough(),
-        stdout: new PassThrough(),
-        stderr: new PassThrough(),
-      });
+    const child = processWithPipes();
     const spawn = spyOn(nativeProcess, "launch").mockImplementation(() => {
       // SAFETY: this fake supplies the streams and process events used by startTerminalLogin.
       return child as nativeProcess.NativeProcess;

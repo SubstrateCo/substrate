@@ -711,7 +711,7 @@ export async function runtimeFixture(
   function later(
     callback: () => void,
     milliseconds: number,
-    source: "native" | "runtime" = "native",
+    source: (typeof timers)[number]["source"] = "native",
   ) {
     const timer = { at: now + milliseconds, callback, cleared: false, source };
     timers.push(timer);
