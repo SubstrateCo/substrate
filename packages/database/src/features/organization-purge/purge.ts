@@ -109,7 +109,6 @@ export function endOrganizationMeetings(
         .set({ endedAt: new Date() })
         .where(eq(meetingCalls.id, call.id));
       current.endedAt = new Date();
-      // Retires every endpoint and closes its tracks, and tells the call's readers.
       await reconcileCall(tx, current);
     }
     const participants = await tx
@@ -238,7 +237,6 @@ async function purgePartnerMessaging(db: DatabaseExecutor, organizationId: strin
   await db.execute(sql`
     DELETE FROM messaging_sharing_events
     WHERE organization_id = ${organizationId} OR target_organization_id = ${organizationId}`);
-  // Readers of each partner conversation see its members and messages change.
   return commit(db, async (tx) => {
     for (const id of partnerConversations)
       effectsFor(tx).hint({ audience: realtimeKeys.conversation(id), domain: "messaging" });
@@ -272,7 +270,6 @@ async function purgeMeetings(db: DatabaseExecutor, organizationId: string, limit
     media.turnUsernames.push(...row!.usernames);
     return row!.n;
   };
-  // Each call's endpoints, tracks, demands, rings and connections go in one statement with it.
   await drain(
     () =>
       batch(
@@ -293,8 +290,6 @@ async function purgeMeetings(db: DatabaseExecutor, organizationId: string, limit
       ),
     limit,
   );
-  // Endpoints of the organization's people in calls that stay. Other people's pulls of their
-  // tracks go too: a pull names its source track.
   await drain(
     () =>
       batch(
@@ -402,7 +397,6 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
     for (const [table, where] of leafTables(organizationId))
       await drain(() => count(db, deleteBatch(table, where, batchSize)), batchSize);
   },
-  // The organization's own conversations: replies, then roots, then the conversations.
   async ({ db, organizationId, batchSize }) => {
     const ownMessages = (replies: boolean) => sql`
       DELETE FROM messaging_messages WHERE id IN (
@@ -437,7 +431,6 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
       ),
     );
   },
-  // Actors, members, settings and the other small rows cascade from the organization.
   async ({ db, organizationId }) => {
     await db.transaction(async (tx) => {
       await tx.execute(

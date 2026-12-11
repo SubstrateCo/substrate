@@ -15,7 +15,6 @@ export const crmContextTargets = {
   contact: target(contacts),
   company: target(companies),
   deal: target(crmDeals),
-  // An interaction's title is the first line of its summary; search reads the whole summary.
   contact_interaction: { ...target(contactInteractions), text: contactInteractions.summary },
 };
 

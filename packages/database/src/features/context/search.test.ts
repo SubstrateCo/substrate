@@ -368,6 +368,24 @@ test("short fields match substrings, and words match by prefix", async () => {
   expect(await ids("?!", "message")).toEqual([]);
 });
 
+test("interaction search finds summary substrings beyond the title line while results keep the short title", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const contact = await alice.contacts.createContact({ displayName: "Buyer" });
+  const interaction = await alice.contactInteractions.createInteraction({
+    participants: [contact.entityId],
+    kind: "call",
+    occurredAt: new Date(),
+    summary: "Follow-up call\nPricing deadline confirmed",
+  });
+  const context = createContextService(f.db, { userId: "alice", organizationId: f.orgA });
+  for (const query of ["Pricing deadline", "ricing dead"])
+    expect(await context.search({ query, kind: "contact_interaction" })).toEqual([
+      { id: interaction.entityId, kind: "contact_interaction", title: "Follow-up call" },
+    ]);
+  expect(await context.search({ query: "pric dead", kind: "contact_interaction" })).toEqual([]);
+});
+
 test("identifiers, versions and addresses are found by the same text or by any of their parts", async () => {
   await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });

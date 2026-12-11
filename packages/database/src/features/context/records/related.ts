@@ -200,7 +200,6 @@ async function messagePage(
   const extra = recordAdapter(type).messages;
   const before = cursorParts(cursor, messageCursor);
   const createdAt = sql`date_trunc('milliseconds', ${messagingMessages.createdAt})`;
-  // Each message shows once, so time and message ID order the page. The cursor keeps its purpose.
   const older = before
     ? sql`(${createdAt}, ${messagingMessages.id}) < (${instant(before[0]!)}, ${before[1]}::uuid)`
     : undefined;
@@ -228,7 +227,6 @@ async function messagePage(
   const message = {
     messageId: messagingMessages.id,
     conversationId: messagingConversations.id,
-    // A record discussion has no name of its own; it is named after its record.
     conversationName: sql<string | null>`coalesce(${conversationName()},
       (SELECT discussion_subject.title FROM entities discussion_subject
         WHERE discussion_subject.organization_id = ${messagingConversations.organizationId}
@@ -275,7 +273,6 @@ async function messagePage(
     )
     .orderBy(desc(createdAt), desc(messagingMessages.id), desc(purpose))
     .limit(limit + 1);
-  // The thread roots of the record's own discussion, and of the discussions its adapter adds.
   const discussion = sql<MessagePurpose>`'discussion'::text`;
   const discussions = joinActorProfile(
     db
@@ -304,8 +301,6 @@ async function messagePage(
     )
     .orderBy(desc(createdAt), desc(messagingMessages.id))
     .limit(limit + 1);
-  // The two queries read different messages. Newest first by (time, message ID), the order of each
-  // query and of the cursor.
   const rows = (await Promise.all([referenced, discussions])).flat();
   const descending = (x: bigint | string, y: bigint | string) => {
     if (x === y) return 0;

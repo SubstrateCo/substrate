@@ -25,7 +25,7 @@ import {
   withRemovalHints,
 } from "./routing";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const fixture = setupDatabase();
 
@@ -253,4 +253,86 @@ test("removing a conversation with an agent request refreshes the owner's agent 
   );
   const hints = await removal(dm.id);
   expect(hints.filter((hint) => hint.domain === "agent-work")).toEqual([agentWork]);
+});
+
+test("removing only an agent refreshes its owner's requests without telling the owner they lost access", async () => {
+  const { agent, alice, call } = await agentWorkFixture(fixture);
+  const channel = await alice.createConversation({ kind: "channel", name: "Agent requests" });
+  await alice.addAgent(channel.id, agent.agentId);
+  const root = await alice.sendMessage(channel.id, "Please help");
+  await call(
+    "reply",
+    { requestId: crypto.randomUUID(), body: "Which?", ask: { question: "Which?" } },
+    threadTurn(channel.id, root.id),
+  );
+  const { hints } = await commit(fixture.db, (tx) =>
+    withRemovalHints(
+      tx,
+      [{ id: channel.id, organizationId: fixture.orgA, private: false }],
+      async () => {
+        await tx
+          .update(messagingParticipants)
+          .set({ leftAt: new Date() })
+          .where(
+            and(
+              eq(messagingParticipants.conversationId, channel.id),
+              eq(messagingParticipants.actorEntityId, agent.actorId),
+            ),
+          );
+      },
+      { domain: "access", leaving: eq(messagingParticipants.actorEntityId, agent.actorId) },
+    ),
+  );
+  expect(hints).toEqual([
+    {
+      audience: realtimeKeys.user("alice"),
+      domain: "agent-work",
+      workOrganizationId: fixture.orgA,
+    },
+    {
+      audience: realtimeKeys.conversation(channel.id),
+      domain: "messaging",
+      scope: "members",
+    },
+  ]);
+  const members = (await alice.listMembers(channel.id)).map((member) => member.actorId);
+  expect(members).toContain(fixture.alice);
+  expect(members).not.toContain(agent.actorId);
+});
+
+test("batched removals coalesce list refreshes, but deleted conversations retain separate removal targets", async () => {
+  await fixture.verifyEmails();
+  const alice = fixture.messaging("alice");
+  const first = await alice.createConversation({ kind: "channel", name: "First" });
+  const second = await alice.createConversation({ kind: "channel", name: "Second" });
+  const conversations = [first, second].map(({ id }) => ({
+    id,
+    organizationId: fixture.orgA,
+    private: false,
+  }));
+  const context = { audience: realtimeKeys.organization(fixture.orgA), domain: "context" };
+  const surviving = await conversationRemovalHints(fixture.db, conversations);
+  expect(surviving).toHaveLength(3);
+  expect(surviving).toEqual(
+    expect.arrayContaining([
+      { audience: realtimeKeys.user("alice"), domain: "messaging" },
+      { audience: realtimeKeys.organization(fixture.orgA), domain: "messaging" },
+      context,
+    ]),
+  );
+  const deleted = await conversationRemovalHints(fixture.db, conversations, undefined, true);
+  expect(deleted).toHaveLength(5);
+  expect(deleted).toEqual(
+    expect.arrayContaining([
+      ...conversations.flatMap(({ id }) =>
+        [realtimeKeys.user("alice"), realtimeKeys.organization(fixture.orgA)].map((audience) => ({
+          audience,
+          domain: "messaging",
+          scope: "removed",
+          conversationId: id,
+        })),
+      ),
+      context,
+    ]),
+  );
 });

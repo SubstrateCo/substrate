@@ -227,7 +227,6 @@ export async function invitationRefreshHints(
   organizationId: string,
   email: string,
 ): Promise<RealtimeHint[]> {
-  // Only admins see a workspace's invitations; the invited person sees their own.
   const [users, admins] = await Promise.all([
     verifiedUsersByEmail(db, email),
     humanAdminActors(db, [organizationId]),
@@ -276,8 +275,6 @@ export async function withRemovalHints<T>(
   const hints = await conversationRemovalHints(tx, conversations, leaving, deleted);
   const result = await mutate();
   const effects = effectsFor(tx);
-  // A removal changes the access of the people who leave, never of a whole workspace or of the
-  // people who only received notifications or requests there: they refresh their own lists.
   for (const hint of hints)
     effects.hint(
       domain && hint.domain === "messaging" && hint.audience[0] === "user"
@@ -321,7 +318,6 @@ export async function conversationRemovalHints(
         leaving,
       ),
     );
-  // Notifications of people who stay do not change; the people who leave recheck everything.
   const recipients = leaving
     ? []
     : await db
@@ -332,7 +328,6 @@ export async function conversationRemovalHints(
         .from(notifications)
         .innerJoin(messagingMessages, eq(messagingMessages.id, notifications.messageId))
         .where(inArray(messagingMessages.conversationId, ids));
-  // An agent can leave without its owner: the owner's requests there change either way.
   const requestOwners = await db
     .selectDistinct({
       userId: agentRequests.ownerUserId,
@@ -340,13 +335,9 @@ export async function conversationRemovalHints(
     })
     .from(agentRequests)
     .where(inArray(agentRequests.conversationId, ids));
-  // Only a workspace-read conversation changes its workspace's lists. The participants of a
-  // private one refresh their own lists and the record context its messages reached.
   const workspaceRead = conversations.filter((row) => !(row.private && !row.subjectEntityId));
   const organizations = leaving ? [] : [...new Set(workspaceRead.map((row) => row.organizationId))];
   const participantContext = !leaving && workspaceRead.length < conversations.length;
-  // A deleted conversation names itself, so readers drop only its views. Other removals, where the
-  // conversation stays for someone, recheck everything.
   const removed = (audience: Readonly<RealtimeAudience>, conversationId: string): RealtimeHint =>
     deleted && !leaving
       ? { audience, domain: "messaging", scope: "removed", conversationId }
@@ -376,7 +367,6 @@ export async function conversationRemovalHints(
       workOrganizationId: organizationId,
     })),
   ];
-  // A removal that keeps its conversations sends each person and workspace one hint.
   return [...new Map(hints.map((hint) => [JSON.stringify(hint), hint])).values()];
 }
 

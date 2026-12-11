@@ -20,7 +20,6 @@ async function connections(
   { structure }: { structure: boolean },
 ): Promise<RelatedRecord[]> {
   const pages = await relatedRecords(context, anchor, 100);
-  // A profile lists its interactions on its own, so the map leaves them out.
   const structural = structure
     ? pages.structure.items.filter((record) => record.relation !== "interaction")
     : [];

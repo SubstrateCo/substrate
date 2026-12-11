@@ -198,7 +198,6 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
         (view) => [view.id, view],
       ),
     );
-    // A root message is its own root: it is sent once, and `root` is left out.
     return [...found.values()].map(({ target, root }) => {
       const message = views.get(target.message.id)!;
       return root === target ? { message } : { message, root: views.get(root.message.id)! };

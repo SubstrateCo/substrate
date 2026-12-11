@@ -619,3 +619,22 @@ test("disabled, deleted, revoked and unverified viewers lose scoped delivery", a
   expect(await receivesChange(fixture.db, alice, audience)).toBe(false);
   expect(await receivesChange(fixture.db, alice, notificationAudience)).toBe(false);
 });
+
+test("a locked workspace loses scoped delivery while its verified account connection remains", async () => {
+  await fixture.db.insert(schema.organizationBilling).values({
+    organizationId: fixture.orgA,
+    trialEndsAt: new Date(0),
+  });
+  const account = { userId: "alice", organizationId: null };
+  const receivers = await resolveReceivers(fixture.db, [alice, account, external]);
+  expect(receivers[0]).toBeNull();
+  expect(receivers[1]).toMatchObject({ userId: "alice", organizationId: null, actorId: null });
+  expect(receivers[2]).not.toBeNull();
+  expect(await receivesChange(fixture.db, alice, realtimeKeys.organization(fixture.orgA))).toBe(
+    false,
+  );
+  expect(await receivesChange(fixture.db, account, realtimeKeys.user("alice"))).toBe(true);
+  expect(await receivesChange(fixture.db, account, realtimeKeys.organization(fixture.orgA))).toBe(
+    false,
+  );
+});

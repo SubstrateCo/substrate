@@ -103,7 +103,6 @@ export async function applyMessageEffects(
   }
   if (recordReferences.length) {
     if (conversationOrganizationId !== scope.organizationId) throw new AccessDeniedError();
-    // A mention may name any linkable record the author can open, of an app that is on.
     const targets = await contextTargetsOf(
       ctx,
       recordReferences.map((reference) => reference.id),
@@ -136,8 +135,6 @@ export async function applyMessageEffects(
   if (options.delivery === false) return { referenced, work, notified: [], referencedAgentIds };
   const discussion = conversation.kind === "discussion";
   if (discussion && conversation.subjectEntityId) {
-    // A record discussion notifies the record's followers. notify() keeps only the people who
-    // can read the record.
     const followers = await db
       .select({ userId: actors.userId })
       .from(actors)
@@ -156,7 +153,6 @@ export async function applyMessageEffects(
       if (person.userId && !recipients.has(person.userId)) recipients.set(person.userId, "reply");
   }
   if (message.threadId && !discussion) {
-    // Live members who follow the thread get its replies, by the rule unread counts use.
     const followers = await db
       .selectDistinct({ userId: actors.userId })
       .from(messagingParticipants)
@@ -181,7 +177,6 @@ export async function applyMessageEffects(
         recipients.set(follower.userId, "reply");
   }
   const channel = conversation.kind === "channel";
-  // Thread replies reach only the thread's followers.
   const ordinaryRecipients =
     discussion || message.threadId
       ? []

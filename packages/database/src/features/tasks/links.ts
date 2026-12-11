@@ -148,8 +148,6 @@ export function namedTaskLinkRows(ctx: RepositoryContext, projectEntityId: strin
 }
 
 function linksAround(ctx: RepositoryContext, projectEntityId: string, named?: SQL) {
-  // The links of each chosen task, by index, so links elsewhere are not read. A link between two
-  // chosen tasks comes once, from its source.
   const linksOf = (end: SQL) => sql`
     SELECT * FROM ${entityLinks} end_link
     WHERE end_link.organization_id = project_task.organization_id
@@ -208,8 +206,6 @@ export async function addTaskLink(
       if (reverse) throw new ValidationError("These tasks are already marked as duplicates.");
     }
   };
-  // An existing pair makes the insert conflict; only then is it read, to say which one it is.
-  // An existing link in the other direction cannot pass the cycle check below.
   if (link.relationType === "blocks") {
     const cycle = await db.execute(sql`
       WITH RECURSIVE blocked(entity_id) AS (

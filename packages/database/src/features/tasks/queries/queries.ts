@@ -44,7 +44,6 @@ interface QueryPage {
 }
 
 const assigneeDisplayName = joinedActorName();
-// These queries join the task's own `entities` row, which holds its header.
 const taskColumns = {
   ...getTableColumns(tasks),
   title: entities.title,
@@ -62,8 +61,7 @@ const assigneeOn = (organizationId: string) =>
     eq(actors.organizationId, organizationId),
   );
 const parentHeader = headerAlias("parent_task_header");
-// The newest-first order is on the stored time, not an expression of it, so an index can serve
-// it. The cursor keeps the microseconds of that order.
+// The newest-first order is on the stored time, not an expression of it, so an index can serve it.
 const cursorUpdatedAt = sql<string>`to_char(${entities.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const olderThan = (before?: { at: string; id: string }) =>
   before

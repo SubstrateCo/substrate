@@ -340,7 +340,6 @@ export function projectRepository(context: RepositoryContext) {
       .set(change)
       .where(and(projectWhere(entityId), differs))
       .returning();
-    // The edit check above found the project, so no row means nothing would change.
     if (!project && differs) return readProject(ctx, entityId);
     if (!project) throw new AccessDeniedError();
     await ctx.updateHeader(entityId, header);
@@ -375,7 +374,6 @@ export function projectRepository(context: RepositoryContext) {
         .select({ status: tasks.status, total: count().as("total") })
         .from(tasks)
         .innerJoin(taskHeader, taskHeaderOn)
-        // Counts describe the project's working set, so archived tasks stay out of them.
         .where(and(liveProjectTasks(scope, entityId), isNull(taskHeader.archivedAt)))
         .groupBy(tasks.status)
         .as("project_task_counts");
@@ -463,7 +461,6 @@ export function projectRepository(context: RepositoryContext) {
       const [row] = await selectWithLevel(projectEntityId, {
         members: scalar(members(projectEntityId)),
         actors: scalar(availableActors(projectEntityId)),
-        // Archived tasks load on demand (archivedTasks); open subtasks still name their parent.
         tasks: scalar(projectTasks(projectEntityId, isNull(taskHeader.archivedAt))),
         archivedParents: scalar(archivedParents(projectEntityId)),
         archivedCount: archivedCount(projectEntityId),
@@ -479,7 +476,6 @@ export function projectRepository(context: RepositoryContext) {
         tasks: row.tasks,
         archivedParents: row.archivedParents,
         archivedCount: row.archivedCount,
-        // Ends in this project leave out its ID and name, which the detail carries once.
         links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
       };
     },
@@ -568,7 +564,6 @@ export function projectRepository(context: RepositoryContext) {
       input: { name: string; description: string; taskLabelChanges?: TaskLabelChanges },
     ) {
       const name = requiredText(input.name, 200);
-      // Saving the same name and description writes nothing and tells nobody.
       const differs = or(
         sql`${projects.description} IS DISTINCT FROM ${input.description}`,
         exists(

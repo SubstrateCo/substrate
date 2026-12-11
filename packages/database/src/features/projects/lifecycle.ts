@@ -44,7 +44,7 @@ export async function deleteArchivedProject(ctx: RepositoryContext, entityId: st
     );
   if (!project) throw new AccessDeniedError();
   if (!project.archivedAt) throw new ValidationError("Archive the project first.");
-  // Only the project's readers lose it. Read them now: once it is deleted, it has none.
+  // Once the project is deleted, it has no readers to resolve.
   const access = (audience: Readonly<RealtimeAudience>) => ({
     audience,
     domain: "access" as const,

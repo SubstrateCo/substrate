@@ -105,7 +105,6 @@ export async function resolveReceivers(
               ),
             )
         )
-          // A locked workspace receives no workspace hints; its account connection stays.
           .filter((actor) => billingOpen(billingFacts(actor.billing, actor.createdAt), now))
           .map((actor) => [JSON.stringify([actor.organizationId, actor.userId]), actor.id])
       : [],

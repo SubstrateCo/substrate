@@ -230,10 +230,8 @@ export function taskRepository(context: RepositoryContext) {
           task.assigneeActorEntityId && updated.assigneeActorEntityId !== task.assigneeActorEntityId
             ? task.assigneeActorEntityId
             : null;
-        // Assignment alerts end with the work, or with the person's responsibility for it.
         if (closed) await readAssignmentAlerts(ctx, entityId);
         else if (unassigned) await readAssignmentAlerts(ctx, entityId, unassigned);
-        // The record's followers hear that the work ended; the previous assignee, that it left them.
         if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
         if (unassigned)
           await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
