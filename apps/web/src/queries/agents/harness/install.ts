@@ -38,8 +38,14 @@ export function harnessInstallQueryOptions(
           const bridge = harnessBridge();
           if (!bridge) throw new Error("Open Substrate on your desktop to update harnesses.");
           const last = previous();
-          const next = await bridge.readInstall({ jobId, cursor: last?.cursor ?? 0 });
-          return appendInstallOutput(last, next);
+          let next = await bridge.readInstall({ jobId, cursor: last?.cursor ?? 0 });
+          let result = appendInstallOutput(last, next);
+          // A terminal job has a fixed, bounded log. Drain it before polling stops.
+          while (next.status !== "running" && next.hasMore) {
+            next = await bridge.readInstall({ jobId, cursor: next.cursor });
+            result = appendInstallOutput(result, next);
+          }
+          return result;
         }
       : skipToken,
   });
@@ -63,6 +69,10 @@ export function useHarnessInstallMutations(userId: string, organizationId: strin
   const cancel = useMutation({
     mutationFn: (jobId: string) =>
       withHarnessSession(organizationId, (bridge) => bridge.cancelInstall({ jobId })),
+    onSuccess: (_result, jobId) =>
+      client.invalidateQueries({
+        queryKey: queryKeys.harnessInstall(userId, organizationId, jobId),
+      }),
   });
   return { start, cancel, refreshHarnesses };
 }

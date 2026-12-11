@@ -35,7 +35,11 @@ export const harnessInstallStateSchema = z.object({
   harness: z.enum(harnessKinds),
   action: z.enum(harnessInstallActions),
   ...harnessRunProgress,
-  /** The detected version after a successful job. */
+  /** More retained output remains after this cursor, even if the command has ended. */
+  hasMore: z.boolean(),
+  /** Earlier output was dropped from the bounded native log. */
+  outputTruncated: z.boolean(),
+  /** The detected version after verification, including an unchanged or outdated result. */
   version: z.string().optional(),
   /** Why a finished job failed. */
   error: z.string().max(2000).optional(),

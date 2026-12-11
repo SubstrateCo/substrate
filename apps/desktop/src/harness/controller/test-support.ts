@@ -183,6 +183,8 @@ export function fixture(
               status: "running",
               output: "> claude update\n",
               cursor: 16,
+              hasMore: false,
+              outputTruncated: false,
               command: "C:\\bin\\claude.exe",
               ...options.installState,
             };

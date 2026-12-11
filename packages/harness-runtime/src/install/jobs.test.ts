@@ -1,7 +1,7 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { AgentDetection } from "../acp/detect/detect.ts";
-import { launch } from "../process/process.ts";
+import { launch, stopProcess } from "../process/process.ts";
 import { createInstalls } from "./jobs.ts";
 import { detected, missing } from "./test-support.ts";
 import { expect, test } from "bun:test";
@@ -19,6 +19,10 @@ function fixture(options: {
   script?: string;
   busy?: boolean;
   detecting?: Promise<void>;
+  timeoutMs?: number;
+  latest?: string;
+  stop?: typeof stopProcess;
+  spawnError?: boolean;
 }) {
   const detections = [...options.detections];
   const launches: { command: string; args: string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
@@ -34,8 +38,12 @@ function fixture(options: {
       return detections.length > 1 ? detections.shift()! : detections[0]!;
     },
     isBusy: () => options.busy ?? false,
+    latest: async () => options.latest,
+    timeoutMs: options.timeoutMs,
+    stop: options.stop,
     launch: (command, args, cwd, env) => {
       launches.push({ command, args, env });
+      if (options.spawnError) throw new Error("Cannot spawn");
       return launch(process.execPath, ["-e", options.script ?? "process.exit(0)"], cwd);
     },
   });
@@ -131,4 +139,99 @@ test("a missing CLI is never installed: the owner installs it from the vendor's 
     code: "unsupported-capability",
   });
   expect(f.launches).toEqual([]);
+});
+
+test("exit 0 with the old version does not claim that the harness updated", async () => {
+  const f = fixture({ detections: [detected("claude", "2.1.300")] });
+  const started = await f.installs.start({ harness: "claude", action: "update" });
+  expect(await f.settled(started.jobId)).toMatchObject({
+    status: "failed",
+    version: "2.1.300",
+    error:
+      "The update command finished, but Substrate still detects claude 2.1.300. Check the output and which installation is on PATH.",
+  });
+});
+
+test("an update that advances but misses the known target does not claim success", async () => {
+  const f = fixture({
+    detections: [detected("claude", "2.1.300"), detected("claude", "2.1.310")],
+    latest: "2.1.336",
+  });
+  const started = await f.installs.start({ harness: "claude", action: "update" });
+  expect(await f.settled(started.jobId)).toMatchObject({
+    status: "failed",
+    version: "2.1.310",
+    error:
+      "The update command finished, but Substrate detects claude 2.1.310 instead of 2.1.336 or newer.",
+  });
+});
+
+test("an already current harness may finish successfully without changing version", async () => {
+  const f = fixture({ detections: [detected("claude", "2.1.336")], latest: "2.1.336" });
+  const started = await f.installs.start({ harness: "claude", action: "update" });
+  expect(await f.settled(started.jobId)).toMatchObject({ status: "succeeded", version: "2.1.336" });
+});
+
+test("a timeout fails the job rather than reporting user cancellation", async () => {
+  const f = fixture({
+    detections: [detected("claude", "2.1.300")],
+    script: waitForever,
+    timeoutMs: 100,
+  });
+  const started = await f.installs.start({ harness: "claude", action: "update" });
+  expect(await f.settled(started.jobId)).toMatchObject({
+    status: "failed",
+    error: "The update command timed out.",
+  });
+  expect(f.installs.running("claude")).toBe(false);
+});
+
+test("completed output can be drained in full and reports dropped output", async () => {
+  const f = fixture({
+    detections: [detected("claude", "2.1.300")],
+    script: `process.stdout.write("x".repeat(100_000) + "\\nFinal diagnostic\\n"); process.exitCode = 1;`,
+  });
+  const started = await f.installs.start({ harness: "claude", action: "update" });
+  const first = await f.settled(started.jobId);
+  expect(first).toMatchObject({ status: "failed", hasMore: true, outputTruncated: true });
+  const last = f.installs.read({ jobId: started.jobId, cursor: first.cursor });
+  expect(last.hasMore).toBe(false);
+  expect(last.output).toEndWith("\nFinal diagnostic\n");
+  expect(first.output.length + last.output.length).toBe(64 * 1024);
+});
+
+test("cancellation keeps the harness blocked until process cleanup finishes", async () => {
+  const stopping = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const f = fixture({
+    detections: [detected("claude", "2.1.300")],
+    script: waitForever,
+    stop: async (child) => {
+      await stopProcess(child);
+      stopping.resolve();
+      await release.promise;
+    },
+  });
+  const started = await f.installs.start({ harness: "claude", action: "update" });
+  const cancelled = f.installs.cancel({ jobId: started.jobId });
+  try {
+    await stopping.promise;
+    expect(f.installs.read({ jobId: started.jobId, cursor: 0 }).status).toBe("running");
+    expect(f.installs.running("claude")).toBe(true);
+  } finally {
+    release.resolve();
+    await cancelled;
+  }
+  expect(f.installs.read({ jobId: started.jobId, cursor: 0 }).status).toBe("cancelled");
+  expect(f.resets()).toBe(1);
+});
+
+test("a spawn failure ends the job and releases the harness", async () => {
+  const f = fixture({ detections: [detected("claude", "2.1.300")], spawnError: true });
+  const started = await f.installs.start({ harness: "claude", action: "update" });
+  expect(await f.settled(started.jobId)).toMatchObject({
+    status: "failed",
+    error: "Cannot start the update command.",
+  });
+  expect(f.installs.running("claude")).toBe(false);
 });

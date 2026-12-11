@@ -87,17 +87,19 @@ export function HarnessUpdater({
   const job = progress.data;
   const label = active ? harnessLabel(active.harness) : "";
 
-  const succeededJobId = job?.status === "succeeded" ? job.jobId : undefined;
-  const announceSuccess = useEffectEvent(() => {
+  const settledJobId = job && job.status !== "running" ? job.jobId : undefined;
+  const announceCompletion = useEffectEvent(() => {
     void refreshHarnesses();
-    toast.success(`${label} is up to date`);
+    if (job?.status === "succeeded")
+      toast.success(`${label}${job.version ? ` ${job.version}` : ""} is ready`);
   });
   useEffect(() => {
-    if (succeededJobId) announceSuccess();
-  }, [succeededJobId]);
+    if (settledJobId) announceCompletion();
+  }, [settledJobId]);
 
   function begin(harness: HarnessKind) {
     start.reset();
+    cancel.reset();
     setActive({ harness });
   }
 
@@ -105,6 +107,7 @@ export function HarnessUpdater({
     if (!active) return;
     const { harness } = active;
     start.reset();
+    cancel.reset();
     setActive({ harness });
     start.mutate(
       { harness, action: "update" },
@@ -118,12 +121,9 @@ export function HarnessUpdater({
   }
 
   const stop = () => {
-    if (active?.jobId) cancel.mutate(active.jobId);
-    setActive(undefined);
-    start.reset();
+    if (active?.jobId && !cancel.isPending) cancel.mutate(active.jobId);
   };
   const close = () => {
-    if (job?.status && job.status !== "succeeded") void refreshHarnesses();
     setActive(undefined);
     start.reset();
   };
@@ -131,13 +131,13 @@ export function HarnessUpdater({
   function dialog() {
     const message = (
       <FormMessage
-        error={start.error ?? progress.error}
+        error={start.error ?? cancel.error ?? progress.error}
         errorDescription={`We couldn’t update ${label}. Try again.`}
       />
     );
     if (active?.jobId || start.isPending) {
       const state: UpdateJob = {
-        status: progress.isError ? "failed" : (job?.status ?? "starting"),
+        status: job?.status ?? "starting",
         output: job?.output ?? "",
         version: job?.version,
         error: job?.error,
@@ -151,9 +151,23 @@ export function HarnessUpdater({
               <DialogDescription>Keep Substrate open until this finishes.</DialogDescription>
             </DialogHeader>
             <DialogBody>
-              <CommandStatus status={statusLine(label, state)} />
+              <CommandStatus
+                status={
+                  cancel.isPending
+                    ? { icon: <Spinner aria-hidden="true" />, text: `Stopping ${label} update` }
+                    : statusLine(label, state)
+                }
+              />
+              {job?.outputTruncated && (
+                <p className="text-sm text-muted-foreground">Earlier output was dropped.</p>
+              )}
               <OutputLog output={state.output} label={`${label} update output`} />
               {message}
+              {progress.isError && (
+                <Button type="button" variant="outline" onClick={() => void progress.refetch()}>
+                  Retry status check
+                </Button>
+              )}
             </DialogBody>
             <DialogFooter>
               <CommandFooter

@@ -68,15 +68,16 @@ export async function createHarnessHost<Binding = unknown>(
     log: options.log,
     ...options.signIn,
   });
+  const updateChecks = options.updates ?? createUpdateChecks({ signal: modelDiscovery.signal });
   const installs = createInstalls({
     cwd: accountDirectory,
     searchPath,
     resetSearchPath,
     inspect: (harness) => inspectAgent(harness),
+    latest: (harness) => updateChecks.latest(harness),
     isBusy: (harness) => sessions.harnessBusy(harness),
     ...options.install,
   });
-  const updateChecks = options.updates ?? createUpdateChecks({ signal: modelDiscovery.signal });
 
   return {
     ...files.methods,
