@@ -12,6 +12,24 @@ const outdated = { supportedProtocols: [apiProtocol + 1] };
 const transport = (fn: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) =>
   Object.assign(fn, { preconnect: globalThis.fetch.preconnect });
 
+test("ten identical wake checks verify freshness without republishing the application snapshot", async () => {
+  const policy = { supportedProtocols: [apiProtocol] };
+  const read = mock(async () => Response.json(policy));
+  const controller = createCompatibilityController(transport(read));
+  const changed = mock(() => {});
+  controller.subscribe(changed);
+  await controller.check();
+  const initial = controller.getSnapshot();
+  for (let i = 0; i < 10; i++) await controller.check();
+  expect(read).toHaveBeenCalledTimes(11);
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(controller.getSnapshot()).toBe(initial);
+  policy.supportedProtocols.push(apiProtocol + 1);
+  await controller.check();
+  expect(controller.getSnapshot()).toEqual({ status: "compatible", policy });
+  expect(changed).toHaveBeenCalledTimes(2);
+});
+
 test("a replaced ambient check cannot reblock after a newer explicit check succeeds", async () => {
   const answers: ((response: Response) => void)[] = [];
   const controller = createCompatibilityController(

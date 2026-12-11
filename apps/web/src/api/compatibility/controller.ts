@@ -26,6 +26,12 @@ export function createCompatibilityController(
   let pendingExplicit = false;
   const listeners = new Set<() => void>();
   const publish = (next: CompatibilityState) => {
+    if (state.status === "compatible" && next.status === "compatible") {
+      const previous = state.policy.supportedProtocols;
+      const protocols = next.policy.supportedProtocols;
+      if (previous.length === protocols.length && previous.every((id, i) => id === protocols[i]))
+        return;
+    }
     state = next;
     listeners.forEach((listener) => listener());
   };
