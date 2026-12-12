@@ -10,11 +10,15 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
+import { MobileWorkspaceHeader } from "./mobile-workspace-header";
 import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
 import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
 import type { HeaderAgentActivity } from "@/components/agent-work/conversation/header-activity";
 import { WorkspaceActivity } from "@/components/agent-work/workspace-activity";
-import { WorkspaceActivityContext } from "@/components/agent-work/workspace-activity-context";
+import {
+  MobileActivityTargets,
+  WorkspaceActivityContext,
+} from "@/components/agent-work/workspace-activity-context";
 import { WorkspaceBillingSetup } from "@/components/billing/workspace-billing-setup";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import {
@@ -27,8 +31,13 @@ import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/float
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
 import { WorkspaceSheets, WorkspaceSheetLayer } from "@/components/layout/sheet/workspace-sheets";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
+import {
+  MobileChatPosition,
+  createChatPositions,
+} from "@/components/messaging/conversations/sidebar/mobile-chat-position";
 import { OrganizationSwitcher } from "@/components/organizations/switcher/organization-switcher";
 import { useActorPresence } from "@/components/presence/use-presence";
+import { phoneViewport } from "@/components/pwa/phone-viewport";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
@@ -108,6 +117,10 @@ export function WorkspaceFrame({
   const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const apps = useOrganizationApps();
   const desktop = useMediaQuery("(min-width: 768px)");
+  const [chatPosition] = useState(createChatPositions);
+  const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
+  const [conversation, setConversation] = useState<HTMLDivElement | null>(null);
+  const [thread, setThread] = useState<HTMLDivElement | null>(null);
   const agentsNeedYou = !needsYou.error && !!needsYou.data;
   const badges: Partial<Record<WorkspaceAppId, AppBadge>> = {
     messages: {
@@ -150,6 +163,7 @@ export function WorkspaceFrame({
       <WorkspaceActivityContext value={setAgentPresence}>
         <WorkspaceSearchProvider>
           <main
+            ref={desktop ? undefined : phoneViewport}
             data-workspace-shell
             className="group/shell flex h-(--app-height) min-h-0 flex-col-reverse overflow-hidden bg-rail md:flex-row"
           >
@@ -188,8 +202,16 @@ export function WorkspaceFrame({
             )}
             <div
               ref={realtimeContainerRef}
+              data-workspace-surface
               className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
             >
+              {!desktop && (
+                <MobileWorkspaceHeader
+                  activityRef={setWorkspace}
+                  switcher={switcher}
+                  searchable={showSearch}
+                />
+              )}
               <FloatingNoticeContext value={noticeLayer}>
                 {showSearch && (
                   <WorkspaceTools
@@ -206,6 +228,7 @@ export function WorkspaceFrame({
                 />
                 {organizationId && !isAccessFailure(organization.error) && (
                   <WorkspaceActivity
+                    mobileTarget={desktop ? undefined : (workspace ?? thread ?? conversation)}
                     key={`activity:${organizationId}`}
                     userId={userId}
                     organizationId={organizationId}
@@ -224,7 +247,13 @@ export function WorkspaceFrame({
                   </FloatingNotice>
                 )}
                 <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                  {!isAccessFailure(organization.error) && children}
+                  <MobileChatPosition value={chatPosition}>
+                    <MobileActivityTargets
+                      value={desktop ? null : { conversation: setConversation, thread: setThread }}
+                    >
+                      {!isAccessFailure(organization.error) && children}
+                    </MobileActivityTargets>
+                  </MobileChatPosition>
                   <WorkspaceSheetLayer />
                   <FloatingNoticeLayer ref={setNoticeLayer} />
                 </div>

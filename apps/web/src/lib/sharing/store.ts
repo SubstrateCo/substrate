@@ -1,11 +1,15 @@
 import { messagingLimits } from "@substrate/contracts/messaging/input";
 
+import { validateShareFiles } from "./payload";
+
 export type ShareTarget = { organizationId: string; conversationId: string; body: string };
 export type ShareReceipt = Omit<ShareTarget, "body"> & { id: string };
 export type ShareDraft = {
   id: string;
   userId: string | null;
   body: string;
+  files?: File[];
+  uploaded?: string[];
   expiresAt: number;
   submission: ShareTarget | null;
   receipt: ShareReceipt | null;
@@ -15,7 +19,7 @@ export interface ShareStorage {
   read(id: string): Promise<ShareDraft | undefined>;
   write(draft: ShareDraft): Promise<void>;
   remove(id: string): Promise<void>;
-  list(): Promise<ShareDraft[]>;
+  list(): Promise<Pick<ShareDraft, "id" | "expiresAt" | "receipt">[]>;
 }
 
 type Exclusive = <T>(run: () => Promise<T>) => Promise<T>;
@@ -40,9 +44,10 @@ export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusiv
   }
 
   return {
-    capture: (body: string) =>
+    capture: (body: string, files: File[] = []) =>
       exclusive(async () => {
-        validateBody(body);
+        validateShareFiles(files);
+        validateBody(body, files);
         await prune();
         if ((await storage.list()).filter((draft) => !draft.receipt).length >= 8)
           throw new Error("Finish or cancel a pending share before sharing another item.");
@@ -50,6 +55,7 @@ export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusiv
           id: crypto.randomUUID(),
           userId: null,
           body,
+          files: files.length ? files : undefined,
           expiresAt: now() + lifetime,
           submission: null,
           receipt: null,
@@ -82,12 +88,15 @@ export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusiv
       id: string,
       userId: string,
       target: ShareTarget,
-      send: (input: ShareTarget & { requestId: string }) => Promise<{ id: string }>,
+      send: (
+        input: ShareTarget & { requestId: string; attachmentFileIds?: string[] },
+      ) => Promise<{ id: string }>,
+      upload?: (file: File) => Promise<string>,
     ) =>
       exclusive(async () => {
         const draft = await owned(id, userId);
         if (draft.receipt) return draft.receipt;
-        validateBody(target.body);
+        validateBody(target.body, draft.files);
         if (
           draft.submission &&
           (draft.submission.organizationId !== target.organizationId ||
@@ -101,13 +110,32 @@ export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusiv
         draft.body = target.body;
         draft.submission = { ...target };
         await storage.write(draft);
-        const sent = await send({ ...target, requestId: draft.id });
+        if (draft.files?.length) {
+          if (!upload) throw new Error("File upload unavailable.");
+          draft.uploaded ??= [];
+          for (const file of draft.files.slice(draft.uploaded.length)) {
+            draft.uploaded.push(await upload(file));
+            await storage.write(draft);
+          }
+        }
+        const sent = await send({
+          ...target,
+          requestId: draft.id,
+          ...(draft.uploaded && { attachmentFileIds: draft.uploaded }),
+        });
         const receipt = {
           id: sent.id,
           organizationId: target.organizationId,
           conversationId: target.conversationId,
         };
-        await storage.write({ ...draft, body: "", submission: null, receipt });
+        await storage.write({
+          ...draft,
+          body: "",
+          files: undefined,
+          uploaded: undefined,
+          submission: null,
+          receipt,
+        });
         return receipt;
       }),
     discard: (id: string, userId: string) =>
@@ -123,7 +151,7 @@ export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusiv
   };
 }
 
-function validateBody(body: string) {
-  if (!body.trim() || body.length > messagingLimits.body)
+function validateBody(body: string, files?: File[]) {
+  if ((!body.trim() && !files?.length) || body.length > messagingLimits.body)
     throw new Error("Add a message of no more than 20,000 characters.");
 }

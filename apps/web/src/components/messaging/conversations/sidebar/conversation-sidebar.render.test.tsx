@@ -88,7 +88,6 @@ function Sidebar({ unread, selectedId }: { unread: Record<string, number>; selec
       <PageLayout id="messages" aria-label="Messages">
         <ConversationSidebar
           conversations={counted}
-          recentConversations={[]}
           state="ready"
           renderSectionActions={actions}
           onCreateChannel={() => {}}

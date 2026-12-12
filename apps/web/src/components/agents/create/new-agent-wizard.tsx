@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type ComponentProps } from "react";
 
 import { StepList } from "./step-list";
+import { DesktopPicker } from "@/components/agents/device/desktop-picker";
 import { InstructionsField } from "@/components/agents/editors/instructions-field";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import { defaultModelLabel, ModelList } from "@/components/agents/model-picker/model-list";
@@ -25,6 +26,7 @@ import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { canUseHarness, defaultHarness } from "@/lib/agents/harness/harness-readiness";
 import { withSavedModel } from "@/lib/agents/harness/model-choices";
 import { harnessBridge } from "@/lib/desktop/bridges";
+import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import { ArrowLeft, Laptop } from "lucide-react";
@@ -33,7 +35,8 @@ const steps = [
   {
     label: "Runtime",
     next: "Next: Model",
-    description: "Choose the agent that does the work. It runs on your desktop with your account.",
+    description:
+      "Choose the runtime that does the work. It runs on your desktop with your account.",
   },
   {
     label: "Model",
@@ -58,8 +61,14 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
   const { userId, organizationId } = useWorkspaceScope();
   const { save } = useAgentMutations(userId);
   const formId = useId();
-  const desktop = !!harnessBridge();
-  const { readiness } = useHarnessReadiness();
+  const devices = useQuery(agentDevicesOptions(userId));
+  const [deviceId, setDeviceId] = useState<string>();
+  const target = devices.data?.find((device) =>
+    deviceId ? device.id === deviceId : device.current,
+  );
+  const desktop = !!harnessBridge() && !!target?.current;
+  const canAssign = devices.isSuccess && (!!target || (!deviceId && devices.data.length === 0));
+  const { readiness } = useHarnessReadiness(undefined, desktop);
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState<HarnessKind>();
   const [model, setModel] = useState<string>();
@@ -71,10 +80,11 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: detailFields },
     onSubmit: ({ value }) => {
-      if (pending || !harness) return;
+      if (pending || !harness || !canAssign) return;
       save.mutate(
         agentFields.parse({
           ...value,
+          homeDeviceId: target?.id,
           harness,
           model,
           enabled: true,
@@ -91,7 +101,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
       );
     },
   });
-  const ready = !!harness && canUseHarness(readiness[harness]);
+  const ready = canAssign && !!harness && canUseHarness(readiness[harness]);
   const current = steps[step]!;
   const label = harness ? harnessLabel(harness) : "";
   const catalog = useQuery({
@@ -99,20 +109,32 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
     enabled: desktop && !!harness,
   });
   const modelName =
-    withSavedModel(catalog.data?.models ?? [], model).saved?.name ?? defaultModelLabel;
+    withSavedModel((desktop && catalog.data?.models) || [], model).saved?.name ?? defaultModelLabel;
   function chooseHarness(next: HarnessKind) {
     // A model belongs to its harness.
     if (next !== harness) setModel(undefined);
     setPicked(next);
   }
   function advance() {
-    if (step === 0 && !ready) return;
+    if (!canAssign || (step === 0 && !ready)) return;
+    if (step === 0) setDeviceId(target?.id);
     if (step < steps.length - 1) return setStep(step + 1);
     void form.handleSubmit();
   }
   const fields = (
     <>
       <FieldSet disabled={pending} className="min-w-0">
+        {(step === 0 || !canAssign) && (
+          <DesktopPicker
+            devices={devices}
+            value={target?.id}
+            onChange={(id) => {
+              setDeviceId(id);
+              setModel(undefined);
+              setStep(0);
+            }}
+          />
+        )}
         {step === 0 && (
           <>
             <RuntimeChoice value={harness} readiness={readiness} onValueChange={chooseHarness} />
@@ -121,8 +143,8 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
                 <HarnessSetup key={harness} harness={harness} />
               ) : (
                 <SettingsNote icon={<Laptop />}>
-                  Open Substrate on the desktop where this agent will run to install {label} and
-                  connect your account.
+                  Make sure {label} is installed and signed in on{" "}
+                  {target?.name ?? "your home desktop"}. This device can’t check its setup.
                 </SettingsNote>
               ))}
           </>
@@ -130,6 +152,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
         {step === 1 && harness && (
           <div className="grid min-w-0 gap-2">
             <ModelList
+              local={desktop}
               inline
               label={`${label} models`}
               harness={harness}
@@ -147,7 +170,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
             <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
               <HarnessIcon harness={harness} compact />
               <span className="truncate">
-                {label} · {modelName}
+                {label} · {modelName} · {target?.name ?? "No desktop assigned"}
               </span>
             </p>
             <form.Field name="name">
@@ -213,7 +236,11 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
       </Button>
     ),
     submit: (
-      <PendingButton type="submit" pending={pending} disabled={step === 0 && !ready}>
+      <PendingButton
+        type="submit"
+        pending={pending}
+        disabled={!canAssign || (step === 0 && !ready)}
+      >
         {current.next}
       </PendingButton>
     ),

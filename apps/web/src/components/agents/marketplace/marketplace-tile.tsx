@@ -36,12 +36,12 @@ export function MarketplaceTile({
         <CardDescription>{template.summary}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
-        <div className="flex flex-wrap gap-2">
+        <div className="hidden flex-wrap gap-2 md:flex">
           {template.skills.map((skill) => (
             <Tag key={skill.id}>{skill.name.replaceAll("-", " ")}</Tag>
           ))}
         </div>
-        <div className="mt-auto border-t pt-4">
+        <div className="mt-auto hidden border-t pt-4 md:block">
           <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
             <Repeat aria-hidden className="size-3.5" />
             {template.routines.length} routine drafts · Off until you review

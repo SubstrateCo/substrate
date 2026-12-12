@@ -296,7 +296,7 @@
   }
   @media (display-mode: standalone), (display-mode: fullscreen) {
     html {
-      touch-action: pan-x pan-y;
+      overscroll-behavior-y: none;
     }
   }
 }

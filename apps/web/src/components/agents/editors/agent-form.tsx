@@ -50,17 +50,19 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
 
 /** The agent's harness, with a confirmation before a switch, since its setup stays behind. */
 function RuntimeField({
+  local,
   agentId,
   harness,
   disabled,
   onChange,
 }: {
+  local: boolean;
   agentId: string;
   harness: HarnessKind;
   disabled: boolean;
   onChange: (harness: HarnessKind) => void;
 }) {
-  const { readiness } = useHarnessReadiness(agentId);
+  const { readiness } = useHarnessReadiness(agentId, local);
   const [switching, setSwitching] = useState<HarnessKind>();
   const current = harnessLabel(harness);
   const next = switching && harnessLabel(switching);
@@ -72,7 +74,7 @@ function RuntimeField({
         disabled={disabled}
         onValueChange={(value) => value !== harness && setSwitching(value)}
       />
-      <HarnessSetup key={harness} harness={harness} agentId={agentId} />
+      {local && <HarnessSetup key={harness} harness={harness} agentId={agentId} />}
       {switching && (
         <ConfirmDialog
           title={`Switch to ${next}?`}
@@ -91,12 +93,14 @@ function RuntimeField({
 
 /** The agent's saved definition on its settings page. New agents use the new agent dialog. */
 export function AgentForm({
+  local,
   agent,
   pending,
   onSave,
   error: saveError,
   onResetError,
 }: {
+  local: boolean;
   agent: AgentConfiguration;
   pending: boolean;
   onSave: (input: SaveAgentInput, options: { onSuccess: () => void }) => void;
@@ -188,6 +192,7 @@ export function AgentForm({
                   <form.Subscribe selector={(state) => state.values.harness}>
                     {(harness) => (
                       <RuntimeField
+                        local={local}
                         agentId={agent.id}
                         harness={harness}
                         disabled={busy}
@@ -211,6 +216,7 @@ export function AgentForm({
                       >
                         {([harness, model]) => (
                           <ModelPicker
+                            local={local}
                             id={`${formId}-${suffix}`}
                             agentId={agent.id}
                             harness={harness}

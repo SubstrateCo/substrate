@@ -17,6 +17,7 @@ import {
 } from "./configuration-page";
 import { matchesSearch, type AgentSection } from "./configuration-sections";
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -36,7 +37,7 @@ import {
   skillPackagesOptions,
   useSkillChangeSync,
 } from "@/queries/agents/skill-catalog";
-import { Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -307,7 +308,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
         }}
       >
         <div className="border-b pb-1">
-          <TabsList variant="line" aria-label="Skills views">
+          <TabsList variant="line" aria-label="Skills views" className="max-sm:w-full">
             <TabsTrigger value="installed">Installed</TabsTrigger>
             <TabsTrigger value="discover">Browse skills</TabsTrigger>
             <TabsTrigger value="updates">Updates</TabsTrigger>
@@ -401,8 +402,24 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                       );
                     })
                   ) : (
-                    <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
-                      {query.trim() ? "No skills match." : "No custom skills yet."}
+                    <li>
+                      <ContentNotice
+                        variant="compact"
+                        icon={query.trim() ? Search : Sparkles}
+                        title={query.trim() ? "No matching skills" : "No custom skills yet"}
+                        description={
+                          query.trim()
+                            ? "Try another name or clear your search."
+                            : "Create a skill to give this agent a guide for a specific task."
+                        }
+                        action={
+                          query.trim() ? (
+                            <Button variant="ghost" size="sm" onClick={() => setQuery("")}>
+                              Clear search
+                            </Button>
+                          ) : undefined
+                        }
+                      />
                     </li>
                   )}
                 </SettingsList>

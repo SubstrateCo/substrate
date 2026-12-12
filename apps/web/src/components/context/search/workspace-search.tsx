@@ -18,7 +18,6 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -249,7 +248,7 @@ export function WorkspaceSearch({
     <section
       ref={panel}
       aria-label="Workspace search"
-      className="flex h-96 max-h-(--panel-max-height) min-h-0 min-w-0 flex-col overflow-hidden bg-popover"
+      className="flex h-96 min-h-0 min-w-0 flex-col overflow-hidden bg-popover max-md:flex-1 md:max-h-(--panel-max-height)"
       style={{ "--panel-max-height": `calc(100dvh - ${panelTop}px - var(--spacing) * 2)` }}
       onKeyDown={(event) => {
         if (
@@ -292,7 +291,7 @@ export function WorkspaceSearch({
           </CommandList>
         </TabsContent>
       </Tabs>
-      <footer className="flex shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
+      <footer className="hidden shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground md:flex">
         <span className="min-w-0 flex-1 truncate tabular-nums">
           {loading ? (
             "Searching…"
@@ -309,9 +308,6 @@ export function WorkspaceSearch({
           <Hint keys={[isMac ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
           <Hint keys={["Esc"]} label="Close" />
         </span>
-        <Button variant="ghost" size="selection" className="shrink-0 md:hidden" onClick={onClose}>
-          Close
-        </Button>
       </footer>
     </section>
   );

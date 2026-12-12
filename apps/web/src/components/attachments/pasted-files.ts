@@ -2,9 +2,23 @@
  * The files a paste should attach. Office apps put a picture of the copied text beside the text
  * itself, so a paste that carries text pastes the text and attaches nothing.
  */
-export function pastedFiles({ files, text }: { files: File[]; text: string }, now = new Date()) {
-  if (text.trim() || !files.length) return [];
-  return files.map((file) => {
+export function pastedFiles(
+  {
+    files,
+    items,
+    text,
+  }: {
+    files: ArrayLike<File>;
+    items?: ArrayLike<Pick<DataTransferItem, "getAsFile">>;
+    text: string;
+  },
+  now = new Date(),
+) {
+  if (text.trim()) return [];
+  const attachments = files.length
+    ? Array.from(files)
+    : Array.from(items ?? [], (item) => item.getAsFile()).filter((file) => file !== null);
+  return attachments.map((file) => {
     // Screenshots and copied images arrive with a generic name such as "image.png".
     const match = /^image\.(\w+)$/.exec(file.name);
     if (!match) return file;

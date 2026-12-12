@@ -1,6 +1,12 @@
+import { useContext } from "react";
+
 import type { Message } from "@/api/messaging/requests";
 import type { ContextAction } from "@/components/layout/actions/action-context-menu";
+import { ReplyTarget } from "@/components/messaging/threads/reply-target";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useCopyText } from "@/hooks/use-copy-text";
+import { useShareLink } from "@/hooks/use-share-link";
+import { messageLink } from "@/lib/navigation/record-links";
 import {
   ArrowRightLeft,
   CircleCheck,
@@ -9,6 +15,8 @@ import {
   MessageSquare,
   Pencil,
   RotateCcw,
+  Reply,
+  Share2,
   Smile,
   Trash2,
 } from "lucide-react";
@@ -18,7 +26,10 @@ import { toast } from "sonner";
  * `afterClose` actions open something that takes focus, such as the inline editor. They run
  * once the menu or sheet has closed, because its focus trap would pull focus back.
  */
-export type MessageAction = ContextAction & { afterClose?: boolean };
+export type MessageAction = ContextAction & {
+  afterClose?: boolean;
+  shortcut?: "Reply" | "Thread" | "Reply in thread" | "Copy" | "Share link";
+};
 
 /**
  * The actions for one message, in groups. The touch sheet adds Reply in thread, which the
@@ -50,6 +61,9 @@ export function useMessageActions({
   onMove?: () => void;
 }): MessageAction[][] {
   const copyText = useCopyText();
+  const shareLink = useShareLink();
+  const { organizationId } = useWorkspaceScope();
+  const reply = useContext(ReplyTarget);
   const copy = (text: string, copied: string, failed: string) =>
     copyText.mutate(text, {
       onSuccess: () => toast.success(copied),
@@ -59,16 +73,41 @@ export function useMessageActions({
   const modifiable = canPost && message.canModify;
   const actions: (MessageAction | false | undefined)[] = [
     touch &&
+      canPost &&
+      live &&
+      !!reply && {
+        label: "Reply to this message",
+        shortcut: "Reply",
+        icon: Reply,
+        onSelect: () => reply(message.id),
+        afterClose: true,
+      },
+    touch &&
       onThread && {
         label: "Reply in thread",
+        shortcut: canPost && live && reply ? "Thread" : "Reply in thread",
         icon: MessageSquare,
         onSelect: () => onThread(message.id),
       },
-    live && {
-      label: "Copy message",
-      icon: Copy,
-      onSelect: () => copy(message.body, "Message copied", "Couldn't copy message"),
-    },
+    live &&
+      !!message.body && {
+        label: "Copy message",
+        shortcut: "Copy",
+        icon: Copy,
+        onSelect: () => copy(message.body, "Message copied", "Couldn't copy message"),
+      },
+    live &&
+      touch &&
+      shareLink && {
+        label: "Share message link",
+        shortcut: "Share link",
+        icon: Share2,
+        onSelect: () =>
+          void shareLink(
+            messageLink(organizationId, message.conversationId, message.id, undefined, "auto"),
+            "Couldn’t share message link",
+          ),
+      },
     !!message.reactions.length && { label: "View reactions", icon: Smile, onSelect: onReactions },
     canPost && live && { label: "Link records", icon: Link2, onSelect: onLink },
     canPost &&

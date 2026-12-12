@@ -1,12 +1,15 @@
-import { useRef } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 
 import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { AttachmentDraft, AttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { cn } from "cn";
-import { Paperclip, RefreshCw, X } from "lucide-react";
+import { Camera, FolderOpen, Images, Paperclip, RefreshCw, X } from "lucide-react";
 
 export function AttachFilesButton({
   onFiles,
@@ -21,6 +24,16 @@ export function AttachFilesButton({
   compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const photos = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const [open, setOpen] = useState(false);
+  function selected(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    onFiles(files);
+  }
   const labelledSize = compact ? "xs" : "sm";
   return (
     <>
@@ -31,21 +44,70 @@ export function AttachFilesButton({
         className="hidden"
         aria-label="Choose attachment files"
         disabled={disabled}
-        onChange={(event) => {
-          onFiles(Array.from(event.target.files ?? []));
-          event.target.value = "";
-        }}
+        onChange={selected}
       />
       <IconAction
         label="Attach files"
         type="button"
         size={iconOnly ? "icon-sm" : labelledSize}
         disabled={disabled}
-        onClick={() => input.current?.click()}
+        onClick={() => (phone ? setOpen(true) : input.current?.click())}
       >
         <Paperclip />
         {!iconOnly && "Attach files"}
       </IconAction>
+      {phone && (
+        <>
+          <input
+            hidden
+            type="file"
+            ref={photos}
+            accept="image/*,video/*"
+            multiple
+            onChange={selected}
+            disabled={disabled}
+          />
+          <input
+            hidden
+            type="file"
+            ref={camera}
+            accept="image/*"
+            capture="environment"
+            onChange={selected}
+            disabled={disabled}
+          />
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogHeader>
+                <DialogTitle>Attach files</DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-1 px-2 pb-3">
+                {[
+                  { label: "Photos and videos", Icon: Images, source: photos },
+                  { label: "Take a photo", Icon: Camera, source: camera },
+                  { label: "Browse files", Icon: FolderOpen, source: input },
+                ].map(({ label, Icon, source }) => (
+                  <Button
+                    key={label}
+                    type="button"
+                    variant="ghost"
+                    size="lg"
+                    className="justify-start"
+                    disabled={disabled}
+                    onClick={() => {
+                      source.current?.click();
+                      setOpen(false);
+                    }}
+                  >
+                    <Icon />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </>
   );
 }
@@ -118,7 +180,7 @@ function DraftItem({
             {compact ? <span className="block truncate">{status}</span> : status}
           </ItemDescription>
         </ItemContent>
-        <ItemActions>
+        <ItemActions className="max-md:pointer-coarse:[&_button]:size-11">
           {item.status === "failed" && (
             <IconAction
               type="button"

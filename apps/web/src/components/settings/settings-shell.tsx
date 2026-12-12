@@ -24,6 +24,7 @@ import {
   Globe,
   Archive,
   Mail,
+  Laptop,
   Send,
   SlidersHorizontal,
   UserRound,
@@ -57,6 +58,7 @@ export function SettingsShell({
       items: [
         item("/settings/user", "Profile", UserRound),
         item("/settings/user/preferences", "Preferences", SlidersHorizontal),
+        item("/settings/user/devices", "Devices", Laptop),
         item("/settings/user/media", "Audio & video", Video),
         item("/settings/user/notifications", "Notifications", Bell),
         item("/settings/user/invitations", "Your invitations", Mail),

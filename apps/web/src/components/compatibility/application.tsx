@@ -6,13 +6,14 @@ import {
 
 import { RouterProvider } from "@tanstack/react-router";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { CompatibilityGate, DraftUpdateConsent } from "./compatibility-gate";
 import { compatibility } from "@/api/compatibility/client";
 import { ShortcutsProvider } from "@/components/shortcuts/shortcuts-provider";
 import { isDesktop } from "@/lib/desktop/auth";
 import { desktopSafetyBridges } from "@/lib/desktop/safety-bridges";
+import { dismissPhoneOverlay } from "@/lib/navigation/phone-overlay";
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
 import { checkBrowserUpdate } from "@/lib/push/register";
 import { createAppQueryClient, getRouter } from "@/router";
@@ -25,6 +26,14 @@ export function Application({
   const state = useSyncExternalStore(compatibility.subscribe, compatibility.getSnapshot);
   const [router] = useState(() => getRouter(queryClient));
   const [desktop] = useState(desktopSafetyBridges);
+  // Register on the mounted router before route-level draft guards.
+  useLayoutEffect(() => {
+    if (isDesktop()) return;
+    return router.history.block({
+      blockerFn: ({ action }) => action === "BACK" && dismissPhoneOverlay(),
+      enableBeforeUnload: false,
+    });
+  }, [router]);
   useEffect(() => {
     const check = () => {
       void compatibility.check();

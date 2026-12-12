@@ -67,7 +67,7 @@ export function BuiltInGroup({
             <Button
               type="button"
               variant="disclosure"
-              size="xs"
+              size="sm"
               className="-ml-2 justify-self-start"
               aria-controls={id}
             >
@@ -101,15 +101,19 @@ export function CatalogRow({
 }) {
   return (
     <li>
-      <Item className="group/row flex-nowrap">
+      <Item className="group/row flex-nowrap max-sm:flex-wrap">
         {picture && <ItemMedia variant="icon">{picture}</ItemMedia>}
-        <ItemContent className="min-w-0">
+        <ItemContent className="min-w-0 max-sm:basis-48">
           <ItemTitle className="max-w-full wrap-anywhere">
             {mono ? <code>{name}</code> : name}
           </ItemTitle>
           <ItemDescription className="wrap-anywhere">{detail}</ItemDescription>
         </ItemContent>
-        {actions && <ItemActions>{actions}</ItemActions>}
+        {actions && (
+          <ItemActions className="max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap">
+            {actions}
+          </ItemActions>
+        )}
       </Item>
     </li>
   );
@@ -146,10 +150,13 @@ export function ConfigurationStatus({
   if (!available)
     return (
       <ContentNotice
-        variant="inline"
+        variant="compact"
         icon={Laptop}
-        title={
-          homeDeviceName ? `Edit on ${homeDeviceName}` : "Choose a home desktop in run settings"
+        title={homeDeviceName ? `Edit on ${homeDeviceName}` : "A home desktop is needed"}
+        description={
+          homeDeviceName
+            ? `Open Substrate on ${homeDeviceName} to view and edit ${section === "mcps" ? "MCP connections" : "this agent’s skills"}. These files stay on that desktop.`
+            : "Choose a home desktop in this agent’s “When it runs” settings."
         }
       />
     );

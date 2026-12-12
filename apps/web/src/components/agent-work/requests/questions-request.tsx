@@ -90,7 +90,7 @@ export function QuestionsRequest({
     const optionId = `${id}-${step}-${index}`;
     return (
       <FieldLabel key={option.label} htmlFor={optionId}>
-        <Field orientation="horizontal">
+        <Field orientation="horizontal" className="[@media(pointer:coarse)]:min-h-11">
           {question.multiSelect ? (
             <Checkbox
               id={optionId}
@@ -188,6 +188,8 @@ export function QuestionsRequest({
           <Button
             type="button"
             size="sm"
+            // oxlint-disable-next-line shadcn/no-restyle -- Keep question navigation easy to tap without changing desktop density.
+            className="[@media(pointer:coarse)]:min-h-11"
             variant="ghost"
             disabled={pending}
             onClick={() => goTo(step - 1)}
@@ -198,6 +200,8 @@ export function QuestionsRequest({
         <PendingButton
           type="button"
           size="sm"
+          // oxlint-disable-next-line shadcn/no-restyle -- Match the Back action's touch target.
+          className="[@media(pointer:coarse)]:min-h-11"
           variant={skipping ? "outline" : "default"}
           disabled={!ready}
           pending={pending}

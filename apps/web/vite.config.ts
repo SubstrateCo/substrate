@@ -66,10 +66,38 @@ export default defineConfig(({ mode }) => {
           share_target: {
             action: "/share/receive",
             method: "POST",
-            enctype: "application/x-www-form-urlencoded",
-            params: { title: "title", text: "text", url: "url" },
+            enctype: "multipart/form-data",
+            params: {
+              title: "title",
+              text: "text",
+              url: "url",
+              files: [
+                {
+                  name: "files",
+                  accept: [
+                    "image/*",
+                    "video/*",
+                    "audio/*",
+                    "text/*",
+                    "application/pdf",
+                    "application/zip",
+                    "application/octet-stream",
+                  ],
+                },
+              ],
+            },
           },
-          display: "fullscreen",
+          display: "standalone",
+          shortcuts: [
+            {
+              name: "Review agent requests",
+              short_name: "Needs you",
+              url: "/agents?section=needs-you",
+            },
+            { name: "Inbox", url: "/notifications" },
+            { name: "Tasks", url: "/tasks" },
+            { name: "Agents", url: "/agents" },
+          ],
           // Match the dark --rail: some Android WebAPKs keep this navigation-bar color
           // after page theme changes. This also makes the launch splash dark in both themes.
           theme_color: "#0b0c0e",

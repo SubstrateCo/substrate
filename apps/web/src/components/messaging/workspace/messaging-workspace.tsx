@@ -36,7 +36,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
-import { recentConversations, visitConversation } from "@/lib/messaging/recent-conversations";
+import { visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { connectionOptions } from "@/queries/connections/options";
@@ -79,7 +79,6 @@ export function MessagingWorkspace({
   const lastConversationId = usePreference(
     preferences.lastConversation({ userId, organizationId }),
   );
-  const visitedIds = usePreference(preferences.recentConversations({ userId, organizationId }));
   const isMobile = useMediaQuery("(max-width: 767px)");
   const [messageMenuOpen, setMessageMenuOpen] = useState(false);
   const {
@@ -158,6 +157,10 @@ export function MessagingWorkspace({
   const create = (kind: StartableConversationKind) => openCreate({ kind });
   const state = resource.status;
   const [creatingFromHeader, setCreatingFromHeader] = useState(false);
+  const createFromHeader = () => {
+    setCreatingFromHeader(true);
+    create("channel");
+  };
   const createConversation = (kind: StartableConversationKind) => {
     setCreatingFromHeader(false);
     create(kind);
@@ -181,17 +184,11 @@ export function MessagingWorkspace({
           archived={listState === "archived"}
           onShowArchived={() => setListState("archived")}
           onBackToMessages={() => setListState("active")}
-          onCreate={() => {
-            setCreatingFromHeader(true);
-            create("channel");
-          }}
+          onCreate={createFromHeader}
           state={state}
           invitations={<SharingInbox organizationId={organizationId} />}
           loading={loading}
           conversations={sidebarConversations}
-          recentConversations={
-            isMobile ? recentConversations(sidebarConversations, visitedIds) : []
-          }
           viewerId={userId}
           selectedId={selected?.id}
           onSelect={() => {
@@ -206,6 +203,7 @@ export function MessagingWorkspace({
           renderSectionActions={(section) =>
             section === "channel" ? null : (
               <DirectMessageCreateMenu
+                onNewChannel={isMobile ? createFromHeader : undefined}
                 people={people}
                 agents={agents}
                 onCreate={createConversation}

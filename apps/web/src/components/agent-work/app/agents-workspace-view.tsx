@@ -47,7 +47,7 @@ import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import { Bot, Hand, Plus, Repeat, Store, Unlink } from "lucide-react";
+import { Bot, ChevronRight, Hand, Plus, Repeat, Store, Unlink } from "lucide-react";
 
 type AgentsSearch = {
   agentId?: string;
@@ -306,12 +306,14 @@ export function AgentsWorkspace({
         {...agentLink(organizationId, undefined, { section })}
         activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
       >
-        <Icon aria-hidden="true" />
+        <span className="max-md:grid max-md:size-9 max-md:place-items-center max-md:rounded-lg max-md:bg-muted md:contents">
+          <Icon aria-hidden="true" className="max-md:size-5" />
+        </span>
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         {section === "needs-you" && pendingCount > 0 && (
           <span
             className={cn(
-              "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums",
+              "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums max-md:px-2 max-md:py-1",
               toneFill.warning,
             )}
           >
@@ -319,6 +321,7 @@ export function AgentsWorkspace({
             {pendingCount}
           </span>
         )}
+        {!desktop && <ChevronRight aria-hidden="true" className="text-muted-foreground" />}
       </Link>
     </Button>
   );
@@ -327,6 +330,7 @@ export function AgentsWorkspace({
     <>
       <PageLayout
         id="agents"
+        mobileNavigation
         aria-label="Agents"
         mobileView={
           agentId || routinesSelected || needsYouSelected || marketplaceSelected
@@ -335,7 +339,7 @@ export function AgentsWorkspace({
         }
         onMobileBack={() => go({})}
       >
-        <PageSidebar aria-label="Agents">
+        <PageSidebar aria-label="Agents" className="max-md:bg-surface">
           <PageSidebarHeader
             title="Agents"
             actions={
@@ -355,7 +359,7 @@ export function AgentsWorkspace({
                   !marketplaceSelected &&
                   (desktop || needsYouSelected),
               )}
-              {desktop && routines}
+              {routines}
               {sectionLink("marketplace", "Marketplace", Store, marketplaceSelected)}
             </nav>
             <section
@@ -385,8 +389,21 @@ export function AgentsWorkspace({
                   </div>
                 }
                 empty={
-                  <div className="px-2">
-                    <ContentNotice variant="inline" title="No agents yet" />
+                  <div className="px-2 max-md:py-6">
+                    <ContentNotice
+                      variant={desktop ? "inline" : "compact"}
+                      icon={Bot}
+                      title="No agents yet"
+                      description="Create an agent here, then connect it to a desktop to start working."
+                      action={
+                        !desktop && (
+                          <Button size="selection" onClick={() => setCreating(true)}>
+                            <Plus aria-hidden="true" />
+                            Create agent
+                          </Button>
+                        )
+                      }
+                    />
                   </div>
                 }
               >
@@ -404,17 +421,24 @@ export function AgentsWorkspace({
                         className="w-full justify-start"
                       >
                         <Link {...agentLink(organizationId, agent.id)}>
-                          <span className="relative grid size-6 shrink-0 place-items-center">
-                            <AgentAvatarView avatar={agent.avatar} />
+                          <span className="relative grid size-9 shrink-0 place-items-center md:size-6">
+                            <AgentAvatarView avatar={agent.avatar} size={desktop ? "sm" : "lg"} />
                             {indicator && (
                               <WorkIndicator
                                 tone={indicator.tone}
-                                label={indicator.label}
+                                label={desktop ? indicator.label : undefined}
                                 compact
                               />
                             )}
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-left">{agent.name}</span>
+                          <span className="min-w-0 flex-1 text-left">
+                            <span className="block truncate">{agent.name}</span>
+                            {!desktop && indicator && (
+                              <span className="block truncate text-xs font-normal text-muted-foreground">
+                                {indicator.label}
+                              </span>
+                            )}
+                          </span>
                         </Link>
                       </Button>
                     );
@@ -422,7 +446,6 @@ export function AgentsWorkspace({
                 }
               </ListBody>
             </section>
-            {!desktop && routines}
           </PageSidebarContent>
         </PageSidebar>
         <PageContent>{content}</PageContent>

@@ -10,11 +10,13 @@ import {
   type SearchRequest,
 } from "./workspace-search-request";
 import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
+import { Button } from "@/components/ui/button";
 import { Command, CommandInput } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 // The results load when search first opens, not with the workspace shell.
 import { LazyWorkspaceSearch } from "@/components/workspace/lazy-surfaces";
+import { History, X } from "lucide-react";
 
 export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<SearchRequest>();
@@ -45,6 +47,7 @@ export function WorkspaceTools({
   const open = panel.locationKey === locationKey && panel.open;
   if (panel.locationKey !== locationKey) setPanel({ locationKey, open: false });
   const [query, setQuery] = useState("");
+  const [lastSearch, setLastSearch] = useState("");
   const [handledRequest, setHandledRequest] = useState(openRequest);
   if (openRequest !== handledRequest) {
     setHandledRequest(openRequest);
@@ -81,24 +84,82 @@ export function WorkspaceTools({
         onClickCapture={(event) => {
           const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
           if (!link) return;
+          if (query.trim()) setLastSearch(query.trim());
           clearTimeout(closeAfterNavigation.current);
           closeAfterNavigation.current = setTimeout(() => setOpen(false));
         }}
       >
         <DialogTitle className="sr-only">Search workspace</DialogTitle>
-        <Command shouldFilter={false} label="Search workspace">
-          <div className="border-b p-3">
+        <Command shouldFilter={false} label="Search workspace" className="max-md:h-128">
+          <div className="flex shrink-0 items-center gap-1 border-b p-3 [&>[data-slot=command-input-wrapper]]:flex-1">
             <CommandInput
               ref={input}
               aria-label="Search workspace"
               placeholder="Search workspace"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
               value={query}
               onValueChange={setQuery}
             >
-              <Kbd>Esc</Kbd>
+              <span className="hidden md:inline-flex">
+                <Kbd>Esc</Kbd>
+              </span>
             </CommandInput>
+            {query && (
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                className="md:hidden"
+                aria-label="Clear search"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setQuery("");
+                  input.current?.focus();
+                }}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="selection"
+              className="md:hidden"
+              onClick={() => setOpen(false)}
+            >
+              Close
+            </Button>
           </div>
-          <div data-workspace-search-results className="min-h-0 overflow-y-auto">
+          {!query && lastSearch && request?.kind === "all" && (
+            <div className="flex shrink-0 items-center border-b px-2 md:hidden">
+              <Button
+                variant="ghost"
+                size="selection"
+                className="min-w-0 flex-1 justify-start"
+                aria-label={`Repeat search: ${lastSearch}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setQuery(lastSearch);
+                  input.current?.focus();
+                }}
+              >
+                <History aria-hidden="true" />
+                <span className="truncate">{lastSearch}</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                aria-label="Forget last search"
+                onClick={() => setLastSearch("")}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+          <div
+            data-workspace-search-results
+            className="min-h-0 overflow-y-auto max-md:flex max-md:flex-1 max-md:flex-col"
+          >
             <Suspense fallback={null}>
               <LazyWorkspaceSearch
                 key={request?.id ?? 0}

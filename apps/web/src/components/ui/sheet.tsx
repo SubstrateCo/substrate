@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { PhoneOverlay } from "@/components/pwa/phone-overlay";
 import { Button } from "@/components/ui/button";
 import { ComboboxPortalContainer, isComboboxEscape } from "@/components/ui/combobox";
 import { cn } from "cn";
@@ -58,6 +59,7 @@ function SheetContent({
         )}
         {...props}
       >
+        <PhoneOverlay draggable={side === "bottom" && showCloseButton} />
         <ComboboxPortalContainer value={popupContainer}>{children}</ComboboxPortalContainer>
         <div ref={setPopupContainer} data-slot="sheet-popups" className="contents" />
         {showCloseButton && (

@@ -16,6 +16,7 @@ import {
   AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
+import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -264,6 +265,7 @@ function ThreadAside({
         }
         actions={
           <>
+            <MobileActivityTarget header="thread" />
             {activeThreadId &&
               !thread.root.deletedAt &&
               !thread.root.settledAt &&

@@ -45,7 +45,8 @@ import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { messageLink } from "@/lib/navigation/record-links";
+import { useShareLink } from "@/hooks/use-share-link";
+import { messageLink, workLink } from "@/lib/navigation/record-links";
 import { hiddenTask, isArchivedTask } from "@/lib/tasks/task-status";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
 import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
@@ -53,10 +54,24 @@ import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { ChevronRight, Pencil } from "lucide-react";
+import { ChevronRight, Pencil, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
 const TaskInspectorActive = createContext(true);
+
+function ShareTaskLink({ projectId, taskId }: { projectId: string; taskId: string }) {
+  const shareLink = useShareLink();
+  const { organizationId } = useWorkspaceScope();
+  if (!shareLink) return null;
+  const share = () =>
+    void shareLink(workLink(organizationId, projectId, taskId), "Couldn’t share task link");
+  return (
+    <Button variant="ghost" size="sm" onClick={share}>
+      <Share2 aria-hidden="true" />
+      Share task link
+    </Button>
+  );
+}
 
 export function TaskSheet({
   open,
@@ -293,6 +308,7 @@ export function TaskDetailContent({
                   successMessage="Task copied"
                   errorMessage="Couldn’t copy task"
                 />
+                {mobile && <ShareTaskLink projectId={projectEntityId} taskId={task.entityId} />}
                 {canArchive && (
                   <TaskActions
                     task={task}

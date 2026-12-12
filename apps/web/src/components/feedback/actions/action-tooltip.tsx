@@ -12,7 +12,11 @@ export function ActionTooltip({
   return (
     <Tooltip onOpenChange={onOpenChange}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      {opened && <TooltipContent {...content}>{label}</TooltipContent>}
+      {opened && (
+        <TooltipContent className="pointer-coarse:sr-only" {...content}>
+          {label}
+        </TooltipContent>
+      )}
     </Tooltip>
   );
 }

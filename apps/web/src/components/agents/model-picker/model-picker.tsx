@@ -17,6 +17,7 @@ import { ChevronDown } from "lucide-react";
 
 /** Picks a model of the agent's harness. The harness itself is chosen on its own. */
 export function ModelPicker({
+  local,
   id,
   agentId,
   harness,
@@ -25,6 +26,7 @@ export function ModelPicker({
   onChange,
   memory = false,
 }: {
+  local: boolean;
   id?: string;
   agentId?: string;
   harness: HarnessKind;
@@ -38,9 +40,9 @@ export function ModelPicker({
   // The closed picker needs only the saved model's label.
   const catalog = useQuery({
     ...harnessModelsQueryOptions(userId, organizationId, harness, agentId),
-    enabled: !!harnessBridge(),
+    enabled: local && !!harnessBridge(),
   });
-  const { saved } = withSavedModel(catalog.data?.models ?? [], model);
+  const { saved } = withSavedModel((local && catalog.data?.models) || [], model);
   const modelName = saved?.name ?? (memory ? sameModelLabel : defaultModelLabel);
   const label = harnessLabel(harness);
   return (
@@ -72,6 +74,7 @@ export function ModelPicker({
         aria-label="Choose a model"
       >
         <ModelList
+          local={local}
           agentId={agentId}
           harness={harness}
           model={model}

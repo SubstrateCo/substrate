@@ -68,11 +68,13 @@ export function RuntimeChoice({
         <FieldLabel key={option.value} htmlFor={`${id}-${option.value}`}>
           <Field orientation="horizontal" className="items-center">
             <HarnessIcon harness={option.value} />
-            <FieldContent>
-              <span className="font-medium">{option.label}</span>
+            <FieldContent className="min-w-0">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{option.label}</span>
+                <ReadinessTag readiness={readiness[option.value]} />
+              </span>
               <FieldDescription>{option.description}</FieldDescription>
             </FieldContent>
-            <ReadinessTag readiness={readiness[option.value]} />
             <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
           </Field>
         </FieldLabel>

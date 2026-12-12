@@ -9,25 +9,41 @@ import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 
 // OS registration is checked on real devices. These tests start at the worker's staged payload.
-async function stageShare(page: Page, body: string) {
+async function stageShare(page: Page, body: string, filename?: string) {
   isolateContext(page);
-  await page.goto("/share");
-  return page.evaluate(async (text) => {
-    const id = crypto.randomUUID();
-    const cache = await caches.open("substrate-incoming-shares");
-    await cache.put(
-      new URL(`/__incoming_shares__/${id}`, location.origin),
-      Response.json({
-        id,
-        userId: null,
-        body: text,
-        expiresAt: Date.now() + 3_600_000,
-        submission: null,
-        receipt: null,
+  // Private WebKit contexts drop Cache Storage when their last page leaves the
+  // origin. Keep the staging page alive in place of the blocked service worker.
+  const source =
+    page.context().browser()?.browserType().name() === "webkit"
+      ? await page.context().newPage()
+      : page;
+  await source.goto("/share");
+  return source.evaluate(
+    ({ text, filename }) =>
+      navigator.locks.request("substrate-incoming-shares", async () => {
+        const id = crypto.randomUUID();
+        const cache = await caches.open("substrate-incoming-shares");
+        if (filename) {
+          const form = new FormData();
+          form.append("files", new File(["Shared note"], filename, { type: "text/plain" }));
+          await cache.put(`/__incoming_shares__/${id}/files`, new Response(form));
+        }
+        await cache.put(
+          new URL(`/__incoming_shares__/${id}`, location.origin),
+          Response.json({
+            id,
+            userId: null,
+            body: text,
+            fileCount: filename ? 1 : undefined,
+            expiresAt: Date.now() + 3_600_000,
+            submission: null,
+            receipt: null,
+          }),
+        );
+        return id;
       }),
-    );
-    return id;
-  }, body);
+    { text: body, filename },
+  );
 }
 
 async function sharedMessages(page: Page, organizationId: string, conversationId: string) {
@@ -120,7 +136,18 @@ test("reloading after a lost send response retries the original message without 
   const channel = await conversation(account);
   const { page } = await client(account);
   const body = `Retry-safe share ${crypto.randomUUID()}`;
-  const draftId = await stageShare(page, body);
+  const draftId = await stageShare(page, body, "note.txt");
+  const attempts: string[][] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/v1/messaging/messages"
+    )
+      attempts.push(
+        z.object({ attachmentFileIds: z.array(z.uuid()) }).parse(request.postDataJSON())
+          .attachmentFileIds,
+      );
+  });
   await page.goto(`/share/${draftId}`);
   await page.getByLabel("Conversation", { exact: true }).click();
   await page.getByRole("option", { name: channel.name, exact: true }).click();
@@ -137,13 +164,21 @@ test("reloading after a lost send response retries the original message without 
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("button", { name: "Retry send", exact: true })).toBeEnabled();
   await page.reload();
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue(body);
-  await expect(page.getByLabel("Message", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Caption (optional)", { exact: true })).toHaveValue(body);
+  await expect(page.getByLabel("Caption (optional)", { exact: true })).toBeDisabled();
   await expect(page.getByLabel("Workspace", { exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Retry send", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Message sent", exact: true })).toBeVisible();
   const messages = await sharedMessages(page, account.organizationId, channel.id);
   expect(messages.filter((message) => message.body === body)).toHaveLength(1);
+  expect(attempts[0]).toHaveLength(1);
+  expect(attempts).toEqual([attempts[0], attempts[0]]);
+  expect(
+    await page.evaluate(
+      async (id) => !!(await caches.match(`/__incoming_shares__/${id}/files`)),
+      draftId,
+    ),
+  ).toBe(false);
 });
 
 test("a recent channel in another workspace stays selected through switching and requires an explicit send", async ({

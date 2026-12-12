@@ -6,6 +6,7 @@ import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
 import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
+import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -318,6 +319,7 @@ export function ConversationHeader({
   return (
     <PageHeader
       variant="pane"
+      className="max-md:pointer-coarse:[&_button[data-size^=icon]]:size-11"
       leading={<MobileBackButton label="Back to conversations" />}
       title={title}
       icon={
@@ -335,6 +337,7 @@ export function ConversationHeader({
       actions={
         <>
           <AgentWorkHeader threadId={null} />
+          <MobileActivityTarget header="conversation" />
           {wide && organizations.length > 1 && (
             <ConversationOrganizations
               channel={channel}

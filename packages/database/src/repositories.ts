@@ -138,7 +138,7 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
     agents: domain(
       (db: DatabaseExecutor) =>
         createAgentRepository(db, owner.userId, owner.installationId, owner.organizationId),
-      ["list"],
+      ["list", "listDevices"],
     ),
     devices: domain(devices, []),
     sharing: domain(sharing, ["invitation"]),

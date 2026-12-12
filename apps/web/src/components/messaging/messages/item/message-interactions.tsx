@@ -1,6 +1,7 @@
 import { Fragment, useContext, useRef, type ReactNode, type RefObject } from "react";
 
 import { ReplyTarget } from "../../threads/reply-target";
+import { messageAuthor, messageAuthorName } from "../message-author";
 import type { MessageAction } from "./message-actions";
 import type { Message } from "@/api/messaging/requests";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -12,6 +13,8 @@ import { EmojiPicker } from "@/components/messaging/composer/emoji/emoji-picker"
 import { useQuickReactions } from "@/components/messaging/composer/emoji/quick-reactions";
 import { MessageReaction } from "@/components/messaging/messages/reactions/message-reaction";
 import { useAfterClose } from "@/components/messaging/use-after-close";
+import { ActorAvatar } from "@/components/people/actor-avatar";
+import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,6 +25,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useOpenedOnce } from "@/hooks/use-opened-once";
+import { plainReferenceText } from "@/lib/messaging/reference-token";
 import { MessageSquare, Reply } from "lucide-react";
 
 type ReactionProps = {
@@ -186,8 +190,13 @@ export function MessageActionSheet({
   actions: MessageAction[][];
 }) {
   const ran = useRef<{ after?: () => void } | null>(null);
+  const [opened] = useOpenedOnce(open);
+  if (!opened) return null;
   const canReact = onReact && !message.deletedAt;
-  const groups = actions.filter((group) => group.length);
+  const shortcuts = actions.flat().filter((action) => action.shortcut);
+  const groups = actions
+    .map((group) => group.filter((action) => !action.shortcut))
+    .filter((group) => group.length);
   const choose = (action: MessageAction) => {
     ran.current = action.afterClose ? { after: action.onSelect } : {};
     if (!action.afterClose) action.onSelect();
@@ -202,6 +211,10 @@ export function MessageActionSheet({
       <SheetContent
         side="bottom"
         aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.target instanceof HTMLElement) event.target.focus();
+        }}
         onCloseAutoFocus={(event) => {
           const chosen = ran.current;
           ran.current = null;
@@ -212,16 +225,62 @@ export function MessageActionSheet({
         }}
       >
         <SheetTitle className="sr-only">Message actions</SheetTitle>
-        {canReact && (
-          <div
-            role="group"
-            aria-label="Reactions"
-            className="flex items-center gap-1 border-b p-3 pr-14"
-          >
-            <QuickReactions touch message={message} onReact={react} pending={pending} />
+        <div className="flex shrink-0 items-center gap-3 py-3 pr-14 pl-4">
+          <ActorAvatar actor={messageAuthor(message)} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2">
+              <span className="truncate font-medium">{messageAuthorName(message)}</span>
+              <Timestamp
+                value={message.createdAt}
+                format="time"
+                className="shrink-0 text-xs text-muted-foreground"
+              />
+            </div>
+            <p className="truncate text-sm text-muted-foreground">
+              {message.deletedAt
+                ? "Message deleted"
+                : plainReferenceText(message.body).trim() || "Attachment"}
+            </p>
           </div>
-        )}
-        <div className="flex flex-col px-2 pt-2 pb-safe-2">
+        </div>
+        <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-safe-3">
+          {canReact && (
+            <div
+              role="group"
+              aria-label="Reactions"
+              className="mb-3 flex shrink-0 items-center justify-evenly overflow-x-auto rounded-full bg-muted px-2 py-1 [&>button]:shrink-0"
+            >
+              <QuickReactions touch message={message} onReact={react} pending={pending} />
+            </div>
+          )}
+          {shortcuts.length > 0 && (
+            <div className="mb-2 flex shrink-0 gap-2">
+              {shortcuts.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Button
+                    key={action.label}
+                    type="button"
+                    variant={
+                      action.shortcut === "Copy" || action.shortcut === "Share link"
+                        ? "outline"
+                        : "accent"
+                    }
+                    size="selection"
+                    className="min-w-0 flex-1 flex-col"
+                    aria-label={action.label}
+                    disabled={action.disabled}
+                    onClick={() => choose(action)}
+                  >
+                    <Icon aria-hidden="true" className="size-5" />
+                    <span className="mt-1 text-xs text-balance whitespace-normal">
+                      {action.shortcut}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
           {groups.map((group, index) => (
             <Fragment key={group[0]!.label}>
               {index > 0 && <Separator className="my-1" />}

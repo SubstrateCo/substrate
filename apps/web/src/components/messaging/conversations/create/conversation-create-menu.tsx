@@ -19,12 +19,13 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
-import { MessageCircle, Plus, Users } from "lucide-react";
+import { Hash, MessageCircle, Plus, Users } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
 const sectionActionClass = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
 
 type Choice =
+  | { kind: "channel" }
   | { kind: "create"; conversation: StartableConversationKind }
   | { kind: "person"; person: PickerPerson }
   | { kind: "agent"; agent: PickerAgent };
@@ -33,6 +34,7 @@ export function DirectMessageCreateMenu({
   people = [],
   agents = [],
   onCreate,
+  onNewChannel,
   onMessagePerson,
   onMessageAgent,
   onOpenChange,
@@ -42,6 +44,7 @@ export function DirectMessageCreateMenu({
   people?: PickerPerson[];
   agents?: PickerAgent[];
   onCreate: (kind: StartableConversationKind) => void;
+  onNewChannel?: () => void;
   onMessagePerson?: (person: PickerPerson) => void;
   onMessageAgent?: (agent: PickerAgent) => void;
   /** Lets the owner load `people` and `agents` only while the menu is open. */
@@ -83,24 +86,39 @@ export function DirectMessageCreateMenu({
         <PopoverTrigger asChild>
           <Button
             ref={trigger}
-            size="icon-xs"
+            size={onNewChannel ? "selection" : "icon-xs"}
             variant="ghost"
-            className={sectionActionClass}
+            className={onNewChannel ? undefined : sectionActionClass}
             aria-label="New message"
           >
-            <Plus />
+            {onNewChannel ? (
+              <>
+                <Plus />
+                New message
+              </>
+            ) : (
+              <Plus />
+            )}
           </Button>
         </PopoverTrigger>
       </ActionTooltip>
       <PopoverContent
-        align="start"
+        align={onNewChannel ? "end" : "start"}
         variant="reference"
         collisionPadding={16}
-        className="w-80"
+        className={
+          onNewChannel
+            ? "max-h-(--radix-popover-content-available-height) [&_[cmdk-item]]:min-h-11"
+            : "w-80"
+        }
         onCloseAutoFocus={(event) => {
           const choice = chosen.current;
           chosen.current = null;
-          if (choice?.kind === "create") {
+          if (choice?.kind === "channel") {
+            event.preventDefault();
+            trigger.current?.focus();
+            onNewChannel?.();
+          } else if (choice?.kind === "create") {
             event.preventDefault();
             trigger.current?.focus();
             onCreate(choice.conversation);
@@ -118,6 +136,21 @@ export function DirectMessageCreateMenu({
             />
           </div>
           <CommandList aria-label="New message" className="max-h-80">
+            {onNewChannel && !search && (
+              <CommandGroup>
+                <CommandItem
+                  value="new-group"
+                  onSelect={() => choose({ kind: "create", conversation: "group" })}
+                >
+                  <Users />
+                  New group message
+                </CommandItem>
+                <CommandItem value="new-channel" onSelect={() => choose({ kind: "channel" })}>
+                  <Hash />
+                  New channel or section
+                </CommandItem>
+              </CommandGroup>
+            )}
             <CommandGroup heading="People">
               {matches.map((person) => (
                 <CommandItem
@@ -161,15 +194,17 @@ export function DirectMessageCreateMenu({
                   </span>
                   <span className="truncate">New direct message</span>
                 </CommandItem>
-                <CommandItem
-                  value="new-group-message"
-                  onSelect={() => choose({ kind: "create", conversation: "group" })}
-                >
-                  <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-                    <Users aria-hidden="true" />
-                  </span>
-                  <span className="truncate">New group message</span>
-                </CommandItem>
+                {!onNewChannel && (
+                  <CommandItem
+                    value="new-group-message"
+                    onSelect={() => choose({ kind: "create", conversation: "group" })}
+                  >
+                    <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
+                      <Users aria-hidden="true" />
+                    </span>
+                    <span className="truncate">New group message</span>
+                  </CommandItem>
+                )}
               </CommandGroup>
             </div>
           </CommandList>

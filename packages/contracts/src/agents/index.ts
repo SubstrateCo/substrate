@@ -1,5 +1,6 @@
 export {
   saveAgentInput,
+  setAgentHomeInput,
   deleteAgentInput,
   saveSkillInput,
   agentCatalogSchema,

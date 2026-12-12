@@ -58,12 +58,22 @@ export function TurnStatus({ turn, openRequest, onTranscript, onVisibilityChange
   const now = useNow(liveTurnStatuses.includes(turn.status));
   const tone = turnTone(turn, openRequest);
   const label = turnLabel(turn, now, openRequest);
+  const prefix = "Worked for ";
   return (
     <span ref={ref} data-turn-status={turn.id} className="flex min-w-0 flex-1">
-      <span className="flex max-w-full min-w-0 flex-1 items-center gap-1">
-        <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
+      <span className="flex max-w-full min-w-0 flex-1 items-center gap-1 max-md:pointer-coarse:justify-end max-md:pointer-coarse:gap-0">
+        <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground max-md:pointer-coarse:gap-1 max-md:pointer-coarse:px-0">
           <ToneIcon tone={tone} />
-          <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
+          <span className={cn("truncate tabular-nums", toneText[tone])}>
+            {label.startsWith(prefix) ? (
+              <>
+                <span className="max-md:pointer-coarse:sr-only">{prefix}</span>
+                {label.slice(prefix.length)}
+              </>
+            ) : (
+              label
+            )}
+          </span>
         </span>
         <TurnActions {...scope} turn={turn} onTranscript={onTranscript} size="icon-xs" />
       </span>
@@ -126,7 +136,7 @@ export function TurnWork({
 }) {
   if (turn.status !== "needs_attention") return null;
   return (
-    <div className="pr-4 pl-16">
+    <div className="min-w-0 px-4 sm:pl-16">
       <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
         <MessageCardBody>
           <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
@@ -165,6 +175,8 @@ export function InboxReceiptView({
         <Button
           type="button"
           size="xs"
+          // oxlint-disable-next-line shadcn/no-restyle -- Keep queue controls tappable in message bylines.
+          className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
           variant="link"
           disabled={sending}
           onClick={() => setConfirming(true)}
@@ -177,6 +189,8 @@ export function InboxReceiptView({
           <Button
             type="button"
             size="xs"
+            // oxlint-disable-next-line shadcn/no-restyle -- Keep recovery controls tappable in message bylines.
+            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onResend}
@@ -186,6 +200,8 @@ export function InboxReceiptView({
           <Button
             type="button"
             size="xs"
+            // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Resend action's touch target.
+            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onDiscard}

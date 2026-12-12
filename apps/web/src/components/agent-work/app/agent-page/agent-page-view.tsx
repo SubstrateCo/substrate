@@ -123,7 +123,7 @@ export function AgentPage({
         <div className="shrink-0 border-b">
           {pageHeader}
           <Tabs value={current} onValueChange={changeView} className="mx-4">
-            <TabsList variant="line" aria-label="Agent view" className="w-full">
+            <TabsList variant="line" aria-label="Agent view" className="min-h-12 w-full">
               {viewOptions.map((option) => (
                 <TabsTrigger key={option.value} value={option.value}>
                   {option.label}

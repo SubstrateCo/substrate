@@ -83,7 +83,8 @@ export function ShareDestination({
   const pending = send.isPending || switchWorkspace.isPending || discard.isPending;
   const availableDestination =
     !!member && !needsSwitch && choices.some((conversation) => conversation.id === conversationId);
-  const canSend = availableDestination && !conversations.isError && !!body.trim();
+  const canSend =
+    availableDestination && !conversations.isError && !!(body.trim() || draft.files?.length);
   const recentSelection = recent.data?.find(
     (channel) =>
       channel.organizationId === workspaceId && channel.conversationId === conversationId,
@@ -129,6 +130,7 @@ export function ShareDestination({
   return (
     <>
       <ShareForm
+        files={draft.files}
         recentChannels={
           <RecentChannels
             channels={recent.data ?? []}

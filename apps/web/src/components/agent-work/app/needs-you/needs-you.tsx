@@ -13,10 +13,11 @@ import { useAgentsSearch } from "../use-agents-search";
 import { WorkList, type WorkListGroup } from "../work-list";
 import { WorkConsoleLayout } from "./work-console-layout";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { OptionSelect } from "@/components/forms/option-select";
+import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { RecordSection } from "@/components/layout/record-section";
+import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -37,13 +38,15 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Bot,
   CheckCheck,
   Hand,
   MessageCircle,
   RotateCcw,
 } from "lucide-react";
 
-const placeLinkClass = "flex w-fit items-center gap-2 text-sm text-primary hover:underline";
+const placeLinkClass =
+  "flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11";
 
 const detailLabels: Record<AttentionGroup, string> = {
   Questions: "Needs your answer",
@@ -152,21 +155,34 @@ export function NeedsYou({
         aria-label="Decision details"
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            // oxlint-disable-next-line shadcn/no-restyle -- Keep inbox navigation easy to tap without changing desktop density.
+            className="[@media(pointer:coarse)]:min-h-11"
+            onClick={onBack}
+          >
             <ArrowLeft aria-hidden="true" />
             Back to inbox
           </Button>
-          <Button asChild variant="ghost" size="sm">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Back action's touch target.
+            className="[@media(pointer:coarse)]:min-h-11"
+          >
             <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
               Open agent
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <div className="mx-auto grid w-full max-w-3xl content-start gap-6">
-            <header className="grid gap-2">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          <div className="mx-auto grid w-full max-w-3xl min-w-0 content-start gap-6 wrap-anywhere">
+            <header className="grid min-w-0 gap-2">
               <Heading level={2} variant="record">
                 {selected.subject}
               </Heading>
@@ -178,6 +194,7 @@ export function NeedsYou({
                   avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
                   name={agent.name}
                 />
+                <span className="text-sm">{agent.name}</span>
                 <span className="text-xs text-muted-foreground">
                   Waiting <Timestamp value={selected.createdAt} />
                 </span>
@@ -187,7 +204,7 @@ export function NeedsYou({
               {place.link ? (
                 <Link {...place.link} className={placeLinkClass}>
                   In {place.label}
-                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                  <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
                 </Link>
               ) : (
                 <p className="text-sm text-muted-foreground">{place.label}</p>
@@ -235,20 +252,34 @@ export function NeedsYou({
                 </p>
               )}
               {agents.length > 1 && (
-                <OptionSelect
-                  value={filter}
-                  onChange={(id) =>
+                <FilterBar
+                  aria-label="Needs you filters"
+                  value={filter === "all" ? {} : { agent: { operator: "is", values: [filter] } }}
+                  fields={[
+                    {
+                      id: "agent",
+                      label: "Agent",
+                      icon: Bot,
+                      kind: "option",
+                      operators: ["is"],
+                      options: actorFilterOptions(
+                        agents.map((agent) => ({
+                          type: "agent",
+                          entityId: agent.id,
+                          name: agent.name,
+                          avatar:
+                            agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null,
+                        })),
+                      ),
+                    },
+                  ]}
+                  onValueChange={(value) =>
                     setSearch({
-                      agentFilter: id === "all" ? undefined : id,
+                      agentFilter: value.agent?.values[0],
                       attentionId: undefined,
                       section: "needs-you",
                     })
                   }
-                  options={[
-                    { value: "all", label: "All agents" },
-                    ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
-                  ]}
-                  trigger={{ "aria-label": "Filter by agent", size: "sm", className: "max-w-56" }}
                 />
               )}
             </div>

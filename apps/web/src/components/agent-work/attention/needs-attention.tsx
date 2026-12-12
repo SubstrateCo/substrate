@@ -52,7 +52,9 @@ export function NeedsAttention({
   const error = turn.error ?? null;
   return (
     <>
-      <p>{attentionReasonText(turn.attentionReason, agentName)}</p>
+      <p className="text-sm wrap-anywhere">
+        {attentionReasonText(turn.attentionReason, agentName)}
+      </p>
       {error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
       {failure && (
         <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
@@ -66,6 +68,8 @@ export function NeedsAttention({
             key={action}
             type="button"
             size="sm"
+            // oxlint-disable-next-line shadcn/no-restyle -- Recovery decisions need full touch targets, with compact desktop controls.
+            className="[@media(pointer:coarse)]:min-h-11"
             variant={variant}
             disabled={!!pending}
             pending={pending === action}

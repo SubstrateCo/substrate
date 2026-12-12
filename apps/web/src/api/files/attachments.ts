@@ -104,14 +104,16 @@ export async function uploadAttachment(
   file: File,
   signal: AbortSignal,
   onProgress: (percent: number) => void,
+  expectedScope?: { userId: string; organizationId: string },
 ) {
   const ticket = await readResult(
     api.files.uploads.$post(
       {
         json: {
           purpose: "file",
+          expectedScope,
           filename: file.name,
-          contentType: file.type || "application/octet-stream",
+          contentType: file.type.split(";")[0]?.trim() || "application/octet-stream",
           size: file.size,
         },
       },

@@ -20,6 +20,7 @@ import {
   type ReferencePickerHandle,
 } from "../references/reference-picker-context";
 import { ComposerDrafts, ComposerDraftReferences } from "./composer-draft-context";
+import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
@@ -126,6 +127,7 @@ export function Composer({
   // A soft keyboard has no Shift key, so Return must insert a new line on touch devices.
   // The Send button sends there.
   const coarsePointer = useMediaQuery("(pointer: coarse)");
+  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
   const pickerListId = useId();
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
@@ -202,8 +204,10 @@ export function Composer({
                     label={label}
                     value={draft}
                     references={resolvedReferences}
-                    disabled={pending}
-                    onPasteFiles={onPasteFiles}
+                    // Keep the mobile keyboard open and allow the next draft while sending.
+                    // Edits stay locked until the saved message is applied.
+                    disabled={pending && !!edit}
+                    onPasteFiles={pending ? undefined : onPasteFiles}
                     listId={pickerOpen ? pickerListId : undefined}
                     activeOptionId={pickerOpen ? activeOptionId : undefined}
                     onChange={(value, position) => {
@@ -259,7 +263,7 @@ export function Composer({
                         insert(shortcut.prefix, shortcut.suffix);
                         return;
                       }
-                      if (event.key === "Enter" && !event.shiftKey && !coarsePointer) {
+                      if (composerSendKey(event, coarsePointer)) {
                         event.preventDefault();
                         submit();
                       }
@@ -308,9 +312,10 @@ export function Composer({
               )}
               {attachmentDrafts}
               <InputGroupAddon align="block-end">
-                <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
+                <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
+                  {phone && attachmentControls}
                   <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
-                  {attachmentControls}
+                  {!phone && attachmentControls}
                   {dictation && (
                     <DictationControl
                       disabled={pending}
@@ -361,11 +366,24 @@ export function Composer({
                     )}
                     <PendingButton
                       type="submit"
-                      size="sm"
+                      size={coarsePointer ? "lg" : "sm"}
                       className={cn("min-w-16", nearLimit && "ml-auto @lg:ml-0")}
                       aria-describedby={nearLimit ? limitId : undefined}
                       disabled={!canSend}
                       pending={pending}
+                      onPointerDown={(event) => {
+                        if (
+                          !phone &&
+                          event.pointerType === "touch" &&
+                          anchor.current?.contains(document.activeElement)
+                        )
+                          event.preventDefault();
+                      }}
+                      onMouseDown={(event) => {
+                        // Keep the keyboard open without cancelling WebKit's touch-generated click.
+                        if (phone && anchor.current?.contains(document.activeElement))
+                          event.preventDefault();
+                      }}
                     >
                       <Send aria-hidden="true" />
                       {edit ? "Save" : "Send"}

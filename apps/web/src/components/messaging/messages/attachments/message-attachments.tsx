@@ -3,6 +3,7 @@ import type { Attachment } from "@substrate/contracts/files/attachments";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { fitViewerImage, type ImageSize } from "./image-viewer-layout";
+import { useImageSwipe } from "./use-image-swipe";
 import { AttachmentList } from "@/components/attachments/attachment-list";
 import { imageFileActions } from "@/components/attachments/image-file-actions";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -22,6 +23,7 @@ import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import {
@@ -63,7 +65,9 @@ export function MessageAttachments({
           aria-label="Image attachments"
           className={cn(
             "my-2 w-full min-w-0 items-start gap-2",
-            mosaic ? "flex max-w-2xl flex-wrap" : "max-w-md",
+            mosaic
+              ? "flex max-w-2xl flex-wrap max-md:pointer-coarse:grid max-md:pointer-coarse:grid-cols-2"
+              : "max-w-md",
           )}
         >
           {images.map((attachment) => {
@@ -79,12 +83,14 @@ export function MessageAttachments({
                 key={attachment.id}
                 className={cn(
                   "min-w-0",
-                  mosaic && size === null && "basis-full",
+                  mosaic && size === null && "basis-full max-md:pointer-coarse:col-span-2",
                   mosaic && size !== null && "grow-(--mosaic-grow) basis-(--mosaic-basis)",
+                  mosaic && "max-md:pointer-coarse:last:odd:col-span-2",
                 )}
                 style={mosaic ? style : undefined}
               >
                 <ImageThumbnail
+                  mosaic={mosaic}
                   attachment={attachment}
                   src={previewHref(attachment)}
                   href={href(attachment)}
@@ -122,12 +128,14 @@ export function MessageAttachments({
 }
 
 function ImageThumbnail({
+  mosaic,
   attachment,
   src,
   href,
   onOpen,
   onSize,
 }: {
+  mosaic: boolean;
   attachment: Attachment;
   src: string;
   href: string;
@@ -159,7 +167,11 @@ function ImageThumbnail({
         <Pressable
           onClick={onOpen}
           aria-label={`Preview ${attachment.filename}`}
-          className="relative flex h-48 w-full cursor-zoom-in items-center justify-center"
+          className={cn(
+            "relative flex h-48 w-full cursor-zoom-in items-center justify-center",
+            mosaic &&
+              "max-md:pointer-coarse:aspect-4/3 max-md:pointer-coarse:h-auto max-md:pointer-coarse:max-h-48",
+          )}
         >
           {status === "loading" && <Skeleton className="absolute inset-0" />}
           <Image
@@ -218,6 +230,8 @@ function ImageViewer({
   const [stored, setStored] = useState(() => initialView(attachment.id));
   const view = stored.id === attachment.id ? stored : initialView(attachment.id);
   const { idle, status, rotation, zoom, natural } = view;
+  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const swipe = useImageSwipe({ zoom, count, onPrevious, onNext, onClose });
   const updateView = (patch: (current: ImageView) => Partial<ImageView>) =>
     setStored((previous) => {
       const base = previous.id === attachment.id ? previous : initialView(attachment.id);
@@ -292,6 +306,7 @@ function ImageViewer({
           dialog.current?.focus();
         }}
         onPointerMove={showControls}
+        onPointerDown={phone ? (event) => event.stopPropagation() : undefined}
         onFocusCapture={showControls}
         onKeyDown={(event) => {
           showControls();
@@ -325,20 +340,30 @@ function ImageViewer({
         />
         <header
           data-viewer-controls
-          className={cn(controlsClass, "flex shrink-0 items-center justify-between gap-4 p-6")}
+          className={cn(
+            controlsClass,
+            "flex shrink-0 items-center justify-between gap-4 p-6",
+            phone && "gap-3 px-3 pt-safe-2 pb-2 [&_button]:size-11",
+          )}
         >
           <div className="flex min-w-0 items-center gap-3">
             {sender && <ActorAvatar actor={sender.actor} size="md" />}
             <div className="min-w-0">
               <DialogTitle className="truncate">{attachment.filename}</DialogTitle>
               <DialogDescription>
-                {sender && (
-                  <>
-                    {sender.actor.name} · <Timestamp value={sender.createdAt} format="datetime" />{" "}
-                    ·{" "}
-                  </>
-                )}
-                Image {position + 1} of {count}
+                <span className={phone ? "block truncate" : undefined}>
+                  {sender && (
+                    <>
+                      {sender.actor.name} ·{" "}
+                      <Timestamp value={sender.createdAt} format={phone ? "time" : "datetime"} />
+                    </>
+                  )}
+                  {(!phone || !sender) && (
+                    <>
+                      {sender && " · "}Image {position + 1} of {count}
+                    </>
+                  )}
+                </span>
               </DialogDescription>
             </div>
           </div>
@@ -348,7 +373,15 @@ function ImageViewer({
             </IconAction>
           </DialogClose>
         </header>
-        <div ref={observeStage} className="relative z-0 min-h-0 flex-1 overflow-auto">
+        <div
+          ref={observeStage}
+          {...(phone && swipe)}
+          className={cn(
+            "relative z-0 min-h-0 flex-1 overflow-auto",
+            phone && "overscroll-contain",
+            phone && zoom === 1 && "touch-pinch-zoom",
+          )}
+        >
           <div
             className="grid h-(--viewer-height) min-h-full w-(--viewer-width) min-w-full grid-cols-1 grid-rows-1 place-items-center"
             style={stageStyle}
@@ -397,9 +430,15 @@ function ImageViewer({
           className={cn(
             controlsClass,
             "flex shrink-0 flex-wrap items-center justify-between gap-4 p-6",
+            phone &&
+              "gap-0 p-1 [&_a]:size-11 [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:px-0",
           )}
         >
-          <div role="group" aria-label="Image view" className="flex items-center gap-0.5">
+          <div
+            role="group"
+            aria-label="Image view"
+            className={cn("flex items-center", !phone && "gap-0.5")}
+          >
             <IconAction
               label="Rotate image"
               disabled={status !== "ready"}
@@ -432,16 +471,32 @@ function ImageViewer({
             </IconAction>
           </div>
           {count > 1 && (
-            <div role="group" aria-label="Image navigation" className="flex gap-0.5">
+            <div
+              role="group"
+              aria-label="Image navigation"
+              className={cn(
+                "flex gap-0.5",
+                phone && "order-first w-full items-center justify-center",
+              )}
+            >
               <IconAction label="Previous image" onClick={onPrevious}>
                 <ChevronLeft aria-hidden="true" />
               </IconAction>
+              {phone && (
+                <span aria-live="polite" className="px-3 tabular-nums">
+                  {position + 1} / {count}
+                </span>
+              )}
               <IconAction label="Next image" onClick={onNext}>
                 <ChevronRight aria-hidden="true" />
               </IconAction>
             </div>
           )}
-          <div role="group" aria-label="Image file actions" className="ml-auto flex gap-0.5">
+          <div
+            role="group"
+            aria-label="Image file actions"
+            className={cn("ml-auto flex", !phone && "gap-0.5")}
+          >
             {actions.map(({ label, icon: Icon, onSelect }) => (
               <IconAction key={label} label={label} onClick={onSelect}>
                 <Icon aria-hidden="true" />

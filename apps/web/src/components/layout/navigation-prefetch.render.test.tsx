@@ -128,7 +128,6 @@ async function fixture(kind: Parameters<typeof useNavigationPrefetch>[1]) {
               conversation("other", true),
               conversation("inaccessible", false),
             ]}
-            recentConversations={[]}
             viewerId="user"
             selectedId="selected"
             state="ready"

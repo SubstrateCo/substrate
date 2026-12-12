@@ -225,7 +225,7 @@ export function ConversationAgentWork({
         return (
           <>
             {needsMention && (
-              <p className="pr-4 pl-16 text-sm text-muted-foreground">
+              <p className="px-4 text-sm text-muted-foreground sm:pl-16">
                 No agent was selected. Reply with an @mention to choose one.
               </p>
             )}
@@ -234,7 +234,7 @@ export function ConversationAgentWork({
               const sameAgent = itemsByAgent.get(agentId) ?? [];
               const status = statusByAgent.get(agentId);
               return (
-                <div key={item.id} className="pr-4 pl-16">
+                <div key={item.id} className="px-4 sm:pl-16">
                   <InboxReceipt
                     item={item}
                     context={{
@@ -269,7 +269,7 @@ export function ConversationAgentWork({
               );
             })}
             {requestCards.map((request) => (
-              <div key={request.id} className="pr-4 pl-16">
+              <div key={request.id} className="min-w-0 px-4 sm:pl-16">
                 <AttentionTarget
                   id={`request:${request.id}`}
                   onVisibilityChange={attentionVisibility.change}

@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { HeaderActivity, type HeaderAgentActivity } from "./conversation/header-activity";
 import { ActivityTurnTranscript } from "./transcript/turn-transcript";
@@ -159,11 +160,13 @@ function ActiveAgentRow({
 }
 
 export function WorkspaceActivity({
+  mobileTarget,
   userId,
   organizationId,
   presence,
   owner,
 }: {
+  mobileTarget?: HTMLElement | null;
   userId: string;
   organizationId: string;
   presence: readonly HeaderAgentActivity[];
@@ -206,7 +209,10 @@ export function WorkspaceActivity({
   const activeAgents = [...agents, ...presence.filter((agent) => !ownIds.has(agent.id))];
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
-      {activeAgents.length > 0 && (
+      {mobileTarget &&
+        activeAgents.length > 0 &&
+        createPortal(<HeaderActivity agents={activeAgents} compact />, mobileTarget)}
+      {mobileTarget === undefined && activeAgents.length > 0 && (
         <DesktopTitleBarContent>
           <div
             data-workspace-status-bar

@@ -1,4 +1,5 @@
 import type { Message } from "@/api/messaging/requests";
+import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
 import { cleanup, fireEvent, render } from "@testing-library/react";
@@ -120,6 +121,65 @@ test.each([false, true])(
     expect(view.queryByRole("button", { name: "Reopen" })).toBeNull();
   },
 );
+
+function swipeMessage(row: Element) {
+  for (const [type, clientX] of [
+    ["pointerdown", 80],
+    ["pointermove", 170],
+    ["pointerup", 170],
+  ] as const) {
+    fireEvent(
+      row,
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerType: "touch",
+        isPrimary: true,
+        pointerId: 1,
+        clientX,
+        clientY: 100,
+      }),
+    );
+  }
+}
+
+test("touch swipe uses the existing reply target, or opens the message thread", () => {
+  touch = true;
+  const reply = mock();
+  const thread = mock();
+  const content = (target: ((id: string) => void) | null) => (
+    <Providers>
+      <ReplyTarget value={target}>
+        <MessageItem message={message} context={context} onThread={thread} />
+      </ReplyTarget>
+    </Providers>
+  );
+  const view = render(content(reply));
+  swipeMessage(view.getByRole("article"));
+  expect(reply).toHaveBeenCalledWith(message.id);
+  expect(thread).not.toHaveBeenCalled();
+  view.rerender(content(null));
+  swipeMessage(view.getByRole("article"));
+  expect(thread).toHaveBeenCalledWith(message.id);
+  expect(view.getByRole("button", { name: "Open message actions" })).toBeTruthy();
+});
+
+test("touch swipe does not reply to read-only, settled, or deleted messages", () => {
+  touch = true;
+  const thread = mock();
+  const content = (next: Message, canPost = true) => (
+    <Providers>
+      <MessageItem message={next} context={context} onThread={thread} canPost={canPost} />
+    </Providers>
+  );
+  const view = render(content(message, false));
+  swipeMessage(view.getByRole("article"));
+  view.rerender(content({ ...message, settledAt: "2026-12-10T10:00:00Z" }));
+  swipeMessage(view.getByRole("article"));
+  view.rerender(content({ ...message, deletedAt: "2026-12-10T10:00:00Z" }));
+  swipeMessage(view.getByRole("article"));
+  expect(view.queryByRole("button", { name: "Open message actions" })).toBeNull();
+  expect(thread).not.toHaveBeenCalled();
+});
 
 test.each([false, true])(
   "deleted messages and replies in a closed thread have no action controls (touch: %s)",

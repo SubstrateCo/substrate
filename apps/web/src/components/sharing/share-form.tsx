@@ -2,6 +2,7 @@ import { messagingLimits } from "@substrate/contracts/messaging/input";
 
 import type { ReactNode } from "react";
 
+import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { OptionSelect, type SelectOption } from "@/components/forms/option-select";
@@ -10,6 +11,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 
 export function ShareForm({
+  files,
   body,
   workspaceId,
   conversationId,
@@ -34,6 +36,7 @@ export function ShareForm({
   recentChannels,
   switchDestination,
 }: {
+  files?: File[];
   body: string;
   workspaceId: string;
   conversationId: string;
@@ -74,7 +77,8 @@ export function ShareForm({
           onChange={onWorkspaceChange}
           options={workspaces}
           disabled={locked || pending}
-          trigger={{ id: "share-workspace", className: "w-full" }}
+          trigger={{ id: "share-workspace", className: "w-full max-md:min-h-11" }}
+          itemClassName="max-md:min-h-11"
           placeholder="Choose a workspace"
         />
         {needsSwitch && (
@@ -84,11 +88,23 @@ export function ShareForm({
           </FieldDescription>
         )}
       </Field>
+      {files?.length ? (
+        <ul aria-label="Shared files" className="space-y-2">
+          {files.map((file, index) => (
+            <li key={`${index}-${file.name}`} className="flex min-w-0 items-center gap-2 text-sm">
+              <AttachmentDraftMedia file={file} compact />
+              <span className="wrap-anywhere">{file.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <Field>
-        <FieldLabel htmlFor="share-body">Message</FieldLabel>
+        <FieldLabel htmlFor="share-body">
+          {files?.length ? "Caption (optional)" : "Message"}
+        </FieldLabel>
         <Textarea
           id="share-body"
-          rows={8}
+          rows={files?.length ? 3 : 8}
           value={body}
           maxLength={messagingLimits.body}
           disabled={locked || pending}
@@ -109,7 +125,8 @@ export function ShareForm({
             onChange={onConversationChange}
             options={conversations}
             disabled={locked || pending || !conversations.length}
-            trigger={{ id: "share-conversation", className: "w-full" }}
+            trigger={{ id: "share-conversation", className: "w-full max-md:min-h-11" }}
+            itemClassName="max-md:min-h-11"
             placeholder={loadingConversations ? "Loading conversations…" : "Choose a conversation"}
           />
           {!loadingConversations && !conversationsError && !conversations.length && (
@@ -126,7 +143,7 @@ export function ShareForm({
         </Field>
       )}
       <FormMessage error={error} />
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 max-md:[&>button]:min-h-11">
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
           Cancel
         </Button>

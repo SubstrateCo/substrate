@@ -24,7 +24,7 @@ import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { failWork, runWorkflow, step } from "../agent-work/workflow";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
-import { and, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
@@ -81,6 +81,15 @@ export function createAgentRepository(
   async function currentDevice() {
     return installationId ? findDevice(db, userId, installationId) : null;
   }
+  async function targetDevice(deviceId?: string) {
+    if (!deviceId) return currentDevice();
+    const [device] = await db
+      .select({ id: desktopDevices.id })
+      .from(desktopDevices)
+      .where(and(eq(desktopDevices.userId, userId), eq(desktopDevices.id, deviceId)));
+    if (!device) throw new AccessDeniedError();
+    return device;
+  }
   const ownAgent = (id: string) =>
     and(eq(userAgents.id, id), eq(userAgents.userId, userId), isNull(userAgents.deletedAt));
   const updateOwnAgent = Effect.fn("updateOwnAgent")(function* (
@@ -94,8 +103,8 @@ export function createAgentRepository(
     yield* step(() => changed(db, false));
     return null;
   });
-  const setHomeDevice = Effect.fn("setHomeDevice")(function* (id: string) {
-    const device = yield* step(currentDevice);
+  const setHomeDevice = Effect.fn("setHomeDevice")(function* (id: string, deviceId?: string) {
+    const device = yield* step(() => targetDevice(deviceId));
     if (!device)
       return yield* failWork(
         new ValidationError("Open Substrate on the desktop that should run it."),
@@ -145,9 +154,10 @@ export function createAgentRepository(
   /** The agent and its actor are created together, so every agent has its actor. */
   async function createAgent(
     values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
+    deviceId?: string,
   ) {
     const organization = await memberOrganization();
-    const homeDeviceId = (await currentDevice())?.id ?? null;
+    const homeDeviceId = (await targetDevice(deviceId))?.id ?? null;
     const id = newId();
     return db.transaction(async (tx) => {
       const rows = await tx
@@ -166,6 +176,25 @@ export function createAgentRepository(
     });
   }
   return {
+    async listDevices() {
+      const rows = await db
+        .select({
+          id: desktopDevices.id,
+          name: desktopDevices.name,
+          platform: desktopDevices.platform,
+          lastSeenAt: desktopDevices.lastSeenAt,
+          online: deviceOnline,
+          backgroundPaused: desktopDevices.backgroundPaused,
+          installationId: desktopDevices.installationId,
+        })
+        .from(desktopDevices)
+        .where(eq(desktopDevices.userId, userId))
+        .orderBy(desc(desktopDevices.lastSeenAt), desktopDevices.id);
+      return rows.map(({ installationId: key, ...device }) => ({
+        ...device,
+        current: key === installationId,
+      }));
+    },
     async list(options: ListAgentsInput = {}): Promise<AgentCatalog> {
       const organization = options.allOrganizations
         ? undefined
@@ -202,6 +231,8 @@ export function createAgentRepository(
     },
     async saveAgent(input: SaveAgentValues): Promise<AgentConfiguration> {
       const { id } = input;
+      if (id && input.homeDeviceId)
+        throw new ValidationError("Change the desktop in Running settings.");
       const values = {
         name: input.name.trim(),
         instructions: input.instructions,
@@ -235,7 +266,7 @@ export function createAgentRepository(
             enabledChanged = previousEnabled !== current.enabled;
             row = current;
           }
-        } else [row] = await createAgent(values);
+        } else [row] = await createAgent(values, input.homeDeviceId);
       } catch (error) {
         if (!(error instanceof Error)) throw error;
         mapPostgresError(error, {
@@ -270,11 +301,11 @@ export function createAgentRepository(
       return configuration(row);
     },
     /**
-     * Moves the agent to the calling desktop. Its folder on the old device is not copied, and
-     * its live turns there end now, so that their work resumes here.
+     * Moves the agent to the selected desktop. Its folder stays on the old device and
+     * its live turns there end now.
      */
-    setHomeDevice(id: string): Promise<null> {
-      return runWorkflow(setHomeDevice(id));
+    setHomeDevice(id: string, deviceId?: string): Promise<null> {
+      return runWorkflow(setHomeDevice(id, deviceId));
     },
     saveTriggers(input: SaveAgentTriggersInput): Promise<null> {
       return runWorkflow(saveTriggers(input));

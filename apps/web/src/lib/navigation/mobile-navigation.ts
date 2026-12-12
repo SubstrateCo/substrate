@@ -6,6 +6,9 @@ type Location = {
     messageId?: string;
     turnId?: string;
     projectId?: string;
+    agentId?: string;
+    section?: string;
+    attentionId?: string;
   };
 };
 
@@ -15,6 +18,11 @@ export function mobileNavigationTypes(from: Location | undefined, to: Location):
     return false;
   const previous = from.search;
   const next = to.search;
+  if (to.pathname === "/agents") {
+    const wasOpen = !!(previous.agentId || previous.section || previous.attentionId);
+    const open = !!(next.agentId || next.section || next.attentionId);
+    if (wasOpen !== open) return [open ? "mobile-forward" : "mobile-back"];
+  }
   if (to.pathname === "/messages") {
     if (previous.turnId !== next.turnId) return false;
     if (previous.conversationId !== next.conversationId)

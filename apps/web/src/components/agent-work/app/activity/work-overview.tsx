@@ -91,7 +91,7 @@ export function WorkOverview({
           />
         }
       >
-        <div className="grid min-h-0 min-w-0 flex-1 grid-rows-2 gap-6 @4xl/agent-work:grid-cols-5 @4xl/agent-work:grid-rows-1">
+        <div className="grid min-h-0 min-w-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-y-auto overscroll-contain @4xl/agent-work:auto-rows-auto @4xl/agent-work:grid-cols-5 @4xl/agent-work:grid-rows-1 @4xl/agent-work:overflow-hidden">
           <section
             aria-label="Recent activity"
             className="flex min-h-0 min-w-0 flex-col gap-4 @4xl/agent-work:col-span-3"
@@ -140,7 +140,7 @@ export function WorkOverview({
             <section
               aria-label="Work history results"
               tabIndex={0}
-              className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+              className="min-w-0 @4xl/agent-work:min-h-0 @4xl/agent-work:flex-1 @4xl/agent-work:overflow-y-auto @4xl/agent-work:overscroll-contain"
             >
               <WorkList
                 groups={[
@@ -178,20 +178,20 @@ export function WorkOverview({
           </section>
           <aside
             aria-label="Current work"
-            className="flex min-h-0 min-w-0 flex-col gap-4 border-t pt-4 @4xl/agent-work:col-span-2 @4xl/agent-work:border-t-0 @4xl/agent-work:border-l @4xl/agent-work:pt-0 @4xl/agent-work:pl-6"
+            className="order-first flex min-h-0 min-w-0 flex-col gap-4 border-b pb-4 @4xl/agent-work:order-none @4xl/agent-work:col-span-2 @4xl/agent-work:border-b-0 @4xl/agent-work:border-l @4xl/agent-work:pb-0 @4xl/agent-work:pl-6"
           >
             <header className="flex shrink-0 items-center justify-between gap-2">
               <Heading level={2} variant="section">
                 Current work
               </Heading>
               <span className="text-xs text-muted-foreground tabular-nums">
-                {loading || error ? "—" : count} items
+                {loading || error ? "—" : count} {count === 1 ? "item" : "items"}
               </span>
             </header>
             <section
               aria-label="Current work items"
               tabIndex={0}
-              className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+              className="min-w-0 @4xl/agent-work:min-h-0 @4xl/agent-work:flex-1 @4xl/agent-work:overflow-y-auto @4xl/agent-work:overscroll-contain"
             >
               {!error && (
                 <WorkList

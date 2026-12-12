@@ -73,6 +73,7 @@ export const queryKeys = {
   mail: (userId: string, organizationId: string) =>
     [...queryKeys.user(userId), "mail", organizationId] as const,
   agents: (userId: string) => [...queryKeys.user(userId), "agents"] as const,
+  agentDevices: (userId: string) => [...queryKeys.agents(userId), "devices"] as const,
   skillCatalog: (userId: string, query: string) =>
     [...queryKeys.agents(userId), "skill-catalog", query] as const,
   skillPackages: (userId: string, organizationId: string, agentId: string, harness: string) =>

@@ -130,6 +130,40 @@ test("concurrent submits create one message and scrub the local payload after su
   });
 });
 
+test("retrying a file-only share keeps the upload IDs and removes the local file on success", async () => {
+  const { store, rows } = fixture();
+  const draft = await store.capture("", [new File(["note"], "note.txt", { type: "text/plain" })]);
+  await store.claim(draft.id, "alice");
+  const destination = { ...target, body: "" };
+  let uploads = 0;
+  const upload = async () => `file-${++uploads}`;
+  expect(
+    await store
+      .deliver(
+        draft.id,
+        "alice",
+        destination,
+        async () => {
+          throw new Error("lost response");
+        },
+        upload,
+      )
+      .catch((error: Error) => error),
+  ).toMatchObject({ message: "lost response" });
+  await store.deliver(
+    draft.id,
+    "alice",
+    destination,
+    async (input) => {
+      expect(input.attachmentFileIds).toEqual(["file-1"]);
+      expect(input.requestId).toBe(draft.id);
+      return { id: "sent" };
+    },
+    upload,
+  );
+  expect(rows.get(draft.id)?.files).toBeUndefined();
+});
+
 test("never sends another account's draft", async () => {
   const { store } = fixture();
   const draft = await store.capture("Private");

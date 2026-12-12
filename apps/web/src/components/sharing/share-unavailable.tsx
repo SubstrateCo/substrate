@@ -14,7 +14,7 @@ export function ShareUnavailable({ description }: { description?: string }) {
         title="Couldn’t open this share"
         description={
           description ??
-          "Share a link or up to 20,000 characters of text again. Pending shares expire after one hour. Files are not supported yet. If storage is full, finish or cancel a pending share first."
+          "Try sharing a link, text, or up to 10 files (20 MiB total). Pending shares expire after one hour. If storage is full, finish or cancel a pending share first."
         }
         action={
           <Button asChild variant="outline">

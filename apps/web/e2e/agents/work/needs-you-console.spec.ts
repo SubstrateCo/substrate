@@ -102,12 +102,12 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   await expect(inbox.getByRole("button", { name: "Allow once", exact: true })).toHaveCount(0);
   await inbox.getByRole("button", { name: "Back to inbox", exact: true }).click();
 
-  await inbox.getByRole("combobox", { name: "Filter by agent", exact: true }).click();
+  await inbox.getByRole("button", { name: "Filter", exact: true }).click();
+  await user.page.getByRole("option", { name: "Agent", exact: true }).click();
   await user.page.getByRole("option", { name: "File reviewer", exact: true }).click();
   await expect(questions.getByRole("button")).toHaveCount(1);
   await expect(recovery).toHaveCount(0);
-  await inbox.getByRole("combobox", { name: "Filter by agent", exact: true }).click();
-  await user.page.getByRole("option", { name: "All agents", exact: true }).click();
+  await inbox.getByRole("button", { name: "Remove Agent filter", exact: true }).click();
 
   await approvals.getByRole("button", { name: /Allow reading launch notes/ }).click();
   await expect(

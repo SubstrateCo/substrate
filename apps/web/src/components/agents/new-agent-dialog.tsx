@@ -38,13 +38,21 @@ export function NewAgentDialog({
         </DialogHeader>
         <form {...wizard.formProps}>
           <DialogBody>{wizard.fields}</DialogBody>
-          <DialogFooter className="sm:justify-between">
-            <div>{wizard.back}</div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row">
-              <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+          <DialogFooter className="max-sm:grid max-sm:grid-cols-2 sm:justify-between">
+            {wizard.back && <div>{wizard.back}</div>}
+            <div className="flex gap-2 max-sm:contents sm:ml-auto">
+              <Button
+                type="button"
+                variant="outline"
+                className={wizard.back ? undefined : "max-sm:col-span-2"}
+                disabled={pending}
+                onClick={onClose}
+              >
                 Cancel
               </Button>
-              {wizard.submit}
+              <div className="max-sm:col-span-2 sm:contents max-sm:[&>button]:w-full">
+                {wizard.submit}
+              </div>
             </div>
           </DialogFooter>
         </form>

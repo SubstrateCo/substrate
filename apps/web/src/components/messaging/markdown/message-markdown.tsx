@@ -9,6 +9,7 @@ import { EntityReference, type WorkspaceReference } from "../references/entity-r
 import { remarkLinkPreviews } from "./remark/remark-link-previews";
 import { remarkMessageLinks } from "./remark/remark-message-links";
 import { remarkWorkspaceReferences } from "./remark/remark-workspace-references";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { DomainLink, LinkPreviewGroup } from "@/components/links/domain-link";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { referenceKey } from "@/lib/messaging/reference-token";
@@ -62,11 +63,22 @@ const components = {
       <table className="w-auto [&_:is(td,th)]:wrap-break-word [&_td]:min-w-32">{children}</table>
     </div>
   ),
-  pre: ({ node }) => (
-    <CodeBlock size="sm">
-      <CodeBlockContent>{textOf(node).replace(/\n$/, "")}</CodeBlockContent>
-    </CodeBlock>
-  ),
+  pre: ({ node }) => {
+    const code = textOf(node).replace(/\n$/, "");
+    return (
+      <CodeBlock size="sm">
+        <div className="flex justify-end border-b px-1 pointer-coarse:[&_button]:min-h-11">
+          <CopyButton
+            labelled
+            label="Copy code"
+            successMessage="Code copied"
+            onCopy={() => navigator.clipboard.writeText(code)}
+          />
+        </div>
+        <CodeBlockContent>{code}</CodeBlockContent>
+      </CodeBlock>
+    );
+  },
   img: ({ alt }) => <span className="text-muted-foreground">[Image: {alt || "attachment"}]</span>,
 } satisfies Options["components"];
 

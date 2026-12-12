@@ -1,6 +1,7 @@
 import type {
   saveAgentTriggersInput,
   saveAgentInput,
+  setAgentHomeInput,
   deleteAgentInput,
   setAgentAvatarInput,
   ListAgentsInput,
@@ -13,6 +14,9 @@ import type { z } from "zod";
 
 export function createAgentService({ publish }: { publish: CommittedPublisher }) {
   return {
+    listDevices(this: void, scope: UserScope) {
+      return serviceResult(() => scope.owner.agents.listDevices());
+    },
     listAgents(this: void, scope: UserScope, input: ListAgentsInput = {}) {
       return serviceResult(() => scope.owner.agents.list(input));
     },
@@ -34,8 +38,10 @@ export function createAgentService({ publish }: { publish: CommittedPublisher })
     ) {
       return serviceResult(async () => publish(await scope.owner.agents.saveTriggers(input)));
     },
-    setAgentHomeDevice(this: void, scope: UserScope, input: z.output<typeof deleteAgentInput>) {
-      return serviceResult(async () => publish(await scope.owner.agents.setHomeDevice(input.id)));
+    setAgentHomeDevice(this: void, scope: UserScope, input: z.output<typeof setAgentHomeInput>) {
+      return serviceResult(async () =>
+        publish(await scope.owner.agents.setHomeDevice(input.id, input.deviceId)),
+      );
     },
   };
 }

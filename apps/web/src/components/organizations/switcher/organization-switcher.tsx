@@ -60,7 +60,7 @@ export function OrganizationSwitcher({
   const trigger = (
     <DropdownMenuTrigger asChild>
       <Button
-        variant={mobile ? "outline" : "workspace"}
+        variant={mobile ? "ghost" : "workspace"}
         size={mobile ? "selection" : "icon-lg"}
         className={cn("relative", mobile && "w-full min-w-0 justify-start")}
         aria-label={`Switch workspace, current: ${name}${hasOtherAttention ? ", unread activity in other workspaces" : ""}`}

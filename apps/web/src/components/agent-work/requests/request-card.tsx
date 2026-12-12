@@ -165,7 +165,7 @@ function ApprovalRequest({
     : payload.options.slice(2);
   const sendingMore = more.find((option) => option.id === pendingOptionId);
   return (
-    <div className="grid gap-2.5">
+    <div className="grid min-w-0 gap-2.5">
       {payload.detail && (
         <CodeBlock size="sm">
           <CodeBlockContent wrap className="max-h-48">
@@ -178,7 +178,9 @@ function ApprovalRequest({
           <PendingButton
             key={option.id}
             type="button"
-            size="sm"
+            size="sm-wrap"
+            // oxlint-disable-next-line shadcn/no-restyle -- Keep long approval choices readable and provide full touch targets.
+            className="max-w-full [@media(pointer:coarse)]:min-h-11"
             variant={option.style === "approve" ? "default" : "outline"}
             disabled={pending}
             pending={option.id === pendingOptionId}
@@ -193,6 +195,8 @@ function ApprovalRequest({
               <PendingButton
                 type="button"
                 size="sm"
+                // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent approval choices' touch targets.
+                className="[@media(pointer:coarse)]:min-h-11"
                 variant="ghost"
                 disabled={pending}
                 pending={!!sendingMore}
@@ -268,7 +272,7 @@ export function RequestCard({
         )}
         {context && target && !proposalTargetHidden(target) && !proposalTargetLoading(target) && (
           <div className="grid gap-1 text-xs text-muted-foreground">
-            <p>
+            <p className="wrap-anywhere">
               Why now: {context.whyNow}
               {request.place.access === "visible" && ` · ${request.place.conversationName}`}
             </p>
@@ -296,6 +300,8 @@ export function RequestCard({
           <PendingButton
             type="button"
             size="sm"
+            // oxlint-disable-next-line shadcn/no-restyle -- Keep approval controls easy to tap without changing desktop density.
+            className="[@media(pointer:coarse)]:min-h-11"
             disabled={
               busy ||
               !request.proposal ||
@@ -317,6 +323,8 @@ export function RequestCard({
           <PendingButton
             type="button"
             size="sm"
+            // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Approve action's touch target.
+            className="[@media(pointer:coarse)]:min-h-11"
             variant="outline"
             disabled={busy}
             pending={pending?.kind === "decline"}

@@ -14,6 +14,8 @@ const disabledApps = z
   .refine((apps) => new Set(apps).size === apps.length, "Apps must be unique.");
 export const saveAgentInput = z.strictObject({
   id: id.optional(),
+  /** Creation only. Moving an existing agent must also end its old leases. */
+  homeDeviceId: id.optional(),
   name,
   instructions: z.string().max(100000),
   harness: z.enum(harnessKinds),
@@ -27,6 +29,7 @@ export const saveAgentInput = z.strictObject({
   substrateGuide: z.boolean().default(true),
 });
 export const deleteAgentInput = z.strictObject({ id });
+export const setAgentHomeInput = z.strictObject({ id, deviceId: id.optional() });
 export const saveSkillInput = z.strictObject({
   id: id.optional(),
   name: z

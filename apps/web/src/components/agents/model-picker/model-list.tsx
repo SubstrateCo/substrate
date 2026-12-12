@@ -75,6 +75,7 @@ function ModelItem({
 // T3 Code's model rows, adapted to our native bridge and UI primitives.
 // Source: pingdotgg/t3code/apps/web/src/components/chat (MIT, icons/LICENSE).
 export function ModelList({
+  local = true,
   agentId,
   harness,
   model,
@@ -83,6 +84,7 @@ export function ModelList({
   label = "Models",
   onSelect,
 }: {
+  local?: boolean;
   agentId?: string;
   harness: HarnessKind;
   model: string | undefined;
@@ -96,7 +98,7 @@ export function ModelList({
   const { userId, organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
   const query = search.trim();
-  const desktop = !!harnessBridge();
+  const desktop = local && !!harnessBridge();
   const status = useQuery({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
@@ -108,7 +110,7 @@ export function ModelList({
   const [pinnedState, setPinned] = useState<PinnedCatalogs>({});
   const pinned = pinCatalogs(pinnedState, [{ harness, catalog: catalog.data }], true);
   if (pinned !== pinnedState) setPinned(pinned);
-  const shown = pinned[harness] ?? catalog.data;
+  const shown = desktop ? (pinned[harness] ?? catalog.data) : undefined;
   // A manual refresh owns the spinner and its errors; background refetches stay silent.
   const manual = useMutation({
     mutationFn: async () => {

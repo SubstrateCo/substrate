@@ -93,6 +93,8 @@ export function ReferenceEditor({
         "aria-label": label,
         "aria-multiline": "true",
         "aria-autocomplete": "list",
+        enterkeyhint: "enter",
+        autocapitalize: "sentences",
         class:
           "min-h-8 max-h-[25dvh] overflow-y-auto px-3 py-1 text-base whitespace-pre-wrap wrap-anywhere outline-none md:text-sm [&_p]:m-0",
       },
@@ -102,7 +104,8 @@ export function ReferenceEditor({
           if (!view.editable || !onPasteFiles || !event.cancelable) return false;
           if (event.inputType !== "insertFromPaste" || !event.dataTransfer) return false;
           const files = pastedFiles({
-            files: Array.from(event.dataTransfer.files),
+            files: event.dataTransfer.files,
+            items: event.dataTransfer.items,
             text: event.dataTransfer.getData("text/plain"),
           });
           if (!files.length) return false;
@@ -146,9 +149,14 @@ export function ReferenceEditor({
       },
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain") ?? "";
-        const files = onPasteFiles
-          ? pastedFiles({ files: Array.from(event.clipboardData?.files ?? []), text })
-          : [];
+        const files =
+          onPasteFiles && event.clipboardData
+            ? pastedFiles({
+                files: event.clipboardData.files,
+                items: event.clipboardData.items,
+                text,
+              })
+            : [];
         if (files.length) {
           event.preventDefault();
           onPasteFiles?.(files);

@@ -5,8 +5,9 @@ import {
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { DesktopPicker } from "@/components/agents/device/desktop-picker";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -18,9 +19,8 @@ import {
 } from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
-import { homeDeviceLabel } from "@/lib/agents/triggers";
-import { isDesktop } from "@/lib/desktop/auth";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
+import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
 import {
   localAgentConfiguration,
@@ -87,6 +87,9 @@ export function AgentRunSettings({
   const autonomy = pending && "autonomy" in pending ? pending.autonomy : settings.autonomy;
   const saving = triggers.isPending || save.isPending;
   const homeDevice = settings.homeDevice;
+  const devices = useQuery(agentDevicesOptions(userId));
+  const [selected, setSelected] = useState<string>();
+  const target = devices.data?.find((device) => device.id === selected);
   return (
     <div className="grid min-w-0 gap-6">
       <RunSettingsGroup title="Agent">
@@ -101,27 +104,44 @@ export function AgentRunSettings({
             save.mutate(savedAgentInput(agent, { enabled }));
           }}
         />
-        <SettingsRow
-          label="Runs on"
-          description={homeDeviceLabel(homeDevice)}
-          control={
-            isDesktop() &&
-            !homeDevice?.current && (
+        <div className="grid min-w-0 gap-2 py-3">
+          <DesktopPicker
+            devices={devices}
+            value={selected ?? homeDevice?.id}
+            disabled={saving || home.isPending}
+            onChange={(id) => {
+              home.reset();
+              setSelected(id);
+            }}
+          />
+          {target && target.id !== homeDevice?.id && devices.isSuccess && (
+            <>
+              {homeDevice && (
+                <p className="text-sm text-muted-foreground">
+                  Moving stops active work on {homeDevice.name}. Local files, memory and transcripts
+                  stay there. Check the runtime and account on {target.name}.
+                </p>
+              )}
               <PendingButton
-                size="sm"
+                size="selection"
+                className="w-fit"
                 variant="outline"
                 pending={home.isPending}
+                disabled={saving}
                 onClick={() =>
-                  home.mutate(undefined, {
-                    onSuccess: () => toast.success(`${agent.name} now runs on this device.`),
+                  home.mutate(target.id, {
+                    onSuccess: () => {
+                      setSelected(undefined);
+                      toast.success(`${agent.name} assigned to ${target.name}.`);
+                    },
                   })
                 }
               >
-                Run on this device
+                {homeDevice ? "Move agent" : "Assign desktop"}
               </PendingButton>
-            )
-          }
-        />
+            </>
+          )}
+        </div>
         {homeDevice && (
           <SettingsToggle
             id="device-background-pause"
@@ -141,7 +161,7 @@ export function AgentRunSettings({
       </RunSettingsGroup>
       <FormMessage
         error={home.error}
-        errorDescription="We couldn’t move this agent to this device. Try again."
+        errorDescription="We couldn’t assign this desktop. Check your selection and try again."
       />
       <TriggersGroup>
         <SettingsRow

@@ -97,7 +97,9 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
 export function HeaderActivity({
   agents: entries,
   surface = "surface",
+  compact = false,
 }: {
+  compact?: boolean;
   agents: readonly HeaderAgentActivity[];
   surface?: "surface" | "rail";
 }) {
@@ -145,16 +147,20 @@ export function HeaderActivity({
   const summary = (
     <span className="inline-flex items-center gap-2">
       <ActorAvatarStack
-        actors={agents.map((agent) => ({
+        actors={(compact ? agents.slice(0, 1) : agents).map((agent) => ({
           key: agent.id,
           actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
         }))}
         size="sm"
         surface={surface}
       />
-      <span className="whitespace-nowrap tabular-nums">
-        {agents.length} {agents.length === 1 ? "agent" : "agents"}
-      </span>
+      {compact ? (
+        agents.length > 1 && <span className="tabular-nums">{agents.length}</span>
+      ) : (
+        <span className="whitespace-nowrap tabular-nums">
+          {agents.length} {agents.length === 1 ? "agent" : "agents"}
+        </span>
+      )}
     </span>
   );
   return (
@@ -162,11 +168,15 @@ export function HeaderActivity({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="default"
+          size={compact ? "selection" : "default"}
           aria-label={label}
           data-workspace-agent-activity
           // oxlint-disable-next-line shadcn/no-restyle -- Extend only the touch hit area, never the original compact button background.
-          className="relative after:absolute after:inset-x-0 after:inset-y-0 [@media(pointer:coarse)]:after:-inset-y-2"
+          className={
+            compact
+              ? "min-w-11"
+              : "relative after:absolute after:inset-x-0 after:inset-y-0 [@media(pointer:coarse)]:after:-inset-y-2"
+          }
           onClick={(event) => {
             event.preventDefault();
             clearTimeout(closeTimer.current);
@@ -180,7 +190,7 @@ export function HeaderActivity({
           }}
         >
           {summary}
-          <ChevronDown aria-hidden="true" data-icon="inline-end" />
+          {!compact && <ChevronDown aria-hidden="true" data-icon="inline-end" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent

@@ -45,7 +45,14 @@ export function StopWorkButton({ turn }: { turn: AgentWorkTurnView }) {
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   if (!onStop && !stopping) return null;
   return (
-    <Button variant="outline" size="sm" disabled={stopping} onClick={onStop}>
+    <Button
+      variant="outline"
+      size="sm"
+      // oxlint-disable-next-line shadcn/no-restyle -- Keep work controls easy to tap without changing desktop density.
+      className="w-fit [@media(pointer:coarse)]:min-h-11"
+      disabled={stopping}
+      onClick={onStop}
+    >
       <Square aria-hidden />
       {stopping ? "Stopping…" : "Stop"}
     </Button>
@@ -68,6 +75,8 @@ export function RemoveQueuedWork({
         type="button"
         variant="destructive-ghost"
         size="sm"
+        // oxlint-disable-next-line shadcn/no-restyle -- Keep queue removal easy to tap without changing desktop density.
+        className="w-fit [@media(pointer:coarse)]:min-h-11"
         disabled={remove.isPending}
         onClick={() => {
           remove.reset();
@@ -116,6 +125,8 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
         type="button"
         variant="outline"
         size="sm"
+        // oxlint-disable-next-line shadcn/no-restyle -- Keep wake cancellation easy to tap without changing desktop density.
+        className="[@media(pointer:coarse)]:min-h-11"
         disabled={cancel.isPending}
         onClick={() =>
           cancel.mutate(item.id, {
@@ -189,11 +200,11 @@ function WorkSources({
               key={source.messageId}
               {...messageLink(organizationId, source.conversationId, source.messageId)}
               aria-label={label}
-              className="grid w-fit gap-1 text-sm text-primary hover:underline"
+              className="grid w-fit max-w-full gap-1 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
             >
               <span className="flex items-center gap-2">
                 {label}
-                <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
               </span>
               {previews[source.messageId] && (
                 <span className="text-sm text-foreground">
@@ -304,10 +315,10 @@ export function WorkDetail({
             <Link
               key={output.id}
               {...link}
-              className="flex w-fit items-center gap-2 text-sm text-primary hover:underline"
+              className="flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
             >
               {label}
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
             </Link>
           ) : (
             <p key={output.id} className="text-sm">
@@ -325,20 +336,16 @@ export function WorkDetail({
       <PageSheetHeader
         title="Work details"
         actions={
-          <>
-            {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
-            {turn?.placeVisible && (
-              <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
-                <FileText aria-hidden="true" />
-              </IconAction>
-            )}
-            {turn && <StopWorkButton turn={turn} />}
-          </>
+          turn?.placeVisible && (
+            <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
+              <FileText aria-hidden="true" />
+            </IconAction>
+          )
         }
       />
       <PageSheetBody>
-        <div className="grid min-w-0 content-start gap-6">
-          <header className="grid gap-2">
+        <div className="grid min-w-0 content-start gap-6 wrap-anywhere">
+          <header className="grid min-w-0 gap-2">
             <Heading level={2} variant="record">
               {entry.subject}
             </Heading>
@@ -356,6 +363,8 @@ export function WorkDetail({
                 </span>
               )}
             </div>
+            {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
+            {turn && <StopWorkButton turn={turn} />}
           </header>
           {turn?.placeVisible && turn.status === "needs_attention" && (
             <RecordSection title="Needs you">

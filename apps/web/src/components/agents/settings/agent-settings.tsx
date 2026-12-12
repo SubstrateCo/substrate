@@ -83,9 +83,11 @@ const appCopy: Record<AgentOptionalAppId, { label: string; description: string }
 
 function AgentGeneralSettings({
   agent,
+  local,
   onDeleted,
 }: {
   agent: AgentConfigurationView;
+  local: boolean;
   onDeleted: () => void;
 }) {
   const { userId } = useWorkspaceScope();
@@ -94,6 +96,7 @@ function AgentGeneralSettings({
   return (
     <div className="grid min-w-0 gap-6">
       <AgentForm
+        local={local}
         key={agent.id}
         agent={agent}
         pending={pending}
@@ -212,11 +215,27 @@ export function AgentSettings({
     link: pageLink(item),
     current: item === page,
   }));
+  const groups = [
+    {
+      label: "Agent",
+      items: nav.filter((item) => ["overview", "appearance", "running"].includes(item.key)),
+    },
+    {
+      label: "Automatic work",
+      items: nav.filter((item) => ["routines", "subscriptions"].includes(item.key)),
+    },
+    {
+      label: "Home desktop",
+      items: nav.filter((item) => ["memory", "skills", "mcps"].includes(item.key)),
+    },
+  ];
   function pageBody() {
     const homeDevice = runSettings?.homeDevice ?? null;
     switch (page) {
       case "overview":
-        return <AgentGeneralSettings agent={agent} onDeleted={onDeleted} />;
+        return (
+          <AgentGeneralSettings agent={agent} local={!!homeDevice?.current} onDeleted={onDeleted} />
+        );
       case "appearance":
         return <AgentAppearance agent={agent} />;
       case "running":
@@ -274,10 +293,10 @@ export function AgentSettings({
         {/* Padding lines the first section up with the page title, and the menu with the page. */}
         <div className="shrink-0 border-b bg-sidebar px-3 py-3 text-sidebar-foreground @3xl/settings:w-56 @3xl/settings:overflow-y-auto @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:py-6">
           <div className="@3xl/settings:hidden">
-            <SettingsSectionMenu groups={[{ items: nav }]} />
+            <SettingsSectionMenu groups={groups} />
           </div>
           <div className="hidden @3xl/settings:block">
-            <SidebarNav label="Settings sections" items={nav} />
+            <SidebarNav label="Settings sections" groups={groups} />
           </div>
         </div>
         <PageBody width={page === "routines" ? "full" : "reading"}>

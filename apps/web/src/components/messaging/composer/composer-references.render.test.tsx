@@ -16,6 +16,47 @@ const person = {
   label: "E2E sender 0",
 };
 
+test("sending keeps the editor available and completion preserves a newer draft", async () => {
+  const drafts = createDraftStore();
+  drafts.set("message", "First message");
+  const references = new Map<string, (typeof person)[]>();
+  let complete: (() => void) | undefined;
+  const content = (pending: boolean) => (
+    <Providers>
+      <ComposerDrafts value={drafts}>
+        <ComposerDraftReferences value={references}>
+          <Composer
+            draftKey="message"
+            conversationId="conversation"
+            label="Message"
+            pending={pending}
+            onSend={(_body, onSuccess) => {
+              complete = onSuccess;
+            }}
+          />
+        </ComposerDraftReferences>
+      </ComposerDrafts>
+    </Providers>
+  );
+  const view = render(content(false));
+  try {
+    fireEvent.click(view.getByRole("button", { name: "Send" }));
+    expect(complete).toBeDefined();
+    view.rerender(content(true));
+    expect(view.getByRole("textbox").getAttribute("contenteditable")).toBe("true");
+    await act(async () => {
+      drafts.set("message", "Next message");
+      complete?.();
+    });
+    view.rerender(content(false));
+    expect(drafts.get("message")).toBe("Next message");
+    expect(view.getByRole("textbox").textContent).toBe("Next message");
+  } finally {
+    view.unmount();
+    await act(async () => {});
+  }
+});
+
 test("edit-message drafts show newly selected authorized reference labels", async () => {
   let submitted = "";
   function EditDraft() {

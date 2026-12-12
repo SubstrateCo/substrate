@@ -29,7 +29,12 @@ export function StepList({ steps, current }: { steps: readonly string[]; current
             >
               {done ? <Check className="size-3" /> : index + 1}
             </span>
-            <span className={cn("shrink-0", active ? "font-medium" : "text-muted-foreground")}>
+            <span
+              className={cn(
+                "min-w-0 break-words",
+                active ? "font-medium" : "text-muted-foreground",
+              )}
+            >
               {label}
               {done && <span className="sr-only"> (done)</span>}
             </span>
