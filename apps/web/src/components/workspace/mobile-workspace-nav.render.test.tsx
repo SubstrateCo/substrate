@@ -2,12 +2,12 @@ import "@/components/test-support";
 import type { ReactNode } from "react";
 
 import { appProviders } from "@/components/test-support";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 type NavigationLocation = {
   pathname: string;
-  search: { workspaceId: string; projectId?: string; conversationId?: string };
+  search: { workspaceId?: string; projectId?: string; conversationId?: string };
 };
 let location: NavigationLocation = {
   pathname: "/tasks",
@@ -97,6 +97,32 @@ test("mobile app return destinations stay within their workspace and reselecting
     expect(destination("Chat")).toBe(
       JSON.stringify({ workspaceId: "first", conversationId: "first-conversation" }),
     );
+  } finally {
+    view.unmount();
+  }
+});
+
+test("leaving Settings never puts an empty workspace ID in app destinations", () => {
+  location = {
+    pathname: "/messages",
+    search: { workspaceId: "first", conversationId: "first-conversation" },
+  };
+  const view = render(<Navigation />);
+  try {
+    act(() => {
+      location = { pathname: "/settings/user", search: {} };
+      view.rerender(<Navigation />);
+    });
+    const expectUnscoped = (link: HTMLElement) => {
+      const destination = JSON.parse(link.getAttribute("data-destination")!);
+      expect(destination).toEqual({});
+    };
+    for (const name of ["Chat", "Agents", "Tasks", "Inbox"]) {
+      expectUnscoped(view.getByRole("link", { name }));
+    }
+    fireEvent.click(view.getByRole("button", { name: "All apps" }));
+    const apps = view.getByRole("navigation", { name: "All workspace apps" });
+    for (const link of apps.querySelectorAll("a")) expectUnscoped(link);
   } finally {
     view.unmount();
   }

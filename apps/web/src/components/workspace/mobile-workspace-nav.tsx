@@ -116,7 +116,7 @@ export function MobileWorkspaceNav({
   const { pathname } = location;
   const [destinations, setDestinations] = useState<Record<string, LinkProps["search"]>>({});
   const [previousLocation, setPreviousLocation] = useState(location);
-  const workspaceId = String(location.search.workspaceId ?? "");
+  const workspaceId = location.search.workspaceId;
   const appPath = `/${pathname.split("/")[1]}`;
   if (previousLocation !== location) {
     setPreviousLocation(location);
