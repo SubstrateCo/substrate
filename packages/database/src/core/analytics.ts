@@ -85,6 +85,8 @@ export interface AnalyticsEventProperties {
     subscription_id: string;
     source_message_id: string;
     reason: "overlapping_watch";
+    overlap_reason: "standing_instruction" | "narrower_watch" | "duplicate_operation";
+    winning_subscription_id: string;
   };
   agent_start_deferred: AgentProperties & {
     session_id: string;

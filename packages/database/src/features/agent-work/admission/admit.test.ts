@@ -97,6 +97,18 @@ test("other people's and other agents' thread messages join the live thread turn
   });
 });
 
+test("concurrent replies to a live turn retain every message exactly once", async () => {
+  const x = await liveThreadTurn();
+  const first = await x.bob.sendMessage(x.channel.id, "First", x.root.id);
+  const replies = await Promise.all(
+    ["Two", "Three", "Four"].map((body) => x.bob.sendMessage(x.channel.id, body, x.root.id)),
+  );
+  const ids = (await x.passive()).flatMap(({ sourceRef }) =>
+    sourceRef.source === "thread_context" ? sourceRef.messageIds : [],
+  );
+  expect(ids.sort()).toEqual([first, ...replies].map((message) => message.id).sort());
+});
+
 test("replaying a merged reply after debounce adds no passive context or follow-up", async () => {
   const x = await liveThreadTurn();
   await x.bob.sendMessage(x.channel.id, "First", x.root.id);
