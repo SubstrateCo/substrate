@@ -210,10 +210,14 @@ export function taskRepository(context: RepositoryContext) {
           .where(and(taskWhere(entityId), eq(tasks.projectEntityId, task.projectEntityId)))
           .returning();
         if (!row) throw new ConflictError("This record changed. Try again.");
-        await ctx.updateHeader(entityId, {
-          title,
-          responsibleActorEntityId: input.assigneeActorEntityId,
-        });
+        await ctx.updateHeader(
+          entityId,
+          {
+            title,
+            responsibleActorEntityId: input.assigneeActorEntityId,
+          },
+          changes.length === 1 && changes[0] === "status_changed" ? [] : undefined,
+        );
         const updated: TaskRow = {
           ...row,
           title: title ?? task.title,

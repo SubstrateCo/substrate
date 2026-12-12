@@ -203,30 +203,35 @@ export class DesktopSessionAuthority {
   /** Every agent of the account, in all its organizations. */
   catalog() {
     const generation = this.generation;
-    const pending = (this.cachedCatalog ??= this.readCatalog().then((catalog) => {
-      if (generation !== this.generation) throw new Error("Session changed.");
-      return catalog;
-    }));
+    const pending = (this.cachedCatalog ??= this.readCatalog(this.lifetime.signal).then(
+      (catalog) => {
+        if (generation !== this.generation) throw new Error("Session changed.");
+        return catalog;
+      },
+    ));
     pending.catch(() => {
       if (this.cachedCatalog === pending) this.cachedCatalog = undefined;
     });
     return pending;
   }
 
-  private async readCatalog() {
+  private async readCatalog(signal: AbortSignal) {
     const options = this.options;
     const response = await options.fetchAPI(new URL("/api/v1/agents/list", options.backend).href, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ allOrganizations: true }),
       redirect: "error",
+      signal,
     });
+    signal.throwIfAborted();
     if (deniedStatuses.has(response.status)) {
       this.invalidate();
       throw new HarnessAccessDenied("Catalog access ended.");
     }
     if (!response.ok) throw new Error("Catalog unavailable.");
     const result = catalogSchema.parse(await response.json());
+    signal.throwIfAborted();
     return result.data;
   }
 }

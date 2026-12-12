@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./compatibility": "./src/compatibility.ts",
+    "./workspace-cache": "./src/workspace-cache.ts",
     "./desktop/compatibility-ipc": "./src/desktop/compatibility-ipc.ts",
     "./meetings": "./src/meetings/index.ts",
     "./connections": "./src/connections.ts",
@@ -40,6 +41,7 @@
     "./desktop/window-ipc": "./src/desktop/window-ipc.ts",
     "./desktop/screen-notifications-ipc": "./src/desktop/notifications/screen-notifications-ipc.ts",
     "./desktop/settings-ipc": "./src/desktop/settings-ipc.ts",
+    "./desktop/workspace-cache-ipc": "./src/desktop/workspace-cache-ipc.ts",
     "./desktop/shortcuts": "./src/desktop/shortcuts.ts",
     "./desktop/updates-ipc": "./src/desktop/updates-ipc.ts",
     "./agents": "./src/agents/index.ts",

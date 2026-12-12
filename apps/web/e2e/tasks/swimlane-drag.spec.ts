@@ -30,11 +30,11 @@ test("dragging a task repeated in label lanes updates that task without losing i
   await user.page.getByRole("button", { name: /^Swimlanes:/ }).click();
   await user.page.getByRole("menuitemradio", { name: "Label", exact: true }).click();
   await expect(
-    user.page.getByRole("button", { name: "Open Repeated task", exact: true }),
+    user.page.getByRole("link", { name: "Open Repeated task", exact: true }),
   ).toHaveCount(2);
 
   const bug = user.page.getByRole("region", { name: "Bug", exact: true });
-  const card = bug.getByRole("button", { name: "Open Repeated task", exact: true });
+  const card = bug.getByRole("link", { name: "Open Repeated task", exact: true });
   const target = bug.getByRole("region", { name: "In progress", exact: true });
   const sourceBox = await card.boundingBox();
   const targetBox = await target.boundingBox();
@@ -56,7 +56,7 @@ test("dragging a task repeated in label lanes updates that task without losing i
       user.page
         .getByRole("region", { name, exact: true })
         .getByRole("region", { name: "In progress", exact: true })
-        .getByRole("button", { name: "Open Repeated task", exact: true }),
+        .getByRole("link", { name: "Open Repeated task", exact: true }),
     ).toBeVisible();
   }
 });

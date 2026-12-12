@@ -1,8 +1,54 @@
-import { DesktopSessionAuthority } from "./desktop-session-authority.ts";
+import { DesktopSessionAuthority, HarnessAccessDenied } from "./desktop-session-authority.ts";
 import { afterEach, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
 afterEach(() => jest.useRealTimers());
+
+test("a stale catalog denial preserves the newly verified session and catalog", async () => {
+  const oldResponse = Promise.withResolvers<Response>();
+  let catalogCalls = 0;
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (url) => {
+      if (new URL(url).pathname === "/api/auth/get-session")
+        return Response.json({
+          user: { id: "user", emailVerified: true },
+          session: { activeOrganizationId: "org" },
+        });
+      if (url.includes("get-active-member-role")) return Response.json({ role: "owner" });
+      catalogCalls++;
+      if (catalogCalls === 1) return oldResponse.promise;
+      return Response.json({ success: true, data: { agents: [], runSettings: [] } });
+    },
+  });
+  let changes = 0;
+  authority.onChange(() => {
+    changes++;
+  });
+  const old = authority.catalog();
+  authority.invalidate();
+  const auth = await authority.verify();
+  const generation = authority.generation;
+  const current = authority.catalog();
+  await current;
+
+  oldResponse.resolve(new Response(null, { status: 403 }));
+  await rejects(old, /Session changed\./);
+  expect(authority.generation).toBe(generation);
+  expect(authority.identity).toBe(auth.identity);
+  expect(changes).toBe(1);
+  expect(authority.catalog()).toBe(current);
+  expect(catalogCalls).toBe(2);
+});
+
+test("a current catalog denial invalidates the session", async () => {
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async () => new Response(null, { status: 403 }),
+  });
+  await rejects(authority.catalog(), HarnessAccessDenied);
+  expect(authority.generation).toBe(1);
+});
 
 test("local authority rechecks after five minutes even without a realtime hint", async () => {
   jest.useFakeTimers();

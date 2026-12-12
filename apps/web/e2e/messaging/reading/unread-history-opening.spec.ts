@@ -62,7 +62,7 @@ async function unreadRow(member: Actor, conversationId: string) {
 }
 
 test("opening more than 50 unread messages does not lose the first unread position or clear it while history loads", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   test.setTimeout(60_000);

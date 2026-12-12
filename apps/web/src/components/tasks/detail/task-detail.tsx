@@ -11,7 +11,7 @@ import { ArchivedNotice } from "../archive/archived-notice";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
-import type { TaskDraft } from "../types";
+import type { ProjectDetail, TaskDraft } from "../types";
 import { TaskActions } from "./actions/task-actions";
 import { TaskBlockers } from "./task-blockers";
 import { TaskDescription } from "./task-description";
@@ -94,9 +94,7 @@ export function TaskDetail({
   visible: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mobile = useMediaQuery("(max-width: 639px)");
   const { resource } = useLoadedProject(organizationId, projectEntityId);
-  const archive = useTaskArchive(organizationId);
   const detail = resource.data;
   const listed = detail?.tasks.find((candidate) => candidate.entityId === taskId);
   const unlisted = useQuery({
@@ -104,31 +102,69 @@ export function TaskDetail({
     enabled: visible && !!detail && !listed,
   });
   const task = listed ?? unlisted.data ?? undefined;
-  const parentId = task?.parentTaskEntityId ?? null;
+  const unlistedLoading = !!detail && !listed && unlisted.isPending;
+  if (visible && unlistedLoading) return <RecordDetailLoading label="task" />;
+  if (!detail || !task) return null;
+  return (
+    <TaskDetailContent
+      detail={detail}
+      task={task}
+      projectEntityId={projectEntityId}
+      taskId={taskId}
+      visible={visible}
+      onSelectTask={onSelectTask}
+      onSubtask={onSubtask}
+    />
+  );
+}
+
+export type TaskInspectorDetail = Pick<
+  ProjectDetail,
+  "project" | "level" | "actors" | "tasks" | "links"
+> &
+  Partial<Pick<ProjectDetail, "archivedParents">> & {
+    currentActorEntityId: string;
+  };
+
+/** Shared inspector content; the caller owns project or task-local data loading. */
+export function TaskDetailContent({
+  detail,
+  task,
+  projectEntityId,
+  taskId,
+  onSelectTask,
+  onSubtask,
+  visible,
+}: {
+  detail: TaskInspectorDetail;
+  task: ProjectDetail["tasks"][number];
+  projectEntityId: string;
+  taskId: string;
+  onSelectTask: (id: string) => void;
+  onSubtask?: () => void;
+  visible: boolean;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const mobile = useMediaQuery("(max-width: 639px)");
+  const archive = useTaskArchive(organizationId);
+  const parentId = task.parentTaskEntityId;
+  const archivedParents = detail.archivedParents ?? [];
   const parentKnown =
-    !!parentId &&
-    !!detail &&
-    [...detail.tasks, ...detail.archivedParents].some((row) => row.entityId === parentId);
+    !!parentId && [...detail.tasks, ...archivedParents].some((row) => row.entityId === parentId);
   const unlistedParent = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, parentId ?? ""),
     enabled: visible && !!parentId && !parentKnown,
   });
-  const sectionsPending = useRecordSectionsPending(
-    organizationId,
-    taskId,
-    false,
-    visible && !!task,
-    {
-      discussion: true,
-      relatedContext: true,
-    },
-  );
-  useReadRecordNotifications(organizationId, taskId, visible && !!task);
+  const sectionsPending = useRecordSectionsPending(organizationId, taskId, false, visible, {
+    discussion: true,
+    relatedContext: true,
+  });
+  useReadRecordNotifications(organizationId, taskId, visible);
   const taskRead = useQuery({
     ...taskQueryOptions(organizationId, taskId),
-    enabled: visible && !!task,
+    enabled: visible,
   });
-  const descriptionPending = visible && !!task && taskRead.isPending;
+  const descriptionPending = visible && taskRead.isPending;
   const update = useTaskUpdate(organizationId, projectEntityId);
   const [editDirty, setEditDirty] = useState(false);
   const active = useContext(TaskInspectorActive);
@@ -137,10 +173,7 @@ export function TaskDetail({
   const [editing, setEditing] = useState(false);
   const editButtonId = useId();
   const focusAfterRender = useFocusAfterRender();
-  if (editing && (!task || sectionsPending)) setEditing(false);
-  const unlistedLoading = !!detail && !listed && unlisted.isPending;
-  if (visible && unlistedLoading) return <RecordDetailLoading label="task" />;
-  if (!detail || !task) return null;
+  if (editing && sectionsPending) setEditing(false);
   if (sectionsPending || descriptionPending) return <RecordDetailLoading label="task" />;
   const archived = isArchivedTask(task);
   const { canEdit, canArchive } = taskCapabilities({
@@ -172,7 +205,7 @@ export function TaskDetail({
   const description = taskRead.data?.description;
   const startEditing = canEdit && description !== undefined ? () => setEditing(true) : undefined;
   const parent = task.parentTaskEntityId
-    ? ([...detail.tasks, ...detail.archivedParents].find(
+    ? ([...detail.tasks, ...archivedParents].find(
         (candidate) => candidate.entityId === task.parentTaskEntityId,
       ) ??
       unlistedParent.data ??
@@ -317,7 +350,7 @@ export function TaskDetail({
             onSelect={onSelectTask}
             onAdd={canEdit ? onSubtask : undefined}
           />
-          <TaskLinks task={task} />
+          <TaskLinks task={task} detail={detail} />
           <RecordAttachments
             key={`${organizationId}:${task.entityId}`}
             entityType="task"

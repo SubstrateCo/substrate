@@ -10,6 +10,7 @@ import type {
   RealtimeScope,
   RealtimeView,
   RecordDetail,
+  TaskChangeAspect,
 } from "@substrate/contracts/realtime";
 import type { AudienceFilter, RealtimeReceiver } from "@substrate/database/realtime";
 import type { HeldView } from "@substrate/database/trusted";
@@ -30,6 +31,7 @@ export interface Change extends Partial<RecordDetail> {
   emoji?: string;
   projectId?: string;
   taskIds?: string[];
+  taskAspects?: TaskChangeAspect[];
   workOrganizationId?: string;
 }
 
@@ -151,6 +153,7 @@ function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
   if (change.emoji) event.emoji = change.emoji;
   if (change.projectId) event.projectId = change.projectId;
   if (change.taskIds) event.taskIds = change.taskIds;
+  if (change.taskAspects) event.taskAspects = change.taskAspects;
   if (change.rowIds) event.rowIds = change.rowIds;
   if (change.entityType) event.entityType = change.entityType;
   if (change.entityId) event.entityId = change.entityId;

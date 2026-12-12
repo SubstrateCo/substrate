@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./agent-work": "./src/agent-work/index.ts"
+    "./agent-work": "./src/agent-work/index.ts",
+    "./workspace-cache": "./src/workspace-cache/index.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",

@@ -11,6 +11,23 @@ import {
 import { describe, expect, mock, test } from "bun:test";
 
 describe("unsaved drafts", () => {
+  test("a saved message survives reload but sign-out must ask before deleting it", async () => {
+    const stop = registerDraftSource({
+      entries: () => [["channel", "Not yet sent"]],
+      unsavedEntries: () => [],
+    });
+    const ask = mock(async () => false);
+    const unregister = registerDraftConfirmation(ask);
+    try {
+      expect(await confirmDiscardDrafts()).toBe(true);
+      expect(await confirmDiscardDrafts("sign-out")).toBe(false);
+      expect(ask).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      unregister();
+    }
+  });
+
   test("lets a document exit proceed when nothing is unsaved", async () => {
     expect(await confirmDiscardDrafts()).toBe(true);
   });
@@ -149,4 +166,24 @@ describe("leaving the document", () => {
     expect(await leaveDocument(null, undefined, location)).toBe(true);
     expect(exits).toEqual(["reload"]);
   });
+});
+
+test("reload flushes durable drafts and does not ask to discard recoverable text", async () => {
+  let saved = false;
+  const stop = registerDraftSource({
+    entries: () => [["conversation", "recoverable"]],
+    unsavedEntries: () => (saved ? [] : [["conversation", "recoverable"]]),
+    flush: async () => {
+      saved = true;
+    },
+  });
+  const ask = mock(async () => false);
+  const stopAsk = registerDraftConfirmation(ask);
+  const reload = mock(() => {});
+  expect(await leaveDocument(null, undefined, { reload, assign: () => {} })).toBe(true);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(ask).not.toHaveBeenCalled();
+  expect(messageDraftText()).toBe("recoverable");
+  stopAsk();
+  stop();
 });

@@ -34,7 +34,11 @@ export function writtenAlongRead(
 }
 
 /** Drops unmounted values and reads mounted ones again, keeping them on screen meanwhile. */
-export function recheckPrivate(queryClient: QueryClient, predicate: QueryPredicate) {
+export function recheckPrivate(
+  queryClient: QueryClient,
+  predicate: QueryPredicate,
+  options?: { throwOnError: boolean },
+) {
   const cache = queryClient.getQueryCache();
   for (const query of cache.findAll({ predicate })) {
     if (query.getObserversCount() === 0) cache.remove(query);
@@ -42,7 +46,10 @@ export function recheckPrivate(queryClient: QueryClient, predicate: QueryPredica
   }
   const along = (query: Query) => writtenAlongRead(queryClient, query, predicate);
   return Promise.all([
-    queryClient.invalidateQueries({ predicate: (query) => predicate(query) && !along(query) }),
+    queryClient.invalidateQueries(
+      { predicate: (query) => predicate(query) && !along(query) },
+      options,
+    ),
     queryClient.invalidateQueries({
       predicate: (query) => predicate(query) && along(query),
       refetchType: "none",

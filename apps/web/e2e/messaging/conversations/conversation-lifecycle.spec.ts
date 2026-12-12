@@ -146,22 +146,27 @@ test("members browse public channels in search and join from the list or the cha
   await visit(member);
   await expect(page.getByText(listed.name, { exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Browse channels", exact: true }).first().click();
   const search = page.getByRole("region", { name: "Workspace search", exact: true });
-  await expect(search.getByRole("tab", { name: "Channels", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  const channels = search.getByRole("tab", { name: "Channels", exact: true });
+  const input = page.getByRole("combobox", { name: "Search workspace", exact: true });
+  async function browseChannels() {
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await channels.click();
+  }
+
+  await browseChannels();
+  await expect(channels).toHaveAttribute("aria-selected", "true");
   await expect(search.getByText("Browse channels", { exact: true })).toBeVisible();
-  await page.getByLabel("Search workspace", { exact: true }).fill(listed.name);
-  await expect(search.getByText("1 member", { exact: true })).toBeVisible();
-  await search.getByRole("button", { name: `Join ${listed.name}`, exact: true }).click();
-  await expect(search.getByText("Joined", { exact: true })).toBeVisible();
+  await input.fill(listed.name);
+  const result = search.getByRole("option").filter({ hasText: listed.name });
+  await expect(result.getByText("1 member", { exact: true })).toBeVisible();
+  await result.getByRole("button", { name: `Join ${listed.name}`, exact: true }).click();
+  await expect(result.getByText("Joined", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: listed.name, exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Browse channels", exact: true }).first().click();
-  await page.getByLabel("Search workspace", { exact: true }).fill(opened.name);
+  await browseChannels();
+  await input.fill(opened.name);
   await search.getByRole("link", { name: `Channel: ${opened.name}`, exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("conversationId")).toBe(opened.id);
   await expect(notice).toBeVisible();

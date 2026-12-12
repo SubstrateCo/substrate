@@ -6,6 +6,7 @@ import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { resolveDesktopLink } from "@substrate/contracts/desktop/links";
 import { defaultMeetingReminderSettings } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
+import * as cacheIPC from "@substrate/contracts/desktop/workspace-cache-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import { noticeURL } from "@substrate/contracts/notifications/notice";
 import { realtimeChannel, realtimeMethods } from "@substrate/contracts/realtime";
@@ -18,6 +19,8 @@ import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { startPerformanceLog } from "./app/performance-log.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { clearingHttpCache } from "./auth/http-cache.ts";
+import { createCacheRecovery } from "./cache/recovery.ts";
+import { openThreadedWorkspaceCache } from "./cache/threaded-store.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
@@ -40,10 +43,12 @@ import { createDesktopCompatibility } from "./transport/compatibility.ts";
 import { configureProtocols } from "./transport/protocols/protocols.ts";
 import { publicConfigSchema, resolvePublicConfig } from "./transport/protocols/public-config.ts";
 import { emitToRenderer } from "./transport/realtime/events.ts";
+import { createWorkspaceCacheTransport } from "./transport/workspace-cache.ts";
 import { setupDesktopUpdates } from "./updates/desktop-updates.ts";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
@@ -154,6 +159,7 @@ function main() {
     hidden: startHidden,
   });
   const appSession = () => session.fromPartition(sessionPartition);
+  let workspaceCache: ReturnType<typeof createWorkspaceCacheTransport> | undefined;
   async function stopSession() {
     if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
     attentionSession?.clear();
@@ -167,11 +173,12 @@ function main() {
     () => mainWindow,
     clearingHttpCache(appSession, () => {
       attentionSession?.suspend();
+      void workspaceCache?.reset().catch(console.error);
       void stopSession().catch(console.error);
     }),
     // Another account signed in: the renderer reloads without the last account's previews.
     clearingHttpCache(appSession, async () => {
-      await stopSession();
+      await Promise.all([stopSession(), workspaceCache?.reset().catch(console.error)]);
       attentionSession?.resume();
       if (!smokeTest && compatibility.available()) agentWork?.start();
       const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
@@ -271,7 +278,7 @@ function main() {
     mainWindow?.focus();
   }
 
-  function createTray() {
+  function createTray(recover: () => Promise<void>) {
     const trayIcon =
       process.platform === "darwin"
         ? nativeImage.createFromPath(join(dirname(icon), "trayTemplate.png"))
@@ -285,6 +292,7 @@ function main() {
       startedAt,
       metrics: () => app.getAppMetrics(),
       meetingWindowOpen: () => !!meetingWindow && !meetingWindow.isDestroyed(),
+      workspaceCache: () => workspaceCache?.metrics(),
       workspace: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return "closed";
         if (mainWindow.isMinimized()) return "minimized";
@@ -296,6 +304,13 @@ function main() {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: `Open ${identity.name}`, click: showWindow },
+        {
+          label: "Clear Device Cache and Reload…",
+          click: () => {
+            showWindow();
+            void recover().catch(console.error);
+          },
+        },
         {
           label: "Show performance log",
           click: () => {
@@ -350,9 +365,11 @@ function main() {
       tray = undefined;
       const began = Date.now();
       timing("shutdown-started", { reason: updating ? "update" : "quit" });
-      const shutdown = Promise.all([dictation?.cancel(), services?.shutdown()]).catch(
-        console.error,
-      );
+      const shutdown = Promise.all([
+        dictation?.cancel(),
+        services?.shutdown(),
+        workspaceCache?.close(),
+      ]).catch(console.error);
       const result = await settleWithin(shutdown, quitShutdownDeadlineMs);
       if (result === "timed-out") console.warn("Shutdown did not finish in time. Quitting.");
       timing("shutdown-finished", { ms: Date.now() - began, timedOut: result === "timed-out" });
@@ -408,7 +425,36 @@ function main() {
         });
         const installation = installationId(app.getPath("userData"));
         const accountsDirectory = join(app.getPath("userData"), "accounts");
+        const records = createWorkspaceCacheTransport({
+          enabled: process.env.SUBSTRATE_WORKSPACE_CACHE !== "0",
+          directory: join(app.getPath("userData"), "workspace-cache"),
+          backend,
+          openStore: openThreadedWorkspaceCache,
+          cookie: () => sessionTokenCookie(authClient.getCookie()),
+        });
+        workspaceCache = records;
+        const recover = createCacheRecovery({
+          window: () => mainWindow,
+          offlineURL: errorPageURL,
+          reopen: (window) => window.loadURL(rendererURL),
+          ask: (window, options) => dialog.showMessageBox(window, options),
+          clearRecords: () => records.reset(),
+          clearMedia: () => desktopSession.clearCache(),
+          prepare: () => updates.prepareWindows(),
+        });
+        const dispatchCache = handleBridge(cacheIPC.channel, cacheIPC.methods, {
+          stats: ({ organizationId }) => records.stats(organizationId),
+          clear: ({ organizationId, domain }) => records.clear(organizationId, domain),
+          clearMedia: () => desktopSession.clearCache(),
+          recover,
+        });
+        ipcMain.handle(cacheIPC.channel, (event, method, value) => {
+          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
+            throw new Error("Workspace cache unavailable.");
+          return dispatchCache(method, value);
+        });
         const fetchAPI = desktopAPITransport({
+          workspaceCache: records,
           onIncompatible: compatibility.block,
           blocked: compatibility.blocked,
           available: compatibility.available,
@@ -626,6 +672,21 @@ function main() {
         const appWindows = () => [mainWindow, meetingWindow];
         const allowDisplayCapture = configureScreenCapture(desktopSession, appWindows, rendererURL);
         configurePermissions(desktopSession, appWindows, rendererURL, allowDisplayCapture);
+        async function reloadWorkspace(force: boolean) {
+          const contents = mainWindow?.webContents;
+          if (!contents || contents.isDestroyed()) return;
+          if (!contents.isCrashed()) {
+            try {
+              await updates.prepareWindows();
+            } catch {
+              // The renderer declined the reload or could not confirm draft safety.
+              return;
+            }
+          }
+          if (contents !== mainWindow?.webContents || contents.isDestroyed()) return;
+          if (force) contents.reloadIgnoringCache();
+          else contents.reload();
+        }
         Menu.setApplicationMenu(
           Menu.buildFromTemplate([
             ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
@@ -637,12 +698,17 @@ function main() {
                 {
                   label: "Reload Workspace",
                   accelerator: "CmdOrCtrl+R",
-                  click: () => mainWindow?.webContents.reload(),
+                  click: () => void reloadWorkspace(false),
                 },
                 {
                   label: "Force Reload Workspace",
                   accelerator: "CmdOrCtrl+Shift+R",
-                  click: () => mainWindow?.webContents.reloadIgnoringCache(),
+                  click: () => void reloadWorkspace(true),
+                },
+                {
+                  label: "Clear Device Cache and Reload…",
+                  accelerator: "CmdOrCtrl+Alt+Shift+R",
+                  click: () => void recover().catch(console.error),
                 },
                 { role: "toggleDevTools" },
                 { type: "separator" },
@@ -658,7 +724,7 @@ function main() {
         );
         if (process.platform === "darwin") app.dock?.setIcon(icon);
         createWindow();
-        setupDesktopUpdates({
+        const updates = setupDesktopUpdates({
           enabled: !smokeTest,
           getWindow: () => mainWindow,
           getWorkspaceWindows: () => (mainWindow ? [mainWindow] : []),
@@ -666,12 +732,13 @@ function main() {
           rendererURL,
           prepareInstall: shutdownForUpdate,
           timing,
-        }).start();
+        });
+        updates.start();
         app.on("activate", () => {
           if (!mainWindow) createWindow();
           else mainWindow.show();
         });
-        if (!smokeTest) createTray();
+        if (!smokeTest) createTray(recover);
       })
       .catch((error) => {
         console.error(error);

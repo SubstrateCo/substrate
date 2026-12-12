@@ -16,7 +16,9 @@ import {
 } from "@tanstack/react-query";
 
 import { messageContextChanged } from "../context/empty-context";
+import { createContextPatcher } from "../context/message-patch";
 import { isLinkMetadataKey, queryKeys } from "../keys";
+import { createBurstPatcher } from "../messaging/burst-patcher";
 import {
   canPatchConversationList,
   patchListedConversation,
@@ -25,7 +27,6 @@ import { messageChangeKey } from "../messaging/messages/mutations";
 import {
   appendNewMessages,
   canAppendNewMessages,
-  refreshReplyCount,
   replyCountUpdate,
   type MessageLocation,
 } from "../messaging/messages/new-messages";
@@ -34,6 +35,7 @@ import {
   patchMessageReactions,
   reactionChangeKey,
 } from "../messaging/messages/reactions";
+import { createReplyCountPatcher } from "../messaging/messages/reply-count-patcher";
 import { messageHistoryCache } from "../messaging/options";
 import {
   canPatchUnread,
@@ -43,6 +45,7 @@ import {
 import { writtenAlongBy } from "../organizations/options";
 import { queryTargetFilter } from "../targets";
 import { canPatchProject, createProjectPatcher } from "../tasks/realtime-patch";
+import { forgetWorkspaceCache } from "../workspace-cache";
 import { privateQueries, recheckPrivate, resetPrivate } from "./access/private-access";
 import { changePolicy, readsRoute, type Change, type RealtimeQueryTarget } from "./domain-policy";
 import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
@@ -262,6 +265,7 @@ export function createRealtimeCache({
   loadUnread = unreadCounts,
   loadConversations = listConversations,
   loadProjectTasks = getProjectTasks,
+  loadContext,
   now = () => performance.now(),
 }: {
   queryClient: QueryClient;
@@ -280,6 +284,7 @@ export function createRealtimeCache({
   loadUnread?: typeof unreadCounts;
   loadConversations?: typeof listConversations;
   loadProjectTasks?: typeof getProjectTasks;
+  loadContext?: Parameters<typeof createContextPatcher>[2];
   /**
    * Milliseconds since the page started, on a monotonic clock. The query cache holds only what
    * this page read, so a read the cache did not see started at 0 or later.
@@ -305,11 +310,30 @@ export function createRealtimeCache({
   const disposed = () => state === "disposed";
   let clock = 0;
   const fetchStarts = new WeakMap<Query, number>();
+  const successfulStarts = new WeakMap<Query, number>();
   const readStarts = new WeakMap<Query, number>();
   const readStart = (query: Query) => readStarts.get(query) ?? 0;
   const isPrivate = privateQueries(organizationId, userId);
   const holds = createOptimisticHolds(queryClient);
   const refresh = createRefresh({ queryClient, userId, fetchStarts, holds, tick: () => ++clock });
+  const contextPatcher = createContextPatcher(queryClient, batchMs, loadContext);
+  const replyPatcher = createReplyCountPatcher({
+    client: queryClient,
+    delayMs: batchMs,
+    load: loadSummary,
+  });
+  const unreadPatcher = createBurstPatcher<NonNullable<ReturnType<typeof unreadConversation>>>(
+    batchMs,
+    (row) => hashKey([row.organizationId, row.conversationId]),
+    async (row, shouldApply) => {
+      if (
+        !canPatchUnread(queryClient, row.organizationId) ||
+        holds.holders().has(hashKey(queryKeys.messageUnread(row.organizationId)))
+      )
+        return false;
+      return patchConversationUnread(queryClient, row, { load: loadUnread, shouldApply });
+    },
+  );
   const projects =
     organizationId === null
       ? undefined
@@ -317,7 +341,7 @@ export function createRealtimeCache({
           client: queryClient,
           organizationId,
           delayMs: batchMs,
-          readStartedAfter: (query, at) => (fetchStarts.get(query) ?? 0) > at,
+          readStartedAfter: (query, at) => (successfulStarts.get(query) ?? 0) > at,
           load: loadProjectTasks,
         });
 
@@ -337,6 +361,9 @@ export function createRealtimeCache({
     if (event.action.type === "fetch") {
       fetchStarts.set(event.query, ++clock);
       readStarts.set(event.query, now());
+    } else if (event.action.type === "success" && !event.action.manual) {
+      // Cancellation restores the old success state. Only a completed read covers queued hints.
+      successfulStarts.set(event.query, fetchStarts.get(event.query) ?? 0);
     }
     const { query, action } = event;
     const denied = action.type === "error" && isAccessFailure(action.error);
@@ -410,8 +437,12 @@ export function createRealtimeCache({
   }
 
   /** Rechecks private values now and returns the rest of the recheck, to run as queued work. */
-  function recheckAccess() {
+  function recheckAccess({ discard = true } = {}) {
     const epoch = ++trust;
+    if (discard) void forgetWorkspaceCache(organizationId);
+    unreadPatcher.clear();
+    replyPatcher.clear();
+    contextPatcher.clear();
     // Link titles stay: no access change alters a third-party page, and revocation clears them.
     const reset = recheckPrivate(
       queryClient,
@@ -441,6 +472,10 @@ export function createRealtimeCache({
 
   function revoke() {
     trust++;
+    void forgetWorkspaceCache(organizationId);
+    unreadPatcher.clear();
+    replyPatcher.clear();
+    contextPatcher.clear();
     takeBatch();
     dropActivity();
     holds.releaseAll();
@@ -600,7 +635,8 @@ export function createRealtimeCache({
     expectNoEchoes();
     messageContextChanged(queryClient);
     const since = ++clock;
-    const recheck = recheckAccess();
+    // A gap alone is not revocation. Reauthorize the saved pages with conditional requests.
+    const recheck = recheckAccess({ discard: false });
     const superseded = takeBatch();
     return queue.enqueue(
       "resync",
@@ -704,6 +740,25 @@ export function createRealtimeCache({
         return;
       }
       const epoch = trust;
+      const contextOrg = event.domain === "context" ? organizationId : null;
+      if (contextOrg && event.messageId && event.conversationId) {
+        const pages = targets.filter((target) => target.withMessage === event.messageId);
+        targets = targets.filter((target) => !pages.includes(target));
+        contextPatcher.patch(
+          {
+            organizationId: contextOrg,
+            conversationId: event.conversationId,
+            messageId: event.messageId,
+          },
+          {
+            shouldApply: () => trusted(epoch),
+            fallback: () => {
+              batch.add(pages, at);
+              schedule();
+            },
+          },
+        );
+      }
       const location = newMessageLocation(event);
       const narrow = (
         threadId: string | undefined,
@@ -751,13 +806,12 @@ export function createRealtimeCache({
         !holds.holders().has(unreadKey!);
       if (unread && unreadTargets.length && patchable) {
         targets = targets.filter((target) => !unreadTargets.includes(target));
-        void patchConversationUnread(queryClient, unread, {
-          load: loadUnread,
+        unreadPatcher.patch(unread, {
           shouldApply: () => trusted(epoch),
-        }).then((applied) => {
-          if (applied || !trusted(epoch)) return;
-          batch.add(unreadTargets, at);
-          schedule();
+          fallback: () => {
+            batch.add(unreadTargets, at);
+            schedule();
+          },
         });
       }
       const member = membershipChange(event);
@@ -797,16 +851,27 @@ export function createRealtimeCache({
       }
       const replyUpdate = location?.threadId && replyCountUpdate(queryClient, location);
       if (replyUpdate === "none") narrow(undefined);
-      if (replyUpdate === "root")
-        narrow(undefined, (shouldApply) =>
-          refreshReplyCount(queryClient, location!, { load: loadSummary, shouldApply }),
-        );
+      if (location && replyUpdate === "root") {
+        const root = hashKey(queryKeys.messages(location.organizationId, location.conversationId));
+        const taken = targets.filter((target) => hashKey(target.queryKey) === root);
+        targets = targets.filter((target) => !taken.includes(target));
+        replyPatcher.patch(location, {
+          shouldApply: () => trusted(epoch),
+          fallback: () => {
+            batch.add(taken, at);
+            schedule();
+          },
+        });
+      }
       batch.add(targets, at, readsRoute(policy, event));
       schedule();
     },
     dispose() {
       transition("dispose");
       trust++;
+      unreadPatcher.clear();
+      replyPatcher.clear();
+      contextPatcher.clear();
       queue.clear();
       holds.releaseAll();
       takeBatch();

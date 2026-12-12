@@ -1,0 +1,240 @@
+import "@/components/test-support";
+import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+
+import type { useNavigationPrefetch } from "./use-navigation-prefetch";
+import type { Conversation } from "@/lib/messaging/conversations";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, expect, mock, test, vi } from "bun:test";
+
+const reads: string[] = [];
+const aborted: string[] = [];
+let hold = false;
+const tasksApi = { ...(await import("@/api/tasks/requests")) };
+await mock.module("@/api/tasks/requests", () => ({
+  ...tasksApi,
+  listProjects: async () => [],
+  getProject: async ({ signal }: { signal: AbortSignal }) => {
+    reads.push("project");
+    if (hold) {
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => {
+          aborted.push("project");
+          reject(new Error("aborted"));
+        });
+      });
+    }
+    return { project: { entityId: "other" }, tasks: [] };
+  },
+}));
+const messagingApi = { ...(await import("@/api/messaging/requests")) };
+await mock.module("@/api/messaging/requests", () => ({
+  ...messagingApi,
+  listMessages: async ({ signal }: { signal: AbortSignal }) => {
+    reads.push("conversation");
+    if (hold) {
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => {
+          aborted.push("conversation");
+          reject(new Error("aborted"));
+        });
+      });
+    }
+    return [];
+  },
+}));
+
+const { PageLayout } = await import("./page-layout");
+const { ProjectSidebar } = await import("@/components/tasks/workspace/project-sidebar");
+const { ConversationSidebar } =
+  await import("@/components/messaging/conversations/sidebar/conversation-sidebar");
+const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { messagesQueryOptions } = await import("@/queries/messaging/options");
+const { projectQueryOptions } = await import("@/queries/tasks/options");
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  reads.length = 0;
+  aborted.length = 0;
+  hold = false;
+});
+
+function conversation(id: string, joined: boolean): Conversation {
+  return {
+    id,
+    organizationId: "org",
+    kind: "channel",
+    subjectEntityId: null,
+    name: id,
+    private: false,
+    createdBy: "user",
+    createdAt: "2026-12-07T09:00:00.000Z",
+    subject: null,
+    canPost: joined,
+    archived: false,
+    canArchive: false,
+    organizations: [],
+    partner: false,
+    members: [],
+    memberCount: 2,
+    joined,
+    sidebarSectionId: null,
+    sidebarSortKey: null,
+    sidebarHidden: false,
+    canShare: false,
+    canManage: false,
+    canDelete: false,
+  };
+}
+
+async function fixture(kind: Parameters<typeof useNavigationPrefetch>[1]) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: 30_000, retry: false, gcTime: Infinity } },
+  });
+  const root = createRootRoute();
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: kind === "project" ? "/tasks" : "/messages",
+    component: () => (
+      <PageLayout id="prefetch" aria-label="Prefetch">
+        {kind === "project" ? (
+          <ProjectSidebar
+            projects={["selected", "other", "inaccessible"].map((id) => ({
+              entityId: id,
+              name: id,
+              description: "",
+              taskLabels: [],
+              level: id === "inaccessible" ? undefined : "view",
+            }))}
+            selectedId="selected"
+            loading={false}
+            onCreate={() => {}}
+            onSelect={() => {}}
+          />
+        ) : (
+          <ConversationSidebar
+            conversations={[
+              conversation("selected", true),
+              conversation("other", true),
+              conversation("inaccessible", false),
+            ]}
+            recentConversations={[]}
+            viewerId="user"
+            selectedId="selected"
+            state="ready"
+            renderSectionActions={() => null}
+            onCreateChannel={() => {}}
+            onSelect={() => {}}
+            conversationLink={(id) => ({
+              to: "/messages",
+              search: { workspaceId: "org", conversationId: id },
+            })}
+            organizer={{
+              sections: [],
+              onMove: () => {},
+              onPlace: () => {},
+              onCreate: () => {},
+              onRename: () => {},
+              onDelete: () => {},
+              onReorder: () => {},
+              onHide: () => {},
+              onRemoved: () => {},
+            }}
+          />
+        )}
+      </PageLayout>
+    ),
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: [kind === "project" ? "/tasks" : "/messages"] }),
+    defaultPreload: "intent",
+  });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
+        <TooltipProvider>
+          <RouterProvider router={router} />
+        </TooltipProvider>
+      </WorkspaceScopeContext>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(view.queryByRole("link", { name: "other" })).not.toBeNull());
+  vi.useFakeTimers();
+  return {
+    client,
+    view,
+    other: view.getByRole("link", { name: "other" }),
+    close() {
+      view.unmount();
+      client.clear();
+    },
+  };
+}
+
+for (const kind of ["project", "conversation"] as const) {
+  test(`${kind} navigation intent: sustained focus warms the actual opening query with one read, excluding selected and unresolved access`, async () => {
+    const f = await fixture(kind);
+    try {
+      for (const name of ["selected", "inaccessible"]) {
+        const link = f.view.getByRole("link", { name });
+        fireEvent.mouseEnter(link);
+        fireEvent.focus(link);
+        await act(() => advanceTimersAsync(150, 150));
+        fireEvent.mouseLeave(link);
+        fireEvent.blur(link);
+      }
+      expect(reads).toEqual([]);
+      fireEvent.focus(f.other);
+      await act(() => advanceTimersAsync(150, 150));
+      expect(reads).toEqual([kind]);
+      // Opening consumes the exact same existing query options.
+      if (kind === "project") {
+        expect((await f.client.query(projectQueryOptions("org", "other"))).project.entityId).toBe(
+          "other",
+        );
+      } else {
+        expect(await f.client.query(messagesQueryOptions("org", "other"))).toEqual([]);
+      }
+      fireEvent.blur(f.other);
+      fireEvent.mouseEnter(f.other);
+      await act(() => advanceTimersAsync(150, 150));
+      expect(reads).toEqual([kind]);
+    } finally {
+      f.close();
+    }
+  });
+
+  test(`${kind} navigation intent: fast sweep reads nothing and losing both hover and focus aborts its one request`, async () => {
+    const f = await fixture(kind);
+    try {
+      fireEvent.mouseEnter(f.other);
+      await act(() => advanceTimersAsync(20, 20));
+      fireEvent.mouseLeave(f.other);
+      await act(() => advanceTimersAsync(150, 150));
+      expect(reads).toEqual([]);
+      hold = true;
+      fireEvent.mouseEnter(f.other);
+      await act(() => advanceTimersAsync(150, 150));
+      expect(reads).toEqual([kind]);
+      fireEvent.focus(f.other);
+      fireEvent.mouseLeave(f.other);
+      expect(aborted).toEqual([]);
+      fireEvent.blur(f.other);
+      await act(() => advanceTimersAsync());
+      expect(aborted).toEqual([kind]);
+    } finally {
+      f.close();
+    }
+  });
+}

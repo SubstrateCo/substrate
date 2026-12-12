@@ -79,11 +79,11 @@ async function resizeThread(page: Page, delta: number) {
   await page.mouse.up();
 }
 
-/** Posts an 800 × 1200 image above the history. Sending through the composer is not under test. */
-async function postImage(viewer: Client, conversationId: string, threadId?: string) {
+// A 4:3 thumbnail shrinks below 427px wide instead of staying at the 320px height cap.
+async function postImage(viewer: Client, conversationId: string, threadId?: string, height = 600) {
   const fileId = await uploadFile(viewer.actor, {
     name: "reading-position.png",
-    data: await solidPng(viewer.page, 800, 1200),
+    data: await solidPng(viewer.page, 800, height),
   });
   await post(viewer.actor, "messaging/messages", {
     conversationId,
@@ -107,9 +107,7 @@ test("latest messages stay bottom-aligned, and an older reading position survive
   const log = page.getByRole("log", { name: "Messages", exact: true }).first();
   const thread = page.getByRole("complementary", { name: "Thread", exact: true });
   const image = log.getByRole("img", { name: "reading-position.png", exact: true });
-  await expect
-    .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalHeight))
-    .toBe(1200);
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalHeight)).toBe(600);
 
   await test.step("latest messages stay bottom-aligned when a thread opens and closes", async () => {
     const gap = () =>
@@ -160,22 +158,22 @@ test("latest messages stay bottom-aligned, and an older reading position survive
 
 for (const location of ["channel", "thread"] as const) {
   test(`late image loading above an older reader preserves the ${location} reading position`, async ({
-    actors,
+    account,
     client,
   }) => {
     test.setTimeout(60_000);
-    const channel = await conversation(actors.sender);
+    const channel = await conversation(account);
     const root =
       location === "thread"
-        ? await post<{ id: string }>(actors.sender, "messaging/messages", {
+        ? await post<{ id: string }>(account, "messaging/messages", {
             conversationId: channel.id,
             body: "Image reading discussion",
           })
         : undefined;
-    const viewer = await client(actors.sender);
+    const viewer = await client(account);
     const { page } = viewer;
     await postImage(viewer, channel.id, root?.id);
-    await seedHistory(actors.sender, channel.id, root?.id);
+    await seedHistory(account, channel.id, root?.id);
     let requested = false;
     const release = Promise.withResolvers<void>();
     await page.route("**/api/v1/files/attachments/messages/preview?*", async (route) => {
@@ -250,7 +248,7 @@ test("thread reading-position resize and scroll workload @benchmark", async ({
   const channel = await conversation(actors.sender);
   const viewer = await client(actors.sender);
   const { page } = viewer;
-  await postImage(viewer, channel.id);
+  await postImage(viewer, channel.id, undefined, 1200);
   await seedHistory(actors.sender, channel.id);
   await visit(viewer, channel.id);
   const log = page.getByRole("log", { name: "Messages", exact: true }).first();

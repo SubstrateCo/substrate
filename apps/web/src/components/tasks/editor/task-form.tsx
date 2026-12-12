@@ -257,7 +257,7 @@ export function TaskEditForm({
   onDone,
   onDirtyChange,
 }: {
-  detail: ProjectDetail;
+  detail: Pick<ProjectDetail, "actors" | "project">;
   task: DescribedTask;
   onDone: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -301,6 +301,8 @@ export function TaskEditForm({
     if (!pending) void form.handleSubmit();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // The sheet handles Escape in capture and may still be asking about unsaved edits.
+    if (event.defaultPrevented) return;
     if (isSaveShortcut(event)) {
       event.preventDefault();
       submit();
