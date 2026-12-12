@@ -35,21 +35,35 @@ export function trackPanelHistory(history: RouterHistory) {
   const observers = new Set<() => void>();
   listeners.set(history, observers);
   let scope = workspace(history.location.href);
-  const remember = (location: HistoryLocation) => entries.set(location.state.__TSR_index, location);
+  let lastKnown = -1;
+  function remember(location: HistoryLocation) {
+    const index = location.state.__TSR_index;
+    entries.set(index, location);
+    lastKnown = Math.max(lastKnown, index);
+  }
   remember(history.location);
   history.subscribe(({ location, action }) => {
     const nextScope = workspace(location.href);
     const index = location.state.__TSR_index;
-    if (nextScope !== scope) entries.clear();
+    if (nextScope !== scope) {
+      entries.clear();
+      lastKnown = -1;
+    }
     scope = nextScope;
     if (action.type === "PUSH") {
-      for (const position of entries.keys()) if (position >= index) entries.delete(position);
+      // Only a push after going back can supersede known forward entries.
+      if (index <= lastKnown) {
+        for (const position of entries.keys()) if (position >= index) entries.delete(position);
+        lastKnown = index - 1;
+      }
     } else if (
       action.type !== "REPLACE" &&
       entries.has(index) &&
       entries.get(index)?.state.__TSR_key !== location.state.__TSR_key
-    )
+    ) {
       entries.clear();
+      lastKnown = -1;
+    }
     // Browser history flushes in a microtask. A second navigation in the same event can replace
     // the queued destination; do not treat its superseded intermediate entry as an opener.
     queueMicrotask(() => {

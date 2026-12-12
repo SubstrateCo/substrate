@@ -6,7 +6,7 @@ import {
   subscribePanelHistory,
   trackPanelHistory,
 } from "./panel-history";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const list = "/contacts?workspaceId=team";
 
@@ -20,6 +20,18 @@ async function push(history: ReturnType<typeof historyAt>, href: string) {
   history.push(href);
   await Promise.resolve();
 }
+
+test("appending panels does not scan prior history to discard forward entries", async () => {
+  const history = historyAt();
+  const scans = spyOn(Map.prototype, "keys");
+  try {
+    for (let i = 0; i < 1_000; i++) await push(history, `${list}&recordId=${i}`);
+    expect(scans).not.toHaveBeenCalled();
+  } finally {
+    scans.mockRestore();
+  }
+  expect(panelReturnDelta(history, list, ["recordId"])).toBe(-1_000);
+});
 
 test("dismissal returns across sibling records but keeps nested parents", async () => {
   const history = historyAt();
