@@ -96,7 +96,7 @@ export function PageSheet({
             aria-describedby={undefined}
             aria-modal={!wide || undefined}
             className={cn(
-              "@container w-full max-sm:overflow-hidden lg:w-xl lg:max-w-full",
+              "@container w-full overflow-clip max-sm:overflow-clip lg:w-xl lg:max-w-full",
               className,
             )}
             onOpenAutoFocus={(event) => {
