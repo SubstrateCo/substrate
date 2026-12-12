@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Keyboard, Platform, View } from "react-native";
 
 import type { ReferenceEditorProps } from "./reference-editor-props";
 import {
@@ -9,7 +9,7 @@ import {
   partsFromEditor,
   scalarToDisplay,
 } from "@/features/messaging/composer/editor-document";
-import { draftIdentity } from "@/features/messaging/references/token-draft";
+import { bodyFromParts, draftIdentity } from "@/features/messaging/references/token-draft";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/theme";
 import {
@@ -22,6 +22,8 @@ import {
 } from "@apollohg/react-native-rich-text-editor";
 
 export function ReferenceTextInput({
+  androidSendRef,
+  onAndroidFocusChange,
   parts,
   label,
   placeholder,
@@ -43,6 +45,38 @@ export function ReferenceTextInput({
   const identity = useRef(draftIdentity(parts));
   const appliedCaret = useRef(0);
   useEffect(() => () => handle.destroy(), [handle]);
+
+  const focused = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== "android" || !androidSendRef) return;
+    // Android's hide key leaves the editor focused. Finish input before a send
+    // can restart the keyboard by toggling the editor's editable state.
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      if (focused.current) editor.current?.blur();
+    });
+    return () => hide.remove();
+  }, [androidSendRef]);
+
+  useImperativeHandle(Platform.OS === "android" ? androidSendRef : null, () => ({
+    preserveFocus() {
+      // Cancel the editor's delayed outside-tap blur before Send moves under the finger.
+      if (focused.current && Keyboard.isVisible()) editor.current?.focus();
+    },
+    async readBody() {
+      const input = editor.current;
+      if (!input) throw new Error("Editor unavailable");
+      // Starting an external session commits the Android keyboard's pending word.
+      // Cancel only the empty external session, leaving the keyboard focused.
+      const session = await input.beginExternalTextComposition();
+      await session.cancel();
+      const next = partsFromEditor(editorDocumentSchema.parse(handle.bridge.getDocumentJson()));
+      if (draftIdentity(next) !== identity.current) {
+        identity.current = draftIdentity(next);
+        onChange(next);
+      }
+      return bodyFromParts(next);
+    },
+  }));
 
   useLayoutEffect(() => {
     const nextIdentity = draftIdentity(parts);
@@ -74,6 +108,14 @@ export function ReferenceTextInput({
     <View className={cn("min-h-11 overflow-hidden rounded-2xl", className)}>
       <RichTextEditor
         ref={editor}
+        onFocus={() => {
+          focused.current = true;
+          if (Platform.OS === "android") onAndroidFocusChange?.(true);
+        }}
+        onBlur={() => {
+          focused.current = false;
+          if (Platform.OS === "android") onAndroidFocusChange?.(false);
+        }}
         documentHandle={handle}
         documentRevision={revision}
         accessibilityLabel={label}

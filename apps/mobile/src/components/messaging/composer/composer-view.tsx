@@ -14,6 +14,7 @@ export function ComposerView({
   canSend,
   pending,
   onAttach,
+  onSendPressIn,
   onSend,
 }: {
   picker?: ReactNode;
@@ -23,6 +24,7 @@ export function ComposerView({
   canSend: boolean;
   pending: boolean;
   onAttach: () => void;
+  onSendPressIn: () => void;
   onSend: () => void;
 }) {
   return (
@@ -47,6 +49,7 @@ export function ComposerView({
           variant={canSend ? "default" : "ghost"}
           size="icon"
           disabled={!canSend || pending}
+          onPressIn={onSendPressIn}
           onPress={onSend}
           accessibilityLabel={pending ? "Sending" : "Send message"}
           testID="send-message"

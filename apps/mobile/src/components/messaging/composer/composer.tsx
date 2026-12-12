@@ -1,15 +1,16 @@
 import { messagingLimits } from "@substrate/contracts/messaging/input";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AttachmentDrafts } from "./attachment-drafts";
 import { ComposerNotice, ComposerView } from "./composer-view";
+import type { AndroidSendInput } from "./reference-editor-props";
 import { ReferencePicker } from "./reference-picker";
 import { ReferenceTextInput } from "./reference-text-input";
 import { useReferenceEditing } from "./use-reference-editing";
 import { draftKey } from "@/features/messaging/composer/draft-store";
 import { pickDocuments, pickPhotos } from "@/features/messaging/composer/pick-files";
-import { sendRequestFor } from "@/features/messaging/composer/send-request";
+import { bodyForSend, sendRequestFor } from "@/features/messaging/composer/send-request";
 import { useAttachmentUploads } from "@/features/messaging/composer/use-attachment-uploads";
 import { useStoredDraft } from "@/features/messaging/composer/use-stored-draft";
 import { useSendMessage } from "@/features/messaging/queries/messages/use-message-mutations";
@@ -66,10 +67,16 @@ function DestinationComposer({
   const send = useSendMessage(organizationId, conversationId, threadId);
   const [attaching, setAttaching] = useState(false);
   const [pickError, setPickError] = useState<string>();
+  const androidSendRef = useRef<AndroidSendInput>(null);
+  const [androidFocused, setAndroidFocused] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const parts = partsFromBody(draft.body, draft.labels);
   const body = bodyFromParts(parts).trim();
   const tooLong = body.length > messagingLimits.body;
-  const canSend = (!!body || uploads.items.length > 0) && uploads.ready && !tooLong;
+  // Android may still hold the entire first word outside the saved draft.
+  const canSend =
+    uploads.ready && (androidFocused || (!tooLong && (!!body || uploads.items.length > 0)));
 
   const setParts = (next: DraftPart[]) =>
     update((current) => ({
@@ -84,19 +91,35 @@ function DestinationComposer({
     pick: pickReference,
   } = useReferenceEditing(parts, setParts);
 
-  const submit = () => {
-    if (!canSend || send.isPending) return;
+  const submit = async () => {
+    if (!canSend || send.isPending || reading) return;
     const fileIds = uploads.fileIds;
-    const request = sendRequestFor(read().request, body, fileIds, newRequestId);
+    setReading(true);
+    setReadFailed(false);
+    let message;
+    try {
+      message = await bodyForSend(
+        body,
+        fileIds.length > 0,
+        androidFocused ? (androidSendRef.current?.readBody ?? null) : null,
+      );
+    } catch {
+      setReadFailed(true);
+      return;
+    } finally {
+      setReading(false);
+    }
+    if (message === null) return;
+    const request = sendRequestFor(read().request, message, fileIds, newRequestId);
     update((current) => ({ ...current, request }));
     send.mutate(
-      { body, attachmentFileIds: fileIds, requestId: request.id },
+      { body: message, attachmentFileIds: fileIds, requestId: request.id },
       {
         onSuccess: () => {
           uploads.clear();
           update((current) => {
             if (current.request?.id !== request.id) return current;
-            return current.body.trim() === body
+            return current.body.trim() === message
               ? { body: "", labels: {} }
               : { body: current.body, labels: current.labels };
           });
@@ -115,7 +138,11 @@ function DestinationComposer({
   };
 
   let notice;
-  if (send.error)
+  if (readFailed)
+    notice = (
+      <ComposerNotice tone="error">Couldn’t read your draft. Try sending again.</ComposerNotice>
+    );
+  else if (send.error)
     notice = (
       <ComposerNotice tone="error">{`${errorText(send.error, "Couldn't send.")} Your message is kept. Send again to retry.`}</ComposerNotice>
     );
@@ -142,7 +169,7 @@ function DestinationComposer({
         attachments={
           <AttachmentDrafts
             items={uploads.items}
-            disabled={send.isPending}
+            disabled={reading || send.isPending}
             onRetry={(key) => uploads.retry(key)}
             onRemove={(key) => uploads.remove(key)}
           />
@@ -150,6 +177,8 @@ function DestinationComposer({
         notice={notice}
         input={
           <ReferenceTextInput
+            androidSendRef={androidSendRef}
+            onAndroidFocusChange={setAndroidFocused}
             parts={parts}
             label={label}
             placeholder={label}
@@ -160,9 +189,10 @@ function DestinationComposer({
           />
         }
         canSend={canSend}
-        pending={send.isPending}
+        pending={reading || send.isPending}
         onAttach={() => setAttaching(true)}
-        onSend={submit}
+        onSendPressIn={() => androidSendRef.current?.preserveFocus()}
+        onSend={() => void submit()}
       />
       {attaching ? (
         <ActionSheet
