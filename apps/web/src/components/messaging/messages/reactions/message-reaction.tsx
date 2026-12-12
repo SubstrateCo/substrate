@@ -58,18 +58,16 @@ export function MessageReaction({
           {emoji} {count}
         </Button>
       </HoverCardTrigger>
-      <HoverCardContent side="top" align="start" collisionPadding={12} className="w-max max-w-64">
-        {open && (
-          <ReactionPreview
-            message={message}
-            emoji={emoji}
-            count={count}
-            onViewAll={() => {
-              setOpen(false);
-              onViewAll(emoji, trigger.current);
-            }}
-          />
-        )}
+      <HoverCardContent side="top" align="start" collisionPadding={12}>
+        <ReactionPreview
+          message={message}
+          emoji={emoji}
+          count={count}
+          onViewAll={() => {
+            setOpen(false);
+            onViewAll(emoji, trigger.current);
+          }}
+        />
       </HoverCardContent>
     </HoverCard>
   );
