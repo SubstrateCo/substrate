@@ -78,6 +78,7 @@ const message: Message = {
   settledByName: null,
   threadId: null,
   replyCount: 2,
+  hasLiveReplies: true,
   reactions: [],
   attachments: [],
   canModify: true,

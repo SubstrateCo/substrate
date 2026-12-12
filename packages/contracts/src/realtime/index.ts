@@ -15,6 +15,7 @@ export {
   recordHint,
   attentionHint,
   recordAspects,
+  taskChangeAspects,
 } from "./protocol.ts";
 export {
   realtimeConnectInput,
@@ -40,4 +41,5 @@ export type {
   RealtimeAPI,
   RecordAspect,
   RecordDetail,
+  TaskChangeAspect,
 } from "./protocol.ts";

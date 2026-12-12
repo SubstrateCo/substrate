@@ -12,6 +12,53 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("status-only edits name status and activity without broad record detail effects", async () => {
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Status effects" });
+  const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Task" });
+  const changed = await repos.transaction((tx) =>
+    tx.tasks.update(task.entityId, { status: "in_progress" }),
+  );
+  expect(changed.hints.filter((hint) => hint.domain === "records")).toEqual([
+    {
+      audience: realtimeKeys.entity(f.orgA, task.entityId),
+      domain: "records",
+      entityType: "task",
+      entityId: task.entityId,
+      location: project.entityId,
+      aspects: ["activity"],
+    },
+  ]);
+  expect(changed.hints.filter((hint) => hint.domain === "tasks")).toEqual([
+    {
+      audience: realtimeKeys.entity(f.orgA, project.entityId),
+      domain: "tasks",
+      projectId: project.entityId,
+      taskIds: [task.entityId],
+      taskAspects: ["status"],
+    },
+  ]);
+  const renamed = await repos.transaction((tx) =>
+    tx.tasks.update(task.entityId, { status: "not_started", title: "Renamed" }),
+  );
+  expect(renamed.hints.filter((hint) => hint.domain === "tasks")).toEqual([
+    {
+      audience: realtimeKeys.entity(f.orgA, project.entityId),
+      domain: "tasks",
+      projectId: project.entityId,
+      taskIds: [task.entityId],
+    },
+  ]);
+  expect(renamed.hints).toContainEqual({
+    audience: realtimeKeys.entity(f.orgA, task.entityId),
+    domain: "records",
+    entityType: "task",
+    entityId: task.entityId,
+    location: project.entityId,
+    aspects: ["detail", "activity"],
+  });
+});
+
 test("self assignment and unchanged assignment emit no notification hint", async () => {
   await f.verifyEmails();
   const repos = f.forActor(f.alice);

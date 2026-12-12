@@ -39,6 +39,7 @@ import {
   PageSidebarGroupTitle,
 } from "@/components/layout/page-layout";
 import { rowTitleVariants } from "@/components/layout/row-state";
+import { useNavigationPrefetch } from "@/components/layout/use-navigation-prefetch";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { CallMark } from "@/components/presence/call-mark";
 import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
@@ -509,6 +510,13 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
 }) {
   const sectionId = filed ? (conversation.sidebarSectionId ?? null) : null;
   const drag = useConversationDrag(conversation.id, sectionId, sectionLabel, recent);
+  const { organizationId } = useWorkspaceScope();
+  const prefetch = useNavigationPrefetch(
+    organizationId,
+    "conversation",
+    conversation.id,
+    !selected && conversation.joined && !drag.isDragging,
+  );
   return (
     <ConversationRowActions
       conversation={conversation}
@@ -535,6 +543,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
             <Link
               {...conversationLink(conversation.id)}
               {...drag.listeners}
+              {...prefetch}
               draggable={false}
               data-conversation-item=""
               aria-current={selected ? "page" : undefined}
@@ -544,7 +553,10 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
                 event.preventDefault();
                 event.stopPropagation();
               }}
-              onClick={() => onSelect(conversation.id)}
+              onClick={() => {
+                prefetch.onClick();
+                onSelect(conversation.id);
+              }}
             >
               <ConversationItemContent conversation={conversation} viewerId={viewerId} />
             </Link>

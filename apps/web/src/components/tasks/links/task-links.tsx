@@ -11,7 +11,7 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useState } from "react";
 
 import { TaskBlockedCue } from "../list/task-list-item";
-import type { Task } from "../types";
+import type { ProjectDetail, Task } from "../types";
 import { blockedTaskIds, taskRelations, type TaskRelation } from "./task-relations";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -26,25 +26,28 @@ import { RelatedRecords, type RecordRelation } from "@/components/records/relate
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
-import { useLoadedProject } from "@/queries/tasks/use-project";
 import { Link2, Plus, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 const initialRelation: TaskLinkRelation = "blocked_by";
 
-export function TaskLinks({ task }: { task: Task }) {
+export function TaskLinks({
+  task,
+  detail,
+}: {
+  task: Task;
+  detail: Pick<ProjectDetail, "level" | "project" | "tasks" | "links">;
+}) {
   const { organizationId } = useWorkspaceScope();
-  const { resource } = useLoadedProject(organizationId, task.projectEntityId);
   const { canEdit } = taskCapabilities({
-    level: resource.data?.level,
+    level: detail.level,
     archived: isArchivedTask(task),
-    projectArchived: !!resource.data?.project.archivedAt,
+    projectArchived: !!detail.project.archivedAt,
   });
   const write = useTasksMutation(organizationId);
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<TaskRelation | null>(null);
-  const detail = resource.data;
-  const target = detail && {
+  const target = {
     organizationId,
     projectEntityId: detail.project.entityId,
     taskEntityId: task.entityId,
@@ -57,7 +60,6 @@ export function TaskLinks({ task }: { task: Task }) {
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: taskLinkFormSchema },
     onSubmit: ({ value }) => {
-      if (!target) return;
       write.mutate(
         { ...target, action: "addTaskLink", ...value },
         {
@@ -67,7 +69,6 @@ export function TaskLinks({ task }: { task: Task }) {
     },
   });
   const otherTaskEntityId = useSelector(form.store, (state) => state.values.otherTaskEntityId);
-  if (!detail || !target) return null;
   const pending = write.isPending;
   const visible = taskRelations(detail.links, task.entityId).filter(
     (row) => row.other && row.relation !== "related_to",

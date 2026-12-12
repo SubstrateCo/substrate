@@ -55,11 +55,14 @@ export default defineConfig(({ mode }) => {
           globIgnores: ["overlay.html"],
         },
         manifest: {
+          // Keep the identity previously inferred from start_url, even if the launch page changes.
+          id: "/messages",
           name: "Substrate",
           short_name: "Substrate",
           description: "Messages, tasks, agents and CRM in one workspace.",
           start_url: "/messages",
           scope: "/",
+          related_applications: [{ platform: "webapp", url: "/manifest.webmanifest" }],
           share_target: {
             action: "/share/receive",
             method: "POST",

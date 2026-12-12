@@ -19,6 +19,7 @@ import {
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
+import { useNavigationPrefetch } from "@/components/layout/use-navigation-prefetch";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -263,15 +264,44 @@ function ProjectSidebarItem(
       </div>
     );
   }
+  return <ProjectNavigationItem {...props} className={className} />;
+}
+
+function ProjectNavigationItem({
+  project,
+  selected,
+  onClick,
+  link,
+  fill,
+  className,
+}: {
+  project: Project;
+  selected: boolean;
+  onClick: () => void;
+  link: LinkProps;
+  fill?: boolean;
+  className: string;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const prefetch = useNavigationPrefetch(
+    organizationId,
+    "project",
+    project.entityId,
+    !selected && !!project.level,
+  );
   return (
-    <Button asChild variant="sidebar" className={cn(className, props.fill && "flex-1 shrink")}>
+    <Button asChild variant="sidebar" className={cn(className, fill && "flex-1 shrink")}>
       <Link
-        {...props.link}
-        aria-current={props.selected ? "page" : undefined}
-        onClick={props.onClick}
+        {...link}
+        {...prefetch}
+        aria-current={selected ? "page" : undefined}
+        onClick={() => {
+          prefetch.onClick();
+          onClick();
+        }}
       >
-        <ProjectIcon image={props.project.image} />
-        <span className="truncate">{props.project.name}</span>
+        <ProjectIcon image={project.image} />
+        <span className="truncate">{project.name}</span>
       </Link>
     </Button>
   );

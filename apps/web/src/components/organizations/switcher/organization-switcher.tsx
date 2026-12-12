@@ -34,7 +34,7 @@ import {
 } from "@/queries/organizations/options";
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 import { cn } from "cn";
-import { Check, ChevronDown, Settings } from "lucide-react";
+import { Check, ChevronDown, LockKeyhole, Settings } from "lucide-react";
 import { toast } from "sonner";
 
 export function OrganizationSwitcher({
@@ -117,14 +117,22 @@ export function OrganizationSwitcher({
           align="start"
           side={mobile ? "bottom" : "right"}
           sideOffset={12}
-          // oxlint-disable-next-line shadcn/no-restyle -- Workspace names need a wider content-sized menu, capped at 24rem; this is specific to the organization switcher.
-          className="max-w-sm min-w-64"
+          // oxlint-disable-next-line shadcn/no-restyle -- Keep the workspace list and its meeting guidance at a stable, readable width.
+          className="w-80 max-w-sm"
         >
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
           {meetingOpen && (
-            <DropdownMenuLabel>
-              Leave or close your meeting before switching workspaces.
-            </DropdownMenuLabel>
+            <div
+              id="workspace-meeting-restriction"
+              role="note"
+              className="mx-2 mt-1 mb-2 flex items-start gap-2 rounded-lg bg-inset p-3 text-xs text-muted-foreground"
+            >
+              <LockKeyhole aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+              <div className="space-y-1">
+                <p className="font-medium text-foreground">Workspace switching paused</p>
+                <p>Leave or close your meeting to switch workspaces.</p>
+              </div>
+            </div>
           )}
           {resourceState(organizationsQuery).status === "loading" && !organizations.length && (
             <div role="status" aria-label="Loading workspaces">
@@ -154,6 +162,8 @@ export function OrganizationSwitcher({
               <DropdownMenuItem
                 key={organization.id}
                 disabled={isCurrent || meetingOpen}
+                aria-current={isCurrent ? "true" : undefined}
+                aria-describedby={meetingOpen ? "workspace-meeting-restriction" : undefined}
                 aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionCount} unread ${attentionCount === 1 ? "item" : "items"}` : ""}`}
                 variant="workspace"
                 onSelect={() =>
@@ -201,15 +211,18 @@ function SwitcherItemContent({
   return (
     <>
       <WorkspaceTile name={organization?.name} logo={organization?.logo} />
-      <span className="min-w-0 flex-1 truncate" title={organization?.name}>
-        {organization?.name ?? <SkeletonText width="8rem" />}
+      <span className="min-w-0 flex-1" title={organization?.name}>
+        <span className="block truncate">
+          {organization?.name ?? <SkeletonText width="8rem" />}
+        </span>
+        {current && <span className="block text-xs text-muted-foreground">Current workspace</span>}
       </span>
       {attentionCount > 0 && (
         <CountBadge aria-label={`${attentionCount} unread items`}>
           {badgeCount(attentionCount)}
         </CountBadge>
       )}
-      {current && <Check className="size-4 shrink-0" />}
+      {current && <Check aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
     </>
   );
 }

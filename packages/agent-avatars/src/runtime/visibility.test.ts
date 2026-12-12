@@ -22,7 +22,7 @@ test("zero avatars animate in a blurred window; only intersecting avatars resume
   const avatars = Array.from({ length: 50 }, () => new EventTarget() as Element);
   const stop = avatars.map((element) =>
     observeVisibility(element, (active) => {
-      if (active) running.add(element);
+      if (active === "live") running.add(element);
       else running.delete(element);
     }),
   );

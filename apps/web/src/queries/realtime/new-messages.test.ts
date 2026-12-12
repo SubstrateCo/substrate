@@ -316,7 +316,8 @@ function replyFixture(rootCounts: number[]) {
     batchMs: 5,
     loadSummary: async (_organizationId, _conversationId, messageId) => {
       targetReads.push(messageId);
-      return { reactions: [], replyCount: rootCounts.shift() ?? 0 };
+      const replyCount = rootCounts.shift() ?? 0;
+      return { reactions: [], replyCount, hasLiveReplies: replyCount > 0 };
     },
   });
   const reply = (threadId: string) =>
@@ -406,7 +407,7 @@ function reactionFixture(responses: (() => Promise<Reactions>)[]) {
     batchMs: 5,
     loadSummary: async (_organizationId, _conversationId, messageId) => {
       targetReads.push(messageId);
-      return { reactions: await responses.shift()!(), replyCount: 0 };
+      return { reactions: await responses.shift()!(), replyCount: 0, hasLiveReplies: false };
     },
   });
   const react = () =>

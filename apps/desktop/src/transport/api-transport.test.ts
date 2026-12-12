@@ -256,3 +256,32 @@ test("kept image previews go through the session cache with only the session tok
     "/api/v1/file-library/image",
   ]);
 });
+
+test("workspace cache runs after main credentials and cannot receive renderer cache conditions", async () => {
+  let checked = false;
+  const transport = desktopAPITransport({
+    getCookie: () => "session=main",
+    authFetch: async () => {},
+    workspaceCache: {
+      fetch: async (value, init, upstream) => {
+        const headers = new Headers(init.headers);
+        expect(headers.get("cookie")).toBe("session=main");
+        expect(headers.has("x-substrate-cache")).toBe(false);
+        expect(headers.has("if-none-match")).toBe(false);
+        checked = true;
+        return upstream(value, init);
+      },
+    },
+    fetchUpstream: async () =>
+      Response.json({ ok: true }, { headers: { "set-cookie": "session=hidden" } }),
+  });
+  const response = await transport(
+    "https://api.test/api/v1/messaging/messages?organizationId=org",
+    {
+      headers: { cookie: "forged", "x-substrate-cache": "forged", "if-none-match": '"forged"' },
+    },
+  );
+  expect(checked).toBe(true);
+  expect(await response.json()).toEqual({ ok: true });
+  expect(response.headers.has("set-cookie")).toBe(false);
+});

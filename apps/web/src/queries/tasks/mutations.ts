@@ -15,8 +15,10 @@ import { queryKeys } from "../keys";
 import { conversationListCache } from "../messaging/options";
 import { realtimeHealth } from "../realtime/health";
 import { domainTargets, invalidateTargets, type QueryTarget } from "../targets";
+import { beginTaskUpdate } from "./pending-updates";
 import { moveArchivedTask, type ProjectData, type ProjectTask } from "./project-patch";
 import { mutateTasks, type getProjectArchived, type getTask } from "@/api/tasks/requests";
+import { z } from "zod";
 
 export function useTasksMutation(organizationId: string) {
   const client = useQueryClient();
@@ -30,9 +32,10 @@ export function useTasksMutation(organizationId: string) {
 type ArchivedPage = Awaited<ReturnType<typeof getProjectArchived>>;
 type TaskData = Awaited<ReturnType<typeof getTask>>;
 type TaskUpdate = Extract<TasksWrite, { action: "updateTask" }>;
+type TaskSummaries = Pick<ProjectData, "tasks">;
 
 /** Patches the project's task item. Its description is in the task's own read. */
-function patchProjectTask(detail: ProjectData, input: TaskUpdate): ProjectData {
+function patchProjectTask<T extends TaskSummaries>(detail: T, input: TaskUpdate): T {
   const { title, status, priority, assigneeActorEntityId, dueDate, labelIds } = input;
   const fields = Object.fromEntries(
     Object.entries({ title, status, priority, assigneeActorEntityId, dueDate, labelIds }).filter(
@@ -61,6 +64,17 @@ function showTaskUpdate(client: QueryClient, input: TaskUpdate) {
     input[field] === undefined || item?.[field] === input[field];
   if (detail && item && !itemFields.every(shown))
     client.setQueryData(projectKey, patchProjectTask(detail, input));
+  for (const [key, inspector] of client.getQueriesData<TaskSummaries>({
+    queryKey: queryKeys.taskInspector(organizationId, projectEntityId),
+  })) {
+    const listed = inspector?.tasks.find((task) => task.entityId === taskEntityId);
+    if (
+      inspector &&
+      listed &&
+      itemFields.some((field) => input[field] !== undefined && listed[field] !== input[field])
+    )
+      client.setQueryData(key, patchProjectTask(inspector, input));
+  }
   const taskKey = queryKeys.task(organizationId, taskEntityId);
   const task = client.getQueryData<TaskData>(taskKey);
   if (description !== undefined && task && task.description !== description)
@@ -77,14 +91,26 @@ const itemFields = [
   "labelIds",
 ] as const;
 
+const descriptionEdit = z.object({ taskEntityId: z.string(), description: z.string() });
+
 export function taskUpdateOptions(
   client: QueryClient,
   organizationId: string,
   projectEntityId: string,
 ) {
   const key = queryKeys.project(organizationId, projectEntityId);
+  const inspectors = queryKeys.taskInspector(organizationId, projectEntityId);
   return mutationOptions({
-    meta: { optimistic: [key] },
+    meta: {
+      optimisticFor: ({ state }) => {
+        const keys: QueryKey[] = [key];
+        const edit = descriptionEdit.safeParse(state.variables);
+        if (edit.success) keys.push(queryKeys.task(organizationId, edit.data.taskEntityId));
+        for (const query of client.getQueryCache().findAll({ queryKey: inspectors }))
+          keys.push(query.queryKey);
+        return keys;
+      },
+    },
     mutationFn: (input: Omit<TaskUpdate, "action" | "organizationId" | "projectEntityId">) =>
       mutateTasks({
         data: { ...input, action: "updateTask", organizationId, projectEntityId },
@@ -94,41 +120,42 @@ export function taskUpdateOptions(
       const { description } = input;
       await Promise.all([
         client.cancelQueries({ queryKey: key }),
+        client.cancelQueries({ queryKey: inspectors }),
         description === undefined ? undefined : client.cancelQueries({ queryKey: taskKey }),
       ]);
-      const previous = client.getQueryData<ProjectData>(key);
-      if (previous)
-        client.setQueryData<ProjectData>(
-          key,
-          patchProjectTask(previous, {
-            ...input,
-            action: "updateTask",
-            organizationId,
-            projectEntityId,
-          }),
-        );
-      let previousTask: TaskData | undefined;
-      if (description !== undefined) {
-        previousTask = client.getQueryData<TaskData>(taskKey);
-        if (previousTask) client.setQueryData<TaskData>(taskKey, { ...previousTask, description });
+      const update = beginTaskUpdate(client, {
+        ...input,
+        action: "updateTask",
+        organizationId,
+        projectEntityId,
+      });
+      if (itemFields.some((field) => input[field] !== undefined)) {
+        update.patch<ProjectData>(key, patchProjectTask);
+        for (const [inspectorKey, detail] of client.getQueriesData<TaskSummaries>({
+          queryKey: inspectors,
+        }))
+          if (detail?.tasks.some((task) => task.entityId === input.taskEntityId))
+            update.patch<TaskSummaries>(inspectorKey, patchProjectTask);
       }
-      return { previous, previousTask };
-    },
-    onError: (_error, input, context) => {
-      if (context?.previous) client.setQueryData(key, context.previous);
-      if (context?.previousTask)
-        client.setQueryData(
-          queryKeys.task(organizationId, input.taskEntityId),
-          context.previousTask,
+      if (description !== undefined)
+        update.patch<TaskData>(taskKey, (task, change) =>
+          change.taskEntityId === input.taskEntityId && change.description !== undefined
+            ? { ...task, description: change.description }
+            : task,
         );
+      return update.settle;
     },
-    onSettled: (_result, error, input) =>
-      invalidateTasksWrite(
+    onSettled: (_result, error, _input, settle) => {
+      const edits = settle?.(!!error);
+      if (!edits) return;
+      // Single live writes are already visible and their hints refresh them. Overlapping
+      // writes need a final server read: acknowledgement order need not match commit order.
+      if (edits.length === 1 && !error && realtimeHealth.isLive(organizationId)) return;
+      return invalidateTargets(
         client,
-        { ...input, action: "updateTask", organizationId, projectEntityId },
-        input.taskEntityId,
-        !error && realtimeHealth.isLive(organizationId),
-      ),
+        edits.flatMap((edit) => tasksWriteTargets(client, edit, edit.taskEntityId)),
+      );
+    },
   });
 }
 

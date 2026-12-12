@@ -22,6 +22,7 @@ const stored: Message[] = Array.from({ length: 60 }, (_, index) => ({
   attachments: [],
   reactions: [],
   replyCount: 0,
+  hasLiveReplies: false,
 }));
 const reads = { preview: 0, history: 0 };
 let pending: Promise<Message[]> | undefined;
@@ -104,13 +105,14 @@ test("a duplicate reply count performs no cache writes and at most two history s
           conversationId: "conversation",
           threadId: root.id,
         },
-        { load: async () => ({ replyCount, reactions: [] }) },
+        { load: async () => ({ replyCount, hasLiveReplies: replyCount > 0, reactions: [] }) },
       );
     expect(await refresh(4)).toBe(true);
     expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
     expect(writes).not.toHaveBeenCalled();
     expect(await refresh(5)).toBe(true);
     expect(client.getQueryData(options.queryKey)?.[0]?.replyCount).toBe(5);
+    expect(client.getQueryData(options.queryKey)?.[0]?.hasLiveReplies).toBe(true);
   } finally {
     scans.mockRestore();
     writes.mockRestore();
@@ -222,7 +224,7 @@ for (const state of [
           {
             load: async () => {
               await waiting.promise;
-              return { reactions: [], replyCount: 0 };
+              return { reactions: [], replyCount: 0, hasLiveReplies: false };
             },
           },
         );
@@ -233,7 +235,7 @@ for (const state of [
           {
             load: async () => {
               await waiting.promise;
-              return { reactions: [], replyCount: 0 };
+              return { reactions: [], replyCount: 0, hasLiveReplies: false };
             },
           },
         );

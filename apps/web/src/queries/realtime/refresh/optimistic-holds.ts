@@ -9,6 +9,7 @@ import { hashKey, type Mutation, type QueryClient, type QueryKey } from "@tansta
  */
 interface MutationMeta extends Record<string, unknown> {
   optimistic?: readonly QueryKey[];
+  optimisticFor?: (mutation: Mutation) => readonly QueryKey[];
 }
 
 declare module "@tanstack/react-query" {
@@ -43,7 +44,9 @@ export function createOptimisticHolds(queryClient: QueryClient) {
       const held = new Map<string, Mutation[]>();
       for (const mutation of mutations.getAll()) {
         if (!holds(mutation)) continue;
-        for (const queryKey of mutation.options.meta?.optimistic ?? []) {
+        const meta = mutation.options.meta;
+        const keys = meta?.optimisticFor?.(mutation) ?? meta?.optimistic;
+        for (const queryKey of keys ?? []) {
           const hash = hashKey(queryKey);
           held.set(hash, [...(held.get(hash) ?? []), mutation]);
         }

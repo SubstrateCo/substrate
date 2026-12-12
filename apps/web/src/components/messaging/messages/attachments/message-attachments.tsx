@@ -68,7 +68,8 @@ export function MessageAttachments({
             const style: CSSProperties & Record<`--${string}`, string> = {
               "--mosaic-basis": `${Math.min(size?.width ?? 128, ratio * 96)}px`,
               "--mosaic-grow": String(ratio),
-              "--mosaic-width": `${Math.min(size?.width ?? 128, ratio * 320)}px`,
+              "--mosaic-width": `${Math.min(size?.width ?? 128, ratio * 192)}px`,
+              "--mosaic-desktop-width": `${Math.min(size?.width ?? 128, ratio * 320)}px`,
             };
             return (
               <li
@@ -78,7 +79,7 @@ export function MessageAttachments({
                   mosaic && size === null && "basis-full",
                   mosaic &&
                     size !== null &&
-                    "max-w-(--mosaic-width) grow-(--mosaic-grow) basis-(--mosaic-basis)",
+                    "max-w-(--mosaic-width) grow-(--mosaic-grow) basis-(--mosaic-basis) sm:max-w-(--mosaic-desktop-width)",
                 )}
                 style={mosaic ? style : undefined}
               >
@@ -156,7 +157,7 @@ function ImageThumbnail({
           <Image
             src={src}
             alt={attachment.filename}
-            className="block h-auto max-h-80 w-auto max-w-full object-contain"
+            className="block h-auto max-h-48 w-auto max-w-full object-contain sm:max-h-80"
             onLoad={(event) => {
               setStatus("ready");
               onSize({

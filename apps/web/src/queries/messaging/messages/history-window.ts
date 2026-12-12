@@ -12,8 +12,24 @@ export type HistoryCursor =
 /** The most pages a window keeps. Loading past it drops pages from the far end. */
 export const maxHistoryPages = 8;
 
-type Row = { id: string };
+type Row = { id: string; editedAt?: string | null; deletedAt?: string | null };
 type Page<T> = T[] | undefined;
+
+// Pages refresh independently. Deletion is final, and edit times are UTC ISO strings.
+function newer(row: Row, current: Row) {
+  if (current.deletedAt) return false;
+  return !!row.deletedAt || (row.editedAt ?? "") > (current.editedAt ?? "");
+}
+
+/** Seed the fixed page with the live page's IDs, retaining newer cached revisions. */
+export function seedHistoryPage<T extends Row>(latest: T[], cached: Page<T>) {
+  if (!cached?.length) return latest;
+  const byId = new Map(cached.map((row) => [row.id, row]));
+  return latest.map((row) => {
+    const fixed = byId.get(row.id);
+    return fixed && newer(fixed, row) ? fixed : row;
+  });
+}
 
 /**
  * Joins the loaded fixed pages and, when they reach it, the latest page. `live` means the newest
@@ -21,24 +37,33 @@ type Page<T> = T[] | undefined;
  */
 export function joinHistory<T extends Row>(pages: readonly Page<T>[], latest: Page<T>) {
   if (!pages.length) return { rows: latest, live: true };
-  const seen = new Set<string>();
+  const positions = new Map<string, number>();
   const rows: T[] = [];
+  function include(row: T, append: boolean) {
+    const index = positions.get(row.id);
+    if (index !== undefined) {
+      if (newer(row, rows[index]!)) rows[index] = row;
+    } else if (append) {
+      positions.set(row.id, rows.length);
+      rows.push(row);
+    }
+  }
+
   let loaded = false;
   for (const page of pages) {
     if (!page) continue;
     loaded = true;
-    for (const row of page) {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
-      rows.push(row);
-    }
+    for (const row of page) include(row, true);
   }
   if (!loaded) return { rows: undefined, live: false };
   const last = rows.at(-1);
   if (!last) return latest ? { rows: latest, live: true } : { rows, live: false };
-  const joint = latest?.findIndex((row) => row.id === last.id) ?? -1;
-  if (joint < 0) return { rows, live: false };
-  return { rows: [...rows, ...latest!.slice(joint + 1)], live: true };
+  let live = false;
+  for (const row of latest ?? []) {
+    if (row.id === last.id) live = true;
+    include(row, live);
+  }
+  return { rows, live };
 }
 
 /** Whether messages older than the first page exist. A full page may be the last one. */

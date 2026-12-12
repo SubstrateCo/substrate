@@ -5,7 +5,6 @@ import { PARTICLES } from "../render/paint.ts";
 interface AvatarNodes {
   group: SVGGElement;
   body: SVGPathElement;
-  outline: SVGPathElement;
   eyes: SVGPathElement[];
   particles: SVGPathElement[];
 }
@@ -28,7 +27,6 @@ export function collectNodes(svg: SVGSVGElement): AvatarNodes {
   return {
     group: one(svg, "group", SVGGElement),
     body: one(svg, "body", SVGPathElement),
-    outline: one(svg, "outline", SVGPathElement),
     eyes: all(svg, "eye", SVGPathElement),
     particles: all(svg, "particle", SVGPathElement),
   };
@@ -36,59 +34,65 @@ export function collectNodes(svg: SVGSVGElement): AvatarNodes {
 
 export class FrameWriter {
   private readonly nodes: AvatarNodes;
-  private readonly cache = new Map<Element, Record<string, string>>();
+  private previous?: Frame;
+  private palette?: Palette;
+  private outline?: string | null;
 
   constructor(nodes: AvatarNodes) {
     this.nodes = nodes;
   }
 
-  private set(el: Element, attrs: Record<string, string | number>) {
-    let seen = this.cache.get(el);
-    if (!seen) {
-      seen = {};
-      this.cache.set(el, seen);
-    }
-    for (const name in attrs) {
-      const value = String(attrs[name]);
-      if (seen[name] !== value) {
-        seen[name] = value;
-        el.setAttribute(name, value);
-      }
-    }
-  }
-
   write(frame: Frame, palette: Palette, outline: string | null): void {
     const n = this.nodes;
-    this.set(n.group, { transform: frame.transform });
-    this.set(n.body, { d: frame.body, fill: palette.from });
-    this.set(n.outline, { d: outline ? frame.body : "" });
-    n.outline.style.stroke = outline ?? "none";
-    n.eyes.forEach((nodes, i) => {
-      const eye = frame.eyes.at(i);
-      if (eye) this.writeEye(nodes, eye, palette);
-    });
-    n.particles.forEach((node, i) => {
+    const prev = this.previous;
+    if (frame.transform !== prev?.transform) n.group.setAttribute("transform", frame.transform);
+    if (frame.body !== prev?.body) n.body.setAttribute("d", frame.body);
+    if (palette.from !== this.palette?.from) n.body.setAttribute("fill", palette.from);
+    if (outline !== this.outline) n.body.style.stroke = outline ?? "none";
+    for (let i = 0; i < frame.eyes.length; i++) {
+      this.writeEye(n.eyes[i]!, frame.eyes[i]!, prev?.eyes[i], palette);
+    }
+    const count = Math.max(frame.particles.length, prev?.particles.length ?? 0);
+    for (let i = 0; i < count; i++) {
       const particle = frame.particles.at(i);
-      if (particle) this.writeParticle(node, particle);
-      else this.set(node, { opacity: 0 });
-    });
+      const last = prev?.particles.at(i);
+      if (particle) this.writeParticle(n.particles[i]!, particle, last);
+      else if (last) n.particles[i]!.setAttribute("opacity", "0");
+    }
+    this.previous = frame;
+    this.palette = palette;
+    this.outline = outline;
   }
 
-  private writeEye(node: SVGPathElement, eye: EyeFrame, palette: Palette) {
-    const paint = eye.stroked
-      ? { fill: "none", stroke: palette.eye, "stroke-width": eye.strokeWidth }
-      : { fill: palette.eye, stroke: "none", "stroke-width": 0 };
-    this.set(node, { d: eye.d, opacity: eye.opacity, ...paint });
+  private writeEye(
+    node: SVGPathElement,
+    eye: EyeFrame,
+    last: EyeFrame | undefined,
+    palette: Palette,
+  ) {
+    if (eye.d !== last?.d) node.setAttribute("d", eye.d);
+    if (eye.opacity !== last?.opacity) node.setAttribute("opacity", String(eye.opacity));
+    if (eye.stroked !== last?.stroked || palette.eye !== this.palette?.eye) {
+      node.setAttribute("fill", eye.stroked ? "none" : palette.eye);
+      node.setAttribute("stroke", eye.stroked ? palette.eye : "none");
+    }
+    if (eye.strokeWidth !== last?.strokeWidth)
+      node.setAttribute("stroke-width", String(eye.strokeWidth));
   }
 
-  private writeParticle(node: SVGPathElement, particle: ParticleFrame) {
-    const style = PARTICLES[particle.kind];
-    this.set(node, {
-      d: style.d,
-      fill: style.stroked ? "none" : style.color,
-      stroke: style.stroked ? style.color : "none",
-      opacity: particle.opacity,
-      transform: `translate(${particle.x.toFixed(2)} ${particle.y.toFixed(2)}) rotate(${particle.rotate.toFixed(1)}) scale(${particle.scale.toFixed(2)})`,
-    });
+  private writeParticle(node: SVGPathElement, particle: ParticleFrame, last?: ParticleFrame) {
+    if (particle.kind !== last?.kind) {
+      const style = PARTICLES[particle.kind];
+      node.setAttribute("d", style.d);
+      node.setAttribute("fill", style.stroked ? "none" : style.color);
+      node.setAttribute("stroke", style.stroked ? style.color : "none");
+    }
+    if (particle.opacity !== last?.opacity) node.setAttribute("opacity", String(particle.opacity));
+    const moved = particle.x !== last?.x || particle.y !== last.y;
+    if (moved || particle.rotate !== last.rotate || particle.scale !== last.scale)
+      node.setAttribute(
+        "transform",
+        `translate(${particle.x.toFixed(2)} ${particle.y.toFixed(2)}) rotate(${particle.rotate.toFixed(1)}) scale(${particle.scale.toFixed(2)})`,
+      );
   }
 }

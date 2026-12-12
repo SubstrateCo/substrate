@@ -1,6 +1,6 @@
 {
   "name": "@substrate/desktop",
-  "version": "0.1.62",
+  "version": "0.1.63",
   "private": true,
   "description": "The connected Substrate desktop workspace",
   "author": "Substrate",
@@ -54,6 +54,8 @@
     ],
     "afterPack": "./scripts/packaging/after-pack.mjs",
     "asarUnpack": [
+      "workspace-cache-worker.mjs",
+      "workspace-cache-migrations/**",
       "harness-worker-entry.mjs",
       "client-storage-migrations/**",
       "node_modules/**/*"

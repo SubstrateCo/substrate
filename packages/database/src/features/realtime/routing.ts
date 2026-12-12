@@ -3,6 +3,7 @@ import {
   realtimeTaskLimit,
   recordHint,
   type RecordAspect,
+  type TaskChangeAspect,
 } from "@substrate/contracts/realtime";
 import type { RealtimeAudience, RealtimeHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -129,6 +130,7 @@ export function workHint(
   projectId: string,
   taskIds: string[] = [],
   domain: WorkHintDomain = "tasks",
+  taskAspects?: TaskChangeAspect[],
 ): RealtimeHint {
   const hint: Extract<RealtimeHint, { domain: WorkHintDomain }> = {
     audience: realtimeKeys.entity(organizationId, projectId),
@@ -137,6 +139,7 @@ export function workHint(
   };
   const tasks = [...new Set(taskIds)].sort();
   if (tasks.length && tasks.length <= realtimeTaskLimit) hint.taskIds = tasks;
+  if (hint.domain === "tasks" && hint.taskIds && taskAspects) hint.taskAspects = taskAspects;
   return hint;
 }
 

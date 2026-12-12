@@ -74,7 +74,13 @@ export function createWorkQueue() {
       finish();
       next();
     };
-    started.run(started.job).then(
+    let result: Promise<void>;
+    try {
+      result = started.run(started.job);
+    } catch (error) {
+      result = Promise.reject(error);
+    }
+    result.then(
       () => settle(() => started.done.resolve()),
       (error: Error) => settle(() => started.done.reject(error)),
     );

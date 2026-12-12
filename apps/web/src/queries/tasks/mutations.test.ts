@@ -7,6 +7,32 @@ import { expect, test } from "bun:test";
 const projectKey = queryKeys.project("org", "project");
 const taskKey = queryKeys.task("org", "task");
 
+test("a rejected edit cannot restore task data cleared while the request was pending", async () => {
+  const client = new QueryClient();
+  const inspector = queryKeys.taskInspector("org", "project", "task");
+  const detail = { tasks: [{ entityId: "task", title: "Old" }], links: [] };
+  client.setQueryData(projectKey, detail);
+  client.setQueryData(inspector, detail);
+  client.setQueryData(taskKey, { description: "Old" });
+  const update = new MutationObserver(client, {
+    ...taskUpdateOptions(client, "org", "project"),
+    mutationFn: async () => {
+      client.removeQueries({ queryKey: queryKeys.tasks("org") });
+      throw new Error("Rejected");
+    },
+  });
+  try {
+    const result = await update
+      .mutate({ taskEntityId: "task", title: "Edit", description: "Edit" })
+      .catch((error: Error) => error.message);
+    expect(result).toBe("Rejected");
+    for (const key of [projectKey, inspector, taskKey])
+      expect(client.getQueryData(key)).toBeUndefined();
+  } finally {
+    client.clear();
+  }
+});
+
 test("changing project task labels invalidates its activity without refreshing unrelated activity or backlinks", async () => {
   const client = new QueryClient();
   const activity = queryKeys.activity("org", "project");
@@ -107,6 +133,62 @@ test("an optimistic description edit shows in the task read, leaves the project'
     await update.mutate({ taskEntityId: "task", description: "New" }).catch(() => {});
     expect(during).toEqual([{ description: "New" }, { tasks: [item], links: [] }]);
     expect(client.getQueryData(taskKey)).toEqual({ description: "Old" });
+  } finally {
+    client.clear();
+  }
+});
+
+test("task-local inspectors show optimistic property edits and restore them on failure without creating a project cache", async () => {
+  const client = new QueryClient();
+  const inspector = queryKeys.taskInspector("org", "project", "task");
+  const parentInspector = queryKeys.taskInspector("org", "project", "parent");
+  const unrelated = queryKeys.taskInspector("org", "other-project", "other");
+  const task = { entityId: "task", status: "not_started" };
+  const before = { tasks: [task], links: [], level: "edit" };
+  for (const key of [inspector, parentInspector, unrelated]) client.setQueryData(key, before);
+  let during: unknown[] = [];
+  try {
+    const update = new MutationObserver(client, {
+      ...taskUpdateOptions(client, "org", "project"),
+      mutationFn: async () => {
+        during = [inspector, parentInspector, unrelated].map((key) => client.getQueryData(key));
+        throw new Error("Rejected");
+      },
+    });
+    await update.mutate({ taskEntityId: "task", status: "completed" }).catch(() => {});
+    const edited = { ...before, tasks: [{ ...task, status: "completed" }] };
+    expect(during).toEqual([edited, edited, before]);
+    for (const key of [inspector, parentInspector, unrelated])
+      expect(client.getQueryData(key)).toEqual(before);
+    expect(client.getQueryData(projectKey)).toBeUndefined();
+  } finally {
+    client.clear();
+  }
+});
+
+test("a committed live task edit updates its inspector without waiting for the hint", async () => {
+  const client = new QueryClient();
+  const inspector = queryKeys.taskInspector("org", "project", "task");
+  const before = { tasks: [{ entityId: "task", title: "Old" }], links: [] };
+  client.setQueryData(inspector, before);
+  try {
+    await invalidateTasksWrite(
+      client,
+      {
+        action: "updateTask",
+        organizationId: "org",
+        projectEntityId: "project",
+        taskEntityId: "task",
+        title: "New",
+      },
+      "task",
+      true,
+    );
+    expect(client.getQueryData(inspector)).toEqual({
+      ...before,
+      tasks: [{ entityId: "task", title: "New" }],
+    });
+    expect(client.getQueryData(projectKey)).toBeUndefined();
   } finally {
     client.clear();
   }

@@ -64,6 +64,15 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     });
   }
 
+  function getTaskInspector(
+    scope: WorkspaceScope,
+    input: z.output<typeof projectRequest> & z.output<typeof taskLocationRequest>,
+  ) {
+    return serviceResult(() =>
+      scope.repositories.projects.getTaskInspector(input.projectEntityId, input.taskEntityId),
+    );
+  }
+
   function mutateTasks(scope: WorkspaceScope, input: z.output<typeof tasksWrite>) {
     return serviceResult(async () => {
       const { repositories } = scope;
@@ -152,6 +161,7 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     getProjectArchived,
     getTask,
     getTaskLocation,
+    getTaskInspector,
     mutateTasks,
   };
 }

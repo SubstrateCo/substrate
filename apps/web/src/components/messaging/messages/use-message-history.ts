@@ -7,6 +7,7 @@ import type { HistoryEdge } from "@/components/messaging/messages/message-histor
 import {
   hasOlder,
   joinHistory,
+  seedHistoryPage,
   withNewer,
   withOlder,
   type HistoryCursor,
@@ -105,10 +106,13 @@ export function useMessageHistory({
   const last = pages.at(-1);
   const older = settled
     ? edge(first, hasOlder(current.pages[0], first.data ?? []), () => {
-        if (!first.data) return;
-        if (current.pages.length) return move(withOlder(current.pages, first.data));
-        const fixed = withOlder([], first.data);
-        client.setQueryData(options(fixed[1]!).queryKey, first.data);
+        const data = first.data;
+        if (!data) return;
+        if (current.pages.length) return move(withOlder(current.pages, data));
+        const fixed = withOlder([], data);
+        client.setQueryData<Message[]>(options(fixed[1]!).queryKey, (cached) =>
+          seedHistoryPage(data, cached),
+        );
         move(fixed);
       })
     : ended;

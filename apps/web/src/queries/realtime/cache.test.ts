@@ -40,7 +40,7 @@ for (const kind of ["append", "reply count", "reaction", "conversation list"] as
         },
         loadSummary: async () => {
           reads.patch++;
-          return { replyCount: 1, reactions: [] };
+          return { replyCount: 1, hasLiveReplies: true, reactions: [] };
         },
         loadConversations: async () => {
           reads.patch++;
@@ -945,6 +945,58 @@ test("selected discussion caches stay separate and a task hint refreshes only it
       { subject: { entityId: "second-task", location: "project" } },
     ]);
   } finally {
+    client.clear();
+  }
+});
+
+test("a named reference change reads one row across overlapping message pages", async () => {
+  const client = new QueryClient();
+  const reads: string[][] = [];
+  const row = (messageId: string) => ({
+    messageId,
+    links: [],
+    messaging: [],
+    agents: [],
+    people: [],
+  });
+  const pages = [
+    ["a", "message"],
+    ["message", "b"],
+  ].map((ids) => {
+    const key = queryKeys.messagePage("org", "conversation", ids);
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      staleTime: Infinity,
+      initialData: ids.map((id) => ({ ...row(id), stale: true })),
+      queryFn: async () => {
+        reads.push(ids);
+        return [];
+      },
+    });
+    return { key, ids, stop: observer.subscribe(() => {}) };
+  });
+  const cache = testRealtimeCache(client, {
+    batchMs: 5,
+    loadContext: async ({ data }) => {
+      reads.push(data.messageIds);
+      return data.messageIds.map(row);
+    },
+  });
+  try {
+    await cache.receive({
+      ...change("context"),
+      conversationId: "conversation",
+      messageId: "message",
+    });
+    await advanceTimersAsync(25);
+    expect(reads).toEqual([["message"]]);
+    for (const { key, ids } of pages)
+      expect(client.getQueryData(key)).toEqual(
+        ids.map((id) => (id === "message" ? row(id) : { ...row(id), stale: true })),
+      );
+  } finally {
+    cache.dispose();
+    for (const page of pages) page.stop();
     client.clear();
   }
 });

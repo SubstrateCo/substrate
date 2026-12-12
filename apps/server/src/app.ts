@@ -6,7 +6,7 @@ import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
 import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
-import { requireCompatibleClient, respond } from "./shared/http";
+import { conditionalRead, requireCompatibleClient, respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
 import { ingressLimit, rateFailure, type RateLimitEnv } from "./shared/rate-limit/http";
 import { authRequest, type IpSource } from "./shared/rate-limit/identity";
@@ -56,7 +56,7 @@ export function createApp({
         origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
         credentials: true,
         allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        exposeHeaders: ["Retry-After", "X-Retry-After"],
+        exposeHeaders: ["Retry-After", "X-Retry-After", "ETag"],
       }),
     ),
   );
@@ -88,7 +88,7 @@ export function createApp({
         c.header("Cache-Control", "no-store");
         return c.json(compatibilityPolicy);
       })
-      .use("/api/v1/*", compress())
+      .use("/api/v1/*", conditionalRead(compress()))
       .use("/api/mobile/*", compress())
       .use("/api/v1/meetings/partytracks/*", partytracksErrors)
       .use("/api/mobile/meetings/partytracks/*", partytracksErrors)

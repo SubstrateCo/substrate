@@ -517,7 +517,7 @@ export class AvatarController {
       else if (this.sleep !== "awake") strength = 0.1;
       else if (["happy", "love", "surprised", "dizzy"].includes(this.mood)) strength = 0.45;
       if (still) this.spaceStrength.settle(strength);
-      else this.spaceStrength.step(strength, dt);
+      else this.spaceStrength.advance(strength, dt);
       const space = this.space.sample(now, this.input.ambient);
       for (const key of ["x", "hop", "z", "yaw", "pitch", "roll"] as const) {
         target[key] += space[key] * this.spaceStrength.value;
@@ -586,13 +586,13 @@ export class AvatarController {
     } else if (this.mood === "drowsy") {
       breathStrength = 1.5;
     }
-    this.breathStrength.step(breathStrength, dt);
-    this.bodyClock += this.tempo.step(this.clockSpeed(), dt) * dt;
-    const target = this.targetPose(now, env, false, dt);
-    const pose = poseRecord((key) => this.springs[key].step(target[key], dt));
-    if (now >= this.morph.startAt) this.morph.progress.step(1, dt);
+    this.breathStrength.advance(breathStrength, dt);
+    this.bodyClock += this.tempo.advance(this.clockSpeed(), dt) * dt;
+    const pose = this.targetPose(now, env, false, dt);
+    for (const key of POSE_KEYS) pose[key] = this.springs[key].advance(pose[key], dt);
+    if (now >= this.morph.startAt) this.morph.progress.advance(1, dt);
     this.runAmbient(now);
-    const frame = this.compose(now, pose, target, true);
+    const frame = this.compose(now, pose, true);
     this.rendered = frozen ?? frame;
     this.semanticDirty = false;
     return this.rendered;
@@ -614,14 +614,19 @@ export class AvatarController {
     else this.kick(pick.kick);
   }
 
+  pause(wallNow: number): void {
+    if (this.pausedAt !== null) return;
+    this.pausedAt = this.lastFrame ?? this.animationTime(wallNow);
+    this.displayedVelocity = null;
+    this.displayedAt = null;
+  }
+
   still(wallNow: number, env: Environment): Frame {
     if (this.pausedAt === null) {
-      this.pausedAt = this.lastFrame ?? this.animationTime(wallNow);
-      this.displayedVelocity = null;
-      this.displayedAt = null;
+      this.pause(wallNow);
       if (this.rendered && !this.semanticDirty) return this.rendered;
     }
-    const now = this.pausedAt;
+    const now = this.animationTime(wallNow);
     const previousMood = this.mood;
     this.updateMood(now, env, wallNow);
     if (this.rendered && !this.semanticDirty && this.mood === previousMood) return this.rendered;
@@ -644,21 +649,20 @@ export class AvatarController {
       from: 1,
       value: 1,
     };
-    const pose = poseRecord((key) => target[key]);
     this.particleKey = target.particles && `${this.mood}:${target.particles}`;
     this.particleStart = now - 1000;
     this.nextAmbient = now + ambientDelay(this.mood, this.random, this.character.ambient) * 1000;
     this.lastFrame = now;
-    this.rendered = this.compose(now, pose, target, false);
+    this.rendered = this.compose(now, target, false);
     this.semanticDirty = false;
     return this.rendered;
   }
 
-  private compose(now: number, pose: Pose, target: MoodPose, live: boolean): Frame {
+  private compose(now: number, pose: MoodPose, live: boolean): Frame {
     const t = now / 1000;
     let openL = 1;
     let openR = 1;
-    let kind = target.eyeKind;
+    let kind = pose.eyeKind;
     let displayed = REST_DELTA;
     if (this.motion) {
       const spec = this.motion.spec;
@@ -694,7 +698,7 @@ export class AvatarController {
     }
     this.recordMotion(displayed, now);
     const blink = live
-      ? this.blinking.sample(now, target.blinks && kind === "open" && this.motion?.name !== "wink")
+      ? this.blinking.sample(now, pose.blinks && kind === "open" && this.motion?.name !== "wink")
       : 1;
     const swap = live ? this.eyeFactor(kind, now) : 1;
     const voice = live ? this.speech(t) : 0;
@@ -702,7 +706,7 @@ export class AvatarController {
     pose.squashX -= voice * 0.03;
     pose.eyeOpen += voice * 0.08;
 
-    const particleKey = target.particles && `${this.mood}:${target.particles}`;
+    const particleKey = pose.particles && `${this.mood}:${pose.particles}`;
     if (particleKey !== this.particleKey) {
       this.particleKey = particleKey;
       this.particleStart = now;
@@ -721,11 +725,11 @@ export class AvatarController {
       pose,
       eyeKind: live ? this.eyeSwap.current : kind,
       eyeVisibility: swap,
-      eyeSpin: target.eyeSpin,
+      eyeSpin: pose.eyeSpin,
       openL: openL * blink * swap,
       openR: openR * blink * swap,
       eyeLift: voice * 1.4,
-      particles: target.particles,
+      particles: pose.particles,
       particleAge: live ? (now - this.particleStart) / 1000 : 1,
       t,
     });
