@@ -17,10 +17,11 @@ test("a shared channel delivers live messages both ways across organizations", a
   const name = `partner-${crypto.randomUUID()}`;
   await sender.page
     .getByRole("complementary", { name: "Conversations", exact: true })
-    .getByRole("button", { name: "New channel", exact: true })
+    .getByRole("button", { name: "Create channel or section", exact: true })
     .click();
-  await sender.page.getByLabel("Channel name").fill(name);
-  await sender.page.getByLabel("Make this channel private").check();
+  const dialog = sender.page.getByRole("dialog", { name: "New channel", exact: true });
+  await dialog.getByLabel("Channel name", { exact: true }).fill(name);
+  await dialog.getByLabel("Make this channel private", { exact: true }).check();
   const created = sender.page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/v1/messaging/conversations" &&
@@ -28,10 +29,7 @@ test("a shared channel delivers live messages both ways across organizations", a
   );
   const [response] = await Promise.all([
     created,
-    sender.page
-      .locator("form")
-      .getByRole("button", { name: "Create channel", exact: true })
-      .click(),
+    dialog.getByRole("button", { name: "Create channel", exact: true }).click(),
   ]);
   expect(response.ok()).toBe(true);
   const { data: channel } = await response.json();

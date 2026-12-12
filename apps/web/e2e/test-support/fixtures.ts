@@ -104,10 +104,26 @@ async function provisionActor(
   };
 }
 
+async function activateMember(sender: Actor, member: Actor) {
+  const { id } = await inviteMember(sender, member.email);
+  const accepted = await member.request.post("/api/auth/organization/accept-invitation", {
+    data: { invitationId: id },
+  });
+  expect(accepted.ok()).toBe(true);
+  const activated = await member.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: sender.organizationId },
+  });
+  expect(activated.ok()).toBe(true);
+  member.organizationId = sender.organizationId;
+  member.organizationName = sender.organizationName;
+  member.state = await member.request.storageState();
+}
+
 export const test = base.extend<
   {
     client: (actor: Actor) => Promise<Client>;
     account: Actor;
+    historyActors: Pick<Actors, "sender" | "member">;
     freshSession: (actor: Actor) => Promise<Actor>;
   },
   { actors: Actors; contextPool: ContextPool; workspaceIdentity: Actor }
@@ -133,18 +149,7 @@ export const test = base.extend<
           account("member"),
           account("partner"),
         ]);
-        const { id } = await inviteMember(sender, member.email);
-        const accepted = await member.request.post("/api/auth/organization/accept-invitation", {
-          data: { invitationId: id },
-        });
-        expect(accepted.ok()).toBe(true);
-        const activated = await member.request.post("/api/auth/organization/set-active", {
-          data: { organizationId: sender.organizationId },
-        });
-        expect(activated.ok()).toBe(true);
-        member.organizationId = sender.organizationId;
-        member.organizationName = sender.organizationName;
-        member.state = await member.request.storageState();
+        await activateMember(sender, member);
         await use({ sender, member, partner });
       } finally {
         await Promise.all(requests.map((request) => request.dispose()));
@@ -187,6 +192,23 @@ export const test = base.extend<
 
   account: async ({ request }, use) => {
     await use(await provisionActor(request, `Account ${randomUUID()}`));
+  },
+
+  // Long histories need two independent writers and must not exhaust the shared worker's budget.
+  historyActors: async ({ account, playwright }, use) => {
+    const request = protocolRequest(
+      await playwright.request.newContext({
+        baseURL: process.env.PLAYWRIGHT_API_URL,
+        extraHTTPHeaders: trustedOrigin(),
+      }),
+    );
+    try {
+      const member = await provisionActor(request, "History member", { workspace: false });
+      await activateMember(account, member);
+      await use({ sender: account, member });
+    } finally {
+      await request.dispose();
+    }
   },
 
   freshSession: async ({ playwright }, use) => {
