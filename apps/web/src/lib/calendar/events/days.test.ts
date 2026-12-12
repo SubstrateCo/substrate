@@ -17,6 +17,22 @@ import { expect, test } from "bun:test";
 const local = (day: number, hour = 0, minute = 0) =>
   new Date(2026, 10, day, hour, minute).toISOString();
 
+test("group a month with one start read per event, including overnight and instant events", () => {
+  let reads = 0;
+  const events = Array.from({ length: 120 }, (_, i) => ({
+    ...calendarEvent({ entityId: `${i}`, startsAt: local(1), endsAt: local((i % 30) + 1, 1) }),
+    get startsAt() {
+      reads++;
+      return i === 0 ? local(0, 23) : local((i % 30) + 1, 1);
+    },
+  }));
+  const groups = groupEventsByDay(events, visibleDays("month", new Date(2026, 10, 1)));
+  expect(groups).toHaveLength(30);
+  expect(groups[0]!.timed.map((event) => event.entityId)).toEqual(["0", "30", "60", "90"]);
+  expect(groups.every((group) => group.timed.length === 4)).toBe(true);
+  expect(reads).toBeLessThanOrEqual(events.length);
+});
+
 test("the week view starts on Sunday and the agenda on its anchor day", () => {
   const wednesday = new Date(2026, 10, 25);
   const week = visibleDays("week", wednesday);

@@ -32,8 +32,8 @@ export const unreadCountsOptions = (organizationId: string | null | undefined) =
 type UnreadRows = Awaited<ReturnType<typeof unreadCounts>>;
 
 function unreadQuery(client: QueryClient, organizationId: string) {
-  const { queryKey } = unreadCountsOptions(organizationId);
-  return client.getQueryCache().find<UnreadRows>({ queryKey, exact: true });
+  const { queryHash } = client.defaultQueryOptions(unreadCountsOptions(organizationId));
+  return client.getQueryCache().get<UnreadRows>(queryHash);
 }
 
 /** Whether the loaded unread list is settled, so one conversation's row can be patched into it. */

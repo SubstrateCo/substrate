@@ -1,6 +1,13 @@
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
 
-import { matchQuery, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  hashKey,
+  matchQuery,
+  notifyManager,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 
 import type { CachedShows } from "./cached-data";
 import { calendarEventCache } from "./calendar/options";
@@ -25,6 +32,7 @@ export interface QueryTarget {
   mode?: "reset" | "remove";
   withLinks?: true;
   withMessage?: string;
+  withLabel?: string;
   withReactionMessage?: string;
   inConversation?: string;
   /** Narrows `inConversation` to rows of this thread or its root. */
@@ -175,6 +183,7 @@ export function queryTargetFilter(
     mode: _mode,
     withLinks,
     withMessage,
+    withLabel,
     withReactionMessage,
     inConversation,
     inThread,
@@ -196,6 +205,7 @@ export function queryTargetFilter(
       predicate(query) &&
       (!withLinks || showsLinks(query)) &&
       (!withMessage || queryKeys.messagePageIds(query.queryKey).includes(withMessage)) &&
+      (!withLabel || matchesLabelBatch(query.queryKey, filter.queryKey.length, withLabel)) &&
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
@@ -207,6 +217,11 @@ export function queryTargetFilter(
       (!messagesOnly || searchesMessages(query, filter.queryKey.length)) &&
       (!inCall || observedInCall(query)),
   };
+}
+
+function matchesLabelBatch(key: QueryKey, index: number, id: string) {
+  const ids = key[index];
+  return !Array.isArray(ids) || ids.includes(id);
 }
 
 export type ChangeDetail = Partial<
@@ -677,7 +692,11 @@ export function invalidateTargets(
 ): Promise<void> {
   if (!targets.length) return Promise.resolve();
   const filters = targets
-    .map((target) => ({ action: targetAction(target), filter: queryTargetFilter(target) }))
+    .map((target) => ({
+      action: targetAction(target),
+      filter: queryTargetFilter(target),
+      hash: target.exact ? hashKey(target.queryKey) : undefined,
+    }))
     .sort((a, b) => actions.indexOf(b.action) - actions.indexOf(a.action));
   const matched = {
     remove: new Set<Query>(),
@@ -686,7 +705,11 @@ export function invalidateTargets(
     stale: new Set<Query>(),
   };
   for (const query of client.getQueryCache().getAll()) {
-    const match = filters.find(({ filter }) => matchQuery(filter, query));
+    const match = filters.find(({ filter, hash }) =>
+      hash !== undefined && !query.options.queryKeyHashFn
+        ? query.queryHash === hash && filter.predicate(query)
+        : matchQuery(filter, query),
+    );
     if (match) matched[match.action].add(query);
   }
   if (matched.remove.size)
@@ -710,12 +733,11 @@ export function invalidateTargets(
       void markStaleAfterInflight(client, query, query.promise).catch(() => {});
   }
   if (matched.stale.size)
-    pending.push(
-      client.invalidateQueries({
-        predicate: (query) => matched.stale.has(query),
-        refetchType: "none",
-      }),
-    );
+    notifyManager.batch(() => {
+      const cache = client.getQueryCache();
+      for (const query of matched.stale)
+        if (cache.get(query.queryHash) === query) query.invalidate();
+    });
   if (matched.refetch.size)
     pending.push(client.invalidateQueries({ predicate: (query) => matched.refetch.has(query) }));
   return Promise.all(pending).then(() => {});

@@ -5,7 +5,7 @@ import { memories } from "../../schema/index.ts";
 import { AgentWorkStore } from "../store.ts";
 import { openTestStore } from "../test-support.ts";
 import { memoryRepository } from "./memories.ts";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { rejects } from "node:assert/strict";
 
@@ -30,6 +30,49 @@ async function add(scope: MemoryScope, text = "Keep this", expiresAt?: string) {
 }
 const list = (scopes?: MemoryScope[], at = now) =>
   fixture.store.memories.list("org", "agent", scopes, at);
+
+test("decode sources only for returned memory rows, never for quota checks", async () => {
+  const scope = { kind: "profile" } as const;
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    Array.from({ length: 100 }, () => ({ op: "add" as const, scope, text: "existing" })),
+    origin,
+    now,
+  );
+  const expiring = await add(scope, "temporary", new Date(now + 2).toISOString());
+  const decoded = spyOn(memories.sources, "mapFromDriverValue");
+  try {
+    const { createdIds } = await fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "add", scope, text: "new" }],
+      origin,
+      now + 1,
+    );
+    const quota = decoded.mock.calls.length;
+    decoded.mockClear();
+    const delta = await fixture.store.memories.changedSince(
+      "org",
+      "agent",
+      ["profile"],
+      now,
+      now + 2,
+    );
+    expect(delta.entries.map((entry) => entry.id)).toEqual(createdIds);
+    expect(delta.removedIds).toEqual([expiring]);
+    const changes = decoded.mock.calls.length;
+    decoded.mockClear();
+    expect(await list([scope], now + 2)).toHaveLength(101);
+    expect({ quota, changes, listed: decoded.mock.calls.length }).toEqual({
+      quota: 0,
+      changes: 2,
+      listed: 101,
+    });
+  } finally {
+    decoded.mockRestore();
+  }
+});
 
 test("all scopes keep their structured source and isolate organizations and agents", async () => {
   const scope: MemoryScope = { kind: "subscription", id: crypto.randomUUID() };

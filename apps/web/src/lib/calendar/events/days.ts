@@ -60,15 +60,18 @@ export function eventRange(days: readonly Date[]) {
   };
 }
 
-function utcDateAsLocal(value: string) {
-  const date = new Date(value);
+function utcDateAsLocal(date: Date) {
   return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
 
 export function eventSpan(event: CalendarEventTimes) {
-  if (!event.allDay) return { start: new Date(event.startsAt), end: new Date(event.endsAt) };
-  const start = utcDateAsLocal(event.startsAt);
-  const end = utcDateAsLocal(event.endsAt);
+  return localSpan(event.allDay, new Date(event.startsAt), new Date(event.endsAt));
+}
+
+function localSpan(allDay: boolean, from: Date, until: Date) {
+  if (!allDay) return { start: from, end: until };
+  const start = utcDateAsLocal(from);
+  const end = utcDateAsLocal(until);
   return { start, end: end > start ? end : addDays(start, 1) };
 }
 
@@ -83,14 +86,43 @@ export function eventOnDay(event: CalendarEventTimes, day: Date) {
   return start < dayEnd && end > dayStart;
 }
 
-export function compareEvents(a: CalendarEventSummary, b: CalendarEventSummary) {
-  if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
-  return (
-    Date.parse(a.startsAt) - Date.parse(b.startsAt) ||
-    Date.parse(b.endsAt) - Date.parse(a.endsAt) ||
-    a.title.localeCompare(b.title) ||
-    a.entityId.localeCompare(b.entityId)
-  );
+/** One bucket per visible day, in chronological order. Local midnights can be 23 or 25 hours apart. */
+export function eventsByDay(events: readonly CalendarEventSummary[], days: readonly Date[]) {
+  const buckets = days.map((): CalendarEventSummary[] => []);
+  if (!days.length) return buckets;
+  const starts = days.map((day) => startOfDay(day).getTime());
+  const ends = days.map((day) => addDays(day, 1).getTime());
+  const sorted = events
+    .map((event) => ({
+      event,
+      from: new Date(event.startsAt),
+      until: new Date(event.endsAt),
+    }))
+    .sort((a, b) => {
+      if (a.event.allDay !== b.event.allDay) return a.event.allDay ? -1 : 1;
+      return (
+        a.from.getTime() - b.from.getTime() ||
+        b.until.getTime() - a.until.getTime() ||
+        a.event.title.localeCompare(b.event.title) ||
+        a.event.entityId.localeCompare(b.event.entityId)
+      );
+    });
+  for (const { event, from, until } of sorted) {
+    const { start, end } = localSpan(event.allDay, from, until);
+    const first = start.getTime();
+    if (Number.isNaN(first)) continue;
+    const stop = end.getTime() === first ? first + 1 : end.getTime();
+    // Find the first day ending after the start, then visit only overlapping days.
+    let low = 0;
+    let high = days.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (ends[mid]! <= first) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < days.length && starts[i]! < stop; i++) buckets[i]!.push(event);
+  }
+  return buckets;
 }
 
 export const eventTitle = (title: string) => title.trim() || "Untitled event";
@@ -137,11 +169,11 @@ export function groupEventsByDay(
   days: readonly Date[],
   keep?: Date,
 ): AgendaDay[] {
-  const sorted = [...events].sort(compareEvents);
+  const buckets = eventsByDay(events, days);
   const kept = keep && formatDateOnly(keep);
-  return days.flatMap((day) => {
+  return days.flatMap((day, index) => {
     const key = formatDateOnly(day);
-    const on = sorted.filter((event) => eventOnDay(event, day));
+    const on = buckets[index]!;
     if (!on.length && key !== kept) return [];
     return [
       {

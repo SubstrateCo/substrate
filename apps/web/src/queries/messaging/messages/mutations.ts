@@ -24,6 +24,21 @@ export const messageChangeKey = (
   messageId: string,
 ) => [...queryKeys.messages(organizationId, conversationId), change, messageId] as const;
 
+function cachedMessage(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+  messageId: string,
+) {
+  const pages = client.getQueryCache().findAll({
+    queryKey: queryKeys.conversationMessages(organizationId, conversationId),
+  });
+  for (const page of pages) {
+    const message = messageHistoryCache.read(page)?.find((row) => row.id === messageId);
+    if (message) return message;
+  }
+}
+
 export async function invalidateChangedMessage(
   client: QueryClient,
   organizationId: string,
@@ -33,11 +48,7 @@ export async function invalidateChangedMessage(
   { loadUnread = unreadCounts }: { loadUnread?: typeof unreadCounts } = {},
 ) {
   const message = messageId
-    ? client
-        .getQueryCache()
-        .findAll({ queryKey: queryKeys.conversationMessages(organizationId, conversationId) })
-        .flatMap((query) => messageHistoryCache.read(query) ?? [])
-        .find((row) => row.id === messageId)
+    ? cachedMessage(client, organizationId, conversationId, messageId)
     : undefined;
   const targets = domainTargets(
     "messaging",
@@ -63,16 +74,7 @@ export async function invalidateChangedMessage(
     recounted,
     invalidateTargets(client, [
       ...(recount ? targets.filter((target) => hashKey(target.queryKey) !== unread) : targets),
-      ...client
-        .getQueryCache()
-        .findAll({
-          queryKey: queryKeys.recordLabels(organizationId),
-          predicate: (query) => {
-            const ids = query.queryKey[queryKeys.recordLabels(organizationId).length];
-            return !messageId || !Array.isArray(ids) || ids.includes(messageId);
-          },
-        })
-        .map(({ queryKey }) => ({ queryKey, exact: true })),
+      { queryKey: queryKeys.recordLabels(organizationId), withLabel: messageId },
     ]),
   ]);
 }

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CalendarAgenda, EventRow } from "./calendar-agenda";
 import type { CalendarGridProps } from "./calendar-week";
 import { Button } from "@/components/ui/button";
-import { compareEvents, eventOnDay } from "@/lib/calendar/events/days";
+import { eventsByDay } from "@/lib/calendar/events/days";
 import { formatDateOnly, formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
 
@@ -19,7 +19,7 @@ export function CalendarMonth({ mobile, ...grid }: CalendarGridProps & { mobile:
   const { now } = row;
   const offset = days[0]!.getDay();
   const cells = Math.ceil((offset + days.length) / 7) * 7;
-  const sorted = [...events].sort(compareEvents);
+  const buckets = eventsByDay(events, days);
   return (
     <div
       role="region"
@@ -54,11 +54,9 @@ export function CalendarMonth({ mobile, ...grid }: CalendarGridProps & { mobile:
                   {day.getDate()}
                 </time>
                 <ul aria-label={label} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-                  {sorted
-                    .filter((event) => eventOnDay(event, day))
-                    .map((event) => (
-                      <EventRow key={event.entityId} compact event={event} day={day} {...row} />
-                    ))}
+                  {buckets[index - offset]!.map((event) => (
+                    <EventRow key={event.entityId} compact event={event} day={day} {...row} />
+                  ))}
                 </ul>
               </section>
             );
@@ -71,12 +69,13 @@ export function CalendarMonth({ mobile, ...grid }: CalendarGridProps & { mobile:
 
 function CalendarMonthMobile(grid: CalendarGridProps) {
   const { days, events, now, selectedEventId } = grid;
+  const buckets = eventsByDay(events, days);
   const [selectedDay, setSelectedDay] = useState(() => {
     const selectedEvent = events.find((event) => event.entityId === selectedEventId);
     return (
-      days.find((day) => selectedEvent && eventOnDay(selectedEvent, day)) ??
+      days.find((_, i) => selectedEvent && buckets[i]!.includes(selectedEvent)) ??
       days.find((day) => isSameDay(day, now)) ??
-      days.find((day) => events.some((event) => eventOnDay(event, day))) ??
+      days.find((_, i) => buckets[i]!.length) ??
       days[0]!
     );
   });
@@ -88,8 +87,8 @@ function CalendarMonthMobile(grid: CalendarGridProps) {
         {Array.from({ length: offset }, (_, index) => (
           <span key={`empty-${index}`} />
         ))}
-        {days.map((day) => {
-          const count = events.filter((event) => eventOnDay(event, day)).length;
+        {days.map((day, i) => {
+          const count = buckets[i]!.length;
           const label = formatDayLabel(day, now);
           const selected = isSameDay(day, selectedDay);
           return (
@@ -115,7 +114,12 @@ function CalendarMonthMobile(grid: CalendarGridProps) {
           );
         })}
       </div>
-      <CalendarAgenda {...grid} days={[selectedDay]} keep={selectedDay} />
+      <CalendarAgenda
+        {...grid}
+        events={buckets[selectedDay.getDate() - 1]!}
+        days={[selectedDay]}
+        keep={selectedDay}
+      />
     </div>
   );
 }

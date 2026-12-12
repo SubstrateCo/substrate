@@ -38,7 +38,7 @@ const settled = async (promise: Promise<unknown>) => {
   return done;
 };
 
-test("one edit marks inactive targets stale in at most two cache passes", async () => {
+test("one edit marks inactive targets stale in one cache pass", async () => {
   const client = new QueryClient();
   const targets = Array.from({ length: 20 }, (_, i) => ({ queryKey: [...key, i] }));
   for (const target of targets) client.setQueryData(target.queryKey, "old");
@@ -50,9 +50,34 @@ test("one edit marks inactive targets stale in at most two cache passes", async 
       true,
     );
     expect(client.getQueryState([...key, 20])?.isInvalidated).toBe(false);
-    expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(1);
   } finally {
     scans.mockRestore();
+    client.clear();
+  }
+});
+
+test("an exact label refresh reads the target ID once regardless of cache size", async () => {
+  const client = new QueryClient();
+  const labels = queryKeys.recordLabels("org", ["changed"]);
+  client.setQueryData(labels, "old");
+  for (let i = 0; i < 99; i++) client.setQueryData([...key, i], "other");
+  let reads = 0;
+  const ids = ["changed"];
+  Object.defineProperty(ids, 0, {
+    get() {
+      reads++;
+      return "changed";
+    },
+  });
+  try {
+    await invalidateTargets(client, [
+      { queryKey: queryKeys.recordLabels("org", ids), exact: true },
+    ]);
+    expect(client.getQueryState(labels)?.isInvalidated).toBe(true);
+    expect(client.getQueryState([...key, 0])?.isInvalidated).toBe(false);
+    expect(reads).toBeLessThanOrEqual(1);
+  } finally {
     client.clear();
   }
 });

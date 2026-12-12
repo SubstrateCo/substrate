@@ -7,7 +7,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/timing/use-now";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { compareEvents, eventEnded, eventOnDay, eventTitle } from "@/lib/calendar/events/days";
+import { eventsByDay, eventEnded, eventOnDay, eventTitle } from "@/lib/calendar/events/days";
 import {
   dayMinutes,
   initialScrollMinutes,
@@ -49,13 +49,13 @@ export function CalendarWeek({ days, events, now, selectedEventId, eventLink }: 
     return index < 0 ? 3 : index;
   });
   const scroller = useRef<HTMLDivElement>(null);
-  const columns = days
-    .filter((_, index) => !mobile || index === weekday)
-    .map((day) => ({
-      day,
-      allDay: events.filter((event) => event.allDay && eventOnDay(event, day)).sort(compareEvents),
-      placed: layoutDay(events, day),
-    }));
+  const shown = days.filter((_, index) => !mobile || index === weekday);
+  const buckets = eventsByDay(events, shown);
+  const columns = shown.map((day, i) => ({
+    day,
+    allDay: buckets[i]!.filter((event) => event.allDay),
+    placed: layoutDay(buckets[i]!, day),
+  }));
   const scrollMinutes = initialScrollMinutes(columns.flatMap(({ placed }) => placed));
   const hasAllDay = columns.some(({ allDay }) => allDay.length > 0);
   const weekKey = days[0]?.getTime();

@@ -1,5 +1,5 @@
 import { conversationName } from "@substrate/contracts/messaging/conversations";
-import { compareSidebarOrder, type SidebarSection } from "@substrate/contracts/messaging/sidebar";
+import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -12,6 +12,7 @@ import { conversationPresenceActor } from "../conversation-presence";
 import { ConversationRowActions } from "./conversation-row-actions";
 import { sidebarId } from "./conversation-sidebar-focus";
 import { RowDropEdge, SectionDropZone, SidebarDrag, type DropTarget } from "./sidebar-drag";
+import { sidebarGroups, type SidebarGroup } from "./sidebar-groups";
 import { MessagesSidebarMenu, NewConversationAction, SectionHeaderMenu } from "./sidebar-menus";
 import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
@@ -47,10 +48,7 @@ import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { ArrowLeft, ChevronRight, Globe } from "lucide-react";
 
-const sectionLabels = { channel: "Channels", partner: "Partner channels", dm: "Direct messages" };
 const emptyLabels = { channel: "No active channels", dm: "No conversations yet" };
-const builtInSections = ["channel", "partner", "dm"] as const;
-type BuiltInSection = (typeof builtInSections)[number];
 
 type ConversationSectionActions = (section: "channel" | "dm") => ReactNode;
 
@@ -81,47 +79,6 @@ type ConversationLinks = {
   conversationLink: (id: string) => LinkProps;
   organizer: SidebarOrganizer;
 };
-
-type SidebarGroup = {
-  key: string;
-  label: string;
-  items: Conversation[];
-  section?: SidebarSection;
-  builtIn?: BuiltInSection;
-};
-
-function builtInFor(conversation: Conversation): BuiltInSection {
-  if (conversation.kind !== "channel") return "dm";
-  return conversation.partner ? "partner" : "channel";
-}
-
-/**
- * The person's sections first, then the built-in sections with every unfiled conversation. Each
- * section lists its conversations in the person's order.
- */
-function sidebarGroups(conversations: Conversation[], sections: SidebarSection[]): SidebarGroup[] {
-  const known = new Set(sections.map((section) => section.id));
-  const filed = (conversation: Conversation) =>
-    !!conversation.sidebarSectionId && known.has(conversation.sidebarSectionId);
-  return [
-    ...sections.map((section) => ({
-      key: section.id,
-      label: section.name,
-      items: conversations
-        .filter((conversation) => conversation.sidebarSectionId === section.id)
-        .sort(compareSidebarOrder),
-      section,
-    })),
-    ...builtInSections.map((builtIn) => ({
-      key: builtIn,
-      label: sectionLabels[builtIn],
-      items: conversations
-        .filter((conversation) => !filed(conversation) && builtInFor(conversation) === builtIn)
-        .sort(compareSidebarOrder),
-      builtIn,
-    })),
-  ];
-}
 
 /**
  * The conversation that a dropped one goes right after, or null for first. Undefined when the drop
