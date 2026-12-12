@@ -48,12 +48,13 @@ class ConcurrentStart extends Schema.TaggedError<
   ConcurrentStart,
   { readonly brand: unique symbol }
 >()("ConcurrentStart", {}) {}
-class ExpiredTick extends Schema.TaggedError<ExpiredTick, { readonly brand: unique symbol }>()(
-  "ExpiredTick",
-  {
-    itemId: Schema.String,
-  },
-) {}
+class UnreservedTick extends Schema.TaggedError<
+  UnreservedTick,
+  { readonly brand: unique symbol }
+>()("UnreservedTick", {
+  itemId: Schema.String,
+  reason: Schema.Literals(["defer", "expired"]),
+}) {}
 
 // Roll back the device reservation and turn transition together on either conflict.
 // Handle only these two outcomes; a database failure must abort the outer transaction.
@@ -82,19 +83,20 @@ function reserveStart(
             ref.scheduledAt,
             now,
           );
-          if (!reserved) throw new ExpiredTick({ itemId: tick.id });
+          if (reserved !== "reserved")
+            throw new UnreservedTick({ itemId: tick.id, reason: reserved });
         }
         return { kind: "started", status } as const;
       }),
     catch: (cause) =>
-      cause instanceof ConcurrentStart || cause instanceof ExpiredTick
+      cause instanceof ConcurrentStart || cause instanceof UnreservedTick
         ? cause
         : new WorkFailure({ cause }),
   }).pipe(
     Effect.uninterruptible,
     Effect.catchTags({
       ConcurrentStart: () => Effect.succeed({ kind: "lost" } as const),
-      ExpiredTick: ({ itemId }) => Effect.succeed({ kind: "expired", itemId } as const),
+      UnreservedTick: ({ itemId, reason }) => Effect.succeed({ kind: reason, itemId } as const),
     }),
   );
 }
@@ -292,7 +294,8 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
         leaseExpiresAt: leaseUntil(now),
       });
     if (automatic) {
-      const tick = turn.startedAt ? undefined : inputs.find((item) => item.source === "routine");
+      const tick =
+        turn.attempt === 1 ? inputs.find((item) => item.source === "routine") : undefined;
       const reservation = yield* reserveStart(db, identity, turn, now, run, tick);
       switch (reservation.kind) {
         case "defer":

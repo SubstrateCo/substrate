@@ -22,7 +22,7 @@ import { agentSessions } from "../queue/sessions.schema";
 import { limitedNextFire } from "./limits";
 import { agentRoutines } from "./routines.schema";
 import { nextOccurrence, validCron } from "./schedule";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 export type RoutineRow = typeof agentRoutines.$inferSelect;
 
@@ -239,17 +239,19 @@ export async function updateRoutine(
     revisedFields.some((field) => values[field] !== undefined && values[field] !== routine[field]);
   const revision = revised ? routine.revision + 1 : routine.revision;
   if (revised && changes.allowReport === undefined) values.allowReport = false;
+  const limits = { ...routine, ...values };
+  const next = limitedNextFire(nextOccurrence(cron, timezone, now), limits, now);
   const [row] = await db
     .update(agentRoutines)
     .set({
       ...values,
       revision,
       approvedRevision: author === "owner" && revised ? revision : routine.approvedRevision,
-      nextFireAt: limitedNextFire(
-        nextOccurrence(cron, timezone, now),
-        { ...routine, ...values },
-        now,
-      ),
+      // A start can consume the last run without changing the instruction revision.
+      nextFireAt:
+        next && limits.maxRuns !== null
+          ? sql`case when ${agentRoutines.runsStarted} < ${limits.maxRuns} then ${next.toISOString()}::timestamptz end`
+          : next,
       updatedAt: now,
     })
     .where(and(eq(agentRoutines.id, routine.id), eq(agentRoutines.revision, routine.revision)))

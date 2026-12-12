@@ -152,6 +152,8 @@ const rerun = Effect.fn("rerun")(function* (
     executionSlot,
     deviceSlot,
     attempt: turn.attempt + 1,
+    startedAt: null,
+    usage: null,
     generation: turn.generation + 1,
     attentionReason: null,
     error: null,

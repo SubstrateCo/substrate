@@ -10,6 +10,7 @@
   "scripts": {
     "architecture:scan": "bun .opencode/skills/codebase-architecture/scripts/scan.ts --config architecture.config.json",
     "test:architecture": "turbo run test --filter=@substrate/architecture-lint",
+    "test:tear": "tear test packages/database/src/features/agent-work/host/lifecycle/recovery.tear.ts --runs 30 && tear test packages/database/src/features/agent-work/routines/schedule.tear.ts --runs 30 && tear test packages/database/src/features/agent-work/requests/approval.tear.ts --runs 30",
     "dev": "bun run --filter @substrate/desktop dev",
     "dev:server": "bun run --filter @substrate/server dev",
     "dev:web": "bun run --filter @substrate/web dev",
@@ -64,6 +65,7 @@
     "evals:compare": "bun tooling/agent-evals/src/compare.ts"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.3.1",
     "@effect/tsgo": "0.76.2",
     "@shadcn/lint": "^0.2.5",
     "@tanstack/eslint-plugin-query": "^5.107.1",

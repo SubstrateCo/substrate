@@ -100,7 +100,9 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
     left join ${agentTurns} t on t.id=a.id and t.session_id=${sessionId}
     left join ${agentSessions} s on s.id=t.session_id
     where t.id is null or t.status in ('stopping','cancelled') or t.interruption='stop'
-      or t.reset_generation<>s.reset_generation or t.started_at is null
+      or t.reset_generation<>s.reset_generation
+      -- Recovery clears the new attempt's clock, but the prior attempt ran.
+      or (t.started_at is null and t.recoveries=0)
       or exists (
         select 1 from ${agentWorkItems} tick where tick.turn_id=t.id and tick.source='routine'
           and (tick.source_ref->>'revision')::integer is distinct from s.source_revision

@@ -1,11 +1,13 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
+import { commit } from "../../../core/effects";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { agentSessions, desktopDevices, userAgents, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { refillMs } from "../admission/device-budget";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
@@ -298,6 +300,59 @@ test("pausing a routine holds its due occurrence until the owner resumes it", as
   expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
   await x.repository.updateRoutine(result.id, { enabled: true });
   expect(await x.claim({}, due)).toHaveLength(1);
+});
+
+test("a pause committed between start eligibility and reservation preserves the due run", async () => {
+  const x = await routines();
+  const { result } = await x.repository.createRoutine(x.agent.agentId, daily);
+  const due = new Date(result.nextFireAt!);
+  await x.run((tx) => fireDueRoutines(tx, due));
+  const [claim] = await x.claim({}, due);
+  const reserving = Promise.withResolvers<void>();
+  const { db } = recordQueries((query) => {
+    if (query.startsWith('update "desktop_devices"')) reserving.resolve();
+  });
+  const start = () =>
+    commit(db, (tx) =>
+      startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }, due),
+    );
+  let pending: ReturnType<typeof start> | undefined;
+  await x.run(async (tx) => {
+    await updateRoutine(
+      tx,
+      await requireRoutine(tx, x.owner, result.id),
+      { enabled: false },
+      "owner",
+      due,
+    );
+    pending = start();
+    await Promise.race([reserving.promise, pending]);
+  });
+  await pending;
+  expect((await x.itemRow(claim!.items[0]!.id)).status).toBe("pending");
+  expect((await x.row(result.id)).runsStarted).toBe(0);
+  await x.repository.updateRoutine(result.id, { enabled: true });
+  expect((await x.claim({}, due)).flatMap((turn) => turn.items.map((item) => item.id))).toEqual([
+    claim!.items[0]!.id,
+  ]);
+});
+
+test("a pause based on a pre-start read cannot reschedule an exhausted routine", async () => {
+  const x = await routines();
+  const { result } = await x.repository.createRoutine(x.agent.agentId, { ...daily, maxRuns: 1 });
+  const due = new Date(result.nextFireAt!);
+  await x.run((tx) => fireDueRoutines(tx, due));
+  const [claim] = await x.claim({}, due);
+  const before = await x.row(result.id);
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }, due),
+  );
+  await x.run((tx) => updateRoutine(tx, before, { enabled: false }, "owner", due));
+  expect(await x.row(result.id)).toMatchObject({
+    runsStarted: 1,
+    nextFireAt: null,
+    enabled: false,
+  });
 });
 
 test("a queued routine cannot start at its deadline", async () => {

@@ -216,6 +216,9 @@ export const recoverTurnEffect = Effect.fn("AgentWork.recoverTurn")(function* (
       .set({
         status: turnMachine.events.continue.to,
         attempt: turn.attempt + 1,
+        // Only a started attempt owns a usage sample and an elapsed-time clock.
+        startedAt: null,
+        usage: null,
         generation: turn.generation + 1,
         recoveries: turn.recoveries + 1,
         interruption: "app",

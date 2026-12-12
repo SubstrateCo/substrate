@@ -27,7 +27,7 @@ import {
 import { folderKey, setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { runnableRoutine } from "../../routines/limits";
+import { validRoutine } from "../../routines/limits";
 import { agentRoutines } from "../../routines/routines.schema";
 import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
@@ -407,18 +407,19 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       ref?.source === "routine"
         ? yield* step(() =>
             db
-              .select({ id: agentRoutines.id })
+              .select({ enabled: agentRoutines.enabled })
               .from(agentRoutines)
               .where(
                 and(
                   eq(agentRoutines.id, ref.routineId),
                   eq(agentRoutines.userAgentId, group.session.userAgentId),
                   eq(agentRoutines.revision, ref.revision),
-                  runnableRoutine(now),
+                  validRoutine(now),
                 ),
               ),
           )
         : [];
+    if (runnable && !runnable.enabled) continue;
     if (ref?.source === "routine" && !runnable) {
       yield* setItemStatusEffect(
         db,

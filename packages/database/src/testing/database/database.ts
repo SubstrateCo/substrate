@@ -1,6 +1,7 @@
 import { rootEntityValues } from "../../core/entities/identity";
 import { RepositoryContext } from "../../core/repository-context";
 import { createContextService } from "../../features/context/service";
+import { migrateDatabase } from "../../migrations";
 import { ActorRepositories, createRepositories } from "../../repositories";
 import * as schema from "../../schema";
 import { createAcceptedMessagingService } from "../messaging";
@@ -17,6 +18,28 @@ const dialect = new PgDialect();
  * tests that write last.
  */
 export function setupDatabase(options: { once?: boolean } = {}) {
+  const { fixture, reset } = databaseFixture();
+  (options.once ? beforeAll : beforeEach)(reset);
+  return fixture;
+}
+
+let migrated: Promise<void> | undefined;
+
+async function migrateStandaloneDatabase() {
+  await testDatabase.execute(sql`SET client_min_messages TO WARNING`);
+  await migrateDatabase(testDatabase);
+}
+
+/** Standalone model trials share a migrated pool, but never share fixture rows. */
+export async function freshDatabase() {
+  migrated ??= migrateStandaloneDatabase();
+  await migrated;
+  const { fixture, reset } = databaseFixture();
+  await reset();
+  return fixture;
+}
+
+function databaseFixture() {
   const fixture = {
     db: testDatabase,
     orgA: "org-a",
@@ -26,7 +49,7 @@ export function setupDatabase(options: { once?: boolean } = {}) {
     outsider: "",
   };
 
-  (options.once ? beforeAll : beforeEach)(async () => {
+  async function reset() {
     fixture.alice = crypto.randomUUID();
     fixture.bob = crypto.randomUUID();
     fixture.outsider = crypto.randomUUID();
@@ -86,9 +109,9 @@ export function setupDatabase(options: { once?: boolean } = {}) {
         )} ${grants.getSQL()}`.inlineParams(),
       ).sql,
     );
-  });
+  }
 
-  return Object.assign(fixture, {
+  const actorsFixture = Object.assign(fixture, {
     forActor: (actorEntityId: string, organizationId = fixture.orgA) =>
       new ActorRepositories(testDatabase, { organizationId, actorEntityId }),
     forSession: (userId: string, organizationId = fixture.orgA) =>
@@ -106,4 +129,5 @@ export function setupDatabase(options: { once?: boolean } = {}) {
         }).requireAccess(entityId, "view")
       ).level,
   });
+  return { reset, fixture: actorsFixture };
 }

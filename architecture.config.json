@@ -11,6 +11,7 @@
   ],
   "ignore": [
     "**/*.test.ts",
+    "**/*.tear.ts",
     "**/*.test.tsx",
     "**/test-support.ts",
     "**/testing/**",

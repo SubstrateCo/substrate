@@ -17,8 +17,11 @@ export function limitedNextFire(next: Date | null, routine: Limits, now: Date) {
 }
 
 export function runnableRoutine(now: Date) {
+  return and(eq(agentRoutines.enabled, true), validRoutine(now));
+}
+
+export function validRoutine(now: Date) {
   return and(
-    eq(agentRoutines.enabled, true),
     sql`${agentRoutines.approvedRevision} = ${agentRoutines.revision}`,
     or(isNull(agentRoutines.expiresAt), gt(agentRoutines.expiresAt, now)),
     or(isNull(agentRoutines.maxRuns), lt(agentRoutines.runsStarted, agentRoutines.maxRuns)),
@@ -33,6 +36,14 @@ export async function reserveRoutineRun(
   scheduledAt: string,
   now: Date,
 ) {
+  const current = and(
+    eq(agentRoutines.id, routineId),
+    eq(agentRoutines.userAgentId, userAgentId),
+    eq(agentRoutines.revision, revision),
+    or(isNull(agentRoutines.lastFiredAt), eq(agentRoutines.lastFiredAt, new Date(scheduledAt))),
+    or(isNull(agentRoutines.nextFireAt), gt(agentRoutines.nextFireAt, now)),
+    validRoutine(now),
+  );
   const [row] = await db
     .update(agentRoutines)
     .set({
@@ -40,16 +51,11 @@ export async function reserveRoutineRun(
       nextFireAt: sql`CASE WHEN ${agentRoutines.maxRuns} IS NOT NULL AND ${agentRoutines.runsStarted} + 1 >= ${agentRoutines.maxRuns} THEN NULL ELSE ${agentRoutines.nextFireAt} END`,
       updatedAt: now,
     })
-    .where(
-      and(
-        eq(agentRoutines.id, routineId),
-        eq(agentRoutines.userAgentId, userAgentId),
-        eq(agentRoutines.revision, revision),
-        or(isNull(agentRoutines.lastFiredAt), eq(agentRoutines.lastFiredAt, new Date(scheduledAt))),
-        or(isNull(agentRoutines.nextFireAt), gt(agentRoutines.nextFireAt, now)),
-        runnableRoutine(now),
-      ),
-    )
-    .returning();
-  return row;
+    .where(and(current, eq(agentRoutines.enabled, true)))
+    .returning({ id: agentRoutines.id });
+  if (row) return "reserved";
+  // Pause can commit after the host read its inputs. A still-current tick
+  // belongs back in the queue, even if resume has already raced this read.
+  const [held] = await db.select({ id: agentRoutines.id }).from(agentRoutines).where(current);
+  return held ? "defer" : "expired";
 }
