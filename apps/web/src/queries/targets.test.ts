@@ -156,8 +156,10 @@ test("disabled and unobserved queries are marked stale without a read, even afte
     return prefetch.promise;
   };
   void client.query({ queryKey: unobservedKey, queryFn: () => read() });
+  const scans = vi.spyOn(client.getQueryCache(), "getAll");
   try {
     await invalidateTargets(client, [target]);
+    scans.mockClear();
     prefetch.resolve("before change");
     await drain();
     expect(disabled.reads).toHaveLength(0);
@@ -165,7 +167,9 @@ test("disabled and unobserved queries are marked stale without a read, even afte
     expect(client.getQueryData(unobservedKey)).toBe("before change");
     for (const queryKey of [disabledKey, unobservedKey])
       expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+    expect(scans).not.toHaveBeenCalled();
   } finally {
+    scans.mockRestore();
     disabled.stop();
     client.clear();
   }

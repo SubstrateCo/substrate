@@ -444,10 +444,17 @@ export function watchPaneUnread(
       if (here) unread();
     };
     // The unread update can arrive before the pane renders the new message.
-    check(unreadQuery(client, organizationId)?.state.data);
-    return client.getQueryCache().subscribe((event) => {
-      if (event.type !== "updated" || event.action.type !== "success") return;
-      const query = unreadQuery(client, organizationId);
+    const cache = client.getQueryCache();
+    const { queryHash } = client.defaultQueryOptions(unreadCountsOptions(organizationId));
+    check(cache.get<UnreadRows>(queryHash)?.state.data);
+    return cache.subscribe((event) => {
+      if (
+        event.type !== "updated" ||
+        event.action.type !== "success" ||
+        event.query.queryHash !== queryHash
+      )
+        return;
+      const query = cache.get<UnreadRows>(queryHash);
       if (event.query === query) check(query.state.data);
     });
   };

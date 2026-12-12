@@ -8,11 +8,12 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 
 const id = "00000000-0000-4000-8000-000000000001";
-const query = `organizationId=org&conversationId=${id}&projectEntityId=${id}&taskEntityId=${id}`;
+const query = `organizationId=org&conversationId=${id}&projectEntityId=${id}&taskEntityId=${id}&threadId=${id}`;
 const paths = [
   "/messaging/conversations",
   "/messaging/messages",
   "/messaging/messages/preview",
+  "/messaging/messages/thread-preview",
   "/tasks/projects",
   "/tasks/project",
   "/tasks/task",
@@ -27,6 +28,7 @@ function fixture() {
   deps.services.messaging.listConversations = async () => success([]);
   deps.services.messaging.listMessages = async () => success([]);
   deps.services.messaging.listMessagePreview = async () => success([]);
+  deps.services.messaging.listThreadPreview = async () => success([]);
   deps.services.tasks.listProjects = async () => success([]);
   deps.services.tasks.getTask = async () => success({ description: "Private café 🐈" });
   deps.services.tasks.getProjectArchived = async () => success({ items: [], nextCursor: null });

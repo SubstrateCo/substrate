@@ -1,6 +1,34 @@
 import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
+test("a thread preview requires a valid root ID and forwards both IDs to the bounded read", async () => {
+  const deps = appFixture();
+  const scope = scopeFixture();
+  const conversationId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const reads: string[][] = [];
+  deps.scopes = createTestScopes({
+    repositories: {
+      forSession: async () => ({
+        ...scope.repositories,
+        messaging: {
+          ...scope.repositories.messaging,
+          listThreadPreview: async (id, root) => {
+            reads.push([id, root]);
+            return [];
+          },
+        },
+      }),
+    },
+  });
+  const app = createClientApp(deps);
+  const path = `/api/v1/messaging/messages/thread-preview?organizationId=${scope.organizationId}&conversationId=${conversationId}`;
+  expect((await app.request(path)).status).toBe(400);
+  expect((await app.request(`${path}&threadId=bad`)).status).toBe(400);
+  expect((await app.request(`${path}&threadId=${threadId}`)).status).toBe(200);
+  expect(reads).toEqual([[conversationId, threadId]]);
+});
+
 test("message preview uses a bounded read without changing the normal history endpoint", async () => {
   const deps = appFixture();
   const scope = scopeFixture();

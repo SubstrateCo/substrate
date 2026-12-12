@@ -124,6 +124,29 @@ function setup({
   };
 }
 
+test("a conversation without a message link needs no workspace-wide cache subscription", () => {
+  const client = new QueryClient();
+  const subscriptions = spyOn(client.getQueryCache(), "subscribe");
+  function Probe() {
+    const target = useConversationTarget("org", "conversation");
+    return target.data ? "found" : "none";
+  }
+  const view = render(
+    <QueryClientProvider client={client}>
+      <Probe />
+    </QueryClientProvider>,
+  );
+  try {
+    expect(view.container.textContent).toBe("none");
+    expect(requests).toEqual([]);
+    expect(subscriptions).not.toHaveBeenCalled();
+  } finally {
+    subscriptions.mockRestore();
+    view.unmount();
+    client.clear();
+  }
+});
+
 test("visible-root budget reuses a fresh authorized root, including an empty thread", async () => {
   const s = setup();
   try {

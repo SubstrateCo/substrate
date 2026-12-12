@@ -12,6 +12,7 @@ export const setChannelArchived = jsonRequest(api.messaging.conversations.archiv
 export const listConversations = get(api.messaging.conversations.$get);
 export const listMessages = get(api.messaging.messages.$get);
 export const listMessagePreview = get(api.messaging.messages.preview.$get);
+export const listThreadPreview = get(api.messaging.messages["thread-preview"].$get);
 export const createConversation = jsonRequest(api.messaging.conversations.$post);
 export const sendMessage = jsonRequest(api.messaging.messages.$post);
 const getMessageSummary = get(api.messaging.messages.summary.$get);

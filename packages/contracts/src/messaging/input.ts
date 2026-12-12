@@ -77,6 +77,7 @@ export const membersInput = workspaceInput.extend({
   emails: emails.default([]),
 });
 export const conversationTargetInput = workspaceInput.extend({ conversationId: id });
+export const threadPreviewInput = conversationTargetInput.extend({ threadId: id });
 export const archiveChannelInput = conversationTargetInput.extend({ archived: z.boolean() });
 export const addAgentInput = conversationTargetInput.extend({ agentId: id });
 export const removeAgentInput = conversationTargetInput.extend({ actorId: id });

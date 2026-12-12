@@ -390,6 +390,7 @@ function standalone(
       "listManagedMembers",
       "listMessages",
       "listMessagePreview",
+      "listThreadPreview",
       "sentMessageRow",
       "listMessageTimes",
       "messageSummary",

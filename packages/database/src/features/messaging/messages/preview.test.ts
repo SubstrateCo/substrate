@@ -1,9 +1,9 @@
 import { workspaceContext } from "../../../core/session/workspace";
 import { storedFiles } from "../../../core/storage/schema";
-import { AccessDeniedError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
-import { explainAnalyze } from "../../../testing/plans";
+import { explainAnalyze, planNodes } from "../../../testing/plans";
 import { pageStatement, recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { messageAttachments } from "../../files/schema";
@@ -12,6 +12,64 @@ import { createMessagingRepository } from "../service";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test("a thread preview hydrates its root and only four newest replies in one statement", async () => {
+  await f.verifyEmails();
+  const service = f.messaging("alice");
+  const { id } = await service.createConversation({
+    kind: "channel",
+    name: "Thread preview",
+    private: true,
+  });
+  const root = await service.sendMessage(id, "Original");
+  const scope = { userId: "alice", organizationId: f.orgA };
+  const resolved = await workspaceContext(f.db, scope);
+  const recorded = recordQueries();
+  const repo = createMessagingRepository(recorded.db, scope, resolved);
+  await f.db.insert(messagingMessages).values(
+    Array.from({ length: 60 }, (_, i) => ({
+      conversationId: id,
+      threadId: root.id,
+      authorActorEntityId: f.alice,
+      authorOrganizationId: f.orgA,
+      body: `Reply ${i} ${"body ".repeat(200)}`,
+      createdAt: new Date("2026-11-05T12:00:00Z"),
+    })),
+  );
+  const history = await service.listMessages(id, root.id);
+  const [current] = await service.listMessages(id);
+  const preview = await repo.listThreadPreview(id, root.id);
+  expect(preview).toEqual([current!, ...history.slice(-4)]);
+  expect(history).toHaveLength(50);
+  expect(recorded.queries).toHaveLength(1);
+  const statement = pageStatement(recorded, "messaging_messages");
+  const plan = await explainAnalyze(statement.query, statement.parameters);
+  expect(plan["Actual Rows"] * plan["Actual Loops"]).toBe(5);
+  const replyCounts = planNodes(plan).filter((node) => node.Alias === "page_reply");
+  expect(replyCounts.map((node) => node["Actual Loops"])).toEqual([1]);
+  const repositories = await createRepositories(f.db).forSession(scope);
+  expect(await repositories.messaging.listThreadPreview(id, root.id)).toEqual(preview);
+  const targets = await repositories.context.messageTargets([
+    { conversationId: id, messageId: root.id },
+  ]);
+  console.log(
+    JSON.stringify({
+      threadPreview: {
+        previousBytes:
+          Buffer.byteLength(JSON.stringify(history)) + Buffer.byteLength(JSON.stringify(targets)),
+        previewBytes: Buffer.byteLength(JSON.stringify(preview)),
+      },
+    }),
+  );
+  expect(await rejection(repo.listThreadPreview(id, history[0]!.id))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await rejection(f.messaging("bob").listThreadPreview(id, root.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  const empty = await service.sendMessage(id, "No replies");
+  expect((await repo.listThreadPreview(id, empty.id)).map((row) => row.id)).toEqual([empty.id]);
+});
 
 test("discussion preview hydrates only the newest five roots and leaves full history at fifty", async () => {
   await f.verifyEmails();

@@ -592,17 +592,41 @@ export function messageOperations(
     threadId: string | undefined,
     options: PageOptions,
     size = 50,
+    includeRoot = false,
   ) {
     const { actor } = await authenticate(db);
     const { anchor, conversation, page } = pageParts(conversationId, threadId, options, size);
+    // Limit replies before adding the validated root, even for an empty thread.
+    const selected = includeRoot
+      ? db
+          .select({ id: page.id })
+          .from(page)
+          .unionAll(
+            db
+              .select({ id: sql<string>`${threadId}::uuid`.as("id") })
+              .from(conversation)
+              .where(sql`${conversation.validThread}`),
+          )
+          .as("thread_preview")
+      : page;
     const participants = liveParticipants(db, conversationId);
+    function rootOnly<T>(summary: () => SQL<T>, fallback: SQL<T>) {
+      if (!threadId) return summary();
+      if (!includeRoot) return fallback;
+      return sql<T>`case when ${messagingMessages.threadId} is null then ${summary()} else ${fallback} end`;
+    }
+    // Keep the target lookup's member-only picture rule for the preview root.
+    const shared = and(
+      isNotNull(participants.actorEntityId),
+      includeRoot ? isNotNull(messagingMessages.threadId) : undefined,
+    );
     const query = db
       .with(anchor, conversation, page, participants)
       .select({
         validThread: conversation.validThread,
         validAnchor: conversation.validAnchor,
         message: messagingMessages,
-        ...messageAuthorColumns(isNotNull(participants.actorEntityId)),
+        ...messageAuthorColumns(shared),
         settledByName: settledByName(),
         authorOwnerUserId: userAgents.userId,
         attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
@@ -619,18 +643,20 @@ export function messageOperations(
           ), '[]'::json)`,
         reactions: reactionSummary(actor.entityId),
         meeting: messageMeetingColumn(messagingMessages.id),
-        replyCount: threadId ? sql<number>`0` : replyCount(db, conversationId, "page_reply"),
-        hasLiveReplies: threadId
-          ? sql<boolean>`false`
-          : hasLiveReplies(db, conversationId, "page_live_reply"),
+        replyCount: rootOnly(() => replyCount(db, conversationId, "page_reply"), sql<number>`0`),
+        hasLiveReplies: rootOnly(
+          () => hasLiveReplies(db, conversationId, "page_live_reply"),
+          sql<boolean>`false`,
+        ),
       })
       .from(conversation)
-      .leftJoin(page, sql`true`)
-      .leftJoin(messagingMessages, eq(messagingMessages.id, page.id))
+      .leftJoin(selected, sql`true`)
+      .leftJoin(messagingMessages, eq(messagingMessages.id, selected.id))
       .leftJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
       .leftJoin(participants, eq(participants.actorEntityId, actors.entityId))
       .$dynamic();
     const rows = await joinActorProfile(joinSettler(query), scope.organizationId).orderBy(
+      ...(includeRoot ? [asc(isNull(messagingMessages.threadId))] : []),
       desc(messagingMessages.createdAt),
       desc(messagingMessages.id),
     );
@@ -668,6 +694,8 @@ export function messageOperations(
   return {
     /** A record discussion's newest roots, bounded before author, attachment and summary joins. */
     listMessagePreview: (conversationId: string) => readPage(conversationId, undefined, {}, 5),
+    listThreadPreview: (conversationId: string, threadId: string) =>
+      readPage(conversationId, threadId, {}, 4, true),
     listMessages: (conversationId: string, threadId?: string, options: PageOptions = {}) =>
       readPage(conversationId, threadId, options),
     /**

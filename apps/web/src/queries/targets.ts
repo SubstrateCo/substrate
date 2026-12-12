@@ -650,10 +650,7 @@ export async function markStaleAfterInflight(
 ) {
   await promise;
   if (client.getQueryCache().get(query.queryHash) !== query || !shouldMark()) return false;
-  await client.invalidateQueries(
-    { queryKey: query.queryKey, exact: true, refetchType: "none" },
-    { cancelRefetch: false },
-  );
+  query.invalidate();
   return true;
 }
 

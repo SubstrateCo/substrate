@@ -36,6 +36,26 @@ const unreadRow = (conversationId: string, unreadCount: number): UnreadRow => ({
   unreadReplyThreadIds: [],
 });
 
+test("unrelated successful queries cause no unread lookups in an open pane", () => {
+  const client = new QueryClient();
+  const notify = vi.fn();
+  const stop = watchPaneUnread(client, "org", "conversation")(notify);
+  const cache = client.getQueryCache();
+  const other = cache.build(client, { queryKey: notifications });
+  const lookups = vi.spyOn(cache, "get");
+  try {
+    for (let i = 0; i < 100; i++) other.setData(i);
+    const unrelatedReads = lookups.mock.calls.length;
+    client.setQueryData(unread, [unreadRow("conversation", 1)]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(unrelatedReads).toBe(0);
+  } finally {
+    lookups.mockRestore();
+    stop();
+    client.clear();
+  }
+});
+
 for (const first of ["selected", "list"] as const)
   test(`a full unread read started during a row read requires fallback when ${first} finishes first`, async () => {
     const client = new QueryClient();
