@@ -1,4 +1,5 @@
 import { filePreviewKind, type LibraryRecord } from "@substrate/contracts/files/library";
+import { imagePreviewType } from "@substrate/contracts/files/media";
 
 import { filesLink, recordLink } from "@/lib/navigation/record-links";
 import { File, FileText, Folder, Image } from "lucide-react";
@@ -17,13 +18,13 @@ export function fileSize(size: number | null) {
 }
 export function fileIcon(record: LibraryRecord) {
   if (record.entityType === "file_folder") return Folder;
-  if (record.contentType?.startsWith("image/")) return Image;
+  if (record.contentType?.startsWith("image/") || hasThumbnail(record)) return Image;
   return record.contentType?.startsWith("text/") ? FileText : File;
 }
 
 /** The image types the server can render as a preview. */
 export function hasThumbnail(record: LibraryRecord) {
-  return record.entityType === "file" && filePreviewKind(record.contentType) === "image";
+  return record.entityType === "file" && filePreviewKind(record.contentType, record.name) === "image";
 }
 
 const mediaLabels = {
@@ -35,10 +36,11 @@ const mediaLabels = {
   "image/png": "PNG",
   "image/jpeg": "JPEG",
   "image/webp": "WebP",
+  "image/gif": "GIF",
 } as const;
 export function fileType(record: LibraryRecord) {
   if (record.entityType === "file_folder") return "Folder";
-  const type = record.contentType ?? "";
+  const type = imagePreviewType(record.contentType, record.name) ?? record.contentType ?? "";
   // SAFETY: the own-property check proves that type names one of the known media types.
   return Object.hasOwn(mediaLabels, type) ? mediaLabels[type as keyof typeof mediaLabels] : "File";
 }

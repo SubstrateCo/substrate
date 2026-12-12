@@ -97,7 +97,7 @@ export function createLibraryService(deps: {
     preview: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
-        const kind = filePreviewKind(file.contentType);
+        const kind = filePreviewKind(file.contentType, file.name);
         if (kind === "text") {
           const head = await deps.storage.readHead(file.objectKey, previewBytes);
           const whole = head.bytes.length >= head.size;
@@ -113,7 +113,7 @@ export function createLibraryService(deps: {
     image: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
-        if (filePreviewKind(file.contentType) !== "image")
+        if (filePreviewKind(file.contentType, file.name) !== "image")
           throw new ServiceError("NOT_FOUND", "Image preview unavailable.");
         const bytes = await reader.preview(file.objectKey);
         if (!bytes) throw new ServiceError("NOT_FOUND", "Image preview unavailable.");

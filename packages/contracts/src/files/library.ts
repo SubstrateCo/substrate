@@ -1,7 +1,7 @@
 import { permissionLevels } from "../access/levels.ts";
 import { workspaceInput } from "../workspace.ts";
 import { fileSource } from "./attachments.ts";
-import { fileMediaKind } from "./media.ts";
+import { fileMediaKind, imagePreviewType } from "./media.ts";
 import { fileRecordTypes } from "./records.ts";
 import { z } from "zod";
 
@@ -85,7 +85,9 @@ export type ListLibrary = z.output<typeof listLibrary>;
 /** The library's supported preview formats. Content reads still check access on the server. */
 export function filePreviewKind(
   contentType: string | null | undefined,
+  filename?: string,
 ): "text" | "image" | "audio" | "video" | "none" {
+  if (imagePreviewType(contentType, filename)) return "image";
   if (!contentType) return "none";
   const media = fileMediaKind(contentType);
   if (media) return media;
@@ -94,9 +96,7 @@ export function filePreviewKind(
     ["application/json", "application/xml"].includes(contentType)
   )
     return "text";
-  return ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(contentType)
-    ? "image"
-    : "none";
+  return "none";
 }
 
 export const fileNameFormSchema = z.object({ name: fileEntryName });

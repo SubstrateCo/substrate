@@ -1,4 +1,4 @@
-import { fileMediaKind } from "@substrate/contracts/files/media";
+import { fileMediaKind, imagePreviewType } from "@substrate/contracts/files/media";
 
 import { useEffect, useState } from "react";
 
@@ -17,18 +17,17 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";
 import { FileText, Play } from "lucide-react";
 
-const previewTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-
 export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
+  const image = imagePreviewType(file.type, file.name);
   const [src, setSrc] = useState<string | null>(null);
   const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
   useEffect(() => {
-    if (!previewTypes.has(file.type) && !fileMediaKind(file.type)) return;
+    if (!image && !fileMediaKind(file.type)) return;
     const url = URL.createObjectURL(file);
     // oxlint-disable-next-line react/set-state-in-effect -- Bind this browser resource after commit so abandoned renders cannot leak blob URLs; effect cleanup releases it.
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [file]);
+  }, [file, image]);
 
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
   if (src && fileMediaKind(file.type))
@@ -46,7 +45,7 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
         </MediaPreviewLink>
       </ItemMedia>
     );
-  if (phone && src && previewTypes.has(file.type))
+  if (phone && src && image)
     return (
       <Dialog>
         <DialogTrigger asChild>
@@ -75,7 +74,7 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   return (
     <ItemMedia
       variant="icon"
-      className={cn(compact ? "size-10" : previewTypes.has(file.type) && "h-20 w-28")}
+      className={cn(compact ? "size-10" : image && "h-20 w-28")}
     >
       <Image
         src={src}

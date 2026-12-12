@@ -1,4 +1,5 @@
 import type { Attachment } from "@substrate/contracts/files/attachments";
+import { imagePreviewType } from "@substrate/contracts/files/media";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
@@ -36,7 +37,8 @@ import {
   ZoomOut,
 } from "lucide-react";
 
-const imageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const isImage = (attachment: Attachment) =>
+  !!imagePreviewType(attachment.contentType, attachment.filename);
 
 export function MessageAttachments({
   attachments,
@@ -53,8 +55,8 @@ export function MessageAttachments({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [imageSizes, setImageSizes] = useState<Record<string, ImageSize | null | undefined>>({});
-  const images = attachments.filter((attachment) => imageTypes.has(attachment.contentType));
-  const files = attachments.filter((attachment) => !imageTypes.has(attachment.contentType));
+  const images = attachments.filter(isImage);
+  const files = attachments.filter((attachment) => !isImage(attachment));
   const position = images.findIndex((attachment) => attachment.id === selectedId);
   const selected = images.find((attachment) => attachment.id === selectedId);
   const mosaic = images.length > 1;

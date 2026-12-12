@@ -74,7 +74,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const client = useQueryClient();
   const [dialog, setDialog] = useState<"rename" | "move" | "delete" | "share" | null>(null);
   const mutations = useFileLibraryMutations(organizationId);
-  const previewKind = filePreviewKind(record.contentType);
+  const previewKind = filePreviewKind(record.contentType, record.name);
   const preview = useQuery(
     filePreviewOptions(
       organizationId,
