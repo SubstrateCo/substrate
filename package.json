@@ -48,6 +48,7 @@
     "typecheck": "bun run typecheck:railway && turbo run typecheck",
     "test": "bun --env-file=.env scripts/check-test-services.ts && bun run test:railway && turbo run test",
     "test:tear": "tear test packages/agent-avatars/src/motion/lifecycle.tear.ts apps/web/src/queries/realtime/refresh/work-queue.tear.ts apps/desktop/src/notifications/screen-notification-center.tear.ts",
+    "test:tear:drafts": "tear test apps/web/src/components/messaging/composer/draft-store.tear.ts",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
     "test:desktop": "turbo run test --filter=@substrate/desktop",
     "test:railway": "bun test ./.railway",
