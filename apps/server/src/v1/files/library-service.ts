@@ -13,6 +13,7 @@ import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "./agent-file-reader";
 import type { ImageCodec } from "./images/codec";
+import { mediaContent, type PlaybackRequest } from "./media-content";
 import type { z } from "zod";
 
 const previewCharacters = 100_000;
@@ -87,6 +88,11 @@ export function createLibraryService(deps: {
             filename: file.name,
           }),
         };
+      }),
+    playback: (scope: WorkspaceScope, recordId: string, request: PlaybackRequest) =>
+      serviceResult(async () => {
+        const file = await scope.repositories.library.content(recordId);
+        return mediaContent(deps.storage, file, request);
       }),
     preview: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {

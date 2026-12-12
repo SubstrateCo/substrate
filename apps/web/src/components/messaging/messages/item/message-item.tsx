@@ -18,7 +18,11 @@ import {
   MessageToolbar,
 } from "./message-interactions";
 import { MoveThreadDialog } from "./move-thread-dialog";
-import { messageAttachmentUrl, messageAttachmentPreviewUrl } from "@/api/files/attachments";
+import {
+  messageAttachmentUrl,
+  messageAttachmentPreviewUrl,
+  messageAttachmentPlaybackUrl,
+} from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
 import {
   AgentWorkBadge,
@@ -216,6 +220,9 @@ export function MessageItem({
           }
           href={(attachment) =>
             messageAttachmentUrl({ ...attachmentScope, attachmentId: attachment.id })
+          }
+          playbackHref={(attachment) =>
+            messageAttachmentPlaybackUrl({ ...attachmentScope, attachmentId: attachment.id })
           }
         />
         {!!message.editedAt && <span className="text-xs text-muted-foreground">Edited</span>}

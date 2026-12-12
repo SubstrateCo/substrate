@@ -138,9 +138,12 @@ describe.each(["/api/v1", "/api/mobile"])("%s compatibility admission", (prefix)
       "/files/invalid/content",
       "/files/attachments/messages/preview",
       "/files/attachments/messages/content",
+      "/files/attachments/messages/playback",
       "/files/attachments/records/invalid/content",
+      "/files/attachments/records/invalid/playback",
       "/file-library/image",
       "/file-library/download",
+      "/file-library/playback",
       "/tasks/export",
       "/crm/export",
       "/contacts/export",
@@ -148,6 +151,8 @@ describe.each(["/api/v1", "/api/mobile"])("%s compatibility admission", (prefix)
     ]) {
       const navigation = await app.request(`${prefix}${path}`);
       expect([400, 401]).toContain(navigation.status);
+      const head = await app.request(`${prefix}${path}`, { method: "HEAD" });
+      expect([400, 401]).toContain(head.status);
       const mutation = await app.request(`${prefix}${path}`, { method: "POST" });
       expect(mutation.status).toBe(409);
       const child = await app.request(`${prefix}${path}/extra`);

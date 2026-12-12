@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from "react";
 
+import { MediaPlayer } from "./media-player";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,13 +11,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export function VideoPreviewLink({
+export function MediaPreviewLink({
   filename,
   contentType,
   children,
   href,
+  playbackHref,
   ...props
-}: ComponentProps<"a"> & { filename?: string; contentType?: string; href: string }) {
+}: ComponentProps<"a"> & {
+  filename?: string;
+  contentType?: string;
+  href: string;
+  playbackHref?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -38,16 +45,11 @@ export function VideoPreviewLink({
               <DialogTitle>{filename}</DialogTitle>
             </DialogHeader>
             <DialogBody>
-              <video
-                controls
-                playsInline
-                preload="metadata"
-                aria-label={filename}
-                className="max-h-96 w-full rounded-lg"
-              >
-                <source src={href} type={contentType} />
-                Your browser cannot play this video. Download it to open.
-              </video>
+              <MediaPlayer
+                src={playbackHref ?? href}
+                filename={filename ?? "Media"}
+                contentType={contentType ?? ""}
+              />
             </DialogBody>
             <DialogFooter>
               <Button variant="outline" asChild>

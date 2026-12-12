@@ -68,6 +68,30 @@ export function createS3Storage(
       }
       return joinChunks(chunks, length);
     },
+    async stream(key, range, signal) {
+      let object: GetObjectCommandOutput;
+      try {
+        object = await client.send(
+          new GetObjectCommand({
+            Bucket,
+            Key: key,
+            Range: range ? `bytes=${range.start}-${range.end}` : undefined,
+          }),
+          { abortSignal: signal },
+        );
+      } catch (error) {
+        if (error instanceof Error && ["NoSuchKey", "NotFound"].includes(error.name))
+          throw new ObjectNotFoundError("Object not found.", { cause: error });
+        throw error;
+      }
+      if (!object.Body) throw new Error("Object has no body.");
+      const body = object.Body.transformToWebStream();
+      if (range && !object.ContentRange?.startsWith(`bytes ${range.start}-${range.end}/`)) {
+        await body.cancel();
+        throw new Error("Storage did not honor the requested byte range.");
+      }
+      return body;
+    },
     async readHead(key, maxBytes) {
       let object: GetObjectCommandOutput;
       try {

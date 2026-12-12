@@ -39,11 +39,13 @@ const imageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"
 export function MessageAttachments({
   attachments,
   href,
+  playbackHref,
   previewHref,
   sender,
 }: {
   attachments: Attachment[];
   href: (attachment: Attachment) => string;
+  playbackHref: (attachment: Attachment) => string;
   previewHref: (attachment: Attachment) => string;
   sender?: ImageViewerSender;
 }) {
@@ -99,7 +101,7 @@ export function MessageAttachments({
           })}
         </ul>
       )}
-      <AttachmentList attachments={files} href={href} compact />
+      <AttachmentList attachments={files} href={href} playbackHref={playbackHref} compact />
       {selected && (
         <ImageViewer
           sender={sender}
@@ -134,7 +136,14 @@ function ImageThumbnail({
 }) {
   const [status, setStatus] = useState<ImageView["status"]>("loading");
   if (status === "failed")
-    return <AttachmentList attachments={[attachment]} href={() => href} compact />;
+    return (
+      <AttachmentList
+        attachments={[attachment]}
+        href={() => href}
+        playbackHref={() => href}
+        compact
+      />
+    );
   return (
     <div className="w-full overflow-hidden rounded-md border bg-muted">
       <ActionContextMenu

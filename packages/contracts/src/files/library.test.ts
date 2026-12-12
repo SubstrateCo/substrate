@@ -1,4 +1,4 @@
-import { createFolder, updateFileRecord } from "./library.ts";
+import { createFolder, filePreviewKind, updateFileRecord } from "./library.ts";
 import { expect, test } from "bun:test";
 
 test("file names reject paths and control characters but preserve ordinary names", () => {
@@ -17,4 +17,15 @@ test("an update needs a change and distinguishes a root move from an omitted loc
   expect(
     updateFileRecord.parse({ ...request, name: "Transcript.txt" }).parentFolderId,
   ).toBeUndefined();
+});
+
+test.each([
+  ["audio/mpeg", "audio"],
+  ["audio/ogg", "audio"],
+  ["video/mp4", "video"],
+  ["video/webm", "video"],
+  ["image/svg+xml", "none"],
+  ["application/octet-stream", "none"],
+] as const)("classifies %s consistently for file previews", (type, kind) => {
+  expect(filePreviewKind(type)).toBe(kind);
 });

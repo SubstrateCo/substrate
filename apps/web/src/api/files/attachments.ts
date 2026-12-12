@@ -41,12 +41,22 @@ export const recordAttachmentUrl = (
     param: { entityId },
     query: { organizationId, attachmentId },
   });
+export const recordAttachmentPlaybackUrl = (
+  { organizationId, entityId }: RecordAttachmentTarget,
+  attachmentId: string,
+) =>
+  recordAttachments.playback.$path({
+    param: { entityId },
+    query: { organizationId, attachmentId },
+  });
 
 export type TaskAttachmentTarget = z.input<typeof taskAttachmentTarget>;
 export const listTaskSourceAttachments = (data: TaskAttachmentTarget, signal?: AbortSignal) =>
   readResult(api.files.attachments.tasks.source.$get({ query: data }, { init: { signal } }));
 export const messageAttachmentUrl = (data: z.input<typeof messageAttachmentRequest>) =>
   api.files.attachments.messages.content.$path({ query: data });
+export const messageAttachmentPlaybackUrl = (data: z.input<typeof messageAttachmentRequest>) =>
+  api.files.attachments.messages.playback.$path({ query: data });
 export const messageAttachmentPreviewUrl = (data: z.input<typeof messageAttachmentRequest>) =>
   api.files.attachments.messages.preview.$path({ query: data });
 

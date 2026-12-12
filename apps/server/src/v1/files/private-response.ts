@@ -1,3 +1,7 @@
+import type { ServiceResult } from "@substrate/contracts/result";
+
+import { respond } from "../../shared/http";
+import type { MediaContent, PlaybackRequest } from "./media-content";
 import type { Context } from "hono";
 
 /**
@@ -60,4 +64,26 @@ export function privateFileResponse(
 export function privateRedirect(c: Context, url: string) {
   privateHeaders(c);
   return c.redirect(url, 302);
+}
+
+export function playbackRequest(c: Context): PlaybackRequest {
+  return {
+    range: c.req.header("Range"),
+    ifRange: c.req.header("If-Range"),
+    head: c.req.method === "HEAD",
+    signal: c.req.raw.signal,
+  };
+}
+
+export function mediaResponse(c: Context, result: ServiceResult<MediaContent>) {
+  if (!result.success) return respond(c, result);
+  const media = result.data;
+  privateHeaders(c);
+  c.header("Content-Disposition", "inline");
+  c.header("Content-Type", media.contentType);
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Accept-Ranges", "bytes");
+  c.header("Content-Length", String(media.length));
+  if (media.contentRange) c.header("Content-Range", media.contentRange);
+  return media.body ? c.body(media.body, media.status) : c.body(null, media.status);
 }

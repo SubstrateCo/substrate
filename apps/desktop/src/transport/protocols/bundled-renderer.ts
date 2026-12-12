@@ -176,9 +176,9 @@ export function bundledRenderer({
         }
         const resultHeaders = forwardingHeaders(response.headers);
         const responseCookies = response.headers.getSetCookie();
-        // Node fetch decompresses upstream bodies. Do not retain wire encoding/length.
+        // Node fetch decompresses encoded bodies. Keep lengths for identity media ranges.
+        if (resultHeaders.has("content-encoding")) resultHeaders.delete("content-length");
         resultHeaders.delete("content-encoding");
-        resultHeaders.delete("content-length");
         resultHeaders.delete("set-cookie");
         for (const cookie of responseCookies) resultHeaders.append("set-cookie", cookie);
         return new Response(
@@ -205,7 +205,7 @@ export function bundledRenderer({
       headers.set("Cache-Control", "no-cache");
       headers.set(
         "Content-Security-Policy",
-        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${storageSources}; connect-src 'self'${storageSources}; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,
+        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${storageSources}; media-src 'self' blob:; connect-src 'self'${storageSources}; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,
       );
       return new Response(request.method === "HEAD" ? null : response.body, {
         status: response.status,

@@ -136,3 +136,27 @@ test("file-preview budget rejects unsupported image metadata without an eligibil
     s.close();
   }
 });
+
+test.each([
+  ["audio", "audio/mpeg"],
+  ["video", "video/mp4"],
+])("a %s file opens a seekable player without a JSON eligibility read", async (kind, type) => {
+  const s = open(kind, type);
+  try {
+    const player = s.view.getByLabelText(`${kind}.file`);
+    expect(player.tagName.toLowerCase()).toBe(kind);
+    expect(player.hasAttribute("controls")).toBe(true);
+    expect(player.getAttribute("preload")).toBe("metadata");
+    expect(player.getAttribute("src")).toContain("/playback?");
+    expect(eligibilityReads).toEqual([]);
+    fireEvent.error(player);
+    expect(
+      s.view.getByText("This file could not be played. Download it to open in another app."),
+    ).toBeTruthy();
+    expect(s.view.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
+      api.fileDownloadUrl("org", kind),
+    );
+  } finally {
+    s.close();
+  }
+});

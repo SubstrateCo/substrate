@@ -56,6 +56,7 @@
     "./agent-work/ipc": "./src/agent-work/ipc.ts",
     "./files/input": "./src/files/input.ts",
     "./files/library": "./src/files/library.ts",
+    "./files/media": "./src/files/media.ts",
     "./files/attachments": "./src/files/attachments.ts",
     "./files/pictures": "./src/files/pictures.ts",
     "./tasks": "./src/tasks/status.ts",

@@ -19,6 +19,7 @@ import { TaskProperties } from "./task-properties";
 import { TaskSubtasks } from "./task-subtasks";
 import {
   messageAttachmentPreviewUrl,
+  messageAttachmentPlaybackUrl,
   messageAttachmentUrl,
   type TaskAttachmentTarget,
 } from "@/api/files/attachments";
@@ -414,6 +415,7 @@ function TaskSourceAttachments({
       <MessageAttachments
         attachments={query.data.attachments}
         href={(attachment) => messageAttachmentUrl(file(attachment.id))}
+        playbackHref={(attachment) => messageAttachmentPlaybackUrl(file(attachment.id))}
         previewHref={(attachment) => messageAttachmentPreviewUrl(file(attachment.id))}
       />
     </PanelSection>

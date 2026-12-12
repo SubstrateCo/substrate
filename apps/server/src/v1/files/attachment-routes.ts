@@ -12,7 +12,12 @@ import { fileDisposition } from "../../shared/content-disposition";
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { AttachmentService } from "./attachments";
-import { previewKeepSeconds, privateFileResponse } from "./private-response";
+import {
+  mediaResponse,
+  playbackRequest,
+  previewKeepSeconds,
+  privateFileResponse,
+} from "./private-response";
 import { Hono, type Context } from "hono";
 
 function downloadResponse(
@@ -84,6 +89,22 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
           ),
         ),
     )
+    .get(
+      "/records/:entityId/playback",
+      v("param", recordAttachmentParam),
+      v("query", recordAttachmentRequest),
+      scopes.workspace("query"),
+      async (c) =>
+        mediaResponse(
+          c,
+          await services.recordAttachmentPlayback(
+            c.var.scope,
+            c.req.valid("param").entityId,
+            c.req.valid("query"),
+            playbackRequest(c),
+          ),
+        ),
+    )
     .get("/tasks/source", v("query", taskAttachmentTarget), scopes.workspace("query"), async (c) =>
       respond(c, await services.listTaskSourceAttachments(c.var.scope, c.req.valid("query"))),
     )
@@ -100,6 +121,20 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
           keepSeconds: previewKeepSeconds,
         });
       },
+    )
+    .get(
+      "/messages/playback",
+      v("query", messageAttachmentRequest),
+      scopes.workspace("query"),
+      async (c) =>
+        mediaResponse(
+          c,
+          await services.messageAttachmentPlayback(
+            c.var.scope,
+            c.req.valid("query"),
+            playbackRequest(c),
+          ),
+        ),
     )
     .get(
       "/messages/content",

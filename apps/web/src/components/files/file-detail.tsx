@@ -12,7 +12,14 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { fileSize, fileType } from "./file-presentation";
-import { fileDownloadUrl, fileImageUrl, getFileAccess, shareFileRecord } from "@/api/files/library";
+import {
+  fileDownloadUrl,
+  fileImageUrl,
+  filePlaybackUrl,
+  getFileAccess,
+  shareFileRecord,
+} from "@/api/files/library";
+import { MediaPlayer } from "@/components/attachments/media-player";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -154,7 +161,17 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         }
       >
         {file ? (
-          <RecordSection title="Preview">
+          <RecordSection
+            title="Preview"
+            actions={
+              <Button variant="ghost" size="sm" asChild>
+                <a href={fileDownloadUrl(organizationId, record.entityId)} download={record.name}>
+                  <Download aria-hidden="true" />
+                  Download
+                </a>
+              </Button>
+            }
+          >
             <ResourceBoundary
               state={resourceState(
                 previewKind === "text"
@@ -165,6 +182,14 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
               onRetry={() => void preview.refetch()}
             >
               {(data) => {
+                if (previewKind === "audio" || previewKind === "video")
+                  return (
+                    <MediaPlayer
+                      src={filePlaybackUrl(organizationId, record.entityId)}
+                      filename={record.name}
+                      contentType={record.contentType!}
+                    />
+                  );
                 if (data.text !== null)
                   return (
                     <>
@@ -195,12 +220,6 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 return unavailable;
               }}
             </ResourceBoundary>
-            <Button variant="outline" size="sm" className="justify-self-start" asChild>
-              <a href={fileDownloadUrl(organizationId, record.entityId)} download={record.name}>
-                <Download aria-hidden="true" />
-                Download
-              </a>
-            </Button>
           </RecordSection>
         ) : (
           <Button variant="outline" size="sm" asChild>

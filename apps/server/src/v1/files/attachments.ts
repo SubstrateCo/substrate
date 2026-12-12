@@ -12,6 +12,7 @@ import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { imagePreview } from "./agent-file-reader";
 import type { ImageCodec } from "./images/codec";
+import { mediaContent, type PlaybackRequest } from "./media-content";
 import type { z } from "zod";
 
 export function createAttachmentService({
@@ -69,6 +70,27 @@ export function createAttachmentService({
           bytes: await storage.read(file.objectKey, MAX_FILE_BYTES),
           filename: file.filename,
         };
+      });
+    },
+    recordAttachmentPlayback(
+      scope: WorkspaceScope,
+      entityId: string,
+      input: z.output<typeof recordAttachmentRequest>,
+      request: PlaybackRequest,
+    ) {
+      return serviceResult(async () => {
+        const file = await scope.repositories.files.content(entityId, input.attachmentId);
+        return mediaContent(storage, file, request);
+      });
+    },
+    messageAttachmentPlayback(
+      scope: WorkspaceScope,
+      input: z.output<typeof messageAttachmentRequest>,
+      request: PlaybackRequest,
+    ) {
+      return serviceResult(async () => {
+        const file = await scope.repositories.files.messageContent(input);
+        return mediaContent(storage, file, request);
       });
     },
     messageAttachmentPreview(

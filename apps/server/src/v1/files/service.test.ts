@@ -61,6 +61,7 @@ function fixture() {
     },
   };
   const storage: ObjectStorage = {
+    stream: () => Promise.reject(new Error("Not used by the file service.")),
     signUpload: async () => ({
       url: "https://s3.test/upload",
       headers: { "Content-Type": upload.contentType },

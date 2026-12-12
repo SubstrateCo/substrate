@@ -1,8 +1,9 @@
 import type { Attachment } from "@substrate/contracts/files/attachments";
+import { fileMediaKind } from "@substrate/contracts/files/media";
 
 import type { ReactNode } from "react";
 
-import { VideoPreviewLink } from "./video-preview";
+import { MediaPreviewLink } from "./media-preview";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
   Item,
@@ -16,7 +17,8 @@ import { cn } from "cn";
 import { File, FileImage, FileText, Play, Download } from "lucide-react";
 
 function attachmentKind(attachment: Attachment) {
-  if (attachment.contentType.startsWith("video/")) return { label: "Video", icon: Play };
+  const media = fileMediaKind(attachment.contentType);
+  if (media) return { label: media === "audio" ? "Audio" : "Video", icon: Play };
   if (attachment.contentType.startsWith("image/")) return { label: "Image", icon: FileImage };
   if (attachment.contentType === "text/markdown" || /\.md$/i.test(attachment.filename))
     return { label: "Markdown", icon: FileText };
@@ -28,11 +30,13 @@ function attachmentKind(attachment: Attachment) {
 export function AttachmentList({
   attachments,
   href,
+  playbackHref,
   renderActions,
   compact = false,
 }: {
   attachments: Attachment[];
   href: (attachment: Attachment) => string;
+  playbackHref: (attachment: Attachment) => string;
   renderActions?: (attachment: Attachment) => ReactNode;
   compact?: boolean;
 }) {
@@ -43,8 +47,8 @@ export function AttachmentList({
       className={cn("my-2", compact ? "flex flex-wrap gap-1" : "grid max-w-md gap-2")}
     >
       {attachments.map((attachment) => {
-        const video = attachment.contentType.startsWith("video/");
-        const AttachmentLink = video ? VideoPreviewLink : "a";
+        const media = fileMediaKind(attachment.contentType);
+        const AttachmentLink = media ? MediaPreviewLink : "a";
         const { label, icon: Icon } = attachmentKind(attachment);
         return (
           <Item
@@ -56,18 +60,19 @@ export function AttachmentList({
           >
             <li>
               <AttachmentLink
-                filename={video ? attachment.filename : undefined}
-                contentType={video ? attachment.contentType : undefined}
+                filename={media ? attachment.filename : undefined}
+                contentType={media ? attachment.contentType : undefined}
+                {...(media ? { playbackHref: playbackHref(attachment) } : {})}
                 href={href(attachment)}
-                download={video ? undefined : attachment.filename}
-                aria-label={`${video ? "Play" : "Download"} ${attachment.filename}`}
+                download={media ? undefined : attachment.filename}
+                aria-label={`${media ? "Play" : "Download"} ${attachment.filename}`}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <ItemMedia
                   variant="icon"
-                  className={video ? "translate-y-0! self-center!" : undefined}
+                  className={media ? "translate-y-0! self-center!" : undefined}
                 >
-                  {video ? (
+                  {media ? (
                     <span className="flex size-11 items-center justify-center rounded-lg bg-muted">
                       <Icon aria-hidden="true" className="size-5 fill-current" />
                     </span>
@@ -81,22 +86,22 @@ export function AttachmentList({
                   </ItemTitle>
                   <ItemDescription>
                     {label}
-                    {video && ` · ${attachment.contentType.slice("video/".length).toUpperCase()}`}
+                    {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}
                     {" · "}
                     {attachment.size < 1024
                       ? `${attachment.size} B`
                       : `${Math.ceil(attachment.size / 1024)} KiB`}{" "}
-                    {video ? <br /> : "· "}
+                    {media ? <br /> : "· "}
                     Unscanned file
                   </ItemDescription>
                 </ItemContent>
-                {!video && (
+                {!media && (
                   <ItemActions>
                     <Download aria-hidden="true" className="size-4 text-muted-foreground" />
                   </ItemActions>
                 )}
               </AttachmentLink>
-              {video && (
+              {media && (
                 <ItemActions>
                   <IconAction label={`Download ${attachment.filename}`} asChild>
                     <a href={href(attachment)} download={attachment.filename}>

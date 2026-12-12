@@ -167,6 +167,7 @@ describe("bundled assets and responses", () => {
     expect(csp).toContain("frame-src 'none';");
     expect(csp).toContain("img-src 'self' data: blob: https://storage.example.test;");
     expect(csp).toContain("connect-src 'self' https://storage.example.test;");
+    expect(csp).toContain("media-src 'self' blob:;");
     expect(csp).not.toContain("https:*");
     expect(csp).not.toContain("script-src blob:");
     expect((await serve(new Request("https://storage.example.test/image"))).status).toBe(403);
@@ -233,6 +234,32 @@ describe("bundled assets and responses", () => {
     expect((await failing(new Request(`${bundledApplicationURL}/api/auth/session`))).status).toBe(
       502,
     );
+  });
+
+  test("media seeks keep their range and identity response length through the desktop proxy", async () => {
+    const ranges: (string | null)[] = [];
+    const serve = handler(async (_, init) => {
+      ranges.push(new Headers(init.headers).get("range"));
+      return new Response("345", {
+        status: 206,
+        headers: {
+          "content-type": "video/mp4",
+          "content-range": "bytes 3-5/10",
+          "content-length": "3",
+          "accept-ranges": "bytes",
+        },
+      });
+    });
+    const response = await serve(
+      new Request(`${bundledApplicationURL}/api/v1/file-library/playback`, {
+        headers: { Range: "bytes=3-5" },
+      }),
+    );
+    expect(ranges).toEqual(["bytes=3-5"]);
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe("bytes 3-5/10");
+    expect(response.headers.get("content-length")).toBe("3");
+    expect(await response.text()).toBe("345");
   });
 
   test("supplies the isolated renderer origin when protocol interception precedes Chromium's Origin header", async () => {
