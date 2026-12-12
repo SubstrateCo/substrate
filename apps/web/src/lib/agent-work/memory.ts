@@ -13,6 +13,8 @@ export function groupMemories(
   subscriptions: readonly SubscriptionView[],
   routines: readonly { id: string; name: string }[],
 ) {
+  let subscriptionsById: Map<string, SubscriptionView> | undefined;
+  let routinesById: Map<string, string> | undefined;
   const groups = [...Map.groupBy(entries, (entry) => memoryScopeKey(entry.scope))].map(
     ([key, entries]) => {
       const scope = entries[0]!.scope;
@@ -25,14 +27,16 @@ export function groupMemories(
           title = "Notes";
           break;
         case "subscription": {
-          const subscription = subscriptions.find((item) => item.id === scope.id);
+          subscriptionsById ??= new Map(subscriptions.map((item) => [item.id, item]));
+          const subscription = subscriptionsById.get(scope.id);
           title = subscription
             ? `Subscription: ${subscriptionTargetText(subscriptionTarget(subscription))}`
             : "Subscription";
           break;
         }
         case "routine": {
-          const name = routines.find((item) => item.id === scope.id)?.name;
+          routinesById ??= new Map(routines.map((item) => [item.id, item.name]));
+          const name = routinesById.get(scope.id);
           title = name ? `Routine: ${name}` : "Routine";
           break;
         }

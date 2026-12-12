@@ -16,9 +16,19 @@ export function recipientFor(
   people: readonly PickerPerson[],
   allowEmail: boolean,
 ): PickedRecipient | undefined {
+  return resolveRecipient(text, allowEmail, (email) =>
+    people.find((candidate) => normalize(candidate.email) === email),
+  );
+}
+
+function resolveRecipient(
+  text: string,
+  allowEmail: boolean,
+  findPerson: (email: string) => PickerPerson | undefined,
+): PickedRecipient | undefined {
   const email = normalize(text);
   if (!isEmailAddress(email)) return undefined;
-  const person = people.find((candidate) => normalize(candidate.email) === email);
+  const person = findPerson(email);
   if (person) return { email, person };
   return allowEmail ? { email } : undefined;
 }
@@ -33,15 +43,31 @@ export function addTypedRecipients(
 ) {
   const additions: PickedRecipient[] = [];
   const rest: string[] = [];
-  for (const token of tokensOf(text)) {
-    const recipient = recipientFor(token, people, allowEmail);
+  const tokens = tokensOf(text);
+  const seen = new Set(value.map((entry) => entry.email));
+  const byEmail = new Map<string, PickerPerson>();
+  let next = 0;
+  function findPerson(email: string) {
+    while (!byEmail.has(email) && next < people.length) {
+      const person = people[next++]!;
+      const key = normalize(person.email);
+      if (!byEmail.has(key)) byEmail.set(key, person);
+    }
+    return byEmail.get(email);
+  }
+  for (const token of tokens) {
+    const recipient =
+      tokens.length === 1
+        ? recipientFor(token, people, allowEmail)
+        : resolveRecipient(token, allowEmail, findPerson);
     if (!recipient) rest.push(token);
-    else if (![...value, ...additions].some((entry) => entry.email === recipient.email)) {
+    else if (!seen.has(recipient.email)) {
+      seen.add(recipient.email);
       additions.push(recipient);
     }
   }
   if (max !== undefined && value.length + additions.length > max) {
-    return { value: [...value], rest: tokensOf(text).join(", "), overflow: true };
+    return { value: [...value], rest: tokens.join(", "), overflow: true };
   }
   return { value: [...value, ...additions], rest: rest.join(", "), overflow: false };
 }

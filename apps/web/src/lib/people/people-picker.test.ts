@@ -57,6 +57,26 @@ test("a typed address of an offered person picks that person instead of inviting
   expect(recipientFor("sam@", [ada, bob], true)).toBeUndefined();
 });
 
+test("a bulk paste reads each offered address at most once and keeps the first match", () => {
+  let reads = 0;
+  const people = Array.from({ length: 500 }, (_, i) => ({
+    id: String(i),
+    name: `Person ${i}`,
+    get email() {
+      reads++;
+      return `Person${i}@example.test`;
+    },
+  }));
+  const ids = Array.from({ length: 50 }, (_, i) => String(499 - i));
+  const text = ids.map((id) => `person${id}@example.test`).join(", ");
+  const result = addTypedRecipients([], text, [
+    ...people,
+    { ...ada, email: "person499@example.test" },
+  ]);
+  expect(result.value.map((item) => item.person?.id)).toEqual(ids);
+  expect(reads).toBeLessThanOrEqual(people.length);
+});
+
 test("pasted addresses are added once, and unusable text is kept for correction", () => {
   const { value, rest } = addTypedRecipients(
     [{ email: "ada@northstar.test", person: ada }],

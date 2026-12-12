@@ -19,17 +19,16 @@ export function membersByOwner<M extends Member>(
 ): { member: M; agents: M[] }[] {
   const people = members.filter((member) => member.type === "human").toSorted(byName);
   const owners = new Set(people.map((person) => person.userId));
-  const agents = members.filter((member) => member.type === "agent").toSorted(byName);
+  const agents = members
+    .filter((member) => member.type === "agent" && matches(member))
+    .toSorted(byName);
+  const byOwner = Map.groupBy(agents, ({ ownerUserId }) =>
+    ownerUserId && owners.has(ownerUserId) ? ownerUserId : null,
+  );
   const owned = people.flatMap((person) => {
-    const theirs = agents.filter(
-      (agent) => agent.ownerUserId && agent.ownerUserId === person.userId && matches(agent),
-    );
+    const theirs = (person.userId && byOwner.get(person.userId)) || [];
     return matches(person) || theirs.length ? [{ member: person, agents: theirs }] : [];
   });
-  const unowned = agents.flatMap((agent) =>
-    (!agent.ownerUserId || !owners.has(agent.ownerUserId)) && matches(agent)
-      ? [{ member: agent, agents: [] }]
-      : [],
-  );
+  const unowned = (byOwner.get(null) ?? []).map((member) => ({ member, agents: [] }));
   return [...owned, ...unowned];
 }

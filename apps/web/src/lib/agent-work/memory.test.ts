@@ -44,6 +44,29 @@ test("groups profile and notes first, then separate subscription and routine sco
   expect(groupMemories([], [], [])).toEqual([]);
 });
 
+test("memory titles read each subscription and routine ID at most once", () => {
+  let reads = 0;
+  const ids = Array.from({ length: 100 }, (_, i) => String(i));
+  const records = ids.map((id) => ({
+    ...subscription({ id }),
+    name: `Review ${id}`,
+    get id() {
+      reads++;
+      return id;
+    },
+  }));
+  const entries = ids.flatMap((id) => [
+    entry(`s${id}`, { kind: "subscription", id }),
+    entry(`r${id}`, { kind: "routine", id }),
+  ]);
+  const groups = groupMemories(entries, records, records);
+  expect(groups.map((group) => group.title)).toEqual([
+    ...ids.map(() => "Subscription: Launch plan"),
+    ...ids.map((id) => `Routine: Review ${id}`),
+  ]);
+  expect(reads).toBeLessThanOrEqual(records.length * 2);
+});
+
 test("subscription labels preserve the HTTP view's access redaction", () => {
   const groups = groupMemories(
     [entry("s", { kind: "subscription", id: "s1" })],
