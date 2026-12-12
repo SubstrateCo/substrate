@@ -96,6 +96,21 @@ export function ReferenceEditor({
         class:
           "min-h-8 max-h-[25dvh] overflow-y-auto px-3 py-1 text-base whitespace-pre-wrap wrap-anywhere outline-none md:text-sm [&_p]:m-0",
       },
+      handleDOMEvents: {
+        beforeinput: (view, event) => {
+          // Mobile keyboards can deliver images through beforeinput without a paste event.
+          if (!view.editable || !onPasteFiles || !event.cancelable) return false;
+          if (event.inputType !== "insertFromPaste" || !event.dataTransfer) return false;
+          const files = pastedFiles({
+            files: Array.from(event.dataTransfer.files),
+            text: event.dataTransfer.getData("text/plain"),
+          });
+          if (!files.length) return false;
+          event.preventDefault();
+          onPasteFiles(files);
+          return true;
+        },
+      },
       handleTextInput: (view, from, to, text) => {
         const tr = codeFenceInput(view.state, from, to, text);
         if (tr) view.dispatch(tr.scrollIntoView());
