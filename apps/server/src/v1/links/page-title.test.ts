@@ -41,6 +41,26 @@ test("extracts bounded OG metadata and resolves relative images without acceptin
   ).toBe("Useful title");
 });
 
+test("Reddit share links fetch post metadata without forwarding share parameters", async () => {
+  const share = "https://www.reddit.com/r/tech_x/s/PwpyU7TAxj";
+  const post = "https://www.reddit.com/r/tech_x/comments/1yfsdk8/";
+  const result = await readPublicPageMetadata(share, {
+    resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: async ({ url }) => {
+      if (url.href === share)
+        return { status: 301, location: `${post}smart_mattress/?share_id=private` };
+      if (
+        url.origin === "https://www.reddit.com" &&
+        url.pathname === "/oembed" &&
+        url.searchParams.get("url") === post
+      )
+        return { status: 200, json: { title: "Sleep &amp; technology", author_name: "Ada" } };
+      return { status: 200, html: "<title>Reddit</title>" };
+    },
+  });
+  expect(result).toEqual({ title: "Sleep & technology", author: "Ada", siteName: "Reddit" });
+});
+
 test("YouTube metadata includes the channel and thumbnail", async () => {
   expect(
     await readPublicPageMetadata("https://youtu.be/dQw4w9WgXcQ", {

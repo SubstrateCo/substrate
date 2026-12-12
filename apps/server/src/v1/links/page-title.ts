@@ -6,7 +6,7 @@ import { resolvePublicUrl, type PublicTarget, type ResolveAddresses } from "./pu
 import { decodeHTML } from "entities";
 import { z } from "zod";
 
-const videoMetadata = z.object({
+const titledEmbed = z.object({
   title: z.string(),
   author_name: z.string().optional(),
   thumbnail_url: z.string().optional(),
@@ -64,6 +64,15 @@ async function extractPost(post: z.infer<typeof postMetadata>): Promise<LinkMeta
     authorUrl: postAuthorUrl(post.author_url),
     siteName: "X",
   };
+}
+
+function redditMetadataUrl(url: URL) {
+  if (!["reddit.com", "www.reddit.com", "old.reddit.com"].includes(url.hostname)) return null;
+  const path = /^\/r\/[\w]+\/comments\/[a-z0-9]+(?=\/|$)/i.exec(url.pathname)?.[0];
+  if (!path) return null;
+  const endpoint = new URL("https://www.reddit.com/oembed");
+  endpoint.searchParams.set("url", `https://www.reddit.com${path}/`);
+  return endpoint.href;
 }
 
 function youtubeMetadataUrl(url: URL) {
@@ -200,17 +209,16 @@ export async function readPublicPageMetadata(
   const request = options.request ?? requestPage;
   const load = async () => {
     try {
-      let readingVideoMetadata = false;
-      let readingPostMetadata = false;
+      let embed: "X" | "YouTube" | "Reddit" | undefined;
       for (let redirects = 0; redirects <= 3; redirects++) {
         signal.throwIfAborted();
         let target = await resolvePublicUrl(href, options.resolve);
         if (!target || loginDestination(target.url)) return null;
         const postUrl = postMetadataUrl(target.url);
-        const metadataUrl = youtubeMetadataUrl(target.url) ?? postUrl;
+        const redditUrl = redditMetadataUrl(target.url);
+        const metadataUrl = postUrl ?? redditUrl ?? youtubeMetadataUrl(target.url);
         if (metadataUrl) {
-          readingPostMetadata = !!postUrl;
-          readingVideoMetadata = !postUrl;
+          embed = postUrl ? "X" : redditUrl ? "Reddit" : "YouTube";
           target = await resolvePublicUrl(metadataUrl, options.resolve);
           if (!target) return null;
         }
@@ -223,18 +231,18 @@ export async function readPublicPageMetadata(
           continue;
         }
         if (response.status < 200 || response.status >= 300) return null;
-        if (readingPostMetadata) {
+        if (embed === "X") {
           const post = postMetadata.safeParse(response.json);
           return post.success ? await extractPost(post.data) : null;
         }
-        if (readingVideoMetadata) {
-          const metadata = videoMetadata.safeParse(response.json);
+        if (embed) {
+          const metadata = titledEmbed.safeParse(response.json);
           if (!metadata.success) return null;
           const title = usableTitle(metadata.data.title);
           return title
             ? {
                 title,
-                siteName: "YouTube",
+                siteName: embed,
                 author: cleanText(metadata.data.author_name, 100),
                 image: imageUrl(metadata.data.thumbnail_url),
               }
