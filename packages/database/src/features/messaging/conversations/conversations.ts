@@ -54,6 +54,7 @@ import {
   type MemberActor,
 } from "./members";
 import { ownedAgents, recipients } from "./recipients";
+import { sidebarDetails } from "./sidebar-details";
 import {
   and,
   asc,
@@ -304,15 +305,12 @@ export function conversationOperations(
               .where(inArray(organization.id, organizationIds))
               .orderBy(asc(organization.name), asc(organization.id))
           : [];
+        const details = sidebarDetails(placements, connections);
         return rows.map((row) => {
           const discussion = subjects.find((record) => record.entityId === row.subjectEntityId);
           const discussionSubject = discussion ? subjectView(discussion) : null;
           const members = byConversation.get(row.id) ?? [];
-          const connectedIds = new Set(
-            connections
-              .filter((connection) => connection.conversationId === row.id)
-              .map((connection) => connection.organizationId),
-          );
+          const { placement, connectedIds } = details(row.id);
           const channelOrganizations = organizations
             .filter((org) => org.id === row.organizationId || connectedIds.has(org.id))
             .map((org) => ({
@@ -320,7 +318,6 @@ export function conversationOperations(
               host: org.id === row.organizationId,
               own: org.id === scope.organizationId,
             }));
-          const placement = placements.find((item) => item.conversationId === row.id);
           return {
             ...conversationView(row),
             archived: row.archived,
