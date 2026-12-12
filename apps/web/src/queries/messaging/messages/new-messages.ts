@@ -184,6 +184,13 @@ export async function appendNewMessages(
       const current = query.state.data;
       if (!current || client.getQueryCache().get(query.queryHash) !== query) return false;
       const known = new Set(current.map((row) => row.id));
+      // A full latest page that rolled past the cursor also covers this shorter batch.
+      if (!known.has(after))
+        return (
+          has() ||
+          (current.length === historyPageSize &&
+            (!messageId || newer.some((row) => row.id === messageId)))
+        );
       const added = newer.filter((row) => !known.has(row.id));
       appendedMessages(client, added);
       if (added.length)
