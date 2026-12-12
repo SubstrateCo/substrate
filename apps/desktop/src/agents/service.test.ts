@@ -94,7 +94,7 @@ async function serviceFixture(
   overrides: Partial<
     Pick<
       Parameters<typeof createAgentWorkService>[0],
-      "openStore" | "createRuntime" | "blocked" | "log"
+      "openStore" | "createRuntime" | "blocked" | "log" | "resetConnections"
     >
   > = {},
 ) {
@@ -530,6 +530,41 @@ test("a completed stop can restart agent work", async () => {
   await f.service.call("homedAgents");
   expect(f.registeredOrganizations).toHaveLength(2);
   expect(f.closedOrganizations).toEqual(["org-1"]);
+});
+
+test("the outgoing account's vault stays open until MCP cleanup finishes", async () => {
+  const closing = gate();
+  let closed = false;
+  const f = await serviceFixture({
+    resetConnections: () => closing.wait(),
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const tracked: AgentWorkStore = Object.create(store, {
+        close: {
+          value: () => {
+            closed = true;
+            store.close();
+          },
+        },
+      });
+      return tracked;
+    },
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  f.account("user-2");
+  f.service.onRealtime(change("session"));
+  const replacement = f.service.call("homedAgents");
+  try {
+    await closing.entered;
+    expect(closed).toBe(false);
+    expect(f.registeredOrganizations).toHaveLength(1);
+  } finally {
+    closing.release();
+  }
+  await replacement;
+  expect(closed).toBe(true);
+  expect(f.registeredOrganizations).toHaveLength(2);
 });
 
 test("an account change retires the old runtime even in the same organization", async () => {

@@ -70,6 +70,7 @@ export function composeDesktop(options: {
   const authority = new DesktopSessionAuthority(options);
   const agentWork = createAgentWorkService({
     ...options,
+    resetConnections: (): Promise<void> => mcp.reset(),
     authority,
     harness: {
       synchronize: () => harness.run("synchronize").then(() => {}),

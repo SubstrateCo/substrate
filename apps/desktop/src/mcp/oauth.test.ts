@@ -1,7 +1,14 @@
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
-import { accessToken, signIn, SignInRequired, signInState, type OAuthConnection } from "./oauth.ts";
+import {
+  accessToken,
+  signIn as browserSignIn,
+  SignInRequired,
+  signInState,
+  type OAuthConnection,
+} from "./oauth.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -103,6 +110,10 @@ const approve = browser((authorization) => ({
   iss: fake.base,
 }));
 const signal = () => AbortSignal.timeout(5000);
+const signIn = (
+  target: OAuthConnection,
+  options: { openBrowser: (url: string) => void; signal: AbortSignal },
+) => Effect.runPromise(browserSignIn(target, options), { signal: options.signal });
 
 test("a server with dynamic registration signs in with PKCE and a resource indicator", async () => {
   const target = connection({ auth: { type: "oauth", scopes: ["read", "write"] } });
@@ -171,11 +182,38 @@ test("a response with another state or issuer is refused", async () => {
 
 test("a cancelled sign-in stops waiting for the browser", async () => {
   const controller = new AbortController();
+  let callback = "";
   const pending = signIn(connection(), {
-    openBrowser: () => controller.abort(),
+    openBrowser: (url) => {
+      callback = new URL(url).searchParams.get("redirect_uri")!;
+      controller.abort();
+    },
     signal: controller.signal,
   });
-  await rejects(pending, { message: "Sign-in was cancelled." });
+  await rejects(pending);
+  expect(callback).toStartWith("http://127.0.0.1:");
+  await rejects(fetch(callback));
+});
+
+test("a cancelled token exchange cannot publish a late sign-in", async () => {
+  const exchange = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<Response>();
+  const controller = new AbortController();
+  const target = connection({
+    fetch: async (url, init) => {
+      if (String(url) !== `${fake.base}/token`) return fetch(url, init);
+      exchange.resolve();
+      return response.promise;
+    },
+  });
+  const pending = signIn(target, { openBrowser: approve, signal: controller.signal });
+  await exchange.promise;
+  controller.abort();
+  await rejects(pending);
+  response.resolve(Response.json({ access_token: "late", token_type: "Bearer" }));
+  await Bun.sleep(0);
+  expect(signInState(target.state, clock)).toBe("signed-out");
+  expect(target.state.redirectUri).toBeUndefined();
 });
 
 test("an expired token is refreshed, and a rejected token is refreshed on request", async () => {

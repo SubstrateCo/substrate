@@ -9,6 +9,7 @@ import {
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { Icon } from "@modelcontextprotocol/sdk/types.js";
+import { Data, Effect } from "effect";
 
 export type ProbeTarget =
   | { transport: "stdio"; command: string; args: string[]; environment: Record<string, string> }
@@ -50,46 +51,69 @@ export interface ProbeResult {
   icons: Icon[];
 }
 
-/** Connects like a harness would and lists the server's tools. */
-export async function probeConnection(target: ProbeTarget): Promise<ProbeResult> {
-  const client = new Client({ name: "Substrate", version: "1.0.0" });
+class ProbeError extends Data.TaggedError("ProbeError")<{ cause: unknown }> {}
+
+async function listTools(
+  client: Client,
+  target: ProbeTarget,
+  signal: AbortSignal,
+): Promise<ProbeResult> {
   const transport = transportFor(target);
-  const timeout = AbortSignal.timeout(probeTimeoutMs);
-  try {
-    await client.connect(transport, { signal: timeout, timeout: probeTimeoutMs });
-    const tools: { name: string; description?: string }[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await client.listTools(cursor ? { cursor } : {}, { signal: timeout });
-      for (const tool of page.tools)
-        tools.push(
-          tool.description
-            ? { name: tool.name, description: tool.description }
-            : { name: tool.name },
-        );
-      cursor = page.nextCursor;
-    } while (cursor && tools.length < maxTools);
-    const server = client.getServerVersion();
-    const icons = server?.icons ?? [];
-    return server?.name
-      ? { test: { status: "connected", serverName: server.name, tools }, icons }
-      : { test: { status: "connected", tools }, icons };
-  } catch (error) {
-    const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-    if (target.transport !== "stdio" && unauthorized(text))
-      return {
-        test: { status: "sign-in-required", message: "The server asked for a sign-in." },
-        icons: [],
-      };
-    if (timeout.aborted)
-      return {
-        test: { status: "failed", message: "The server did not answer in 20 seconds." },
-        icons: [],
-      };
-    const message =
-      error instanceof Error && error.message ? error.message : "The server could not be reached.";
-    return { test: { status: "failed", message: message.slice(0, 500) }, icons: [] };
-  } finally {
-    await client.close().catch(() => {});
-  }
+  await client.connect(transport, { signal, timeout: probeTimeoutMs });
+  const tools: { name: string; description?: string }[] = [];
+  let cursor: string | undefined;
+  do {
+    signal.throwIfAborted();
+    const page = await client.listTools(cursor ? { cursor } : {}, { signal });
+    for (const tool of page.tools)
+      tools.push(
+        tool.description ? { name: tool.name, description: tool.description } : { name: tool.name },
+      );
+    cursor = page.nextCursor;
+  } while (cursor && tools.length < maxTools);
+  const server = client.getServerVersion();
+  const icons = server?.icons ?? [];
+  return server?.name
+    ? { test: { status: "connected", serverName: server.name, tools }, icons }
+    : { test: { status: "connected", tools }, icons };
+}
+
+/** Connects like a harness would and lists the server's tools. */
+export function probeConnection(target: ProbeTarget, signal?: AbortSignal): Promise<ProbeResult> {
+  const probe = Effect.acquireUseRelease(
+    Effect.sync(() => new Client({ name: "Substrate", version: "1.0.0" })),
+    (client) =>
+      Effect.tryPromise({
+        try: (signal) => listTools(client, target, signal),
+        catch: (cause) => new ProbeError({ cause }),
+      }).pipe(Effect.timeout(probeTimeoutMs)),
+    (client) => Effect.promise(() => client.close().catch(() => {})),
+  );
+  return Effect.runPromise(
+    probe.pipe(
+      Effect.match({
+        onSuccess: (result) => result,
+        onFailure: (failure): ProbeResult => {
+          if (failure._tag === "TimeoutError")
+            return {
+              test: { status: "failed", message: "The server did not answer in 20 seconds." },
+              icons: [],
+            };
+          const error = failure.cause;
+          const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+          if (target.transport !== "stdio" && unauthorized(text))
+            return {
+              test: { status: "sign-in-required", message: "The server asked for a sign-in." },
+              icons: [],
+            };
+          const message =
+            error instanceof Error && error.message
+              ? error.message
+              : "The server could not be reached.";
+          return { test: { status: "failed", message: message.slice(0, 500) }, icons: [] };
+        },
+      }),
+    ),
+    { signal },
+  );
 }

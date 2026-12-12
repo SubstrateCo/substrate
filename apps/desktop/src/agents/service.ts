@@ -99,6 +99,7 @@ export function createAgentWorkService(options: {
   notify(change: AgentWorkChange): void;
   log: (message: string) => void;
   openStore?: (path: string, migrationsDirectory?: string) => Promise<AgentWorkStore>;
+  resetConnections?: () => Promise<void>;
   createRuntime?: typeof createAgentWorkRuntime;
   blocked: () => boolean;
 }) {
@@ -245,6 +246,7 @@ export function createAgentWorkService(options: {
       const resources = yield* createAccountResources({
         openStore: async () =>
           openStore(await storePath(accountDirectory), options.migrationsDirectory),
+        resetConnections: options.resetConnections,
         heartbeat: () => server.heartbeat(),
         log,
       });

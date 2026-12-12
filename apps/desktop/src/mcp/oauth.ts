@@ -22,6 +22,7 @@ import {
   type OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { Effect } from "effect";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { z } from "zod";
@@ -63,6 +64,7 @@ const oauthStateSchema = z.object({
 });
 
 export class SignInRequired extends Error {
+  readonly _tag = "SignInRequired";
   constructor() {
     super("Sign in to this connection first.");
     this.name = "SignInRequired";
@@ -158,11 +160,49 @@ const tokensOf = (state: OAuthState) => state.tokens;
 
 const scopeOf = (connection: OAuthConnection) => connection.auth.scopes?.join(" ") || undefined;
 
+/** The SDK can issue several discovery, registration and token requests in one operation. */
+function authorize(
+  connection: OAuthConnection,
+  provider: OAuthClientProvider,
+  authorizationCode?: string,
+) {
+  return Effect.tryPromise({
+    try: (signal) =>
+      auth(provider, {
+        serverUrl: connection.serverUrl,
+        scope: scopeOf(connection),
+        authorizationCode,
+        fetchFn: (url, init) => {
+          signal.throwIfAborted();
+          return (connection.fetch ?? fetch)(url, {
+            ...init,
+            signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+          });
+        },
+      }),
+    catch: (error) =>
+      error instanceof SignInRequired
+        ? error
+        : new SignInFailed("The provider could not complete authorization."),
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: "30 seconds",
+      orElse: () =>
+        Effect.fail(new SignInFailed("The authorization server did not respond in time.")),
+    }),
+  );
+}
+
 /**
  * A current access token. Refreshes an expired token, or any token when `refresh` is set.
  * Throws SignInRequired when only a browser sign-in can help.
  */
-export async function accessToken(connection: OAuthConnection, refresh = false) {
+export async function accessToken(
+  connection: OAuthConnection,
+  refresh = false,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   const { state } = connection;
   if (!refresh && tokenValid(state.tokens, connection.now())) return state.tokens!.access_token;
   if (!state.tokens?.refresh_token) throw new SignInRequired();
@@ -172,11 +212,7 @@ export async function accessToken(connection: OAuthConnection, refresh = false) 
   if (refresh) {
     state.tokens = { ...state.tokens, access_token: "", expires_in: 1, obtainedAt: 0 };
   }
-  const result = await auth(provider, {
-    serverUrl: connection.serverUrl,
-    scope: scopeOf(connection),
-    fetchFn: connection.fetch,
-  });
+  const result = await Effect.runPromise(authorize(connection, provider), { signal });
   // The SDK replaced or removed the tokens while it ran.
   const tokens = tokensOf(state);
   if (result !== "AUTHORIZED" || !tokens?.access_token) throw new SignInRequired();
@@ -239,6 +275,7 @@ function withOfflineAccess(url: URL) {
 }
 
 export class SignInFailed extends Error {
+  readonly _tag = "SignInFailed";
   constructor(message: string) {
     super(message);
     this.name = "SignInFailed";
@@ -249,74 +286,75 @@ export class SignInFailed extends Error {
  * Runs the browser sign-in: authorization code with PKCE on a loopback redirect. Validates the
  * state and, per RFC 9207, the issuer of the response. Updates `connection.state` on success.
  */
-export async function signIn(
+export const signIn = Effect.fn("desktop.mcp.signIn")(function* (
   connection: OAuthConnection,
   options: {
     openBrowser: (url: string) => void;
-    signal: AbortSignal;
     listen?: (port: number) => Promise<LoopbackCallback>;
   },
 ) {
-  const { state } = connection;
+  const state = { ...connection.state };
   const listen = options.listen ?? listenForCallback;
   const previousPort = state.redirectUri ? Number(new URL(state.redirectUri).port) : 0;
-  const callback = connection.auth.callbackPort
-    ? await listen(connection.auth.callbackPort).catch(() => {
-        throw new SignInFailed(
-          `Port ${connection.auth.callbackPort} is busy. Close the program that uses it and try again.`,
-        );
-      })
-    : await listen(previousPort).catch(() => listen(0));
-  try {
-    // A dynamic registration names one redirect URI. A new port needs a new registration.
-    if (state.redirectUri !== callback.redirectUri) state.client = undefined;
-    state.tokens = undefined;
-    const oauthState = randomBytes(24).toString("base64url");
-    const provider = clientProvider(
-      connection,
-      callback.redirectUri,
-      (url) => options.openBrowser(withOfflineAccess(url).toString()),
-      oauthState,
-    );
-    const request = {
-      serverUrl: connection.serverUrl,
-      scope: scopeOf(connection),
-      fetchFn: connection.fetch,
-    };
-    // AUTHORIZED without a browser: the server issued tokens without user consent.
-    if ((await auth(provider, request)) === "AUTHORIZED") {
-      state.redirectUri = callback.redirectUri;
-      return;
-    }
-    const cancelled = new Promise<never>((_resolve, reject) => {
-      if (options.signal.aborted) reject(new SignInFailed("Sign-in was cancelled."));
-      options.signal.addEventListener(
-        "abort",
-        () => reject(new SignInFailed("Sign-in was cancelled.")),
-        {
-          once: true,
-        },
-      );
-    });
-    const query = callbackQuery.parse(
-      Object.fromEntries(await Promise.race([callback.received, cancelled])),
-    );
-    if (query.state !== oauthState)
-      throw new SignInFailed("The sign-in response did not match. Try again.");
-    if (query.error)
-      throw new SignInFailed(
-        query.error_description ?? `The provider refused the sign-in (${query.error}).`,
-      );
-    const metadata = state.discovery?.authorizationServerMetadata;
-    if (query.iss !== undefined && metadata && query.iss !== metadata.issuer)
-      throw new SignInFailed("The sign-in came from an unexpected server.");
-    if (query.iss === undefined && issParameterSupported.safeParse(metadata).success)
-      throw new SignInFailed("The sign-in response did not name its server.");
-    if (!query.code) throw new SignInFailed("The provider sent no authorization code.");
-    const result = await auth(provider, { ...request, authorizationCode: query.code });
-    if (result !== "AUTHORIZED") throw new SignInFailed("The provider did not finish the sign-in.");
-    state.redirectUri = callback.redirectUri;
-  } finally {
-    callback.close();
+  const port = connection.auth.callbackPort;
+  const callback = yield* Effect.acquireRelease(
+    Effect.tryPromise({
+      try: () => (port ? listen(port) : listen(previousPort).catch(() => listen(0))),
+      catch: () =>
+        new SignInFailed(
+          port
+            ? `Port ${port} is busy. Close the program that uses it and try again.`
+            : "The sign-in listener did not start.",
+        ),
+    }),
+    (listener) => Effect.sync(() => listener.close()),
+  );
+  const lifetime = yield* Effect.abortSignal;
+  // A dynamic registration names one redirect URI. A new port needs a new registration.
+  if (state.redirectUri !== callback.redirectUri) state.client = undefined;
+  state.tokens = undefined;
+  const oauthState = randomBytes(24).toString("base64url");
+  const provider = clientProvider(
+    { ...connection, state },
+    callback.redirectUri,
+    (url) => {
+      lifetime.throwIfAborted();
+      options.openBrowser(withOfflineAccess(url).toString());
+    },
+    oauthState,
+  );
+  // AUTHORIZED without a browser: the server issued tokens without user consent.
+  if ((yield* authorize(connection, provider)) === "AUTHORIZED") {
+    Object.assign(connection.state, state, { redirectUri: callback.redirectUri });
+    return;
   }
-}
+  const params = yield* Effect.tryPromise({
+    try: () => callback.received,
+    catch: () => new SignInFailed("The sign-in response could not be read."),
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: "5 minutes",
+      orElse: () => Effect.fail(new SignInFailed("Sign-in timed out. Try again.")),
+    }),
+  );
+  const query = callbackQuery.parse(Object.fromEntries(params));
+  if (query.state !== oauthState)
+    return yield* Effect.fail(new SignInFailed("The sign-in response did not match. Try again."));
+  if (query.error)
+    return yield* Effect.fail(
+      new SignInFailed(
+        query.error_description ?? `The provider refused the sign-in (${query.error}).`,
+      ),
+    );
+  const metadata = state.discovery?.authorizationServerMetadata;
+  if (query.iss !== undefined && metadata && query.iss !== metadata.issuer)
+    return yield* Effect.fail(new SignInFailed("The sign-in came from an unexpected server."));
+  if (query.iss === undefined && issParameterSupported.safeParse(metadata).success)
+    return yield* Effect.fail(new SignInFailed("The sign-in response did not name its server."));
+  if (!query.code)
+    return yield* Effect.fail(new SignInFailed("The provider sent no authorization code."));
+  const result = yield* authorize(connection, provider, query.code);
+  if (result !== "AUTHORIZED")
+    return yield* Effect.fail(new SignInFailed("The provider did not finish the sign-in."));
+  Object.assign(connection.state, state, { redirectUri: callback.redirectUri });
+}, Effect.scoped);

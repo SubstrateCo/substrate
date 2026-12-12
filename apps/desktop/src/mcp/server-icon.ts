@@ -1,4 +1,5 @@
 import type { Icon } from "@modelcontextprotocol/sdk/types.js";
+import { Effect } from "effect";
 
 /** The image types MCP clients must or should render (MCP Icon). */
 const imageTypes = new Map([
@@ -47,7 +48,12 @@ const dataUri = (mimeType: string, bytes: Buffer) =>
  * reach hosts the owner never chose, such as ones on the owner's network. A redirect is never
  * followed, so the checked URL is the one fetched.
  */
-export async function iconDataUri(icon: Icon, send: IconFetch = fetch, origin?: string) {
+export async function iconDataUri(
+  icon: Icon,
+  send: IconFetch = fetch,
+  origin?: string,
+  caller?: AbortSignal,
+) {
   const inline = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(icon.src);
   if (inline) {
     const mimeType = imageTypes.get(inline[1]!.toLowerCase());
@@ -59,8 +65,17 @@ export async function iconDataUri(icon: Icon, send: IconFetch = fetch, origin?: 
   const url = new URL(icon.src);
   if (url.protocol !== "https:" || (origin !== undefined && url.origin !== origin))
     return undefined;
-  const response = await send(icon.src, {
-    signal: AbortSignal.timeout(fetchTimeoutMs),
+  return Effect.runPromise(
+    Effect.promise((signal) => download(icon.src, send, signal)).pipe(
+      Effect.timeoutOrElse({ duration: fetchTimeoutMs, orElse: () => Effect.void }),
+    ),
+    { signal: caller },
+  );
+}
+
+async function download(src: string, send: IconFetch, signal: AbortSignal) {
+  const response = await send(src, {
+    signal,
     redirect: "error",
   }).catch(() => undefined);
   if (!response?.body) return undefined;

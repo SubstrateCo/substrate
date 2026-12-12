@@ -10,7 +10,7 @@ import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
 import { connectionId, createMcpConnectionService } from "./connection-service.ts";
 import type { SecretCipher } from "./vault.ts";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -152,6 +152,94 @@ async function heldRefresh() {
     credentials: () => mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
   };
 }
+
+for (const cancel of ["cancel", "account reset", "sign out"] as const) {
+  test(`${cancel} during stalled discovery releases the listener and never opens a late browser`, async () => {
+    const started = Promise.withResolvers<void>();
+    const blocked = Promise.withResolvers<void>();
+    let closed = 0;
+    let opened = 0;
+    const mcp = createMcpConnectionService({
+      organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+      store: async () => store.mcpConnections,
+      cipher,
+      openBrowser: () => {
+        opened++;
+      },
+      listen: async () => ({
+        redirectUri: "http://127.0.0.1:45678/oauth/callback",
+        received: new Promise<URLSearchParams>(() => {}),
+        close: () => {
+          closed++;
+        },
+      }),
+      fetch: async () => {
+        started.resolve();
+        await blocked.promise;
+        return new Response(null, { status: 404 });
+      },
+    });
+    await mcp.save({
+      connection: {
+        id: "docs",
+        name: "Docs",
+        transport: "http",
+        url: "https://oauth.example/mcp",
+        auth: { type: "oauth", clientId: "app" },
+      },
+    });
+    const pending = mcp.signIn({ id: "docs" }).catch((error: Error) => error.message);
+    await started.promise;
+    if (cancel === "cancel") await mcp.cancelSignIn({ id: "docs" });
+    else if (cancel === "account reset") await mcp.reset();
+    else await mcp.signOut({ id: "docs" });
+    await setImmediate();
+    const closedAtCancel = closed;
+    blocked.resolve();
+    const result = await pending;
+    expect(closedAtCancel).toBe(1);
+    expect(closed).toBe(1);
+    expect(result).toBe("Sign-in was cancelled.");
+    expect(opened).toBe(0);
+    expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+      status: "sign-in-required",
+    });
+  });
+}
+
+test("an account reset interrupts a blocked refresh without writing late tokens", async () => {
+  const refresh = await heldRefresh();
+  const result = refresh.credentials().then(
+    () => "ready",
+    () => "cancelled",
+  );
+  await refresh.started;
+  await refresh.mcp.reset();
+  const settled = await Promise.race([result, setImmediate("waiting")]);
+  refresh.release();
+  await result;
+  await setImmediate();
+  expect(settled).toBe("cancelled");
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!)).tokens.access_token).toBe("access-1");
+});
+
+test("a provider timeout releases the connection for sign-out before a late token arrives", async () => {
+  const refresh = await heldRefresh();
+  jest.useFakeTimers();
+  try {
+    const failed = rejects(refresh.credentials(), /did not respond in time/);
+    await refresh.started;
+    jest.advanceTimersByTime(30_000);
+    await failed;
+    await refresh.mcp.signOut({ id: "docs" });
+  } finally {
+    jest.useRealTimers();
+    refresh.release();
+  }
+  await setImmediate();
+  expect(await refresh.credentials()).toEqual({ status: "sign-in-required" });
+});
 
 test("sign-out waits for an in-flight refresh and removes its stored tokens", async () => {
   const refresh = await heldRefresh();
