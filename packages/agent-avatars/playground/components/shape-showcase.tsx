@@ -28,6 +28,7 @@ const FEATURED: readonly AvatarBody[] = [
   "egg",
   "diamond",
   "gear",
+  "ghost",
 ];
 function look(body: AvatarBody, color: BodyColorName) {
   const config = { ...DEFAULT_CONFIG, body, color };

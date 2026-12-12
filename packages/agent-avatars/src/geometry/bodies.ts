@@ -209,6 +209,15 @@ function gear(teeth: number, core: number): number[] {
   });
 }
 
+function ghost(): Point[] {
+  return [
+    ...arc(0, -0.16, 0.84, Math.PI, TAU, 36),
+    ...arc(0.56, 0.7, 0.28, 0, Math.PI),
+    ...arc(0, 0.7, 0.28, 0, Math.PI),
+    ...arc(-0.56, 0.7, 0.28, 0, Math.PI),
+  ];
+}
+
 function soften(radii: number[], passes: number): number[] {
   let out = radii;
   for (let p = 0; p < passes; p++) {
@@ -302,6 +311,7 @@ const BODY_PROFILES: Record<AvatarBody, BodyGeometry> = {
   egg: geometry(radialFromOutline(egg()), 0.1),
   diamond: coreFace(geometry(radialFromOutline(roundedPolygon(4, 1, 0.2, 0)), 0), 0.92),
   gear: coreFace(geometry(gear(8, 0.8), 0), 0.92),
+  ghost: coreFace(geometry(radialFromOutline(ghost()), -0.12), 0.96),
   lumen: {
     ...geometry(
       ANGLES.map(() => 1),

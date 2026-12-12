@@ -13,6 +13,7 @@ test.each([
   "flower",
   "diamond",
   "gear",
+  "ghost",
 ] as const)(
   "%s keeps complete eyes and strokes inside its face-bearing core during states, gestures, and wide gazes",
   (body) => {
