@@ -37,6 +37,15 @@ export const agentTurns = pgTable(
     id: idColumn(),
     ...agentWorkColumns(),
     sessionId: uuid("session_id").notNull(),
+    /** Null on the first turn. Descendants spend that turn's remaining allowance. */
+    goalTurnId: uuid("goal_turn_id"),
+    // Only the run or batch that opened the allowance has a non-null value.
+    reportSent: boolean("report_sent"),
+    goalStarts: integer("goal_starts").notNull().default(0),
+    goalToolCalls: integer("goal_tool_calls").notNull().default(0),
+    goalProposals: integer("goal_proposals").notNull().default(0),
+    goalTokens: integer("goal_tokens").notNull().default(0),
+    goalElapsedMs: integer("goal_elapsed_ms").notNull().default(0),
     folderKey: text("folder_key").notNull(),
     executionSlot: integer("execution_slot").notNull().default(0),
     deviceSlot: integer("device_slot").notNull().default(0),
@@ -64,6 +73,14 @@ export const agentTurns = pgTable(
   (table) => [
     ...agentWorkForeignKeys(table, "agent_turns"),
     unique("agent_turns_organization_unique").on(table.organizationId, table.id),
+    foreignKey({
+      name: "agent_turns_goal_fk",
+      columns: [table.organizationId, table.goalTurnId],
+      foreignColumns: [table.organizationId, table.id],
+    }).onDelete("cascade"),
+    index("agent_turns_goal_idx")
+      .on(table.organizationId, table.goalTurnId)
+      .where(sql`${table.goalTurnId} is not null`),
     foreignKey({
       name: "agent_turns_session_fk",
       columns: [table.organizationId, table.userAgentId, table.sessionId],

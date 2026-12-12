@@ -1,5 +1,6 @@
-import { Fragment, useRef, type ReactNode, type RefObject } from "react";
+import { Fragment, useContext, useRef, type ReactNode, type RefObject } from "react";
 
+import { ReplyTarget } from "../../threads/reply-target";
 import type { MessageAction } from "./message-actions";
 import type { Message as ApiMessage } from "@/api/messaging/requests";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -21,7 +22,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useOpenedOnce } from "@/hooks/use-opened-once";
-import { Ellipsis, MessageSquare } from "lucide-react";
+import { Ellipsis, MessageSquare, Reply } from "lucide-react";
 
 export function MessageToolbar({
   message,
@@ -37,6 +38,7 @@ export function MessageToolbar({
   actions?: ReactNode;
 }) {
   const quickReactions = useQuickReactions();
+  const reply = useContext(ReplyTarget);
   const canReact = onReact && !message.deletedAt;
   return (
     <div
@@ -69,6 +71,16 @@ export function MessageToolbar({
         })}
       {canReact && (
         <EmojiPicker label="React to message" size="icon" onSelect={onReact} disabled={pending} />
+      )}
+      {reply && !message.deletedAt && (
+        <IconAction
+          label="Reply to this message"
+          type="button"
+          size="icon"
+          onClick={() => reply(message.id)}
+        >
+          <Reply aria-hidden="true" />
+        </IconAction>
       )}
       {onThread && (
         <IconAction

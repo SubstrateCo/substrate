@@ -1,15 +1,15 @@
 import {
-  agentTriggers,
   type AgentConfiguration,
   type AgentRunSettings as AgentRunSettingsData,
 } from "@substrate/contracts/agents";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { SegmentedControl } from "@/components/forms/segmented-control";
 import {
   SettingsCard,
   SettingsRow,
@@ -18,14 +18,16 @@ import {
 } from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
-import { homeDeviceLabel, triggersInput } from "@/lib/agents/triggers";
+import { homeDeviceLabel } from "@/lib/agents/triggers";
 import { isDesktop } from "@/lib/desktop/auth";
+import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
 import {
   localAgentConfiguration,
   localConfigurationOptions,
 } from "@/queries/agents/local-configuration";
 import { useAgentMutations, useAgentRunSettingsMutations } from "@/queries/agents/mutations";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { toast } from "sonner";
 
 /** A titled group of setting rows split by dividers. */
@@ -50,8 +52,8 @@ function RunSettingsGroup({
 export function TriggersGroup({ children }: { children: ReactNode }) {
   return (
     <RunSettingsGroup
-      title="Starts work when"
-      description="Only your messages start its work. Other people’s messages give it context."
+      title="Agent behavior"
+      description="Memory and subscription reviews run at every activity level."
     >
       {children}
     </RunSettingsGroup>
@@ -65,17 +67,24 @@ export function AgentRunSettings({
   agent: AgentConfiguration;
   settings: AgentRunSettingsData;
 }) {
-  const { userId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
+  const realtimeLive = useRealtimeLive(organizationId);
+  const countsQuery = useInfiniteQuery({
+    ...agentActivityOptions(userId, organizationId, agent.id),
+    enabled: !!settings.homeDevice,
+    refetchInterval: agentWorkRefetch(realtimeLive, () => null),
+    select: (data) => data.pages[0]?.deviceCounts,
+  });
+  const onDevice = countsQuery.data;
+  const counts =
+    onDevice && onDevice.deviceId === settings.homeDevice?.id && !countsQuery.error
+      ? ` Across your workspaces: ${onDevice.running} turns running, ${onDevice.waiting} inputs waiting.`
+      : "";
   const { home, triggers } = useAgentRunSettingsMutations(userId, settings.agentId);
   const { save } = useAgentMutations(userId);
-  const shownTriggers = triggers.isPending
-    ? settings.triggers.map((trigger) => ({
-        ...trigger,
-        enabled:
-          triggers.variables.triggers.find((next) => next.kind === trigger.kind)?.enabled ??
-          trigger.enabled,
-      }))
-    : settings.triggers;
+  const pending = triggers.isPending ? triggers.variables : null;
+  const activity = pending && "activity" in pending ? pending.activity : settings.activity;
+  const autonomy = pending && "autonomy" in pending ? pending.autonomy : settings.autonomy;
   const saving = triggers.isPending || save.isPending;
   const homeDevice = settings.homeDevice;
   return (
@@ -83,7 +92,7 @@ export function AgentRunSettings({
       <RunSettingsGroup title="Agent">
         <SettingsToggle
           label="Enabled"
-          description="When it’s off, it starts no new work."
+          description="Turning this off stops current work and prevents new starts."
           id="agent-enabled"
           checked={save.isPending ? save.variables.enabled : agent.enabled}
           disabled={saving}
@@ -113,33 +122,75 @@ export function AgentRunSettings({
             )
           }
         />
+        {homeDevice && (
+          <SettingsToggle
+            id="device-background-pause"
+            label={`Pause background activity on ${homeDevice.name}`}
+            description={`Pauses new automatic work and reviews for all your agents here. Current turns and direct requests can continue.${counts}`}
+            checked={
+              pending && "backgroundPaused" in pending
+                ? pending.backgroundPaused
+                : homeDevice.backgroundPaused
+            }
+            disabled={saving || home.isPending}
+            onCheckedChange={(backgroundPaused) =>
+              triggers.mutate({ agentId: agent.id, deviceId: homeDevice.id, backgroundPaused })
+            }
+          />
+        )}
       </RunSettingsGroup>
       <FormMessage
         error={home.error}
         errorDescription="We couldn’t move this agent to this device. Try again."
       />
       <TriggersGroup>
-        {shownTriggers.map((trigger) => (
-          <SettingsToggle
-            key={trigger.kind}
-            label={agentTriggers[trigger.kind].title}
-            description={agentTriggers[trigger.kind].description}
-            id={`agent-trigger-${trigger.kind}`}
-            checked={trigger.enabled}
-            disabled={saving}
-            onCheckedChange={(enabled) => {
-              save.reset();
-              triggers.mutate(
-                triggersInput(
-                  settings.agentId,
-                  settings.triggers.map((item) =>
-                    item.kind === trigger.kind ? { ...item, enabled } : item,
-                  ),
-                ),
-              );
-            }}
-          />
-        ))}
+        <SettingsRow
+          label="Activity"
+          description={
+            {
+              request: "Only when you ask. Schedules and automatic follow-ups wait.",
+              assigned: "Also continue assigned work and run approved schedules.",
+              proactive: "Also watch for opportunities in authorized sources.",
+            }[activity]
+          }
+          control={
+            <SegmentedControl<AgentRunSettingsData["activity"]>
+              aria-label="Activity"
+              value={activity}
+              disabled={saving}
+              options={[
+                { value: "request", label: "On request" },
+                { value: "assigned", label: "Assigned work" },
+                { value: "proactive", label: "Proactive" },
+              ]}
+              onValueChange={(activity) => triggers.mutate({ agentId: agent.id, activity })}
+            />
+          }
+        />
+        <SettingsRow
+          label="Autonomy"
+          description={`${
+            {
+              suggest: "Recommend next steps using the evidence you supply.",
+              prepare:
+                "Investigate approved resources and draft privately. Ask before other shared changes or sends.",
+              act: "Make changes only for the purpose, resources and audience you allow.",
+            }[autonomy]
+          } Actions you explicitly approved, including scheduled sends, can still run at any level. Mandatory approvals still apply.`}
+          control={
+            <SegmentedControl<AgentRunSettingsData["autonomy"]>
+              aria-label="Autonomy"
+              value={autonomy}
+              disabled={saving}
+              options={[
+                { value: "suggest", label: "Suggest" },
+                { value: "prepare", label: "Prepare" },
+                { value: "act", label: "Act" },
+              ]}
+              onValueChange={(autonomy) => triggers.mutate({ agentId: agent.id, autonomy })}
+            />
+          }
+        />
       </TriggersGroup>
       <FormMessage
         error={triggers.error ?? save.error}

@@ -3,8 +3,10 @@ import { folderKeys, sessionMachine, type AgentSessionKind } from "@substrate/co
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { inStates } from "../machine-sql";
+import { failWork, runWorkflow, step } from "../workflow";
 import { agentSessions } from "./sessions.schema";
 import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 export type SessionRow = typeof agentSessions.$inferSelect;
 
@@ -36,7 +38,7 @@ export function folderKey(session: Pick<SessionRow, "kind" | "key" | "userAgentI
 }
 
 /** Reads the agent's session for the key, and creates it when missing. The unique key decides races. */
-export async function ensureSession(
+export const ensureSessionEffect = Effect.fn("ensureSessionEffect")(function* (
   db: DatabaseExecutor,
   agent: AgentRef,
   input: EnsureSessionInput,
@@ -53,41 +55,53 @@ export async function ensureSession(
           eq(agentSessions.key, input.key),
         ),
       );
-  const [existing] = await read();
+  const [existing] = yield* step(read);
   if (existing) return existing;
-  const [inserted] = await db
-    .insert(agentSessions)
-    .values({
-      ...agentColumns(agent),
-      key: input.key,
-      kind: input.kind,
-      originConversationId: input.origin?.conversationId ?? null,
-      originThreadId: input.origin?.threadId ?? null,
-      destinationConversationId: input.destination?.conversationId ?? null,
-      destinationThreadId: input.destination?.threadId ?? null,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing({
-      target: [agentSessions.organizationId, agentSessions.userAgentId, agentSessions.key],
-    })
-    .returning();
+  const [inserted] = yield* step(() =>
+    db
+      .insert(agentSessions)
+      .values({
+        ...agentColumns(agent),
+        key: input.key,
+        kind: input.kind,
+        originConversationId: input.origin?.conversationId ?? null,
+        originThreadId: input.origin?.threadId ?? null,
+        destinationConversationId: input.destination?.conversationId ?? null,
+        destinationThreadId: input.destination?.threadId ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing({
+        target: [agentSessions.organizationId, agentSessions.userAgentId, agentSessions.key],
+      })
+      .returning(),
+  );
   if (inserted) return inserted;
-  const [row] = await read();
-  if (!row) throw new Error("The session was not saved.");
+  const [row] = yield* step(read);
+  if (!row) return yield* failWork(new Error("The session was not saved."));
   return row;
+});
+
+export function ensureSession(...args: Parameters<typeof ensureSessionEffect>) {
+  return runWorkflow(ensureSessionEffect(...args));
 }
 
-export async function setSessionStatus(
+const setSessionStatusEffect = Effect.fn("setSessionStatusEffect")(function* (
   db: DatabaseExecutor,
   id: string,
   event: keyof typeof sessionMachine.events,
   now: Date,
 ) {
-  await db
-    .update(agentSessions)
-    .set({ status: sessionMachine.events[event].to, updatedAt: now })
-    .where(
-      and(eq(agentSessions.id, id), inStates(agentSessions.status, sessionMachine.from(event))),
-    );
+  yield* step(() =>
+    db
+      .update(agentSessions)
+      .set({ status: sessionMachine.events[event].to, updatedAt: now })
+      .where(
+        and(eq(agentSessions.id, id), inStates(agentSessions.status, sessionMachine.from(event))),
+      ),
+  );
+});
+
+export function setSessionStatus(...args: Parameters<typeof setSessionStatusEffect>) {
+  return runWorkflow(setSessionStatusEffect(...args));
 }

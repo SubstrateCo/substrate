@@ -40,6 +40,9 @@ interface AgentProperties {
 }
 
 export interface TurnAnalyticsProperties extends AgentProperties {
+  device_id: string | null;
+  /** Started, unfinished unattended turns on this device at the transaction snapshot. */
+  background_concurrency: number | null;
   session_id: string;
   turn_id: string;
   attempt: number;
@@ -58,6 +61,23 @@ export interface AnalyticsEventProperties {
   agent_enabled: AgentProperties;
   agent_disabled: AgentProperties;
   agent_deleted: AgentProperties;
+  agent_gateway_decision: {
+    source_message_id: string;
+    disposition: "stale" | "quiet" | "admitted" | "needs_mention";
+    model: string;
+    decision: "selected" | "none" | "uncertain" | "unavailable" | "timeout";
+    duration_ms: number;
+    input_tokens: number | null;
+    output_tokens: number | null;
+    total_tokens: number | null;
+    usage_complete: boolean;
+  };
+  agent_turn_stop_requested: AgentProperties & {
+    turn_id: string;
+    attempt: number;
+    device_id: string | null;
+    interruption: TurnInterruption | null;
+  };
   agent_work_admitted: AgentProperties & {
     session_id: string;
     work_item_id: string;
@@ -66,8 +86,18 @@ export interface AnalyticsEventProperties {
     source_message_ids: string[];
     initiated_by_user_id: string | null;
   };
-  agent_turn_started: TurnAnalyticsProperties & { trigger_types: InboxSource[] };
+  agent_turn_started: TurnAnalyticsProperties & {
+    trigger_types: InboxSource[];
+    device_id: string;
+    automatic: boolean;
+    queue_wait_ms: number | null;
+  };
   agent_turn_finished: TurnAnalyticsProperties & {
+    /** Server-observed outputs across all attempts. Use the latest snapshot per turn. */
+    turn_messages: number;
+    turn_records: number;
+    turn_owner_requests: number;
+    needs_owner_attention: boolean;
     status: TurnStatus;
     outcome: TurnOutcome | null;
     duration_ms: number | null;
@@ -75,6 +105,9 @@ export interface AnalyticsEventProperties {
     interruption: TurnInterruption | null;
   };
   agent_usage_recorded: TurnAnalyticsProperties & {
+    /** Cumulative budget charges, including earlier turns and retries in this goal. */
+    goal_turn_id: string;
+    goal_tool_calls: number;
     total_tokens: number | null;
     input_tokens: number | null;
     output_tokens: number | null;

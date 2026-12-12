@@ -80,7 +80,7 @@ test("a reply without attachments reads no attachments", async () => {
   const x = await mcpFixture(f);
   const root = await x.alice.sendMessage(x.dm.id, "Please help");
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
-  const context = await x.turn(dmTurn(x.dm.id));
+  const context = await x.turn(threadTurn(x.dm.id, root.id));
   const recorded = recordQueries();
   const measured = await measureDatabaseWork(() =>
     executeAgentTool(
@@ -90,7 +90,6 @@ test("a reply without attachments reads no attachments", async () => {
       {
         requestId: crypto.randomUUID(),
         body: "Done",
-        to: { conversationId: x.dm.id, threadId: root.id },
       },
       context,
     ),
@@ -105,44 +104,40 @@ test("a reply without attachments reads no attachments", async () => {
   expect(
     recorded.queries.filter((query) => /from "messaging_messages" where .*request_id/i.test(query)),
   ).toEqual([]);
-  expect(measured.statements).toBeLessThanOrEqual(13);
+  // One additional statement reserves the interactive tool budget.
+  expect(measured.statements).toBeLessThanOrEqual(14);
 });
 
-test("a background reply posts at once, in place or elsewhere", async () => {
+test("a background reply stays private unless the saved report authorizes publication", async () => {
   const { alice, dm, call } = await mcpFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
   const root = await alice.sendMessage(channel.id, "Reports");
   const question = await alice.sendMessage(dm.id, "Please help");
   const background = { ...threadTurn(dm.id, question.id), kind: "unattended" as const };
-  const posted = await call(
-    "reply",
-    {
-      requestId: crypto.randomUUID(),
-      body: "Elsewhere",
-      to: { conversationId: channel.id, threadId: root.id },
-    },
-    background,
+  const posted = await rejection(
+    call(
+      "reply",
+      {
+        requestId: crypto.randomUUID(),
+        body: "Elsewhere",
+        to: { conversationId: channel.id, threadId: root.id },
+      },
+      background,
+    ),
   );
-  expect((await messagesIn(channel.id)).map((row) => row.id)).toEqual([root.id, posted.messageId]);
+  expect(posted).toBeInstanceOf(ValidationError);
+  expect((await messagesIn(channel.id)).map((row) => row.id)).toEqual([root.id]);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
 
   const inPlace = await call("reply", { requestId: crypto.randomUUID(), body: "Done" }, background);
   expect(inPlace).toMatchObject({ conversationId: dm.id, threadId: question.id });
 
-  const routine = routineTurn({ conversationId: channel.id, threadId: root.id });
+  const routine = {
+    ...routineTurn({ conversationId: channel.id, threadId: root.id }),
+    approvedReport: true,
+  };
   const sent = await call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
   expect(sent).toMatchObject({ conversationId: channel.id, threadId: root.id });
-
-  const elsewhere = await call(
-    "reply",
-    {
-      requestId: crypto.randomUUID(),
-      body: "Posted here",
-      to: { conversationId: channel.id, threadId: root.id },
-    },
-    dmTurn(dm.id),
-  );
-  expect(elsewhere.conversationId).toBe(channel.id);
 });
 
 test("a call cannot borrow another agent's turn", async () => {
@@ -274,7 +269,8 @@ test("a quiet handoff turn cannot publish but can read", async () => {
   ).toBeInstanceOf(ValidationError);
   expect(await messagesIn(dm.id)).toEqual([]);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
-  expect((await call("list_projects", {}, handoff)).items).toHaveLength(1);
+  expect(await rejection(call("list_projects", {}, handoff))).toBeInstanceOf(ValidationError);
+  expect((await call("read_conversation", { conversationId: dm.id }, handoff)).items).toEqual([]);
 });
 
 test("reply.ask anchors one async question to the reply", async () => {

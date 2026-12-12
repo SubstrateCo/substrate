@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState, type ReactNode } from "react";
 
+import { SourceWarning, SourceWarnings } from "../source-warning";
 import { WorkRowLoading } from "../work-ui";
 import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
@@ -176,6 +177,7 @@ function RoutineRowLayout({
                 <span className="truncate">{routine.name}</span>
               </ItemTitle>
               {detail}
+              {!ended && <SourceWarning source="schedule" />}
               {tag && <div className="pt-1">{tag}</div>}
             </div>
             <div className="min-w-0 space-y-1">
@@ -462,6 +464,7 @@ export function Routines({
       cron: editing.cron,
       timezone: editing.timezone,
       enabled: editing.enabled,
+      allowReport: editing.allowReport,
       expiresAt: editing.expiresAt,
       maxRuns: editing.maxRuns,
     };
@@ -506,39 +509,41 @@ export function Routines({
           </SettingsList>
         </div>
       )}
-      {selectedId ? (
-        <RoutineApprovalView
-          routine={routines.data?.find((routine) => routine.id === selectedId)}
-          revision={selectedRevision}
-          loading={routines.isPending}
-          error={routines.error}
-          onRetry={() => void routines.refetch()}
-          onShowAll={onShowAllRoutines}
-          {...rowActions}
-        />
-      ) : (
-        <RoutineList
-          routines={routines.data ?? []}
-          now={now}
-          loading={routines.isPending}
-          error={routines.error}
-          onRetry={() => void routines.refetch()}
-          onAdd={() => editor.open("new")}
-          {...rowActions}
-        />
-      )}
-      {editingId && (
-        <RoutineEditor
-          key={editingId}
-          editing={editing?.name}
-          initial={initial}
-          pending={actions.create.isPending || actions.update.isPending}
-          error={scopeError ?? (saveError && actionErrorMessage(saveError, saveFailed))}
-          onSave={save}
-          onCancel={close}
-          onRestoreFocus={editor.restoreFocus}
-        />
-      )}
+      <SourceWarnings agentId={agentId}>
+        {selectedId ? (
+          <RoutineApprovalView
+            routine={routines.data?.find((routine) => routine.id === selectedId)}
+            revision={selectedRevision}
+            loading={routines.isPending}
+            error={routines.error}
+            onRetry={() => void routines.refetch()}
+            onShowAll={onShowAllRoutines}
+            {...rowActions}
+          />
+        ) : (
+          <RoutineList
+            routines={routines.data ?? []}
+            now={now}
+            loading={routines.isPending}
+            error={routines.error}
+            onRetry={() => void routines.refetch()}
+            onAdd={() => editor.open("new")}
+            {...rowActions}
+          />
+        )}
+        {editingId && (
+          <RoutineEditor
+            key={editingId}
+            editing={editing?.name}
+            initial={initial}
+            pending={actions.create.isPending || actions.update.isPending}
+            error={scopeError ?? (saveError && actionErrorMessage(saveError, saveFailed))}
+            onSave={save}
+            onCancel={close}
+            onRestoreFocus={editor.restoreFocus}
+          />
+        )}
+      </SourceWarnings>
       {deleting && (
         <ConfirmDialog
           title={`Delete ${deleting.name}?`}

@@ -15,23 +15,44 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
-import { claimableStatuses, setItemStatus, startingSources, type ItemRow } from "../../queue/items";
+import { deliverable } from "../../admission/activity";
+import { automaticStartAllowedEffect } from "../../admission/device-budget";
+import { compatibleGoalItems } from "../../admission/goal-budget";
+import {
+  claimableStatuses,
+  setItemStatusEffect,
+  startingSources,
+  type ItemRow,
+} from "../../queue/items";
 import { folderKey, setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { runnableRoutine } from "../../routines/limits";
+import { validRoutine } from "../../routines/limits";
 import { agentRoutines } from "../../routines/routines.schema";
+import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
 import { agentTurns } from "../../turns/turns.schema";
+import { runWorkflow, step } from "../../workflow";
 import { liveStatuses } from "../held-turn";
-import { sweepExpiredLeases } from "../leases/lease";
+import { sweepExpiredLeasesEffect } from "../leases/lease";
 import { leaseUntil } from "../leases/lease-time";
 import { hostTurns } from "../views";
 import { availableSlots } from "./execution-slots";
 import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 export const deviceTurnCap = 3;
+export function backgroundSlot(slot: number, cap = deviceTurnCap) {
+  return cap === 1 || slot < cap - 1;
+}
 const turnBatchLimit = 20;
+
+export function requestedInput({ sourceRef: ref }: Pick<ItemRow, "sourceRef">) {
+  return (
+    ["owner_message", "answer", "approval_result", "record_event"].includes(ref.source) ||
+    (ref.source === "subscription_review" && ref.reason === "setup")
+  );
+}
 
 export interface ClaimOptions {
   busySessionIds?: string[];
@@ -127,6 +148,7 @@ export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIden
     inArray(agentWorkItems.userAgentId, homedEnabledAgents(db, identity)),
     inArray(agentWorkItems.status, claimableStatuses),
     inArray(agentWorkItems.source, startingSources),
+    deliverable(db, identity.deviceId),
     lte(agentWorkItems.availableAt, now),
     ne(agentSessions.status, "closed"),
     activeChannel(agentSessions.originConversationId),
@@ -147,79 +169,90 @@ export function itemsWithSessions(db: DatabaseExecutor) {
     .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId));
 }
 
-async function deferSubscriptionItems(
+const deferSubscriptionItems = Effect.fn("deferSubscriptionItems")(function* (
   db: DatabaseExecutor,
   sessionId: string,
   earliestStart: Date,
 ) {
-  await db
-    .update(agentWorkItems)
-    .set({
-      availableAt: earliestStart,
-      deadlineAt: sql`GREATEST(${agentWorkItems.deadlineAt}, ${earliestStart.toISOString()}::timestamptz)`,
-    })
-    .where(
-      and(
-        eq(agentWorkItems.sessionId, sessionId),
-        eq(agentWorkItems.source, "subscription_event"),
-        eq(agentWorkItems.status, "pending"),
-        isNull(agentWorkItems.turnId),
-        lt(agentWorkItems.availableAt, earliestStart),
+  yield* step(() =>
+    db
+      .update(agentWorkItems)
+      .set({
+        availableAt: earliestStart,
+        deadlineAt: sql`GREATEST(${agentWorkItems.deadlineAt}, ${earliestStart.toISOString()}::timestamptz)`,
+      })
+      .where(
+        and(
+          eq(agentWorkItems.sessionId, sessionId),
+          eq(agentWorkItems.source, "subscription_event"),
+          eq(agentWorkItems.status, "pending"),
+          isNull(agentWorkItems.turnId),
+          lt(agentWorkItems.availableAt, earliestStart),
+        ),
       ),
-    );
-}
+  );
+});
 
-async function adoptHomeless(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, now: Date) {
-  const adopted = await db
-    .update(userAgents)
-    .set({ homeDeviceId: identity.deviceId })
-    .where(homelessWithWork(db, identity, now))
-    .returning({ id: userAgents.id });
+const adoptHomeless = Effect.fn("adoptHomeless")(function* (
+  db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
+  now: Date,
+) {
+  const adopted = yield* step(() =>
+    db
+      .update(userAgents)
+      .set({ homeDeviceId: identity.deviceId })
+      .where(homelessWithWork(db, identity, now))
+      .returning({ id: userAgents.id }),
+  );
   if (adopted.length)
     effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agents" });
-}
+});
 
-export async function claimTurns(
+const claimTurnsEffect = Effect.fn("claimTurns")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   options: ClaimOptions = {},
   now = new Date(),
-): Promise<HostTurn[]> {
-  return hostTurns(db, (await claimTurnIds(db, identity, options, now)).claimed);
+) {
+  const { claimed } = yield* claimTurnIdsEffect(db, identity, options, now);
+  return yield* step(() => hostTurns(db, claimed));
+});
+
+export function claimTurns(...args: Parameters<typeof claimTurnsEffect>): Promise<HostTurn[]> {
+  return runWorkflow(claimTurnsEffect(...args));
 }
 
 /**
  * The turns claimed now, and, after the claim, the sessions of every live turn leased to the
  * device and the execution slots of every live turn of the owner, in any organization.
  */
-export async function claimTurnIds(
+export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   options: ClaimOptions = {},
   now = new Date(),
-): Promise<{
-  claimed: string[];
-  deviceTurns: { sessionId: string }[];
-  ownerTurns: { userAgentId: string; executionSlot: number }[];
-}> {
+) {
   const cap = options.deviceCap ?? deviceTurnCap;
   const limit = options.batchLimit ?? turnBatchLimit;
-  await sweepExpiredLeases(db, now, { ownerUserId: identity.userId });
-  await adoptHomeless(db, identity, now);
+  yield* sweepExpiredLeasesEffect(db, now, { ownerUserId: identity.userId });
+  yield* adoptHomeless(db, identity, now);
   // The unique slot indexes arbitrate concurrent claims.
-  const live = await db
-    .select({
-      sessionId: agentTurns.sessionId,
-      leaseDeviceId: agentTurns.leaseDeviceId,
-      organizationId: agentTurns.organizationId,
-      userAgentId: agentTurns.userAgentId,
-      executionSlot: agentTurns.executionSlot,
-      deviceSlot: agentTurns.deviceSlot,
-    })
-    .from(agentTurns)
-    .where(
-      and(eq(agentTurns.ownerUserId, identity.userId), inArray(agentTurns.status, liveStatuses)),
-    );
+  const live = yield* step(() =>
+    db
+      .select({
+        sessionId: agentTurns.sessionId,
+        leaseDeviceId: agentTurns.leaseDeviceId,
+        organizationId: agentTurns.organizationId,
+        userAgentId: agentTurns.userAgentId,
+        executionSlot: agentTurns.executionSlot,
+        deviceSlot: agentTurns.deviceSlot,
+      })
+      .from(agentTurns)
+      .where(
+        and(eq(agentTurns.ownerUserId, identity.userId), inArray(agentTurns.status, liveStatuses)),
+      ),
+  );
   const claimed: string[] = [];
   let subscriptionFired = false;
   const done = () => ({
@@ -233,9 +266,11 @@ export async function claimTurnIds(
   let free = cap - driven.length;
   if (free <= 0) return done();
   const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
-  const rows = await itemsWithSessions(db)
-    .where(claimableItem(db, identity, now))
-    .for("update", { of: agentWorkItems, skipLocked: true });
+  const rows = yield* step(() =>
+    itemsWithSessions(db)
+      .where(claimableItem(db, identity, now))
+      .for("update", { of: agentWorkItems, skipLocked: true }),
+  );
   if (!rows.length) return done();
   const subscriptionIds = [
     ...new Set(
@@ -246,22 +281,24 @@ export async function claimTurnIds(
   ];
   const subscriptions = new Map(
     (subscriptionIds.length
-      ? await db
-          .select({
-            id: agentSubscriptions.id,
-            scope: agentSubscriptions.scope,
-            burstFullAt: agentSubscriptions.burstFullAt,
-            status: agentSubscriptions.status,
-            expiresAt: agentSubscriptions.expiresAt,
-          })
-          .from(agentSubscriptions)
-          .where(inArray(agentSubscriptions.id, subscriptionIds))
+      ? yield* step(() =>
+          db
+            .select({
+              id: agentSubscriptions.id,
+              scope: agentSubscriptions.scope,
+              burstFullAt: agentSubscriptions.burstFullAt,
+              status: agentSubscriptions.status,
+              expiresAt: agentSubscriptions.expiresAt,
+            })
+            .from(agentSubscriptions)
+            .where(inArray(agentSubscriptions.id, subscriptionIds)),
+        )
       : []
     ).map((row) => [row.id, row]),
   );
   const blocked = new Set(
-    (
-      await db
+    (yield* step(() =>
+      db
         .select({ sessionId: agentTurns.sessionId })
         .from(agentTurns)
         .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
@@ -271,8 +308,8 @@ export async function claimTurnIds(
             ne(agentSessions.kind, "memory"),
             inArray(agentTurns.sessionId, [...new Set(rows.map((row) => row.session.id))]),
           ),
-        )
-    ).map((row) => row.sessionId),
+        ),
+    )).map((row) => row.sessionId),
   );
   const groups = new Map<string, { session: SessionRow; items: ItemRow[]; agentLimit: number }>();
   for (const row of rows) {
@@ -304,12 +341,13 @@ export async function claimTurnIds(
       a.rank - b.rank ||
       itemOrder(a.best, b.best),
   );
+  let automaticAllowed: boolean | undefined;
   for (const group of ranked) {
     if (free <= 0) break;
     const folder = folderKey(group.session);
     if (busy.has(group.session.id)) continue;
     const rotation = group.items.find((item) => item.source === "epoch");
-    const thread = group.items[0]?.sourceRef;
+    const thread = group.items.find((item) => item.source === "subscription_event")?.sourceRef;
     const subscription =
       thread?.source === "subscription_event" && subscriptions.get(thread.subscriptionId);
     if (
@@ -318,23 +356,46 @@ export async function claimTurnIds(
         subscription.status !== "active" ||
         (subscription.expiresAt !== null && subscription.expiresAt <= now))
     ) {
-      await setItemStatus(
+      yield* setItemStatusEffect(
         db,
         group.items.filter((item) => item.source === "subscription_event").map((item) => item.id),
         "drop",
         { reason: "subscription_ended" },
       );
-      continue;
+      group.items = group.items.filter((item) => item.source !== "subscription_event");
+      if (!group.items.length) continue;
     }
     const earliestStart =
       subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
     if (!rotation && earliestStart && earliestStart > now) {
-      await deferSubscriptionItems(db, group.session.id, earliestStart);
-      continue;
+      yield* deferSubscriptionItems(db, group.session.id, earliestStart);
+      group.items = group.items.filter((item) => item.source !== "subscription_event");
+      if (!group.items.length) continue;
     }
+    // A direct request can use reserved capacity. Automatic inputs cannot borrow it.
+    const requested = group.items.filter(requestedInput);
     let batch = group.items.slice(0, limit);
     if (rotation) batch = [rotation];
-    else if (thread?.source === "subscription_event" && thread.thread) batch = [group.items[0]!];
+    else if (requested.length) batch = requested.slice(0, limit);
+    else if (batch[0]?.source === "routine") {
+      // A deferred claim may return to the queue after the scheduler has
+      // superseded pending ticks. Never join that stale tick to the new run.
+      const ticks = group.items.filter((item) => item.source === "routine");
+      const latest = ticks.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
+      yield* setItemStatusEffect(
+        db,
+        ticks.filter((item) => item.id !== latest.id).map((item) => item.id),
+        "supersede",
+      );
+      batch = [latest];
+    } else if (
+      batch[0]?.source === "subscription_review" ||
+      (thread?.source === "subscription_event" && thread.thread)
+    )
+      batch = batch.slice(0, 1);
+    else batch = batch.filter((item) => item.source !== "subscription_review");
+    batch = compatibleGoalItems(batch);
+    if (!batch.length) continue;
     const interactive =
       group.session.kind !== "memory" &&
       !rotation &&
@@ -344,20 +405,23 @@ export async function claimTurnIds(
     const ref = routineItem?.sourceRef;
     const [runnable] =
       ref?.source === "routine"
-        ? await db
-            .select({ id: agentRoutines.id })
-            .from(agentRoutines)
-            .where(
-              and(
-                eq(agentRoutines.id, ref.routineId),
-                eq(agentRoutines.userAgentId, group.session.userAgentId),
-                eq(agentRoutines.revision, ref.revision),
-                runnableRoutine(now),
+        ? yield* step(() =>
+            db
+              .select({ enabled: agentRoutines.enabled })
+              .from(agentRoutines)
+              .where(
+                and(
+                  eq(agentRoutines.id, ref.routineId),
+                  eq(agentRoutines.userAgentId, group.session.userAgentId),
+                  eq(agentRoutines.revision, ref.revision),
+                  validRoutine(now),
+                ),
               ),
-            )
+          )
         : [];
+    if (runnable && !runnable.enabled) continue;
     if (ref?.source === "routine" && !runnable) {
-      await setItemStatus(
+      yield* setItemStatusEffect(
         db,
         batch.filter((item) => item.source === "routine").map((item) => item.id),
         "drop",
@@ -370,6 +434,11 @@ export async function claimTurnIds(
         workOrganizationId: identity.organizationId,
       });
       continue;
+    }
+    const automatic = !batch.some(requestedInput);
+    if (automatic) {
+      automaticAllowed ??= yield* automaticStartAllowedEffect(db, identity.deviceId, now);
+      if (!automaticAllowed) continue;
     }
     let turn: { id: string } | undefined;
     let slots: { executionSlot: number; deviceSlot: number } | undefined;
@@ -384,32 +453,56 @@ export async function claimTurnIds(
         other.leaseDeviceId === identity.deviceId ? [{ slot: other.deviceSlot }] : [],
       ),
       cap,
-    );
+    ).filter((slot) => !automatic || backgroundSlot(slot, cap));
+    if (!agentSlots.length || !deviceSlots.length) continue;
+    const first = batch[0]!.sourceRef;
+    if (first.source === "subscription_review" && first.reason === "weekly") {
+      const review = batch[0]!;
+      const body = yield* currentWeeklyBodyEffect(
+        db,
+        group.session,
+        group.session.originConversationId,
+        first.period,
+        review.createdAt,
+        now,
+      );
+      if (body === null) {
+        yield* setItemStatusEffect(db, [review.id], "drop", { reason: "review_no_longer_due" });
+        continue;
+      }
+      if (body !== review.body)
+        yield* step(() =>
+          db.update(agentWorkItems).set({ body }).where(eq(agentWorkItems.id, review.id)),
+        );
+    }
     for (const executionSlot of agentSlots) {
       for (const deviceSlot of deviceSlots) {
         slots = { executionSlot, deviceSlot };
-        [turn] = await db
-          .insert(agentTurns)
-          .values({
-            organizationId: group.session.organizationId,
-            userAgentId: group.session.userAgentId,
-            agentActorEntityId: group.session.agentActorEntityId,
-            ownerUserId: group.session.ownerUserId,
-            sessionId: group.session.id,
-            folderKey: folder,
-            executionSlot,
-            deviceSlot,
-            kind: interactive ? "interactive" : "unattended",
-            handoff: Boolean(rotation),
-            resetGeneration: group.session.resetGeneration,
-            resumesTurnId:
-              recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
-            leaseDeviceId: identity.deviceId,
-            leaseExpiresAt: leaseUntil(now),
-            createdAt: now,
-          })
-          .onConflictDoNothing()
-          .returning({ id: agentTurns.id });
+        [turn] = yield* step(() =>
+          db
+            .insert(agentTurns)
+            .values({
+              organizationId: group.session.organizationId,
+              userAgentId: group.session.userAgentId,
+              agentActorEntityId: group.session.agentActorEntityId,
+              ownerUserId: group.session.ownerUserId,
+              sessionId: group.session.id,
+              goalTurnId: batch[0]?.goalTurnId,
+              folderKey: folder,
+              executionSlot,
+              deviceSlot,
+              kind: interactive ? "interactive" : "unattended",
+              handoff: Boolean(rotation),
+              resetGeneration: group.session.resetGeneration,
+              resumesTurnId:
+                recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
+              leaseDeviceId: identity.deviceId,
+              leaseExpiresAt: leaseUntil(now),
+              createdAt: now,
+            })
+            .onConflictDoNothing()
+            .returning({ id: agentTurns.id }),
+        );
         if (turn) break;
       }
       if (turn) break;
@@ -423,32 +516,34 @@ export async function claimTurnIds(
       userAgentId: group.session.userAgentId,
       ...slots,
     });
-    const submitted: Parameters<typeof setItemStatus>[3] = { turnId: turn.id, held: false };
-    if (thread?.source === "subscription_event" && thread.thread && !rotation)
-      submitted.sourceRef = { ...thread, thread: { ...thread.thread, sealed: true } };
-    await setItemStatus(
+    const submitted: Parameters<typeof setItemStatusEffect>[3] = { turnId: turn.id, held: false };
+    if (first.source === "subscription_event" && first.thread)
+      submitted.sourceRef = { ...first, thread: { ...first.thread, sealed: true } };
+    yield* setItemStatusEffect(
       db,
       batch.map((item) => item.id),
       "submit",
       submitted,
     );
-    await setSessionStatus(db, group.session.id, "work", now);
+    yield* step(() => setSessionStatus(db, group.session.id, "work", now));
     const fired = batch.find((item) => item.sourceRef.source === "subscription_event")?.sourceRef;
     if (fired?.source === "subscription_event") {
       subscriptionFired = true;
-      const [subscription] = await db
-        .update(agentSubscriptions)
-        .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
-        .where(
-          and(
-            eq(agentSubscriptions.id, fired.subscriptionId),
-            eq(agentSubscriptions.userAgentId, group.session.userAgentId),
-          ),
-        )
-        .returning();
+      const [subscription] = yield* step(() =>
+        db
+          .update(agentSubscriptions)
+          .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
+          .where(
+            and(
+              eq(agentSubscriptions.id, fired.subscriptionId),
+              eq(agentSubscriptions.userAgentId, group.session.userAgentId),
+            ),
+          )
+          .returning(),
+      );
       const earliestStart =
         subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
-      if (earliestStart) await deferSubscriptionItems(db, group.session.id, earliestStart);
+      if (earliestStart) yield* deferSubscriptionItems(db, group.session.id, earliestStart);
     }
     free--;
     claimed.push(turn.id);
@@ -461,4 +556,4 @@ export async function claimTurnIds(
       workOrganizationId: identity.organizationId,
     });
   return done();
-}
+});

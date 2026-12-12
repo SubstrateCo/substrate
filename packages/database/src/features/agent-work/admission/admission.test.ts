@@ -332,14 +332,14 @@ test.each([
   );
 });
 
-test("the owner making their agent responsible for a record gives it work in their DM, once per event", () => {
+test("owner task assignment gets a task session with private results, once per event", () => {
   expect(
     decideAdmission({ type: "record", trigger: assigned(owner), facts: { agent, place: ownerDm } }),
   ).toEqual({
     type: "admit",
     source: "record_event",
     sourceRef: { source: "record_event", entityId: "t1", activityId: "e1" },
-    session: { key: dm, kind: "dm", origin: ownerDm },
+    session: { key: "task:t1", kind: "task", origin: ownerDm, destination: ownerDm },
     dedupeKey: wakeDedupeKeys.recordEvent("t1", "e1"),
     body: "Your owner made you the assignee of task t1.",
   });

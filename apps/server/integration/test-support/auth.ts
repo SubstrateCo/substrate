@@ -12,8 +12,10 @@ export interface TestAccount {
 export async function provisionAuthRequest(send: () => Promise<APIResponse>) {
   const response = await send();
   if (response.status() !== 429) return response;
-  const seconds = Number(response.headers()["retry-after"] ?? 10);
+  const headers: Partial<Record<string, string>> = response.headers();
+  const seconds = Number(headers["retry-after"] ?? headers["x-retry-after"] ?? 10);
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > 15) return response;
+  await response.dispose();
   await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
   return send();
 }
@@ -42,9 +44,11 @@ export async function provisionVerifiedAccount(
   });
   expect(verified.status(), "The test account verifies its email").toBeGreaterThanOrEqual(200);
   expect(verified.status(), "The test account verifies its email").toBeLessThan(400);
-  const signedIn = await page.request.post("/api/auth/sign-in/email", {
-    headers: { origin },
-    data: { email: account.email, password: account.password },
-  });
+  const signedIn = await provisionAuthRequest(() =>
+    page.request.post("/api/auth/sign-in/email", {
+      headers: { origin },
+      data: { email: account.email, password: account.password },
+    }),
+  );
   expect(signedIn.ok(), "The verified test account can sign in").toBe(true);
 }

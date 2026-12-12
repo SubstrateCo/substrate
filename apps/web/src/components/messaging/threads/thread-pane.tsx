@@ -7,6 +7,7 @@ import { Composer } from "../composer/composer";
 import { MessageItem } from "../messages/item/message-item";
 import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
+import { ReplyTarget } from "./reply-target";
 import { ThreadFollowAction } from "./thread-follow-action";
 import type { MessageTarget } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
@@ -64,6 +65,9 @@ export function ThreadPane({
   const replyRows = rows.filter((message) => message.id !== threadId);
   const empty = !!resource.data && !replyRows.length && !history.hasPrevious;
   const [latestVisible, setLatestVisible] = useState(false);
+  const [replyId, setReplyId] = useState<string>();
+  const target =
+    replyId && [root, ...replyRows].find((row) => row?.id === replyId && !row.deletedAt);
   useConversationRead(
     organizationId,
     conversationId,
@@ -83,58 +87,74 @@ export function ThreadPane({
     </>
   );
   return (
-    <AgentWorkMessages
-      messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
-      threadId={threadId}
-    >
-      {resource.status === "error" || resource.status === "unavailable" ? (
-        <PaneState
-          label="Thread unavailable"
-          error={replies.error}
-          onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
-        />
-      ) : (
-        <>
-          {!resource.data ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
-              <div className="shrink-0">{rootMessage}</div>
-              <MessageLoading label="Loading replies" />
-            </div>
-          ) : (
-            <MessageList
-              messages={replyRows}
-              conversationId={conversationId}
-              olderPage={history.hasPrevious}
-              sending={history.sending}
-              canPost={canPost}
-              readOnly={readOnly}
-              previousDate={root?.createdAt}
-              onLatestVisibleChange={setLatestVisible}
-              header={
-                <>
-                  {rootMessage}
-                  {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
-                </>
-              }
-              older={history.older}
-              newer={history.newer}
-              itemsLabel="replies"
-              footer={<JumpToLatest label="Latest replies" {...history} />}
-            />
-          )}
-          <div className="mt-auto shrink-0">
-            <AgentWorkNotice threadId={threadId} />
-            {canPost && !readOnly && (
-              <Composer
+    <ReplyTarget value={canPost && !readOnly ? setReplyId : null}>
+      <AgentWorkMessages
+        messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
+        threadId={threadId}
+      >
+        {resource.status === "error" || resource.status === "unavailable" ? (
+          <PaneState
+            label="Thread unavailable"
+            error={replies.error}
+            onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
+          />
+        ) : (
+          <>
+            {!resource.data ? (
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
+                <div className="shrink-0">{rootMessage}</div>
+                <MessageLoading label="Loading replies" />
+              </div>
+            ) : (
+              <MessageList
+                messages={replyRows}
                 conversationId={conversationId}
-                threadId={threadId}
-                label="Reply in thread"
+                olderPage={history.hasPrevious}
+                sending={history.sending}
+                canPost={canPost}
+                readOnly={readOnly}
+                previousDate={root?.createdAt}
+                onLatestVisibleChange={setLatestVisible}
+                header={
+                  <>
+                    {rootMessage}
+                    {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
+                  </>
+                }
+                older={history.older}
+                newer={history.newer}
+                itemsLabel="replies"
+                footer={<JumpToLatest label="Latest replies" {...history} />}
               />
             )}
-          </div>
-        </>
-      )}
-    </AgentWorkMessages>
+            <div className="mt-auto shrink-0">
+              <AgentWorkNotice threadId={threadId} />
+              {target && canPost && !readOnly && (
+                <div className="flex items-center gap-2 px-4 text-sm">
+                  <span className="truncate">
+                    Replying to {target.authorName}: {target.body}
+                  </span>
+                  <IconAction label="Cancel direct reply" onClick={() => setReplyId(undefined)}>
+                    <X aria-hidden="true" />
+                  </IconAction>
+                </div>
+              )}
+              {canPost && !readOnly && (
+                <Composer
+                  conversationId={conversationId}
+                  threadId={threadId}
+                  label="Reply in thread"
+                  replyToMessageId={target ? target.id : undefined}
+                  onReplySent={(id) =>
+                    setReplyId((current) => (current === id ? undefined : current))
+                  }
+                />
+              )}
+            </div>
+          </>
+        )}
+      </AgentWorkMessages>
+    </ReplyTarget>
   );
 }
 

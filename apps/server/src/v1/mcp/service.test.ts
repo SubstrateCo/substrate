@@ -7,6 +7,7 @@ import { setupDatabase } from "../../../../../packages/database/src/testing/data
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
 import { allowRateLimiter } from "../../shared/rate-limit/test-support";
 import { scopeFixture } from "../../test-support";
+import { createWorkService } from "../agent-work/work-service";
 import { createSharpImageCodec } from "../files/images/image";
 import { createMcpService } from "./service";
 import { memoryStorage } from "./test-support";
@@ -84,10 +85,9 @@ test("invalid fresh tool output rolls back its write and never reaches the publi
   const { agent, dm, turn } = await mcpFixture(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   let published = false;
-  const service = createMcpService({
+  const service = createWorkService({
     rateLimiter: allowRateLimiter,
     db: f.db,
-    readOnlyDb: f.db,
     publish: async (committed) => {
       published = true;
       return committed.result;
@@ -101,7 +101,7 @@ test("invalid fresh tool output rolls back its write and never reaches the publi
   );
   try {
     expect(
-      await service.callAgentTool(
+      await service.instruct(
         {
           ...scopeFixture(),
           userId: "alice",

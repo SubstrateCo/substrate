@@ -1,6 +1,6 @@
 import { harnessKinds } from "../harness-runtime/kinds.ts";
 import { agentAvatarCode } from "./avatar.ts";
-import { agentTriggerKinds } from "./triggers.ts";
+import { activity, autonomy } from "./triggers.ts";
 import { z } from "zod";
 
 const id = z.uuid();
@@ -63,9 +63,16 @@ export type AgentConfiguration = z.infer<typeof agentConfiguration>;
 const agentRunSettings = z.object({
   agentId: z.string(),
   homeDevice: z
-    .object({ id: z.string(), name: z.string(), online: z.boolean(), current: z.boolean() })
+    .object({
+      id: z.string(),
+      name: z.string(),
+      online: z.boolean(),
+      current: z.boolean(),
+      backgroundPaused: z.boolean(),
+    })
     .nullable(),
-  triggers: z.array(z.object({ kind: z.enum(agentTriggerKinds), enabled: z.boolean() })),
+  activity,
+  autonomy,
 });
 export type AgentRunSettings = z.infer<typeof agentRunSettings>;
 export const agentCatalogSchema = z.object({

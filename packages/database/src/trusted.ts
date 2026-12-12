@@ -88,6 +88,10 @@ export {
 } from "./features/agent-work/host/leases/sweep";
 export { fireRoutines, nextRoutineFireAt } from "./features/agent-work/routines/scheduler";
 export { fireReviews } from "./features/agent-work/subscriptions/review/review";
+export {
+  claimThreadReply,
+  type AddressPacket,
+} from "./features/agent-work/admission/messages/decision";
 export { migrateDatabase } from "./migrations";
 export {
   hasMeetingWork,

@@ -5,16 +5,27 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { hintTurnPresence, isPresent } from "../../presence/presence";
 import { agentTurns } from "../../turns/turns.schema";
+import { step, runWorkflow } from "../../workflow";
 import { liveStatuses } from "../held-turn";
-import { endLostTurn } from "../lifecycle/recovery";
+import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
+import { Effect, DateTime } from "effect";
 
 export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
   await db
     .update(agentTurns)
     .set({ leaseExpiresAt: leaseUntil(now) })
-    .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses)));
+    .from(userAgents)
+    .where(
+      and(
+        turnAgent,
+        eq(userAgents.homeDeviceId, deviceId),
+        eq(agentTurns.leaseDeviceId, deviceId),
+        inArray(agentTurns.status, liveStatuses),
+        gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
+      ),
+    );
 }
 
 function hint(
@@ -37,64 +48,78 @@ export function expiredLease(now: Date) {
   return and(
     inArray(agentTurns.status, liveStatuses),
     isNotNull(agentTurns.leaseExpiresAt),
-    lt(agentTurns.leaseExpiresAt, now),
+    lte(agentTurns.leaseExpiresAt, now),
     or(
       sql`${userAgents.homeDeviceId} IS DISTINCT FROM ${agentTurns.leaseDeviceId}`,
-      lt(agentTurns.leaseExpiresAt, graceEnd),
+      lte(agentTurns.leaseExpiresAt, graceEnd),
     ),
   );
 }
 
-export async function sweepExpiredLeases(
+export const sweepExpiredLeasesEffect = Effect.fn("AgentWork.sweepExpiredLeases")(function* (
   db: DatabaseExecutor,
-  now = new Date(),
+  at?: Date,
   scope: { ownerUserId?: string; limit?: number } = {},
 ) {
-  const rows = await db
-    .select({ turn: agentTurns, homeDeviceId: userAgents.homeDeviceId })
-    .from(agentTurns)
-    .innerJoin(userAgents, turnAgent)
-    .where(
-      and(
-        expiredLease(now),
-        scope.ownerUserId ? eq(agentTurns.ownerUserId, scope.ownerUserId) : undefined,
-      ),
-    )
-    .limit(scope.limit ?? 100);
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const rows = yield* step(() =>
+    db
+      .select({ turn: agentTurns, homeDeviceId: userAgents.homeDeviceId })
+      .from(agentTurns)
+      .innerJoin(userAgents, turnAgent)
+      .where(
+        and(
+          expiredLease(now),
+          scope.ownerUserId ? eq(agentTurns.ownerUserId, scope.ownerUserId) : undefined,
+        ),
+      )
+      .limit(scope.limit ?? 100),
+  );
   for (const { turn, homeDeviceId } of rows)
-    await endLostTurn(db, turn, homeDeviceId === turn.leaseDeviceId ? "app" : "moved", now);
-  await hintTurnPresence(
-    db,
-    rows.flatMap(({ turn }) => (isPresent(turn.status) ? [turn] : [])),
+    yield* endLostTurnEffect(db, turn, homeDeviceId === turn.leaseDeviceId ? "app" : "moved", now);
+  yield* step(() =>
+    hintTurnPresence(
+      db,
+      rows.flatMap(({ turn }) => (isPresent(turn.status) ? [turn] : [])),
+    ),
   );
   hint(
     db,
     rows.map(({ turn }) => turn),
   );
   return rows.length;
+});
+
+export function sweepExpiredLeases(...args: Parameters<typeof sweepExpiredLeasesEffect>) {
+  return runWorkflow(sweepExpiredLeasesEffect(...args));
 }
 
-export async function endMovedLeases(
+export const endMovedLeasesEffect = Effect.fn("AgentWork.endMovedLeases")(function* (
   db: DatabaseExecutor,
   userAgentId: string,
   homeDeviceId: string,
-  now = new Date(),
+  at?: Date,
 ) {
-  const turns = await db
-    .select()
-    .from(agentTurns)
-    .where(
-      and(
-        eq(agentTurns.userAgentId, userAgentId),
-        inArray(agentTurns.status, liveStatuses),
-        sql`${agentTurns.leaseDeviceId} IS DISTINCT FROM ${homeDeviceId}`,
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const turns = yield* step(() =>
+    db
+      .select()
+      .from(agentTurns)
+      .where(
+        and(
+          eq(agentTurns.userAgentId, userAgentId),
+          inArray(agentTurns.status, liveStatuses),
+          sql`${agentTurns.leaseDeviceId} IS DISTINCT FROM ${homeDeviceId}`,
+        ),
       ),
-    );
-  for (const turn of turns) await endLostTurn(db, turn, "moved", now);
-  await hintTurnPresence(
-    db,
-    turns.filter((turn) => isPresent(turn.status)),
+  );
+  for (const turn of turns) yield* endLostTurnEffect(db, turn, "moved", now);
+  yield* step(() =>
+    hintTurnPresence(
+      db,
+      turns.filter((turn) => isPresent(turn.status)),
+    ),
   );
   if (turns.length) hint(db, [turns[0]!]);
   return turns.length;
-}
+});

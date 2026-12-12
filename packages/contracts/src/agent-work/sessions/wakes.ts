@@ -11,19 +11,27 @@ import { z } from "zod";
 
 const id = z.uuid();
 
-export const agentSessionKinds = ["dm", "thread", "routine", "subscription", "memory"] as const;
+export const agentSessionKinds = [
+  "dm",
+  "thread",
+  "routine",
+  "subscription",
+  "memory",
+  "task",
+] as const;
 export type AgentSessionKind = (typeof agentSessionKinds)[number];
 
 /** One rolling session per DM conversation, and one per root thread elsewhere. */
 export const sessionKeys = {
   dm: (conversationId: string) => `dm:${conversationId}`,
   thread: (rootMessageId: string) => `thread:${rootMessageId}`,
+  task: (taskId: string) => `task:${taskId}`,
   routine: (routineId: string) => `routine:${routineId}`,
   subscription: (subscriptionId: string) => `subscription:${subscriptionId}`,
   memory: (userAgentId: string) => `memory:${userAgentId}`,
 } satisfies Record<AgentSessionKind, (id: string) => string>;
 
-const sessionKeyPattern = /^(dm|thread|routine|subscription|memory):(.+)$/;
+const sessionKeyPattern = /^(dm|thread|routine|subscription|memory|task):(.+)$/;
 
 /** The session kind and record ID in a session key, or null when it is not one. */
 export function parseSessionKey(key: string): { kind: AgentSessionKind; id: string } | null {

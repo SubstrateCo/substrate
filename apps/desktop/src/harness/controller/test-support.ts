@@ -119,8 +119,10 @@ export function fixture(
               name: "Desktop",
               online: true,
               current: !options.homedElsewhere?.includes(agent.id),
+              backgroundPaused: false,
             },
-            triggers: [],
+            activity: "assigned",
+            autonomy: "prepare",
           })),
         },
       });

@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { useNow } from "@/hooks/timing/use-now";
 import { proposalResultLink } from "@/lib/agent-work/links";
 import {
@@ -272,13 +273,19 @@ export function RequestCard({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const attempt = useRequestAction(userId, organizationId);
-  const open = isOpenRequest(request);
+  const deadline = requestDeadline(request);
+  const now = useExpiryTime(isOpenRequest(request) && request.expiresAt ? [request.expiresAt] : []);
+  const expired = isOpenRequest(request) && deadline !== null && now >= deadline;
+  const open = isOpenRequest(request) && !expired;
   const target = useProposalTarget(organizationId, request, { enabled: open });
   const arriving = useArrivedLive(request.createdAt);
   if (!open)
     return (
       <Fold state="closed">
-        <RequestResult request={request} link={proposalResultLink(organizationId, request)} />
+        <RequestResult
+          request={expired ? { ...request, status: "expired" } : request}
+          link={proposalResultLink(organizationId, request)}
+        />
       </Fold>
     );
   const pending = attempt.isPending ? pendingOf(attempt.variables) : undefined;
@@ -286,7 +293,7 @@ export function RequestCard({
     ? failure(attempt.error, failures[attempt.variables.kind])
     : undefined;
   const requestId = request.id;
-  const deadline = requestDeadline(request);
+  const context = request.proposal?.context;
   const { payload } = request;
   const busy = !!pending;
   let body: ReactNode;
@@ -304,12 +311,33 @@ export function RequestCard({
         inline={inline}
         icon={Lightbulb}
         title={`${request.agent.name} proposes`}
+        meta={deadline ? <Deadline deadline={deadline} /> : undefined}
         arriving={arriving}
       >
         {request.proposal && target ? (
           <ProposalPreview target={target} />
         ) : (
           <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
+        )}
+        {context && target && !proposalTargetHidden(target) && !proposalTargetLoading(target) && (
+          <div className="grid gap-1 text-xs text-muted-foreground">
+            <p>
+              Why now: {context.whyNow}
+              {request.place.access === "visible" && ` · ${request.place.conversationName}`}
+            </p>
+            {context.evidence && (
+              <p className="wrap-anywhere">Source message: “{context.evidence}”</p>
+            )}
+            <p>
+              Approval applies once
+              {context.records > 0 &&
+                ` · ${context.records} record${context.records === 1 ? "" : "s"}`}
+              {context.messages > 0 &&
+                ` · ${context.messages} message${context.messages === 1 ? "" : "s"}`}
+              {context.turnTokens !== null &&
+                ` · Turn usage: ${context.turnTokens.toLocaleString()} tokens`}
+            </p>
+          </div>
         )}
         {target && proposalTargetHidden(target) && (
           <p className="text-xs text-muted-foreground">

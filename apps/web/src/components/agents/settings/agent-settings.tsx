@@ -1,6 +1,5 @@
 import {
   agentOptionalAppIds,
-  agentTriggers,
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
@@ -120,13 +119,8 @@ function PageLoading({ page }: { page: AgentSettingsPage }) {
     case "running":
       return (
         <TriggersGroup>
-          {Object.entries(agentTriggers).map(([kind, meta]) => (
-            <SettingsRow
-              key={kind}
-              label={meta.title}
-              description={meta.description}
-              control={<Skeleton className="h-5 w-9" />}
-            />
+          {["Activity", "Autonomy"].map((label) => (
+            <SettingsRow key={label} label={label} control={<Skeleton className="h-5 w-9" />} />
           ))}
         </TriggersGroup>
       );
@@ -248,6 +242,7 @@ export function AgentSettings({
   pageLink,
   onDeleted,
   routineId,
+  subscriptionId,
   routineRevision,
   routineDraft,
   onShowAllRoutines,
@@ -258,6 +253,7 @@ export function AgentSettings({
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
   routineId?: string;
+  subscriptionId?: string;
   routineRevision?: number;
   /** A marketplace routine draft to offer, as `<template ID>/<draft ID>`. */
   routineDraft?: string;
@@ -319,7 +315,7 @@ export function AgentSettings({
           />
         );
       case "subscriptions":
-        return <Subscriptions agentId={agent.id} name={agent.name} />;
+        return <Subscriptions agentId={agent.id} name={agent.name} selectedId={subscriptionId} />;
       case "memory":
         return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
       case "skills":

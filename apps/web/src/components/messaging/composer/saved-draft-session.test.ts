@@ -1,4 +1,5 @@
 import { referenceTokenPattern } from "@substrate/contracts/messaging/references";
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { createSavedDraftSession } from "./saved-draft-session";
 import {
@@ -6,7 +7,7 @@ import {
   registerDraftConfirmation,
   registerDraftSource,
 } from "@/lib/navigation/unsaved-drafts";
-import type { DraftScope, SavedDraft, SavedDraftStorage } from "@/lib/saved-drafts";
+import type { SavedDraft, SavedDraftStorage } from "@/lib/saved-drafts";
 import { expect, test } from "bun:test";
 
 const scope = { userId: "alice", organizationId: "org" };
@@ -16,7 +17,7 @@ const text = `Discuss @[task:${taskId}]`;
 
 function localDisk() {
   const rows = new Map<string, SavedDraft>();
-  const id = (scope: DraftScope, key: string) => JSON.stringify([scope, key]);
+  const id = (scope: WorkspaceIdentity, key: string) => JSON.stringify([scope, key]);
   const storage: SavedDraftStorage = {
     load: async (scope) =>
       [...rows].flatMap(([key, row]) =>

@@ -1,11 +1,13 @@
-import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
+import { eventGroups, type ActivityField, type EventGroup } from "@substrate/contracts/activity";
 import {
   subscriptionLimits,
+  subscriptionConditionError,
   type OwnerCreateSubscriptionInput,
   type OwnerUpdateSubscriptionInput,
   type SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
+import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { z } from "zod";
 
@@ -13,12 +15,16 @@ export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 
 /** The owner's form for a new or changed subscription. */
 export type SubscriptionDraft = Pick<SubscriptionView, "instructions" | "includeAgents"> & {
+  standing?: boolean;
+  allowReport?: boolean;
   scope: CreatedScope;
   recordId: string;
   conversationId: string;
   threadId: string;
   recordTypes: EntityType[];
   events: EventGroup[];
+  changedFields: ActivityField[];
+  taskStatus: TaskStatus | null;
 };
 
 export type SubscriptionDraftField =
@@ -36,8 +42,12 @@ export const blankSubscriptionDraft = (): SubscriptionDraft => ({
   threadId: "",
   recordTypes: [],
   events: [...eventGroups],
+  changedFields: [],
+  taskStatus: null,
   instructions: "",
   includeAgents: false,
+  standing: false,
+  allowReport: false,
 });
 
 export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionDraft => ({
@@ -47,8 +57,15 @@ export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionD
   threadId: subscription.scopeThreadId ?? "",
   recordTypes: subscription.entityTypes,
   events: subscription.groups,
+  changedFields: subscription.changedFields,
+  taskStatus: subscription.taskStatus ?? null,
   instructions: subscription.instructions,
   includeAgents: subscription.includeAgents,
+  standing:
+    subscription.scope === "responsible" || subscription.expiresAt
+      ? undefined
+      : (subscription.standing ?? false),
+  allowReport: subscription.allowReport,
 });
 
 /** A conversation subscription's record-event kinds are fixed. */
@@ -83,6 +100,12 @@ export function subscriptionDraftErrors(
     errors.thread = "Enter the root message’s ID, or leave it empty for the whole conversation.";
   if (hasEventChoice(draft.scope) && draft.events.length === 0)
     errors.events = "Choose at least one kind of change.";
+  const conditionError = subscriptionConditionError({
+    ...draft,
+    groups: draft.events,
+    entityTypes: draft.recordTypes,
+  });
+  if (conditionError && !errors.events) errors.events = conditionError;
   const instructions = draft.instructions.trim();
   if (!instructions && (!editing || draft.instructions !== editing.instructions))
     errors.instructions = "Say what it should do when something changes.";
@@ -93,12 +116,22 @@ export function subscriptionDraftErrors(
 
 /** The create request's fields for a valid draft. */
 export function subscriptionCreateFields(draft: SubscriptionDraft) {
-  const common = { instructions: draft.instructions.trim(), includeAgents: draft.includeAgents };
+  const common: Pick<
+    OwnerCreateSubscriptionInput,
+    "instructions" | "includeAgents" | "standing" | "allowReport" | "changedFields" | "taskStatus"
+  > = {
+    instructions: draft.instructions.trim(),
+    includeAgents: draft.includeAgents,
+  };
+  if (draft.standing) common.standing = true;
+  if (draft.standing && draft.allowReport) common.allowReport = true;
   if (draft.scope === "conversation") {
     const filter: Pick<OwnerCreateSubscriptionInput, "threadId"> = {};
     if (draft.threadId.trim()) filter.threadId = draft.threadId.trim();
     return { scope: draft.scope, conversationId: draft.conversationId, ...filter, ...common };
   }
+  if (draft.changedFields.length) common.changedFields = draft.changedFields;
+  if (draft.taskStatus) common.taskStatus = draft.taskStatus;
   return {
     scope: draft.scope,
     ...(draft.scope === "type" ? { recordTypes: draft.recordTypes } : { recordId: draft.recordId }),
@@ -124,9 +157,20 @@ export function subscriptionChanges(
     events.join() !== ordered(subscription.groups).join()
   )
     changes.events = events;
+  if (subscription.scope !== "conversation") {
+    if (draft.taskStatus !== (subscription.taskStatus ?? null))
+      changes.taskStatus = draft.taskStatus;
+    if (subscription.changedFields.toSorted().join() !== draft.changedFields.toSorted().join())
+      changes.changedFields = draft.changedFields;
+  }
   if (draft.instructions.trim() !== subscription.instructions.trim())
     changes.instructions = draft.instructions.trim();
   if (draft.includeAgents !== subscription.includeAgents)
     changes.includeAgents = draft.includeAgents;
+  if (Boolean(draft.standing) !== Boolean(subscription.standing))
+    changes.standing = Boolean(draft.standing);
+  const allowReport = !!draft.standing && !!draft.allowReport;
+  if (allowReport !== !!subscription.allowReport || (allowReport && Object.keys(changes).length))
+    changes.allowReport = allowReport;
   return changes;
 }

@@ -41,6 +41,8 @@ export interface AgentWorkTurnView {
   sessionId: string;
   userAgentId: string;
   sessionKind: AgentSessionKind;
+  /** Supports direct links to older turns outside the loaded activity page. */
+  sessionKey?: string;
   kind: TurnKind;
   status: TurnStatus;
   outcome: TurnOutcome | null;
@@ -51,6 +53,10 @@ export interface AgentWorkTurnView {
   itemIds: string[];
   /** Reasons for admitted work, including later input; empty when its place is hidden. */
   wakeReasons: string[];
+  /** The leased desktop, when still recorded. Never inferred from the current home. */
+  deviceName?: string;
+  subscriptionIds?: string[];
+  matchedMessages?: Pick<TurnSourceMessage, "messageId" | "conversationId">[];
   /** What the turn published: messages, requests and tasks the owner can still see. */
   outputs: TurnOutputView[];
   sourceMessages: TurnSourceMessage[];
@@ -89,6 +95,11 @@ export interface AgentWorkItemView {
 }
 
 export type AgentQueueWaitReason =
+  | "background_paused"
+  | "activity_held"
+  | "source_held"
+  | "task_held"
+  | "budget_held"
   | "agent_off"
   | "no_desktop"
   | "desktop_offline"
@@ -104,12 +115,16 @@ export interface AgentQueuedWorkView {
   sessionId: string;
   subject: string | null;
   items: AgentWorkItemView[];
+  wakeReasons?: string[];
+  matchedMessages?: Pick<TurnSourceMessage, "messageId" | "conversationId">[];
   waitReason: AgentQueueWaitReason;
   blockingTurnId: string | null;
 }
 
 /** GET /agent-work/agents/:id/activity: current work and a page of history. */
 export interface AgentActivityView {
+  /** Owner-readable live turns and queued inputs across workspaces, first page only. */
+  deviceCounts?: { deviceId: string; running: number; waiting: number };
   /** Current work is independent of history pagination. Only the first page carries it. */
   sessions: AgentWorkSessionView[];
   currentTurns: AgentWorkTurnView[];
@@ -141,6 +156,7 @@ export interface AgentPresenceView {
 
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */
 export interface AgentConversationWorkView {
+  needsMentionMessageIds?: string[];
   conversationId: string;
   /** Sessions that come from or post to this conversation. */
   sessions: AgentWorkSessionView[];

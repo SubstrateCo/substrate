@@ -15,7 +15,13 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { useSendMessage } from "@/queries/messaging/messages/messages";
 
-type ComposerProps = { conversationId: string; threadId?: string; label: string };
+type ComposerProps = {
+  conversationId: string;
+  threadId?: string;
+  label: string;
+  replyToMessageId?: string;
+  onReplySent?: (id: string) => void;
+};
 
 export function Composer(props: ComposerProps) {
   const { organizationId } = useWorkspaceScope();
@@ -27,7 +33,13 @@ export function Composer(props: ComposerProps) {
   );
 }
 
-function DestinationComposer({ conversationId, threadId, label }: ComposerProps) {
+function DestinationComposer({
+  conversationId,
+  threadId,
+  label,
+  replyToMessageId,
+  onReplySent,
+}: ComposerProps) {
   const { organizationId } = useWorkspaceScope();
   const uploads = useAttachmentUploads();
   const prefetchReferences = usePrefetchReferences(conversationId);
@@ -77,13 +89,17 @@ function DestinationComposer({ conversationId, threadId, label }: ComposerProps)
             void sendSavedDraft({
               draftKey,
               body,
+              replyToMessageId,
               attachmentFileIds: uploads.fileIds,
               requests,
               persist: persistDrafts,
               send: async (input) => {
                 await send.mutateAsync(input);
               },
-              onSuccess,
+              onSuccess: () => {
+                if (replyToMessageId) onReplySent?.(replyToMessageId);
+                onSuccess();
+              },
             })
               .catch((error: Error) => {
                 setDraftError(error);

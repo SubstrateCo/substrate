@@ -188,26 +188,49 @@ test("only the home desktop's turn runs tools, and a left conversation's request
         input,
       },
     });
-  const reply = (installationId?: string) =>
-    call(installationId, "reply", {
-      requestId: crypto.randomUUID(),
-      to: { conversationId, threadId: rootId },
-      body: `${secret} body`,
-      ask: { question: `${secret} question?`, options: [{ label: `${secret} option` }] },
+  const session = await (await owner.get("/api/auth/get-session")).json();
+  const instruct = (tool: WorkspaceApiRequest["tool"], input: WorkspaceApiRequest["input"]) =>
+    owner.post(`/api/v1/agent-work/turns/${claimed.turn.id}/instruct`, {
+      headers: { origin, "x-substrate-installation": home },
+      data: {
+        organizationId: workspace.id,
+        agentId,
+        attempt: claimed.turn.attempt,
+        expectedUserId: session.user.id,
+        tool,
+        input,
+      },
     });
+  const question = () => ({
+    requestId: crypto.randomUUID(),
+    to: { conversationId, threadId: rootId },
+    body: `${secret} body`,
+    ask: { question: `${secret} question?`, options: [{ label: `${secret} option` }] },
+  });
+  expect((await call(home, "list_projects", {})).status()).toBe(409);
+  const started = await host(
+    owner,
+    workspace.id,
+    home,
+  )(`host/turns/${claimed.turn.id}/start`, {
+    attempt: claimed.turn.attempt,
+  });
+  expect(started.ok()).toBe(true);
   await concurrently(
-    async () => expect((await reply(other)).status()).toBe(404),
-    async () => expect((await reply()).status()).toBe(404),
+    async () => expect((await call(other, "reply", question())).status()).toBe(404),
+    async () => expect((await call(undefined, "reply", question())).status()).toBe(404),
     async () => expect((await call(other, "list_projects", {})).status()).toBe(404),
   );
-  const createdRoutine = await call(home, "create_routine", {
+  const schedule = {
     name: "Decision review",
     prompt: "Summarize decisions.",
     cron: "0 */6 * * *",
     timezone: "UTC",
-  });
+  };
+  expect((await call(home, "create_routine", schedule)).status()).toBe(400);
+  const createdRoutine = await instruct("create_routine", schedule);
   expect(createdRoutine.ok()).toBe(true);
-  const routine = (await createdRoutine.json()).data;
+  const routine = (await createdRoutine.json()).data.output;
   expect(routine.approval).toMatchObject({ status: "pending", revision: 1 });
   const routinesPath = `/api/v1/agent-work/agents/${agentId}/routines?organizationId=${workspace.id}`;
   const approvePath = `/api/v1/agent-work/routines/${routine.routineId}/approve`;
@@ -252,7 +275,7 @@ test("only the home desktop's turn runs tools, and a left conversation's request
       expect(stale.status()).toBe(409);
     },
   );
-  expect((await reply(home)).ok()).toBe(true);
+  expect((await instruct("reply", question())).ok()).toBe(true);
 
   expect(
     (

@@ -317,15 +317,16 @@ test("presence reads the live turns, not the conversation's or the workspace's h
     .select()
     .from(agentSessions)
     .where(eq(agentSessions.id, elsewhere.sessionId));
-  await f.db.insert(agentSessions).values(
-    Array.from({ length: 3_000 }, () => ({
-      ...session!,
-      id: undefined,
-      key: sessionKeys.dm(crypto.randomUUID()),
-      kind: "dm" as const,
-      originConversationId: x.dm.id,
-    })),
-  );
+  for (let batch = 0; batch < 3; batch++)
+    await f.db.insert(agentSessions).values(
+      Array.from({ length: 1_000 }, () => ({
+        ...session!,
+        id: undefined,
+        key: sessionKeys.dm(crypto.randomUUID()),
+        kind: "dm" as const,
+        originConversationId: x.dm.id,
+      })),
+    );
   await f.db.execute(sql`ANALYZE agent_turns`);
   await f.db.execute(sql`ANALYZE agent_sessions`);
   const recorded = recordQueries();

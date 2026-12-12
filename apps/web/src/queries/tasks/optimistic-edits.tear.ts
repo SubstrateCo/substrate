@@ -8,13 +8,15 @@ import { choice, expect, host, test, type Choice } from "@anomaly/tear/mbt";
 
 type Field = "title" | "description";
 type Action = { op: "edit" | "reject"; field: Field } | { op: "reconcile" };
-const project = queryKeys.project("org", "project");
-const inspector = queryKeys.taskInspector("org", "project", "task");
-const task = queryKeys.task("org", "task");
+const projectId = "project-1";
+const taskId = "task-1";
+const project = queryKeys.project("org", projectId);
+const inspector = queryKeys.taskInspector("org", projectId, taskId);
+const task = queryKeys.task("org", taskId);
 
 function open() {
   const client = new QueryClient();
-  const summary = { tasks: [{ entityId: "task", title: "old" }], links: [] };
+  const summary = { tasks: [{ entityId: taskId, title: "old" }], links: [] };
   const detail = { description: "old" };
   function mount<T>(queryKey: readonly unknown[], initialData: T) {
     return new QueryObserver(client, {
@@ -50,13 +52,13 @@ function open() {
       const started = Promise.withResolvers<void>();
       const response = Promise.withResolvers<never>();
       const update = new MutationObserver(client, {
-        ...taskUpdateOptions(client, "org", "project"),
+        ...taskUpdateOptions(client, "org", projectId),
         mutationFn: () => {
           started.resolve();
           return response.promise;
         },
       });
-      const done = update.mutate({ taskEntityId: "task", [action.field]: "new" }).catch((error) => {
+      const done = update.mutate({ taskEntityId: taskId, [action.field]: "new" }).catch((error) => {
         if (error !== rejected) throw error;
       });
       await Promise.race([started.promise, done]);

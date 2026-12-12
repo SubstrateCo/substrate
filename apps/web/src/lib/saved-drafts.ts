@@ -1,6 +1,7 @@
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
 import { z } from "zod";
 
-export type DraftScope = { userId: string; organizationId: string };
 export type SavedDraft = {
   key: string;
   text: string;
@@ -8,9 +9,9 @@ export type SavedDraft = {
 };
 
 export type SavedDraftStorage = {
-  load: (scope: DraftScope) => Promise<SavedDraft[]>;
-  save: (scope: DraftScope, draft: SavedDraft) => Promise<void>;
-  remove: (scope: DraftScope, key: string) => Promise<void>;
+  load: (scope: WorkspaceIdentity) => Promise<SavedDraft[]>;
+  save: (scope: WorkspaceIdentity, draft: SavedDraft) => Promise<void>;
+  remove: (scope: WorkspaceIdentity, key: string) => Promise<void>;
 };
 
 // This database is deliberately separate from the disposable workspace/query cache.

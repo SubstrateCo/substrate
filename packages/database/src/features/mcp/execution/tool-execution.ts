@@ -25,18 +25,29 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
+import { chargeTool } from "../../agent-work/admission/goal-budget";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
+import { agentTurns } from "../../agent-work/turns/turns.schema";
+import { step, failWork, type WorkFailure } from "../../agent-work/workflow";
 import { loadConversation, requireMessage } from "../../messaging/access";
+import { messagingMessages } from "../../messaging/schema";
 import { messageChangeHints } from "../../realtime/routing";
 import { mcpCrmTools } from "../crm/crm";
 import type { FileContentReader } from "../files";
 import { serverToolHandlers } from "../handlers";
-import { proposeToolCall } from "./proposals";
+import { proposeToolCallEffect } from "./proposals";
 import { requireReplayTargets } from "./targets";
 import { decideToolCall } from "./tool-policy";
-import { requireTurnPlaces, resolveAgentCall, type AgentCall, type AgentCaller } from "./turn";
+import {
+  requireTurnPlaces,
+  resolveAgentCallEffect,
+  turnPlace,
+  type AgentCall,
+  type AgentCaller,
+} from "./turn";
 import { and, eq, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { z } from "zod";
 
 type AgentToolExecution = {
@@ -63,16 +74,17 @@ function requestIdOf(input: McpInput<ServerToolName>) {
 }
 
 /** The stored result of an earlier call with the same request ID, or undefined for a new call. */
-async function claimToolCall(
+const claimToolCall = Effect.fn("claimToolCall")(function* (
   tx: DatabaseExecutor,
   key: RequestKey,
   input: McpInput<ServerToolName>,
 ) {
-  const row = await claimRequest(tx, key, requestFingerprint(input));
+  const row = yield* step(() => claimRequest(tx, key, requestFingerprint(input)));
   if (!row) return undefined;
-  if (row.result === null) throw new ConflictError("The request did not finish. Try again.");
+  if (row.result === null)
+    return yield* failWork(new ConflictError("The request did not finish. Try again."));
   return { result: row.result };
-}
+});
 
 /** Whether a call of `tool` checks optional apps: then the call's identity read reads them too. */
 export function usesOptionalApps(tool: ServerToolName) {
@@ -87,19 +99,22 @@ export function parseAgentToolInput<K extends ServerToolName>(
   return mcpTools[tool].input.parse(raw) as McpInput<K>;
 }
 
-export async function executeAgentToolInTransaction<K extends ServerToolName>(
+export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransaction")(function* <
+  K extends ServerToolName,
+>(
   tx: DatabaseExecutor,
   caller: AgentCaller | AgentCall,
   tool: K,
   input: McpInput<K>,
   turn: TurnContext,
   reader: FileContentReader,
-): Promise<Extract<AgentToolExecution, { tool: K }> | PendingToolCall> {
+  instruction?: { tool: K; input: McpInput<K> },
+): Effect.fn.Return<Extract<AgentToolExecution, { tool: K }> | PendingToolCall, WorkFailure> {
   const definition = mcpTools[tool];
   const call =
     "live" in caller
       ? caller
-      : await resolveAgentCall(tx, caller, turn, { apps: usesOptionalApps(tool) });
+      : yield* resolveAgentCallEffect(tx, caller, turn, { apps: usesOptionalApps(tool) });
   const { context: workspace, actor: agent, userName, identity } = call;
   // A follow-up task also needs the CRM app, also when a replay returns its stored result.
   const followUp =
@@ -107,8 +122,8 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const apps = [...toolApps(tool).filter(isOptionalApp), ...(followUp ? (["crm"] as const) : [])];
   if (call.enabledApps) {
     const enabled = call.enabledApps;
-    if (apps.some((app) => !enabled.includes(app))) throw new AppDisabledError();
-  } else await requireAppsEnabled(workspace, apps);
+    if (apps.some((app) => !enabled.includes(app))) return yield* failWork(new AppDisabledError());
+  } else yield* step(() => requireAppsEnabled(workspace, apps));
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
   const live = call.live();
   const requestId = requestIdOf(input);
@@ -123,10 +138,21 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     : undefined;
   // Records this call creates name the turn that created them.
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
-  const decision = decideToolCall(live, tool);
-  if (decision.type === "refuse") throw new ValidationError(decision.message);
+  const replyInput = tool === "reply" ? mcpTools.reply.input.parse(input) : undefined;
+  const decision = decideToolCall(
+    live,
+    tool,
+    !!(replyInput?.to || replyInput?.topLevel),
+    input,
+    instruction,
+  );
+  if (decision.type === "refuse") return yield* failWork(new ValidationError(decision.message));
+  if (decision.type !== "execute" && (replyInput?.ask || replyInput?.attachments?.length))
+    return yield* failWork(
+      new ValidationError("Send only the text report, without a question or attachments."),
+    );
   if (live.sessionKind === "memory" || !definition.readOnly) {
-    await requireTurnPlaces(tx, identity, live);
+    yield* requireTurnPlaces(tx, identity, live);
   }
   const { userAgentId } = live;
   const crm = () => mcpCrmTools(ctx, identity);
@@ -137,51 +163,82 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     { kind: "turn", turn: live },
     reader,
   );
-  const existing = key ? await claimToolCall(tx, key, input) : undefined;
+  const existing = key ? yield* claimToolCall(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
-  if (!existing && decision.type === "propose") {
-    const proposalId = await proposeToolCall(
+  const proposeReport = decision.type === "report" && live.needsReportApproval;
+  const propose = decision.type === "propose" || !!proposeReport;
+  if (!existing)
+    yield* step(() =>
+      chargeTool(tx, live.sessionId, propose, decision.type === "report" && !propose),
+    );
+  if (!existing && decision.type === "digest") {
+    // chargeTool serializes calls on the same goal, including recovery turns.
+    const [digest] = yield* step(() =>
+      tx
+        .select({ id: messagingMessages.id })
+        .from(messagingMessages)
+        .innerJoin(agentTurns, eq(agentTurns.id, messagingMessages.originTurnId))
+        .where(sql`coalesce(${agentTurns.goalTurnId}, ${agentTurns.id}) =
+        (select coalesce(goal_turn_id, id) from ${agentTurns} where id=${live.turnId})`)
+        .limit(1),
+    );
+    if (digest) return yield* failWork(new ValidationError("This review already sent its digest."));
+  }
+  if (!existing && propose) {
+    const action = proposalInput(input);
+    if (replyInput && !replyInput.to) {
+      const place = proposeReport ? live.destination : turnPlace(live);
+      if (!place) return yield* failWork(new ValidationError("Choose a report destination first."));
+      const threadId = replyInput.topLevel ? null : place.threadId;
+      action.to = threadId
+        ? { conversationId: place.conversationId, threadId }
+        : { conversationId: place.conversationId };
+      action.topLevel = !threadId;
+    }
+    const proposalId = yield* proposeToolCallEffect(
       ctx,
       identity,
       { entityId: agent.entityId, userAgentId },
       live,
-      { tool, input: proposalInput(input) },
+      { tool, input: action },
     );
-    if (key) await saveRequestResult(tx, key, { approvalPending: proposalId });
+    if (key) yield* step(() => saveRequestResult(tx, key, { approvalPending: proposalId }));
     return { tool, pending: { requestId: proposalId } };
   }
   // SAFETY: the handler for `tool` takes McpInput<K>.
   const handler = handlers[tool] as (input: McpInput<K>) => Promise<object>;
   // SAFETY: `definition` is the registry entry for `tool`, so its schema produces McpOutput<K>.
   const result = definition.output.parse(
-    existing ? existing.result : JSON.parse(JSON.stringify(await handler(input))),
+    existing ? existing.result : JSON.parse(JSON.stringify(yield* step(() => handler(input)))),
   ) as McpOutput<K>;
   if (existing) {
-    await requireReplayTargets(ctx, identity, tool, input, existing.result);
+    yield* requireReplayTargets(ctx, identity, tool, input, existing.result);
     // Checks that the targets metadata cannot state: settings, messages and uploads.
-    if (tool === "update_crm_settings") await crm().requireSettingsAdmin();
+    if (tool === "update_crm_settings") yield* step(() => crm().requireSettingsAdmin());
     if (tool === "reply")
-      await requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId);
+      yield* step(() =>
+        requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId),
+      );
     if (tool === "create_channel")
-      await loadConversation(
-        tx,
-        identity,
-        mcpTools.create_channel.output.parse(result).conversationId,
+      yield* step(() =>
+        loadConversation(tx, identity, mcpTools.create_channel.output.parse(result).conversationId),
       );
     if (tool === "upload_file") {
       const uploaded = mcpTools.upload_file.output.parse(result);
-      const [file] = await tx
-        .select({ id: storedFiles.id })
-        .from(storedFiles)
-        .where(
-          and(
-            eq(storedFiles.id, uploaded.file.fileId),
-            eq(storedFiles.organizationId, identity.organizationId),
-            eq(storedFiles.uploadedByActorEntityId, actor.id),
+      const [file] = yield* step(() =>
+        tx
+          .select({ id: storedFiles.id })
+          .from(storedFiles)
+          .where(
+            and(
+              eq(storedFiles.id, uploaded.file.fileId),
+              eq(storedFiles.organizationId, identity.organizationId),
+              eq(storedFiles.uploadedByActorEntityId, actor.id),
+            ),
           ),
-        );
-      if (!file) throw new AccessDeniedError();
+      );
+      if (!file) return yield* failWork(new AccessDeniedError());
     }
     if (tool === "reply") {
       // SAFETY: `result` was parsed with the reply tool's output schema.
@@ -195,7 +252,8 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
         }),
       );
     }
-  } else if (key) await saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result))));
+  } else if (key)
+    yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;
-}
+});

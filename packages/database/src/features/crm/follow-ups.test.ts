@@ -4,8 +4,8 @@ import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
-test("CRM follow-ups reject agent assignees without creating a task", async () => {
-  const agent = await ownedAgent(f);
+test("CRM follow-ups reject another owner's agent without creating a task", async () => {
+  const agent = await ownedAgent(f, "bob");
   const a = f.forActor(f.alice);
   const project = await a.projects.create({ name: "Sales" });
   const contact = await a.contacts.create({ displayName: "Buyer" });

@@ -5,10 +5,11 @@ import { maxPendingWakes, parseRoutineApprovalPath } from "@substrate/contracts/
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
-import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
+import { executeAgentTool, unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -22,7 +23,18 @@ async function liveAgent() {
     input: WorkspaceApiRequest["input"],
     turn: { turnId: string; attempt: number },
   ) => {
-    const { result } = await executeAgentTool(f.db, caller, tool, input, turn);
+    const { result } =
+      tool === "create_routine" || tool === "update_routine" || tool === "delete_routine"
+        ? await executeOwnerInstruction(
+            f.db,
+            x.owner,
+            caller,
+            tool,
+            input,
+            turn,
+            unexpectedFileReader,
+          )
+        : await executeAgentTool(f.db, caller, tool, input, turn);
     if ("pending" in result) throw new Error(`${tool} waits for approval`);
     // SAFETY: execution parses its payload with the output schema registered for K.
     return result.output as McpOutput<K>;
@@ -115,11 +127,31 @@ test("at most ten wakes wait per agent, and a turn that a wake started sets one 
   const [woken] = await x.claim({}, new Date(Date.parse(first.at) + 1_000));
   await x.host.start(woken!.turn.id, { attempt: 1, droppedItemIds: [] });
   const context = { turnId: woken!.turn.id, attempt: 1 };
+  expect((await rejection(set(context, 5))).message).toContain("twice as far apart");
   const next = await set(context, 30);
   await x.call("cancel_wake", { wakeId: next.wakeId }, context);
   const chained = await rejection(set(context, 45));
   expect(chained).toBeInstanceOf(ValidationError);
   expect(chained.message).toContain("one more wake");
+});
+
+test("a follow-up wake cannot restart the timer chain", async () => {
+  const x = await liveAgent();
+  let id = x.main.claimed.turn.id;
+  const schedule = (afterMinutes = 5) =>
+    x.call(
+      "wake_me",
+      { requestId: crypto.randomUUID(), afterMinutes, note: "Check progress." },
+      { turnId: id, attempt: 1 },
+    );
+  for (let i = 0; i < 2; i++) {
+    const wake = await schedule(i === 0 ? 5 : 15);
+    await x.host.finish(id, finished);
+    const [next] = await x.claim({}, new Date(Date.parse(wake.at) + 1000));
+    id = next!.turn.id;
+    await x.host.start(id, { attempt: 1, droppedItemIds: [] });
+  }
+  expect((await rejection(schedule())).message).toContain("follow-up has already run");
 });
 
 test("the agent and its owner cancel a waiting wake; another person cannot", async () => {
@@ -183,8 +215,11 @@ test("routines change only in interactive turns, and the agent's routines wait f
     routineId: created.routineId,
     routineRevision: 2,
   });
-  const background = await x.turn(routineTurn({ conversationId: x.dm.id, threadId: null }));
-  expect((await x.call("list_routines", {}, background)).items).toHaveLength(1);
+  const background = await x.turn({
+    ...routineTurn({ conversationId: x.dm.id, threadId: null }),
+    approvedReport: true,
+  });
+  expect(await rejection(x.call("list_routines", {}, background))).toBeInstanceOf(ValidationError);
   const refused = await rejection(
     x.call("delete_routine", { routineId: created.routineId }, background),
   );

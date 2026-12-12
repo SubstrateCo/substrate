@@ -19,6 +19,12 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
   }),
   z.strictObject({
     source: z.literal("owner_message"),
+    overhead: z
+      .strictObject({
+        tokens: z.number().int().nonnegative(),
+        elapsedMs: z.number().int().nonnegative(),
+      })
+      .optional(),
     reason: z.enum(["mention", "direct_message"]).optional(),
     messageId: ref,
     conversationId: ref,
@@ -44,6 +50,7 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
   z.strictObject({
     source: z.literal("subscription_event"),
     subscriptionId: ref,
+    revision: z.number().int().positive().optional(),
     thread: z
       .strictObject({
         id: ref,

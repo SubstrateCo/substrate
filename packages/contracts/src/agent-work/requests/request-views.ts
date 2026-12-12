@@ -50,7 +50,18 @@ export interface AgentVisibleRequestView extends AgentRequestViewBase {
    * Proposals only. Approval executes exactly this action. Null when the action's target
    * conversation is hidden.
    */
-  proposal: { action: ProposalAction; actionHash: string; outcome: ProposalOutcome | null } | null;
+  proposal: {
+    action: ProposalAction;
+    actionHash: string;
+    outcome: ProposalOutcome | null;
+    context?: {
+      whyNow: string;
+      evidence: string | null;
+      records: number;
+      messages: number;
+      turnTokens: number | null;
+    };
+  } | null;
 }
 
 /**

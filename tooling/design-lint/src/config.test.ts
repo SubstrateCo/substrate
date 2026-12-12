@@ -52,8 +52,8 @@ const fixtures = {
     "apps/web/src/design-lint-copy/options.ts",
     `export type FeatureOption = { featureLabel: string; featureValue: string; featureDisabled: boolean };\n`,
   ),
-  adminFeatureCopy: fixture(
-    "apps/admin/src/design-lint-copy/options.ts",
+  secondWebFeatureCopy: fixture(
+    "apps/web/src/design-lint-copy/other-options.ts",
     `export type FeatureOption = { featureLabel: string; featureValue: string; featureDisabled: boolean };\n`,
   ),
   adminRestyledButton: fixture(
@@ -238,7 +238,7 @@ void test("admin uses browser design contracts, not React Native rules", () => {
 void test("copied UI primitive types are allowed but feature types still need one owner", () => {
   assert.deepEqual(codes(fixtures.webPrimitiveCopy), []);
   assert.deepEqual(codes(fixtures.adminPrimitiveCopy), []);
-  const duplicates = [...codes(fixtures.webFeatureCopy), ...codes(fixtures.adminFeatureCopy)];
+  const duplicates = [...codes(fixtures.webFeatureCopy), ...codes(fixtures.secondWebFeatureCopy)];
   assert.equal(
     duplicates.filter((code) => code === "deslop(no-duplicate-types)").length,
     1,

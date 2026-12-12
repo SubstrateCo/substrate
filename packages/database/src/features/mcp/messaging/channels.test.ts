@@ -95,7 +95,7 @@ test("a background turn cannot create a channel", async () => {
     x.call(
       "create_channel",
       { requestId: crypto.randomUUID(), name: "Nightly" },
-      routineTurn({ conversationId: x.dm.id, threadId: null }),
+      { ...routineTurn({ conversationId: x.dm.id, threadId: null }), approvedReport: true },
     ),
   );
   expect(error.message).toBe(needsLiveTurn);

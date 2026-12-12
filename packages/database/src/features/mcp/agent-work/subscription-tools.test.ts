@@ -2,15 +2,67 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentSubscriptions } from "../../../schema";
+import { agentSubscriptions, userAgents } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
-import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
+import { executeAgentTool, unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { fireDueReviews } from "../../agent-work/subscriptions/review/review";
+import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("a weekly DM review at Suggest can maintain watches and send one private digest", async () => {
+  const x = await subscriptionFixture(f);
+  const watch = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Watch",
+  });
+  await f.db
+    .update(userAgents)
+    .set({ activity: "request", autonomy: "suggest" })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await f.db
+    .update(agentSubscriptions)
+    .set({ lastEventAt: new Date(), eventsMatched: 1 })
+    .where(eq(agentSubscriptions.id, watch.id));
+  await x.run((tx) => fireDueReviews(tx));
+  const [claimed] = await x.claim();
+  const context = { turnId: claimed!.turn.id, attempt: 1 };
+  const host = await hostWork(f.db, x.agent.identity);
+  await host.start(context.turnId, { attempt: 1, droppedItemIds: [] });
+  const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
+  const call = (tool: ServerToolName, input: WorkspaceApiRequest["input"]) =>
+    executeAgentTool(f.db, caller, tool, input, context);
+  expect(await rejection(call("get_record", { recordId: x.task.entityId }))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(
+    await rejection(
+      call("wake_me", { requestId: crypto.randomUUID(), afterMinutes: 15, note: "Again" }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(
+    (
+      await call("update_subscription", {
+        requestId: crypto.randomUUID(),
+        subscriptionId: watch.id,
+        instructions: "Only progress.",
+      })
+    ).result,
+  ).toMatchObject({ output: { instructions: "Only progress." } });
+  const digest = { requestId: crypto.randomUUID(), body: "Narrowed the launch watch." };
+  const sent = await call("reply", digest);
+  expect(sent.result).toMatchObject({ output: { conversationId: x.dm.id } });
+  expect((await call("reply", digest)).result).toEqual(sent.result);
+  expect(
+    await rejection(call("reply", { ...digest, requestId: crypto.randomUUID() })),
+  ).toBeInstanceOf(ValidationError);
+});
 
 async function subscriber() {
   const x = await subscriptionFixture(f);
@@ -21,7 +73,18 @@ async function subscriber() {
     input: WorkspaceApiRequest["input"],
     turn: { turnId: string; attempt: number },
   ) => {
-    const { result } = await executeAgentTool(f.db, caller, tool, input, turn);
+    const { result } =
+      tool === "subscribe" || tool === "update_subscription" || tool === "unsubscribe"
+        ? await executeOwnerInstruction(
+            f.db,
+            x.owner,
+            caller,
+            tool,
+            input,
+            turn,
+            unexpectedFileReader,
+          )
+        : await executeAgentTool(f.db, caller, tool, input, turn);
     if ("pending" in result) throw new Error(`${tool} waits for approval`);
     // SAFETY: execution parses its payload with the output schema registered for K.
     return result.output as McpOutput<K>;
@@ -263,6 +326,10 @@ test("a subscription created from a DM replies in its explicit destination threa
     destination,
   });
   expect(created).toMatchObject({ destination });
+  await f.db
+    .update(agentSubscriptions)
+    .set({ standing: true, allowReport: true })
+    .where(eq(agentSubscriptions.id, created.subscriptionId));
   await x.host.finish(x.main.turnId, {
     attempt: 1,
     status: "completed",
@@ -277,6 +344,19 @@ test("a subscription created from a DM replies in its explicit destination threa
   await f.messaging("alice").sendMessage(channel.id, "Cmd+Q removes the panel.", root.id);
   const [claimed] = await x.claim({}, new Date(Date.now() + 10 * 60_000));
   await x.host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  expect(
+    await rejection(
+      x.call(
+        "reply",
+        { requestId: crypto.randomUUID(), body: "Shared report", to: { conversationId: x.dm.id } },
+        { turnId: claimed!.turn.id, attempt: 1 },
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  await f.db
+    .update(userAgents)
+    .set({ autonomy: "suggest" })
+    .where(eq(userAgents.id, x.agent.agentId));
   const sent = await x.call(
     "reply",
     { requestId: crypto.randomUUID(), body: "The answer supports the overlay diagnosis." },

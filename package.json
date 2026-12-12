@@ -51,6 +51,7 @@
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
     "test:desktop": "turbo run test --filter=@substrate/desktop",
     "test:tear:file": "tear test",
+    "test:tear:attention": "tear test packages/database/src/features/agent-work/host/lifecycle/recovery.tear.ts --runs 30 && tear test packages/database/src/features/agent-work/routines/schedule.tear.ts --runs 30 && tear test packages/database/src/features/agent-work/requests/approval.tear.ts --runs 30",
     "test:tear:renderer": "tear test apps/web/src/queries/realtime/refresh/queue-cancellation.tear.ts apps/web/src/queries/realtime/refresh/change-batch.tear.ts apps/web/src/components/messaging/composer/saved-draft-session.tear.ts apps/web/src/queries/messaging/messages/history-pagination.tear.ts apps/web/src/queries/messaging/messages/history-window.tear.ts apps/web/src/queries/messaging/messages/late-append.tear.ts apps/web/src/queries/tasks/optimistic-edits.tear.ts apps/web/src/queries/tasks/successful-edits.tear.ts",
     "test:tear:cache": "tear test apps/desktop/src/session/desktop-session-authority.tear.ts apps/desktop/src/transport/cache-revocation.tear.ts apps/desktop/src/transport/workspace-cache.tear.ts apps/web/src/components/messaging/composer/draft-store.tear.ts apps/web/src/queries/workspace-cache.tear.ts packages/client-storage/src/workspace-cache/store.tear.ts",
     "test:railway": "bun test ./.railway",

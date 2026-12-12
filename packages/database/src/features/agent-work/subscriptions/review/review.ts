@@ -4,15 +4,17 @@ import type { SubscriptionFigures } from "@substrate/contracts/agent-work";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { admit, type AdmissionTrigger } from "../../admission/admission";
-import { ownerDirectMessage } from "../../admission/facts";
+import { admitEffect, type AdmissionTrigger } from "../../admission/admission";
+import { ownerDirectMessageEffect } from "../../admission/facts";
 import type { AgentRef } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
+import { runWorkflow, step } from "../../workflow";
 import { scopeLine } from "../events/delivery";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { subscriptionFigures } from "./figures";
-import { and, asc, eq, gte, isNull, notExists, or, sql } from "drizzle-orm";
+import { loadSubscriptionFigures } from "./figures";
+import { and, asc, eq, gt, gte, isNull, lte, notExists, or, sql, type SQL } from "drizzle-orm";
+import { Effect } from "effect";
 
 /** The period a weekly review covers, and the gap between two reviews of one agent. */
 const reviewPeriodMs = 7 * 86_400_000;
@@ -56,16 +58,73 @@ function weeklyReviewBody(
   ].join("\n");
 }
 
-async function admitReview(
+function noOtherReview(db: DatabaseExecutor, when: SQL) {
+  return notExists(
+    db
+      .select({ id: sql`1` })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.organizationId, agentSubscriptions.organizationId),
+          eq(agentWorkItems.userAgentId, agentSubscriptions.userAgentId),
+          eq(agentWorkItems.source, "subscription_review"),
+          when,
+        ),
+      ),
+  );
+}
+
+/** A delayed review keeps its dedupe period, but the host needs today's evidence. */
+
+export const currentWeeklyBodyEffect = Effect.fn("currentWeeklyBodyEffect")(function* (
+  db: DatabaseExecutor,
+  agent: AgentRef,
+  conversationId: string | null,
+  period: string,
+  createdAt: Date,
+  now: Date,
+) {
+  const since = new Date(now.getTime() - reviewPeriodMs);
+  if (!conversationId || createdAt < since || period !== isoWeek(createdAt)) return null;
+  const dm = yield* ownerDirectMessageEffect(db, {
+    actorId: agent.agentActorEntityId,
+    organizationId: agent.organizationId,
+    ownerUserId: agent.ownerUserId,
+  });
+  if (dm !== conversationId) return null;
+  const rows = yield* step(() =>
+    db
+      .select()
+      .from(agentSubscriptions)
+      .where(
+        and(
+          eq(agentSubscriptions.organizationId, agent.organizationId),
+          eq(agentSubscriptions.userAgentId, agent.userAgentId),
+          isNull(agentSubscriptions.automaticSlot),
+          noOtherReview(db, gt(agentWorkItems.createdAt, createdAt)),
+        ),
+      )
+      .orderBy(asc(agentSubscriptions.createdAt), asc(agentSubscriptions.id)),
+  );
+  if (!rows.some(({ lastEventAt }) => lastEventAt && lastEventAt >= since && lastEventAt <= now))
+    return null;
+  const figures = yield* loadSubscriptionFigures(db, rows, since);
+  return weeklyReviewBody(
+    period,
+    rows.map((subscription) => ({ subscription, figures: figures.get(subscription.id)! })),
+  );
+});
+
+const admitReview = Effect.fn("admitReview")(function* (
   db: DatabaseExecutor,
   agent: AgentRef,
   review: Omit<Extract<AdmissionTrigger, { type: "review" }>, "type" | "agent">,
   now: Date,
 ) {
-  const { items, hints } = await admit(db, [{ type: "review", agent, ...review }], now);
+  const { items, hints } = yield* admitEffect(db, [{ type: "review", agent, ...review }], now);
   for (const hint of hints) effectsFor(db).hint(hint);
   return items[0] ?? null;
-}
+});
 
 /** Queues a setup review in the owner's direct conversation with the agent. */
 export function admitSetupReview(
@@ -74,11 +133,13 @@ export function admitSetupReview(
   place: TurnPlace,
   now = new Date(),
 ) {
-  return admitReview(
-    db,
-    agent,
-    { reason: "setup", period: setupPeriod(now), place, body: setupReviewBody },
-    now,
+  return runWorkflow(
+    admitReview(
+      db,
+      agent,
+      { reason: "setup", period: setupPeriod(now), place, body: setupReviewBody },
+      now,
+    ),
   );
 }
 
@@ -87,63 +148,63 @@ export function admitSetupReview(
  * days and that had no review in that time. An agent with nothing to report gets none, and so
  * does one whose owner has no direct conversation with it: a timer never opens one.
  */
-export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
+export function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
+  return runWorkflow(queueWeeklyReviews(db, now));
+}
+
+const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
+  db: DatabaseExecutor,
+  now: Date,
+) {
   const since = new Date(now.getTime() - reviewPeriodMs);
-  const due = await db
-    .selectDistinct({
-      organizationId: agentSubscriptions.organizationId,
-      userAgentId: agentSubscriptions.userAgentId,
-      agentActorEntityId: agentSubscriptions.agentActorEntityId,
-      ownerUserId: agentSubscriptions.ownerUserId,
-    })
-    .from(agentSubscriptions)
-    .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
-    .where(
-      and(
-        eq(userAgents.enabled, true),
-        isNull(userAgents.deletedAt),
-        isNull(agentSubscriptions.automaticSlot),
-        gte(agentSubscriptions.lastEventAt, since),
-        notExists(
-          db
-            .select({ id: sql`1` })
-            .from(agentWorkItems)
-            .where(
-              and(
-                eq(agentWorkItems.organizationId, agentSubscriptions.organizationId),
-                eq(agentWorkItems.userAgentId, agentSubscriptions.userAgentId),
-                eq(agentWorkItems.source, "subscription_review"),
-                gte(agentWorkItems.createdAt, since),
-              ),
-            ),
+  const due = yield* step(() =>
+    db
+      .selectDistinct({
+        organizationId: agentSubscriptions.organizationId,
+        userAgentId: agentSubscriptions.userAgentId,
+        agentActorEntityId: agentSubscriptions.agentActorEntityId,
+        ownerUserId: agentSubscriptions.ownerUserId,
+      })
+      .from(agentSubscriptions)
+      .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
+      .where(
+        and(
+          eq(userAgents.enabled, true),
+          isNull(userAgents.deletedAt),
+          isNull(agentSubscriptions.automaticSlot),
+          gte(agentSubscriptions.lastEventAt, since),
+          lte(agentSubscriptions.lastEventAt, now),
+          noOtherReview(db, gte(agentWorkItems.createdAt, since)),
         ),
-      ),
-    )
-    .orderBy(asc(agentSubscriptions.userAgentId))
-    .limit(reviewFireLimit);
+      )
+      .orderBy(asc(agentSubscriptions.userAgentId))
+      .limit(reviewFireLimit),
+  );
   if (!due.length) return 0;
-  const rows = await db
-    .select()
-    .from(agentSubscriptions)
-    .where(
-      and(
-        isNull(agentSubscriptions.automaticSlot),
-        or(
-          ...due.map((agent) =>
-            and(
-              eq(agentSubscriptions.organizationId, agent.organizationId),
-              eq(agentSubscriptions.userAgentId, agent.userAgentId),
+  const rows = yield* step(() =>
+    db
+      .select()
+      .from(agentSubscriptions)
+      .where(
+        and(
+          isNull(agentSubscriptions.automaticSlot),
+          or(
+            ...due.map((agent) =>
+              and(
+                eq(agentSubscriptions.organizationId, agent.organizationId),
+                eq(agentSubscriptions.userAgentId, agent.userAgentId),
+              ),
             ),
           ),
         ),
-      ),
-    )
-    .orderBy(asc(agentSubscriptions.createdAt), asc(agentSubscriptions.id));
-  const figures = await subscriptionFigures(db, rows, since);
+      )
+      .orderBy(asc(agentSubscriptions.createdAt), asc(agentSubscriptions.id)),
+  );
+  const figures = yield* loadSubscriptionFigures(db, rows, since);
   const period = isoWeek(now);
   let fired = 0;
   for (const agent of due) {
-    const conversationId = await ownerDirectMessage(db, {
+    const conversationId = yield* ownerDirectMessageEffect(db, {
       actorId: agent.agentActorEntityId,
       organizationId: agent.organizationId,
       ownerUserId: agent.ownerUserId,
@@ -155,7 +216,7 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
           row.organizationId === agent.organizationId && row.userAgentId === agent.userAgentId,
       )
       .map((subscription) => ({ subscription, figures: figures.get(subscription.id)! }));
-    const item = await admitReview(
+    const item = yield* admitReview(
       db,
       agent,
       {
@@ -169,7 +230,7 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
     if (item) fired++;
   }
   return fired;
-}
+});
 
 /**
  * Fires due weekly reviews for every owner. Trusted: the server's periodic worker runs it. Returns

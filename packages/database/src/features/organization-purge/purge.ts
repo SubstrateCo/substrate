@@ -187,6 +187,22 @@ async function purgePartnerMessaging(db: DatabaseExecutor, organizationId: strin
       ),
     limit,
   );
+  // A reply can outlive a foreign participant's post, or be deleted in a later batch.
+  await drain(
+    () =>
+      count(
+        db,
+        sql`UPDATE messaging_messages SET reply_to_message_id = NULL
+    WHERE id IN (SELECT reply.id FROM messaging_messages reply
+      JOIN messaging_messages target ON target.id = reply.reply_to_message_id
+      JOIN messaging_conversations c ON c.id = target.conversation_id
+      LEFT JOIN messaging_messages root ON root.id = target.thread_id
+      WHERE c.organization_id = ${organizationId} OR target.author_organization_id = ${organizationId}
+        OR root.author_organization_id = ${organizationId}
+      LIMIT ${limit})`,
+      ),
+    limit,
+  );
   // Replies first: a root cannot go while a reply names it.
   await drain(
     () =>

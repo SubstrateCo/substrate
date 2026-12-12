@@ -45,8 +45,8 @@ test("listing a few tables reads all their columns in one statement", async () =
   expect(three.result.tables.map((table) => table.columns?.map((column) => column.id))).toEqual(
     [...first, ...rest].map((id) => [id]),
   );
-  // BEGIN, identity, apps, the list, the columns of every listed table, COMMIT.
-  expect(one.statements).toBe(6);
+  // BEGIN, identity, apps, budget, the list, the columns of every listed table, COMMIT.
+  expect(one.statements).toBe(7);
   expect(three.statements).toBe(one.statements);
 });
 

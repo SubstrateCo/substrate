@@ -1,6 +1,7 @@
 import {
   inboxItemMachine,
   inboxSources,
+  sessionKeys,
   subscriptionLimits,
   subscriptionTiming,
   triggerRegistry,
@@ -13,10 +14,13 @@ import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control
 import type { DatabaseExecutor } from "../../../core/executor";
 import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
+import { agentTurns } from "../turns/turns.schema";
+import { runWorkflow, step } from "../workflow";
 import { agentColumns, type SessionRow } from "./sessions";
 import { agentSessions } from "./sessions.schema";
 import { agentWorkItems } from "./work-items.schema";
-import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 export type ItemRow = typeof agentWorkItems.$inferSelect;
 export type ItemEvent = keyof typeof inboxItemMachine.events;
@@ -39,54 +43,48 @@ export const steerableSources = inboxSources.filter((source) => triggerRegistry[
 const later = (now: Date, ms: number) => new Date(now.getTime() + ms);
 const earliest = (...dates: Date[]) => new Date(Math.min(...dates.map((date) => date.getTime())));
 
-export async function setItemStatus(
+export const setItemStatusEffect = Effect.fn("setItemStatusEffect")(function* (
   db: DatabaseExecutor,
   ids: string[],
   event: ItemEvent,
   extra: Partial<Pick<ItemRow, "reason" | "held" | "turnId" | "steered" | "sourceRef">> = {},
 ) {
   if (!ids.length) return [];
-  return db
-    .update(agentWorkItems)
-    .set({ status: inboxItemMachine.events[event].to, ...extra })
-    .where(
-      and(
-        inArray(agentWorkItems.id, ids),
-        inStates(agentWorkItems.status, inboxItemMachine.from(event)),
-      ),
-    )
-    .returning({ id: agentWorkItems.id });
+  return yield* step(() =>
+    db
+      .update(agentWorkItems)
+      .set({ status: inboxItemMachine.events[event].to, ...extra })
+      .where(
+        and(
+          inArray(agentWorkItems.id, ids),
+          inStates(agentWorkItems.status, inboxItemMachine.from(event)),
+        ),
+      )
+      .returning({ id: agentWorkItems.id }),
+  );
+});
+
+export function setItemStatus(...args: Parameters<typeof setItemStatusEffect>) {
+  return runWorkflow(setItemStatusEffect(...args));
 }
 
-/** Drops the pending items of one agent session, such as a routine's or a subscription's. */
-export async function dropPendingSessionItems(
+export function itemsInSession(
   db: DatabaseExecutor,
   session: { userAgentId: string; key: string },
-  reason: string,
-  filter?: SQL,
 ) {
-  const pending = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
+  const sessions = db
+    .select({ id: agentSessions.id })
+    .from(agentSessions)
     .where(
-      and(
-        eq(agentSessions.userAgentId, session.userAgentId),
-        eq(agentSessions.key, session.key),
-        filter,
-        eq(agentWorkItems.status, "pending"),
-      ),
+      and(eq(agentSessions.userAgentId, session.userAgentId), eq(agentSessions.key, session.key)),
     );
-  await setItemStatus(
-    db,
-    pending.map((item) => item.id),
-    "drop",
-    { reason },
-  );
+  return inArray(agentWorkItems.sessionId, sessions);
 }
 
 export interface NewWorkItem {
   session: SessionRow;
+  parentTurnId?: string;
+  followThreadId?: string;
   source: InboxSource;
   sourceRef: InboxSourceRef;
   dedupeKey: string;
@@ -150,55 +148,64 @@ function subscriptionTimes(
 }
 
 /** Joins only an unclaimed batch for the same subscription and watched thread. */
-async function mergeSubscriptionEvents(
+const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
   db: DatabaseExecutor,
   item: NewWorkItem,
   ref: SubscriptionRef,
   now: Date,
-): Promise<ItemRow | undefined> {
-  const [open] = await db
-    .select()
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.sessionId, item.session.id),
-        eq(agentWorkItems.source, "subscription_event"),
-        eq(agentWorkItems.status, "pending"),
-        isNull(agentWorkItems.turnId),
-        ref.thread
-          ? sql`${agentWorkItems.sourceRef}->'thread'->>'id' = ${ref.thread.id}
+  goalTurnId: string | null,
+) {
+  for (;;) {
+    const [open] = yield* step(() =>
+      db
+        .select()
+        .from(agentWorkItems)
+        .where(
+          and(
+            eq(agentWorkItems.sessionId, item.session.id),
+            goalTurnId
+              ? eq(agentWorkItems.goalTurnId, goalTurnId)
+              : isNull(agentWorkItems.goalTurnId),
+            eq(agentWorkItems.source, "subscription_event"),
+            eq(agentWorkItems.status, "pending"),
+            isNull(agentWorkItems.turnId),
+            ref.thread
+              ? sql`${agentWorkItems.sourceRef}->'thread'->>'id' = ${ref.thread.id}
               AND ${agentWorkItems.sourceRef}->'thread'->>'sealed' IS NULL`
-          : sql`${agentWorkItems.sourceRef}->'thread' IS NULL`,
-      ),
-    )
-    .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
-    .limit(1);
-  if (open?.sourceRef.source !== "subscription_event") return undefined;
-  const previousRef = open.sourceRef;
-  const ids = subscriptionEventIds(open.sourceRef, ref);
-  const sourceRef = { ...open.sourceRef, ...ids };
-  if (open.sourceRef.thread && ref.thread)
-    sourceRef.thread = {
-      ...open.sourceRef.thread,
-      root: open.sourceRef.thread.root || ref.thread.root,
-    };
-  const [updated] = await db
-    .update(agentWorkItems)
-    .set({
-      sourceRef,
-      ...subscriptionTimes(now, open.createdAt, item.batch, sourceRef),
-      agentHops: Math.max(open.agentHops, item.batch?.agentHops ?? 0),
-    })
-    .where(
-      and(
-        eq(agentWorkItems.id, open.id),
-        eq(agentWorkItems.status, "pending"),
-        isNull(agentWorkItems.turnId),
-        eq(agentWorkItems.sourceRef, open.sourceRef),
-      ),
-    )
-    .returning();
-  if (updated) {
+              : sql`${agentWorkItems.sourceRef}->'thread' IS NULL`,
+          ),
+        )
+        .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
+        .limit(1),
+    );
+    if (open?.sourceRef.source !== "subscription_event") return undefined;
+    const previousRef = open.sourceRef;
+    const ids = subscriptionEventIds(open.sourceRef, ref);
+    const sourceRef = { ...open.sourceRef, ...ids };
+    if (open.sourceRef.thread && ref.thread)
+      sourceRef.thread = {
+        ...open.sourceRef.thread,
+        root: open.sourceRef.thread.root || ref.thread.root,
+      };
+    const [updated] = yield* step(() =>
+      db
+        .update(agentWorkItems)
+        .set({
+          sourceRef,
+          ...subscriptionTimes(now, open.createdAt, item.batch, sourceRef),
+          agentHops: Math.max(open.agentHops, item.batch?.agentHops ?? 0),
+        })
+        .where(
+          and(
+            eq(agentWorkItems.id, open.id),
+            eq(agentWorkItems.status, "pending"),
+            isNull(agentWorkItems.turnId),
+            eq(agentWorkItems.sourceRef, open.sourceRef),
+          ),
+        )
+        .returning(),
+    );
+    if (!updated) continue;
     const addedMessages = ref.messageIds.filter((id) => !previousRef.messageIds.includes(id));
     const addedActivities = ref.activityIds.filter((id) => !previousRef.activityIds.includes(id));
     if (addedMessages.length || addedActivities.length)
@@ -210,25 +217,27 @@ async function mergeSubscriptionEvents(
         },
         now,
       );
+    return updated;
   }
-  return updated ?? mergeSubscriptionEvents(db, item, ref, now);
-}
+});
 
-async function mergeThreadContext(
+const mergeThreadContext = Effect.fn("mergeThreadContext")(function* (
   db: DatabaseExecutor,
   ref: Extract<InboxSourceRef, { source: "thread_context" }>,
   now: Date,
 ) {
-  const pending = await db
-    .select()
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.turnId, ref.targetTurnId),
-        eq(agentWorkItems.source, "thread_context"),
-        eq(agentWorkItems.status, "pending"),
+  const pending = yield* step(() =>
+    db
+      .select()
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.turnId, ref.targetTurnId),
+          eq(agentWorkItems.source, "thread_context"),
+          eq(agentWorkItems.status, "pending"),
+        ),
       ),
-    );
+  );
   const open = pending.find((row) => {
     const source = row.sourceRef;
     return (
@@ -242,14 +251,16 @@ async function mergeThreadContext(
   const previousRef = open.sourceRef;
   const messageIds = [...new Set([...open.sourceRef.messageIds, ...ref.messageIds])];
   if (messageIds.length === open.sourceRef.messageIds.length) return open;
-  const [updated] = await db
-    .update(agentWorkItems)
-    .set({
-      sourceRef: { ...open.sourceRef, messageIds },
-      availableAt: earliest(later(now, ownerMessageDebounceMs), open.deadlineAt),
-    })
-    .where(and(eq(agentWorkItems.id, open.id), eq(agentWorkItems.status, "pending")))
-    .returning();
+  const [updated] = yield* step(() =>
+    db
+      .update(agentWorkItems)
+      .set({
+        sourceRef: { ...previousRef, messageIds },
+        availableAt: earliest(later(now, ownerMessageDebounceMs), open.deadlineAt),
+      })
+      .where(and(eq(agentWorkItems.id, open.id), eq(agentWorkItems.status, "pending")))
+      .returning(),
+  );
   if (updated)
     trackWorkAdmitted(
       db,
@@ -263,62 +274,115 @@ async function mergeThreadContext(
       now,
     );
   return updated;
-}
+});
 
-export async function enqueue(
+const inheritedGoal = Effect.fn("inheritedGoal")(function* (
+  db: DatabaseExecutor,
+  item: NewWorkItem,
+) {
+  const { session, followThreadId, sourceRef: ref } = item;
+  const taskUpdate = session.kind === "task" && ref.source === "subscription_event";
+  // The peer is evidence, not a new budget for an existing assignment.
+  const parentTurnId = taskUpdate ? undefined : item.parentTurnId;
+  const follow = taskUpdate || followThreadId;
+  if (!parentTurnId && !follow && ref.source !== "epoch") return null;
+  const origin = followThreadId
+    ? sql`(select id from ${agentSessions}
+    where user_agent_id=${session.userAgentId} and organization_id=${session.organizationId}
+    and key=${sessionKeys.thread(followThreadId)})`
+    : session.id;
+  const [parent] = yield* step(() =>
+    db
+      .select({ id: agentTurns.id, goal: agentTurns.goalTurnId })
+      .from(agentTurns)
+      .where(
+        and(
+          eq(agentTurns.organizationId, session.organizationId),
+          parentTurnId ? eq(agentTurns.id, parentTurnId) : eq(agentTurns.sessionId, origin),
+          parentTurnId && ref.source !== "subscription_event"
+            ? eq(agentTurns.sessionId, session.id)
+            : undefined,
+          follow && !parentTurnId
+            ? sql`exists (select 1 from ${agentWorkItems} assignment
+        where assignment.turn_id=${agentTurns.id} and assignment.source=${taskUpdate ? "record_event" : "owner_message"}
+        and assignment.status not in ('dropped','expired','superseded'))`
+            : undefined,
+        ),
+      )
+      .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
+      .limit(1),
+  );
+  if (!parent) return parentTurnId ? undefined : null;
+  return parent.goal ?? parent.id;
+});
+
+export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
   db: DatabaseExecutor,
   item: NewWorkItem,
   now: Date,
-): Promise<ItemRow | undefined> {
+) {
   const ref = item.sourceRef;
-  const passive = ref.source === "thread_context";
-  if (passive) {
-    const merged = await mergeThreadContext(db, ref, now);
-    if (merged) return merged;
-  }
-  if (ref.source === "subscription_event") {
-    const merged = await mergeSubscriptionEvents(db, item, ref, now);
-    if (merged) return merged;
-  }
-  let availableAt = item.availableAt ?? now;
-  let deadlineAt = availableAt;
-  if (passive) {
-    availableAt = later(now, ownerMessageDebounceMs);
-    deadlineAt = later(now, ownerBatchWindowMs);
-  } else if (ref.source === "subscription_event")
-    ({ availableAt, deadlineAt } = subscriptionTimes(now, now, item.batch, ref));
-  const [row] = await db
-    .insert(agentWorkItems)
-    .values({
-      ...agentColumns(item.session),
-      sessionId: item.session.id,
-      source: item.source,
-      sourceRef: item.sourceRef,
-      body: item.body ?? null,
-      turnId: passive ? ref.targetTurnId : null,
-      lane: triggerRegistry[item.source].lane,
-      dedupeKey: item.dedupeKey,
-      availableAt,
-      deadlineAt,
-      agentHops: item.batch?.agentHops ?? 0,
-      createdAt: now,
-    })
-    .onConflictDoNothing()
-    .returning();
-  if (row) trackWorkAdmitted(db, row, now);
-  if (!row && ref.source === "subscription_event" && ref.thread) {
-    const merged = await mergeSubscriptionEvents(db, item, ref, now);
-    if (merged) return merged;
-    const [duplicate] = await db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.userAgentId, item.session.userAgentId),
-          eq(agentWorkItems.dedupeKey, item.dedupeKey),
-        ),
+  for (;;) {
+    const goalTurnId = yield* inheritedGoal(db, item);
+    if (goalTurnId === undefined) return;
+    const passive = ref.source === "thread_context";
+    if (passive) {
+      const merged = yield* mergeThreadContext(db, ref, now);
+      if (merged) return merged;
+    }
+    if (ref.source === "subscription_event") {
+      const merged = yield* mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
+      if (merged) return merged;
+    }
+    let availableAt = item.availableAt ?? now;
+    let deadlineAt = availableAt;
+    if (passive) {
+      availableAt = later(now, ownerMessageDebounceMs);
+      deadlineAt = later(now, ownerBatchWindowMs);
+    } else if (ref.source === "subscription_event")
+      ({ availableAt, deadlineAt } = subscriptionTimes(now, now, item.batch, ref));
+    const [row] = yield* step(() =>
+      db
+        .insert(agentWorkItems)
+        .values({
+          ...agentColumns(item.session),
+          sessionId: item.session.id,
+          goalTurnId,
+          source: item.source,
+          sourceRef: item.sourceRef,
+          body: item.body ?? null,
+          turnId: passive ? ref.targetTurnId : null,
+          lane: triggerRegistry[item.source].lane,
+          dedupeKey: item.dedupeKey,
+          availableAt,
+          deadlineAt,
+          agentHops: item.batch?.agentHops ?? 0,
+          createdAt: now,
+        })
+        .onConflictDoNothing()
+        .returning(),
+    );
+    if (row) trackWorkAdmitted(db, row, now);
+    if (!row && ref.source === "subscription_event" && ref.thread) {
+      const merged = yield* mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
+      if (merged) return merged;
+      const [duplicate] = yield* step(() =>
+        db
+          .select({ id: agentWorkItems.id })
+          .from(agentWorkItems)
+          .where(
+            and(
+              eq(agentWorkItems.userAgentId, item.session.userAgentId),
+              eq(agentWorkItems.dedupeKey, item.dedupeKey),
+            ),
+          ),
       );
-    if (!duplicate) return enqueue(db, item, now);
+      if (!duplicate) continue;
+    }
+    return row;
   }
-  return row;
+});
+
+export function enqueue(...args: Parameters<typeof enqueueEffect>): Promise<ItemRow | undefined> {
+  return runWorkflow(enqueueEffect(...args));
 }

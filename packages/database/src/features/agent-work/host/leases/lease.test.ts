@@ -9,7 +9,7 @@ import { agentTurns, agentWorkItems, desktopDevices, user, userAgents } from "..
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { rejection } from "../../../../testing/rejection";
-import { sweepExpiredLeases } from "./lease";
+import { renewLeases, sweepExpiredLeases } from "./lease";
 import { leaseGraceMs, leaseMs } from "./lease-time";
 import { nextAgentSweepAt, sweepAgentLeases, sweepOfflineDevices } from "./sweep";
 import { expect, test } from "bun:test";
@@ -170,6 +170,28 @@ test("a heartbeat renews the leases of the device's live turns", async () => {
   const { leaseExpiresAt } = await x.turnRow(x.claimed.turn.id);
   expect(leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now() + leaseMs - 10_000);
   expect(measured.statements).toBe(5);
+});
+
+test("a heartbeat cannot revive a lease after the grace period", async () => {
+  const x = await claimedTurn();
+  const id = x.claimed.turn.id;
+  const expiry = (await x.turnRow(id)).leaseExpiresAt!;
+  const now = new Date(expiry.getTime() + leaseGraceMs);
+  await renewLeases(f.db, x.identity.deviceId, now);
+  expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
+  expect(await x.run((tx) => sweepExpiredLeases(tx, now))).toBe(1);
+});
+
+test("a heartbeat from the previous home cannot extend a lease during grace", async () => {
+  const x = await claimedTurn();
+  const id = x.claimed.turn.id;
+  const expiry = (await x.turnRow(id)).leaseExpiresAt!;
+  await f.db
+    .update(userAgents)
+    .set({ homeDeviceId: null })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await renewLeases(f.db, x.identity.deviceId, new Date(expiry.getTime() + 1));
+  expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
 });
 
 test("a desktop coming online or going offline hints its owner once", async () => {

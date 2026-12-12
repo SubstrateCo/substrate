@@ -18,6 +18,28 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("the owner's status condition survives an unrelated edit and can be cleared", async () => {
+  const x = await subscriptionFixture(f);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const { result: created } = await owner.createSubscription({
+    userAgentId: x.agent.agentId,
+    scope: "record",
+    recordId: x.task.entityId,
+    standing: true,
+    events: ["progress"],
+    taskStatus: "completed",
+    instructions: "Summarize the outcome.",
+  });
+  expect(created.taskStatus).toBe("completed");
+  const { result: edited } = await owner.updateSubscription(created.id, {
+    instructions: "Send a summary.",
+  });
+  expect(edited.taskStatus).toBe("completed");
+  const { result: cleared } = await owner.updateSubscription(created.id, { taskStatus: null });
+  expect(cleared.taskStatus).toBeNull();
+  expect((await x.reload(created)).revision).toBe(3);
+});
+
 test("the owner sets other agents' changes, then pauses and deletes the subscription", async () => {
   const x = await subscriptionFixture(f);
   const owner = await ownerAgentWork(f.db, x.owner);

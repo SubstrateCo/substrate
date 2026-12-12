@@ -4,6 +4,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 
 import { useId, useRef, useState, type ReactNode } from "react";
 
+import { SourceWarning } from "../../source-warning";
 import {
   describeSchedule,
   parseSchedule,
@@ -223,7 +224,20 @@ export function RoutineEditor({
         </FieldSet>
         <Field orientation="horizontal" className="items-center">
           <FieldContent>
+            <FieldLabel htmlFor={`${id}-report`}>
+              Allow one report to the selected destination per run
+            </FieldLabel>
+          </FieldContent>
+          <Switch
+            id={`${id}-report`}
+            checked={draft.allowReport ?? false}
+            onCheckedChange={(checked) => form.setFieldValue("allowReport", checked)}
+          />
+        </Field>
+        <Field orientation="horizontal" className="items-center">
+          <FieldContent>
             <FieldLabel htmlFor={`${id}-enabled`}>Active</FieldLabel>
+            {draft.enabled && <SourceWarning source="schedule" />}
           </FieldContent>
           <Switch
             id={`${id}-enabled`}

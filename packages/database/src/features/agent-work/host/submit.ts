@@ -4,42 +4,47 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError } from "../../../errors";
-import { admit } from "../admission/admission";
+import { admitEffect } from "../admission/admission";
 import { agentSessions } from "../queue/sessions.schema";
+import { failWork, runWorkflow, step } from "../workflow";
 import { and, eq, isNull } from "drizzle-orm";
+import { DateTime, Effect } from "effect";
 
-export async function submitReflect(
+const submitReflectEffect = Effect.fn("AgentWork.submitReflect")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   input: { userAgentId: string; through: string },
-  now = new Date(),
+  at?: Date,
 ) {
-  const [agent] = await db
-    .select({
-      organizationId: actors.organizationId,
-      userAgentId: userAgents.id,
-      agentActorEntityId: actors.entityId,
-      ownerUserId: userAgents.userId,
-    })
-    .from(userAgents)
-    .innerJoin(
-      actors,
-      and(
-        eq(actors.userAgentId, userAgents.id),
-        eq(actors.organizationId, userAgents.organizationId),
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const [agent] = yield* step(() =>
+    db
+      .select({
+        organizationId: actors.organizationId,
+        userAgentId: userAgents.id,
+        agentActorEntityId: actors.entityId,
+        ownerUserId: userAgents.userId,
+      })
+      .from(userAgents)
+      .innerJoin(
+        actors,
+        and(
+          eq(actors.userAgentId, userAgents.id),
+          eq(actors.organizationId, userAgents.organizationId),
+        ),
+      )
+      .where(
+        and(
+          eq(userAgents.id, input.userAgentId),
+          eq(userAgents.userId, identity.userId),
+          eq(actors.organizationId, identity.organizationId),
+          eq(userAgents.enabled, true),
+          isNull(userAgents.deletedAt),
+        ),
       ),
-    )
-    .where(
-      and(
-        eq(userAgents.id, input.userAgentId),
-        eq(userAgents.userId, identity.userId),
-        eq(actors.organizationId, identity.organizationId),
-        eq(userAgents.enabled, true),
-        isNull(userAgents.deletedAt),
-      ),
-    );
-  if (!agent) throw new AccessDeniedError();
-  const { items, hints } = await admit(
+  );
+  if (!agent) return yield* failWork(new AccessDeniedError());
+  const { items, hints } = yield* admitEffect(
     db,
     [
       {
@@ -53,26 +58,33 @@ export async function submitReflect(
   );
   for (const hint of hints) effectsFor(db).hint(hint);
   return { created: items.length > 0 };
+});
+
+export function submitReflect(...args: Parameters<typeof submitReflectEffect>) {
+  return runWorkflow(submitReflectEffect(...args));
 }
 
-export async function submitEpoch(
+const submitEpochEffect = Effect.fn("AgentWork.submitEpoch")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   input: { sessionId: string; fromEpoch: number; body: string },
-  now = new Date(),
+  at?: Date,
 ) {
-  const [session] = await db
-    .select()
-    .from(agentSessions)
-    .where(
-      and(
-        eq(agentSessions.id, input.sessionId),
-        eq(agentSessions.organizationId, identity.organizationId),
-        eq(agentSessions.ownerUserId, identity.userId),
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const [session] = yield* step(() =>
+    db
+      .select()
+      .from(agentSessions)
+      .where(
+        and(
+          eq(agentSessions.id, input.sessionId),
+          eq(agentSessions.organizationId, identity.organizationId),
+          eq(agentSessions.ownerUserId, identity.userId),
+        ),
       ),
-    );
-  if (!session) throw new AccessDeniedError();
-  const { items, hints } = await admit(
+  );
+  if (!session) return yield* failWork(new AccessDeniedError());
+  const { items, hints } = yield* admitEffect(
     db,
     [
       {
@@ -88,4 +100,8 @@ export async function submitEpoch(
   );
   for (const hint of hints) effectsFor(db).hint(hint);
   return { created: items.length > 0 };
+});
+
+export function submitEpoch(...args: Parameters<typeof submitEpochEffect>) {
+  return runWorkflow(submitEpochEffect(...args));
 }

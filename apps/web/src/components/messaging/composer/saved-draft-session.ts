@@ -1,11 +1,8 @@
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
 import type { WorkspaceReference } from "../references/entity-reference";
 import { createDraftStore } from "./draft-store";
-import {
-  savedDraftStorage,
-  type DraftScope,
-  type SavedDraftStorage,
-  type SavedDraft,
-} from "@/lib/saved-drafts";
+import { savedDraftStorage, type SavedDraftStorage, type SavedDraft } from "@/lib/saved-drafts";
 
 class SendRequests extends Map<string, { id: string; body: string }> {
   constructor(private readonly changed: (key: string) => void) {
@@ -24,7 +21,7 @@ class SendRequests extends Map<string, { id: string; body: string }> {
 }
 
 export function createSavedDraftSession(
-  scope: DraftScope | null,
+  scope: WorkspaceIdentity | null,
   storage: SavedDraftStorage = savedDraftStorage,
 ) {
   let stopped = false;
@@ -42,7 +39,7 @@ export function createSavedDraftSession(
     if (!scope || !key.startsWith(`${scope.organizationId}:`)) return;
     if (!pending.has(key)) pending.set(key, saveLatest(scope, key));
   };
-  async function saveLatest(destination: DraftScope, key: string) {
+  async function saveLatest(destination: WorkspaceIdentity, key: string) {
     while (!stopped && dirty.has(key)) {
       const version = dirty.get(key);
       const text = drafts.get(key);

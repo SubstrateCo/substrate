@@ -169,14 +169,15 @@ export function AgentActivity({
     );
     let context = session ? sessionKindLabels[session.kind] : "";
     if (conversation) context = conversationName(conversation);
-    if (session?.placeVisible === false) context = hiddenConversation;
+    if (session?.placeVisible === false || (entry.kind === "turn" && !entry.turn.placeVisible))
+      context = hiddenConversation;
     const request =
-      entry.kind === "turn"
+      entry.kind === "turn" && entry.turn.placeVisible
         ? requests.find((request) => request.turnId === entry.id && isOpenRequest(request))
         : undefined;
     let summary =
       entry.kind === "turn"
-        ? (entry.turn.activity ?? undefined)
+        ? (entry.turn.activity ?? (entry.turn.wakeReasons.join(" · ") || undefined))
         : queueReasons[entry.queue.waitReason];
     const prompt = request?.payload;
     if (prompt?.type === "questions")

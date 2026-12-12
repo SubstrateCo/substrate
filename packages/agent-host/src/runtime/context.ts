@@ -65,6 +65,7 @@ export interface LiveTurn {
   folderKey: string;
   harness: HarnessKind;
   kind: TurnKind;
+  isolated: boolean;
   ownerDm: boolean;
   attempt: number;
   generation: number;

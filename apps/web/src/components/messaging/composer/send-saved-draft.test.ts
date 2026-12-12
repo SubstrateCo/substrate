@@ -2,9 +2,36 @@ import { createSavedDraftSession } from "./saved-draft-session";
 import { sendSavedDraft } from "./send-saved-draft";
 import type { SavedDraft, SavedDraftStorage } from "@/lib/saved-drafts";
 import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 const scope = { userId: "alice", organizationId: "org" };
 const key = "org:c1:channel";
+
+test("retrying a reply reuses its request ID only for the same target", async () => {
+  const requests = new Map<string, NonNullable<SavedDraft["request"]>>();
+  const sent: string[] = [];
+  for (const replyToMessageId of ["first", "first", "second"]) {
+    await rejects(
+      sendSavedDraft({
+        draftKey: key,
+        body: "Yes",
+        replyToMessageId,
+        attachmentFileIds: [],
+        requests,
+        persist: async () => true,
+        send: async (input) => {
+          expect(input).toMatchObject({ body: "Yes", replyToMessageId });
+          sent.push(input.requestId);
+          throw new Error("offline");
+        },
+        onSuccess: () => {},
+      }),
+      /offline/,
+    );
+  }
+  expect(sent[1]).toBe(sent[0]);
+  expect(sent[2]).not.toBe(sent[0]);
+});
 
 test("sending does not retry or wait for failed writes in another conversation", async () => {
   let unrelatedWrites = 0;

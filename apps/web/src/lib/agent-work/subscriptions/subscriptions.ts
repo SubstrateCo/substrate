@@ -19,6 +19,15 @@ import { formatDateTime } from "@/lib/format/date";
 
 export const hiddenSubscriptionRecord = "A record you can’t open";
 
+export function subscriptionSource({
+  scope,
+  expiresAt,
+  standing,
+}: Pick<SubscriptionView, "scope" | "expiresAt" | "standing">) {
+  if (scope === "responsible" || expiresAt) return "follow";
+  return standing ? "instruction" : "watch";
+}
+
 export const eventGroupLabels: Record<EventGroup, string> = {
   lifecycle: "Created or archived",
   responsibility: "Responsibility changes",
