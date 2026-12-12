@@ -33,8 +33,15 @@ describe("desktop harness local configuration", () => {
           reads++;
           return id;
         },
-        homeDevice: { id: "device", name: "Desktop", online: true, current: i % 2 === 0 },
-        triggers: [],
+        homeDevice: {
+          id: "device",
+          name: "Desktop",
+          online: true,
+          current: i % 2 === 0,
+          backgroundPaused: false,
+        },
+        activity: "assigned" as const,
+        autonomy: "prepare" as const,
       }))
       .reverse();
     expect(homedAgents({ agents, runSettings })).toEqual(agents.filter((_, i) => i % 2 === 0));
