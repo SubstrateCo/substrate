@@ -51,7 +51,7 @@ import { changePolicy, readsRoute, type Change, type RealtimeQueryTarget } from 
 import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
 import { createOptimisticHolds } from "./refresh/optimistic-holds";
 import { createRefresh, everything, keepsHarnessRead } from "./refresh/refresh";
-import { createWorkQueue, type WorkJob } from "./refresh/work-queue";
+import { attempt, createWorkQueue, type WorkJob } from "./refresh/work-queue";
 import {
   realtimeSyncMachine,
   type RealtimeSyncEvent,
@@ -61,6 +61,7 @@ import { isAccessFailure } from "@/api/access-failure";
 import { unreadCounts } from "@/api/messaging/read-state";
 import { listConversations, listMessages, loadMessageSummary } from "@/api/messaging/requests";
 import { getProjectTasks } from "@/api/tasks/requests";
+import { Effect } from "effect";
 
 export type RealtimeHealth = "syncing" | "fresh" | "stale";
 
@@ -299,7 +300,7 @@ export function createRealtimeCache({
   };
   const queue = createWorkQueue();
   const batch = createChangeBatch();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelFlush: (() => void) | undefined;
   let state: RealtimeSyncState = "idle";
   let syncedAt: number | undefined;
   /** When the last read of everything started: an initial sync, a resync or a reconcile. */
@@ -380,25 +381,23 @@ export function createRealtimeCache({
   });
 
   function takeBatch() {
-    clearTimeout(timer);
-    timer = undefined;
+    cancelFlush?.();
+    cancelFlush = undefined;
     return batch.take();
   }
   function schedule() {
-    if (disposed() || timer !== undefined || queue.pending("flush")) return;
-    timer = setTimeout(() => {
-      timer = undefined;
+    if (disposed() || cancelFlush || queue.pending("flush")) return;
+    cancelFlush = queue.schedule(batchMs, () => {
+      cancelFlush = undefined;
       void queue
         .enqueue("flush", flush)
         .catch(() => {})
         .finally(() => {
           if (batch.size) schedule();
         });
-    }, batchMs);
+    });
   }
-  let activity:
-    | { timer: ReturnType<typeof setTimeout>; targets: RealtimeQueryTarget[]; at?: number }
-    | undefined;
+  let activity: { targets: RealtimeQueryTarget[]; at?: number } | undefined;
   /**
    * Refreshes the first activity change at once and opens a window. Changes inside it wait for
    * its end and refresh together, so the last change is never dropped.
@@ -411,30 +410,24 @@ export function createRealtimeCache({
     }
     batch.add(targets, at);
     schedule();
-    activity = {
-      targets: [],
-      timer: setTimeout(() => {
-        const ended = activity;
-        activity = undefined;
-        if (ended?.at !== undefined && !disposed()) addActivity(ended.targets, ended.at);
-      }, activityWindowMs),
-    };
-  }
-  function dropActivity() {
-    clearTimeout(activity?.timer);
-    activity = undefined;
+    activity = { targets: [] };
+    queue.schedule(activityWindowMs, () => {
+      const ended = activity;
+      activity = undefined;
+      if (ended?.at !== undefined && !disposed()) addActivity(ended.targets, ended.at);
+    });
   }
   function restore({ targets, route, since }: BatchedChanges) {
     if (since === undefined || disposed()) return;
     batch.add(targets, since, route);
     schedule();
   }
-  async function flush(job: WorkJob) {
+  const flush = Effect.fnUntraced(function* (job: WorkJob) {
     const { targets, route, since } = batch.take();
     const epoch = trust;
-    await refresh(targets, job, { since });
-    if (route && trusted(epoch) && !job.cancelled()) await revalidate(true);
-  }
+    yield* attempt(() => refresh(targets, job, { since }));
+    if (route && trusted(epoch)) yield* attempt(() => revalidate(true));
+  });
 
   /** Rechecks private values now and returns the rest of the recheck, to run as queued work. */
   function recheckAccess({ discard = true } = {}) {
@@ -448,20 +441,22 @@ export function createRealtimeCache({
       queryClient,
       (query) => isPrivate(query) && !isLinkMetadataKey(query.queryKey),
     );
-    return async (job: WorkJob) => {
-      await reset;
+    return Effect.fnUntraced(function* (job: WorkJob) {
+      yield* attempt(() => reset);
       if (!trusted(epoch)) return;
-      await refresh(
-        [
-          { queryKey: queryKeys.session },
-          { queryKey: queryKeys.organizations },
-          { queryKey: queryKeys.userInvitations },
-          { queryKey: queryKeys.sharingInvitations },
-        ],
-        job,
+      yield* attempt(() =>
+        refresh(
+          [
+            { queryKey: queryKeys.session },
+            { queryKey: queryKeys.organizations },
+            { queryKey: queryKeys.userInvitations },
+            { queryKey: queryKeys.sharingInvitations },
+          ],
+          job,
+        ),
       );
-      if (trusted(epoch)) await revalidate(true);
-    };
+      if (trusted(epoch)) yield* attempt(() => revalidate(true));
+    });
   }
   function accessChange() {
     return queue.enqueue("access", recheckAccess(), ["access"]).catch((error: Error) => {
@@ -477,30 +472,35 @@ export function createRealtimeCache({
     replyPatcher.clear();
     contextPatcher.clear();
     takeBatch();
-    dropActivity();
+    activity = undefined;
     holds.releaseAll();
     transition("forbidden");
-    return queue.preempt("revoke", async (job) => {
-      const stopped = () => job.cancelled() || disposed();
-      await resetPrivate(
-        queryClient,
-        organizationId,
-        (query) =>
-          isPrivate(query) ||
-          partialMatchKey(query.queryKey, queryKeys.user(userId)) ||
-          partialMatchKey(query.queryKey, queryKeys.session),
-      );
-      if (stopped()) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.userInvitations }),
-      ]);
-      if (!stopped()) await revalidate(true);
-    });
+    return queue.preempt("revoke", () =>
+      Effect.gen(function* () {
+        yield* attempt(() =>
+          resetPrivate(
+            queryClient,
+            organizationId,
+            (query) =>
+              isPrivate(query) ||
+              partialMatchKey(query.queryKey, queryKeys.user(userId)) ||
+              partialMatchKey(query.queryKey, queryKeys.session),
+          ),
+        );
+        yield* attempt(() =>
+          Promise.all([
+            queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
+            queryClient.invalidateQueries({ queryKey: queryKeys.userInvitations }),
+          ]),
+        );
+        yield* attempt(() => revalidate(true));
+      }),
+    );
   }
 
   async function ready(replay: RealtimeReplay | undefined, resumed: boolean) {
     const count = ++readyCount;
+    const current = queue.current();
     const resume = resumed && count > 1 && state === "live";
     if (!resume) {
       expectNoEchoes();
@@ -512,15 +512,18 @@ export function createRealtimeCache({
     try {
       if (resume) {
         // Use the live path in order, including access checks and duplicate suppression.
-        for (const { ageMs: _ageMs, ...change } of replay?.changes ?? []) await api.receive(change);
+        for (const { ageMs: _ageMs, ...change } of replay?.changes ?? []) {
+          if (!current() || disposed()) return;
+          await api.receive(change);
+        }
       } else if (count === 1) {
         await queue.enqueue("sync", (job) => initialSync(job, readyAt, replay));
       } else await resync();
     } catch (error) {
-      if (count === readyCount) transition("syncFailed");
+      if (current() && count === readyCount) transition("syncFailed");
       throw error;
     }
-    if (count !== readyCount) return;
+    if (!current() || count !== readyCount) return;
     if (!resume) fullSyncAt = startedAt;
     transition("synced", startedAt);
   }
@@ -582,10 +585,14 @@ export function createRealtimeCache({
    * arrived at the server within `coveredMs` before ready; older servers send none, so every read
    * sent before ready is read again.
    */
-  async function initialSync(job: WorkJob, readyAt: number, replay: RealtimeReplay | undefined) {
+  const initialSync = Effect.fnUntraced(function* (
+    job: WorkJob,
+    readyAt: number,
+    replay: RealtimeReplay | undefined,
+  ) {
     const covered = readyAt - (replay?.coveredMs ?? 0);
     const missed = replayed(replay?.changes ?? [], readyAt);
-    if (missed.access) await recheckAccess()(job);
+    if (missed.access) yield* recheckAccess()(job);
     const epoch = trust;
     const current = () => trusted(epoch) && !job.cancelled();
     const refreshing = refresh([everything], job, {
@@ -601,9 +608,9 @@ export function createRealtimeCache({
     const sessionRead = session
       ? queryClient.query({ ...session.options, queryKey: session.queryKey, staleTime: Infinity })
       : Promise.resolve();
-    await Promise.all([refreshing, sessionRead, loaded(current)]);
-    if (current()) await revalidate(missed.route);
-  }
+    yield* attempt(() => Promise.all([refreshing, sessionRead, loaded(current)]));
+    if (current()) yield* attempt(() => revalidate(missed.route));
+  });
   async function loaded(current: () => boolean) {
     for (let round = 0; round < 5 && current(); round++) {
       const reading = queryClient.getQueryCache().findAll({
@@ -634,15 +641,11 @@ export function createRealtimeCache({
     const superseded = takeBatch();
     return queue.enqueue(
       "resync",
-      async (job) => {
-        try {
-          await recheck(job);
-        } catch (error) {
-          restore(superseded);
-          throw error;
-        }
-        if (!job.cancelled()) await refresh([everything], job, { since, inflightReads: "detach" });
-      },
+      (job) =>
+        Effect.gen(function* () {
+          yield* recheck(job).pipe(Effect.tapError(() => Effect.sync(() => restore(superseded))));
+          yield* attempt(() => refresh([everything], job, { since, inflightReads: "detach" }));
+        }),
       ["access", "flush"],
     );
   }
@@ -669,25 +672,26 @@ export function createRealtimeCache({
         !keepsHarnessRead(query, userId) &&
         query.state.status === "error",
     });
-  async function reconcileAll(job: WorkJob, startedAt: number) {
-    try {
-      await refresh([everything], job);
-      if (job.cancelled()) return;
+  const reconcileAll = Effect.fnUntraced(
+    function* (job: WorkJob, startedAt: number) {
+      yield* attempt(() => refresh([everything], job));
       const failed = failedReads();
-      if (failed.some((query) => isAccessFailure(query.state.error))) await recheckAccess()(job);
-      else await revalidate();
-      if (job.cancelled()) return;
+      if (failed.some((query) => isAccessFailure(query.state.error))) yield* recheckAccess()(job);
+      else yield* attempt(() => revalidate());
       if (!failed.length) fullSyncAt = startedAt;
       transition(failed.length ? "failed" : "reconciled", startedAt);
-    } catch (error) {
-      if (!job.cancelled()) {
-        if (failedReads().some((query) => isAccessFailure(query.state.error)))
-          await recheckAccess()(job);
-        if (!job.cancelled()) transition("failed");
-      }
-      throw error;
-    }
-  }
+    },
+    (work, job) =>
+      work.pipe(
+        Effect.tapError(() =>
+          Effect.gen(function* () {
+            if (failedReads().some((query) => isAccessFailure(query.state.error)))
+              yield* recheckAccess()(job);
+            transition("failed");
+          }),
+        ),
+      ),
+  );
 
   const api = {
     forbidden: revoke,
@@ -867,7 +871,7 @@ export function createRealtimeCache({
       queue.clear();
       holds.releaseAll();
       takeBatch();
-      dropActivity();
+      activity = undefined;
       projects?.dispose();
       unsubscribeCache();
       void queryClient.cancelQueries({ predicate: isPrivate });

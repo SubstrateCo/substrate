@@ -1,3 +1,5 @@
+import { Cause, Data, Effect, Exit, Fiber, Scope } from "effect";
+
 /** Lower runs first. Work of equal priority runs in arrival order. */
 const workPriority = {
   revoke: 0,
@@ -14,18 +16,22 @@ export type WorkKind = keyof typeof workPriority;
 export interface WorkJob {
   cancelled(): boolean;
   /** Continues `work` after this job ends, still cancellable, without waiting for it. */
-  detach(work: Promise<unknown>): void;
+  detach(work: Effect.Effect<unknown, RefreshError>): void;
 }
 
-type Run = (job: WorkJob) => Promise<void>;
+class RefreshError extends Data.TaggedError("RefreshError")<{ cause: unknown }> {}
+
+/** Keep the original query or router error at the cache's Promise boundary. */
+export function attempt<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({ try: run, catch: (cause) => new RefreshError({ cause }) });
+}
+
+type Run = (job: WorkJob) => Effect.Effect<void, RefreshError>;
 
 interface Entry {
   kind: WorkKind;
   run: Run;
-  job: WorkJob & { cancel(): void };
   done: PromiseWithResolvers<void>;
-  /** Ends the run's share of the work; detached work may continue. */
-  release(): void;
 }
 
 /**
@@ -35,55 +41,32 @@ interface Entry {
 export function createWorkQueue() {
   const queued: Entry[] = [];
   const running = new Set<Entry>();
-  const live = new Set<Entry>();
-  const entry = (kind: WorkKind, run: Run): Entry => {
-    let cancelled = false;
-    let outstanding = 1;
-    const release = () => {
-      if (--outstanding === 0) live.delete(created);
-    };
-    const created: Entry = {
-      kind,
-      run,
-      job: {
-        cancelled: () => cancelled,
-        cancel() {
-          cancelled = true;
-        },
-        detach(work) {
-          outstanding++;
-          if (!cancelled) live.add(created);
-          void work.catch(() => {}).finally(release);
-        },
-      },
-      done: Promise.withResolvers<void>(),
-      release,
-    };
-    return created;
-  };
-  function drop(dropped: Entry) {
-    dropped.job.cancel();
-    dropped.done.resolve();
-  }
+  // A detached refresh can outlive its queue slot, but never its cache generation.
+  let scope = Scope.makeUnsafe();
+  const entry = (kind: WorkKind, run: Run): Entry => ({
+    kind,
+    run,
+    done: Promise.withResolvers<void>(),
+  });
   function start(started: Entry) {
     running.add(started);
-    live.add(started);
-    const settle = (finish: () => void) => {
-      running.delete(started);
-      started.release();
-      finish();
-      next();
+    const owner = scope;
+    const fork = Effect.forkIn(owner, { startImmediately: true });
+    const job: WorkJob = {
+      cancelled: () => owner !== scope,
+      detach(work) {
+        Effect.runSync(fork(work));
+      },
     };
-    let result: Promise<void>;
-    try {
-      result = started.run(started.job);
-    } catch (error) {
-      result = Promise.reject(error);
-    }
-    result.then(
-      () => settle(() => started.done.resolve()),
-      (error: Error) => settle(() => started.done.reject(error)),
-    );
+    const fiber = Effect.runSync(fork(Effect.suspend(() => started.run(job))));
+    fiber.addObserver((exit) => {
+      running.delete(started);
+      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+        const error = Cause.squash(exit.cause);
+        started.done.reject(error instanceof RefreshError ? error.cause : error);
+      } else started.done.resolve();
+      if (!job.cancelled()) next();
+    });
   }
   function next() {
     if (!queued.length) return;
@@ -96,12 +79,25 @@ export function createWorkQueue() {
     start(first);
   }
   function clear() {
-    for (const item of live) item.job.cancel();
+    const previous = scope;
+    scope = Scope.makeUnsafe();
     running.clear();
-    live.clear();
-    for (const dropped of queued.splice(0)) drop(dropped);
+    for (const dropped of queued.splice(0)) dropped.done.resolve();
+    Effect.runFork(Scope.close(previous, Exit.void));
   }
   return {
+    /** Replay runs outside the priority queue because each hint may enqueue more work. */
+    current() {
+      const owner = scope;
+      return () => owner === scope;
+    },
+    schedule(ms: number, run: () => void) {
+      const delayed = Effect.delay(Effect.sync(run), ms);
+      const fiber = Effect.runSync(Effect.forkIn(delayed, scope, { startImmediately: true }));
+      return () => {
+        Effect.runFork(Fiber.interrupt(fiber));
+      };
+    },
     /** The promise of queued or running work of this kind. */
     pending(kind: WorkKind) {
       return [...running, ...queued].find((item) => item.kind === kind)?.done.promise;
@@ -110,7 +106,7 @@ export function createWorkQueue() {
     enqueue(kind: WorkKind, run: Run, supersedes: readonly WorkKind[] = []) {
       for (const dropped of queued.filter((item) => supersedes.includes(item.kind))) {
         queued.splice(queued.indexOf(dropped), 1);
-        drop(dropped);
+        dropped.done.resolve();
       }
       const added = entry(kind, run);
       queued.push(added);

@@ -1,5 +1,6 @@
 import { createWorkQueue, type WorkJob } from "./work-queue";
 import { assert, choice, host, test } from "@anomaly/tear/mbt";
+import { Effect } from "effect";
 
 type Action = { op: "flush" | "sync" | "clear" | "preempt" };
 
@@ -16,7 +17,7 @@ const refresh = host({
   async act({ queue, jobs, gate }: ReturnType<typeof open>, { op }: Action) {
     if (op === "clear" || op === "preempt") {
       if (op === "clear") queue.clear();
-      else void queue.preempt("revoke", async () => {});
+      else void queue.preempt("revoke", () => Effect.void);
       assert(
         [...jobs].every((job) => job.cancelled()),
         "old-work-cancelled",
@@ -24,11 +25,13 @@ const refresh = host({
       assert(!queue.pending("flush") && !queue.pending("sync"), "no-old-work-pending");
       return null;
     }
-    await queue.enqueue(op, async (job) => {
-      jobs.add(job);
-      if (op === "flush") job.detach(gate.promise);
-      else await Promise.resolve().then(() => jobs.delete(job));
-    });
+    await queue.enqueue(op, (job) =>
+      Effect.gen(function* () {
+        jobs.add(job);
+        if (op === "flush") job.detach(Effect.promise(() => gate.promise));
+        else yield* Effect.promise(() => Promise.resolve().then(() => jobs.delete(job)));
+      }),
+    );
     return null;
   },
   observe: () => ({}),

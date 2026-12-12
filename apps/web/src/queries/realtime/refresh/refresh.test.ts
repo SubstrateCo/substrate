@@ -9,6 +9,7 @@ import { testRealtimeCache } from "../test-support";
 import { createOptimisticHolds } from "./optimistic-holds";
 import { createRefresh, everything, type RefreshOptions } from "./refresh";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
+import { Effect } from "effect";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -210,7 +211,7 @@ async function refreshEverything(inflightReads: NonNullable<RefreshOptions["infl
     [everything],
     {
       cancelled: () => false,
-      detach: (work) => detached.push(work),
+      detach: (work) => detached.push(Effect.runPromise(work)),
     },
     { inflightReads },
   ).then(() => {

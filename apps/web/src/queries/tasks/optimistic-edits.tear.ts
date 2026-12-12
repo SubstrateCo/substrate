@@ -5,6 +5,7 @@ import { createOptimisticHolds } from "../realtime/refresh/optimistic-holds";
 import { createRefresh, everything } from "../realtime/refresh/refresh";
 import { taskUpdateOptions } from "./mutations";
 import { choice, expect, host, test, type Choice } from "@anomaly/tear/mbt";
+import { Effect } from "effect";
 
 type Field = "title" | "description";
 type Action = { op: "edit" | "reject"; field: Field } | { op: "reconcile" };
@@ -43,7 +44,7 @@ function open() {
     if (action.op === "reconcile") {
       await refresh([everything], {
         cancelled: () => false,
-        detach: (work) => detached.push(work),
+        detach: (work) => detached.push(Effect.runPromise(work)),
       });
     } else if (action.op === "reject") {
       await pending.get(action.field)!();

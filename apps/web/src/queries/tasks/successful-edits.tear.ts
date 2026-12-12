@@ -7,6 +7,7 @@ import { createRefresh } from "../realtime/refresh/refresh";
 import { domainTargets } from "../targets";
 import { taskUpdateOptions } from "./mutations";
 import { choice, expect, host, test, type Choice } from "@anomaly/tear/mbt";
+import { Effect } from "effect";
 
 type Action = { op: "edit"; rejected?: boolean } | { op: "ack"; description: string };
 const key = queryKeys.task("org", "task");
@@ -66,7 +67,7 @@ function open() {
           projectId: "project",
           taskIds: ["task"],
         }),
-        { cancelled: () => false, detach: (work) => detached.push(work) },
+        { cancelled: () => false, detach: (work) => detached.push(Effect.runPromise(work)) },
       );
     } else {
       await pending.get(action.description)!();

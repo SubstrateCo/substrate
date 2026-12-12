@@ -5,7 +5,8 @@ import { markStaleAfterInflight, queryTargetFilter } from "../../targets";
 import { writtenAlongRead } from "../access/private-access";
 import type { RealtimeQueryTarget } from "../domain-policy";
 import type { OptimisticHolds } from "./optimistic-holds";
-import type { WorkJob } from "./work-queue";
+import { attempt, type WorkJob } from "./work-queue";
+import { Effect } from "effect";
 
 export const everything: RealtimeQueryTarget = { queryKey: [], exceptHarness: true };
 
@@ -123,16 +124,16 @@ export function createRefresh({
       const target: RealtimeQueryTarget = { queryKey: query.queryKey, exact: true };
       if (!refetched(query)) target.refetchType = "none";
       job.detach(
-        holds.released(holders.get(query.queryHash)!).then(() => {
-          if (job.cancelled()) return;
+        Effect.gen(function* () {
+          yield* Effect.promise(() => holds.released(holders.get(query.queryHash)!));
           const current = queryClient.getQueryCache().get(query.queryHash);
           if (!current || (fetchStarts.get(current) ?? 0) > heldSince) return;
-          return refresh([target], job, { since: heldSince, inflightReads });
+          yield* attempt(() => refresh([target], job, { since: heldSince, inflightReads }));
         }),
       );
     }
     if (detach) {
-      job.detach(Promise.all(deferred));
+      if (deferred.length) job.detach(attempt(() => Promise.all(deferred)));
       await Promise.all(invalidations);
     } else await Promise.all([...invalidations, ...deferred]);
   };

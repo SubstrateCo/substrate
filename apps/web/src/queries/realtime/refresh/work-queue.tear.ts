@@ -1,4 +1,4 @@
-import { createWorkQueue } from "./work-queue";
+import { attempt, createWorkQueue } from "./work-queue";
 import { choice, expect, host, test } from "@anomaly/tear/mbt";
 
 type Action = { op: "throw" | "reject" | "refresh" };
@@ -10,7 +10,7 @@ const queue = host<ReturnType<typeof createWorkQueue>, Action, string, boolean>(
     try {
       await work.enqueue(op === "refresh" ? "access" : "flush", () => {
         if (op === "throw") throw failure;
-        return op === "reject" ? Promise.reject(failure) : Promise.resolve();
+        return attempt(() => (op === "reject" ? Promise.reject(failure) : Promise.resolve()));
       });
       return "complete";
     } catch (error) {
