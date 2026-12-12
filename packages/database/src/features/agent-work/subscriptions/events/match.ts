@@ -388,7 +388,7 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     );
     const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
     const renew: string[] = [];
-    // Prefer the narrowest matching watch for the same event, instruction and audience.
+    // The narrowest conversation watch owns the reply, including its destination and approval rules.
     const seen = new Set<string>();
     const rank = ({ subscription }: SubscriptionMatch) => {
       if (subscription.scope === "record" || subscription.scopeThreadId) return 0;
@@ -427,19 +427,18 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
           event.threadId !== subscription.scopeThreadId
         )
           continue;
-        if (
-          !subscription.standing &&
-          subscription.scope !== "responsible" &&
-          subscription.automaticSlot === null
-        ) {
-          const operation = JSON.stringify([
-            actorEntityId,
-            event.activityId,
-            event.messageId,
-            subscription.instructions,
-            subscription.destinationConversationId,
-            subscription.destinationThreadId,
-          ]);
+        if (!subscription.standing && subscription.scope !== "responsible") {
+          const operation =
+            subscription.scope === "conversation"
+              ? JSON.stringify([actorEntityId, event.messageId])
+              : JSON.stringify([
+                  actorEntityId,
+                  event.activityId,
+                  event.messageId,
+                  subscription.instructions,
+                  subscription.destinationConversationId,
+                  subscription.destinationThreadId,
+                ]);
           if (seen.has(operation)) {
             // A replay may arrive after the narrower watch is paused or removed.
             yield* step(() => claimSubscriptionEvent(db, subscription, event));

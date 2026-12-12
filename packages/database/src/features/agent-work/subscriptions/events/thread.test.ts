@@ -10,6 +10,33 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("an automatic thread follow handles a teammate reply once despite a separate channel watch", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
+  const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] check tasks`);
+  const [follow] = await f.db
+    .select()
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.scopeThreadId, root.id));
+  const channel = await x.subscribeTo();
+  const reply = await x.post({ userId: "bob" }, "How many are ready to close?", root.id);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ subscriptionId: follow!.id, messageIds: [reply.id] }),
+  ]);
+
+  await x.run((db) => updateSubscription(db, follow!, { paused: true }, "owner"));
+  const [stored] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, reply.id));
+  await x.run((db) =>
+    routeMessage(db, { userId: "bob", organizationId: f.orgA }, stored!, "channel", true),
+  );
+  expect((await x.reload(channel)).eventsMatched).toBe(0);
+  await x.post({ userId: "bob" }, "New update", root.id);
+  expect((await x.reload(channel)).eventsMatched).toBe(1);
+});
+
 test("replaying a reply after pausing its thread watch cannot wake the overlapping channel watch", async () => {
   const x = await conversationSubscriptionFixture(f);
   const root = await x.post({ userId: "bob" }, "Report");
