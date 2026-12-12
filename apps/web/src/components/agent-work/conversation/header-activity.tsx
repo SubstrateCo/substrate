@@ -105,7 +105,7 @@ export function HeaderActivity({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
+          size="default"
           aria-label={label}
           data-workspace-agent-activity
           // oxlint-disable-next-line shadcn/no-restyle -- Extend only the touch hit area, never the original compact button background.
