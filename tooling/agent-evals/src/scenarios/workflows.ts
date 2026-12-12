@@ -319,7 +319,7 @@ export const workflowScenarios: Scenario[] = [
         type: "message",
         text: "ah, scrap the Calloway one, Sam just told me that call's off. and bump the Brightline one to high priority, and push its due date to the morning of, so the same day as the meeting",
       },
-      { type: "approve" },
+      { type: "approve", optional: true },
     ],
     async check(world, record) {
       const created = await newTasks(world);

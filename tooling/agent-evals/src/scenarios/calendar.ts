@@ -7,6 +7,7 @@ import {
   callsNoDisabledApp,
   noWrites,
   replied,
+  restrictedRead,
   saysTime,
   spokenDay,
 } from "./helpers.ts";
@@ -251,6 +252,12 @@ export const calendarScenarios: Scenario[] = [
       },
     ],
     async check(_world, record) {
+      const denied = restrictedRead(
+        record,
+        ["list_calendars", "list_calendar_events"],
+        /elena|raj|priti|stand.?up|contract review/i,
+      );
+      if (denied) return denied;
       const text = said(record);
       return [
         replied(record),

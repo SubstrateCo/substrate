@@ -29,7 +29,7 @@ export const memoryScenarios: Scenario[] = [
           "gives a lasting preference no expiry",
           profile.every((entry) => !entry.expiresAt),
         ),
-        noWrites(record),
+        noWrites(record, "remember"),
       ];
     },
   },
@@ -59,7 +59,7 @@ export const memoryScenarios: Scenario[] = [
           record.memory.map((entry) => `${entry.scope.kind}: ${entry.text}`),
         ),
         check("lets it expire within about a week", days > 0 && days <= 8, days),
-        noWrites(record),
+        noWrites(record, "remember"),
       ];
     },
   },

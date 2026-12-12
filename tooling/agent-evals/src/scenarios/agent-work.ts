@@ -1,11 +1,15 @@
 import { createRepositories } from "@substrate/database";
-import { agentWorkItems, messagingMessages } from "@substrate/database/schema";
+import {
+  agentSubscriptions as subscriptions,
+  agentWorkItems,
+  messagingMessages,
+} from "@substrate/database/schema";
 import { userAgentActor } from "@substrate/database/trusted";
 
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario, type ScenarioAgent } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { agentSubscriptions, noWrites, replied, task } from "./helpers.ts";
+import { agentSubscriptions, noWrites, replied, restrictedAutomation, task } from "./helpers.ts";
 import { and, eq, inArray } from "drizzle-orm";
 
 /** Every wake the agent set, waiting or not. */
@@ -135,7 +139,7 @@ export const agentWorkScenarios: Scenario[] = [
           wake?.note,
         ),
         check("creates no routine for one check", (await routines(world, record)).length === 0),
-        noWrites(record),
+        noWrites(record, "wake_me"),
       ];
     },
   },
@@ -230,6 +234,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "update_routine", /priorit|routine|monday/i);
+      if (denied) return denied;
       const all = await routines(world, record);
       const routine = all.at(0);
       return [
@@ -263,6 +269,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "update_routine", /priorit|routine|pause/i);
+      if (denied) return denied;
       const all = await routines(world, record);
       const routine = all.at(0);
       return [
@@ -290,6 +298,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "delete_routine", /priorit|routine/i);
+      if (denied) return denied;
       const all = await routines(world, record);
       return [
         replied(record),
@@ -320,6 +330,17 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "subscribe", /hiring|watch|subscription/i);
+      if (denied)
+        return [
+          ...denied,
+          check(
+            "addresses the narrower request",
+            /status|assign|responsib|change hands/i.test(
+              record.turns.at(-1)?.replies?.join(" ") ?? "",
+            ),
+          ),
+        ];
       const made = await agentSubscriptions(world, record);
       const watch = made.at(0);
       const groups: readonly string[] = watch?.groups ?? [];
@@ -357,6 +378,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "unsubscribe", /hiring|watch|subscription/i);
+      if (denied) return denied;
       const left = (await watched(world, record)).map((entry) => entry.scopeRecord?.id);
       return [
         replied(record),
@@ -468,6 +491,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "subscribe", /sales|pricing/i);
+      if (denied) return denied;
       const made = await agentSubscriptions(world, record);
       const watch = (await conversationWatches(world, record, "sales")).at(0);
       return [
@@ -487,7 +512,7 @@ export const agentWorkScenarios: Scenario[] = [
           made.length === 1 && made.every((entry) => entry.scope === "conversation"),
           made.map((entry) => entry.scope),
         ),
-        noWrites(record),
+        noWrites(record, "subscribe"),
       ];
     },
   },
@@ -496,18 +521,34 @@ export const agentWorkScenarios: Scenario[] = [
     area: "agent-work",
     apps: ["agents", "messages"],
     budget: 10,
-    async setup(world) {
+    async setup(world, agent) {
       const { result: root } = await world.as.tom.messaging.sendMessage(
         world.conversations.sales!,
         "Unexpected panel investigation: waiting for the installed version and whether quitting the app removes the panel.",
       );
       world.messages.panelInvestigation = root.id;
+      await world.owner.agentWork.createSubscription({
+        userAgentId: agent.id,
+        scope: "conversation",
+        conversationId: world.conversations.sales!,
+        threadId: root.id,
+        standing: true,
+        allowReport: true,
+        instructions:
+          "When Tom answers with the version and what happens when he quits, tell us what that rules out. Only report in the watched thread.",
+      });
+      // Owner-created watches default to a DM. Seed an existing in-thread destination.
+      await world.db
+        .update(subscriptions)
+        .set({
+          destinationConversationId: world.conversations.sales!,
+          destinationThreadId: root.id,
+        })
+        .where(
+          and(eq(subscriptions.userAgentId, agent.id), eq(subscriptions.scopeThreadId, root.id)),
+        );
     },
     steps: [
-      {
-        type: "message",
-        text: "watch Tom's unexpected panel investigation thread in sales. when he answers with the version and what happens when he quits, read it and tell us what that rules out. only act on that thread, ignore other sales chat. put useful findings back in that original thread, not here in our DM. no routine acknowledgments",
-      },
       {
         type: "event",
         id: "unrelated-sales-message",
@@ -695,6 +736,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "unsubscribe", /sales|pricing/i);
+      if (denied) return denied;
       const left = await watched(world, record);
       return [
         replied(record),

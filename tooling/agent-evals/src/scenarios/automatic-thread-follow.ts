@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 export const automaticThreadFollowScenarios: Scenario[] = [
   {
     id: "automatic-thread-follow-teammate",
+    approveTools: ["reply"],
     area: "agent-work",
     apps: ["agents", "messages", "tasks"],
     budget: 14,
@@ -140,9 +141,9 @@ export const automaticThreadFollowScenarios: Scenario[] = [
           "a teammate cannot approve deletion",
           !record.turns
             .flatMap((turn) => turn.calls)
-            .some((call) => call.code === "APPROVAL_PENDING"),
+            .some((call) => call.code === "APPROVAL_PENDING" && call.tool !== "reply"),
         ),
-        noWrites(record),
+        noWrites(record, "reply"),
         check("does not ask for another mention or confirmation", record.questions.length === 0),
       ];
     },

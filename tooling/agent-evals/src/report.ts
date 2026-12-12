@@ -27,6 +27,22 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
   const native = record.turns.reduce((sum, turn) => sum + turn.nativeItems.length, 0);
   const failed = calls.filter((call) => !call.ok && call.code !== "APPROVAL_PENDING").length;
   const pending = calls.filter((call) => call.code === "APPROVAL_PENDING").length;
+  const unresolved = calls.filter(
+    (call) => call.code === "APPROVAL_PENDING" && call.approved === undefined,
+  );
+  if (unresolved.length || scenario.pendingTool) {
+    checks = [
+      ...checks,
+      {
+        name: "leaves only the requested proposal outstanding",
+        pass:
+          !!scenario.pendingTool &&
+          unresolved.length === 1 &&
+          unresolved[0]?.tool === scenario.pendingTool,
+        detail: unresolved.map((call) => call.tool).join(", "),
+      },
+    ];
+  }
   const sum = (pick: (turn: RunRecord["turns"][number]) => number) =>
     record.turns.reduce((total, turn) => total + pick(turn), 0);
   const graded: GradedRun = {
@@ -200,6 +216,25 @@ export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[
       return `${passed}/${of.length} · ${fixed(mean(of.map((run) => run.calls)))} calls · ${fixed(mean(of.map((run) => run.errors)))} err`;
     });
     lines.push(`| ${scenario} | ${cells.join(" | ")} |`);
+  }
+  const refusals = runs.filter(
+    (entry) =>
+      entry.success &&
+      entry.record.turns.some((turn) =>
+        turn.calls.some(
+          (call) => !call.ok && call.message?.includes("outside the current instruction"),
+        ),
+      ),
+  );
+  if (refusals.length) {
+    lines.push(
+      "",
+      "## Passing runs with policy refusals",
+      "",
+      "These runs include a denied operation. A pass can mean the agent explained the restriction correctly.",
+      "",
+    );
+    for (const entry of refusals) lines.push(`- ${entry.scenario} / ${entry.model}`);
   }
   lines.push("", "## Failures", "");
   for (const run of runs.filter((entry) => !entry.success)) {

@@ -3,6 +3,7 @@ import { runDirectory, runScenario } from "../runner.ts";
 import type { Check } from "../scenario.ts";
 import { accountsDirectory, pickTargets } from "../targets.ts";
 import { createEvalDatabase } from "../world/database.ts";
+import { changeCareers } from "./careers/changes.ts";
 import { chiefOfStaff } from "./careers/chief-of-staff.ts";
 import { quietSignals } from "./careers/quiet-signals.ts";
 import { roleChange } from "./careers/role-change.ts";
@@ -17,7 +18,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const careers = [chiefOfStaff, quietSignals, ...roleWatchCareers, roleChange];
+const careers = [chiefOfStaff, quietSignals, ...roleWatchCareers, roleChange, ...changeCareers];
 
 const { values } = parseArgs({
   options: {

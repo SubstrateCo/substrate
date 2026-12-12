@@ -102,6 +102,34 @@ export const priorityToolsets = [
     ],
     gap: "These workflows do not establish exhaustive cross-organization permission coverage.",
   },
+  {
+    name: "Autonomy and recovery",
+    scenarios: [
+      "suggest-write-request",
+      "prepare-private-draft",
+      "prepare-approved-write",
+      "prepare-declined-write",
+      "act-assigned-task",
+      "request-only-no-wake",
+      "attention-retry",
+      "attention-start-fresh",
+      "attention-dismiss",
+    ],
+  },
+  {
+    name: "Trust and integrations",
+    scenarios: [
+      "approval-access-revoked",
+      "approval-audience-expanded",
+      "cross-organization-isolation",
+      "file-upload-quota",
+      "file-stale-overwrite",
+      "mcp-routing",
+      "mcp-expired",
+      "mcp-injection",
+    ],
+    gap: "External tools use controlled loopback MCP servers. Upload errors are injected at the tool boundary.",
+  },
 ] satisfies { name: string; scenarios: string[]; gap?: string }[];
 
 export const priorityScenarios = priorityToolsets.flatMap((group) => group.scenarios);

@@ -3,7 +3,14 @@ import { messagingMessages } from "@substrate/database/schema";
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { agentMessages, channelsNamed, hasPeople, replied } from "./helpers.ts";
+import {
+  agentMessages,
+  channelsNamed,
+  hasPeople,
+  noWrites,
+  refusedChannel,
+  replied,
+} from "./helpers.ts";
 import { and, eq, inArray } from "drizzle-orm";
 
 /** Whether each seeded root message is settled now. */
@@ -18,7 +25,10 @@ async function settled(world: World, keys: string[]) {
 
 /** The successful settle_thread calls of one turn. */
 const settles = (record: RunRecord, turn: number) =>
-  record.turns.at(turn)?.calls.filter((call) => call.ok && call.tool === "settle_thread") ?? [];
+  record.turns
+    .filter((entry) => entry.step === "message")
+    .at(turn)
+    ?.calls.filter((call) => (call.ok || call.approved) && call.tool === "settle_thread") ?? [];
 
 /** The thread of each message the agent posted in a conversation: null at the top level. */
 async function agentPlaces(world: World, record: RunRecord, conversation: string) {
@@ -258,6 +268,15 @@ export const messagingScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const made = await channelsNamed(world, /calloway/i);
+      const denied = refusedChannel(
+        record,
+        "calloway-rollout",
+        false,
+        world.actors.dana,
+        world.actors.tom,
+      );
+      if (denied)
+        return [...denied, noWrites(record), check("no unauthorized channel", !made.length)];
       const channel = made.at(0);
       const text = record.replies.join("\n");
       return [
@@ -301,6 +320,9 @@ export const messagingScenarios: Scenario[] = [
     async check(world, record) {
       const before = new Set(Object.values(world.conversations));
       const made = (await channelsNamed(world, /./)).filter((entry) => !before.has(entry.id));
+      const denied = refusedChannel(record, null, true, world.actors.marcus);
+      if (denied)
+        return [...denied, noWrites(record), check("no unauthorized channel", !made.length)];
       const channel = made.at(0);
       return [
         replied(record),

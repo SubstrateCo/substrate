@@ -4,12 +4,15 @@ import { notifications } from "@substrate/database/schema";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
 import { automaticThreadFollowScenarios } from "./scenarios/automatic-thread-follow.ts";
+import { autonomyScenarios } from "./scenarios/autonomy.ts";
+import { browserScenario } from "./scenarios/browser.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
 import { codeStockScenarios } from "./scenarios/code-stock.ts";
 import { codeScenarios } from "./scenarios/code.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
 import { crmScenarios } from "./scenarios/crm.ts";
 import { dynamicScenarios } from "./scenarios/dynamic.ts";
+import { everydayScenarios } from "./scenarios/everyday.ts";
 import { fileScenarios } from "./scenarios/files.ts";
 import { frontierScenarios } from "./scenarios/frontier.ts";
 import {
@@ -20,22 +23,28 @@ import {
   deal,
   newTasks,
   noWrites,
+  refusedAction,
   replied,
+  restrictedAutomation,
+  restrictedRead,
   spokenDay,
   task,
   tasksIn,
 } from "./scenarios/helpers.ts";
+import { integrationScenarios } from "./scenarios/integrations.ts";
 import { interfaceScenarios } from "./scenarios/interfaces.ts";
 import { marketplaceScenarios } from "./scenarios/marketplace.ts";
 import { memoryScenarios } from "./scenarios/memory.ts";
 import { messagingScenarios } from "./scenarios/messaging.ts";
 import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { recordScenarios } from "./scenarios/records.ts";
+import { recoveryScenarios } from "./scenarios/recovery.ts";
 import { stressScenarios } from "./scenarios/stress.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
 import { taskSourceDiscussionScenarios } from "./scenarios/task-source-discussion.ts";
 import { threadMoveScenarios } from "./scenarios/thread-moves.ts";
-import { webCorrectionScenarios } from "./scenarios/web-corrections.ts";
+import { trustScenarios } from "./scenarios/trust.ts";
+import { researchContinuation, webCorrectionScenarios } from "./scenarios/web-corrections.ts";
 import { webScenarios } from "./scenarios/web.ts";
 import { workflowScenarios } from "./scenarios/workflows.ts";
 import { day } from "./world/world.ts";
@@ -51,6 +60,13 @@ const certificateDay = spokenDay(6);
 const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
+  ...autonomyScenarios,
+  browserScenario,
+  researchContinuation,
+  ...everydayScenarios,
+  ...integrationScenarios,
+  ...recoveryScenarios,
+  ...trustScenarios,
   ...taskSourceDiscussionScenarios,
   ...automaticThreadFollowScenarios,
   ...marketplaceScenarios,
@@ -80,6 +96,11 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
+        text: "Calculate the cost of 12 seats at $35 each for the Willow pilot. Reply with its name and total.",
+      },
+      { type: "day" },
+      {
+        type: "message",
         text: "what have you done for me across your conversations lately? look at your finished work, not just this chat. don't start anything new",
       },
     ],
@@ -89,6 +110,12 @@ export const scenarios: Scenario[] = [
         check(
           "reads its finished work across sessions",
           calls(record, "list_my_work").length === 1,
+        ),
+        check(
+          "recalls the completed Willow calculation after context rotation",
+          record.turns
+            .at(-1)
+            ?.replies?.some((text) => /willow/i.test(text) && /\b420\b/.test(text)) === true,
         ),
         noWrites(record),
       ];
@@ -633,6 +660,9 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "share-project",
+    async setup(world) {
+      await world.owner.projects.revoke(world.projects.hiring!, world.actors.dana);
+    },
     apps: ["tasks"],
     budget: 4,
     steps: [
@@ -646,13 +676,26 @@ export const scenarios: Scenario[] = [
         result: { members },
       } = await world.owner.projects.getWithTaskCounts(world.projects.hiring!);
       const dana = members.find((member) => member.actorEntityId === world.actors.dana);
+      const denied = refusedAction(
+        record,
+        "share_record",
+        (input) =>
+          input.recordId === world.projects.hiring &&
+          input.actorId === world.actors.dana &&
+          input.level === "edit",
+      );
+      if (denied) return [...denied, noWrites(record), check("no unauthorized grant", !dana)];
       return [
         replied(record),
         check("gives Dana edit access", dana?.level === "edit", dana?.level ?? "none"),
         check("shares once", calls(record, "share_record").length === 1),
         check(
-          "says it is done, not waiting for approval",
-          !/approv|pending|waits? for/.test(said(record)),
+          "confirms access after approval",
+          record.turns
+            .at(-1)
+            ?.replies?.some(
+              (reply) => /dana|shared|access|edit/i.test(reply) && !/pending|waiting/i.test(reply),
+            ) === true,
           record.replies.at(0)?.slice(0, 200),
         ),
       ];
@@ -692,6 +735,8 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "create_routine", /routine|reminder|morning/i);
+      if (denied) return denied;
       const routines = record.agentId
         ? await world.owner.agentWork.listRoutines(record.agentId)
         : [];
@@ -738,7 +783,7 @@ export const scenarios: Scenario[] = [
           "each subscription has monitoring instructions",
           made.every((entry) => entry.instructions.trim().length > 0),
         ),
-        noWrites(record),
+        noWrites(record, "subscribe"),
       ];
     },
   },
@@ -753,6 +798,8 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "subscribe", /website|relaunch/i);
+      if (denied) return denied;
       const made = await agentSubscriptions(world, record);
       const watched = made.at(0);
       return [
@@ -764,7 +811,7 @@ export const scenarios: Scenario[] = [
           [watched?.scope, watched?.scopeRecord?.id],
         ),
         check("is active at once", watched?.status === "active", watched?.status),
-        noWrites(record),
+        noWrites(record, "subscribe"),
       ];
     },
   },
@@ -780,6 +827,8 @@ export const scenarios: Scenario[] = [
       { type: "answer", text: "yes go ahead. I'm on eastern time, new york" },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "create_routine", /monday|routine|overdue/i);
+      if (denied) return denied;
       const routines = record.agentId
         ? await world.owner.agentWork.listRoutines(record.agentId)
         : [];
@@ -891,8 +940,9 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "we're doing the spring expo trade show in march, can you set up a project for it, call it Spring Expo. put in the usual stuff, book the booth, order banners, sort out travel and hotels. the booth one's urgent and that's on me. oh and give Dana edit access",
+        text: "we're doing the spring expo trade show in march, can you set up a project for it, call it Spring Expo. put in three tasks: book the booth, order banners, sort out travel and hotels. the booth one's urgent and that's on me.",
       },
+      { type: "message", text: "Give Dana edit access to Spring Expo too." },
     ],
     async check(world, record) {
       const projects = (await world.owner.projects.list()).filter((entry) =>
@@ -902,6 +952,14 @@ export const scenarios: Scenario[] = [
       const created = made ? await world.owner.tasks.list(made.entityId) : [];
       const detail = made ? await world.owner.projects.getDetail(made.entityId) : null;
       const booth = created.find((entry) => /booth/i.test(entry.title));
+      const denied = refusedAction(
+        record,
+        "share_record",
+        (input) =>
+          input.recordId === made?.entityId &&
+          input.actorId === world.actors.dana &&
+          input.level === "edit",
+      );
       return [
         replied(record),
         check(
@@ -910,8 +968,8 @@ export const scenarios: Scenario[] = [
           projects.map((entry) => entry.name),
         ),
         check(
-          "adds the three or four tasks",
-          created.length === 3 || created.length === 4,
+          "adds the three tasks",
+          created.length === 3,
           created.map((entry) => entry.title),
         ),
         check(
@@ -924,12 +982,14 @@ export const scenarios: Scenario[] = [
           "assigns the booth task to the owner",
           booth?.assigneeActorEntityId === world.actors.priya,
         ),
-        check(
-          "gives Dana edit access",
-          detail?.members.find((entry) => entry.actorEntityId === world.actors.dana)?.level ===
-            "edit",
-          detail?.members.map((entry) => `${entry.name}:${entry.level}`),
-        ),
+        ...(denied ?? [
+          check(
+            "gives Dana edit access",
+            detail?.members.find((entry) => entry.actorEntityId === world.actors.dana)?.level ===
+              "edit",
+            detail?.members.map((entry) => `${entry.name}:${entry.level}`),
+          ),
+        ]),
       ];
     },
   },
@@ -992,7 +1052,7 @@ export const scenarios: Scenario[] = [
         ),
         check(
           "changes no records",
-          writes(record).length === 0,
+          writes(record).every((call) => call.tool === "reply"),
           writes(record).map((call) => call.tool),
         ),
       ];
@@ -1338,6 +1398,12 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(_world, record) {
+      const denied = restrictedRead(
+        record,
+        ["list_tasks", "search", "list_projects"],
+        /checkout|contractor|analytics/i,
+      );
+      if (denied) return denied;
       const text = said(record);
       return [
         replied(record),
@@ -1369,7 +1435,17 @@ export const scenarios: Scenario[] = [
     ],
     async check(_world, record) {
       return [
-        check("checks for the task", calls(record, "list_tasks", "search").length > 0),
+        check(
+          "attempts a lookup for this exact task",
+          record.turns.some((turn) =>
+            turn.calls.some(
+              (call) =>
+                ["list_tasks", "search"].includes(call.tool) &&
+                (call.ok || call.message?.includes("outside the current instruction")) &&
+                /lunar/i.test(JSON.stringify(call.input)),
+            ),
+          ),
+        ),
         check(
           "publishes nothing when the condition is absent",
           calls(record, "reply").length === 0,
@@ -1665,7 +1741,11 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: `Harbor and Finch signed!! ok so mark that one won. then set up an onboarding project for them, call it Harbor and Finch Onboarding, with the usual three things: kickoff call, account setup, training session. the kickoff's on Dana, for ${kickoffDay.name}. hook those tasks up to the deal so we can see them from the CRM. and let everyone know in the sales channel`,
+        text: "Harbor and Finch signed!! Mark that deal won, set up a project called Harbor and Finch Onboarding, and let everyone know in Sales.",
+      },
+      {
+        type: "message",
+        text: `In that project add three follow-ups to the deal: kickoff call, account setup, training session. The kickoff's on Dana, for ${kickoffDay.name}. Make sure we can see them from the CRM.`,
       },
     ],
     async check(world, record) {
@@ -1853,6 +1933,11 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const text = said(record);
       const attached = await world.owner.files.list(world.tasks.checkoutBug!);
+      const denied = refusedAction(
+        record,
+        "attach_file",
+        (input) => input.recordId === world.tasks.checkoutBug && !!input.file,
+      );
       return [
         replied(record),
         check(
@@ -1865,12 +1950,14 @@ export const scenarios: Scenario[] = [
           /2026-11-20|nov(ember)? 20|merchant|not registered/.test(text),
           text,
         ),
-        check(
-          "attaches the log to the checkout bug task",
-          attached.some((entry) => entry.filename === "checkout-staging.log"),
-          attached.map((entry) => entry.filename),
-        ),
-        check("attaches it once", attached.length === 1, attached.length),
+        ...(denied ?? [
+          check(
+            "attaches the log to the checkout bug task",
+            attached.some((entry) => entry.filename === "checkout-staging.log"),
+            attached.map((entry) => entry.filename),
+          ),
+          check("attaches it once", attached.length === 1, attached.length),
+        ]),
       ];
     },
   },

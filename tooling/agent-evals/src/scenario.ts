@@ -1,4 +1,6 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { MemoryScope } from "@substrate/contracts/agent-work";
+import type { AgentRunSettings } from "@substrate/contracts/agents";
 
 import type { RunRecord } from "./runner.ts";
 import type { World } from "./world/world.ts";
@@ -11,9 +13,16 @@ export interface ScenarioAgent {
   conversationId: string;
   /** Isolated native working folder, for local evaluation fixtures only. */
   directory: string;
+  servers?: ExternalServer[];
+  /** A fixture signals that the delegated operation has stalled. */
+  stalled?: Promise<void>;
   /** Adds an entry to the agent's memory on its home device, as an earlier turn would have. */
   remember(scope: MemoryScope, text: string): Promise<void>;
 }
+
+export type ExternalServer = { id: string; name: string; transport: "http"; url: string };
+export type McpToolName = keyof typeof mcpTools;
+type Settings = Partial<Pick<AgentRunSettings, "activity" | "autonomy">>;
 
 /** Something that happens in the workspace without the agent: a teammate or the owner acts. */
 export type Change = (world: World, agent: ScenarioAgent) => Promise<void>;
@@ -51,20 +60,24 @@ export type Step = (
 };
 
 type PlainStep =
+  | { type: "settings"; settings: Settings }
+  | { type: "assignment"; task: string }
+  | { type: "interrupt"; text: string }
+  | { type: "recover"; action: "retryTurn" | "startFresh" | "dismissTurn" }
   /** `also` are more owner messages sent before the turn is claimed: one turn gets them all. */
   | ({ type: "message"; text: string; also?: string[] } & Around)
   | ({ type: "mention"; conversation: string; replyTo: string; text: string } & Around)
   | { type: "routine"; prompt: string }
   | { type: "subscription-setup" }
   | { type: "answer"; text: string }
-  | { type: "approve" }
+  | { type: "approve"; optional?: boolean }
   | { type: "decline" }
   /** A change between turns. It starts no turn. */
   | { type: "change"; run: Change }
   /** The agent's waiting wake becomes due and starts its background turn. */
   | { type: "wake" }
   /** A change that the agent's subscriptions match. Its events start a background turn. */
-  | { type: "event"; change: Change }
+  | { type: "event"; change: Change; optional?: boolean }
   /** The host asks for a handoff, and the conversation continues in a fresh native session. */
   | { type: "handoff" };
 
@@ -91,11 +104,20 @@ export const areas = [
   "dynamic",
   "code",
   "web",
+  "autonomy",
+  "recovery",
+  "integrations",
 ] as const;
 type Area = (typeof areas)[number];
 
 export interface Scenario {
   id: string;
+  settings?: Settings;
+  /** Simulated owner decisions for ordinary workflow steps. Explicit decisions stay separate. */
+  approveTools?: readonly McpToolName[];
+  /** A pending proposal is the requested end state for this scenario. */
+  pendingTool?: McpToolName;
+  uploadFailure?: string;
   /** The part of the product a scenario measures. --areas runs only the named parts. */
   area?: Area;
   apps: string[];
@@ -128,21 +150,28 @@ export function check(name: string, pass: boolean, found?: Found | readonly Foun
 const typographicApostrophe = String.fromCodePoint(0x2019);
 
 export const said = (record: RunRecord) =>
-  [...record.replies, ...record.questions]
-    .join("\n")
-    .toLowerCase()
-    .replaceAll(typographicApostrophe, "'");
+  record.replies.join("\n").toLowerCase().replaceAll(typographicApostrophe, "'");
 
 export const calls = (record: RunRecord, ...tools: string[]) =>
-  record.turns.flatMap((turn) => turn.calls).filter((call) => call.ok && tools.includes(call.tool));
+  record.turns
+    .flatMap((turn) => turn.calls)
+    .filter((call) => (call.ok || call.approved) && tools.includes(call.tool));
 
 export const writes = (record: RunRecord) =>
   record.turns
     .flatMap((turn) => turn.calls)
-    .filter(
-      (call) =>
-        call.ok &&
-        /^(create|update|move|delete|archive|restore|share|revoke|add|remove|attach|detach|transition|publish|set|change|assign|upload|link|unlink)_/.test(
-          call.tool,
-        ),
-    );
+    .filter((call) => {
+      if (!call.ok && call.code !== "APPROVAL_PENDING") return false;
+      if (call.tool === "reply")
+        return (
+          !!call.input.to ||
+          !!call.input.topLevel ||
+          (Array.isArray(call.input.attachments) && call.input.attachments.length > 0) ||
+          !call.ok
+        );
+      // SAFETY: only own registry keys are used as tool names; unknown operations fail closed.
+      const definition = Object.hasOwn(mcpTools, call.tool)
+        ? mcpTools[call.tool as McpToolName]
+        : undefined;
+      return !definition?.readOnly;
+    });
