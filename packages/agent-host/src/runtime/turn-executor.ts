@@ -433,9 +433,8 @@ export function createTurnExecutor(
       return needsAttention(ref, "failed", "The agent is not set up on this desktop.");
     const recovery = turn.attempt > 1 || turn.resumesTurnId !== null || turn.recoveries > 0;
     const direct = turn.kind === "interactive" && !recovery && !turn.handoff;
-    const workspaceGranted = turn.nativeAccess === "workspace";
-    const isolated =
-      !direct || !workspaceGranted || hostTurn.items.some((item) => item.source === "record_event");
+    // Limit the context the host supplies. Native permissions belong to the harness.
+    const isolated = !direct || hostTurn.items.some((item) => item.source === "record_event");
     const native = await nativeSession(hostTurn, agent.harness);
     const main = session.kind !== "memory";
     if (session.kind === "memory") {
@@ -579,23 +578,23 @@ export function createTurnExecutor(
           ? []
           : await context.store.mcpConnections.forAgent(org, session.userAgentId),
     };
-    if (isolated) open.isolation = "host-tools";
-    else {
+    if (!isolated) {
       if (managed.workspace) open.workspace = managed.workspace;
       if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     }
     let opened;
     try {
       if (!context.transportAvailable()) return;
+      // Omitting the resume ID alone still lets the worker reuse an idle session.
+      if (isolated && main)
+        await context.harness.execute({
+          type: "close",
+          organizationId: org,
+          sessionId: session.id,
+        });
       opened = await context.harness.execute(open);
     } catch (error) {
       const failure = classifyFailure(error);
-      if (failure.code === "unsupported-capability" && isolated)
-        return needsAttention(
-          ref,
-          "failed",
-          "This harness cannot run isolated work. Choose a supported harness or update it.",
-        );
       if (failure.code === "resume-failed")
         return needsAttention(
           ref,
@@ -610,13 +609,6 @@ export function createTurnExecutor(
           "The agent's working folder is missing or can't be used. Choose another in its settings.",
         );
       return needsAttention(ref, "failed", "The agent could not start. Check its harness setup.");
-    }
-    if (
-      isolated &&
-      (opened.isolation !== "host-tools" || opened.resumed || !opened.capabilities.noAskProfile)
-    ) {
-      await closeNative(session.id);
-      return needsAttention(ref, "failed", "The harness did not confirm the requested isolation.");
     }
     if (!isolated && session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)
       await context.store.nativeSessions.opened(
@@ -688,7 +680,6 @@ export function createTurnExecutor(
         turnId: turn.id,
         generation: turn.generation,
         mode: turn.kind,
-        isolation: open.isolation,
         input: { inputIds: loaded.remaining.map((item) => item.id), text: envelope },
         context: { turnId: turn.id, attempt: turn.attempt },
       });
@@ -883,7 +874,6 @@ export function createTurnExecutor(
         turnId: state.turnId,
         generation: state.generation,
         mode: state.kind,
-        isolation: state.isolated ? "host-tools" : undefined,
         input: { inputIds: state.items.map((item) => item.id), text: unsentAnswerNudge },
         context: { turnId: state.turnId, attempt: state.attempt },
       });

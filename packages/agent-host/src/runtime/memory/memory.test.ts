@@ -566,7 +566,7 @@ test("a failed review leaves the cursor and waits thirty minutes, including afte
   expect(f.hostCalls("submitReflect")).toHaveLength(2);
 });
 
-test("an isolated automatic retry cannot read or consume the next direct turn's memory delta", async () => {
+test("an automatic retry cannot read or consume the next direct turn's memory delta", async () => {
   await f.runtime.start();
   const first = await f.message();
   await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });

@@ -40,8 +40,6 @@ export type ResolvedMcpServer =
     };
 
 export interface AdapterContext {
-  /** Only the host's leased tools; no native tools or ambient configuration. */
-  isolation?: "host-tools";
   log?: AcpDiagnosticLog;
   model?: HarnessAgent["model"];
   directory: string;
@@ -71,7 +69,6 @@ export interface TurnOptions {
 }
 
 export interface NativeAdapter {
-  readonly isolation?: "host-tools";
   readonly capabilities: AdapterCapabilities;
   readonly nativeSessionId: string;
   /** Resolves when the native turn ends. Events stream through AdapterContext.emit meanwhile. */

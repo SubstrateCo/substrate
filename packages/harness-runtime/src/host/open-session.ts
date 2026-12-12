@@ -16,7 +16,7 @@ import type { HostTools } from "../adapters/tool-label.ts";
 import type { AdapterContext, EventScope, NativeAdapter } from "../adapters/types.ts";
 import { writeAgentFiles } from "../agent-folder/config.ts";
 import { prefixFilePath } from "../agent-folder/prefix-files.ts";
-import { HarnessError, unsupported } from "../errors.ts";
+import { HarnessError } from "../errors.ts";
 import type { McpLease, McpLeaseOptions } from "../mcp/mcp.ts";
 import type { SessionServers } from "../mcp/session-servers.ts";
 import { agentDirectory, keeperDirectory, workspaceDirectory } from "../paths.ts";
@@ -58,11 +58,6 @@ export async function openNativeSession(
   lifecycle: SessionLifecycle,
   options: OpenSessionOptions,
 ): Promise<LiveSession> {
-  const { isolation } = command;
-  const ambient = command.workspace !== undefined || command.mcpServers.length > 0;
-  const resume = command.nativeSessionId !== undefined || command.requireResume;
-  if (isolation !== undefined && (agent.harness !== "claude" || ambient || resume))
-    unsupported("This session cannot provide an isolated native profile.");
   const keeper = folderKind(command.folder) === "keeper";
   const folder = keeper
     ? await keeperDirectory(options.accountDirectory, command.organizationId, agent.id)
@@ -71,17 +66,16 @@ export async function openNativeSession(
   const workspace = command.workspace
     ? await workspaceDirectory(options.accountDirectory, command.workspace)
     : undefined;
-  if (!isolation)
-    await writeAgentFiles(
-      folder,
-      keeper ? { ...agent, instructions: "", managedSkills: [] } : agent,
-      {
-        replaceInstructions: true,
-        resetInstructions: keeper,
-      },
-    );
+  await writeAgentFiles(
+    folder,
+    keeper ? { ...agent, instructions: "", managedSkills: [] } : agent,
+    {
+      replaceInstructions: true,
+      resetInstructions: keeper,
+    },
+  );
   const prefix =
-    (isolation && !keeper) || (workspace && !definition.managedEnvironment)
+    workspace && !definition.managedEnvironment
       ? `${command.prefix}\n${agent.instructions}`
       : command.prefix;
   const tools = agent.tools?.[folderKind(command.folder)];
@@ -93,7 +87,6 @@ export async function openNativeSession(
         tools,
         folder,
         workingFolder: workspace,
-        isolation,
       })
     : undefined;
   lifecycle.lease = lease;
@@ -115,7 +108,6 @@ export async function openNativeSession(
     );
     if (lifecycle.state === "closing") releaseSessionResources(lifecycle);
     const context: AdapterContext = {
-      isolation,
       log,
       authChanged: () => {
         if (!options.isDisposed() && lifecycle.state !== "closing")
@@ -150,10 +142,6 @@ export async function openNativeSession(
       adapter = await options.connect(agent.harness, context, prefix);
       resumed = false;
     }
-    if (isolation && (adapter.isolation !== isolation || !adapter.capabilities.noAskProfile)) {
-      await adapter.disconnect();
-      unsupported("The adapter did not establish the requested isolation.");
-    }
     const ref: HarnessSessionRef = {
       id: command.sessionId,
       organizationId: command.organizationId,
@@ -162,7 +150,6 @@ export async function openNativeSession(
       nativeSessionId: adapter.nativeSessionId,
       folder: command.folder,
       capabilities: { ...adapter.capabilities },
-      isolation: adapter.isolation,
       resumed,
     };
     live = Object.assign(lifecycle, {

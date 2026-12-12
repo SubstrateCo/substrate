@@ -140,7 +140,7 @@ function attentionReason(
 }
 const iso = (time: number) => new Date(time).toISOString();
 
-function fakeControlPlane(clock: () => number, nativeAccess: "workspace" | "host-tools") {
+function fakeControlPlane(clock: () => number) {
   const sessions = new Map<string, HostSession>();
   const turns = new Map<string, ServerTurn>();
   const claimQueue: string[] = [];
@@ -235,7 +235,7 @@ function fakeControlPlane(clock: () => number, nativeAccess: "workspace" | "host
 
   function view(turn: ServerTurn): HostTurn {
     return structuredClone({
-      turn: { ...turn.turn, nativeAccess },
+      turn: turn.turn,
       session: sessions.get(turn.session.id) ?? turn.session,
       items: turn.items.filter(
         (entry) => entry.status === "submitted" || entry.status === "uncertain",
@@ -614,7 +614,6 @@ export async function runtimeFixture(
   options: {
     path?: string;
     capabilities?: Partial<AdapterCapabilities>;
-    nativeAccess?: "workspace" | "host-tools";
     /** Every native connect fails, as when the native session is gone. */
     failOpen?: boolean;
     now?: number;
@@ -630,13 +629,13 @@ export async function runtimeFixture(
   let now = options.now ?? Date.parse("2026-06-01T10:00:00Z");
   const apps: AppSettings = { organizationId, enabledApps: ["messages", "agents"] };
   const messages = new Map<string, AgentSourceMessage>();
-  const control = fakeControlPlane(() => now, options.nativeAccess ?? "workspace");
+  const control = fakeControlPlane(() => now);
   const requestPosts: { method: string; body: unknown }[] = [];
   let answers: AgentRequestDelivery[] = [];
   const commands: HarnessCommand[] = [];
   const changes: AgentWorkChange[] = [];
   const stillQueued: string[] = [];
-  const capabilities = { ...noCapabilities, noAskProfile: true, ...options.capabilities };
+  const capabilities = { ...noCapabilities, ...options.capabilities };
   const timers: {
     at: number;
     callback: () => void;
@@ -729,7 +728,6 @@ export async function runtimeFixture(
     if (options.failOpen) throw new Error("The native session is gone.");
     const native: FakeNative = { context };
     const adapter: NativeAdapter = {
-      isolation: context.isolation,
       capabilities: { ...capabilities },
       nativeSessionId: resumeId ?? `native-${++nativeCount}`,
       turn: () =>

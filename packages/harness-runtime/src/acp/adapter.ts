@@ -15,7 +15,6 @@ import { adapterCapabilities } from "./capabilities.ts";
 import { AcpClient } from "./client.ts";
 import type { AcpConnectDeps } from "./connection/connection.ts";
 import { diagnosticError } from "./connection/diagnostics.ts";
-import { compareVersions } from "./detect/detect.ts";
 import type {
   AcpClientRequest,
   AcpDriverConnection,
@@ -161,8 +160,12 @@ class AcpAdapter {
 
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
     if (this.closed) return request.cancelled();
-    const interactive = this.turnState?.mode === "interactive" && !this.context.isolation;
-    if (!this.client.owns(request.sessionId) || !interactive) return request.deny();
+    if (
+      !this.client.owns(request.sessionId) ||
+      !this.turnState ||
+      this.turnState.mode === "unattended"
+    )
+      return request.deny();
     this.flush();
     let requestId: string | undefined;
     try {
@@ -205,26 +208,6 @@ class AcpAdapter {
       this.tools?.registration.declaration,
     );
     const setup: AcpSessionSetup = { cwd: context.directory, mcpServers };
-    // Bundled claude-agent-acp dist/v1/acp-agent.js:7537,7645,7683 and
-    // dist/v2/agent.js:927,956 pass these options through to the SDK.
-    // claude-agent-sdk/sdk.d.ts:1780,1817,2464,2513; Claude Code 2.1.337 --help.
-    if (context.isolation) {
-      setup.meta = {
-        claudeCode: {
-          options: {
-            tools: [],
-            settingSources: [],
-            strictMcpConfig: true,
-            allowDangerouslySkipPermissions: false,
-            env: { ENABLE_TOOL_SEARCH: "false" },
-            allowedTools: context.lease ? [`mcp__${context.lease.server}`] : [],
-            settings: { autoMemoryEnabled: false, disableAllHooks: true },
-            persistSession: false,
-            extraArgs: { restricted: null, "disable-slash-commands": null },
-          },
-        },
-      };
-    }
     if (context.managedDirectory) {
       if (!capabilities.additionalDirectories)
         unsupported(`Installed ${options.launch.harness} cannot work in another folder.`);
@@ -399,7 +382,6 @@ class AcpAdapter {
     const connection = this.connection;
     const commands = this.client.commands;
     const adapter: NativeAdapter = {
-      isolation: this.context.isolation,
       get capabilities(): AdapterCapabilities {
         return adapterCapabilities(connection.capabilities, commands);
       },
@@ -420,15 +402,6 @@ export async function createAcpAdapter(
   options: AcpConnectOptions,
   deps: AcpAdapterDeps = {},
 ): Promise<NativeAdapter> {
-  if (
-    options.context.isolation &&
-    (options.launch.harness !== "claude" ||
-      compareVersions(options.launch.version, "2.1.337") < 0 ||
-      options.context.managedDirectory ||
-      options.context.mcpServers?.length ||
-      options.resumeId)
-  )
-    unsupported("Installed harness cannot isolate native tools.");
   const session = new AcpAdapter(options.context);
   const setupSignal = AbortSignal.timeout(deps.setupTimeoutMs ?? setupTimeoutMs);
   try {

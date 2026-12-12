@@ -77,7 +77,7 @@ The server charges starts, tool calls, proposals, reported tokens and elapsed ti
 | Prepare  | Investigate and draft privately. Propose unrequested changes. |
 | Act      | Perform permitted operations within authorized scope.         |
 
-An explicit instruction is separate from independent initiative. Approvals required by a tool still apply at Act. The server grants host tools only, including for direct requests. The desktop opens an isolated Claude session without workspace access, native tools or external MCP servers. An adapter that cannot enforce this profile cannot run the turn.
+An explicit instruction is separate from independent initiative. Approvals required by a Substrate tool still apply at Act. Direct requests can reuse the agent's session and configured workspace. For automatic work, retries, handoffs and assignments, the host starts a fresh session without passing the workspace or connected MCP servers. The harness controls its own native tools and permissions.
 
 For a routine or standing instruction, **Allow one report** authorizes one text reply to the saved destination per run or batch. It defaults off, including for existing automations. Without permission, a scheduled report or shared subscription report goes to the owner as a proposal for that specific text and destination. Approval does not enable future sends. A new request ID does not grant a second automatic send. The server checks the current revision, destination and permission again in the publishing transaction. A private subscription suggestion can still go to the owner's agent DM.
 

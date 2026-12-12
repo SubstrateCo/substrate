@@ -27,7 +27,6 @@ const {
 } = runtimeLimits.mcp;
 
 export interface McpLeaseOptions {
-  isolation?: "host-tools";
   organizationId: string;
   agentId: string;
   sessionId: string;
@@ -203,7 +202,6 @@ async function callTool<Binding>(
       sessionId,
       binding: turn.binding,
       readFile: (path, maxBytes) => {
-        if (lease.options.isolation) throw new Error("Local file reads are disabled.");
         if (!live() || lease.context !== turn)
           throw new Error("The file read belongs to an inactive turn.");
         return readSessionFile(workingFolder ? [workingFolder, folder] : [folder], path, maxBytes);
@@ -223,11 +221,10 @@ async function callTool<Binding>(
         ],
       };
     }
-    if (lease.options.isolation && result.download) return unavailable;
     const file = await fileResult(result, folder, turn.turnId);
     if (file) return file;
     const { data } = result;
-    const policy = lease.options.isolation ? "inline" : provider.outputPolicy(name);
+    const policy = provider.outputPolicy(name);
     const sequence = (outputs.get(name) ?? 0) + 1;
     if (policy === "offload") outputs.set(name, sequence);
     const offloaded =
