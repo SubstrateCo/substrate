@@ -1,0 +1,119 @@
+
+// Depth-separated layers of motes, each moving with its own parallax and focus.
+float3 motes(float2 p,float t){
+    float3 light=float3(0.);
+    for(int i=0;i<7;i++){
+        float f=float(i)/6.;
+        float2 u=p*(42.-38.*f)+float2(.33,-.09)*t*(.1+f);
+        float2 cell=floor(u);
+        float s=hash(cell+29.);
+        float2 v=fract(u)-.21-.58*float2(hash(cell),hash(cell+8.));
+        float d=length(v);
+        float blur=.031+.067*pow(f,8.);
+        light+=mix(ice,float3(1.,.73,.46),s)*pow(hash(cell+93.),14.)*
+            (.53*exp(-d*d/(blur*blur))+.092*exp(-d*9.))*(1.-.93*f*f);
+    }
+    return light;
+}
+// Front-to-back integration through a tilted, turbulent shell.
+float3 veil(float2 p,float t){
+    float3 rd=normalize(float3(p,1.52));
+    float3 ro=float3(-.15+.048*t,.04,-2.46+.13*t);
+    float3 sum=float3(0.);
+    float transmit=1.;
+    float jitter=hash(floor(p*820.));
+    for(int j=0;j<30;j++){
+        float depth=.66+.087*(float(j)+jitter);
+        float3 v=ro+rd*depth;
+        v.yz=turn(v.yz,.79);
+        v.xy=turn(v.xy,.32+.049*t);
+        float r=length(v.xy);
+        float2 q=v.xy*3.3+v.z*1.7;
+        float a=noise(q+noise(q*2.3));
+        float b=noise(q*3.+a*3.4);
+        float density=exp(-abs(v.z+.31*a+.21*b-.27)*14.-abs(r-.73)*3.6);
+        float dust=density*(.1+.8*b*b+.18*noise(q*10.));
+        float3 tint=mix(ice,fire,smoothstep(.24,.78,a+.2*v.x));
+        float lum=pow(.9-b*.83,3.)*1.7+.06;
+        sum+=transmit*tint*lum*density*1.34;
+        transmit*=exp(-dust*.85);
+    }
+    return sum+transmit*(space(p)+flare(p+float2(.085-.028*t,0.))*.72);
+}
+// A fixed-radius sphere under a moving strip of light. Highlights follow the
+// surface normal instead of sliding across a scaled texture.
+float3 pearl(float2 p,float t,float3 tint){
+    float r=length(p);
+    float z=sqrt(max(0.,1.-r*r));
+    float3 n=float3(p,z);
+    float3 l=normalize(float3(-.8+.22*t,.54,-.36));
+    float3 v=n;
+    v.xz=turn(v.xz,t*.17);
+    float vein=fb(v.xy*5.+v.z*2.+fb(v.zy*8.));
+    float facing=max(0.,dot(l,n));
+    float3 ref=reflect(float3(0.,0.,-1.),n);
+    float shine=pow(max(0.,dot(ref,l)),34.);
+    float3 shell=tint*((.03+vein*vein*1.2)*facing+.05*vein);
+    shell+=float3(.91,.93,1.)*shine*.57;
+    float rim=pow(1.-z,4.)*(.12+facing*1.92);
+    float3 c=mix(shell+rim*tint,float3(0.),smoothstep(.997,1.001,r));
+    return c+tint*exp(-abs(r-1.)*30.)*(.15+.4*facing);
+}
+float3 trio(float2 p,float t){
+    p.y-=.058;
+    float3 c=space(p)*.46;
+    float arrival=smoothstep(1.,5.7,t);
+    for(int j=0;j<3;j++){
+        float i=float(j);
+        float a=i*2.094395+t*.59;
+        float3 pos=float3(cos(a),sin(a),0.)*(.46-.46*arrival);
+        pos.yz=turn(pos.yz,1.07);
+        pos.xy=turn(pos.xy,-.13);
+        float3 tint=j==0?ice:(j==1?fire:float3(1.,.83,.52));
+        float2 delta=p-pos.xy/(1.+pos.z*.48);
+        float d=length(delta);
+        float radius=(.068+.034*arrival)/(1.+pos.z*.48);
+        c+=tint*(.009/(d+.004)+.81*exp(-d*12.));
+        c+=pearl(delta/radius,t,tint)*2.3;
+        for(int k=0;k<24;k++){
+            float delay=float(k)*.04;
+            float3 hist=float3(cos(a-delay),sin(a-delay),0.)*(.46-.46*smoothstep(1.,5.7,t-delay/.59));
+            hist.yz=turn(hist.yz,1.07);
+            hist.xy=turn(hist.xy,-.13);
+            float sep=length(p-hist.xy/(1.+hist.z*.48));
+            c+=tint*exp(-sep*54.-delay*2.4)*.32;
+        }
+    }
+    return c+flare(p)*arrival*arrival*1.5;
+}
+float3 eclipse(float2 p,float t){
+    float r=length(p);
+    float R=.345+.007*t;
+    float2 dir=p/max(r,.00001);
+    float2 source=R*float2(sin(t*.54-1.25),cos(t*.54-1.25));
+    float2 d=p-source;
+    float dist=abs(r-R);
+    float haze=fb(dir*4.+t*.05+dist*6.);
+    float3 tint=mix(float3(.16,.39,.8),float3(1.,.54,.2),smoothstep(-.7,.55,dir.y));
+    float3 c=space(p+.003*t)*.32+tint*(.32+haze)*exp(-15.*dist);
+    c+=tint*.002/(.001+dist);
+    c*=smoothstep(R-.001,R+.001,r);
+    return c+flare(d)*(.52+.74*smoothstep(0.,3.,t));
+}
+half4 main(float2 coord){
+    float2 p=(coord-.5*iResolution.xy)/iResolution.y;
+    p.y=-p.y;
+    float t=clock;
+    float3 c;
+    if(shot<.5)c=veil(p,t);
+    else if(shot<1.5)c=lens(p,t);
+    else if(shot<2.5)c=planet(p,t);
+    else if(shot<3.5)c=trio(p,t);
+    else if(shot<4.5)c=corona(p,t);
+    else if(shot<5.5)c=pearl((p-float2(.31-.066*t,-.25))/.53,t,ice)+space(p)*.15;
+    else c=eclipse(p,t);
+    if(shot!=1.)c+=motes(p,t)*.64;
+    c*=max(.08,1.-.86*dot(p,p));
+    c=pow(max(float3(0.),1.-exp(-1.28*c)),float3(.83));
+    return half4(c+.009*(hash(coord)-.5),1.);
+}

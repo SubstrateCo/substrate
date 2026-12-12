@@ -1,0 +1,140 @@
+uniform float3 iResolution;
+uniform float clock;
+uniform float shot;
+uniform shader earth;
+uniform shader vapour;
+const float pi=3.14159265;
+const float3 ice=float3(.17,.55,1.);
+const float3 fire=float3(1.,.40,.092);
+float2 turn(float2 p,float a){return float2(p.x*cos(a)-p.y*sin(a),p.x*sin(a)+p.y*cos(a));}
+float hash(float2 p){
+    float3 h=fract(p.xyx*float3(.1031,.1030,.0973));
+    h+=dot(h,h.yzx+33.33);
+    return fract((h.x+h.y)*h.z);
+}
+float noise(float2 p){
+    float2 b=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hash(b),hash(b+float2(1,0)),f.x),mix(hash(b+float2(0,1)),hash(b+1.),f.x),f.y);
+}
+float fb(float2 p){
+    float z=0.,a=.5;
+    for(int i=0;i<6;++i){
+        z+=noise(p)*a;
+        p=turn(p,1.17)*2.12+12.1;
+        a*=.51;
+    }
+    return z;
+}
+float spark(float2 p,float k){
+    float2 u=p*k;
+    float2 cell=floor(u);
+    float v=hash(cell);
+    float d=length(fract(u)-.2-.6*float2(hash(cell+3.),hash(cell+4.)));
+    return pow(v,18.)*(exp(-d*d*230.)+.05*exp(-d*6.));
+}
+float3 space(float2 p){
+    float stars=spark(p,19.)+.48*spark(p,43.)+.24*spark(p,91.);
+    float2 q=turn(p,.57)*float2(2.,6.);
+    float dust=fb(q+fb(q*1.4));
+    return float3(.003,.005,.011)+float3(.7,.85,1.)*stars+ice*pow(dust,5.)*.45;
+}
+float3 flare(float2 p){
+    float r=length(p);
+    return (float3(1.,.78,.48)*.009/(.001+r)+fire*.44*exp(-6.*r)
+        +float3(1.,.73,.47)*1.3*exp(-100.*abs(p.y)-abs(p.x)*4.));
+}
+// Spherical UVs, a second drifting cloud layer, and atmospheric scattering at grazing angles.
+float3 planet(float2 p,float t){
+    float2 q=turn(p,-.16);
+    float rad=1.38-.061*t;
+    q.y+=rad-.09-.035*t;
+    q/=rad;
+    float r=length(q);
+    float z=sqrt(max(0.,1.-r*r));
+    float3 n=float3(q,z);
+    float3 light=normalize(float3(-.24,1.,-.61+.06*t));
+    float d=dot(n,light);
+    float3 globe=n;
+    globe.yz=turn(n.yz,.74);
+    float2 uv=float2(fract(.60+atan(globe.x,globe.z+.0001)/6.283+.008*t),.5-asin(clamp(globe.y,-1.,1.))/pi);
+    float3 land=earth.eval(uv*float2(2048.,1024.)).rgb;
+    float cloud=vapour.eval(fract(uv+float2(t*.003,0))*float2(1024.,512.)).r;
+    land=mix(land,float3(.88,.94,1.),cloud);
+    float3 atm=mix(ice,float3(.68,.93,1.),exp(-abs(r-1.)*140.));
+    float3 body=land*land*(.032+1.4*max(0.,d))+
+        atm*(.76*pow(1.-z,5.)+.09)*max(0.,d+.24);
+    float3 sky=space(p+t*.007)+atm*exp(-abs(r-1.)*61.)*.75;
+    float2 sun=turn((q-float2(-.24,.902+t*.023))*rad,.16);
+    return mix(body,sky,smoothstep(.999,1.001,r))+flare(sun)*smoothstep(-.05,.02,t*.023-.066);
+}
+float3 corona(float2 p,float t){
+    float2 q=p-float2(.13*sin(.25*t),-.085);
+    float r=length(q);
+    float a=atan(q.y,q.x);
+    float radius=.35+.032*t;
+    float z=sqrt(max(0.,1.-r*r/(radius*radius)));
+    float2 u=float2(q.x+.13*z+.025*t,q.y-.05*z)*7.;
+    float h=fb(u+fb(u*2.-t*.07)*1.6);
+    float n=fb(q*13.+float2(t*.13,r*7.-t*.3));
+    float d=abs(r-radius);
+    float ray=fb(q/(r+.0001)*17.+float2(n*3.,r*12.-t*.65));
+    float3 surface=fire*(.25+5.*h*h)+float3(1.,.84,.42)*pow(h,5.)*8.;
+    float3 halo=fire*(.32*exp(-d*6.)+pow(ray,4.)*23.*exp(-d*16.)+.035/(.012+d));
+    return mix(surface,space(p)+halo,smoothstep(radius-.003,radius+.002,r+n*.007))+
+        fire*.63*exp(-d*42.);
+}
+// Integrate a null ray in Schwarzschild coordinates, u = Schwarzschild radius / r.
+float2 orbitStep(float2 state,float arc){
+    float h=arc/36.;
+    float u=state.x;
+    float v=state.y;
+    for(int i=0;i<36;i++){
+        if(u>=0. && u<1.){
+            v+=.5*h*u*(1.5*u-1.);
+            u+=h*v;
+            v+=.5*h*u*(1.5*u-1.);
+        }
+    }
+    return float2(u,v);
+}
+float3 gas(float u,float2 axis,float t){
+    float r=1./max(.039,u);
+    float edge=smoothstep(3.,3.65,r)*(1.-smoothstep(10.,24.,r));
+    float2 flow=turn(axis,7.*t/pow(r,1.5)+1.8*log(r));
+    float2 coords=float2(r*2.4,flow.y*2.6+flow.x);
+    float bulk=fb(coords+noise(flow*4.+r));
+    float wisps=noise(float2(r*23.+bulk*3.,flow.x*4.));
+    float heat=edge*pow(3.6/r,2.34)*(.42+2.2*bulk*bulk+.38*wisps);
+    float beam=sqrt(max(0.,1.-1.5/r))/(1.+axis.x*.79/sqrt(2.*r));
+    float3 tint=mix(float3(1.,.22,.048),float3(1.,.85,.65),clamp(heat*.42+beam*.49-.28,0.,1.));
+    return tint*heat*pow(beam,3.)*2.45;
+}
+float3 lens(float2 p,float t){
+    float2 q=turn(p,.19-.027*t);
+    float radius=max(.0001,length(q));
+    float2 dir=q/radius;
+    float b=radius/(.070+.0036*t);
+    float el=.178-.022*t;
+    // Each successive disk intersection is half an orbit farther along the ray.
+    float phi=atan(sin(el),-dir.y*cos(el));
+    float2 node=float2(dir.x*sin(phi),cos(phi)/cos(el));
+    float2 nearDisk=orbitStep(float2(0.,1./b),phi);
+    float2 farDisk=orbitStep(nearDisk,pi);
+    float2 loopDisk=orbitStep(farDisk,pi);
+    float3 direct=gas(nearDisk.x,node,t);
+    float3 lensed=gas(farDisk.x,-node,t)*.82+gas(loopDisk.x,node,t)*.19;
+    float d=abs(b-2.598076);
+    float3 sky=space(dir*sqrt(d)*.31+.004*t)*smoothstep(2.60,3.55,b);
+    float3 glow=fire*(.03*exp(-d*1.9)+.005/(.018+d)+.035*exp(-abs(q.y)*22.-radius*2.));
+    return direct+(lensed+sky)*exp(-direct.r*2.)+glow;
+}
+float3 birth(float2 p,float t){
+    float r=length(p);
+    float2 v=p/(.18+.45*t);
+    float g=fb(v*3.+float2(.22*t,0.));
+    float h=fb(v*6.+g*4.+.2*t);
+    float pressure=abs(r-.23*t-.115*g);
+    float3 gas=mix(ice,fire,smoothstep(.31,.65,g))*(pow(h,4.)*9.+.1)*exp(-pressure*7.);
+    return space(v)+gas+flare(p)*max(.1,3.-t);
+}
