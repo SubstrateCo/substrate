@@ -1,11 +1,12 @@
-import { HarnessError, unsupported } from "../errors.ts";
+import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { nativeCall, runLifecycle } from "../native.ts";
+import { nativeCall } from "../native.ts";
 import type { AcpConfigOption, AcpLaunch } from "./api.ts";
 import {
-  connectAcp,
+  acquireConnection,
+  cleanupCall,
   type AcpConnectDeps,
-  type AcpLiveConnection,
+  type AcpConnection,
 } from "./connection/connection.ts";
 import type { AcpDiagnosticFields } from "./connection/diagnostics.ts";
 import type {
@@ -17,7 +18,16 @@ import type {
 } from "./driver.ts";
 import { Deferred, Effect } from "effect";
 
-const { setupTimeoutMs, closeTimeoutMs, commandsWaitMs } = runtimeLimits.acp;
+const { setupTimeoutMs, commandsWaitMs } = runtimeLimits.acp;
+
+function setupCall<A>(run: (signal: AbortSignal) => Promise<A>) {
+  return nativeCall(run).pipe(
+    Effect.timeoutOrElse({
+      duration: setupTimeoutMs,
+      orElse: () => Effect.fail(new HarnessError("timeout", "ACP session setup timed out.")),
+    }),
+  );
+}
 
 interface OpenSessionOptions {
   setup: AcpSessionSetup;
@@ -34,9 +44,9 @@ export class AcpClient {
   private early: { sessionId: string; update: AcpUpdate }[] | undefined = [];
   private configOptions: AcpConfigOption[] = [];
   private replaying = false;
+  private resuming: string | undefined;
   private id: string | undefined;
-  private closing: Promise<void> | undefined;
-  private live: AcpLiveConnection | undefined;
+  private live: AcpConnection | undefined;
   private disconnected = false;
 
   constructor(private readonly onUpdate: (update: AcpOutput) => void) {}
@@ -59,28 +69,40 @@ export class AcpClient {
     this.live?.log(event, fields);
   }
 
-  async connect(
+  connect(
     launch: AcpLaunch,
     cwd: string,
     handlers: Omit<AcpDriverHandlers, "update">,
     signal: AbortSignal,
     deps: AcpConnectDeps,
   ) {
-    this.live = await connectAcp(
+    return acquireConnection(
       launch,
       cwd,
       { ...handlers, update: (sessionId, update) => this.receive(sessionId, update) },
       signal,
       deps,
+    ).pipe(
+      Effect.flatMap((live) => {
+        this.live = live;
+        return Effect.gen({ self: this }, function* () {
+          yield* Effect.addFinalizer(() => this.closeSession());
+          yield* Effect.promise(() => live.connection.closed).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                this.disconnected = true;
+              }),
+            ),
+            Effect.forkScoped,
+          );
+        });
+      }),
     );
-    void this.live.connection.closed.then(() => {
-      this.disconnected = true;
-    });
   }
 
   private receive(sessionId: string, update: AcpUpdate) {
     if (this.early) this.early.push({ sessionId, update });
-    else if (sessionId === this.id) this.update(update);
+    else if (sessionId === (this.id ?? this.resuming)) this.update(update);
   }
 
   private update(update: AcpUpdate) {
@@ -94,102 +116,101 @@ export class AcpClient {
   }
 
   openSession(options: OpenSessionOptions) {
-    return runLifecycle(
-      Effect.gen({ self: this }, function* () {
-        const { setup, resumeId, model } = options;
-        const connection = this.connection;
-        const signal = () => AbortSignal.timeout(setupTimeoutMs);
-        let opened: AcpSessionOpened;
-        if (resumeId) {
-          this.id = resumeId;
-          this.early = undefined;
-          if (connection.capabilities.resume)
-            opened = yield* nativeCall(() => connection.resumeSession(resumeId, setup, signal()));
-          else if (connection.capabilities.loadSession) {
-            this.replaying = true;
-            opened = yield* nativeCall(() =>
-              connection.loadSession(resumeId, setup, signal()),
-            ).pipe(
-              Effect.ensuring(
-                Effect.sync(() => {
-                  this.replaying = false;
-                }),
-              ),
-            );
-          } else unsupported("The agent cannot resume ACP sessions.");
-        } else {
-          if (model && connection.capabilities.sessionOptions) {
-            const options = yield* nativeCall(() => connection.sessionOptions(setup.cwd, signal()));
-            const option = this.modelOption(options, model);
-            setup.configOptions = [{ id: option.id, value: { type: "select", value: model } }];
-          }
-          opened = yield* nativeCall(() => connection.newSession(setup, signal()));
-          this.id = opened.sessionId;
-          const early = this.early ?? [];
-          this.early = undefined;
-          for (const entry of early) if (entry.sessionId === this.id) this.update(entry.update);
+    return Effect.gen({ self: this }, function* () {
+      const { setup, resumeId, model } = options;
+      const connection = this.connection;
+      let opened: AcpSessionOpened;
+      if (resumeId) {
+        if (!connection.capabilities.resume && !connection.capabilities.loadSession)
+          return yield* Effect.fail(
+            new HarnessError("unsupported-capability", "The agent cannot resume ACP sessions."),
+          );
+        // Route early updates, but only own the session after the agent accepts it.
+        this.resuming = resumeId;
+        this.early = undefined;
+        this.replaying = !connection.capabilities.resume;
+        opened = yield* setupCall((signal) =>
+          this.replaying
+            ? connection.loadSession(resumeId, setup, signal)
+            : connection.resumeSession(resumeId, setup, signal),
+        ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              this.resuming = undefined;
+              this.replaying = false;
+            }),
+          ),
+        );
+        this.id = resumeId;
+      } else {
+        if (model && connection.capabilities.sessionOptions) {
+          const options = yield* setupCall((signal) =>
+            connection.sessionOptions(setup.cwd, signal),
+          );
+          const option = yield* this.modelOption(options, model);
+          setup.configOptions = [{ id: option.id, value: { type: "select", value: model } }];
         }
-        if (!this.configOptions.length) this.configOptions = opened.configOptions;
-        if (model) {
-          if (!setup.configOptions) {
-            const option = this.modelOption(this.configOptions, model);
-            this.configOptions = yield* nativeCall(() =>
-              connection.setConfigOption(
-                this.sessionId,
-                option.id,
-                { type: "select", value: model },
-                signal(),
-              ),
-            );
-          }
-          const option = this.configOptions.find((entry) => entry.category === "model");
-          if (option?.type !== "select" || option.currentValue !== model)
-            throw new HarnessError("invalid-model", `The agent did not confirm model ${model}.`);
+        opened = yield* setupCall((signal) => connection.newSession(setup, signal));
+        this.id = opened.sessionId;
+        const early = this.early ?? [];
+        this.early = undefined;
+        for (const entry of early) if (entry.sessionId === this.id) this.update(entry.update);
+      }
+      if (!this.configOptions.length) this.configOptions = opened.configOptions;
+      if (model) {
+        if (!setup.configOptions) {
+          const option = yield* this.modelOption(this.configOptions, model);
+          this.configOptions = yield* setupCall((signal) =>
+            connection.setConfigOption(
+              this.sessionId,
+              option.id,
+              { type: "select", value: model },
+              signal,
+            ),
+          );
         }
-        const wait = options.commandsWaitMs ?? commandsWaitMs;
-        if (wait > 0 && !this.receivedCommands) {
-          this.live?.log("acp.session.waiting", {
-            level: "info",
-            nativeSessionId: this.sessionId,
-            reason: "commands",
-            deadlineMs: wait,
-          });
-          yield* Deferred.await(this.commandsSeen).pipe(Effect.raceFirst(Effect.sleep(wait)));
-        }
-        this.live?.log("acp.session.ready", {
+        const option = this.configOptions.find((entry) => entry.category === "model");
+        if (option?.type !== "select" || option.currentValue !== model)
+          return yield* Effect.fail(
+            new HarnessError("invalid-model", `The agent did not confirm model ${model}.`),
+          );
+      }
+      const wait = options.commandsWaitMs ?? commandsWaitMs;
+      if (wait > 0 && !this.receivedCommands) {
+        this.live?.log("acp.session.waiting", {
           level: "info",
           nativeSessionId: this.sessionId,
-          commandsReceived: this.receivedCommands,
-          commandCount: this.commands.size,
+          reason: "commands",
+          deadlineMs: wait,
         });
-      }),
-    );
+        yield* Deferred.await(this.commandsSeen).pipe(Effect.raceFirst(Effect.sleep(wait)));
+      }
+      this.live?.log("acp.session.ready", {
+        level: "info",
+        nativeSessionId: this.sessionId,
+        commandsReceived: this.receivedCommands,
+        commandCount: this.commands.size,
+      });
+    });
   }
 
   private modelOption(options: AcpConfigOption[], model: string) {
     const option = options.find((entry) => entry.category === "model");
-    if (!option) unsupported("The agent offers no model option.");
+    if (!option)
+      return Effect.fail(
+        new HarnessError("unsupported-capability", "The agent offers no model option."),
+      );
     if (option.type !== "select" || !option.values.some((value) => value.value === model))
-      throw new HarnessError("invalid-model", `The agent does not offer model ${model}.`);
-    return option;
+      return Effect.fail(
+        new HarnessError("invalid-model", `The agent does not offer model ${model}.`),
+      );
+    return Effect.succeed(option);
   }
 
-  close() {
-    if (this.closing) return this.closing;
-    this.closing = this.closeConnection();
-    return this.closing;
-  }
-
-  private async closeConnection() {
+  private closeSession() {
     const live = this.live;
-    if (!live) return;
     const id = this.id;
-    const close =
-      !this.disconnected && id && live.connection.capabilities.close
-        ? nativeCall(() =>
-            live.connection.closeSession(id, AbortSignal.timeout(closeTimeoutMs)),
-          ).pipe(Effect.ignore)
-        : Effect.void;
-    await runLifecycle(close.pipe(Effect.andThen(nativeCall(() => live.close()))));
+    if (!live?.connection.capabilities.close || this.disconnected || !id) return Effect.void;
+    return cleanupCall((signal) => live.connection.closeSession(id, signal));
   }
 }

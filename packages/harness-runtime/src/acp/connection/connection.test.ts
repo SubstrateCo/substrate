@@ -228,6 +228,26 @@ test("an initialize deadline that passes while a rejected version stops fails as
   expect(spawned).toHaveLength(1);
 });
 
+test("cancellation stops a process even if initialize ignores its signal", async () => {
+  const agents = spawner({});
+  const controller = new AbortController();
+  const driver: ProtocolDriver = {
+    version: 1,
+    initialize: () => {
+      controller.abort(new Error("discovery cancelled"));
+      return new Promise(() => {});
+    },
+  };
+  await rejects(
+    connectAcp(launch, "C:/agent", handlers, controller.signal, {
+      spawn: agents.spawn,
+      drivers: [driver],
+    }),
+    /discovery cancelled/,
+  );
+  expect(agents.stopped).toHaveLength(1);
+});
+
 test("concurrent connection closes stop the process once", async () => {
   const agents = spawner({});
   const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {

@@ -6,7 +6,9 @@ import { testServer, testToolProvider, type TestBinding } from "../testing/tool-
 import { createAcpAdapter } from "./adapter.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "./api.ts";
 import type { AcpDiagnosticFields } from "./connection/diagnostics.ts";
+import { v1Driver } from "./v1/driver.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -96,6 +98,69 @@ const toolCall = z.object({
     content: z.tuple([z.object({ type: z.literal("text"), text: z.string() })]),
   }),
 });
+
+for (const failure of ["registration", "resume", "model"] as const) {
+  test(`failed ${failure} releases only the ACP resources acquired during setup`, async () => {
+    const agent = startFakeAgent({
+      requireAuth: failure === "resume",
+      agentCapabilities: {
+        mcpCapabilities: { acp: true },
+        sessionCapabilities: { resume: {}, close: {} },
+      },
+    });
+    const cleaned: string[] = [];
+    let stops = 0;
+    const setup = createAcpAdapter(
+      {
+        launch,
+        prefixChannel: "instructions",
+        prefix: "",
+        resumeId: failure === "resume" ? "existing" : undefined,
+        context: { directory: folder, lease: issue(), model: "missing", emit: () => {} },
+        log: (event, fields) => {
+          if (event === "acp.cleanup.completed") cleaned.push(String(fields.resource));
+        },
+      },
+      {
+        spawn: () => ({
+          ...agent,
+          stop: async () => {
+            stops++;
+            await agent.stop();
+          },
+        }),
+        drivers: [
+          {
+            ...v1Driver,
+            initialize: async (...args) => {
+              const result = await v1Driver.initialize(...args);
+              if (failure === "registration" && result.type === "ready")
+                result.connection.provideMcpServer = () => {
+                  throw new Error("registration failed");
+                };
+              return result;
+            },
+          },
+        ],
+        cache: new Map<string, AcpProtocolVersion>(),
+      },
+    );
+    if (failure === "registration") await rejects(setup, /registration failed/);
+    else
+      await rejects(setup, {
+        code: failure === "resume" ? "native-auth-required" : "unsupported-capability",
+      });
+    expect(stops).toBe(1);
+    expect(cleaned.sort()).toEqual(
+      failure === "registration" ? ["mcp-server"] : ["mcp-registration", "mcp-server"],
+    );
+    expect(
+      agent.record.calls
+        .filter((call) => call.method === "session/close")
+        .map((call) => call.params),
+    ).toEqual(failure === "model" ? [{ sessionId: "fake-session-1" }] : []);
+  });
+}
 
 test("an agent that advertises MCP-over-ACP gets the lease's tools over mcp/message during a turn", async () => {
   const lease = issue();

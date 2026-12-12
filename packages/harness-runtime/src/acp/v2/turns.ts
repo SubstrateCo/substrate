@@ -15,12 +15,14 @@
  */
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
+import { nativeCall } from "../../native.ts";
 import {
   diagnosticError,
   diagnosticLog,
   type AcpDiagnosticLog,
 } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
+import { requestError } from "../requests/request-errors.ts";
 import { stopResultV2 } from "./events.ts";
 import {
   StateUpdate,
@@ -29,14 +31,11 @@ import {
   type IdleStateUpdate,
   type PromptResponse,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import { Deferred, Effect, Fiber } from "effect";
+import { Deferred, Effect, FiberSet, Result, type Fiber } from "effect";
 import { z } from "zod";
 
 const { insertionGraceMs, quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
 
-function deadline(milliseconds: number, expire: () => void) {
-  return Effect.runFork(Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(expire))));
-}
 const cancelledCode = -32800;
 const errorCode = z.object({ code: z.number() });
 
@@ -50,6 +49,8 @@ interface Submission {
 }
 
 interface Turn {
+  deadline(milliseconds: number, expire: () => void): Fiber.Fiber<void>;
+  run<A>(task: Effect.Effect<A>): Promise<A>;
   active: boolean;
   idle?: IdleStateUpdate;
   /** Last known active children, scoped to this turn. */
@@ -61,7 +62,7 @@ interface Turn {
   cancelled: boolean;
   quiet?: Fiber.Fiber<void>;
   submissions: Submission[];
-  done: Deferred.Deferred<AcpPromptResult, Error>;
+  done: Deferred.Deferred<AcpPromptResult, HarnessError>;
 }
 
 export type SendPrompt = (signal?: AbortSignal) => Promise<PromptResponse>;
@@ -170,40 +171,72 @@ export class SessionTurns {
     if (match) this.settle(turn, match);
   }
 
-  async prompt(send: SendPrompt): Promise<AcpPromptResult> {
-    if (this.turn) throw new HarnessError("turn-active", "A turn is already running.");
-    const done = Deferred.makeUnsafe<AcpPromptResult, Error>();
-    const turn: Turn = {
-      active: this.state === "active",
-      subagents: new Set(),
-      heldForSubagents: false,
-      cancelled: false,
-      submissions: [],
-      done,
-    };
-    this.turn = turn;
-    this.log("acp.turn.started", { level: "info" });
-    const submission = this.submit(turn, false);
-    send().then(
-      (response) => this.ack(turn, submission, response),
-      (error) => this.end(turn, error),
-    );
-    return Effect.runPromise(Deferred.await(done));
+  prompt(send: SendPrompt): Promise<AcpPromptResult> {
+    return Effect.runPromise(this.runPrompt(send));
+  }
+
+  runPrompt(send: SendPrompt) {
+    return Effect.gen({ self: this }, function* () {
+      if (this.turn)
+        return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
+      const done = yield* Deferred.make<AcpPromptResult, HarnessError>();
+      // SDK notifications are synchronous. Their deadlines belong to this prompt's scope.
+      const tasks = yield* FiberSet.make();
+      const fork = yield* FiberSet.runtime(tasks)();
+      const turn: Turn = {
+        run: yield* FiberSet.runtimePromise(tasks)(),
+        deadline: (milliseconds, expire) =>
+          fork(Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(expire)))),
+        active: this.state === "active",
+        subagents: new Set(),
+        heldForSubagents: false,
+        cancelled: false,
+        submissions: [],
+        done,
+      };
+      this.turn = turn;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (this.turn === turn) this.clear();
+        }),
+      );
+      this.log("acp.turn.started", { level: "info" });
+      const submission = this.submit(turn, false);
+      fork(
+        nativeCall(send).pipe(
+          Effect.match({
+            onSuccess: (response) => this.ack(turn, submission, response),
+            onFailure: ({ cause }) =>
+              this.end(
+                turn,
+                requestError(cause, cause instanceof Error ? cause.message : "ACP prompt failed."),
+              ),
+          }),
+        ),
+      );
+      return yield* Deferred.await(done);
+    }).pipe(Effect.scoped);
   }
 
   async steer(send: SendPrompt): Promise<AcpSteerOutcome> {
     const turn = this.turn;
     if (!turn) return "promptRequired";
     const submission = this.submit(turn, true);
-    try {
-      const response = await send(submission.withdraw.signal);
-      if (this.turn === turn) this.ack(turn, submission, response);
-      return "injected";
-    } catch (error) {
+    // Idle requests withdrawal but the agent can still confirm insertion. Only
+    // teardown interrupts the wait for that answer.
+    const outcome = await turn.run(
+      Effect.result(
+        nativeCall((signal) => send(AbortSignal.any([signal, submission.withdraw.signal]))),
+      ),
+    );
+    if (Result.isFailure(outcome)) {
+      const error = outcome.failure.cause;
       if (this.turn === turn) this.settle(turn, submission);
       if (errorCode.safeParse(error).data?.code === cancelledCode) return "promptRequired";
       throw error;
     }
+    if (this.turn === turn) this.ack(turn, submission, outcome.success);
+    return "injected";
   }
 
   /**
@@ -219,7 +252,7 @@ export class SessionTurns {
   }
 
   fail(error: Error) {
-    if (this.turn) this.end(this.turn, error);
+    if (this.turn) this.end(this.turn, requestError(error, error.message));
   }
 
   private submit(turn: Turn, steer: boolean) {
@@ -251,7 +284,7 @@ export class SessionTurns {
       reason: "insertion",
       deadlineMs: insertionGraceMs,
     });
-    submission.timer = deadline(insertionGraceMs, () => {
+    submission.timer = turn.deadline(insertionGraceMs, () => {
       this.log("acp.turn.wait-expired", { level: "warn", reason: "insertion" });
       this.settle(turn, submission);
     });
@@ -279,7 +312,7 @@ export class SessionTurns {
         turn.quiet?.interruptUnsafe();
         turn.quiet = undefined;
         this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
-        turn.childDeadline ??= deadline(subagentWaitMs, () => {
+        turn.childDeadline ??= turn.deadline(subagentWaitMs, () => {
           this.log("acp.turn.wait-expired", { level: "warn", reason: "subagents" });
           this.end(turn, new HarnessError("timeout", "Timed out waiting for subagents to finish."));
         });
@@ -294,7 +327,7 @@ export class SessionTurns {
           reason: "background-follow-up",
           deadlineMs: quietGraceMs,
         });
-        turn.quiet = deadline(quietGraceMs, () => {
+        turn.quiet = turn.deadline(quietGraceMs, () => {
           turn.quiet = undefined;
           this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
           if (turn.subagents.size || turn.submissions.some((entry) => !entry.settled)) return;
@@ -313,24 +346,21 @@ export class SessionTurns {
       this.end(turn, result);
       return;
     }
-    this.clear(turn);
+    this.clear();
     this.log("acp.turn.ended", { level: "info", stopReason: result.stopReason });
     Deferred.doneUnsafe(turn.done, Effect.succeed(result));
   }
 
-  private end(turn: Turn, error: Error) {
+  private end(turn: Turn, error: HarnessError) {
     if (this.turn !== turn) return;
-    this.clear(turn);
+    this.clear();
     this.log("acp.turn.failed", { level: "error", ...diagnosticError(error) });
     Deferred.doneUnsafe(turn.done, Effect.fail(error));
   }
 
-  private clear(turn: Turn) {
+  private clear() {
     this.turn = undefined;
     this.inserted.clear();
-    turn.childDeadline?.interruptUnsafe();
-    turn.quiet?.interruptUnsafe();
-    for (const submission of turn.submissions) submission.timer?.interruptUnsafe();
     this.ended();
   }
 }

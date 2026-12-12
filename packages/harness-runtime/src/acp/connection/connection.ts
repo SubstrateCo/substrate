@@ -19,7 +19,7 @@ import {
   type AcpDiagnosticFields,
   type AcpDiagnosticLog,
 } from "./diagnostics.ts";
-import { Effect, Result } from "effect";
+import { Effect, Exit, Result, Scope } from "effect";
 import { Readable, Writable } from "node:stream";
 
 export interface AcpProcess {
@@ -38,10 +38,9 @@ export interface AcpConnectDeps {
   cache?: Map<string, AcpProtocolVersion>;
 }
 
-export interface AcpLiveConnection {
+export interface AcpConnection {
   connection: AcpDriverConnection;
   log: AcpDiagnosticLog;
-  close(): Promise<void>;
 }
 
 const { initializeTimeoutMs } = runtimeLimits.acp;
@@ -100,162 +99,219 @@ function enabledDrivers(deps: AcpConnectDeps) {
 
 const launchKey = (agent: AcpLaunch) => JSON.stringify([agent.command, agent.args, agent.version]);
 
-export async function connectAcp(
+/** A driver may ignore cancellation. Stop waiting as well as signalling the SDK. */
+export function cancellableCall<A>(signal: AbortSignal, run: (signal: AbortSignal) => Promise<A>) {
+  const cancelled = Effect.callback<never, NativeLifecycleError>((resume) => {
+    const abort = () => resume(Effect.fail(new NativeLifecycleError({ cause: signal.reason })));
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    return Effect.sync(() => signal.removeEventListener("abort", abort));
+  });
+  return nativeCall((local) => {
+    signal.throwIfAborted();
+    return run(AbortSignal.any([local, signal]));
+  }).pipe(Effect.raceFirst(cancelled));
+}
+
+export function cleanupCall(run: (signal: AbortSignal) => Promise<void>) {
+  return nativeCall(run).pipe(
+    Effect.timeout(runtimeLimits.acp.closeTimeoutMs),
+    Effect.ignore,
+    Effect.interruptible,
+  );
+}
+
+/** Transfer the scope to the Promise API only after setup succeeds. */
+export function openAcpResource<A>(
+  acquire: (
+    close: () => Promise<void>,
+  ) => Effect.Effect<A, NativeLifecycleError | HarnessError, Scope.Scope>,
+) {
+  return runLifecycle(
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      let closing: Promise<void> | undefined;
+      const close = () => (closing ??= runLifecycle(Scope.close(scope, Exit.void)));
+      return yield* acquire(close).pipe(
+        Scope.provide(scope),
+        Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+      );
+    }),
+  );
+}
+
+export function connectAcp(
   agent: AcpLaunch,
   cwd: string,
   handlers: AcpDriverHandlers,
   signal: AbortSignal,
   deps: AcpConnectDeps = {},
-): Promise<AcpLiveConnection> {
-  return runLifecycle(
-    Effect.gen(function* () {
-      const context: AcpDiagnosticFields = {
-        harness: agent.harness,
-        connectionId: crypto.randomUUID(),
-      };
-      if (deps.model) context.model = deps.model;
-      const log = diagnosticLog(deps.log, context);
-      const observedHandlers: AcpDriverHandlers = {
-        ...handlers,
-        diagnostic: (event, fields) => {
-          log(event, fields);
-          handlers.diagnostic?.(event, fields);
-        },
-        update(sessionId, update) {
-          if (update.type === "config") updateDiagnosticModel(context, update.options);
-          handlers.update(sessionId, update);
-        },
-      };
-      const drivers = enabledDrivers(deps);
-      const cache = deps.cache ?? negotiatedVersions;
-      const spawn = deps.spawn ?? ((agent, cwd) => spawnAcp(agent, cwd, log));
-      const highest = Math.max(...drivers.keys());
-      const cached = cache.get(launchKey(agent));
-      let version: number = cached && drivers.has(cached) ? cached : highest;
-      const tried = new Set<number>();
-      const bounded = AbortSignal.any([signal, AbortSignal.timeout(initializeTimeoutMs)]);
-      // A call does not narrow, so the catch path still reads the live abort state.
-      const timedOut = () => bounded.aborted;
-      for (;;) {
-        signal.throwIfAborted();
-        if (timedOut())
-          throw new HarnessError("process-timeout", "ACP initialize timed out.", {
-            cause: bounded.reason,
-          });
-        tried.add(version);
-        const driver = drivers.get(version)!;
-        log("acp.connect.started", {
-          level: "info",
-          protocolVersion: version,
-          cached: tried.size === 1 && cached === version,
-          attempt: tried.size,
-        });
-        let child: AcpProcess;
-        try {
-          child = spawn(agent, cwd);
-        } catch (error) {
-          log("acp.connect.failed", { level: "error", ...diagnosticError(error) });
-          throw error;
-        }
-        const initialized = yield* Effect.result(
-          nativeCall((signal) =>
-            driver.initialize(
-              child.transport,
-              observedHandlers,
-              AbortSignal.any([signal, bounded]),
-            ),
-          ).pipe(
-            Effect.raceFirst(
-              Effect.promise(() => child.exited).pipe(
-                Effect.flatMap((cause) => new NativeLifecycleError({ cause })),
-              ),
-            ),
-          ),
-        );
-        if (Result.isFailure(initialized)) {
-          const error = initialized.failure.cause;
-          log("acp.connect.failed", {
-            level: "error",
-            ...diagnosticError(error),
-            timedOut: bounded.aborted && !signal.aborted,
-          });
-          yield* nativeCall(() => child.stop());
-          if (bounded.aborted && !signal.aborted)
-            throw new HarnessError("process-timeout", "ACP initialize timed out.", {
-              cause: error,
-            });
-          return yield* initialized.failure;
-        }
-        const outcome = initialized.success;
-        if (outcome.type === "ready") {
-          const connection = observeConnection(outcome.connection, log, context);
-          let closing = false;
-          let closed: Promise<void> | undefined;
-          log("acp.connect.ready", {
-            level: "info",
-            protocolVersion: connection.protocolVersion,
-            resume: connection.capabilities.resume,
-            replay: connection.capabilities.loadSession,
-            steering: connection.capabilities.steering,
-            mcpHttp: connection.capabilities.mcp.http,
-            mcpStdio: connection.capabilities.mcp.stdio,
-            mcpAcp: connection.capabilities.mcp.acp,
-            authStatus: connection.capabilities.authStatus,
-          });
-          void child.exited.then((error) => {
-            if (!closing) log("acp.process.exited", { level: "error", ...diagnosticError(error) });
-            connection.close(error);
-          });
-          cache.set(launchKey(agent), connection.protocolVersion);
-          return {
-            connection,
-            log,
-            close: () => {
-              if (closed) return closed;
-              closing = true;
-              connection.close();
-              closed = runLifecycle(
-                nativeCall(() => child.stop()).pipe(
-                  Effect.tapError((error) =>
-                    Effect.sync(() =>
-                      log("acp.connect.close-failed", {
-                        level: "error",
-                        ...diagnosticError(error.cause),
-                      }),
-                    ),
-                  ),
-                  Effect.tap(() => Effect.sync(() => log("acp.connect.closed", { level: "info" }))),
-                ),
-              );
-              return closed;
-            },
-          };
-        }
-        yield* nativeCall(() => child.stop());
-        const common = outcome.versions.filter(
-          (offered) => drivers.has(offered) && !tried.has(offered),
-        );
-        if (!common.length) {
-          log("acp.connect.failed", {
-            level: "error",
-            code: "unsupported-capability",
-            offeredVersions: outcome.versions.join(","),
-            supportedVersions: [...drivers.keys()].join(","),
-          });
-          throw new HarnessError(
-            "unsupported-capability",
-            `${agent.harness} speaks ACP ${outcome.versions.join(", ") || "an unknown version"}; Substrate speaks ACP ${[...drivers.keys()].join(", ")}.`,
-          );
-        }
-        const next = Math.max(...common);
-        log("acp.protocol.retry", {
-          level: "warn",
-          protocolVersion: version,
-          offeredVersions: outcome.versions.join(","),
-          nextVersion: next,
-        });
-        version = next;
-      }
-    }),
+) {
+  return openAcpResource((close) =>
+    acquireConnection(agent, cwd, handlers, signal, deps).pipe(
+      Effect.map((live) => ({ ...live, close })),
+    ),
   );
 }
+
+export const acquireConnection = Effect.fnUntraced(function* (
+  agent: AcpLaunch,
+  cwd: string,
+  handlers: AcpDriverHandlers,
+  signal: AbortSignal,
+  deps: AcpConnectDeps,
+) {
+  const scope = yield* Effect.scope;
+  const context: AcpDiagnosticFields = {
+    harness: agent.harness,
+    connectionId: crypto.randomUUID(),
+  };
+  if (deps.model) context.model = deps.model;
+  const log = diagnosticLog(deps.log, context);
+  const observedHandlers: AcpDriverHandlers = {
+    ...handlers,
+    diagnostic: (event, fields) => {
+      log(event, fields);
+      handlers.diagnostic?.(event, fields);
+    },
+    update(sessionId, update) {
+      if (update.type === "config") updateDiagnosticModel(context, update.options);
+      handlers.update(sessionId, update);
+    },
+  };
+  const drivers = enabledDrivers(deps);
+  const cache = deps.cache ?? negotiatedVersions;
+  const spawn = deps.spawn ?? ((agent, cwd) => spawnAcp(agent, cwd, log));
+  const highest = Math.max(...drivers.keys());
+  const cached = cache.get(launchKey(agent));
+  let version: number = cached && drivers.has(cached) ? cached : highest;
+  const tried = new Set<number>();
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(initializeTimeoutMs)]);
+  // A call does not narrow, so the catch path still reads the live abort state.
+  const timedOut = () => bounded.aborted && !signal.aborted;
+  for (;;) {
+    if (signal.aborted) return yield* new NativeLifecycleError({ cause: signal.reason });
+    if (timedOut())
+      return yield* Effect.fail(
+        new HarnessError("process-timeout", "ACP initialize timed out.", {
+          cause: bounded.reason,
+        }),
+      );
+    tried.add(version);
+    const driver = drivers.get(version)!;
+    log("acp.connect.started", {
+      level: "info",
+      protocolVersion: version,
+      cached: tried.size === 1 && cached === version,
+      attempt: tried.size,
+    });
+    const attempt = yield* Scope.fork(scope);
+    let ready = false;
+    const child = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () => spawn(agent, cwd),
+        catch: (cause) => {
+          log("acp.connect.failed", { level: "error", ...diagnosticError(cause) });
+          return new NativeLifecycleError({ cause });
+        },
+      }),
+      (process) =>
+        nativeCall(() => process.stop()).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              log("acp.connect.close-failed", { level: "error", ...diagnosticError(error.cause) }),
+            ),
+          ),
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (ready) log("acp.connect.closed", { level: "info" });
+            }),
+          ),
+          Effect.orDie,
+        ),
+    ).pipe(Scope.provide(attempt));
+    const initialized = yield* Effect.result(
+      cancellableCall(bounded, (signal) =>
+        driver.initialize(child.transport, observedHandlers, signal),
+      ).pipe(
+        Effect.raceFirst(
+          Effect.promise(() => child.exited).pipe(
+            Effect.flatMap((cause) => new NativeLifecycleError({ cause })),
+          ),
+        ),
+      ),
+    );
+    if (Result.isFailure(initialized)) {
+      const error = initialized.failure.cause;
+      log("acp.connect.failed", {
+        level: "error",
+        ...diagnosticError(error),
+        timedOut: timedOut(),
+      });
+      if (timedOut())
+        return yield* Effect.fail(
+          new HarnessError("process-timeout", "ACP initialize timed out.", {
+            cause: error,
+          }),
+        );
+      return yield* initialized.failure;
+    }
+    const outcome = initialized.success;
+    if (outcome.type === "ready") {
+      const connection = observeConnection(outcome.connection, log, context);
+      yield* Scope.addFinalizer(
+        attempt,
+        Effect.sync(() => connection.close()),
+      );
+      ready = true;
+      log("acp.connect.ready", {
+        level: "info",
+        protocolVersion: connection.protocolVersion,
+        resume: connection.capabilities.resume,
+        replay: connection.capabilities.loadSession,
+        steering: connection.capabilities.steering,
+        mcpHttp: connection.capabilities.mcp.http,
+        mcpStdio: connection.capabilities.mcp.stdio,
+        mcpAcp: connection.capabilities.mcp.acp,
+        authStatus: connection.capabilities.authStatus,
+      });
+      yield* Effect.promise(() => child.exited).pipe(
+        Effect.tap((error) =>
+          Effect.sync(() => {
+            log("acp.process.exited", { level: "error", ...diagnosticError(error) });
+            connection.close(error);
+          }),
+        ),
+        Effect.forkIn(attempt),
+      );
+      cache.set(launchKey(agent), connection.protocolVersion);
+      return { connection, log };
+    }
+    yield* Scope.close(attempt, Exit.void);
+    const common = outcome.versions.filter(
+      (offered) => drivers.has(offered) && !tried.has(offered),
+    );
+    if (!common.length) {
+      log("acp.connect.failed", {
+        level: "error",
+        code: "unsupported-capability",
+        offeredVersions: outcome.versions.join(","),
+        supportedVersions: [...drivers.keys()].join(","),
+      });
+      return yield* Effect.fail(
+        new HarnessError(
+          "unsupported-capability",
+          `${agent.harness} speaks ACP ${outcome.versions.join(", ") || "an unknown version"}; Substrate speaks ACP ${[...drivers.keys()].join(", ")}.`,
+        ),
+      );
+    }
+    const next = Math.max(...common);
+    log("acp.protocol.retry", {
+      level: "warn",
+      protocolVersion: version,
+      offeredVersions: outcome.versions.join(","),
+      nextVersion: next,
+    });
+    version = next;
+  }
+});

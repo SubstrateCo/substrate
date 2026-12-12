@@ -622,6 +622,31 @@ test("a steer the agent confirms after its turn ended is uncertain, not consumed
   }
 });
 
+test("interrupt and disconnect settle a v2 turn without consuming its pending steer", async () => {
+  const f = await open({
+    protocolVersions: [2],
+    v2: { holdPrompts: true },
+    defaultTurn: [{ waitForCancel: true }],
+  });
+  const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+  await f.agent.until((record) => record.waits.includes("waitForCancel"));
+  const steering = f.adapter.steer!({ inputId: "b", text: "pending" });
+  await f.agent.until(
+    (record) => record.calls.filter((call) => call.method === "session/prompt").length === 2,
+  );
+  const [result] = await Promise.all([
+    done,
+    rejects(steering),
+    f.adapter.interrupt(),
+    f.adapter.disconnect(),
+    f.adapter.disconnect(),
+  ]);
+  expect(result).toMatchObject({ status: "interrupted", consumedInputIds: ["a"] });
+  expect(f.events.some(({ body }) => body.type === "input.consumed")).toBe(false);
+  expect(f.calls("session/close")).toHaveLength(1);
+  expect(f.calls("session/cancel")).toHaveLength(1);
+});
+
 test("an agent that never finishes initialize fails setup as a process timeout", async () => {
   const silent = {
     transport: {
