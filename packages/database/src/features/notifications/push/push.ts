@@ -167,7 +167,7 @@ export async function loadPushDelivery(
     throw error;
   }
   if (!item?.alert) return null;
-  const row = { ...item, sourceName: item.source.name };
+  const row = { ...item, sourceName: item.source.name, sourceKind: item.source.kind };
   const target = noticeTarget(row, organizationId);
   if (!target) return null;
   const subscriptions = await liveSubscriptions(db, userId);
@@ -175,7 +175,8 @@ export async function loadPushDelivery(
   const { preview } = await accountNotificationRepository(db, userId).get();
   return {
     payload: {
-      ...alertText(row, 1, preview),
+      kind: row.kind,
+      ...alertText(row, preview),
       url: noticeURL(target, webURL),
       tag: row.conversationId ? `conversation:${row.conversationId}` : `entity:${row.entityId}`,
     },

@@ -1,4 +1,5 @@
 import { alertText, noticeTarget, type NoticeRow } from "@substrate/contracts/notifications/notice";
+import { alertSummary, type AlertCounts } from "@substrate/contracts/notifications/push";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import { createAlertFeed, nativeAlerts, type NotifierOptions } from "./native-alerts.ts";
@@ -39,19 +40,18 @@ export function createMessageNotifications(
     initialized = false;
     alerts.closeAll();
   }
-  function summary(id: string, epoch: typeof feed, ids: Set<string>) {
-    const count = ids.size;
-    alerts.display(
-      "summary",
-      ids,
-      {
-        title: count === 1 ? "1 new notification" : `${count} new notifications`,
-        body: count === 1 ? "Open Substrate to see it." : "Open Substrate to see them.",
-      },
-      async () => {
-        if (current(epoch)) options.open({ kind: "feed", organizationId: id });
-      },
-    );
+  function preview(rows: MessageNotice[], ids: Set<string>) {
+    const included = rows.filter((row) => ids.has(row.id) && !row.readAt && row.alert);
+    const latest = alertText(included[0]!, alerts.preview());
+    if (included.length === 1) return latest;
+    const counts: AlertCounts = {};
+    for (const { kind } of included) counts[kind] = (counts[kind] ?? 0) + 1;
+    return alertSummary(counts, latest);
+  }
+  function summary(id: string, epoch: typeof feed, ids: Set<string>, rows: MessageNotice[]) {
+    alerts.display("summary", ids, preview(rows, ids), async () => {
+      if (current(epoch)) options.open({ kind: "feed", organizationId: id });
+    });
   }
   function baseline(id: string, epoch: typeof feed, rows: MessageNotice[]) {
     const since = sessionKey ? resume.get(resumeKey()) : undefined;
@@ -62,7 +62,7 @@ export function createMessageNotifications(
     const missed = rows.filter(
       (row) => row.alert && !row.readAt && row.createdAt > since && noticeTarget(row, id),
     );
-    if (missed.length) summary(id, epoch, new Set(missed.map((row) => row.id)));
+    if (missed.length) summary(id, epoch, new Set(missed.map((row) => row.id)), missed);
   }
   const refreshPreferences = (epoch: typeof feed) =>
     alerts.refreshPreferences(() => current(epoch));
@@ -118,7 +118,7 @@ export function createMessageNotifications(
             groups.delete(key);
           }
         }
-        summary(id, epoch, ids);
+        summary(id, epoch, ids, rows);
       } else {
         const batches = new Map<string, { row: MessageNotice; ids: Set<string> }>();
         for (const row of arrivals) {
@@ -128,11 +128,11 @@ export function createMessageNotifications(
         }
         for (const [key, { row, ids }] of batches) {
           if (key === "summary") {
-            summary(id, epoch, ids);
+            summary(id, epoch, ids, rows);
             continue;
           }
           const target = noticeTarget(row, id)!;
-          alerts.display(key, ids, alertText(row, ids.size, alerts.preview()), async () => {
+          alerts.display(key, ids, preview(rows, ids), async () => {
             if (!current(epoch)) return;
             await feed.refresh(async (signal) => {
               const latest = await options.read(id, signal);

@@ -1,3 +1,4 @@
+import { notificationKinds } from "./alerts.ts";
 import { z } from "zod";
 
 /**
@@ -43,11 +44,38 @@ export type PushSubscriptionInput = z.output<typeof pushSubscriptionInput>;
 
 export const pushUnsubscribeInput = z.object({ endpoint: z.string().min(1).max(2048) });
 
+export const pushKind = z.enum([...notificationKinds, "agent"]);
+
 /** What the service worker receives and shows. */
 export const pushPayload = z.object({
+  kind: pushKind.optional(),
   title: z.string().max(500),
   body: z.string().max(2000),
   url: z.string().max(4096),
   tag: z.string().max(200),
 });
 export type PushPayload = z.output<typeof pushPayload>;
+
+export const alertCounts = z.partialRecord(pushKind, z.number().int().positive());
+export type AlertCounts = z.output<typeof alertCounts>;
+
+/** Only the latest, already privacy-filtered preview contributes text. */
+export function alertSummary(counts: AlertCounts, latest: Pick<PushPayload, "title" | "body">) {
+  const labels = {
+    agent: ["agent request", "agent requests"],
+    mention: ["mention", "mentions"],
+    assignment: ["assignment", "assignments"],
+    reply: ["reply", "replies"],
+    message: ["message", "messages"],
+    update: ["update", "updates"],
+  } as const;
+  const parts = [];
+  for (const kind of pushKind.options) {
+    const count = counts[kind];
+    if (count) parts.push(`${count} ${labels[kind][count === 1 ? 0 : 1]}`);
+  }
+  return {
+    title: parts.join(" · "),
+    body: latest.body ? `${latest.title}: ${latest.body}` : latest.title,
+  };
+}

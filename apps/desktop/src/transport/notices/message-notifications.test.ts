@@ -119,7 +119,7 @@ test("with nothing unread at disconnect, every unread notification on return was
   notifications.disconnect();
   state.rows = [notice("away")];
   await notifications.connect("org");
-  expect(state.shown.map((entry) => entry.alert.title)).toEqual(["1 new notification"]);
+  expect(state.shown.map((entry) => entry.alert.title)).toEqual(["New message"]);
 });
 
 test("incoming hints share one device-side batch and disconnect cancels a pending batch", async () => {
@@ -137,7 +137,7 @@ test("incoming hints share one device-side batch and disconnect cancels a pendin
     expect(state.shown).toHaveLength(0);
     jest.advanceTimersByTime(1);
     await Promise.all([first, second]);
-    expect(state.shown.map((entry) => entry.alert.title)).toEqual(["2 new notifications"]);
+    expect(state.shown.map((entry) => entry.alert.title)).toEqual(["2 messages"]);
 
     state.rows = [notice("late"), ...state.rows];
     const pending = notifications.receive(change);
@@ -232,7 +232,7 @@ test("alerts missed while the socket was down arrive on the next ready, with no 
   expect(reads).toBe(1);
   await notifications.connect("org");
   expect(reads).toBe(2);
-  expect(shown).toEqual(["1 new notification"]);
+  expect(shown).toEqual(["New message"]);
 });
 
 test("native alerts ignore notifications already read on another device", async () => {
@@ -282,7 +282,7 @@ test("new notices in one conversation replace its alert with a count", async () 
   await notifications.reconcile();
   state.rows = [notice("two", { createdAt: "2026-01-01T00:00:02.000Z" }), ...state.rows];
   await notifications.reconcile();
-  expect(open().map((entry) => entry.alert.title)).toEqual(["2 new notifications"]);
+  expect(open().map((entry) => entry.alert.title)).toEqual(["2 messages"]);
   state.rows = [
     notice("two", { createdAt: "2026-01-01T00:00:02.000Z", readAt: "2026-01-01T00:00:03.000Z" }),
     notice("one", { createdAt: "2026-01-01T00:00:01.000Z" }),
@@ -301,7 +301,7 @@ test.each([2, 4])(
       .slice(0, count)
       .map((id) => notice(id, { conversationId: id }));
     await notifications.reconcile();
-    expect(open().map((entry) => entry.alert.title)).toEqual([`${count} new notifications`]);
+    expect(open().map((entry) => entry.alert.title)).toEqual([`${count} messages`]);
     await open()[0]!.click();
     expect(state.opened).toEqual([{ kind: "feed", organizationId: "org" }]);
   },
@@ -318,7 +318,7 @@ test("alerts beyond the rate limit join one summary until the window passes", as
     ];
     await notifications.reconcile();
   }
-  expect(open().map((entry) => entry.alert.title)).toEqual(["4 new notifications"]);
+  expect(open().map((entry) => entry.alert.title)).toEqual(["4 messages"]);
   clock = 120_000;
   for (const group of open()) group.open = false;
   state.rows = state.rows.map((row) => ({ ...row, readAt: "2026-01-01T00:00:09.000Z" }));
@@ -362,7 +362,25 @@ test("several new notices in one conversation make one alert", async () => {
   await notifications.connect("org");
   state.rows = ["x", "y", "z"].map((id) => notice(id));
   await notifications.reconcile();
-  expect(state.shown.map((entry) => entry.alert.title)).toEqual(["3 new notifications"]);
+  expect(state.shown.map((entry) => entry.alert.title)).toEqual(["3 messages"]);
+});
+
+test("mixed bursts keep the latest permitted preview and count each type", async () => {
+  const { state, notifications, open } = harness([], {
+    preview: "full",
+    sound: true,
+    flash: "idle",
+  });
+  await notifications.connect("org");
+  state.rows = [
+    notice("new", { kind: "mention" }),
+    notice("other", { conversationId: "other", excerpt: "Earlier" }),
+  ];
+  await notifications.reconcile();
+  expect(open()[0]!.alert).toMatchObject({
+    title: "1 mention · 1 message",
+    body: "Maya mentioned you in Launch: Ready to ship",
+  });
 });
 
 test("a reconnect summarizes what arrived while away; a first connect stays quiet", async () => {
@@ -376,7 +394,7 @@ test("a reconnect summarizes what arrived while away; a first connect stays quie
     notice("old"),
   ];
   await notifications.connect("org");
-  expect(open().map((entry) => entry.alert.title)).toEqual(["1 new notification"]);
+  expect(open().map((entry) => entry.alert.title)).toEqual(["New message"]);
   notifications.disconnect();
   state.cookie = "other";
   await notifications.connect("org");
@@ -398,7 +416,7 @@ test("assignments open their task", async () => {
     }),
   ];
   await notifications.reconcile();
-  expect(state.shown[0]!.alert.title).toBe("Record assigned to you");
+  expect(state.shown[0]!.alert.title).toBe("Task assigned to you");
   await state.shown[0]!.click();
   expect(state.opened).toEqual([
     { kind: "record", organizationId: "org", entityType: "task", location: "p1", entityId: "t1" },
@@ -411,8 +429,8 @@ test("alerts follow the account's sound, flash and preview settings", async () =
   state.rows = [notice("new")];
   await notifications.reconcile();
   expect(state.shown[0]!.alert).toEqual({
-    title: "New message in Launch",
-    body: "Maya: Ready to ship",
+    title: "Maya · Launch",
+    body: "Ready to ship",
     silent: true,
     flash: "never",
   });

@@ -61,6 +61,7 @@ export async function loadAgentPushDelivery(
   const { preview } = await accountNotificationRepository(db, userId).get();
   return {
     payload: {
+      kind: "agent" as const,
       ...agentAlertText(row, preview),
       url: noticeURL({ kind: "feed", organizationId }, webURL),
       tag: key,

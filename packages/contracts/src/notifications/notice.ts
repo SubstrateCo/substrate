@@ -1,5 +1,6 @@
 import type { AgentAlert } from "../attention.ts";
 import type { ContextTargetType } from "../context/input.ts";
+import { isDirectConversation, type ConversationKind } from "../messaging/input.ts";
 import { recordTypes } from "../records/registry.ts";
 import type { NotificationKind } from "./alerts.ts";
 import type { NotificationPreview } from "./preferences.ts";
@@ -16,6 +17,7 @@ export interface NoticeRow {
   actorName: string | null;
   excerpt: string | null;
   sourceName: string | null;
+  sourceKind?: ConversationKind | "record";
 }
 
 export type NoticeTarget =
@@ -88,17 +90,9 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
   return destination.href;
 }
 
-function alertTitle(row: NoticeRow, count: number, hidden: boolean) {
-  if (count > 1)
-    return hidden
-      ? `${count} new notifications`
-      : `${count} new in ${row.sourceName ?? "Substrate"}`;
-  if (row.kind === "assignment")
-    return hidden
-      ? "Record assigned to you"
-      : `${row.entityType ? recordTypes[row.entityType].label : "Record"} assigned: ${row.title}`;
-  if (hidden || !row.sourceName) return row.title;
-  return `${row.title} in ${row.sourceName}`;
+function compact(text: string, limit: number) {
+  const chars = Array.from(text.trim().replace(/\s+/g, " "));
+  return chars.length > limit ? `${chars.slice(0, limit - 1).join("")}…` : chars.join("");
 }
 
 const hiddenAgentTitles: Record<AgentAlert["kind"], string> = {
@@ -120,10 +114,36 @@ export function agentAlertText(
 }
 
 /** The alert's title and body. The preview setting decides how much the alert shows. */
-export function alertText(row: NoticeRow, count: number, preview: NotificationPreview) {
-  const title = alertTitle(row, count, preview === "hidden");
-  if (preview === "hidden") return { title, body: "Open Substrate to see it." };
-  const sender = row.actorName ?? "Someone";
-  if (preview === "sender" || !row.excerpt) return { title, body: `From ${sender}` };
-  return { title, body: `${sender}: ${row.excerpt}` };
+export function alertText(row: NoticeRow, preview: NotificationPreview) {
+  const full = preview === "full";
+  const sender = preview !== "hidden" && row.actorName ? compact(row.actorName, 48) : "";
+  if (row.kind === "assignment") {
+    const label = row.entityType ? recordTypes[row.entityType].label : "Record";
+    const article = /^[aeiou]/i.test(label) ? "an" : "a";
+    const title = sender
+      ? `${sender} assigned you ${article} ${label.toLowerCase()}`
+      : `${label} assigned to you`;
+    return { title, body: full ? compact(row.title, 180) : "" };
+  }
+  const direct =
+    row.sourceKind && row.sourceKind !== "record" && isDirectConversation(row.sourceKind);
+  const discussion = row.sourceKind === "discussion";
+  let source = full && !direct && row.sourceName ? compact(row.sourceName, 64) : "";
+  if (source && row.sourceKind === "channel" && !source.startsWith("#")) source = `#${source}`;
+  const place = source ? ` in ${source}` : "";
+  let message = direct ? "New direct message" : `New message${place}`;
+  if (sender) {
+    if (source) message = `${sender} · ${source}`;
+    else if (direct && full && row.excerpt?.trim()) message = sender;
+    else message = `${sender} sent you a message`;
+  }
+  const titles = {
+    message,
+    mention: `${sender ? `${sender} mentioned you` : "You were mentioned"}${place}`,
+    reply: discussion
+      ? `${sender ? `${sender} commented` : "New comment"}${source ? ` on ${source}` : ""}`
+      : `${sender ? `${sender} replied` : "New thread reply"}${place}`,
+    update: sender ? `${sender} updated a record` : "Record updated",
+  };
+  return { title: titles[row.kind], body: full ? compact(row.excerpt ?? "", 180) : "" };
 }

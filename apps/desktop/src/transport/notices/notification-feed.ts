@@ -1,5 +1,6 @@
 import { agentAlert, type AgentAlert } from "@substrate/contracts/attention";
 import { contextTargetTypes } from "@substrate/contracts/context/input";
+import { storedConversationKind } from "@substrate/contracts/messaging/input";
 import { notificationKinds } from "@substrate/contracts/notifications/alerts";
 import { accountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 import { utcTimestamp } from "@substrate/contracts/timestamps";
@@ -28,7 +29,10 @@ const feed = z.object({
         actorName: z.string().max(500).nullable().default(null),
         excerpt: z.string().max(2000).nullable().default(null),
         source: z
-          .object({ name: z.string().max(500) })
+          .object({
+            name: z.string().max(500),
+            kind: storedConversationKind.or(z.literal("record")).optional(),
+          })
           .nullable()
           .default(null),
       }),
@@ -68,7 +72,7 @@ export async function readNotificationFeed(
     if (!response.ok) throw new Error("Notifications unavailable.");
     const page = feed.parse(await response.json()).data;
     for (const { source, ...row } of page.items)
-      rows.push({ ...row, sourceName: source?.name ?? null });
+      rows.push({ ...row, sourceName: source?.name ?? null, sourceKind: source?.kind });
     after = page.nextCursor;
   } while (after && rows.length < unreadLimit);
   return rows;

@@ -147,7 +147,11 @@ test("a queued agent push is sent as the Needs you list shows it, per preview se
       .onConflictDoUpdate({ target: notificationPreferences.userId, set: { preview } });
     return loadPushDelivery(f.db, claimed!, webURL);
   };
-  const opens = { url: `${webURL}notifications?workspaceId=${f.orgA}`, tag: key };
+  const opens = {
+    kind: "agent",
+    url: `${webURL}notifications?workspaceId=${f.orgA}`,
+    tag: key,
+  } as const;
   expect(await delivery("hidden")).toEqual({
     payload: { title: "An agent has a question", body: "Open Substrate to see it.", ...opens },
     urgency: "high",

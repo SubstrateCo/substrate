@@ -8,7 +8,11 @@ import {
 import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
-import { ensureHumanActor, ensureOrganizationBilling } from "@substrate/database/trusted";
+import {
+  ensureHumanActor,
+  ensureOrganizationBilling,
+  initializeNotificationPreviews,
+} from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
 import { clearOperatorMfa, verifyOperatorMfa } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
@@ -172,6 +176,7 @@ export function createAuth(deps: {
         create: {
           after: async (user) => {
             deps.analytics.identifyUser(user);
+            await initializeNotificationPreviews(deps.db, user.id);
           },
           before: async (user) => {
             return { data: protectUserPicture(normalizeUserName(user), true) };

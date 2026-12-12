@@ -77,6 +77,7 @@ export {
   type PushDelivery,
 } from "./features/notifications/push/push";
 export { queueAgentPushes } from "./features/notifications/push/agent-pushes";
+export { initializeNotificationPreviews } from "./features/notifications/preferences/preferences";
 export {
   createPushDeliveryRepository,
   PushPersistenceError,

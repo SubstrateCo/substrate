@@ -59,7 +59,7 @@ const previewOptions = [
 const previewDescriptions: Record<NotificationPreview, string> = {
   hidden: "Alerts show only what happened, such as “New message”. No names or text.",
   sender: "Alerts show who sent the message, but not the text.",
-  full: "Alerts show the message text. The text then stays in your system’s notification history.",
+  full: "Names, message text and record titles can appear on your lock screen and in notification history.",
 };
 
 const flashOptions = [
@@ -241,7 +241,9 @@ function NotificationScheduleRows({ preferences, pending, onChange }: AccountSet
   const { schedule } = preferences;
   const disabled = pending || !preferences.alertsEnabled;
   const save = (change: Partial<Omit<NotificationSchedule, "timeZone">>) =>
-    onChange({ schedule: { ...(schedule ?? defaultSchedule), ...change, timeZone: localTimeZone() } });
+    onChange({
+      schedule: { ...(schedule ?? defaultSchedule), ...change, timeZone: localTimeZone() },
+    });
   return (
     <>
       <SettingsToggle
