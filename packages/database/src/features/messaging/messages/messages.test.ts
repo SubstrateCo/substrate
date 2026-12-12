@@ -10,6 +10,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { createContextService } from "../../context/service";
 import {
   messagingConversations,
   messagingMessages,
@@ -84,6 +85,33 @@ test("a sent message reads as its page shows it, with the message before it, in 
   expect(await outsider.sentMessageRow(root)).toBeUndefined();
 });
 
+test("reply summaries distinguish deleted placeholders from live replies", async () => {
+  await verified();
+  const alice = service("alice");
+  const bob = service("bob");
+  const channel = await alice.createConversation({ kind: "channel", name: "deleted-replies" });
+  const root = await alice.sendMessage(channel.id, "root");
+  const first = await bob.sendMessage(channel.id, "first", root.id);
+  const second = await bob.sendMessage(channel.id, "second", root.id);
+  const context = createContextService(fixture.db, {
+    userId: "alice",
+    organizationId: fixture.orgA,
+  });
+  const check = async (hasLiveReplies: boolean) => {
+    const expected = { replyCount: 2, hasLiveReplies };
+    expect((await alice.listMessages(channel.id))[0]).toMatchObject(expected);
+    expect((await alice.listMessagePreview(channel.id))[0]).toMatchObject(expected);
+    expect(await alice.messageSummary(channel.id, root.id)).toMatchObject(expected);
+    expect((await context.messageTarget(channel.id, root.id)).message).toMatchObject(expected);
+  };
+  await bob.deleteMessage(first.id);
+  await check(true);
+  await bob.deleteMessage(second.id);
+  await check(false);
+  await alice.deleteMessage(root.id);
+  await check(false);
+});
+
 test("a message summary reads a page row's reactions and reply count in one statement", async () => {
   await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "summary" });
@@ -103,11 +131,16 @@ test("a message summary reads a page row's reactions and reply count in one stat
   const summary = await alice.messageSummary(channel.id, root.id);
   expect(recorded.queries).toHaveLength(1);
   const [pageRoot] = await service("alice").listMessages(channel.id);
-  expect(summary).toEqual({ reactions: pageRoot!.reactions, replyCount: 2 });
+  expect(summary).toEqual({
+    reactions: pageRoot!.reactions,
+    replyCount: 2,
+    hasLiveReplies: true,
+  });
   expect(summary.reactions).toEqual([{ emoji: "👍", count: 2, reacted: true }]);
   expect(await alice.messageSummary(channel.id, reply.id)).toEqual({
     reactions: [{ emoji: "🎉", count: 1, reacted: false }],
     replyCount: 0,
+    hasLiveReplies: false,
   });
   const other = await service("alice").createConversation({ kind: "channel", name: "other" });
   expect(await rejection(alice.messageSummary(other.id, root.id))).toBeInstanceOf(

@@ -34,6 +34,7 @@ const row = (id: string): Message => ({
   attachments: [],
   reactions: [],
   replyCount: 0,
+  hasLiveReplies: false,
 });
 
 test("discussion preview stays at five while a separately opened full history appends normally", async () => {

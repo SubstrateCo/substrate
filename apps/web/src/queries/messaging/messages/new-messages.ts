@@ -80,8 +80,11 @@ export async function refreshReplyCount(
   const finish = startHistoryPatch(pages);
   try {
     let count: number;
+    let hasLiveReplies: boolean;
     try {
-      count = (await load(organizationId, conversationId, threadId)).replyCount;
+      const summary = await load(organizationId, conversationId, threadId);
+      count = summary.replyCount;
+      hasLiveReplies = summary.hasLiveReplies;
     } catch {
       return false;
     }
@@ -89,7 +92,9 @@ export async function refreshReplyCount(
     for (const query of rootPages(client, location, { below: count }))
       client.setQueryData<Message[]>(query.queryKey, (rows) =>
         rows?.map((row) =>
-          row.id === threadId && row.replyCount < count ? { ...row, replyCount: count } : row,
+          row.id === threadId && row.replyCount < count
+            ? { ...row, replyCount: count, hasLiveReplies }
+            : row,
         ),
       );
     return true;

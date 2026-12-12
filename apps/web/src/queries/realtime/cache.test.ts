@@ -40,7 +40,7 @@ for (const kind of ["append", "reply count", "reaction", "conversation list"] as
         },
         loadSummary: async () => {
           reads.patch++;
-          return { replyCount: 1, reactions: [] };
+          return { replyCount: 1, hasLiveReplies: true, reactions: [] };
         },
         loadConversations: async () => {
           reads.patch++;

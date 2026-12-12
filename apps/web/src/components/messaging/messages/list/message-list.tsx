@@ -222,7 +222,7 @@ export function MessageList({
   const showUnread = !away && !olderPage && openingPosition === "latest" && unreadAbove;
   const groupedRows = useMemo(() => messageRows(messages), [messages]);
   const pinned = (message: Message) =>
-    message.replyCount > 0 ||
+    message.hasLiveReplies ||
     message.id === linkedMessageId ||
     message.id === activeThreadId ||
     message.id === firstUnreadMessageId;

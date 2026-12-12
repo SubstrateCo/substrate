@@ -95,7 +95,11 @@ async function messageSummaries(
       : [],
     roots.length
       ? db
-          .select({ threadId: messagingMessages.threadId, count: sql<number>`count(*)::int` })
+          .select({
+            threadId: messagingMessages.threadId,
+            count: sql<number>`count(*)::int`,
+            hasLiveReplies: sql<boolean>`bool_or(${messagingMessages.deletedAt} is null)`,
+          })
           .from(messagingMessages)
           .where(
             and(
@@ -108,7 +112,7 @@ async function messageSummaries(
           .groupBy(messagingMessages.threadId)
       : [],
   ]);
-  const replyCounts = new Map(replies.map((reply) => [reply.threadId, reply.count]));
+  const replyCounts = new Map(replies.map((reply) => [reply.threadId, reply]));
   const byMessage = new Map<string, { emoji: string; count: number; reacted: boolean }[]>();
   for (const { messageId, ...reaction } of allReactions) {
     const group = byMessage.get(messageId) ?? [];
@@ -119,7 +123,8 @@ async function messageSummaries(
     rows.map((row) => [
       row.id,
       {
-        replyCount: replyCounts.get(row.id) ?? 0,
+        replyCount: replyCounts.get(row.id)?.count ?? 0,
+        hasLiveReplies: replyCounts.get(row.id)?.hasLiveReplies ?? false,
         reactions: byMessage.get(row.id) ?? [],
       },
     ]),
@@ -150,6 +155,22 @@ function replyCount(db: DatabaseExecutor, conversationId: string, replies: strin
     .where(
       and(eq(reply.conversationId, conversationId), eq(reply.threadId, messagingMessages.id)),
     )})`;
+}
+
+function hasLiveReplies(db: DatabaseExecutor, conversationId: string, replies: string) {
+  const reply = alias(messagingMessages, replies);
+  return sql<boolean>`${exists(
+    db
+      .select({ id: reply.id })
+      .from(reply)
+      .where(
+        and(
+          eq(reply.conversationId, conversationId),
+          eq(reply.threadId, messagingMessages.id),
+          isNull(reply.deletedAt),
+        ),
+      ),
+  )}`;
 }
 
 export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
@@ -325,6 +346,7 @@ export async function sendMessageAs(
       authorType: actor.type,
       reactions,
       replyCount: 0,
+      hasLiveReplies: false,
       settledByName: null,
     };
   };
@@ -428,6 +450,7 @@ export async function sendMessageAs(
     authorName,
     authorType: actor.type,
     replyCount: 0,
+    hasLiveReplies: false,
     reactions: initialReactions,
     settledByName: null,
   };
@@ -577,6 +600,9 @@ export function messageOperations(
         reactions: reactionSummary(actor.entityId),
         meeting: messageMeetingColumn(messagingMessages.id),
         replyCount: threadId ? sql<number>`0` : replyCount(db, conversationId, "page_reply"),
+        hasLiveReplies: threadId
+          ? sql<boolean>`false`
+          : hasLiveReplies(db, conversationId, "page_live_reply"),
       })
       .from(conversation)
       .leftJoin(page, sql`true`)
@@ -700,6 +726,7 @@ export function messageOperations(
         .select({
           reactions: reactionSummary(actor.entityId),
           replyCount: replyCount(db, conversationId, "summary_reply"),
+          hasLiveReplies: hasLiveReplies(db, conversationId, "summary_live_reply"),
         })
         .from(messagingMessages)
         .innerJoin(
