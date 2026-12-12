@@ -7,7 +7,15 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -44,6 +52,7 @@ import { MeetingEnded, MeetingPrejoin } from "@/components/meetings/session/meet
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
 import { participantConnection } from "@/components/meetings/session/participant-connection";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
+import { openMeetingWindowChannel } from "@/components/meetings/window/meeting-window-channel";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevices } from "@/hooks/use-media-devices";
 import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-preferences/media";
@@ -156,6 +165,38 @@ export function MeetingSession({
   const snapshot = useQuery(
     meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId, live),
   );
+  const joinDisabled =
+    snapshot.isPending || !!snapshot.error || snapshot.data.availability === "unavailable";
+  const joining = useRef(false);
+  const join = () => {
+    if (joinDisabled || joining.current || joined) return;
+    joining.current = true;
+    void sounds.activate();
+    actions.join.mutate(undefined, {
+      onSuccess: onJoined,
+      onError: () => {
+        joining.current = false;
+      },
+    });
+  };
+  const answer = useEffectEvent(join);
+  const previewCallId = snapshot.data?.call?.id;
+  useEffect(() => {
+    if (joinDisabled || joined || actions.join.isPending) return;
+    if (!previewCallId || (expectedCallId && expectedCallId !== previewCallId)) return;
+    const ready = () => bridge.post({ type: "preview-ready", userId, callId: previewCallId });
+    const bridge = openMeetingWindowChannel((message) => {
+      if (message.type === "query") ready();
+      if (
+        message.type === "answer" &&
+        message.userId === userId &&
+        message.callId === previewCallId
+      )
+        answer();
+    });
+    ready();
+    return bridge.close;
+  }, [actions.join.isPending, expectedCallId, joinDisabled, joined, previewCallId, userId]);
   const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed" | "timed-out">(
     null,
   );
@@ -500,9 +541,7 @@ export function MeetingSession({
           : cameraIssue || (cameraIntent.isPending ? "starting" : "unavailable")
       }
       pending={actions.join.isPending}
-      joinDisabled={
-        snapshot.isPending || !!snapshot.error || snapshot.data.availability === "unavailable"
-      }
+      joinDisabled={joinDisabled}
       error={
         error ||
         media.error ||
@@ -515,11 +554,7 @@ export function MeetingSession({
             "This meeting is unavailable. Check your channel access.",
           ))
       }
-      onJoin={() => {
-        // Unlock call sounds in the click, so the ringback plays while you wait.
-        void sounds.activate();
-        actions.join.mutate(undefined, { onSuccess: onJoined });
-      }}
+      onJoin={join}
       onCancel={onClose}
     />
   );

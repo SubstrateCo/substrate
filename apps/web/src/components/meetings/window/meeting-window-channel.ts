@@ -9,6 +9,7 @@ import type { MessageLocation } from "@/queries/messaging/messages/new-messages"
  */
 export type MeetingWindowMessage =
   | { type: "query" }
+  | { type: "preview-ready" | "answer"; userId: string; callId: string }
   | { type: "active"; scope: MessageLocation }
   | { type: "closed" }
   | { type: "navigate"; href: string };

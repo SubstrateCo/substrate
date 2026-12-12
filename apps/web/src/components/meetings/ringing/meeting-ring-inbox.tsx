@@ -14,6 +14,7 @@ import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import type { MeetingOutputStatus } from "@/components/meetings/sounds/output-routing";
+import { openMeetingWindowChannel } from "@/components/meetings/window/meeting-window-channel";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
@@ -82,6 +83,8 @@ function PendingMeetingRing({
 }) {
   const workspace = useMeetingWorkspace();
   const attemptedOpen = useRef(false);
+  const cancelAnswer = useRef<() => void>(undefined);
+  useEffect(() => () => cancelAnswer.current?.(), []);
   // The loaded Messages list usually has the channel; otherwise read only that conversation.
   const listed = useQuery({ ...conversationsQueryOptions(organizationId), enabled: false });
   const fromList = listed.data?.find((item) => item.id === ring.conversationId);
@@ -109,6 +112,28 @@ function PendingMeetingRing({
     onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t answer this call.")),
   });
   const sounds = workspace?.sounds;
+  const answer = () => {
+    if (!workspace || !channel) return;
+    void workspace.sounds.activate();
+    cancelAnswer.current?.();
+    const { userId } = workspace;
+    const { callId } = ring;
+    // Query an existing preview, or wait for a newly opened one to finish loading.
+    const bridge = openMeetingWindowChannel((message) => {
+      if (message.type === "closed") bridge.close();
+      if (
+        message.type !== "preview-ready" ||
+        message.userId !== userId ||
+        message.callId !== callId
+      )
+        return;
+      bridge.post({ type: "answer", userId, callId });
+      bridge.close();
+    });
+    cancelAnswer.current = bridge.close;
+    workspace.openMeeting(organizationId, channel, ring.threadId, callId);
+    bridge.post({ type: "query" });
+  };
   const callerName = ring.callerDisplayName;
   return (
     <FloatingNotice>
@@ -140,21 +165,18 @@ function PendingMeetingRing({
             size="sm"
             disabled={
               respond.isPending ||
+              !workspace ||
               !channel ||
-              (!!workspace?.selection &&
+              (!!workspace.selection &&
                 !sameMeetingScope(workspace.selection, {
                   organizationId,
                   conversationId: ring.conversationId,
                   threadId: ring.threadId,
                 }))
             }
-            onClick={() => {
-              void sounds?.activate();
-              if (channel)
-                workspace?.openMeeting(organizationId, channel, ring.threadId, ring.callId);
-            }}
+            onClick={answer}
           >
-            Review and join
+            Answer
           </Button>
         </div>
       </section>
