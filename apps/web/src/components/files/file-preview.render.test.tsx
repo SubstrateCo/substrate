@@ -54,6 +54,7 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { fileRecordOptions } = await import("@/queries/files/library");
 const { FileDetail } = await import("./file-detail");
+const { FileVideoLink } = await import("./file-video-link");
 
 afterEach(async () => {
   cleanup();
@@ -63,7 +64,7 @@ afterEach(async () => {
   eligibilityReads.length = 0;
 });
 
-function open(id: string, contentType: string) {
+function open(id: string, contentType: string, fromFolder = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -85,7 +86,11 @@ function open(id: string, contentType: string) {
   const view = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <FileDetail recordId={id} />
+        {fromFolder ? (
+          <FileVideoLink organizationId="org" item={record} />
+        ) : (
+          <FileDetail recordId={id} />
+        )}
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -132,6 +137,21 @@ test("file-preview budget rejects unsupported image metadata without an eligibil
     await waitFor(() => expect(s.view.getByText("Preview unavailable")).toBeTruthy());
     expect(s.view.queryByRole("img")).toBeNull();
     expect(eligibilityReads).toEqual([]);
+  } finally {
+    s.close();
+  }
+});
+
+test("folder playback loads video only on Play and releases it on close", async () => {
+  const s = open("clip", "video/mp4", true);
+  try {
+    expect(s.view.queryByLabelText("clip.file")).toBeNull();
+    fireEvent.click(s.view.getByRole("link", { name: "Play clip.file" }));
+    const player = await s.view.findByLabelText("clip.file", { selector: "video" });
+    expect(player.getAttribute("src")).toBe(api.filePlaybackUrl("org", "clip"));
+    expect(player.hasAttribute("autoplay")).toBe(true);
+    fireEvent.keyDown(player, { key: "Escape" });
+    await waitFor(() => expect(player.hasAttribute("src")).toBe(false));
   } finally {
     s.close();
   }

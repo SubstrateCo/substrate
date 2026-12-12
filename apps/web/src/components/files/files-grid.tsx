@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { createElement, type ComponentProps, type ReactNode } from "react";
 
 import { fileIcon, fileLink, fileSize, hasThumbnail } from "./file-presentation";
+import { FileVideoLink } from "./file-video-link";
 import { fileImageUrl } from "@/api/files/library";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -111,7 +112,9 @@ function FileTile({
             fallback={icon("size-8")}
           />
         ) : (
-          icon("size-8")
+          <FileVideoLink organizationId={organizationId} item={item} tile>
+            {icon("size-8")}
+          </FileVideoLink>
         )}
       </div>
       <div className="flex min-w-0 items-center gap-2">

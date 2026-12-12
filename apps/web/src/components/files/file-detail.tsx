@@ -4,6 +4,7 @@ import {
   filePreviewKind,
   type LibraryRecord,
 } from "@substrate/contracts/files/library";
+import { videoContentType } from "@substrate/contracts/files/media";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -187,7 +188,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                     <MediaPlayer
                       src={filePlaybackUrl(organizationId, record.entityId)}
                       filename={record.name}
-                      contentType={record.contentType!}
+                      contentType={videoContentType(record.contentType, record.name) ?? record.contentType!}
                     />
                   );
                 if (data.text !== null)

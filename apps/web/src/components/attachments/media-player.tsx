@@ -5,13 +5,13 @@ import { useCallback, useState } from "react";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { File } from "lucide-react";
 
-type MediaPlayerProps = { src: string; filename: string; contentType: string };
+type MediaPlayerProps = { src: string; filename: string; contentType: string; autoPlay?: boolean };
 
 export function MediaPlayer(props: MediaPlayerProps) {
   return <MediaPlayback key={props.src} {...props} />;
 }
 
-function MediaPlayback({ src, filename, contentType }: MediaPlayerProps) {
+function MediaPlayback({ src, filename, contentType, autoPlay }: MediaPlayerProps) {
   const [failed, setFailed] = useState(false);
   const attachPlayer = useCallback((element: HTMLMediaElement | null) => {
     if (!element) return;
@@ -34,6 +34,7 @@ function MediaPlayback({ src, filename, contentType }: MediaPlayerProps) {
     ref: attachPlayer,
     src,
     controls: true,
+    autoPlay,
     preload: "metadata",
     "aria-label": filename,
     onError: () => setFailed(true),

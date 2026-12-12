@@ -17,12 +17,14 @@ export function MediaPreviewLink({
   children,
   href,
   playbackHref,
+  autoPlay,
   ...props
 }: ComponentProps<"a"> & {
   filename?: string;
   contentType?: string;
   href: string;
   playbackHref?: string;
+  autoPlay?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -47,6 +49,7 @@ export function MediaPreviewLink({
             <DialogBody>
               <MediaPlayer
                 src={playbackHref ?? href}
+                autoPlay={autoPlay}
                 filename={filename ?? "Media"}
                 contentType={contentType ?? ""}
               />

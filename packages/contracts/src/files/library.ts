@@ -1,7 +1,7 @@
 import { permissionLevels } from "../access/levels.ts";
 import { workspaceInput } from "../workspace.ts";
 import { fileSource } from "./attachments.ts";
-import { fileMediaKind, imagePreviewType } from "./media.ts";
+import { fileMediaKind, imagePreviewType, videoContentType } from "./media.ts";
 import { fileRecordTypes } from "./records.ts";
 import { z } from "zod";
 
@@ -88,7 +88,8 @@ export function filePreviewKind(
   filename?: string,
 ): "text" | "image" | "audio" | "video" | "none" {
   if (imagePreviewType(contentType, filename)) return "image";
-  if (!contentType) return "none";
+  if (!contentType || contentType === "application/octet-stream")
+    return videoContentType(contentType, filename) ? "video" : "none";
   const media = fileMediaKind(contentType);
   if (media) return media;
   if (

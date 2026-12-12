@@ -13,6 +13,7 @@ import { useRef, useState } from "react";
 import { FileNameDialog } from "./file-detail";
 import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
 import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
+import { FileVideoLink } from "./file-video-link";
 import { FilesGrid } from "./files-grid";
 import { StorageUsageIndicator } from "./storage-usage";
 import { uploadAttachment } from "@/api/files/attachments";
@@ -330,11 +331,17 @@ export function FilesWorkspace({
                 renderMobileRow={(item) => {
                   const Icon = fileIcon(item);
                   return (
-                    <Item asChild>
-                      <Link {...fileLink(organizationId, item)} aria-label={item.name}>
+                    <Item>
+                      <FileVideoLink organizationId={organizationId} item={item}>
                         <ItemMedia variant="icon">
                           <Icon aria-hidden="true" />
                         </ItemMedia>
+                      </FileVideoLink>
+                      <Link
+                        {...fileLink(organizationId, item)}
+                        aria-label={item.name}
+                        className="flex min-w-0 flex-1 items-center gap-2"
+                      >
                         <ItemContent>
                           <ItemTitle>{item.name}</ItemTitle>
                           <ItemDescription>
@@ -385,15 +392,16 @@ function fileColumns(organizationId: string) {
       cell: ({ row }) => {
         const Icon = fileIcon(row.original);
         return (
-          <Link
-            {...fileLink(organizationId, row.original)}
-            className={`${tableLink} flex items-center gap-3`}
-          >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground">
-              <Icon aria-hidden="true" className="size-4" />
-            </span>
-            <span className="truncate">{row.original.name}</span>
-          </Link>
+          <div className="flex items-center gap-3">
+            <FileVideoLink organizationId={organizationId} item={row.original}>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground">
+                <Icon aria-hidden="true" className="size-4" />
+              </span>
+            </FileVideoLink>
+            <Link {...fileLink(organizationId, row.original)} className={`${tableLink} flex-1`}>
+              {row.original.name}
+            </Link>
+          </div>
         );
       },
     }),
