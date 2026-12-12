@@ -2,7 +2,7 @@ import { MAX_ATTACHMENTS } from "@substrate/contracts/files/attachments";
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import { ApiError } from "@substrate/contracts/http-result";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   transitionAttachmentUpload,
@@ -10,45 +10,70 @@ import {
   type AttachmentUploadEvent,
 } from "./attachment-upload-machine";
 import { uploadAttachment } from "@/api/files/attachments";
+import { Effect, Fiber, Semaphore } from "effect";
 
 export type AttachmentDraft = Omit<AttachmentUploadDraft, "attempt">;
 
+function createUploads() {
+  const slots = Semaphore.makeUnsafe(3);
+  const active = new Map<string, Fiber.Fiber<void>>();
+  const cancel = (id: string) => {
+    const fiber = active.get(id);
+    active.delete(id);
+    if (fiber) Effect.runFork(Fiber.interrupt(fiber));
+  };
+  return {
+    cancel,
+    clear: () => {
+      const fibers = [...active.values()];
+      active.clear();
+      Effect.runFork(Fiber.interruptAll(fibers));
+    },
+    start(id: string, task: Effect.Effect<void>) {
+      cancel(id);
+      const fiber = Effect.runFork(slots.withPermit(task));
+      active.set(id, fiber);
+      fiber.addObserver(() => {
+        if (active.get(id) === fiber) active.delete(id);
+      });
+    },
+  };
+}
+
 export function useAttachmentUploads(existingCount = 0) {
   const [items, setItems] = useState<AttachmentUploadDraft[]>([]);
-  const controllers = useRef(new Map<string, AbortController>());
+  const [uploads] = useState(createUploads);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    const active = controllers.current;
-    return () => {
-      for (const controller of active.values()) controller.abort();
-    };
-  }, []);
+  useEffect(() => uploads.clear, [uploads]);
   const start = (item: AttachmentUploadDraft) => {
-    controllers.current.get(item.id)?.abort();
-    const controller = new AbortController();
-    controllers.current.set(item.id, controller);
-    const isCurrent = () =>
-      !controller.signal.aborted && controllers.current.get(item.id) === controller;
     const update = (event: AttachmentUploadEvent) => {
-      if (isCurrent())
-        setItems((current) =>
-          current.map((entry) =>
-            entry.id === item.id ? transitionAttachmentUpload(entry, event) : entry,
-          ),
-        );
+      setItems((current) =>
+        current.map((entry) =>
+          entry.id === item.id ? transitionAttachmentUpload(entry, event) : entry,
+        ),
+      );
     };
-    void uploadAttachment(item.file, controller.signal, (progress) =>
-      update({ type: "progress", attempt: item.attempt, progress }),
-    )
-      .then((fileId) => update({ type: "complete", attempt: item.attempt, fileId }))
-      .catch((error: Error) => {
-        if (isCurrent() && error instanceof ApiError && error.code === "STORAGE_QUOTA_EXCEEDED")
-          setError(error.userMessage ?? "The workspace is out of file storage.");
-        update({ type: "fail", attempt: item.attempt });
-      })
-      .finally(() => {
-        if (controllers.current.get(item.id) === controller) controllers.current.delete(item.id);
-      });
+    uploads.start(
+      item.id,
+      Effect.tryPromise({
+        try: (signal) =>
+          uploadAttachment(item.file, signal, (progress) => {
+            if (!signal.aborted) update({ type: "progress", attempt: item.attempt, progress });
+          }),
+        catch: (cause) => ({ _tag: "UploadFailed" as const, cause }),
+      }).pipe(
+        Effect.timeout("10 minutes"),
+        Effect.match({
+          onSuccess: (fileId) => update({ type: "complete", attempt: item.attempt, fileId }),
+          onFailure: (failure) => {
+            const error = failure._tag === "UploadFailed" ? failure.cause : undefined;
+            if (error instanceof ApiError && error.code === "STORAGE_QUOTA_EXCEEDED")
+              setError(error.userMessage ?? "The workspace is out of file storage.");
+            update({ type: "fail", attempt: item.attempt });
+          },
+        }),
+      ),
+    );
   };
   const add = (files: File[]) => {
     setError(null);
@@ -77,8 +102,7 @@ export function useAttachmentUploads(existingCount = 0) {
     ready: items.length > 0 && items.every((item) => item.status === "ready"),
     fileIds: items.flatMap((item) => (item.fileId ? [item.fileId] : [])),
     remove(id: string) {
-      controllers.current.get(id)?.abort();
-      controllers.current.delete(id);
+      uploads.cancel(id);
       setItems((current) => current.filter((item) => item.id !== id));
     },
     retry(id: string) {
@@ -90,8 +114,7 @@ export function useAttachmentUploads(existingCount = 0) {
       start(next);
     },
     clear() {
-      for (const controller of controllers.current.values()) controller.abort();
-      controllers.current.clear();
+      uploads.clear();
       setItems([]);
       setError(null);
     },

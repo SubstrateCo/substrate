@@ -6,6 +6,7 @@ import type {
 import { readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
+import { Effect, Schedule } from "effect";
 import type { z } from "zod";
 const recordAttachments = api.files.attachments.records[":entityId"];
 export const listRecordAttachments = (
@@ -52,6 +53,43 @@ export const messageAttachmentPreviewUrl = (data: z.input<typeof messageAttachme
 export const getStorageUsage = (organizationId: string, signal?: AbortSignal) =>
   readResult(api.files.storage.$get({ query: { organizationId } }, { init: { signal } }));
 
+class TransferError extends Error {
+  constructor(readonly retryable: boolean) {
+    super("Upload failed");
+  }
+}
+
+// Only repeat the PUT to the same temporary object. Never create a second ticket on retry.
+export function putAttachment(
+  ticket: { uploadUrl: string; headers: Record<string, string> },
+  file: File,
+  onProgress: (percent: number) => void,
+) {
+  return Effect.callback<void, TransferError>((resume) => {
+    const request = new XMLHttpRequest();
+    request.open("PUT", ticket.uploadUrl);
+    for (const [key, value] of Object.entries(ticket.headers)) request.setRequestHeader(key, value);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    request.onload = () => {
+      const { status } = request;
+      if (status >= 200 && status < 300) resume(Effect.void);
+      else resume(Effect.fail(new TransferError(status === 408 || status >= 500)));
+    };
+    request.onerror = () => resume(Effect.fail(new TransferError(true)));
+    request.onabort = () => resume(Effect.fail(new TransferError(false)));
+    request.send(file);
+    return Effect.sync(() => request.abort());
+  }).pipe(
+    Effect.retry({
+      times: 1,
+      schedule: Schedule.spaced("1 second"),
+      while: (error) => error.retryable,
+    }),
+  );
+}
+
 export async function uploadAttachment(
   file: File,
   signal: AbortSignal,
@@ -70,29 +108,8 @@ export async function uploadAttachment(
       { init: { signal } },
     ),
   );
-  await new Promise<void>((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    const abort = () => request.abort();
-    request.open("PUT", ticket.uploadUrl);
-    for (const [key, value] of Object.entries(ticket.headers)) request.setRequestHeader(key, value);
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
-    };
-    request.onload = () =>
-      request.status >= 200 && request.status < 300
-        ? resolve()
-        : reject(new Error("Upload failed"));
-    request.onerror = () => reject(new Error("Upload failed"));
-    request.onabort = () => reject(new DOMException("Upload canceled", "AbortError"));
-    request.onloadend = () => signal.removeEventListener("abort", abort);
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) {
-      signal.removeEventListener("abort", abort);
-      reject(signal.reason);
-      return;
-    }
-    request.send(file);
-  });
+  signal.throwIfAborted();
+  await Effect.runPromise(putAttachment(ticket, file, onProgress), { signal });
   signal.throwIfAborted();
   const completed = await readResult(
     api.files.uploads[":id"].complete.$post(
