@@ -2,7 +2,9 @@ import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media-ipc";
 
 import { screenCaptureError } from "./errors";
 import { createMeetingFallback, type MeetingFallback } from "./fallback";
+import { MediaScope } from "./media-scope";
 import { normalizeOfferExtensions } from "./offer";
+import { connectionBackoff, demandBackoff } from "./recovery";
 import { MeetingMediaStats, type MediaStatsBinding } from "./stats";
 import type {
   AudioEnergySample,
@@ -31,18 +33,12 @@ const sources: MediaSource[] = ["microphone", "camera", "screen"];
 const iceRefreshAgeMs = 11 * 60 * 60_000;
 /** The SDK retries rejected operations forever; Cloudflare's video-room invalidates a session after 15 s without an answer. */
 const stallMs = 15_000;
-const recoveryBaseMs = 1_000;
-const recoveryMaxMs = 30_000;
-/** Cloudflare's video-room makes at most three automatic attempts before it needs a user reconnect. */
-const recoveryLimit = 3;
 /** Media that flows this long on a connected transport proves earlier failures are over. */
 const healthyMs = 30_000;
 /** Cloudflare collects a track without incoming packets after 30 s; a glitch ends before that. */
 const captureGraceMs = 20_000;
 /** A replaced remote track keeps its last frame this long while its replacement arrives. */
 const staleMs = 10_000;
-const demandRetryBaseMs = 1_000;
-const demandRetryMaxMs = 15_000;
 const recoveryEventLimit = 20;
 const recoveryLogPrefix = "[meeting-media]";
 function browserMediaEnvironment(): MeetingMediaEnvironment {
@@ -62,17 +58,21 @@ interface Publication {
   encodings: BehaviorSubject<RTCRtpEncodingParameters[]>;
   subscription: Subscription;
   id?: string;
-  stallTimer?: ReturnType<typeof setTimeout>;
   fallback?: MeetingFallback;
   transceiver?: RTCRtpTransceiver;
   identities: Set<MediaStreamTrack>;
+}
+function releasePublication(slot: Publication) {
+  slot.subscription.unsubscribe();
+  slot.track.complete();
+  slot.encodings.complete();
+  slot.fallback?.dispose();
 }
 interface Reception {
   publication: RemotePublication;
   quality: BehaviorSubject<string>;
   subscription: Subscription;
   track?: MediaStreamTrack;
-  stallTimer?: ReturnType<typeof setTimeout>;
 }
 /** Escalation for one remote publication: retry the reception, then replace the connection once, then stop. */
 interface Stall {
@@ -83,25 +83,29 @@ interface Stall {
 function locator(publication: RemotePublication) {
   return `${publication.media?.sessionId}:${publication.media?.trackName}`;
 }
+type ConnectionDeadline =
+  | "idle"
+  | "close"
+  | "connect"
+  | "health"
+  | MediaSource
+  | Publication
+  | Reception;
 interface Connection {
+  scope: MediaScope<ConnectionDeadline>;
   sdk: MeetingTracks;
   headers: Headers;
-  subscriptions: Subscription;
   pc?: RTCPeerConnection;
   sessionId?: string;
-  idleTimer?: ReturnType<typeof setTimeout>;
   /** The SDK captured ICE credentials that have since been renewed. */
   staleIce?: boolean;
   detachPeer?: () => void;
   /** Transceivers until the SDK negotiates their close. */
   closing: RTCRtpTransceiver[];
-  closeTimer?: ReturnType<typeof setTimeout>;
   /** The first operation was issued; later new operations wait for a connected transport. */
   started?: boolean;
   /** A peer of this connection reached `connected`. */
   connected?: boolean;
-  /** Bounds the wait for a connected transport. */
-  connectTimer?: ReturnType<typeof setTimeout>;
   /** Withdrawn receptions whose close waits for a stable peer and a safe transport tag. */
   deferredReceptions: Map<string, Reception>;
   stats: MeetingMediaStats;
@@ -167,30 +171,27 @@ export class MeetingMediaController {
   private queue: Promise<void> = Promise.resolve();
   private generation = 0;
   private iceServers: RTCIceServer[] = [];
-  private iceRefreshTimer?: ReturnType<typeof setTimeout>;
+  private readonly scope = new MediaScope<"ice" | "recovery" | "demand" | `stale:${string}`>();
   private iceRefresh?: Promise<void>;
-  private recoveryTimer?: ReturnType<typeof setTimeout>;
-  private recoveryAttempts = 0;
+  private nextRecoveryDelay?: () => number | undefined;
   private recoveryFailed = false;
   /** A transport that worked is being recovered or replaced. */
   private recovering = false;
-  private healthTimer?: ReturnType<typeof setTimeout>;
   private readonly stalls = new Map<string, Stall>();
-  /** Established publications kept through a capture glitch. */
-  private readonly captureGrace = new Map<MediaSource, ReturnType<typeof setTimeout>>();
-  private readonly staleTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private demandFailures = 0;
+  private nextDemandDelay?: () => number;
   /** The sending list last queued for the server. */
   private sentTracks = "";
   private reportedSources = "";
-  private demandRetryTimer?: ReturnType<typeof setTimeout>;
   private readonly recoveryEvents: MediaRecoveryEvent[] = [];
 
   constructor(
     private transport?: MeetingMediaSignaling,
     private readonly environment: MeetingMediaEnvironment = browserMediaEnvironment(),
   ) {
-    this.environment.devices.addEventListener("devicechange", this.deviceChanged);
+    this.scope.acquire(
+      () => this.environment.devices.addEventListener("devicechange", this.deviceChanged),
+      () => this.environment.devices.removeEventListener("devicechange", this.deviceChanged),
+    );
   }
   getSnapshot = (): MeetingMediaState => this.state;
   /** Why connections were replaced, newest last. */
@@ -227,16 +228,16 @@ export class MeetingMediaController {
     return this.schedule();
   }
   private scheduleIceRefresh(delay = iceRefreshAgeMs) {
-    clearTimeout(this.iceRefreshTimer);
+    this.scope.cancel("ice");
     if (
       this.isLeft() ||
       !this.transport?.getIceServers ||
       !this.iceServers.some((server) => server.username && server.credential)
     )
       return;
-    this.iceRefreshTimer = setTimeout(() => {
+    this.scope.start("ice", delay, () => {
       void this.refreshIce();
-    }, delay);
+    });
   }
   private async refreshIce() {
     if (!this.transport?.getIceServers || this.isLeft()) return;
@@ -278,9 +279,9 @@ export class MeetingMediaController {
       this.sendingTracks(),
       sources,
     );
-    if (this.isLeft()) return;
+    if (this.isLeft() || version !== this.demandVersion) return;
     this.reportedSources = JSON.stringify(sources);
-    if (version === this.demandVersion) this.demandDirty = false;
+    this.demandDirty = false;
   }
   private sourceState() {
     return {
@@ -561,22 +562,16 @@ export class MeetingMediaController {
   }
   /** Keeps an established publication through a capture glitch. Returns false when there is none. */
   private startGrace(source: MediaSource) {
-    if (!this.publishing.get(source)?.id) return false;
-    if (this.captureGrace.has(source)) return true;
-    this.captureGrace.set(
-      source,
-      setTimeout(() => {
-        this.captureGrace.delete(source);
-        if (this.left || this.usableCapture(source)) return;
-        this.pausePublication(source);
-        void this.schedule();
-      }, captureGraceMs),
-    );
+    if (!this.connection || !this.publishing.get(source)?.id) return false;
+    this.connection.scope.start(source, captureGraceMs, () => {
+      if (this.left || this.usableCapture(source)) return;
+      this.pausePublication(source);
+      void this.schedule();
+    });
     return true;
   }
   private endGrace(source: MediaSource) {
-    clearTimeout(this.captureGrace.get(source));
-    this.captureGrace.delete(source);
+    this.connection?.scope.cancel(source);
   }
   private stopCapture(source: MediaSource) {
     ++this.captures[source];
@@ -604,7 +599,7 @@ export class MeetingMediaController {
     this.updateSourceHeaders();
   }
   private releaseReception(slot: Reception) {
-    clearTimeout(slot.stallTimer);
+    this.connection?.scope.cancel(slot);
     const track = slot.track;
     if (track) {
       this.stopClosing((transceiver) => transceiver.receiver.track === track);
@@ -681,7 +676,7 @@ export class MeetingMediaController {
     return (
       this.publishing.has(source) ||
       (local.intended &&
-        (this.usableCapture(source) || this.captureGrace.has(source)) &&
+        (this.usableCapture(source) || this.connection?.scope.has(source)) &&
         this.demand[source])
     );
   }
@@ -699,8 +694,7 @@ export class MeetingMediaController {
     );
   }
   private showRemote(key: string, publication: RemotePublication, track: MediaStreamTrack) {
-    clearTimeout(this.staleTimers.get(key));
-    this.staleTimers.delete(key);
+    this.scope.cancel(`stale:${key}`);
     const previous = this.state.remote.find((item) => publicationKey(item.publication) === key);
     this.state.remote = [
       ...this.state.remote.filter((item) => publicationKey(item.publication) !== key),
@@ -716,21 +710,13 @@ export class MeetingMediaController {
       this.state.remote = this.state.remote.map((item) =>
         item === entry ? { ...item, stale: true } : item,
       );
-    if (this.staleTimers.has(key)) return;
-    this.staleTimers.set(
-      key,
-      setTimeout(() => {
-        this.staleTimers.delete(key);
-        if (
-          this.state.remote.some((item) => publicationKey(item.publication) === key && item.stale)
-        )
-          this.dropRemote(key);
-      }, staleMs),
-    );
+    this.scope.start(`stale:${key}`, staleMs, () => {
+      if (this.state.remote.some((item) => publicationKey(item.publication) === key && item.stale))
+        this.dropRemote(key);
+    });
   }
   private dropRemote(key: string) {
-    clearTimeout(this.staleTimers.get(key));
-    this.staleTimers.delete(key);
+    this.scope.cancel(`stale:${key}`);
     const entry = this.state.remote.find((item) => publicationKey(item.publication) === key);
     if (!entry) return;
     this.state.remote = this.state.remote.filter((item) => item !== entry);
@@ -751,7 +737,7 @@ export class MeetingMediaController {
   }
   private removeReception(key: string, slot: Reception) {
     this.receiving.delete(key);
-    clearTimeout(slot.stallTimer);
+    this.connection?.scope.cancel(slot);
     if (!this.left && this.wantsKey(key)) this.markStale(key);
     else this.dropRemote(key);
     const connection = this.connection;
@@ -776,111 +762,112 @@ export class MeetingMediaController {
     const connection: Connection = {
       headers,
       sdk: this.transport!.createTracks(this.iceServers, headers),
-      subscriptions: new Subscription(),
+      scope: this.scope.fork<ConnectionDeadline>(),
       closing: [],
       deferredReceptions: new Map<string, Reception>(),
       stats: new MeetingMediaStats(),
     };
     this.connection = connection;
     // The SDK emits this before it reads request headers, after assigning native MIDs.
-    connection.sdk.history.addEventListener("logentry", this.updateSourceHeaders);
-    connection.subscriptions.add(() =>
-      connection.sdk.history.removeEventListener("logentry", this.updateSourceHeaders),
+    connection.scope.acquire(
+      () => connection.sdk.history.addEventListener("logentry", this.updateSourceHeaders),
+      () => connection.sdk.history.removeEventListener("logentry", this.updateSourceHeaders),
     );
-    connection.subscriptions.add(
-      connection.sdk.session$.subscribe({
-        next: ({ peerConnection: pc, sessionId }) => {
-          if (this.left || this.connection !== connection) return;
-          if (!sessionId) {
-            // The SDK reads the id without a status check; an error body leaves it undefined.
-            void Promise.resolve().then(() => this.recover(connection, "session-id-missing"));
-            return;
-          }
-          if (connection.pc && connection.staleIce) {
-            // The SDK rebuilt its peer with the ICE servers it captured at construction; use fresh ones.
+    connection.scope.acquire(
+      () =>
+        connection.sdk.session$.subscribe({
+          next: ({ peerConnection: pc, sessionId }) => {
+            if (this.left || this.connection !== connection) return;
+            if (!sessionId) {
+              // The SDK reads the id without a status check; an error body leaves it undefined.
+              void Promise.resolve().then(() => this.recover(connection, "session-id-missing"));
+              return;
+            }
+            if (connection.pc && connection.staleIce) {
+              // The SDK rebuilt its peer with the ICE servers it captured at construction; use fresh ones.
+              connection.sessionId = sessionId;
+              void Promise.resolve().then(() => this.recover(connection, "stale-ice", false));
+              return;
+            }
+            if (connection.pc) {
+              // The SDK replaced a lost peer and re-runs every push and pull on the new one. This
+              // runs before those re-runs, so slots released here are not re-run.
+              this.record("sdk-replaced", connection.pc);
+              this.recovering = true;
+              this.dropDeferred(connection);
+              for (const [source, slot] of this.publishing) {
+                if (!connection.scope.has(source)) continue;
+                // The SDK waits for sent bytes, so a muted capture would stall the new peer.
+                this.endGrace(source);
+                this.publishing.delete(source);
+                releasePublication(slot);
+              }
+              for (const [key, slot] of this.receiving) {
+                if (slot.track) this.markStale(key);
+                slot.track = undefined;
+                if (this.stallStage(slot.publication) !== "bad")
+                  this.watchReception(connection, key, slot);
+              }
+            }
+            connection.detachPeer?.();
+            connection.scope.cancel("connect");
+            connection.pc = pc;
+            connection.stats = new MeetingMediaStats();
+            connection.statsRead = undefined;
+            this.state.metrics = undefined;
+            const createOffer: (options?: RTCOfferOptions) => Promise<RTCSessionDescriptionInit> =
+              // oxlint-disable-next-line typescript/no-deprecated -- Only the callback overload is deprecated; the SDK uses the promise API.
+              pc.createOffer.bind(pc);
+            Object.defineProperty(pc, "createOffer", {
+              configurable: true,
+              value: async (options?: RTCOfferOptions) => {
+                const offer = await createOffer(options);
+                return {
+                  type: offer.type,
+                  sdp:
+                    offer.sdp &&
+                    normalizeOfferExtensions(offer.sdp, pc.currentLocalDescription?.sdp),
+                };
+              },
+            });
             connection.sessionId = sessionId;
-            void Promise.resolve().then(() => this.recover(connection, "stale-ice", false));
-            return;
-          }
-          if (connection.pc) {
-            // The SDK replaced a lost peer and re-runs every push and pull on the new one. This
-            // runs before those re-runs, so slots released here are not re-run.
-            this.record("sdk-replaced", connection.pc);
-            this.recovering = true;
-            this.dropDeferred(connection);
+            connection.closing = [];
+            connection.scope.cancel("close");
             for (const [source, slot] of this.publishing) {
-              if (!this.captureGrace.has(source)) continue;
-              // The SDK waits for sent bytes, so a muted capture would stall the new peer.
-              this.endGrace(source);
-              this.publishing.delete(source);
-              slot.subscription.unsubscribe();
-              slot.track.complete();
-              slot.encodings.complete();
-              slot.fallback?.dispose();
+              slot.transceiver = undefined;
+              slot.identities.clear();
+              slot.identities.add(slot.track.value);
+              slot.id = undefined;
+              this.watchPublication(connection, source, slot);
             }
-            for (const [key, slot] of this.receiving) {
-              if (!slot.track) continue;
-              this.markStale(key);
-              slot.track = undefined;
-              if (this.stallStage(slot.publication) !== "bad")
-                this.watchReception(connection, key, slot);
-            }
-          }
-          connection.detachPeer?.();
-          clearTimeout(connection.connectTimer);
-          connection.connectTimer = undefined;
-          connection.pc = pc;
-          connection.stats = new MeetingMediaStats();
-          this.state.metrics = undefined;
-          const createOffer: (options?: RTCOfferOptions) => Promise<RTCSessionDescriptionInit> =
-            // oxlint-disable-next-line typescript/no-deprecated -- Only the callback overload is deprecated; the SDK uses the promise API.
-            pc.createOffer.bind(pc);
-          Object.defineProperty(pc, "createOffer", {
-            configurable: true,
-            value: async (options?: RTCOfferOptions) => {
-              const offer = await createOffer(options);
-              return {
-                type: offer.type,
-                sdp:
-                  offer.sdp && normalizeOfferExtensions(offer.sdp, pc.currentLocalDescription?.sdp),
-              };
-            },
-          });
-          connection.sessionId = sessionId;
-          connection.closing = [];
-          clearTimeout(connection.closeTimer);
-          connection.closeTimer = undefined;
-          for (const [source, slot] of this.publishing) {
-            slot.transceiver = undefined;
-            slot.identities.clear();
-            slot.identities.add(slot.track.value);
-            slot.id = undefined;
-            this.watchPublication(connection, source, slot);
-          }
-          for (const source of sources) this.setLocal(source, { published: false });
-          if (this.noteSending()) void this.schedule();
-          const changed = () => {
-            if (this.connection !== connection || this.left) return;
-            if (pc.connectionState === "connected") this.transportReady(connection);
+            for (const source of sources) this.setLocal(source, { published: false });
+            if (this.noteSending()) void this.schedule();
+            const changed = () => {
+              if (this.connection !== connection || this.left) return;
+              if (pc.connectionState === "connected") this.transportReady(connection);
+              this.updateConnectionState();
+            };
+            const negotiated = () => {
+              if (this.connection !== connection || this.left) return;
+              if (connection.deferredReceptions.size) this.transportReady(connection);
+              if (!connection.closing.length) return;
+              if (!this.closingPending(connection)) this.startDeferredPush();
+            };
+            pc.addEventListener("connectionstatechange", changed);
+            pc.addEventListener("signalingstatechange", negotiated);
+            connection.detachPeer = () => {
+              pc.removeEventListener("connectionstatechange", changed);
+              pc.removeEventListener("signalingstatechange", negotiated);
+            };
             this.updateConnectionState();
-          };
-          const negotiated = () => {
-            if (this.connection !== connection || this.left) return;
-            if (connection.deferredReceptions.size) this.transportReady(connection);
-            if (!connection.closing.length) return;
-            if (!this.closingPending(connection)) this.startDeferredPush();
-          };
-          pc.addEventListener("connectionstatechange", changed);
-          pc.addEventListener("signalingstatechange", negotiated);
-          connection.detachPeer = () => {
-            pc.removeEventListener("connectionstatechange", changed);
-            pc.removeEventListener("signalingstatechange", negotiated);
-          };
-          this.updateConnectionState();
-        },
-        error: () =>
-          this.report(new Error("Meeting media connection lost. Reconnect to try again.")),
-      }),
+          },
+          error: () =>
+            this.report(new Error("Meeting media connection lost. Reconnect to try again.")),
+        }),
+      (subscription) => {
+        connection.detachPeer?.();
+        subscription.unsubscribe();
+      },
     );
     return connection;
   }
@@ -890,10 +877,9 @@ export class MeetingMediaController {
     const connection = this.connection;
     for (const [key, slot] of this.receiving) {
       if (slot.track || this.stallStage(slot.publication) !== "bad") continue;
-      if (flowing) {
-        clearTimeout(slot.stallTimer);
-        slot.stallTimer = undefined;
-      } else if (connection && !slot.stallTimer) this.watchReception(connection, key, slot);
+      if (flowing) connection?.scope.cancel(slot);
+      else if (connection && !connection.scope.has(slot))
+        this.watchReception(connection, key, slot);
     }
     const transport = connection?.pc?.connectionState;
     if (connection && transport === "connected") {
@@ -901,7 +887,8 @@ export class MeetingMediaController {
       this.recovering = false;
     }
     if (this.recoveryFailed) this.state.connection = "error";
-    else if (!connection) this.state.connection = this.recoveryTimer ? "reconnecting" : "idle";
+    else if (!connection)
+      this.state.connection = this.scope.has("recovery") ? "reconnecting" : "idle";
     else if (transport === "connected") this.state.connection = "connected";
     else
       this.state.connection =
@@ -913,37 +900,34 @@ export class MeetingMediaController {
       this.state.error = this.state.receptionErrors.length
         ? "Some meeting media could not be received. Reconnect to try again."
         : null;
-    if (connection) this.watchConnect(connection);
-    this.watchHealth();
+    if (connection) {
+      this.watchConnect(connection);
+      this.watchHealth(connection);
+    }
     this.emit();
   }
   /** Operations need a connected transport; a transport that never connects is replaced. */
   private watchConnect(connection: Connection) {
     if (!connection.started || connection.pc?.connectionState === "connected") {
-      clearTimeout(connection.connectTimer);
-      connection.connectTimer = undefined;
+      connection.scope.cancel("connect");
       return;
     }
-    if (connection.connectTimer) return;
-    connection.connectTimer = setTimeout(() => {
-      connection.connectTimer = undefined;
+    connection.scope.start("connect", stallMs, () => {
       if (this.connection === connection && connection.pc?.connectionState !== "connected")
         this.recover(connection, "connect-stall");
-    }, stallMs);
+    });
   }
   /** Only a sustained period of flowing media forgives earlier failed recoveries. */
-  private watchHealth() {
+  private watchHealth(connection: Connection) {
     const healthy = this.state.connection === "connected" && this.flowing();
-    if (!healthy || this.recoveryAttempts === 0) {
-      clearTimeout(this.healthTimer);
-      this.healthTimer = undefined;
+    if (!healthy || !this.nextRecoveryDelay) {
+      connection.scope.cancel("health");
       return;
     }
-    if (this.healthTimer) return;
-    this.healthTimer = setTimeout(() => {
-      this.healthTimer = undefined;
-      if (this.state.connection === "connected" && this.flowing()) this.recoveryAttempts = 0;
-    }, healthyMs);
+    connection.scope.start("health", healthyMs, () => {
+      if (this.state.connection === "connected" && this.flowing())
+        this.nextRecoveryDelay = undefined;
+    });
   }
   /** The transport connected or finished a negotiation: send deferred closes and held operations. */
   private transportReady(connection: Connection) {
@@ -951,11 +935,11 @@ export class MeetingMediaController {
     void this.schedule();
   }
   private watchPublication(connection: Connection, source: MediaSource, slot: Publication) {
-    clearTimeout(slot.stallTimer);
-    slot.stallTimer = setTimeout(() => {
+    connection.scope.cancel(slot);
+    connection.scope.start(slot, stallMs, () => {
       if (this.connection === connection && this.publishing.get(source) === slot)
         this.recover(connection, "publication-stall");
-    }, stallMs);
+    });
   }
   private startDeferredPush() {
     if (this.pushDeferred) void this.schedule();
@@ -966,19 +950,14 @@ export class MeetingMediaController {
     connection.closing = connection.closing.filter(
       (transceiver) => transceiver.currentDirection !== "stopped" && live.includes(transceiver),
     );
-    if (!connection.closing.length) {
-      clearTimeout(connection.closeTimer);
-      connection.closeTimer = undefined;
-    }
+    if (!connection.closing.length) connection.scope.cancel("close");
     return connection.closing.length > 0;
   }
   private watchClose(connection: Connection) {
-    if (connection.closeTimer) return;
-    connection.closeTimer = setTimeout(() => {
-      connection.closeTimer = undefined;
+    connection.scope.start("close", stallMs, () => {
       if (this.connection === connection && this.closingPending(connection))
         this.recover(connection, "close-stall");
-    }, stallMs);
+    });
   }
   private flowing() {
     return (
@@ -987,11 +966,10 @@ export class MeetingMediaController {
     );
   }
   private watchReception(connection: Connection, key: string, slot: Reception) {
-    clearTimeout(slot.stallTimer);
-    slot.stallTimer = setTimeout(() => {
-      slot.stallTimer = undefined;
+    connection.scope.cancel(slot);
+    connection.scope.start(slot, stallMs, () => {
       this.receptionStalled(connection, key, slot);
-    }, stallMs);
+    });
   }
   private stallStage(publication: RemotePublication) {
     const key = publicationKey(publication);
@@ -1038,18 +1016,15 @@ export class MeetingMediaController {
     this.record(reason, connection.pc);
     this.reset();
     this.recovering = true;
-    if (penalty && this.recoveryAttempts >= recoveryLimit) {
+    const delay = penalty ? (this.nextRecoveryDelay ??= connectionBackoff())() : 0;
+    if (delay === undefined) {
       this.recoveryFailed = true;
       this.report(new Error("Meeting media connection lost. Reconnect to try again."));
       return;
     }
-    const delay = penalty
-      ? Math.min(recoveryBaseMs * 2 ** this.recoveryAttempts++, recoveryMaxMs)
-      : 0;
-    this.recoveryTimer = setTimeout(() => {
-      this.recoveryTimer = undefined;
+    this.scope.start("recovery", delay, () => {
       void this.schedule();
-    }, delay);
+    });
     this.updateConnectionState();
   }
   private report(error: Error) {
@@ -1061,27 +1036,15 @@ export class MeetingMediaController {
     const connection = this.connection;
     this.connection = undefined;
     this.state.metrics = undefined;
-    clearTimeout(this.recoveryTimer);
-    this.recoveryTimer = undefined;
-    for (const source of sources) this.endGrace(source);
-    for (const slot of this.publishing.values()) {
-      clearTimeout(slot.stallTimer);
-      slot.subscription.unsubscribe();
-      slot.track.complete();
-      slot.encodings.complete();
-      slot.fallback?.dispose();
-    }
+    this.scope.cancel("recovery");
+    for (const slot of this.publishing.values()) releasePublication(slot);
     this.publishing.clear();
     this.noteSending();
     for (const source of sources) this.setLocal(source, { published: false });
     for (const [key, slot] of this.receiving) this.removeReception(key, slot);
     if (!connection) return;
     this.dropDeferred(connection);
-    clearTimeout(connection.idleTimer);
-    clearTimeout(connection.closeTimer);
-    clearTimeout(connection.connectTimer);
-    connection.detachPeer?.();
-    connection.subscriptions.unsubscribe();
+    connection.scope.close();
     if (connection.sessionId)
       void this.transport?.discardSession(connection.sessionId).catch(() => undefined);
   }
@@ -1090,14 +1053,13 @@ export class MeetingMediaController {
     if (!connection) return;
     const count = this.publishing.size + this.receiving.size;
     if (count) {
-      clearTimeout(connection.idleTimer);
-      connection.idleTimer = undefined;
-    } else if (!connection.idleTimer) {
-      connection.idleTimer = setTimeout(() => {
+      connection.scope.cancel("idle");
+    } else {
+      connection.scope.start("idle", 15_000, () => {
         if (this.connection !== connection) return;
         this.reset();
         this.updateConnectionState();
-      }, 15_000);
+      });
     }
   }
   private schedule(): Promise<void> {
@@ -1113,16 +1075,17 @@ export class MeetingMediaController {
         if (this.demandDirty) {
           try {
             await this.heartbeat();
-            this.demandFailures = 0;
-            clearTimeout(this.demandRetryTimer);
-            this.demandRetryTimer = undefined;
+            if (this.isLeft() || generation !== this.generation) return;
+            committed = !this.demandDirty;
+            this.nextDemandDelay = undefined;
+            this.scope.cancel("demand");
           } catch {
+            if (this.isLeft() || generation !== this.generation) return;
             // The caller's heartbeat handles lost access.
             committed = false;
             this.retryDemand();
           }
         }
-        if (this.isLeft() || generation !== this.generation) return;
         this.reconcile(committed);
       })
       .catch((error) => {
@@ -1135,12 +1098,12 @@ export class MeetingMediaController {
     return scheduled;
   }
   private retryDemand() {
-    if (this.left || this.demandRetryTimer) return;
-    const delay = Math.min(demandRetryBaseMs * 2 ** this.demandFailures++, demandRetryMaxMs);
-    this.demandRetryTimer = setTimeout(() => {
-      this.demandRetryTimer = undefined;
+    if (this.left || this.scope.has("demand")) return;
+    this.nextDemandDelay ??= demandBackoff();
+    const delay = this.nextDemandDelay();
+    this.scope.start("demand", delay, () => {
       if (this.demandDirty) void this.schedule();
-    }, delay);
+    });
   }
   private reconcile(demandCommitted: boolean) {
     // The SDK adds a sending transceiver when a push starts but creates the offer later. An
@@ -1171,10 +1134,10 @@ export class MeetingMediaController {
         if (track && current.track.value !== track) {
           this.replaceSource(current, track);
         }
-        if (!track && !this.captureGrace.has(source)) this.pausePublication(source);
+        if (!track && !this.connection?.scope.has(source)) this.pausePublication(source);
         continue;
       }
-      if (!track || this.recoveryTimer || this.recoveryFailed) continue;
+      if (!track || this.scope.has("recovery") || this.recoveryFailed) continue;
       if (unanswered || held) {
         this.pushDeferred = true;
         continue;
@@ -1196,7 +1159,7 @@ export class MeetingMediaController {
           next: (metadata) => {
             if (this.left || this.connection !== connection || this.publishing.get(source) !== slot)
               return;
-            clearTimeout(slot.stallTimer);
+            connection.scope.cancel(slot);
             if (
               slot.fallback &&
               slot.track.value !== slot.fallback.track &&
@@ -1223,7 +1186,7 @@ export class MeetingMediaController {
       if (!this.wantsPublication(publication) || this.receiving.has(key) || !publication.media)
         continue;
       if (this.stallStage(publication) === "bad") continue;
-      if (this.recoveryTimer || this.recoveryFailed) continue;
+      if (this.scope.has("recovery") || this.recoveryFailed) continue;
       if (!demandCommitted) continue;
       if (this.reviveReception(key, publication)) continue;
       if (held || (pushed && this.connection?.pc?.connectionState !== "connected")) continue;
@@ -1250,7 +1213,7 @@ export class MeetingMediaController {
                 track.enabled = false;
                 return;
               }
-              clearTimeout(slot.stallTimer);
+              connection.scope.cancel(slot);
               this.stalls.delete(key);
               slot.track = track;
               track.enabled = slot.publication.enabled !== false;
@@ -1296,25 +1259,28 @@ export class MeetingMediaController {
     this.queue = Promise.resolve();
     this.reset();
     this.recovering = true;
-    this.recoveryAttempts = 0;
+    this.nextRecoveryDelay = undefined;
     this.recoveryFailed = false;
     this.stalls.clear();
     this.demandDirty = true;
     ++this.demandVersion;
-    clearTimeout(this.demandRetryTimer);
-    this.demandRetryTimer = undefined;
-    this.demandFailures = 0;
+    this.scope.cancel("demand");
+    this.nextDemandDelay = undefined;
     await this.schedule();
   }
   async sampleAudioEnergy(): Promise<AudioEnergySample[]> {
     const connection = this.connection;
     if (!connection?.pc || this.isLeft()) return [];
-    connection.statsRead ??= this.sampleConnectionStats(connection).finally(() => {
-      connection.statsRead = undefined;
+    const stats = connection.stats;
+    connection.statsRead ??= this.sampleConnectionStats(connection, stats).finally(() => {
+      if (connection.stats === stats) connection.statsRead = undefined;
     });
     return connection.statsRead;
   }
-  private async sampleConnectionStats(connection: Connection): Promise<AudioEnergySample[]> {
+  private async sampleConnectionStats(
+    connection: Connection,
+    stats: MeetingMediaStats,
+  ): Promise<AudioEnergySample[]> {
     const pc = connection.pc!;
     let report: RTCStatsReport;
     try {
@@ -1322,7 +1288,7 @@ export class MeetingMediaController {
     } catch {
       return [];
     }
-    if (this.isLeft() || this.connection !== connection || connection.pc !== pc) return [];
+    if (this.isLeft() || this.connection !== connection || connection.stats !== stats) return [];
     const bindings: MediaStatsBinding[] = [
       ...[...this.publishing].map(([source, slot]) => ({
         trackId: slot.track.value.id,
@@ -1346,7 +1312,7 @@ export class MeetingMediaController {
           : [],
       ),
     ];
-    const { metrics, stalled } = connection.stats.sample(report, bindings, Date.now());
+    const { metrics, stalled } = stats.sample(report, bindings, Date.now());
     this.state.metrics = metrics;
     this.emit();
     for (const binding of stalled) {
@@ -1412,17 +1378,12 @@ export class MeetingMediaController {
     this.left = true;
     ++this.generation;
     ++this.deviceScan;
-    clearTimeout(this.iceRefreshTimer);
-    this.environment.devices.removeEventListener("devicechange", this.deviceChanged);
-    clearTimeout(this.healthTimer);
-    clearTimeout(this.demandRetryTimer);
     this.reset();
+    this.scope.close();
     for (const source of sources) {
       this.setLocal(source, { intended: false });
       this.stopCapture(source);
     }
-    for (const timer of this.staleTimers.values()) clearTimeout(timer);
-    this.staleTimers.clear();
     for (const entry of this.state.remote) entry.track.enabled = false;
     this.state.remote = [];
     this.state.connection = "left";
