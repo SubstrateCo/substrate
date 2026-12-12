@@ -27,10 +27,10 @@ import {
   DesktopSessionAuthority,
   HarnessAccessDenied,
 } from "../session/desktop-session-authority.ts";
-import { createAccountResources } from "./account-resources.ts";
+import { accountCall, createAccountResources, stopRuntime } from "./account-resources.ts";
 import { dispatchAgentWork } from "./bridge/agent-work-bridge.ts";
 import { agentWorkServiceMachine, type AgentWorkServiceState } from "./service-machine.ts";
-import { Effect, Exit, Scope } from "effect";
+import { Cause, Effect, Exit, Option, Scope } from "effect";
 import { lstat, mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -38,15 +38,13 @@ import { join } from "node:path";
  * One account's agent work: its local store, and a runtime for each organization that has
  * agents homed on this desktop. Agents run whichever organization the window shows.
  */
-interface Active {
+type Active = Effect.Success<ReturnType<typeof createAccountResources>> & {
   identity: string;
   generation: number;
   /** The session's active organization, which the window shows. */
   organizationId: string;
-  store: AgentWorkStore;
-  runtimes: Map<string, AgentWorkRuntime>;
   scope: Scope.Closeable;
-}
+};
 
 /**
  * Agent-work scopes that never give a host new work: activity text, a home host's own calls on its
@@ -153,22 +151,18 @@ export function createAgentWorkService(options: {
       ? current
       : undefined;
 
-  async function stopRuntime(runtime: AgentWorkRuntime) {
-    await runtime.shutdown().catch(() => log("Agent work could not stop cleanly."));
-  }
-
-  async function retire(current: Active) {
+  const retire = Effect.fn("desktopAgentWork.retire")(function* (current: Active) {
     transition("retire");
-    await Effect.runPromise(Scope.close(current.scope, Exit.void));
+    yield* Scope.close(current.scope, Exit.void);
     if (active === current) active = undefined;
     transition("retired");
-  }
+  });
 
-  function createOrganizationRuntime(store: AgentWorkStore, organizationId: string) {
+  function createOrganizationRuntime(current: Active, organizationId: string) {
     return createRuntime(
       {
         organizationId,
-        store,
+        store: current.store,
         server,
         host,
         harness: options.harness,
@@ -181,14 +175,8 @@ export function createAgentWorkService(options: {
       {
         notify: (change) => options.notify(change),
         device: options.device,
-        every(callback, milliseconds) {
-          const timer = setInterval(callback, milliseconds);
-          return () => clearInterval(timer);
-        },
-        later(callback, milliseconds) {
-          const timer = setTimeout(callback, milliseconds);
-          return () => clearTimeout(timer);
-        },
+        every: current.every,
+        later: current.later,
         realtimeLive: () => realtimeLive,
       },
     );
@@ -199,8 +187,11 @@ export function createAgentWorkService(options: {
    * claims also adopt agents without a home. Stops the runtimes of other organizations; their
    * work resumes when an agent is homed here again.
    */
-  async function reconcileRuntimes(current: Active, generation: number) {
-    const homed = homedAgentsByOrganization(await authority.catalog());
+  const reconcileRuntimes = Effect.fn("desktopAgentWork.reconcile")(function* (
+    current: Active,
+    generation: number,
+  ) {
+    const homed = homedAgentsByOrganization(yield* accountCall(() => authority.catalog()));
     const superseded = () =>
       active !== current || !accepting() || generation !== authority.generation;
     if (superseded()) return;
@@ -210,105 +201,111 @@ export function createAgentWorkService(options: {
       retiringOrganizations.add(organizationId);
       current.runtimes.delete(organizationId);
     }
-    await Promise.all(
-      stopped.map(async ([organizationId, runtime]) => {
-        try {
-          await stopRuntime(runtime);
-        } finally {
-          retiringOrganizations.delete(organizationId);
-        }
-      }),
+    yield* Effect.forEach(
+      stopped,
+      ([organizationId, runtime]) =>
+        stopRuntime(runtime, log).pipe(
+          Effect.ensuring(Effect.sync(() => retiringOrganizations.delete(organizationId))),
+        ),
+      { concurrency: "unbounded", discard: true },
     );
     // A newer session may already name other organizations: the next check starts those.
     if (superseded()) return;
     const started = [...homed.keys()].flatMap((organizationId) => {
       if (current.runtimes.has(organizationId)) return [];
-      const runtime = createOrganizationRuntime(current.store, organizationId);
+      const runtime = createOrganizationRuntime(current, organizationId);
       current.runtimes.set(organizationId, runtime);
       return [runtime];
     });
-    await Promise.all(
-      started.map((runtime) => runtime.start().catch(() => log("Agent work could not start."))),
+    yield* Effect.forEach(
+      started,
+      (runtime) =>
+        accountCall(() => runtime.start()).pipe(
+          Effect.catch(() => Effect.sync(() => log("Agent work could not start."))),
+        ),
+      { concurrency: "unbounded", discard: true },
     );
-  }
+  });
 
-  async function open(generation: number): Promise<Active | undefined> {
-    const auth = await authority.verify();
+  const open = Effect.fn("desktopAgentWork.open")(function* (generation: number) {
+    const auth = yield* accountCall(() => authority.verify());
     if (!accepting() || generation !== authority.generation) return undefined;
     const identity = auth.accountKey;
     if (active?.identity === identity) {
       active.generation = generation;
       active.organizationId = auth.organizationId;
-      await reconcileRuntimes(active, generation);
+      yield* reconcileRuntimes(active, generation);
       return active;
     }
-    if (active) await retire(active);
+    if (active) yield* retire(active);
     if (!accepting() || generation !== authority.generation) return undefined;
     const accountDirectory = join(options.accountsDirectory, auth.accountKey);
-    const scope = Effect.runSync(Scope.make());
-    let current: Active | undefined;
-    try {
-      const resources = await Effect.runPromise(
-        createAccountResources({
-          openStore: async () =>
-            openStore(await storePath(accountDirectory), options.migrationsDirectory),
-          heartbeat: () => server.heartbeat(),
-          log,
-        }).pipe(Effect.provideService(Scope.Scope, scope)),
-      );
+    const scope = yield* Scope.make();
+    return yield* Effect.gen(function* () {
+      const resources = yield* createAccountResources({
+        openStore: async () =>
+          openStore(await storePath(accountDirectory), options.migrationsDirectory),
+        heartbeat: () => server.heartbeat(),
+        log,
+      });
       if (!accepting() || generation !== authority.generation) return undefined;
       authority.invalidateCatalog();
-      current = {
+      const current = {
+        ...resources,
         identity,
         generation,
         organizationId: auth.organizationId,
-        store: resources.store,
-        runtimes: resources.runtimes,
         scope,
       };
       active = current;
-      await reconcileRuntimes(current, generation);
+      yield* reconcileRuntimes(current, generation);
+      if (!accepting() || generation !== authority.generation) return undefined;
       resources.startRetention();
       return current;
-    } catch (error) {
-      if (active === current) active = undefined;
-      throw error;
-    } finally {
-      if (!current || active !== current) await Effect.runPromise(Scope.close(scope, Exit.void));
-    }
-  }
+    }).pipe(
+      Effect.provideService(Scope.Scope, scope),
+      Effect.onExit((exit) => {
+        if (Exit.isSuccess(exit) && exit.value) return Effect.void;
+        if (active?.scope === scope) active = undefined;
+        return Scope.close(scope, exit);
+      }),
+    );
+  });
 
   /** Each organization's runtime, for work that is not tied to one organization. */
   const runtimesOf = (current: Active | undefined) => [...(current?.runtimes.values() ?? [])];
   const runtimeFor = (organizationId: string) => available(active)?.runtimes.get(organizationId);
 
+  const verifyAccount = Effect.gen(function* () {
+    while (accepting()) {
+      const generation = authority.generation;
+      let current: Active | undefined;
+      const result = yield* Effect.exit(open(generation));
+      if (Exit.isSuccess(result)) current = result.value;
+      else {
+        if (!accepting()) return undefined;
+        if (generation !== authority.generation) continue;
+        const failure = Cause.findErrorOption(result.cause);
+        if (Option.isSome(failure) && failure.value.cause instanceof HarnessAccessDenied) {
+          if (active) yield* retire(active);
+        } else {
+          log("Could not verify the session for agent work.");
+          current = active;
+        }
+      }
+      if (!accepting()) return undefined;
+      if (generation !== authority.generation) continue;
+      transition(current ? "ready" : "unavailable");
+      return current;
+    }
+    return undefined;
+  });
+
   function ensure() {
     if (!accepting()) return Promise.resolve(undefined);
     if (ensuring) return ensuring;
     if (!transition("recheck")) transition("check");
-    ensuring = (async () => {
-      while (accepting()) {
-        const generation = authority.generation;
-        let current: Active | undefined;
-        try {
-          current = await open(generation);
-        } catch (error: unknown) {
-          if (!accepting()) return undefined;
-          if (generation !== authority.generation) continue;
-          if (error instanceof HarnessAccessDenied) {
-            if (active) await retire(active);
-          } else {
-            log("Could not verify the session for agent work.");
-            current = active;
-          }
-        }
-        if (!accepting()) return undefined;
-        if (generation !== authority.generation) continue;
-        transition(current ? "ready" : "unavailable");
-        return current;
-      }
-      return undefined;
-    })().finally(() => {
+    ensuring = Effect.runPromise(verifyAccount).finally(() => {
       ensuring = undefined;
     });
     return ensuring;
@@ -392,7 +389,7 @@ export function createAgentWorkService(options: {
       if (!transition("stop")) return Promise.resolve();
       stopping = (async () => {
         await ensuring;
-        if (active) await retire(active);
+        if (active) await Effect.runPromise(retire(active));
       })().finally(() => {
         stopping = undefined;
         if (transition("restarted")) void ensure();

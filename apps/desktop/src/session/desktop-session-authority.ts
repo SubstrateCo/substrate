@@ -2,6 +2,7 @@ import { agentCatalogSchema, type AgentCatalog } from "@substrate/contracts/agen
 import { appIds, type AppId } from "@substrate/contracts/apps";
 import { harnessIdSchema } from "@substrate/contracts/harness-runtime";
 
+import { Cause, Data, Effect, Exit, Fiber, Scope } from "effect";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -23,6 +24,8 @@ const appSettingsSchema = z.object({
 const isAppId = (app: string): app is AppId => appIds.some((known) => known === app);
 
 export class HarnessAccessDenied extends Error {}
+
+class SessionReadError extends Data.TaggedError("SessionReadError")<{ cause: unknown }> {}
 
 /**
  * Owner decision D8: how long a verified session serves local agent work without a new check.
@@ -61,7 +64,7 @@ type AuthorityOptions = {
 
 export class DesktopSessionAuthority {
   generation = 0;
-  private lifetime = new AbortController();
+  private lifetime = Scope.makeUnsafe();
   identity: string | undefined;
   private verified: Promise<Authorization> | undefined;
   private verifiedAt = 0;
@@ -74,6 +77,25 @@ export class DesktopSessionAuthority {
     this.options = options;
   }
 
+  /** Interrupt the wait as well as the transport when the session or caller goes away. */
+  private async read<A>(request: (signal: AbortSignal) => Promise<A>, caller?: AbortSignal) {
+    caller?.throwIfAborted();
+    const lifetime = this.lifetime;
+    const task = Effect.tryPromise({
+      try: request,
+      catch: (cause) => new SessionReadError({ cause }),
+    });
+    const fiber = Fiber.runIn(Effect.runFork(task, { signal: caller }), lifetime);
+    const exit = await Effect.runPromise(Fiber.await(fiber));
+    if (lifetime !== this.lifetime) throw new Error("Session changed.");
+    caller?.throwIfAborted();
+    if (Exit.isFailure(exit)) {
+      const error = Cause.squash(exit.cause);
+      throw error instanceof SessionReadError ? error.cause : error;
+    }
+    return exit.value;
+  }
+
   onChange(listener: () => void) {
     this.listeners.add(listener);
     return () => {
@@ -83,13 +105,14 @@ export class DesktopSessionAuthority {
 
   invalidate() {
     this.generation++;
-    this.lifetime.abort(new Error("Session changed."));
-    this.lifetime = new AbortController();
+    const previous = this.lifetime;
+    this.lifetime = Scope.makeUnsafe();
     this.invalidated = true;
     this.verified = undefined;
     this.cachedCatalog = undefined;
     this.cachedApps.clear();
     this.identity = undefined;
+    Effect.runFork(Scope.close(previous, Exit.void));
     for (const listener of this.listeners) listener();
   }
 
@@ -102,11 +125,7 @@ export class DesktopSessionAuthority {
   appSettings(organizationId: string) {
     const cached = this.cachedApps.get(organizationId);
     if (cached) return cached;
-    const generation = this.generation;
-    const pending = this.readAppSettings(organizationId).then((settings) => {
-      if (generation !== this.generation) throw new Error("Session changed.");
-      return settings;
-    });
+    const pending = this.readAppSettings(organizationId);
     this.cachedApps.set(organizationId, pending);
     pending.catch(() => {
       if (this.cachedApps.get(organizationId) === pending) this.cachedApps.delete(organizationId);
@@ -114,8 +133,11 @@ export class DesktopSessionAuthority {
     return pending;
   }
 
-  async readAppSettings(organizationId: string, caller?: AbortSignal) {
-    const signal = caller ? AbortSignal.any([this.lifetime.signal, caller]) : this.lifetime.signal;
+  readAppSettings(organizationId: string, caller?: AbortSignal) {
+    return this.read((signal) => this.fetchAppSettings(organizationId, signal), caller);
+  }
+
+  private async fetchAppSettings(organizationId: string, signal: AbortSignal) {
     const url = new URL("/api/v1/organizations/host/apps", this.options.backend);
     url.searchParams.set("organizationId", organizationId);
     const response = await this.options.fetchAPI(url.href, {
@@ -134,28 +156,24 @@ export class DesktopSessionAuthority {
   }
 
   async confirm(auth: Authorization, caller?: AbortSignal) {
-    const signal = caller ? AbortSignal.any([this.lifetime.signal, caller]) : this.lifetime.signal;
-    signal.throwIfAborted();
-    const latest = await readVerifiedSession(
-      this.options.fetchAPI,
-      this.options.backend,
-      false,
-      signal,
+    const latest = await this.read(
+      (signal) => readVerifiedSession(this.options.fetchAPI, this.options.backend, false, signal),
+      caller,
     );
-    signal.throwIfAborted();
     if (latest.user.id !== auth.userId) throw new HarnessAccessDenied("Account changed.");
   }
 
   verify(): Promise<Authorization> {
     if (this.verified && Date.now() - this.verifiedAt < sessionVerificationMs) return this.verified;
-    const generation = this.generation;
     this.verifiedAt = Date.now();
-    const pending = this.readAuthorization(this.invalidated, this.lifetime.signal).then((auth) => {
-      if (generation !== this.generation) throw new Error("Session changed.");
-      this.invalidated = false;
-      this.identity = auth.identity;
-      return auth;
-    });
+    const pending = this.read((signal) => this.readAuthorization(this.invalidated, signal)).then(
+      (auth) => {
+        if (this.verified !== pending) throw new Error("Session changed.");
+        this.invalidated = false;
+        this.identity = auth.identity;
+        return auth;
+      },
+    );
     this.verified = pending;
     pending.catch(() => {
       if (this.verified === pending) this.verified = undefined;
@@ -202,15 +220,13 @@ export class DesktopSessionAuthority {
 
   /** Every agent of the account, in all its organizations. */
   catalog() {
+    if (this.cachedCatalog) return this.cachedCatalog;
     const generation = this.generation;
-    const pending = (this.cachedCatalog ??= this.readCatalog(this.lifetime.signal).then(
-      (catalog) => {
-        if (generation !== this.generation) throw new Error("Session changed.");
-        return catalog;
-      },
-    ));
-    pending.catch(() => {
+    const pending = this.read((signal) => this.readCatalog(signal));
+    this.cachedCatalog = pending;
+    pending.catch((error: Error) => {
       if (this.cachedCatalog === pending) this.cachedCatalog = undefined;
+      if (generation === this.generation && error instanceof HarnessAccessDenied) this.invalidate();
     });
     return pending;
   }
@@ -226,7 +242,6 @@ export class DesktopSessionAuthority {
     });
     signal.throwIfAborted();
     if (deniedStatuses.has(response.status)) {
-      this.invalidate();
       throw new HarnessAccessDenied("Catalog access ended.");
     }
     if (!response.ok) throw new Error("Catalog unavailable.");

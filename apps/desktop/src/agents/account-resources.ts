@@ -8,11 +8,17 @@ class AccountResourceError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("AccountResourceError", { cause: Schema.Defect() }) {}
 
-function accountCall<A>(task: () => Promise<A>) {
+export function accountCall<A>(task: () => Promise<A>) {
   return Effect.tryPromise({
     try: task,
     catch: (cause) => new AccountResourceError({ cause }),
   });
+}
+
+export function stopRuntime(runtime: AgentWorkRuntime, log: (message: string) => void) {
+  return accountCall(() => runtime.shutdown()).pipe(
+    Effect.catch(() => Effect.sync(() => log("Agent work could not stop cleanly."))),
+  );
 }
 
 /** The device heartbeat renews the leases of every organization on this installation. */
@@ -32,16 +38,10 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
     const runtimes = yield* Effect.acquireRelease(
       Effect.sync(() => new Map<string, AgentWorkRuntime>()),
       (runtimes) =>
-        Effect.forEach(
-          runtimes.values(),
-          (runtime) =>
-            accountCall(() => runtime.shutdown()).pipe(
-              Effect.catch(() =>
-                Effect.sync(() => options.log("Agent work could not stop cleanly.")),
-              ),
-            ),
-          { concurrency: "unbounded", discard: true },
-        ).pipe(Effect.ensuring(Effect.sync(() => runtimes.clear()))),
+        Effect.forEach(runtimes.values(), (runtime) => stopRuntime(runtime, options.log), {
+          concurrency: "unbounded",
+          discard: true,
+        }).pipe(Effect.ensuring(Effect.sync(() => runtimes.clear()))),
     );
     const accountScope = yield* Effect.scope;
     // Stop timers first, drain in-flight work next, then stop runtimes and close their store.
@@ -49,6 +49,14 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
     const timers = yield* Scope.fork(accountScope, "parallel");
     const schedule = (task: Effect.Effect<void>) =>
       runSync(task.pipe(Effect.forkIn(timers, { startImmediately: true })));
+    const later = (callback: () => void, milliseconds: number) => {
+      const fiber = schedule(Effect.delay(Effect.sync(callback), milliseconds));
+      return () => fiber.interruptUnsafe();
+    };
+    const every = (callback: () => void, milliseconds: number) => {
+      const fiber = schedule(Effect.forever(Effect.delay(Effect.sync(callback), milliseconds)));
+      return () => fiber.interruptUnsafe();
+    };
 
     yield* Effect.gen(function* () {
       yield* Effect.sleep(heartbeatMs);
@@ -77,12 +85,7 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
               },
             },
           },
-          later(callback, milliseconds) {
-            const fiber = schedule(
-              Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(callback))),
-            );
-            return () => fiber.interruptUnsafe();
-          },
+          later,
           now: () => clock.currentTimeMillisUnsafe(),
           liveTurnIds: () => [...runtimes.values()].flatMap((runtime) => runtime.liveTurnIds()),
           log: options.log,
@@ -91,6 +94,6 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
       (retention) => Effect.sync(() => retention.stop()),
     );
 
-    return { store, runtimes, startRetention: () => void retention.start() };
+    return { store, runtimes, every, later, startRetention: () => void retention.start() };
   },
 );

@@ -485,6 +485,27 @@ test("start during stop waits for retirement before opening another runtime", as
   expect(f.registeredOrganizations).toHaveLength(2);
 });
 
+test("account replacement can finish while the previous session request is still blocked", async () => {
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  const previous = f.holdSession();
+  try {
+    f.service.onRealtime(change("session"));
+    await previous.entered;
+    f.account("user-2");
+    f.organization("org-2");
+    const replacement = f.holdSession();
+    replacement.release();
+    f.service.onRealtime(change("session"));
+    await f.service.call("homedAgents");
+    expect(f.closedOrganizations).toEqual(["org-1"]);
+    expect(f.registeredOrganizations).toEqual(["org-1", "org-2"]);
+  } finally {
+    previous.release();
+  }
+});
+
 test("a session change during verification retries instead of dropping the change", async () => {
   const f = await serviceFixture();
   const pending = f.holdSession();

@@ -4,6 +4,31 @@ import { rejects } from "node:assert/strict";
 
 afterEach(() => jest.useRealTimers());
 
+test("a session change releases pending reads even when the transport ignores abort", async () => {
+  const blocked = Promise.withResolvers<Response>();
+  const signals: AbortSignal[] = [];
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (_, init) => {
+      signals.push(init.signal!);
+      return blocked.promise;
+    },
+  });
+  const results: string[] = [];
+  const reads = [authority.verify(), authority.catalog(), authority.appSettings("org")].map(
+    (read) => read.catch((error: Error) => results.push(error.message)),
+  );
+  authority.invalidate();
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(results).toEqual(Array(3).fill("Session changed."));
+    expect(signals.filter((signal) => signal.aborted)).toHaveLength(3);
+  } finally {
+    blocked.resolve(new Response(null, { status: 403 }));
+    await Promise.all(reads);
+  }
+});
+
 test("a stale catalog denial preserves the newly verified session and catalog", async () => {
   const oldResponse = Promise.withResolvers<Response>();
   let catalogCalls = 0;
