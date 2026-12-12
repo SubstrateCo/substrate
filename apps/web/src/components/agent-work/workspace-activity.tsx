@@ -23,6 +23,7 @@ import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { agentStatus, turnLabel } from "@/lib/agent-work/status";
 import { formatDuration } from "@/lib/agent-work/time";
 import { workspaceTurnLocation } from "@/lib/agent-work/workspace-location";
+import { windowBridge } from "@/lib/desktop/bridges";
 import { agentActivityOptions, agentStatusOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
@@ -249,7 +250,7 @@ export function WorkspaceActivity({
             data-workspace-status-bar
             className="flex min-w-0 shrink-0 items-center justify-center"
           >
-            <HeaderActivity agents={activeAgents} />
+            <HeaderActivity agents={activeAgents} surface={windowBridge() ? "rail" : "surface"} />
           </div>
         </DesktopTitleBarContent>
       )}

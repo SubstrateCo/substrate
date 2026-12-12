@@ -1,13 +1,17 @@
-type VisibilityListener = (visible: boolean) => void;
+export type Visibility = "hidden" | "still" | "live";
+type VisibilityListener = (visibility: Visibility) => void;
 
 const listeners = new Map<Element, { notify: VisibilityListener; intersecting: boolean }>();
 let observer: IntersectionObserver | null = null;
 
 // Electron keeps the workspace active for notifications even when it is behind another window.
-const foreground = () => !document.hidden && document.hasFocus();
+function pageVisibility(): Visibility {
+  if (document.hidden) return "hidden";
+  return document.hasFocus() ? "live" : "still";
+}
 
 function refresh() {
-  const active = foreground();
+  const active = pageVisibility();
   for (const entry of listeners.values()) {
     if (entry.intersecting) entry.notify(active);
   }
@@ -16,12 +20,12 @@ function refresh() {
 function shared(): IntersectionObserver {
   if (observer) return observer;
   observer = new IntersectionObserver((entries) => {
-    const active = foreground();
+    const active = pageVisibility();
     for (const entry of entries) {
       const listener = listeners.get(entry.target);
       if (!listener) continue;
       listener.intersecting = entry.isIntersecting;
-      listener.notify(active && entry.isIntersecting);
+      listener.notify(entry.isIntersecting ? active : "hidden");
     }
   });
   window.addEventListener("focus", refresh);

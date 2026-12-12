@@ -243,7 +243,7 @@ test("the echo of an own toggle reads nothing; another person's reaction or emoj
     batchMs: 5,
     loadSummary: async () => {
       reads.summary++;
-      return { reactions: toggled.reactions, replyCount: 0 };
+      return { reactions: toggled.reactions, replyCount: 0, hasLiveReplies: false };
     },
   });
   const hint = (actorId: string, emoji: string) => ({

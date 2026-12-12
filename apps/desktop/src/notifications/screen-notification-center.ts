@@ -89,6 +89,11 @@ export function createScreenNotificationCenter(options: {
     async act(id: string, action: ScreenNotificationAction) {
       const card = visible.get(id);
       if (!card || !card.actions.includes(action)) return;
+      // On wake, an action can arrive before the expiry timer runs.
+      if (Date.parse(card.expiresAt) <= clock.now()) {
+        render();
+        return;
+      }
       await registry.get(card.kind)?.[action]?.(card);
     },
   };

@@ -120,6 +120,7 @@ test.each(["missing", "failed"] as const)(
       authorType: "human",
       reactions: [],
       replyCount: 0,
+      hasLiveReplies: false,
       settledByName: null,
     };
     let sends = 0;

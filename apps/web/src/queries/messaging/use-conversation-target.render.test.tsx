@@ -27,6 +27,7 @@ const message = (id = "root"): Message => ({
   threadId: null,
   deletedAt: null,
   replyCount: 0,
+  hasLiveReplies: false,
   body: "A visible root",
   authorName: "Alice",
   authorImage: null,

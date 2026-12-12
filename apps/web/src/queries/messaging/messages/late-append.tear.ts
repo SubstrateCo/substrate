@@ -15,6 +15,7 @@ function message(n: number): Message {
     threadId: null,
     deletedAt: null,
     replyCount: 0,
+    hasLiveReplies: false,
     body: `Message ${n}`,
     authorName: "Alice",
     authorImage: null,

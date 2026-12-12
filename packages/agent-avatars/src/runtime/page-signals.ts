@@ -50,6 +50,10 @@ export function acquirePageSignals(): () => void {
   return () => {
     users--;
     if (users > 0) return;
+    signals.focus = null;
+    signals.pointer = null;
+    signals.pointerAt = 0;
+    signals.focusAt = 0;
     window.removeEventListener("pointermove", onPointer, PASSIVE);
     document.documentElement.removeEventListener("pointerleave", onPointerLeave);
     window.removeEventListener("focusin", onFocus, PASSIVE);

@@ -69,6 +69,7 @@ const message = (index: number): Message => ({
   createdAt: new Date(2026, 11, 7, 9, index).toISOString(),
   threadId: null,
   replyCount: 0,
+  hasLiveReplies: false,
   reactions: [],
   authorImage: null,
   authorAvatar: null,
@@ -294,11 +295,31 @@ test("a delayed context page keeps existing message context while only the new r
   }
 });
 
-for (const reason of ["replies", "link", "active thread", "unread divider"] as const)
+test("deleted threads with only deleted replies collapse into one run", () => {
+  const messages = [0, 5, 15, 3, 2].map((replyCount, index) => ({
+    ...message(index),
+    deletedAt: "2026-12-07T12:00:00Z",
+    replyCount,
+  }));
+  const view = render(<List messages={messages} />);
+  try {
+    expect(view.getByRole("article", { name: "5 deleted messages" })).toBeTruthy();
+    for (const message of messages) expect(view.queryByText(message.body)).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+for (const reason of ["live replies", "link", "active thread", "unread divider"] as const)
   test(`a deleted message needed for ${reason} cannot disappear into a collapsed run`, () => {
     const deleted = { deletedAt: "2026-12-07T12:00:00Z" };
     const first = { ...message(1), ...deleted };
-    const target = { ...message(2), ...deleted, replyCount: reason === "replies" ? 1 : 0 };
+    const target = {
+      ...message(2),
+      ...deleted,
+      replyCount: 1,
+      hasLiveReplies: reason === "live replies",
+    };
     const last = { ...message(3), ...deleted };
     linkedMessageId = reason === "link" ? target.id : undefined;
     const view = render(
