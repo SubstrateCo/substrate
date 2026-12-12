@@ -1,4 +1,4 @@
-import { agentSessions, agentWorkItems, userAgents } from "../../../../schema";
+import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../../schema";
 import {
   agentWorkFixture,
   hostWork,
@@ -9,6 +9,8 @@ import { hostFixture } from "../../../../testing/agent-work/host";
 import { threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
+import { reportSteer, steerTurn } from "../../host/steering/steer";
+import { goalLimits } from "../goal-budget";
 import { claimThreadReply } from "./decision";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -39,6 +41,19 @@ async function council(size = 2) {
     prompts: async () => (await owner.conversationWork(channel.id)).needsMentionMessageIds,
   };
 }
+
+test("a decision that ages out in flight prompts once without delivery or another assessment", async () => {
+  const x = await council();
+  const reply = await x.send("Revise");
+  const start = Date.now();
+  const claim = await claimThreadReply(f.db, new Date(start + 295_000));
+  expect(claim?.packet?.reply).toBe("Revise");
+  const finished = new Date(start + 301_000);
+  await claim!.complete(0, finished);
+  expect(await messageWakes(reply.id)).toEqual([]);
+  expect(await x.prompts()).toEqual([reply.id]);
+  expect(await claimThreadReply(f.db, new Date(start + 330_000))).toBeUndefined();
+});
 
 test("quoted references do not override an explicit reply or suppress a decision", async () => {
   const x = await council();
@@ -84,7 +99,7 @@ test("blocked participants prompt before scheduling and when eligibility changes
   expect(await messageWakes(blocked.id)).toEqual([]);
 });
 
-test("a leased decision cannot join a claimed turn at start or steer the live turn", async () => {
+test("only resolved decisions steer a live turn and each charges the goal once within budget", async () => {
   const x = await hostFixture(f);
   const editor = await x.sibling("Editor");
   const channel = await x.alice.createConversation({ kind: "channel", name: "Draft" });
@@ -109,6 +124,42 @@ test("a leased decision cannot join a claimed turn at start or steer the live tu
   const next = await claimThreadReply(f.db);
   await next!.complete(next!.packet!.agents.indexOf("Editor"));
   expect((await messageWakes(live.id)).map((item) => item.userAgentId)).toEqual([editor.agentId]);
+  const id = claimed!.turn.id;
+  const steer = () =>
+    x.run((tx) =>
+      steerTurn(tx, x.identity, id, { attempt: 1, harnessCanSteer: true, awaitingRequestIds: [] }),
+    );
+  const followUp = await x.alice.sendMessage(channel.id, "Revise the title", root.id);
+  const selection = await claimThreadReply(f.db);
+  expect((await steer()).items).toEqual([]);
+  await selection!.complete(selection!.packet!.agents.indexOf("Research"), new Date(), {
+    tokens: 42,
+    elapsedMs: 200,
+  });
+  const [item] = await messageWakes(followUp.id);
+  expect((await steer()).items.map((entry) => entry.id)).toEqual([item!.id]);
+  const budget = { goalStarts: 1, goalTokens: 42, goalElapsedMs: 200 };
+  expect(await x.turnRow(id)).toMatchObject(budget);
+  await x.run((tx) =>
+    reportSteer(tx, x.identity, item!.id, { turnId: id, attempt: 1, result: "undelivered" }),
+  );
+  expect((await steer()).items.map((entry) => entry.id)).toEqual([item!.id]);
+  expect(await x.turnRow(id)).toMatchObject(budget);
+  await f.db
+    .update(agentTurns)
+    .set({ goalTokens: goalLimits.tokens - 1 })
+    .where(eq(agentTurns.id, id));
+  const last = await x.alice.sendMessage(channel.id, "And the subtitle", root.id);
+  const blocked = await claimThreadReply(f.db);
+  await blocked!.complete(blocked!.packet!.agents.indexOf("Research"), new Date(), {
+    tokens: 42,
+    elapsedMs: 200,
+  });
+  expect(await steer()).toEqual({ items: [], waiting: true });
+  expect(await messageWakes(last.id)).toMatchObject([
+    { status: "pending", turnId: null, sourceRef: { overhead: { tokens: 42, elapsedMs: 200 } } },
+  ]);
+  expect((await x.turnRow(id)).goalTokens).toBe(goalLimits.tokens - 1);
 });
 
 test("two agent authors: one decision for the reply, no early work, no stale or duplicate delivery", async () => {

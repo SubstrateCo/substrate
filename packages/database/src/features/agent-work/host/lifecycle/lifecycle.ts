@@ -27,7 +27,7 @@ import { reserveRoutineRun } from "../../routines/limits";
 import { currentWeeklyBody } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
-import { requestedInput } from "../claims/claim";
+import { backgroundSlot, requestedInput } from "../claims/claim";
 import {
   heldTurnCondition,
   holds,
@@ -82,7 +82,7 @@ async function fire(
     .where(
       and(
         heldTurnCondition(db, identity, turn.id, turn.attempt, now),
-        event === "run" ? eq(agentTurns.status, turn.status) : undefined,
+        event === "run" || event === "cancel" ? eq(agentTurns.status, turn.status) : undefined,
         inStates(agentTurns.status, turnMachine.from(event)),
       ),
     )
@@ -202,7 +202,7 @@ export async function startTurn(
       inputs.length > 0 &&
       inputs.every(
         (item) =>
-          item.source === "subscription_review" ||
+          (item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "weekly") ||
           item.source === "reflect" ||
           (item.source === "recovery" && !item.held),
       );
@@ -213,7 +213,9 @@ export async function startTurn(
         inputs.some((item) => item.held));
     const allowed = policy?.enabled && policy.scope && policy.parent;
     if (!allowed || held || staleReview) return defer();
-    if (automatic && policy.spent) return defer();
+    // A requested turn can occupy the last slot. Its unattended retry must
+    // release that slot and re-enter the queue for background capacity.
+    if (automatic && (policy.spent || !backgroundSlot(turn.deviceSlot))) return defer();
   }
   if (turn.status === "assigned") {
     const run = (tx: DatabaseExecutor) =>
@@ -231,52 +233,44 @@ export async function startTurn(
       // Keep the device → turn write order of pause and heartbeat. Roll the
       // reservation back to the savepoint if another caller started this attempt.
       const lost = new Error("Concurrent turn start");
+      const stale = new Error("Routine occurrence expired");
+      const tick = turn.startedAt ? undefined : inputs.find((item) => item.source === "routine");
       try {
         status = await db.transaction(async (tx) => {
           if (!(await reserveAutomaticStart(tx, identity.deviceId, now))) return null;
           const started = await run(tx);
           if (!started) throw lost;
+          const ref = tick?.sourceRef;
+          if (ref?.source === "routine") {
+            const reserved = await reserveRoutineRun(
+              tx,
+              ref.routineId,
+              turn.userAgentId,
+              ref.revision,
+              ref.scheduledAt,
+              now,
+            );
+            if (!reserved) throw stale;
+          }
           return started;
         });
         if (!status) return defer();
+        routineRun = !!tick;
       } catch (error) {
-        if (error !== lost) throw error;
-        status = null;
+        if (error === stale && tick) {
+          status = await fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease });
+          if (status) {
+            await setItemStatus(db, [tick.id], "drop", { reason: "routine_ended" });
+            await setSessionStatus(db, turn.sessionId, "rest", now);
+          }
+        } else if (error === lost) status = null;
+        else throw error;
       }
     } else status = await run(db);
     if (!status)
       return { status: (await requireHeldTurn(db, identity, turn.id, turn.attempt, now)).status };
-    if (!turn.startedAt) {
-      const items = inputs.filter((item) => item.source === "routine");
-      const ref = items[0]?.sourceRef;
-      if (ref?.source === "routine") {
-        routineRun = true;
-        const reserved = await reserveRoutineRun(
-          db,
-          ref.routineId,
-          turn.userAgentId,
-          ref.revision,
-          now,
-        );
-        if (!reserved) {
-          status = await fire(db, identity, turn, now, "cancel", {
-            startedAt: null,
-            finishedAt: now,
-            ...noLease,
-          });
-          await setItemStatus(
-            db,
-            items.map((item) => item.id),
-            "drop",
-            { reason: "routine_ended" },
-          );
-          await setSessionStatus(db, turn.sessionId, "rest", now);
-        }
-      }
-    }
   }
-  const started = status ?? (await statusOf(db, turn.id));
-  if (input.sourceMessages?.length && (started === "running" || started === "waiting"))
+  if (input.sourceMessages?.length && (status === "running" || status === "waiting"))
     await recordTurnSources(db, turn, input.sourceMessages);
   if (turn.status === "assigned" && status === "running") {
     await chargeStart(db, turn.sessionId, turn.attempt, inputs, session, turn.id);
@@ -308,7 +302,7 @@ export async function startTurn(
     });
   }
   changed(db, turn, routineRun ? "host-attention" : "host");
-  return { status: started };
+  return { status };
 }
 
 async function consumeEvidence(db: DatabaseExecutor, turn: TurnRow, ids: string[], now: Date) {

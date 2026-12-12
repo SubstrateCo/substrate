@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { ActorRepositories } from "../../../repositories";
+import { ActorRepositories, createRepositories } from "../../../repositories";
 import {
   agentRequests,
   agentTurns,
@@ -20,6 +20,7 @@ import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { ownerBatchWindowMs } from "../queue/items";
+import { fireDueRoutines } from "../routines/scheduler";
 import { recordTurnSources } from "../turns/turn-sources";
 import { queueBlocker } from "./activity-context";
 import { activityPageSize } from "./views";
@@ -31,26 +32,25 @@ const f = setupDatabase();
 
 test("activity explains the same device and agent holds that prevent delivery", async () => {
   const x = await views();
-  const routineId = crypto.randomUUID();
-  const session = await x.session({ kind: "routine", key: sessionKeys.routine(routineId) });
-  await x.item(session, {
-    source: "routine",
-    routineId,
-    revision: 1,
-    scheduledAt: new Date().toISOString(),
+  const agentId = x.agent.agentId;
+  const { agents } = await createRepositories(f.db).forOwnerSession(x.agent.identity);
+  const { result } = await x.owner.createRoutine(agentId, {
+    name: "Launch",
+    prompt: "Check readiness.",
+    cron: "0 9 * * *",
+    timezone: "UTC",
+    enabled: true,
+    destination: null,
   });
+  const due = new Date(Date.parse(result.nextFireAt!) + 1000);
+  await x.run((tx) => fireDueRoutines(tx, due));
   const reason = async () => (await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason;
-  await f.db
-    .update(userAgents)
-    .set({ activity: "request" })
-    .where(eq(userAgents.id, x.agent.agentId));
+  await agents.saveTriggers({ agentId, activity: "request" });
   expect(await reason()).toBe("activity_held");
-  await f.db
-    .update(desktopDevices)
-    .set({ backgroundPaused: true })
-    .where(eq(desktopDevices.id, x.identity.deviceId));
+  expect(await x.claim({}, due)).toEqual([]);
+  await agents.saveTriggers({ agentId, deviceId: x.identity.deviceId, backgroundPaused: true });
   expect(await reason()).toBe("background_paused");
-  expect(await x.claim()).toEqual([]);
+  expect(await x.claim({}, due)).toEqual([]);
 });
 
 test("activity exposes the full pending batch before a desktop claims it and explains offline work", async () => {
@@ -511,6 +511,45 @@ test("access to the result DM does not reveal a watch after the owner loses the 
   expect(after.subjects).toEqual({});
   expect(after.deviceCounts?.waiting).toBe(0);
   expect(after.sessions[0]?.key).toBeNull();
+});
+
+test("running watch details explain the activation only while its source is readable", async () => {
+  const x = await subscriptionFixture(f);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const { result: watch } = await owner.createSubscription({
+    userAgentId: x.agent.agentId,
+    scope: "record",
+    recordId: x.task.entityId,
+    events: ["content"],
+    instructions: "Watch progress.",
+  });
+  await x.alice.tasks.update(x.task.entityId, { title: "Launch plan" });
+  const [claim] = await x.claim({}, new Date(Date.now() + 600_000));
+  const id = claim!.turn.id;
+  const host = await hostWork(f.db, x.agent.identity);
+  await host.start(id, { attempt: 1, droppedItemIds: [] });
+  const visible = await owner.turn(id);
+  expect(visible).toMatchObject({
+    deviceName: x.agent.device.name,
+    subscriptionIds: [watch.id],
+    wakeReasons: ["Observation watch: Title changed"],
+    itemIds: claim!.items.map((item) => item.id),
+    placeVisible: true,
+  });
+  await f.db.delete(entityGrants).where(eq(entityGrants.entityId, x.project.entityId));
+  const activity = await owner.agentActivity(x.agent.agentId);
+  for (const turn of [await owner.turn(id), activity.currentTurns[0]]) {
+    expect(turn).toMatchObject({
+      id,
+      subscriptionIds: [],
+      wakeReasons: [],
+      itemIds: [],
+      placeVisible: false,
+    });
+    expect(turn?.deviceName).toBeUndefined();
+    expect(turn?.sessionKey).toBeUndefined();
+  }
+  expect(activity.subjects).toEqual({});
 });
 
 test("work in a place the owner cannot open keeps its state but hides its place and text", async () => {

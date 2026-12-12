@@ -1,8 +1,10 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
+import { commit } from "../../../core/effects";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { probeHost } from "../host/claims/reconcile";
+import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
 import {
   automaticBurst,
   automaticStartAllowed,
@@ -12,6 +14,73 @@ import {
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test("eight agents share two automatic slots and six immediate starts; the rest drain once on refill", async () => {
+  const x = await hostFixture(f);
+  const due = [];
+  for (let index = 0; index < 8; index++) {
+    const agent = await x.sibling(`Scheduled ${index}`);
+    const routineId = crypto.randomUUID();
+    const session = await x.session(
+      { kind: "routine", key: sessionKeys.routine(routineId) },
+      agent,
+    );
+    const item = await x.item(session, {
+      source: "routine",
+      routineId,
+      revision: 1,
+      scheduledAt: new Date().toISOString(),
+    });
+    due.push(item.id);
+  }
+  const now = new Date();
+  const delivered: string[] = [];
+  const samples: number[] = [];
+  const cycle = async (at: Date) => {
+    const claims = await x.claim({}, at);
+    const started = await Promise.all(
+      claims.map(({ turn }) =>
+        commit(f.db, (tx) =>
+          startTurn(tx, x.identity, turn.id, { attempt: 1, droppedItemIds: [] }, at),
+        ),
+      ),
+    );
+    for (const [index, start] of started.entries()) {
+      const event = start.analytics?.find((event) => event.event === "agent_turn_started");
+      if (!event) continue;
+      expect(event.properties.automatic).toBe(true);
+      samples.push(event.properties.background_concurrency ?? 0);
+      const { turn, items } = claims[index]!;
+      delivered.push(...items.map((item) => item.id));
+      await x.run((tx) =>
+        finishHeldTurn(
+          tx,
+          x.identity,
+          turn.id,
+          {
+            attempt: 1,
+            status: "completed",
+            outcome: "silent",
+            error: null,
+            attentionReason: null,
+            interruption: null,
+            consumedItemIds: items.map((item) => item.id),
+            stillQueuedItemIds: [],
+            usage: null,
+          },
+          at,
+        ),
+      );
+    }
+    return started.filter((start) => start.result.status === "running").length;
+  };
+  for (let round = 0; round < 3; round++) expect(await cycle(now)).toBe(2);
+  expect(await cycle(new Date(+now + 9999))).toBe(0);
+  expect(await cycle(new Date(+now + 10000))).toBe(1);
+  expect(await cycle(new Date(+now + 20000))).toBe(1);
+  expect(Math.max(...samples)).toBe(2);
+  expect(delivered.toSorted()).toEqual(due.toSorted());
+});
 
 test("a device awaiting refill retains maintenance and accepts a direct request", async () => {
   const x = await hostFixture(f);

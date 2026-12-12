@@ -21,6 +21,7 @@ import {
   upstreamHeld,
 } from "../../agent-work/admission/activity";
 import { currentTaskScope } from "../../agent-work/admission/task-scope";
+import { sourceFacts } from "../../agent-work/owner/activity-context";
 import { requirePlace } from "../../agent-work/place";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
@@ -261,6 +262,8 @@ export async function resolveAgentCall(
     .where(agentWorkspace.where(caller));
   if (!row) throw new AccessDeniedError();
   const workspace = resolvedAgentWorkspace(db, caller, row);
+  if (row.session?.kind === "subscription")
+    await requireWatchAccess(db, caller, row.session, context.turnId);
   return {
     ...workspace,
     /** The caller's identity as the agent's actor. */
@@ -283,6 +286,33 @@ export async function requireTurnPlaces(
 ) {
   if (turn.origin) await requirePlace(db, identity, turn.origin);
   if (turn.destination) await requirePlace(db, identity, turn.destination);
+}
+
+// The result DM can remain readable after the watch or its matched evidence is lost.
+// A retry or timer still acts on the original batch.
+async function requireWatchAccess(
+  db: DatabaseExecutor,
+  owner: SessionIdentity,
+  session: typeof agentSessions.$inferSelect,
+  turnId: string,
+) {
+  const inputs = await db
+    .select({ sessionId: agentWorkItems.sessionId, sourceRef: agentWorkItems.sourceRef })
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.sessionId, session.id),
+        eq(agentWorkItems.source, "subscription_event"),
+        inArray(agentWorkItems.status, ["submitted", "consumed", "uncertain"]),
+        sql`${agentWorkItems.turnId} in (
+          ${automaticAncestors(sql`${turnId}`, sql`${session.id}`)}
+          select id from ancestors
+        )`,
+      ),
+    );
+  const { organizationId, userId } = owner;
+  const visible = await sourceFacts(db, { organizationId, userId }, [session], inputs);
+  if (!visible(session) || !inputs.every(visible.canRead)) throw new AccessDeniedError();
 }
 
 /**

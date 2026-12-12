@@ -1,12 +1,19 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { ConflictError } from "../../../errors";
-import { agentRequests, desktopDevices, tasks, userAgents } from "../../../schema";
+import { ConflictError, ValidationError } from "../../../errors";
+import {
+  agentRequests,
+  desktopDevices,
+  messagingMessages,
+  tasks,
+  userAgents,
+} from "../../../schema";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { createAgentRepository } from "../../agents/repository";
 import { startTurn } from "../host/lifecycle/lifecycle";
 import { updateSubscription } from "./subscriptions";
 import { expect, test } from "bun:test";
@@ -89,6 +96,40 @@ test("a paused device does not replay observations on resume", async () => {
   ]);
 });
 
+test("device pause drops queued observations but resumes a standing instruction once", async () => {
+  const x = await subscriptionFixture(f);
+  const pause = (backgroundPaused: boolean) =>
+    x.run((tx) =>
+      createAgentRepository(tx, "alice", undefined, f.orgA).saveTriggers({
+        agentId: x.agent.agentId,
+        deviceId: x.identity.deviceId,
+        backgroundPaused,
+      }),
+    );
+  await x.subscribe({ scope: "container", recordId: x.task.entityId, instructions: "Observe." });
+  const required = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    standing: true,
+    groups: ["content"],
+    instructions: "Report changes.",
+  });
+  await x.alice.tasks.update(x.task.entityId, { title: "Before pause" });
+  expect(await x.items()).toHaveLength(2);
+  await pause(true);
+  await x.alice.tasks.update(x.task.entityId, { title: "During pause" });
+  const due = new Date(Date.now() + 600_000);
+  expect(await x.claim({}, due)).toEqual([]);
+  await pause(false);
+  const claims = await x.claim({}, due);
+  expect(claims.flatMap((claim) => claim.items.map((item) => item.sourceRef))).toEqual([
+    expect.objectContaining({
+      subscriptionId: required.id,
+      activityIds: [expect.any(String), expect.any(String)],
+    }),
+  ]);
+});
+
 async function subscriptionTurn() {
   const x = await subscriptionFixture(f);
   const root = await f.messaging("alice").sendMessage(x.dm.id, "Reports here");
@@ -117,9 +158,26 @@ async function subscriptionTurn() {
 
 test("Prepare permits private reports but defers a shared write until approval", async () => {
   const x = await subscriptionTurn();
+  const alice = f.messaging("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "launch" });
+  await x.execute("reply", { requestId: crypto.randomUUID(), body: "Draft." });
   expect(
-    await x.execute("reply", { requestId: crypto.randomUUID(), body: "Draft." }),
-  ).toMatchObject({ tool: "reply" });
+    await f.db
+      .select({ conversationId: messagingMessages.conversationId, body: messagingMessages.body })
+      .from(messagingMessages)
+      .where(eq(messagingMessages.authorActorEntityId, x.agent.actorId)),
+  ).toEqual([{ conversationId: x.dm.id, body: "Draft." }]);
+  expect(
+    await rejection(
+      x.execute("reply", {
+        requestId: crypto.randomUUID(),
+        body: "Draft.",
+        to: { conversationId: channel.id },
+        topLevel: true,
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await alice.listMessages(channel.id)).toEqual([]);
   const result = await x.execute("create_task", {
     requestId: crypto.randomUUID(),
     projectId: x.project.entityId,

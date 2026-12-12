@@ -7,9 +7,11 @@ import {
   messagingMessages,
 } from "../../../../schema";
 import { agentWorkFixture } from "../../../../testing/agent-work/agent-work";
-import { threadTurn } from "../../../../testing/agent-work/turns";
+import { ownedAgent } from "../../../../testing/agent-work/agents";
+import { dmTurn, threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
+import { claimThreadReply } from "./decision";
 import { routeMessage } from "./router";
 import { expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
@@ -47,6 +49,60 @@ test("a targeted choice ignores quoted mentions and a leading mention of the que
   expect((await wakes()).map((entry) => entry.sourceRef.source)).toEqual(["answer"]);
 });
 
+test("a short targeted answer supersedes a pending decision without approving a proposal", async () => {
+  const { alice, agent, agentIdentity, dm, call, propose } = await agentWorkFixture(f);
+  const editor = await ownedAgent(f, "alice", "Editor");
+  const channel = await alice.createConversation({ kind: "channel", name: "Review" });
+  for (const member of [agent, editor]) await alice.addAgent(channel.id, member.agentId);
+  const root = await alice.sendMessage(channel.id, "Release");
+  const proposal = await propose(
+    "reply",
+    {
+      requestId: crypto.randomUUID(),
+      body: "Announcement",
+      to: { conversationId: channel.id, threadId: root.id },
+    },
+    dmTurn(dm.id, "unattended"),
+  );
+  const question = await call(
+    "reply",
+    { requestId: crypto.randomUUID(), body: "Ready?", ask: { question: "Ready?" } },
+    threadTurn(channel.id, root.id),
+  );
+  const other = await createMessagingService(f.db, {
+    ...agentIdentity,
+    actorEntityId: editor.actorId,
+  }).sendMessage(channel.id, "Should I edit it?", root.id);
+  await alice.sendMessage(channel.id, "Yes", root.id);
+  const pending = await claimThreadReply(f.db);
+  expect(pending?.packet?.agents).toHaveLength(2);
+  const context = { sourceRef: { source: "thread_context", messageIds: [other.id] } };
+  expect(await wakes()).toMatchObject([context]);
+  const requestId = crypto.randomUUID();
+  const answer = () =>
+    alice.sendMessage(channel.id, "Yes", root.id, requestId, [], question.messageId);
+  await answer();
+  await answer();
+  await pending!.complete(0);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  expect(await wakes()).toMatchObject([
+    context,
+    {
+      sessionKey: sessionKeys.thread(root.id),
+      sourceRef: { source: "answer", requestId: question.questionId },
+    },
+  ]);
+  const requests = await f.db.select().from(agentRequests);
+  expect(requests.find((row) => row.id === question.questionId)?.response).toEqual({
+    type: "questions",
+    answers: { answer: ["Yes"] },
+  });
+  expect(requests.find((row) => row.id === proposal)).toMatchObject({
+    status: "pending",
+    response: null,
+  });
+});
+
 test("a targeted owner answer in a shared thread settles only its anchored question", async () => {
   const { alice, bob, call } = await agentWorkFixture(f);
   const channel = await alice.createConversation({
@@ -60,7 +116,8 @@ test("a targeted owner answer in a shared thread settles only its anchored quest
     { requestId: crypto.randomUUID(), body: "Ship?", ask: { question: "Ship?" } },
     threadTurn(channel.id, root.id),
   );
-  await bob.sendMessage(channel.id, "More context", root.id);
+  await bob.sendMessage(channel.id, "No", root.id, crypto.randomUUID(), [], question.messageId);
+  expect(await wakes()).toEqual([]);
   await alice.sendMessage(channel.id, "Yes", root.id, crypto.randomUUID(), [], question.messageId);
   const entries = await wakes();
   expect(entries.map((entry) => entry.sourceRef)).toEqual([

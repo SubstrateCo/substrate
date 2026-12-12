@@ -406,7 +406,11 @@ export async function admitSubscriptionMatches(
           subscription.destinationConversationId,
           subscription.destinationThreadId,
         ]);
-        if (seen.has(operation)) continue;
+        if (seen.has(operation)) {
+          // A replay may arrive after the narrower watch is paused or removed.
+          await claimSubscriptionEvent(db, subscription, event);
+          continue;
+        }
         seen.add(operation);
       }
       if (!(await claimSubscriptionEvent(db, subscription, event))) continue;

@@ -2,7 +2,11 @@ import type { AnalyticsEffect } from "@substrate/database";
 import { claimThreadReply, type AddressPacket } from "@substrate/database/trusted";
 
 import { createMessagingService } from "../../../../../packages/database/src/features/messaging/service";
-import { agentWorkItems, userAgents } from "../../../../../packages/database/src/schema";
+import {
+  agentWorkItems,
+  desktopDevices,
+  userAgents,
+} from "../../../../../packages/database/src/schema";
 import {
   agentWorkFixture,
   ownerAgentWork,
@@ -15,7 +19,7 @@ import { decideAddressee } from "./decision-gateway";
 import { createThreadDecisions, resolveThreadReply } from "./thread-decisions";
 import { Experimental_DecisionMockModelV4 } from "ai/test";
 import { describe, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
 const packet: AddressPacket = {
@@ -105,7 +109,11 @@ describe("owner reply through the server queue and AI SDK", () => {
   async function thread() {
     const x = await agentWorkFixture(f, "Planner");
     const editor = await ownedAgent(f, "alice", "Editor");
-    const channel = await x.alice.createConversation({ kind: "channel", name: "Draft" });
+    const channel = await x.alice.createConversation({
+      kind: "channel",
+      name: "Draft",
+      emails: ["bob@example.com"],
+    });
     const root = await x.alice.sendMessage(channel.id, "Draft");
     const speak = async (agent: typeof editor) => {
       await x.alice.addAgent(channel.id, agent.agentId);
@@ -171,14 +179,24 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(await deliveries(none.id)).toEqual([]);
   });
 
-  test("sole participant and explicit mention bypass the model; ambiguous reply delivers once", async () => {
-    const { x, editor, send, deliveries, addEditor } = await thread();
+  test("paused at On request: solo and explicit replies bypass Jev, a shared reply delivers once", async () => {
+    const { x, editor, send, deliveries, addEditor, channel, root } = await thread();
+    await f.db
+      .update(userAgents)
+      .set({ activity: "request" })
+      .where(inArray(userAgents.id, [x.agent.agentId, editor.agentId]));
+    await f.db
+      .update(desktopDevices)
+      .set({ backgroundPaused: true })
+      .where(inArray(desktopDevices.id, [x.agent.device.id, editor.device.id]));
     const model = mockDecision("agent_1");
     const events: AnalyticsEffect[] = [];
     const resolve = () => Effect.runPromise(work(model, events));
     const solo = await send("Shorter please");
     await resolve();
-    expect((await deliveries(solo.id)).map((item) => item.userAgentId)).toEqual([x.agent.agentId]);
+    expect(await deliveries(solo.id)).toMatchObject([
+      { userAgentId: x.agent.agentId, source: "owner_message" },
+    ]);
     await addEditor();
     const explicit = await send(`@[agent:${editor.actorId}] Edit`);
     await resolve();
@@ -197,11 +215,21 @@ describe("owner reply through the server queue and AI SDK", () => {
     ]);
     expect(events.some((e) => e.event === "agent_work_admitted")).toBe(true);
     const winner = [x.agent, editor].sort((a, b) => a.actorId.localeCompare(b.actorId))[1]!;
-    expect((await deliveries(reply.id)).map((item) => item.userAgentId)).toEqual([winner.agentId]);
+    expect(await deliveries(reply.id)).toMatchObject([
+      { userAgentId: winner.agentId, source: "owner_message" },
+    ]);
+    await x.bob.sendMessage(channel.id, "I'll help", root.id);
+    const shared = await send("Can you finish?");
+    await resolve();
+    expect(model.calls).toHaveLength(1);
+    expect((await deliveries(shared.id)).map((item) => item.source)).toEqual([
+      "subscription_event",
+      "subscription_event",
+    ]);
   });
 
   test("invalid selection and revoked eligibility never fall through to a follow", async () => {
-    const { editor, send, deliveries, addEditor } = await thread();
+    const { x, channel, editor, send, deliveries, addEditor } = await thread();
     await addEditor();
     await send(`@[agent:${editor.actorId}] Keep watching`);
     const invalid = await send("Which one?");
@@ -210,7 +238,8 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(model.calls).toHaveLength(1);
     expect(await deliveries(invalid.id)).toEqual([]);
     const changed = await send("Edit now");
-    const valid = mockDecision("agent_0", async () => {
+    const index = x.agent.actorId.localeCompare(editor.actorId) < 0 ? 1 : 0;
+    const valid = mockDecision(`agent_${index}`, async () => {
       await f.db
         .update(userAgents)
         .set({ enabled: false })
@@ -219,6 +248,8 @@ describe("owner reply through the server queue and AI SDK", () => {
     await Effect.runPromise(work(valid));
     expect(valid.calls).toHaveLength(1);
     expect(await deliveries(changed.id)).toEqual([]);
+    const owner = await ownerAgentWork(f.db, x.owner);
+    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([changed.id]);
     const blocked = await send("Still there?");
     await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, editor.agentId));
     await Effect.runPromise(work(valid));
@@ -251,7 +282,7 @@ describe("owner reply through the server queue and AI SDK", () => {
   });
 
   test("a stalled decision is aborted at eight seconds and cannot be replayed after lease expiry", async () => {
-    const { send, deliveries, addEditor } = await thread();
+    const { x, channel, send, deliveries, addEditor } = await thread();
     await addEditor();
     const reply = await send("Please finish");
     await using clock = await effectClock(Date.now());
@@ -288,5 +319,7 @@ describe("owner reply through the server queue and AI SDK", () => {
     await clock.run(work(retry));
     expect(retry.calls).toHaveLength(0);
     expect(await deliveries(reply.id)).toEqual([]);
+    const owner = await ownerAgentWork(f.db, x.owner);
+    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([reply.id]);
   });
 });

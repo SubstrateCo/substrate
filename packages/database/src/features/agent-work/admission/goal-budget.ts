@@ -190,6 +190,8 @@ export async function chargeTool(
       select 1 from (
         select 'routine:' || id as key,user_agent_id,revision,destination_conversation_id,destination_thread_id
         from ${agentRoutines} where enabled and revision=approved_revision and allow_report and (expires_at is null or expires_at>now())
+          and (last_fired_at is null or last_fired_at <= ${agentTurns.createdAt})
+          and (next_fire_at is null or next_fire_at > now())
         union all
         select 'subscription:' || id,user_agent_id,revision,destination_conversation_id,destination_thread_id
         from ${agentSubscriptions} where status='active' and standing and allow_report and (expires_at is null or expires_at>now())

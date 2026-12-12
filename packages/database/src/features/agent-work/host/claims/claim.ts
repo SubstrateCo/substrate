@@ -35,6 +35,9 @@ import { availableSlots } from "./execution-slots";
 import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 
 export const deviceTurnCap = 3;
+export function backgroundSlot(slot: number, cap = deviceTurnCap) {
+  return cap === 1 || slot < cap - 1;
+}
 const turnBatchLimit = 20;
 
 export function requestedInput({ sourceRef: ref }: Pick<ItemRow, "sourceRef">) {
@@ -352,7 +355,18 @@ export async function claimTurnIds(
     let batch = group.items.slice(0, limit);
     if (rotation) batch = [rotation];
     else if (requested.length) batch = requested.slice(0, limit);
-    else if (
+    else if (batch[0]?.source === "routine") {
+      // A deferred claim may return to the queue after the scheduler has
+      // superseded pending ticks. Never join that stale tick to the new run.
+      const ticks = group.items.filter((item) => item.source === "routine");
+      const latest = ticks.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
+      await setItemStatus(
+        db,
+        ticks.filter((item) => item.id !== latest.id).map((item) => item.id),
+        "supersede",
+      );
+      batch = [latest];
+    } else if (
       batch[0]?.source === "subscription_review" ||
       (thread?.source === "subscription_event" && thread.thread)
     )
@@ -414,7 +428,7 @@ export async function claimTurnIds(
         other.leaseDeviceId === identity.deviceId ? [{ slot: other.deviceSlot }] : [],
       ),
       cap,
-    ).filter((slot) => !automatic || cap === 1 || slot < cap - 1);
+    ).filter((slot) => !automatic || backgroundSlot(slot, cap));
     if (!agentSlots.length || !deviceSlots.length) continue;
     const first = batch[0]!.sourceRef;
     if (first.source === "subscription_review" && first.reason === "weekly") {

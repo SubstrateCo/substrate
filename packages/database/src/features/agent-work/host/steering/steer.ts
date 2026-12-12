@@ -11,6 +11,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { AccessDeniedError } from "../../../../errors";
 import { deliverable } from "../../admission/activity";
+import { goalLimits } from "../../admission/goal-budget";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
@@ -34,7 +35,7 @@ import {
 } from "../held-turn";
 import { settleUncertainTurn } from "../lifecycle/uncertain";
 import { hostItems } from "../views";
-import { and, eq, exists, inArray, lte, ne } from "drizzle-orm";
+import { and, eq, exists, inArray, lt, lte, ne, sql } from "drizzle-orm";
 
 /**
  * How long owner work waits behind an unattended turn before the server interrupts
@@ -273,6 +274,56 @@ async function steerHeldTurn(
         .returning()
     : [];
   const steered = new Map(submitted.map((item) => [item.id, item]));
+  const decisions = submitted.flatMap(({ id, sourceRef }) =>
+    sourceRef.source === "owner_message" && sourceRef.overhead
+      ? [{ id, ...sourceRef.overhead }]
+      : [],
+  );
+  if (decisions.length) {
+    const tokens = decisions.reduce((sum, item) => sum + item.tokens, 0);
+    const elapsed = decisions.reduce((sum, item) => sum + item.elapsedMs, 0);
+    const [charged] = await db
+      .update(agentTurns)
+      .set({
+        goalTokens: sql`${agentTurns.goalTokens}+${tokens}`,
+        goalElapsedMs: sql`${agentTurns.goalElapsedMs}+${elapsed}`,
+      })
+      .where(
+        and(
+          eq(agentTurns.id, turn.goalTurnId ?? turn.id),
+          lt(agentTurns.goalTokens, goalLimits.tokens - tokens),
+          lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs - elapsed),
+        ),
+      )
+      .returning({ id: agentTurns.id });
+    const ids = decisions.map(({ id }) => id);
+    // Consume the charge with submission so an undelivered retry cannot pay twice.
+    if (charged)
+      await db
+        .update(agentWorkItems)
+        .set({ sourceRef: sql`${agentWorkItems.sourceRef} - 'overhead'` })
+        .where(inArray(agentWorkItems.id, ids));
+    else {
+      await db
+        .update(agentWorkItems)
+        .set({
+          status: inboxItemMachine.events.revertSteer.to,
+          steered: false,
+          turnId: null,
+          held: true,
+        })
+        .where(
+          and(
+            inArray(agentWorkItems.id, ids),
+            inStates(agentWorkItems.status, inboxItemMachine.from("revertSteer")),
+          ),
+        );
+      for (const id of ids) {
+        ownerWaiting.push(steered.get(id)!);
+        steered.delete(id);
+      }
+    }
+  }
   const preempts =
     turn.kind === "unattended" &&
     !turn.handoff &&

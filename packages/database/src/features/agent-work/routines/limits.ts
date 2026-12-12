@@ -30,6 +30,7 @@ export async function reserveRoutineRun(
   routineId: string,
   userAgentId: string,
   revision: number,
+  scheduledAt: string,
   now: Date,
 ) {
   const [row] = await db
@@ -44,6 +45,8 @@ export async function reserveRoutineRun(
         eq(agentRoutines.id, routineId),
         eq(agentRoutines.userAgentId, userAgentId),
         eq(agentRoutines.revision, revision),
+        or(isNull(agentRoutines.lastFiredAt), eq(agentRoutines.lastFiredAt, new Date(scheduledAt))),
+        or(isNull(agentRoutines.nextFireAt), gt(agentRoutines.nextFireAt, now)),
         runnableRoutine(now),
       ),
     )
