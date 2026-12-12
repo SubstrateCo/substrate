@@ -39,9 +39,6 @@ export const queryKeys = {
   presenceSnapshot: workspaceKey("presence", "snapshot"),
   /** The watched people who are in a call. The realtime presence subscription writes it. */
   presenceCalls: workspaceKey("presence", "calls"),
-  /** Where one person's call is, as the viewer may see it. */
-  presenceCall: (organizationId: string, actorId: string) =>
-    [...queryKeys.presence(organizationId), "call", actorId] as const,
   connections: workspaceKey("connections"),
   fileLibrary: workspaceKey("file-library"),
   /** No hint covers it: other people's uploads change it. */

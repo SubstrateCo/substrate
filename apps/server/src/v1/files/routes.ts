@@ -20,9 +20,6 @@ export function createFilesRoutes(service: FileService, scopes: Scopes) {
       const { userId, organizationId } = c.var.scope;
       return respond(c, await service.usage({ userId, organizationId }));
     })
-    .delete("/:id", v("param", uploadIdParam), scopes.user(), async (c) =>
-      respond(c, await service.deleteFile(c.var.scope, c.req.valid("param").id)),
-    )
     .get("/:id/bytes", v("param", uploadIdParam), scopes.user(), async (c) => {
       const result = await service.bytes(c.var.scope, c.req.valid("param").id);
       if (!result.success) return respond(c, result);

@@ -11,7 +11,6 @@ import type {
   contextSearch,
   contextRecordLabels,
   contextSourceTask,
-  contextNotificationPage,
   RecordLinkInput,
 } from "@substrate/contracts/context/input";
 import type {
@@ -169,20 +168,6 @@ export function createContextService({
       return serviceResult(async () => {
         await publish(await scope.repositories.feed.markGroupRead(input));
         return null;
-      });
-    },
-    getNotificationPage(
-      this: void,
-      scope: WorkspaceScope,
-      input: z.output<typeof contextNotificationPage>,
-    ) {
-      return serviceResult(async () => {
-        const rows = await scope.repositories.feed.list(input.after, {
-          limit: input.limit + 1,
-          unread: input.filter === "unread",
-        });
-        const items = rows.slice(0, input.limit);
-        return { items, nextCursor: rows.length > input.limit ? items.at(-1)!.id : null };
       });
     },
     markEntityRead(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {

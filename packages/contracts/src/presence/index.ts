@@ -49,7 +49,6 @@ export const presenceEvent = z
     calls: z.array(z.uuid()).max(presenceWatchLimit).optional(),
   })
   .strict();
-export const presenceCallInput = presenceWorkspace.extend({ actorId: z.uuid() }).strict();
 /**
  * Where a person's call is. `call` is null when the viewer cannot join it: they see only that the
  * person is in a call, never which conversation.

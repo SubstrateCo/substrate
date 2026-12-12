@@ -188,24 +188,10 @@ test("only the home desktop's turn runs tools, and a left conversation's request
         input,
       },
     });
-  const session = await (await owner.get("/api/auth/get-session")).json();
-  const instruct = (tool: WorkspaceApiRequest["tool"], input: WorkspaceApiRequest["input"]) =>
-    owner.post(`/api/v1/agent-work/turns/${claimed.turn.id}/instruct`, {
-      headers: { origin, "x-substrate-installation": home },
-      data: {
-        organizationId: workspace.id,
-        agentId,
-        attempt: claimed.turn.attempt,
-        expectedUserId: session.user.id,
-        tool,
-        input,
-      },
-    });
-  const question = () => ({
+  const report = () => ({
     requestId: crypto.randomUUID(),
     to: { conversationId, threadId: rootId },
     body: `${secret} body`,
-    ask: { question: `${secret} question?`, options: [{ label: `${secret} option` }] },
   });
   expect((await call(home, "list_projects", {})).status()).toBe(409);
   const started = await host(
@@ -217,8 +203,8 @@ test("only the home desktop's turn runs tools, and a left conversation's request
   });
   expect(started.ok()).toBe(true);
   await concurrently(
-    async () => expect((await call(other, "reply", question())).status()).toBe(404),
-    async () => expect((await call(undefined, "reply", question())).status()).toBe(404),
+    async () => expect((await call(other, "reply", report())).status()).toBe(404),
+    async () => expect((await call(undefined, "reply", report())).status()).toBe(404),
     async () => expect((await call(other, "list_projects", {})).status()).toBe(404),
   );
   const schedule = {
@@ -228,18 +214,27 @@ test("only the home desktop's turn runs tools, and a left conversation's request
     timezone: "UTC",
   };
   expect((await call(home, "create_routine", schedule)).status()).toBe(400);
-  const createdRoutine = await instruct("create_routine", schedule);
+  const createdRoutine = await owner.post("/api/v1/agent-work/routines", {
+    headers: { origin },
+    data: {
+      organizationId: workspace.id,
+      agentId,
+      ...schedule,
+      enabled: true,
+      destination: null,
+    },
+  });
   expect(createdRoutine.ok()).toBe(true);
-  const routine = (await createdRoutine.json()).data.output;
-  expect(routine.approval).toMatchObject({ status: "pending", revision: 1 });
+  const routine = (await createdRoutine.json()).data;
+  expect(routine).toMatchObject({ revision: 1, approvedRevision: 1 });
   const routinesPath = `/api/v1/agent-work/agents/${agentId}/routines?organizationId=${workspace.id}`;
-  const approvePath = `/api/v1/agent-work/routines/${routine.routineId}/approve`;
+  const approvePath = `/api/v1/agent-work/routines/${routine.id}/approve`;
   await concurrently(
     async () => {
       const ownerRoutines = await owner.get(routinesPath);
       expect(ownerRoutines.ok()).toBe(true);
       expect((await ownerRoutines.json()).data).toMatchObject([
-        { id: routine.routineId, revision: 1, approvedRevision: null },
+        { id: routine.id, revision: 1, approvedRevision: 1 },
       ]);
     },
     async () => expect((await member.get(routinesPath)).status()).toBe(404),
@@ -275,7 +270,31 @@ test("only the home desktop's turn runs tools, and a left conversation's request
       expect(stale.status()).toBe(409);
     },
   );
-  expect((await instruct("reply", question())).ok()).toBe(true);
+  const opened = await owner.post("/api/v1/agent-work/device/requests", {
+    headers: { origin, "x-substrate-installation": home },
+    data: {
+      organizationId: workspace.id,
+      installationId: home,
+      turnId: claimed.turn.id,
+      epoch: 0,
+      kind: "permission",
+      mode: "blocking",
+      nativeRequestId: crypto.randomUUID(),
+      conversationId,
+      threadId: rootId,
+      anchorMessageId: rootId,
+      payload: {
+        type: "approval",
+        title: `${secret} permission`,
+        detail: `${secret} detail`,
+        options: [
+          { id: "allow", label: "Approve", style: "approve" },
+          { id: "deny", label: "Decline", style: "deny" },
+        ],
+      },
+    },
+  });
+  expect(opened.ok()).toBe(true);
 
   expect(
     (

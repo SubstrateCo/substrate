@@ -58,30 +58,6 @@ test("presence API resolves workspace from query or body and never accepts calle
   expect(calls).toHaveLength(2);
 });
 
-test("the call API takes one actor in the caller's workspace and nothing else", async () => {
-  const deps = appFixture();
-  const calls: unknown[] = [];
-  deps.services.presence.call = async (scope, input) => {
-    calls.push({ organizationId: scope.organizationId, input });
-    return { success: true, data: { inCall: false } };
-  };
-  const app = createClientApp(deps);
-  const actorId = crypto.randomUUID();
-  const read = await app.request(`/api/v1/presence/call?organizationId=org&actorId=${actorId}`);
-  expect(await read.json()).toEqual({ success: true, data: { inCall: false } });
-  expect(calls).toEqual([{ organizationId: "org", input: { organizationId: "org", actorId } }]);
-  for (const query of [
-    "organizationId=org",
-    "organizationId=org&actorId=bob",
-    `organizationId=org&actorId=${actorId}&userId=victim`,
-  ])
-    expect((await app.request(`/api/v1/presence/call?${query}`)).status).toBe(400);
-  expect(
-    (await app.request(`/api/v1/presence/call?organizationId=other-org&actorId=${actorId}`)).status,
-  ).toBe(403);
-  expect(calls).toHaveLength(1);
-});
-
 test("presence preferences require verified membership and a trusted mutation origin", async () => {
   const deps = appFixture();
   let calls = 0;

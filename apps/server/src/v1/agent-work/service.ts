@@ -1,8 +1,4 @@
-import type {
-  conversationRequestsInput,
-  ownerScopeInput,
-  respondRequestInput,
-} from "@substrate/contracts/agent-work";
+import type { ownerScopeInput, respondRequestInput } from "@substrate/contracts/agent-work";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -11,15 +7,6 @@ import type { z } from "zod";
 
 export function createAgentWorkService({ publish }: { publish: CommittedPublisher }) {
   return {
-    listConversationRequests(
-      this: void,
-      scope: WorkspaceScope,
-      input: z.output<typeof conversationRequestsInput>,
-    ) {
-      return serviceResult(() =>
-        scope.repositories.agentWork.listConversationRequests(input.conversationId),
-      );
-    },
     listNeedsYou(this: void, scope: WorkspaceScope, _input: z.output<typeof ownerScopeInput>) {
       return serviceResult(() => scope.repositories.agentWork.listNeedsYou());
     },

@@ -54,9 +54,6 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
       const input = c.req.valid("json");
       return respond(c, await service.attach(c.var.scope, input.recordId, input.fileRecordId));
     })
-    .get("/content", v("query", recordQuery), scopes.workspace("query"), async (c) =>
-      respond(c, await service.content(c.var.scope, c.req.valid("query").recordId)),
-    )
     .get("/playback", v("query", recordQuery), scopes.workspace("query"), async (c) =>
       mediaResponse(
         c,

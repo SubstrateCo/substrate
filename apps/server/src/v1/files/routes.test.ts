@@ -13,7 +13,6 @@ function service(): FileService {
     content: async () => success({ url: "https://s3.test/signed" }),
     bytes: async () => success({ bytes: new TextEncoder().encode("picture") }),
     usage: async () => success({ usedBytes: 0, quotaBytes: 0 }),
-    deleteFile: async (_headers, id) => success({ fileId: id }),
     cleanup: async () => {},
   };
 }

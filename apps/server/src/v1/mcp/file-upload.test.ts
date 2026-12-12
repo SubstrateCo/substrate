@@ -1,9 +1,9 @@
 import type { TurnContext } from "@substrate/contracts/agent-tools";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { turnMachine } from "@substrate/contracts/agent-work";
-import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { STORAGE_BYTES_PER_MEMBER } from "@substrate/contracts/files/input";
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
+import { success } from "@substrate/contracts/result";
 
 import {
   agentTurns,
@@ -15,8 +15,7 @@ import { hostWork } from "../../../../../packages/database/src/testing/agent-wor
 import { hostFixture } from "../../../../../packages/database/src/testing/agent-work/host";
 import { routineTurn } from "../../../../../packages/database/src/testing/agent-work/turns";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
-import { createTestScopes, scopeFixture } from "../../test-support";
-import { createWorkRoutes } from "../agent-work/work-routes";
+import { scopeFixture } from "../../test-support";
 import { createWorkService } from "../agent-work/work-service";
 import { createSharpImageCodec } from "../files/images/image";
 import { createMcpService } from "./service";
@@ -57,41 +56,17 @@ async function fixture() {
       agentId: base.agent.agentId,
       turn,
     });
-  const { session } = scope;
-  session.user.id = session.session.userId = scope.userId;
-  session.session.activeOrganizationId = f.orgA;
-  const app = createWorkRoutes(
-    createWorkService(deps),
-    createTestScopes({
-      api: {
-        getSession: async () => session,
-        getActiveMemberRole: async () => ({ role: "owner" }),
-      },
-    }),
-  );
-  const instruct = async (
-    tool: ServerToolName,
-    input: JsonObject,
-    expectedUserId = scope.userId,
-  ) => {
-    const response = await app.request(`/turns/${current.turnId}/instruct`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        [desktopInstallationHeader]: scope.installationId,
-      },
-      body: JSON.stringify({
-        tool,
-        input,
-        expectedUserId,
-        agentId: base.agent.agentId,
-        organizationId: f.orgA,
-        attempt: current.attempt,
-      }),
+  const work = createWorkService(deps);
+  const instruct = async (tool: ServerToolName, input: JsonObject) => {
+    const result = await work.instruct(scope, {
+      tool,
+      input,
+      agentId: base.agent.agentId,
+      organizationId: f.orgA,
+      turn: current,
     });
-    const result = await response.json();
     if (!result.success) return result;
-    return { success: true, data: result.data.output };
+    return success(result.data.output);
   };
   const to = { conversationId: base.dm.id, threadId: question.id };
   return { ...base, storage, call, instruct, current, to };
@@ -223,10 +198,6 @@ test("an unpublished upload can go directly to a record and not to another agent
   expect(await owner.call("attach_file", input)).toMatchObject({
     success: false,
     error: { code: "INVALID_INPUT" },
-  });
-  expect(await owner.instruct("attach_file", input, "bob")).toMatchObject({
-    success: false,
-    error: { code: "FORBIDDEN" },
   });
   const attached = mcpTools.attach_file.output.parse(
     data(await owner.instruct("attach_file", input)),

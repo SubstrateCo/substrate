@@ -47,7 +47,6 @@ test("each turn and item command reaches its own repository command with the pat
     "/items/:id/resend": "resendItem",
     "/items/:id/discard": "discardItem",
     "/items/:id/cancel-wake": "cancelWake",
-    "/conversations/:id/new-topic": "newTopic",
   } as const;
   // SAFETY: the routes pass each command's result through unchanged.
   const repository = Object.fromEntries(

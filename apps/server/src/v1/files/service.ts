@@ -108,12 +108,6 @@ export function createFileService(deps: FileServiceDependencies) {
     usage(scope: StorageScope) {
       return serviceResult(() => repository.usage(scope));
     },
-    deleteFile(scope: StorageScope, id: string) {
-      return serviceResult(async () => {
-        await repository.deleteFile(scope, id);
-        return { fileId: id };
-      });
-    },
     async cleanup() {
       const before = new Date(Date.now() - 24 * 60 * 60_000);
       await repository.pruneUnusedFiles(before);

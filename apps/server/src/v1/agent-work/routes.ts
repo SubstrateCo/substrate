@@ -1,6 +1,5 @@
 import {
   closeRequestInput,
-  conversationRequestsInput,
   deviceHeartbeatInput,
   openRequestInput,
   ownerScopeInput,
@@ -30,9 +29,6 @@ export function createAgentWorkRoutes(
   scopes: Scopes,
 ) {
   const owner = new Hono<ScopeEnv>()
-    .get("/requests", v("query", conversationRequestsInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.listConversationRequests(c.var.scope, c.req.valid("query"))),
-    )
     .get("/needs-you", v("query", ownerScopeInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.listNeedsYou(c.var.scope, c.req.valid("query"))),
     )

@@ -159,7 +159,6 @@ describe.each(["/api/v1", "/api/mobile"])("%s compatibility admission", (prefix)
       expect(child.status).toBe(409);
     }
     for (const path of [
-      "/file-library/content",
       "/file-library/preview",
       "/files/storage",
       "/files/attachments/tasks/source",

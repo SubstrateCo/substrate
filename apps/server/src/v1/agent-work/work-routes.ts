@@ -4,7 +4,6 @@ import {
   listSubscriptionsInput,
   ownerCreateRoutineInput,
   ownerCreateSubscriptionInput,
-  ownerInstructionInput,
   ownerScopeInput,
   ownerUpdateRoutineInput,
   ownerUpdateSubscriptionInput,
@@ -50,23 +49,6 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
       scopes.workspace("query"),
       async (c) => respond(c, await work.turn(c.var.scope, c.req.valid("param").id)),
     )
-    .post(
-      "/turns/:id/instruct",
-      scopes.authenticated(),
-      v("param", workParams),
-      v("json", ownerInstructionInput),
-      scopes.workspace("json"),
-      async (c) => {
-        const { attempt, expectedUserId: _, ...action } = c.req.valid("json");
-        return respond(
-          c,
-          await work.instruct(c.var.scope, {
-            ...action,
-            turn: { turnId: c.req.valid("param").id, attempt },
-          }),
-        );
-      },
-    )
     .post(...command("/turns/:id/stop"), async (c) =>
       respond(c, await work.turnCommand(c.var.scope, "stopTurn", c.req.valid("param").id)),
     )
@@ -90,9 +72,6 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     )
     .post(...command("/items/:id/cancel-wake"), async (c) =>
       respond(c, await work.itemCommand(c.var.scope, "cancelWake", c.req.valid("param").id)),
-    )
-    .post(...command("/conversations/:id/new-topic"), async (c) =>
-      respond(c, await work.newTopic(c.var.scope, c.req.valid("param").id)),
     )
     .post("/routines", v("json", ownerCreateRoutineInput), scopes.workspace("json"), async (c) =>
       respond(c, await work.createRoutine(c.var.scope, c.req.valid("json"))),

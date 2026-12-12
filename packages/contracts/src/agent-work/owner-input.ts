@@ -1,12 +1,9 @@
-import { mcpCall } from "../agent-tools/tools/registry.ts";
 import { agentRequestResponse } from "../harness-runtime/requests.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 const id = z.uuid();
 
-/** GET /agent-work/requests */
-export const conversationRequestsInput = z.strictObject({ organizationId, conversationId: id });
 /**
  * The input of every owner route that names only the workspace: GET /agent-work/needs-you and
  * /status, POST /agent-work/requests/:id/approve and /decline, GET
@@ -15,13 +12,6 @@ export const conversationRequestsInput = z.strictObject({ organizationId, conver
  * /subscriptions/:id.
  */
 export const ownerScopeInput = z.strictObject({ organizationId });
-
-/** POST /agent-work/turns/:id/instruct */
-export const ownerInstructionInput = mcpCall.omit({ turn: true }).extend({
-  organizationId,
-  attempt: mcpCall.shape.turn.shape.attempt,
-  expectedUserId: z.string().min(1),
-});
 
 /** The :id route parameter of every agent-work route, host routes included. */
 export const workParams = z.strictObject({ id });

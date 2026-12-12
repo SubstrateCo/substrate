@@ -118,8 +118,3 @@ export const contextSourceTask = contextMessage.extend({
   ...createTaskFields.shape,
   useSourceThreadAsDiscussion: z.boolean().optional(),
 });
-export const contextNotificationPage = workspaceInput.extend({
-  after: z.uuid().optional(),
-  filter: z.enum(["all", "unread"]).default("all"),
-  limit: z.coerce.number().int().min(1).max(20).default(20),
-});

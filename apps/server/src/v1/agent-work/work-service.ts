@@ -86,9 +86,6 @@ export function createWorkService({
     itemCommand(this: void, scope: WorkspaceScope, command: ItemCommand, itemId: string) {
       return serviceResult(async () => publish(await repository(scope)[command](itemId)));
     },
-    newTopic(this: void, scope: WorkspaceScope, conversationId: string) {
-      return serviceResult(async () => publish(await repository(scope).newTopic(conversationId)));
-    },
     listRoutines(this: void, scope: WorkspaceScope, agentId: string) {
       return serviceResult(() => repository(scope).listRoutines(agentId));
     },
