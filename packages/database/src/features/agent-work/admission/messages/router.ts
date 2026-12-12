@@ -325,11 +325,12 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   const address = checkAddress ? yield* threadAddressEffect(db, trigger, true) : undefined;
   if (address?.kind === "direct") trigger.implicitActorId = address.agents[0]!.actorId;
   else if (address?.kind !== "human-only") trigger.addressing = address?.kind;
-  const { items, hints, suppressFollows, pendingAddress } = yield* admitEffect(
-    db,
-    reply?.answered || address?.kind === "human-only" ? [] : [trigger],
-  );
-  if (reply?.answered) suppressFollows.add(reply.answered);
+  const {
+    hints,
+    suppressFollows: addressed,
+    pendingAddress,
+  } = yield* admitEffect(db, reply?.answered || address?.kind === "human-only" ? [] : [trigger]);
+  if (reply?.answered) addressed.add(reply.answered);
   if (pendingAddress) {
     if (threadDiscussionOrganizationId && address?.kind === "decide" && address.shared)
       hints.push(
@@ -338,7 +339,7 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
           threadDiscussionOrganizationId,
           message,
           { actorEntityId: message.authorActorEntityId, kind: author.kind },
-          suppressFollows,
+          addressed,
         )),
       );
     const due = yield* Clock.currentTimeMillis;
@@ -367,8 +368,6 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     return hints;
   }
   const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
-  const addressed = new Set(items.map((item) => item.userAgentId));
-  for (const id of suppressFollows) addressed.add(id);
   if (conversationKind === "discussion")
     hints.push(...(yield* admitComment(db, scope.organizationId, message, writer, addressed)));
   if (conversationKind === "channel" && threadDiscussionOrganizationId)

@@ -30,6 +30,7 @@ import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { claimSubscriptionEvent } from "./event-receipts";
+import { resolveOverlaps } from "./overlap";
 import { and, eq, getTableName, getTableColumns, inArray, or, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
@@ -389,17 +390,8 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     );
     const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
     const renew: string[] = [];
-    // Standing instructions precede observations. Within each tier use the narrowest watch.
-    const seen = new Set<string>();
-    const rank = ({ subscription }: SubscriptionMatch) => {
-      if (subscription.scope === "conversation" && subscription.standing)
-        return subscription.scopeThreadId ? -2 : -1;
-      if (subscription.scope === "record" || subscription.scopeThreadId) return 0;
-      return subscription.scope === "type" ? 2 : 1;
-    };
-    for (const { subscription, events } of matches.toSorted(
-      (a, b) => rank(a) - rank(b) || a.subscription.id.localeCompare(b.subscription.id),
-    )) {
+    const eligible: SubscriptionMatch[] = [];
+    for (const { subscription, events } of matches) {
       if (
         subscriptionConditionError(subscription) ||
         (subscription.standing && !subscription.instructions.trim())
@@ -418,64 +410,42 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
         renew.push(subscription.id);
       if (!subscription.standing && options.addressedAgents?.has(subscription.userAgentId))
         continue;
+      eligible.push({
+        subscription,
+        events: visible.filter(
+          (event) =>
+            !upstream?.has(
+              `${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`,
+            ) &&
+            (!subscription.standing ||
+              subscription.scopeThreadId === null ||
+              event.threadId === subscription.scopeThreadId),
+        ),
+      });
+    }
+    for (const { subscription, events } of resolveOverlaps(eligible)) {
+      const actorEntityId = subscription.agentActorEntityId;
       const groups = new Map<string, MatchedEvent[]>();
-      for (const event of visible) {
-        if (
-          upstream?.has(`${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`)
-        )
-          continue;
-        if (
-          subscription.standing &&
-          subscription.scopeThreadId !== null &&
-          event.threadId !== subscription.scopeThreadId
-        )
-          continue;
-        if (subscription.scope === "conversation" && event.messageId) {
-          const observation = JSON.stringify([actorEntityId, event.messageId]);
-          const operation = subscription.standing
-            ? JSON.stringify([
-                observation,
-                subscription.instructions,
-                subscription.destinationConversationId,
-                subscription.destinationThreadId,
-              ])
-            : observation;
-          if (seen.has(operation)) {
-            if (yield* step(() => claimSubscriptionEvent(db, subscription, event)))
-              effectsFor(db).track({
-                event: "agent_subscription_suppressed",
-                id: `${subscription.id}:${event.messageId}`,
-                timestamp: now,
-                userId: subscription.ownerUserId,
-                organizationId,
-                properties: {
-                  agent_id: subscription.userAgentId,
-                  subscription_id: subscription.id,
-                  source_message_id: event.messageId,
-                  reason: "overlapping_watch",
-                },
-              });
-            continue;
-          }
-          seen.add(observation);
-          seen.add(operation);
-        } else if (!subscription.standing && subscription.scope !== "responsible") {
-          const operation = JSON.stringify([
-            actorEntityId,
-            event.activityId,
-            event.messageId,
-            subscription.instructions,
-            subscription.destinationConversationId,
-            subscription.destinationThreadId,
-          ]);
-          if (seen.has(operation)) {
-            // A replay may arrive after the narrower watch is paused or removed.
-            yield* step(() => claimSubscriptionEvent(db, subscription, event));
-            continue;
-          }
-          seen.add(operation);
-        }
+      for (const { event, overlap } of events) {
+        // Claim losers too: the winning watch may be paused or removed before replay.
         if (!(yield* step(() => claimSubscriptionEvent(db, subscription, event)))) continue;
+        if (overlap) {
+          if (subscription.scope === "conversation" && event.messageId)
+            effectsFor(db).track({
+              event: "agent_subscription_suppressed",
+              id: `${subscription.id}:${event.messageId}`,
+              timestamp: now,
+              userId: subscription.ownerUserId,
+              organizationId,
+              properties: {
+                agent_id: subscription.userAgentId,
+                subscription_id: subscription.id,
+                source_message_id: event.messageId,
+                reason: "overlapping_watch",
+              },
+            });
+          continue;
+        }
         let key = "";
         if (subscription.scope === "responsible" && event.entityType === "task" && event.entityId)
           key = event.entityId;

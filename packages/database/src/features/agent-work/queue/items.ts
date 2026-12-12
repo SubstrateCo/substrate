@@ -19,7 +19,7 @@ import { runWorkflow, step } from "../workflow";
 import { agentColumns, type SessionRow } from "./sessions";
 import { agentSessions } from "./sessions.schema";
 import { agentWorkItems } from "./work-items.schema";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export type ItemRow = typeof agentWorkItems.$inferSelect;
@@ -236,31 +236,38 @@ const mergeThreadContext = Effect.fn("mergeThreadContext")(function* (
   ref: Extract<InboxSourceRef, { source: "thread_context" }>,
   now: Date,
 ) {
-  const pending = yield* step(() =>
+  // Only the first message owns the batch's dedupe key. Check merged IDs even after delivery.
+  const duplicate = sql<boolean>`${agentWorkItems.sourceRef}->'messageIds' ?| array[${sql.join(ref.messageIds, sql`, `)}]::text[]`;
+  const [open] = yield* step(() =>
     db
-      .select()
+      .select({
+        id: agentWorkItems.id,
+        sourceRef: agentWorkItems.sourceRef,
+        deadlineAt: agentWorkItems.deadlineAt,
+        duplicate,
+      })
       .from(agentWorkItems)
       .where(
         and(
           eq(agentWorkItems.turnId, ref.targetTurnId),
           eq(agentWorkItems.source, "thread_context"),
-          eq(agentWorkItems.status, "pending"),
+          or(
+            duplicate,
+            and(
+              eq(agentWorkItems.status, "pending"),
+              gt(agentWorkItems.availableAt, now),
+              sql`jsonb_array_length(${agentWorkItems.sourceRef}->'messageIds') <= ${threadContextBatchLimit - ref.messageIds.length}`,
+            ),
+          ),
         ),
-      ),
+      )
+      .orderBy(desc(duplicate), asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
+      .limit(1),
   );
-  const open = pending.find((row) => {
-    const source = row.sourceRef;
-    return (
-      source.source === "thread_context" &&
-      row.availableAt > now &&
-      row.deadlineAt > now &&
-      source.messageIds.length + ref.messageIds.length <= threadContextBatchLimit
-    );
-  });
+  if (open?.duplicate) return "duplicate" as const;
   if (open?.sourceRef.source !== "thread_context") return undefined;
   const previousRef = open.sourceRef;
-  const messageIds = [...new Set([...open.sourceRef.messageIds, ...ref.messageIds])];
-  if (messageIds.length === open.sourceRef.messageIds.length) return open;
+  const messageIds = [...previousRef.messageIds, ...ref.messageIds];
   const [updated] = yield* step(() =>
     db
       .update(agentWorkItems)
@@ -268,21 +275,17 @@ const mergeThreadContext = Effect.fn("mergeThreadContext")(function* (
         sourceRef: { ...previousRef, messageIds },
         availableAt: earliest(later(now, ownerMessageDebounceMs), open.deadlineAt),
       })
-      .where(and(eq(agentWorkItems.id, open.id), eq(agentWorkItems.status, "pending")))
+      .where(
+        and(
+          eq(agentWorkItems.id, open.id),
+          eq(agentWorkItems.status, "pending"),
+          eq(agentWorkItems.sourceRef, previousRef),
+        ),
+      )
       .returning(),
   );
-  if (updated)
-    trackWorkAdmitted(
-      db,
-      {
-        ...updated,
-        sourceRef: {
-          ...ref,
-          messageIds: ref.messageIds.filter((id) => !previousRef.messageIds.includes(id)),
-        },
-      },
-      now,
-    );
+  if (!updated) return "retry" as const;
+  trackWorkAdmitted(db, { ...updated, sourceRef: ref }, now);
   return updated;
 });
 
@@ -338,6 +341,8 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
     const passive = ref.source === "thread_context";
     if (passive) {
       const merged = yield* mergeThreadContext(db, ref, now);
+      if (merged === "duplicate") return;
+      if (merged === "retry") continue;
       if (merged) return merged;
     }
     if (ref.source === "subscription_event") {

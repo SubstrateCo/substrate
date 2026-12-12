@@ -84,6 +84,14 @@ test("an owner's mention in the channel wakes the agent once, not again through 
   await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
   await x.subscribeTo();
   const mention = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] take a look`);
+  const [stored] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, mention.id));
+  const hints = await x.run((db) =>
+    routeMessage(db, { userId: "alice", organizationId: f.orgA }, stored!, "channel", true),
+  );
+  expect(hints).toEqual([]);
   const items = await f.db.select().from(agentWorkItems);
   expect(
     items.map((item) => [item.source, "messageId" in item.sourceRef && item.sourceRef.messageId]),

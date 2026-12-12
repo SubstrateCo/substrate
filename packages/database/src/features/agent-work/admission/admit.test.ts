@@ -1,12 +1,15 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../../core/devices/repository";
+import { agentWorkItems, messagingMessages } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { createMessagingService } from "../../messaging/service";
 import { claimThreadReply } from "./messages/decision";
+import { routeMessage } from "./messages/router";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -92,6 +95,28 @@ test("other people's and other agents' thread messages join the live thread turn
     conversationId: x.channel.id,
     threadId: x.root.id,
   });
+});
+
+test("replaying a merged reply after debounce adds no passive context or follow-up", async () => {
+  const x = await liveThreadTurn();
+  await x.bob.sendMessage(x.channel.id, "First", x.root.id);
+  const reply = await x.bob.sendMessage(x.channel.id, "Second", x.root.id);
+  const [batch] = await x.passive();
+  expect(batch!.sourceRef).toMatchObject({ messageIds: expect.arrayContaining([reply.id]) });
+  await f.db
+    .update(agentWorkItems)
+    .set({ availableAt: new Date(0) })
+    .where(eq(agentWorkItems.id, batch!.id));
+  const [stored] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, reply.id));
+  const hints = await f.db.transaction((db) =>
+    routeMessage(db, { userId: "bob", organizationId: f.orgA }, stored!, "channel", true),
+  );
+  expect(hints).toEqual([]);
+  expect(await x.passive()).toHaveLength(1);
+  expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([]);
 });
 
 test("an owner's ordinary reply joins active work and starts a followed-thread turn after it ends", async () => {

@@ -748,6 +748,8 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
           suppressFollows.add(agent.userAgentId);
         continue;
       }
+      // A replay still owns its route even when the queue inserts nothing.
+      if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
       const item = yield* enqueueEffect(
         db,

@@ -262,9 +262,8 @@ const completeReply = Effect.fn("completeReply")(function* (
           overhead: !recipient && !index ? overhead : undefined,
         }));
       });
-      const { hints, items } = yield* admitEffect(tx, inputs, finished);
+      const { hints, suppressFollows: addressedAgents } = yield* admitEffect(tx, inputs, finished);
       if (ambient || fallback || others.size) {
-        const addressedAgents = new Set(items.map((item) => item.userAgentId));
         const writer = {
           actorEntityId: trigger.message.authorActorEntityId,
           kind: "human" as const,
