@@ -1,4 +1,5 @@
 import { useNewAgentWizard } from "./create/new-agent-wizard";
+import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { Button } from "@/components/ui/button";
@@ -30,29 +31,61 @@ export function NewAgentDialog({
   const modal = modalDialogProps({ pending, onClose, onRestoreFocus: createFocus.restore });
   return (
     <Dialog {...modal.root}>
-      <DialogContent size="lg" {...modal.content}>
+      <DialogContent
+        size="lg"
+        className="group/agent-creator max-md:has-[textarea:focus]:h-(--phone-dialog-height,100dvh) max-md:has-[textarea:focus]:max-h-(--phone-dialog-height,100dvh)"
+        {...modal.content}
+      >
         <DialogHeader>
-          <DialogTitle>New agent</DialogTitle>
-          <DialogDescription>{wizard.description}</DialogDescription>
-          <div className="mt-3">{wizard.stepList}</div>
+          <div className="flex items-center justify-between gap-2">
+            <DialogTitle>
+              <span className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
+                New agent
+              </span>
+              <span className="hidden max-md:group-has-[textarea:focus]/agent-creator:inline">
+                Agent prompt
+              </span>
+            </DialogTitle>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mr-11 hidden max-md:group-has-[textarea:focus]/agent-creator:inline-flex"
+              onPointerDown={keepFocusOnPointerDown}
+              onClick={() => {
+                if (document.activeElement instanceof HTMLTextAreaElement) {
+                  document.activeElement.blur();
+                }
+              }}
+            >
+              Done
+            </Button>
+          </div>
         </DialogHeader>
         <form {...wizard.formProps}>
-          <DialogBody>{wizard.fields}</DialogBody>
-          <DialogFooter className="max-sm:grid max-sm:grid-cols-2 sm:justify-between">
+          <DialogBody className="max-md:has-[textarea:focus]:flex max-md:has-[textarea:focus]:flex-col">
+            <DialogDescription className="max-md:group-has-[textarea:focus]/agent-creator:sr-only">
+              {wizard.description}
+            </DialogDescription>
+            <div className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
+              {wizard.stepList}
+            </div>
+            {wizard.fields}
+          </DialogBody>
+          <DialogFooter className="flex-row items-center justify-between">
             {wizard.back && <div>{wizard.back}</div>}
-            <div className="flex gap-2 max-sm:contents sm:ml-auto">
+            <div className="ml-auto flex gap-2">
               <Button
                 type="button"
                 variant="outline"
-                className={wizard.back ? undefined : "max-sm:col-span-2"}
+                className="max-md:group-has-[textarea:focus]/agent-creator:hidden"
                 disabled={pending}
+                onPointerDown={keepFocusOnPointerDown}
                 onClick={onClose}
               >
                 Cancel
               </Button>
-              <div className="max-sm:col-span-2 sm:contents max-sm:[&>button]:w-full">
-                {wizard.submit}
-              </div>
+              {wizard.submit}
             </div>
           </DialogFooter>
         </form>
