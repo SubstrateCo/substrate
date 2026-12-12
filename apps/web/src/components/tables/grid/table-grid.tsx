@@ -231,7 +231,7 @@ function EditableCell({
   const text = cellText(column, value, actors);
   const empty =
     column.type === "text" || column.type === "url"
-      ? writtenCellValue(value) === undefined
+      ? !Object.hasOwn(row.values, column.id)
       : text === notSetText;
   const hasLink = column.type === "url" && !!value;
   const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);

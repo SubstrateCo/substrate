@@ -13,6 +13,8 @@ import { numberFormat } from "@/components/table/columns/number-format";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 
+const numericValue = z.number();
+
 /** The text of an empty cell. The grid leaves such a cell blank; details and editors show it. */
 export const notSetText = "Not set";
 
@@ -39,7 +41,7 @@ function storedCellText(
   if (value === undefined) return notSetText;
   switch (column.type) {
     case "number": {
-      const parsed = z.number().safeParse(value);
+      const parsed = numericValue.safeParse(value);
       if (!parsed.success) return "Invalid number";
       return numberFormat(undefined, {
         style: column.format === "number" ? "decimal" : column.format,

@@ -114,6 +114,7 @@ export const rowCells = z.record(z.uuid(), readCellValue);
 const references = z.array(recordReference).min(1);
 /** The references of a record cell as rows return it. Other cells have none. */
 export function cellReferences(value: ReadCellValue | undefined): RecordReference[] {
+  if (!Array.isArray(value)) return [];
   const parsed = references.safeParse(value);
   return parsed.success ? parsed.data : [];
 }
