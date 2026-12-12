@@ -18,10 +18,7 @@ import {
   violatedConstraint,
 } from "../../../errors";
 import { homeDeviceOf } from "../device/home";
-import {
-  availableAgentSlotsEffect,
-  availableDeviceSlotsEffect,
-} from "../host/claims/execution-slots";
+import { availableAgentSlotsEffect } from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { leaseUntil } from "../host/leases/lease-time";
 import { settleUncertainTurnEffect } from "../host/lifecycle/uncertain";
@@ -143,14 +140,10 @@ const rerun = Effect.fn("rerun")(function* (
   const [executionSlot] = yield* availableAgentSlotsEffect(db, turn.userAgentId);
   if (executionSlot === undefined)
     return yield* failWork(new ConflictError("The agent is at its concurrency limit."));
-  const [deviceSlot] = yield* availableDeviceSlotsEffect(db, home);
-  if (deviceSlot === undefined)
-    return yield* failWork(new ConflictError("The desktop is at its concurrency limit."));
   const values: Partial<typeof agentTurns.$inferInsert> = {
     status: turnMachine.events.retry.to,
     interruption: null,
     executionSlot,
-    deviceSlot,
     attempt: turn.attempt + 1,
     startedAt: null,
     usage: null,
@@ -178,11 +171,9 @@ const rerun = Effect.fn("rerun")(function* (
     Effect.mapError((error) => {
       if (
         error.cause instanceof Error &&
-        [
-          "agent_turns_live_session_unique",
-          "agent_turns_live_agent_slot_unique",
-          "agent_turns_live_device_slot_unique",
-        ].includes(violatedConstraint(error.cause) ?? "")
+        ["agent_turns_live_session_unique", "agent_turns_live_agent_slot_unique"].includes(
+          violatedConstraint(error.cause) ?? "",
+        )
       )
         return new WorkFailure({ cause: new ConflictError(busy) });
       return error;

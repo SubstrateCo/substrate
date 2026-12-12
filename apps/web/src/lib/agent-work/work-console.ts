@@ -83,7 +83,7 @@ export const queueReasons: Record<AgentQueueWaitReason, string> = {
   desktop_offline: "Home desktop is offline",
   needs_attention: "Earlier work needs your attention",
   earlier_work: "Waiting for earlier work",
-  capacity: "The agent or desktop is at capacity. Work resumes when a slot opens.",
+  capacity: "The agent is at capacity. Work resumes when a slot opens.",
   scheduled: "Waiting for its start time",
   session_closed: "This session is closed",
   pickup: "Waiting for the desktop to pick this up",

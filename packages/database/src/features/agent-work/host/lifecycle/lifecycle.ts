@@ -266,7 +266,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
     if (!allowed || held || staleReview) return yield* defer;
     // A requested turn can occupy the last slot. Its unattended retry must
     // release that slot and re-enter the queue for background capacity.
-    if (automatic && (policy.spent || !backgroundSlot(turn.deviceSlot))) return yield* defer;
+    if (automatic && (policy.spent || !backgroundSlot(turn.executionSlot))) return yield* defer;
   }
   if (turn.status === "assigned") {
     const run = (tx: DatabaseExecutor) =>

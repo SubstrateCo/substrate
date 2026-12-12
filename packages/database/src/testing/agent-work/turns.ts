@@ -4,10 +4,7 @@ import { turnMachine } from "@substrate/contracts/agent-work";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../../core/executor";
-import {
-  availableAgentSlots,
-  availableDeviceSlots,
-} from "../../features/agent-work/host/claims/execution-slots";
+import { availableAgentSlots } from "../../features/agent-work/host/claims/execution-slots";
 import { leaseUntil } from "../../features/agent-work/host/leases/lease-time";
 import { ensureSession } from "../../features/agent-work/queue/sessions";
 import { agentTurns, agentRoutines, agentSessions, agentSubscriptions } from "../../schema";
@@ -120,7 +117,6 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
       sessionId: session.id,
       reportSent: spec.approvedReport || kind === "subscription" ? false : null,
       executionSlot: (await availableAgentSlots(db, agent.agentId))[0] ?? 0,
-      deviceSlot: (await availableDeviceSlots(db, spec.leaseDeviceId ?? agent.device.id))[0] ?? 0,
       folderKey: `test:${crypto.randomUUID()}`,
       kind: spec.kind,
       status: "running",

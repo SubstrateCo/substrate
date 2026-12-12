@@ -13,7 +13,7 @@ import { entityReaders } from "../../../core/permissions/visibility";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { entityActivity } from "../../activity/schema";
 import { messagingMessages } from "../../messaging/schema";
-import { deviceTurnCap } from "../host/claims/claim";
+import { backgroundSlot, requestedInput } from "../host/claims/claim";
 import type { TurnRow } from "../host/held-turn";
 import { ownerBatchWindowMs, type ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
@@ -223,8 +223,7 @@ export function queueBlocker({
   items,
   live,
   attention,
-  occupied,
-  agentAtCapacity,
+  agentSlots,
   now,
 }: {
   enabled: boolean;
@@ -233,8 +232,7 @@ export function queueBlocker({
   items: (ItemRow & { attentionHold?: AgentQueueWaitReason | null })[];
   live: TurnRow | undefined;
   attention: TurnRow | undefined;
-  occupied: number;
-  agentAtCapacity: boolean;
+  agentSlots: number[];
   now: Date;
 }): { waitReason: AgentQueueWaitReason; blockingTurnId: string | null } {
   const blocked = (waitReason: AgentQueueWaitReason, turn?: TurnRow) => ({
@@ -254,7 +252,8 @@ export function queueBlocker({
     return blocked("scheduled");
   if (attention) return blocked("needs_attention", attention);
   if (live) return blocked("earlier_work", live);
-  if (agentAtCapacity || occupied >= deviceTurnCap) return blocked("capacity");
+  if (!agentSlots.length || (!items.some(requestedInput) && !agentSlots.some(backgroundSlot)))
+    return blocked("capacity");
   return blocked("pickup");
 }
 

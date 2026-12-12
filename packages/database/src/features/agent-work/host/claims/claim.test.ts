@@ -97,20 +97,18 @@ test("turning off proactive assistance still delivers scheduled work", async () 
   expect((await x.claim()).map((row) => row.session.kind)).toEqual(["routine"]);
 });
 
-test("an automatic retry cannot take the device slot reserved for direct requests", async () => {
+test("an automatic retry cannot take the agent slot reserved for direct requests", async () => {
   const x = await hostFixture(f);
-  for (const agent of [await x.sibling("B"), await x.sibling("C")]) {
-    const memory = await x.session(
-      { kind: "memory", key: sessionKeys.memory(agent.agentId) },
-      agent,
+  for (let i = 0; i < 2; i++) {
+    const ref = routineRef();
+    await x.item(
+      await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) }),
+      ref,
     );
-    await x.item(memory, { source: "reflect", through: "1" });
   }
-  const reviews = await x.claim();
-  expect(reviews).toHaveLength(2);
+  expect(await x.claim()).toHaveLength(2);
   const start = (id: string, attempt: number) =>
     x.run((tx) => startTurn(tx, x.identity, id, { attempt, droppedItemIds: [] }));
-  for (const review of reviews) expect((await start(review.turn.id, 1)).status).toBe("running");
   await x.alice.sendMessage(x.dm.id, "First");
   const [direct] = await x.claim();
   const id = direct!.turn.id;
@@ -243,7 +241,7 @@ test("independent sessions share the agent folder and run concurrently", async (
   expect((await x.claim()).map((turn) => turn.session.key)).toEqual([first!.session.key]);
 });
 
-test("background work leaves a third device slot available for a direct request", async () => {
+test("agents share a desktop but each reserves its own third slot for direct requests", async () => {
   const x = await hostFixture(f);
   const agents = [x.agent, ...(await Promise.all(["B", "C", "D"].map((name) => x.sibling(name))))];
   for (const agent of agents) {
@@ -263,9 +261,17 @@ test("background work leaves a third device slot available for a direct request"
     .update(userAgents)
     .set({ enabled: false })
     .where(eq(userAgents.id, agents[3]!.agentId));
-  expect(await x.claim()).toHaveLength(2);
+  expect(await x.claim()).toHaveLength(3);
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, agents[3]!.agentId));
-  expect(await x.claim()).toEqual([]);
+  expect(await x.claim()).toHaveLength(1);
+  for (let i = 0; i < 2; i++) {
+    const ref = routineRef();
+    await x.item(
+      await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) }),
+      ref,
+    );
+  }
+  expect(await x.claim()).toHaveLength(1);
   await x.alice.sendMessage(x.dm.id, "Direct request");
   expect((await x.claim()).map((row) => row.turn.kind)).toEqual(["interactive"]);
 });

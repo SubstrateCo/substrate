@@ -13,24 +13,6 @@ export function availableSlots(live: { slot: number }[], limit: number) {
   return Array.from({ length: limit }, (_, slot) => slot).filter((slot) => !occupied.has(slot));
 }
 
-export const availableDeviceSlotsEffect = Effect.fn("availableDeviceSlots")(function* (
-  db: DatabaseExecutor,
-  deviceId: string,
-  limit = 3,
-) {
-  const live = yield* step(() =>
-    db
-      .select({ slot: agentTurns.deviceSlot })
-      .from(agentTurns)
-      .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses))),
-  );
-  return availableSlots(live, limit);
-});
-
-export function availableDeviceSlots(...args: Parameters<typeof availableDeviceSlotsEffect>) {
-  return runWorkflow(availableDeviceSlotsEffect(...args));
-}
-
 /** `availableAgentSlots` of several agents in two reads. */
 export const availableAgentSlotsOfEffect = Effect.fn("availableAgentSlotsOf")(function* (
   db: DatabaseExecutor,

@@ -111,38 +111,32 @@ test("the message batching window stays pickup work, while a later deadline is s
       items: [{ ...item!, availableAt: new Date(now.getTime() + delay) }],
       live: undefined,
       attention: undefined,
-      occupied: 0,
-      agentAtCapacity: false,
+      agentSlots: [0],
       now,
     }).waitReason;
   expect(waitReason(ownerBatchWindowMs)).toBe("pickup");
   expect(waitReason(ownerBatchWindowMs + 1)).toBe("scheduled");
 });
 
-test("queue distinguishes a full desktop from work not yet picked up without exposing other agents", async () => {
+test("other agents count toward desktop activity but do not block pickup", async () => {
   const x = await views();
   await x.alice.sendMessage(x.dm.id, "Review the launch risks");
   await f.db
     .update(agentWorkItems)
     .set({ availableAt: new Date(0) })
     .where(eq(agentWorkItems.userAgentId, x.agent.agentId));
-  const turns = [];
   for (let index = 0; index < 3; index++) {
     const sibling = await x.sibling(`Private work ${index}`);
-    turns.push(
-      await insertTurn(f.db, sibling, {
-        key: sessionKeys.dm(x.dm.id),
-        kind: "interactive",
-        origin: null,
-      }),
-    );
+    await insertTurn(f.db, sibling, {
+      key: sessionKeys.dm(x.dm.id),
+      kind: "interactive",
+      origin: null,
+    });
   }
   const full = await x.owner.agentActivity(x.agent.agentId);
   expect(full.deviceCounts).toEqual({ deviceId: x.identity.deviceId, running: 3, waiting: 1 });
-  expect(full.queue[0]).toMatchObject({ waitReason: "capacity", blockingTurnId: null });
+  expect(full.queue[0]).toMatchObject({ waitReason: "pickup", blockingTurnId: null });
   expect(full.currentTurns).toEqual([]);
-  await f.db.update(agentTurns).set({ status: "completed" }).where(eq(agentTurns.id, turns[0]!.id));
-  expect((await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason).toBe("pickup");
 });
 
 test("device counts follow the home across workspaces and exclude work after membership loss", async () => {

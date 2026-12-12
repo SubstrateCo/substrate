@@ -470,6 +470,13 @@
       "when": 1797106845524,
       "tag": "0066_retire_attention_levels",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797109637769,
+      "tag": "0067_per_agent_concurrency",
+      "breakpoints": true
     }
   ]
 }

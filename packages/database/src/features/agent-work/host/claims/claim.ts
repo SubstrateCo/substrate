@@ -41,9 +41,8 @@ import { availableSlots } from "./execution-slots";
 import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
-export const deviceTurnCap = 3;
-export function backgroundSlot(slot: number, cap = deviceTurnCap) {
-  return cap === 1 || slot < cap - 1;
+export function backgroundSlot(slot: number) {
+  return slot < 2;
 }
 const turnBatchLimit = 20;
 
@@ -56,7 +55,6 @@ export function requestedInput({ sourceRef: ref }: Pick<ItemRow, "sourceRef">) {
 
 export interface ClaimOptions {
   busySessionIds?: string[];
-  deviceCap?: number;
   batchLimit?: number;
 }
 
@@ -233,11 +231,10 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   options: ClaimOptions = {},
   now = new Date(),
 ) {
-  const cap = options.deviceCap ?? deviceTurnCap;
   const limit = options.batchLimit ?? turnBatchLimit;
   yield* sweepExpiredLeasesEffect(db, now, { ownerUserId: identity.userId });
   yield* adoptHomeless(db, identity, now);
-  // The unique slot indexes arbitrate concurrent claims.
+  // The unique agent slot index arbitrates concurrent claims.
   const live = yield* step(() =>
     db
       .select({
@@ -246,7 +243,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         organizationId: agentTurns.organizationId,
         userAgentId: agentTurns.userAgentId,
         executionSlot: agentTurns.executionSlot,
-        deviceSlot: agentTurns.deviceSlot,
       })
       .from(agentTurns)
       .where(
@@ -262,9 +258,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     ),
     ownerTurns: live,
   });
-  const driven = live.filter((turn) => turn.leaseDeviceId === identity.deviceId);
-  let free = cap - driven.length;
-  if (free <= 0) return done();
   const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
   const rows = yield* step(() =>
     itemsWithSessions(db)
@@ -343,7 +336,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   );
   let automaticAllowed: boolean | undefined;
   for (const group of ranked) {
-    if (free <= 0) break;
     const folder = folderKey(group.session);
     if (busy.has(group.session.id)) continue;
     const rotation = group.items.find((item) => item.source === "epoch");
@@ -440,21 +432,14 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       automaticAllowed ??= yield* automaticStartAllowedEffect(db, identity.deviceId, now);
       if (!automaticAllowed) continue;
     }
-    let turn: { id: string } | undefined;
-    let slots: { executionSlot: number; deviceSlot: number } | undefined;
+    let turn: { id: string; executionSlot: number } | undefined;
     const agentSlots = availableSlots(
       live.flatMap((other) =>
         other.userAgentId === group.session.userAgentId ? [{ slot: other.executionSlot }] : [],
       ),
       group.agentLimit,
-    );
-    const deviceSlots = availableSlots(
-      live.flatMap((other) =>
-        other.leaseDeviceId === identity.deviceId ? [{ slot: other.deviceSlot }] : [],
-      ),
-      cap,
-    ).filter((slot) => !automatic || backgroundSlot(slot, cap));
-    if (!agentSlots.length || !deviceSlots.length) continue;
+    ).filter((slot) => !automatic || backgroundSlot(slot));
+    if (!agentSlots.length) continue;
     const first = batch[0]!.sourceRef;
     if (first.source === "subscription_review" && first.reason === "weekly") {
       const review = batch[0]!;
@@ -476,45 +461,40 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         );
     }
     for (const executionSlot of agentSlots) {
-      for (const deviceSlot of deviceSlots) {
-        slots = { executionSlot, deviceSlot };
-        [turn] = yield* step(() =>
-          db
-            .insert(agentTurns)
-            .values({
-              organizationId: group.session.organizationId,
-              userAgentId: group.session.userAgentId,
-              agentActorEntityId: group.session.agentActorEntityId,
-              ownerUserId: group.session.ownerUserId,
-              sessionId: group.session.id,
-              goalTurnId: batch[0]?.goalTurnId,
-              folderKey: folder,
-              executionSlot,
-              deviceSlot,
-              kind: interactive ? "interactive" : "unattended",
-              handoff: Boolean(rotation),
-              resetGeneration: group.session.resetGeneration,
-              resumesTurnId:
-                recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
-              leaseDeviceId: identity.deviceId,
-              leaseExpiresAt: leaseUntil(now),
-              createdAt: now,
-            })
-            .onConflictDoNothing()
-            .returning({ id: agentTurns.id }),
-        );
-        if (turn) break;
-      }
+      [turn] = yield* step(() =>
+        db
+          .insert(agentTurns)
+          .values({
+            organizationId: group.session.organizationId,
+            userAgentId: group.session.userAgentId,
+            agentActorEntityId: group.session.agentActorEntityId,
+            ownerUserId: group.session.ownerUserId,
+            sessionId: group.session.id,
+            goalTurnId: batch[0]?.goalTurnId,
+            folderKey: folder,
+            executionSlot,
+            kind: interactive ? "interactive" : "unattended",
+            handoff: Boolean(rotation),
+            resetGeneration: group.session.resetGeneration,
+            resumesTurnId:
+              recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
+            leaseDeviceId: identity.deviceId,
+            leaseExpiresAt: leaseUntil(now),
+            createdAt: now,
+          })
+          .onConflictDoNothing()
+          .returning({ id: agentTurns.id, executionSlot: agentTurns.executionSlot }),
+      );
       if (turn) break;
     }
     busy.add(group.session.id);
-    if (!turn || !slots) continue;
+    if (!turn) continue;
     live.push({
       sessionId: group.session.id,
       leaseDeviceId: identity.deviceId,
       organizationId: group.session.organizationId,
       userAgentId: group.session.userAgentId,
-      ...slots,
+      executionSlot: turn.executionSlot,
     });
     const submitted: Parameters<typeof setItemStatusEffect>[3] = { turnId: turn.id, held: false };
     if (first.source === "subscription_event" && first.thread)
@@ -545,7 +525,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
       if (earliestStart) yield* deferSubscriptionItems(db, group.session.id, earliestStart);
     }
-    free--;
     claimed.push(turn.id);
   }
   if (claimed.length)

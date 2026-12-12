@@ -25,7 +25,7 @@ import { agentWorkItems } from "../../queue/work-items.schema";
 import { stopTurnsWorkflow } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step, failWork } from "../../workflow";
-import { deviceTurnCap, itemsWithSessions } from "../claims/claim";
+import { itemsWithSessions } from "../claims/claim";
 import { availableAgentSlotsOfEffect, availableSlots } from "../claims/execution-slots";
 import {
   heldTurnCondition,
@@ -166,11 +166,9 @@ export const steerTurnsWithChangesEffect = Effect.fn("steerTurnsWithChanges")(fu
   );
   const deviceTurns =
     known?.deviceTurns ?? (yield* step(() => steeringDeviceTurns(db, identity.deviceId)));
-  const deviceFull = deviceTurns.length >= deviceTurnCap;
-  let slots: Map<string, number[]> | undefined;
-  if (deviceFull) slots = undefined;
-  else if (known) slots = knownAgentSlots(agentRows, known.ownerTurns);
-  else slots = yield* availableAgentSlotsOfEffect(db, agentIds);
+  const slots = known
+    ? knownAgentSlots(agentRows, known.ownerTurns)
+    : yield* availableAgentSlotsOfEffect(db, agentIds);
   const rotating = new Set(
     (yield* step(() =>
       db
@@ -193,7 +191,7 @@ export const steerTurnsWithChangesEffect = Effect.fn("steerTurnsWithChanges")(fu
   for (const [index, turn] of turns.entries()) {
     const { input } = reported[index]!;
     const rows = agentRows.filter(({ item }) => item.userAgentId === turn.userAgentId);
-    const atCapacity = deviceFull || !slots?.get(turn.userAgentId)?.length;
+    const atCapacity = !slots.get(turn.userAgentId)?.length;
     results.push(
       yield* steerHeldTurn(db, identity, turn, input, now, {
         rows,
