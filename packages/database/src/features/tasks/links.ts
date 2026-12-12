@@ -155,16 +155,23 @@ function linksAround(ctx: RepositoryContext, projectEntityId: string, named?: SQ
   const sourceChosen = named
     ? sql`(src.project_entity_id = ${projectEntityId} AND src.entity_id IN (${named}))`
     : sql`src.project_entity_id = ${projectEntityId}`;
-  return sql<
-    TaskLinkRow[]
-  >`coalesce((SELECT json_agg(l ORDER BY l."createdAt", l.id) FROM (${linkRows(
-    ctx,
-    sql`project_task.organization_id = ${ctx.scope.organizationId}
+  // With stale statistics, joining headers first can repeat each link probe millions of times.
+  // Collect the two ends once per selected task before resolving the linked records.
+  return sql<TaskLinkRow[]>`coalesce((WITH candidates AS MATERIALIZED (
+    SELECT link.id, link.organization_id, link.source_entity_id, link.target_entity_id,
+      link.relation_type, link.created_at, project_task.entity_id AS matched_id
+    FROM ${tasks} project_task CROSS JOIN LATERAL (
+      ${linksOf(sql`end_link.source_entity_id`)}
+      UNION ALL ${linksOf(sql`end_link.target_entity_id`)}
+    ) link
+    WHERE project_task.organization_id = ${ctx.scope.organizationId}
       AND project_task.project_entity_id = ${projectEntityId}
       ${named ? sql`AND project_task.entity_id IN (${named})` : sql``}
-      AND (link.source_entity_id = project_task.entity_id OR NOT ${sourceChosen})`,
-    sql`${tasks} project_task CROSS JOIN LATERAL (${linksOf(sql`end_link.source_entity_id`)}
-      UNION ALL ${linksOf(sql`end_link.target_entity_id`)}) link`,
+  )
+  SELECT json_agg(l ORDER BY l."createdAt", l.id) FROM (${linkRows(
+    ctx,
+    sql`(link.source_entity_id = link.matched_id OR NOT ${sourceChosen})`,
+    sql`candidates link`,
   )}) l), '[]'::json)`;
 }
 

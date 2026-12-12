@@ -1,7 +1,7 @@
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
-import { explainAnalyze, rowsVisited } from "../../testing/plans";
+import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { projectRepository } from "./repository";
@@ -10,14 +10,18 @@ import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
-/** Adds tasks to the project, and a `blocks` link between every second pair of them. */
-async function addLinkedTasks(projectEntityId: string, count: number) {
+async function addTasks(projectEntityId: string, count: number) {
   await f.db.execute(sql`WITH made AS (
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
       SELECT gen_random_uuid(), ${f.orgA}, 'task', ${projectEntityId}::uuid, 'Bulk ' || n
       FROM generate_series(1, ${count}::int) n RETURNING entity_id)
     INSERT INTO tasks (organization_id, entity_id, project_entity_id)
     SELECT ${f.orgA}, entity_id, ${projectEntityId}::uuid FROM made`);
+}
+
+/** Adds tasks to the project, and a `blocks` link between every second pair of them. */
+async function addLinkedTasks(projectEntityId: string, count: number) {
+  await addTasks(projectEntityId, count);
   await f.db.execute(sql`WITH ranked AS (
       SELECT entity_id, row_number() OVER (ORDER BY entity_id) position FROM tasks
       WHERE organization_id = ${f.orgA} AND project_entity_id = ${projectEntityId}::uuid)
@@ -69,6 +73,27 @@ test("project task items leave out their project and the optional fields they la
   // An open task with a 35-character title was 383 bytes with its project and three nulls.
   expect(JSON.stringify(plain).length).toBeLessThanOrEqual(250);
 });
+
+test("opening a new project probes each task's two link ends at most once before statistics catch up", async () => {
+  const alice = f.forActor(f.alice);
+  const mine = await alice.projects.create({ name: "Planning" });
+  const other = await alice.projects.create({ name: "Design" });
+  await addTasks(mine.entityId, 25);
+  await addTasks(other.entityId, 25);
+  const recorded = recordQueries();
+  const ctx = new RepositoryContext(recorded.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+  });
+  const detail = await projectRepository(ctx).getDetail(mine.entityId);
+  expect(detail.tasks).toHaveLength(25);
+  expect(detail.links).toEqual([]);
+  const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
+  const probes = planNodes(plan)
+    .filter((node) => node["Relation Name"] === "entity_links")
+    .reduce((total, node) => total + node["Actual Loops"], 0);
+  expect(probes).toBeLessThanOrEqual(detail.tasks.length * 2);
+}, 60_000);
 
 test("project detail reads the links of its own tasks, not every link of the workspace", async () => {
   const alice = f.forActor(f.alice);
