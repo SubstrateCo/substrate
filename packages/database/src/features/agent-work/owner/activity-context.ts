@@ -224,6 +224,7 @@ export function queueBlocker({
   live,
   attention,
   agentSlots,
+  agentLimit,
   now,
 }: {
   enabled: boolean;
@@ -233,6 +234,7 @@ export function queueBlocker({
   live: TurnRow | undefined;
   attention: TurnRow | undefined;
   agentSlots: number[];
+  agentLimit: number | null;
   now: Date;
 }): { waitReason: AgentQueueWaitReason; blockingTurnId: string | null } {
   const blocked = (waitReason: AgentQueueWaitReason, turn?: TurnRow) => ({
@@ -252,7 +254,8 @@ export function queueBlocker({
     return blocked("scheduled");
   if (attention) return blocked("needs_attention", attention);
   if (live) return blocked("earlier_work", live);
-  if (!agentSlots.length || (!items.some(requestedInput) && !agentSlots.some(backgroundSlot)))
+  const [slot] = agentSlots;
+  if (slot === undefined || (!items.some(requestedInput) && !backgroundSlot(slot, agentLimit)))
     return blocked("capacity");
   return blocked("pickup");
 }

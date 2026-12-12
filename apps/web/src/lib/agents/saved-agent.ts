@@ -10,6 +10,7 @@ export function savedAgentInput(
     instructions: agent.instructions,
     harness: agent.harness,
     model: agent.model,
+    maxConcurrentTurns: agent.maxConcurrentTurns,
     enabled: agent.enabled,
     disabledApps: agent.disabledApps,
     substrateGuide: agent.substrateGuide,

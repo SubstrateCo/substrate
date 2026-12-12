@@ -41,8 +41,8 @@ import { availableSlots } from "./execution-slots";
 import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
-export function backgroundSlot(slot: number) {
-  return slot < 2;
+export function backgroundSlot(slot: number, limit: number | null) {
+  return limit === null || slot < (limit >= 3 ? limit - 1 : limit);
 }
 const turnBatchLimit = 20;
 
@@ -327,7 +327,10 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         ),
     )).map((row) => row.sessionId),
   );
-  const groups = new Map<string, { session: SessionRow; items: ItemRow[]; agentLimit: number }>();
+  const groups = new Map<
+    string,
+    { session: SessionRow; items: ItemRow[]; agentLimit: number | null }
+  >();
   for (const row of rows) {
     if (blocked.has(row.session.id)) continue;
     const group = groups.get(row.session.id) ?? {
@@ -461,7 +464,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         other.userAgentId === group.session.userAgentId ? [{ slot: other.executionSlot }] : [],
       ),
       group.agentLimit,
-    ).filter((slot) => !automatic || backgroundSlot(slot));
+    ).filter((slot) => !automatic || backgroundSlot(slot, group.agentLimit));
     if (!agentSlots.length) continue;
     const first = batch[0]!.sourceRef;
     if (first.source === "subscription_review" && first.reason === "weekly") {

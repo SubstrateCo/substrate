@@ -607,6 +607,7 @@ export async function agentActivity(
         items,
         live: deviceTurns.find((turn) => turn.sessionId === session.id),
         agentSlots,
+        agentLimit: agent.maxConcurrentTurns,
         attention: current.find(
           (turn) => turn.sessionId === sessionId && turn.status === "needs_attention",
         ),

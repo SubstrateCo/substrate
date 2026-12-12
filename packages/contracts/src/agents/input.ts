@@ -4,6 +4,8 @@ import { z } from "zod";
 
 const id = z.uuid();
 const name = z.string().trim().min(1).max(200);
+/** Null allows unlimited parallel sessions. */
+const concurrentTurns = z.int32().positive().nullable();
 /** Optional apps whose Substrate skill and tools an agent can go without. */
 export const agentOptionalAppIds = ["tasks", "crm"] as const;
 export type AgentOptionalAppId = (typeof agentOptionalAppIds)[number];
@@ -20,7 +22,7 @@ export const saveAgentInput = z.strictObject({
   harness: z.enum(harnessKinds),
   model: z.string().trim().min(1).max(500).optional(),
   memoryModel: z.string().trim().min(1).max(500).optional(),
-  maxConcurrentTurns: z.number().int().min(1).max(3).default(3),
+  maxConcurrentTurns: concurrentTurns.default(3),
   enabled: z.boolean(),
   /** Apps whose Substrate skill and tools the agent does not get, even when they are enabled. */
   disabledApps: disabledApps.default([]),
@@ -55,7 +57,7 @@ const agentConfiguration = z.object({
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
   memoryModel: z.string().optional(),
-  maxConcurrentTurns: z.number().int().min(1).max(3),
+  maxConcurrentTurns: concurrentTurns,
   enabled: z.boolean(),
   disabledApps: z.array(z.enum(agentOptionalAppIds)),
   substrateGuide: z.boolean(),

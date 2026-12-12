@@ -477,6 +477,13 @@
       "when": 1797109637769,
       "tag": "0067_per_agent_concurrency",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797111891276,
+      "tag": "0068_custom_agent_capacity",
+      "breakpoints": true
     }
   ]
 }

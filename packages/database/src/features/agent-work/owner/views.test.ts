@@ -112,6 +112,7 @@ test("the message batching window stays pickup work, while a later deadline is s
       live: undefined,
       attention: undefined,
       agentSlots: [0],
+      agentLimit: 3,
       now,
     }).waitReason;
   expect(waitReason(ownerBatchWindowMs)).toBe("pickup");

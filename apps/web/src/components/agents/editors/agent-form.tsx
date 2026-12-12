@@ -43,7 +43,7 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
     (values.model ?? undefined) !== (saved.model ?? undefined) ||
     (values.memoryModel ?? undefined) !== (saved.memoryModel ?? undefined) ||
     values.instructions !== saved.instructions ||
-    (values.maxConcurrentTurns ?? 3) !== (saved.maxConcurrentTurns ?? 3) ||
+    values.maxConcurrentTurns !== saved.maxConcurrentTurns ||
     (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
   );
 }
@@ -114,7 +114,6 @@ export function AgentForm({
   const defaultValues: SaveAgentInput = {
     ...savedAgentInput(agent, {}),
     memoryModel: agent.memoryModel,
-    maxConcurrentTurns: agent.maxConcurrentTurns,
   };
   const form = useForm({
     defaultValues,
@@ -233,29 +232,42 @@ export function AgentForm({
                 <SettingsDetail title="Capacity">
                   <form.Field name="maxConcurrentTurns">
                     {(field) => (
-                      <Field>
-                        <FieldLabel htmlFor={`${formId}-concurrency`}>
-                          Max concurrent turns
-                        </FieldLabel>
-                        <Input
-                          id={`${formId}-concurrency`}
-                          type="number"
-                          min={1}
-                          max={3}
-                          step={1}
-                          value={field.state.value ?? 3}
-                          onBlur={field.handleBlur}
-                          onChange={(event) => field.handleChange(event.target.valueAsNumber)}
-                          aria-invalid={!field.state.meta.isValid}
-                          aria-describedby={`${formId}-concurrency-description`}
+                      <>
+                        <SettingsToggle
+                          id={`${formId}-unlimited`}
+                          label="Unlimited concurrent turns"
+                          description="Run as many conversations and memory reviews as needed. Each conversation runs one turn at a time."
+                          checked={field.state.value === null}
+                          disabled={busy}
+                          onCheckedChange={(unlimited) =>
+                            field.handleChange(unlimited ? null : (agent.maxConcurrentTurns ?? 3))
+                          }
                         />
-                        <FieldDescription id={`${formId}-concurrency-description`}>
-                          Run 1–3 turns at once across conversations and memory reviews. Each
-                          conversation runs one turn at a time. The desktop runs at most 3 turns in
-                          total. Lowering this limit lets current turns finish.
-                        </FieldDescription>
-                        <FieldError errors={field.state.meta.errors} />
-                      </Field>
+                        {field.state.value !== null && (
+                          <Field>
+                            <FieldLabel htmlFor={`${formId}-concurrency`}>
+                              Max concurrent turns
+                            </FieldLabel>
+                            <Input
+                              id={`${formId}-concurrency`}
+                              type="number"
+                              min={1}
+                              step={1}
+                              disabled={busy}
+                              value={Number.isNaN(field.state.value) ? "" : field.state.value}
+                              onBlur={field.handleBlur}
+                              onChange={(event) => field.handleChange(event.target.valueAsNumber)}
+                              aria-invalid={!field.state.meta.isValid}
+                              aria-describedby={`${formId}-concurrency-description`}
+                            />
+                            <FieldDescription id={`${formId}-concurrency-description`}>
+                              Limits of 3 or more reserve one slot for direct requests. Lowering the
+                              limit lets current turns finish.
+                            </FieldDescription>
+                            <FieldError errors={field.state.meta.errors} />
+                          </Field>
+                        )}
+                      </>
                     )}
                   </form.Field>
                 </SettingsDetail>

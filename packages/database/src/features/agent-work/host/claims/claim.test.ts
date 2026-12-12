@@ -276,6 +276,25 @@ test("agents share a desktop but each reserves its own third slot for direct req
   expect((await x.claim()).map((row) => row.turn.kind)).toEqual(["interactive"]);
 });
 
+test("custom capacity reserves a direct turn and unlimited releases all waiting sessions", async () => {
+  const x = await hostFixture(f);
+  const setLimit = (maxConcurrentTurns: number | null) =>
+    f.db.update(userAgents).set({ maxConcurrentTurns }).where(eq(userAgents.id, x.agent.agentId));
+  await setLimit(5);
+  for (let i = 0; i < 8; i++) {
+    const ref = routineRef();
+    const session = await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) });
+    await x.item(session, ref);
+  }
+  expect(await x.claim()).toHaveLength(4);
+  await x.alice.sendMessage(x.dm.id, "Direct request");
+  expect((await x.claim()).map(({ turn }) => turn.kind)).toEqual(["interactive"]);
+  await x.alice.sendMessage(x.dm.id, "Same session still waits");
+  await setLimit(null);
+  expect((await x.claim()).map(({ session }) => session.kind)).toEqual(Array(4).fill("routine"));
+  expect(await x.claim()).toEqual([]);
+});
+
 test("the per-agent limit bounds parallel sessions and lowering it drains current turns", async () => {
   const x = await hostFixture(f);
   await f.db

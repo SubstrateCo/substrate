@@ -103,7 +103,7 @@ function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
  * items and the owner's live turns. An agent without waiting items has nothing to wait behind it.
  */
 function knownAgentSlots(
-  rows: { item: ItemRow; agentLimit: number }[],
+  rows: { item: ItemRow; agentLimit: number | null }[],
   ownerTurns: { userAgentId: string; executionSlot: number }[],
 ) {
   const limits = new Map(rows.map(({ item, agentLimit }) => [item.userAgentId, agentLimit]));
