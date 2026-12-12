@@ -6,6 +6,7 @@ import { ConflictError, ValidationError } from "../../../errors";
 import type { ItemRow } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
+import { agentRequests } from "../requests/requests.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
@@ -17,6 +18,7 @@ export const goalLimits = {
   starts: 24,
   tools: 128,
   proposals: 4,
+  reviewedProposals: 8,
   tokens: 1_000_000,
   elapsedMs: 3_600_000,
 };
@@ -169,7 +171,20 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
           lt(agentTurns.goalToolCalls, goalLimits.tools),
           lt(agentTurns.goalTokens, goalLimits.tokens),
           lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs),
-          proposal ? lt(agentTurns.goalProposals, goalLimits.proposals) : undefined,
+          proposal
+            ? sql`(${agentTurns.goalProposals} < ${goalLimits.proposals} or (
+            ${agentTurns.goalProposals} < ${goalLimits.reviewedProposals}
+            and ${agentTurns.kind}='interactive'
+            and exists (select 1 from ${agentSessions} s join ${agentTurns} active on active.session_id=s.id
+              where s.id=${sessionId} and s.kind='dm' and s.id=${agentTurns.sessionId}
+              and active.kind='interactive' and active.status in ('running','waiting'))
+            and ${agentTurns.goalProposals} < ${goalLimits.proposals} + (
+              select count(*) from ${agentRequests} r join ${agentTurns} t on t.id=r.turn_id
+              where t.session_id=${sessionId} and coalesce(t.goal_turn_id,t.id)=${agentTurns.id}
+              and r.kind='proposal' and r.outcome->>'status'='executed'
+            )
+          ))`
+            : undefined,
         ),
       )
       .returning({ id: agentTurns.id }),

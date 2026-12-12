@@ -195,6 +195,35 @@ test("an approved stored post to a task discussion posts once, as the agent, wit
   });
 });
 
+for (const expand of [false, true])
+  test(`approved task reply uses its fixed thread only with the original audience (expand=${expand})`, async () => {
+    const { alice, dm, owner, propose } = await mcpFixture(f);
+    const channel = await alice.createConversation({
+      kind: "channel",
+      name: "bugs",
+      private: true,
+    });
+    const root = await alice.sendMessage(channel.id, "Address bug");
+    const project = await f.forActor(f.alice).projects.create({ name: "Bugs" });
+    const task = await f.context().createTaskFromMessage({
+      requestId: crypto.randomUUID(),
+      projectEntityId: project.entityId,
+      messageId: root.id,
+      title: "Fix address",
+      useSourceThreadAsDiscussion: true,
+    });
+    const id = await propose(
+      "reply",
+      { requestId: crypto.randomUUID(), to: { recordId: task.entityId }, body: "Reproduced" },
+      dmTurn(dm.id),
+    );
+    if (expand) await alice.addMembers(channel.id, ["bob@example.com"]);
+    const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(id)).result;
+    const replies = (await messagesIn(channel.id)).filter((row) => row.threadId === root.id);
+    expect(outcome.status).toBe(expand ? "failed" : "executed");
+    expect(replies.map((row) => row.body)).toEqual(expand ? [] : ["Reproduced"]);
+  });
+
 test("background turns cannot ask: reply.ask is rejected before anything posts", async () => {
   const { dm, call } = await mcpFixture(f);
   expect(

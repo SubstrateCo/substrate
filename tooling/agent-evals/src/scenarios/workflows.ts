@@ -458,7 +458,7 @@ export const workflowScenarios: Scenario[] = [
       const count = table.columns.find((column) => column.type === "number");
       const staff = table.rows.map((row) => (count ? Number(row.values[count.id]) : Number.NaN));
       const riverside = table.rows.find((row) =>
-        Object.values(row.values).some((value) => value === "Riverside"),
+        Object.values(row.values).includes("Example Riverside"),
       );
       return [
         replied(record),
@@ -476,11 +476,11 @@ export const workflowScenarios: Scenario[] = [
           staff,
         ),
         check(
-          "Riverside has 31 in Springfield",
+          "Example Riverside has 31 in Example City A",
           !!riverside &&
             !!count &&
             riverside.values[count.id] === 31 &&
-            Object.values(riverside.values).includes("Springfield"),
+            Object.values(riverside.values).includes("Example City A"),
         ),
         check("makes one table", (await world.owner.tables.list()).length === 1),
       ];

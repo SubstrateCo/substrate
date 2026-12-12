@@ -50,7 +50,7 @@ test("the server explains discovery briefly, and tools keep their catalog hints"
   expect(tools.server.instructions).toContain("not native tool names");
   expect(tools.server.instructions).toContain("execute {name: 'search', input}");
   expect(tools.server.instructions).toContain("skills");
-  expect(tools.server.instructions.length).toBeLessThan(1024);
+  expect(tools.server.instructions.length).toBeLessThan(350);
   expect(tools.describe("list_crm_records")).toMatchObject({ readOnly: true, idempotent: true });
   expect(tools.describe("create_crm_deal")).toMatchObject({ readOnly: false, idempotent: true });
   expect(tools.describe("update_task")).toMatchObject({ readOnly: false, destructive: true });
@@ -93,6 +93,13 @@ test("object outputs and record variants publish schemas, except reshaped file o
     stageId: { type: "string", format: "uuid" },
   });
   expect(tools.pagingFields).toEqual(["nextCursor"]);
+});
+
+test("reply explains private routing and attachment visibility in 650 characters", () => {
+  const description = agentToolProvider().describe("reply")!.description;
+  expect(description).toContain("Omit to and topLevel");
+  expect(description).toContain("all readers can open");
+  expect(description.length).toBeLessThanOrEqual(650);
 });
 
 test("conflict guidance distinguishes stale records from request ID reuse", () => {

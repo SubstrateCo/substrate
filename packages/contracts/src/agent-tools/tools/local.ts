@@ -75,7 +75,7 @@ export const localTools = {
   save_handoff: {
     title: "Save handoff",
     description:
-      "Save what the next session needs to continue this conversation: the objectives, the open work, and references to reopen. Call it once when asked to hand off.",
+      "Save goals, open work and IDs to reopen. Keep selection rules, not sensitive values. Recheck access next session.",
     readOnly: false,
     idempotent: true,
     input: z

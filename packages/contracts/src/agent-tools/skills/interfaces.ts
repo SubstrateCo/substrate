@@ -58,7 +58,7 @@ const interfacesSkill: HarnessSkill = {
     "Use to build or change interfaces: dashboards, boards, trackers, forms and small tools over workspace data. Covers the spec format, components, state, actions, scripts and web requests.",
   content: `# Interfaces
 
-An interface is a view that you build for people. It runs on each viewer's device with the viewer's own access, so two people can see different data in the same interface. It stores no data of its own: keep data in workspace records, such as table rows or tasks.
+Interfaces run with each viewer's access and store no data. Keep data in records. Finish populating tables before creating a view.
 
 ## Workflow
 
@@ -136,13 +136,11 @@ export const interfacesGuide: AppGuide = {
   app: "interfaces",
   title: "Interfaces",
   purpose:
-    'Interactive views that you build for people over workspace data: dashboards, boards, trackers, forms, calculators and small tools. "Make me a dashboard", "build a page that shows", "give me a view of" and "an app for" are about interfaces.',
+    "Interactive pages, dashboards, boards, forms, calculators and small apps over workspace data.",
   rules: [
-    "Build an interface only when your owner asks for a page, dashboard, board, form or tool. A question gets its answer in your reply, not an interface.",
-    "Interfaces store no data. Keep their data in workspace records and read or change it from scripts.",
-    "Never put secrets or tokens in an interface definition. Every viewer can read it.",
-    "Mention an interface as @[interface:id]. A mention or link grants no access.",
-    "Prepare the complete interface change, including list pagination and input state, before publishing it once. Do not publish an intermediate definition and then a speculative improvement; another publication is for an actual validation or runtime error, or a new owner request.",
+    "Build only on request. Scripts use workspace records for storage. Viewers see definitions: no secrets or tokens.",
+    "Mention with @[interface:id]; this grants no access.",
+    "Publish once, including pagination and input state. Republish only for errors or new requests.",
   ],
   inputs: [
     "create_interface { requestId, name, description?, sourceMessageId?, definition: { spec: { root, elements, state? }, scripts?: { load?, actions? }, network?: { hosts } } }",

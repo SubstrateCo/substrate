@@ -205,7 +205,7 @@ export const taskTools = {
   list_tasks: {
     title: "List tasks",
     description:
-      "List task summaries, most recently updated first. Leave projectId out to read every active project you can open in one call. Archived tasks are left out unless you set archived. Filter by status, priority, assignee, due date, last change, parent task, or the record a follow-up task was created from. Filters combine with AND. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review. For work due this week, set dueFrom and dueBefore. For work finished since a time, set updatedSince with statuses completed.",
+      "Filter tasks across active projects, newest update first. For a named task use search with type task instead. Filters combine with AND. Overdue: dueBefore today, statuses not_started, in_progress, in_review. Due this week: dueFrom and dueBefore. Finished since: updatedSince and statuses completed.",
     readOnly: true,
     input: z
       .object({
@@ -265,7 +265,7 @@ export const taskTools = {
     shows: [{ field: "project.id", type: "project" }],
     title: "Create task",
     description:
-      "Create a task as yourself. If the work comes from a message, set sourceMessageId so the task links back to it. For a channel bug report or work already discussed in a channel, also set useSourceThreadAsDiscussion: true to keep all discussion in the original thread. This choice is permanent and can only be made on create. Private chats cannot be main discussions. For a follow-up on a customer record (a contact, company, deal or interaction), set sourceRecordId instead. dueDate is a date, not a reminder. Defaults: status not_started, priority none. Returns the new task.",
+      "Create and return a task. Link the exact sourceMessageId, even for a reply. For channel reports or existing channel discussions also set useSourceThreadAsDiscussion true (permanent; never for DMs). Customer follow-up: use sourceRecordId instead. Wait for pending changes to that record before creating the task. Defaults: not_started, priority none. dueDate sets no reminder.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -278,7 +278,7 @@ export const taskTools = {
         sourceMessageId: id
           .optional()
           .describe(
-            "The message that describes the work, such as a teammate's channel message your owner pointed you to. When your owner only asks you in a direct message, without pointing to another message, leave it out.",
+            "Message describing the work, not its thread root or the owner's pointer. Omit for a standalone DM request.",
           ),
         useSourceThreadAsDiscussion: z
           .boolean()

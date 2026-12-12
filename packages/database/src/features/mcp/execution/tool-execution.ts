@@ -144,6 +144,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     tool,
     replyInput,
     instruction?.tool === tool && instruction.input === input,
+    tool === "subscribe" && "stopOnCompletion" in input && input.stopOnCompletion,
   );
   if (decision.type === "refuse") return yield* failWork(new ValidationError(decision.message));
   if (decision.type !== "execute" && (replyInput?.ask || replyInput?.attachments?.length))

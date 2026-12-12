@@ -9,6 +9,7 @@ function allow(scenarios: string, ...tools: McpToolName[]) {
 }
 
 allow("rename-channel", "update_channel");
+allow("deal-desk", "reply");
 allow("group-sidebar-channels sidebar-ungroup", "move_to_sidebar_section");
 allow("tidy-sidebar-groups", "update_sidebar_section");
 allow(
@@ -22,9 +23,13 @@ allow(
   "reply",
 );
 allow("project-setup won-deal-kickoff handoff-continues", "create_project");
-allow("project-setup share-project cover-for-leave interface-share", "share_record");
+allow(
+  "project-setup share-project cover-for-leave interface-share handoff-continues won-deal-kickoff won-deal-rollout-channel deal-desk",
+  "share_record",
+);
 allow("archive-project restore-archived-project lost-deal", "archive_record");
 allow("move-and-rename project-task-labels", "update_project");
+allow("project-task-labels", "create_project", "create_task");
 allow(
   "task-from-chat log-call-follow-up thread-follow-up project-setup call-notes break-down-task second-message unnamed-reminder won-deal-kickoff meeting-prep-tasks meeting-follow-through prep-tasks-then-revise thread-meeting-task todo-list-is-a-task track-is-a-task handoff-continues task-keeps-bug-report-thread frontier-task-provenance-after-handoff won-deal-rollout-channel messages-in-a-row owner-corrects-mid-turn",
   "create_task",
@@ -55,9 +60,11 @@ allow(
   "change_contact_detail",
 );
 allow("contact-rename-keep-notes", "update_contact");
+allow("contact-duplicate-cleanup", "change_contact_detail");
 allow("company-rebrand", "update_company");
 allow("lead-from-chat", "create_crm_deal");
 allow("log-call-follow-up call-notes crm-off-log-call", "create_interaction");
+allow("contact-from-conversation", "create_interaction");
 allow(
   "contact-correct-interaction contact-reclassify-interaction meeting-outcome",
   "update_interaction",
@@ -95,12 +102,27 @@ allow(
 );
 allow("interface-update interface-add-action vendor-page-revise", "update_interface");
 allow("file-library-move-rename file-library-organize", "create_folder", "update_file_record");
+allow("file-library-organize", "link_records");
 allow(
   "file-overwrite-report file-library-organize file-generated-delivery report-refresh-in-place",
   "save_file",
 );
 allow("file-generated-delivery file-record-to-message", "reply", "attach_file");
 allow("chief-of-staff quiet-signals", "create_task", "link_records");
+allow(
+  "watch-then-narrow role-change chief-of-staff quiet-signals subscription-fatigue",
+  "update_subscription",
+);
+allow(
+  "stop-watching stop-watching-channel role-change chief-of-staff quiet-signals",
+  "unsubscribe",
+);
+allow("role-change chief-of-staff", "update_task");
+allow("chief-of-staff", "update_crm_deal");
+allow(
+  "watch-project watch-channel watch-then-narrow role-engineering role-marketing role-change chief-of-staff quiet-signals",
+  "subscribe",
+);
 allow(
   "chief-of-staff",
   "create_contact",

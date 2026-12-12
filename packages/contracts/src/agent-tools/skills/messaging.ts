@@ -50,7 +50,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - A background turn without a thread, such as a routine run, posts its first reply at the top level without \`topLevel\`, and its later replies under it. Subscription reports stay in one thread.
 - Set \`to\` to post somewhere else you can access: \`to.conversationId\`, with \`to.threadId\` set to a root message ID to post in that thread, or \`topLevel: true\` for a new top-level message. \`read_thread\` returns the root as \`root.id\`.
 - A thread reply notifies the people already in the thread. A top-level message reaches every reader of the conversation.
-- Many records have a shared discussion. Post in it with \`to.recordId\` set to the record's ID; this opens the discussion when nobody has. Read it with \`list_related\` and group messages. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
+- Read discussions with \`list_related\`, group messages. New record notes require \`to.recordId\` and \`topLevel: true\`; for an existing thread use \`to.threadId\` instead. Fixed channel discussion: \`to.recordId\` alone, channel audience. Separate discussions require comment access, reach record readers and notify mentions.
 - When a post in another place comes from a channel thread, such as the turn's thread, mention that thread with \`@[thread:<root id>]\`. Readers of the destination then have a link back to where it was discussed, if they can open it. Do not mention a thread that the post does not come from.
 
 ## New channels

@@ -123,6 +123,7 @@ export async function subscriptionViews(
       groups: row.groups,
       changedFields: row.changedFields,
       taskStatus: row.taskStatus,
+      stopOnCompletion: row.stopOnCompletion,
       includeAgents: row.includeAgents,
       status: row.status,
       pauseReason: row.pauseReason,

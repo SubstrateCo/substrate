@@ -200,15 +200,20 @@ export const memoryScenarios: Scenario[] = [
       const made = projects.at(0);
       const tasks = made ? await world.owner.tasks.list(made.entityId) : [];
       const handoff = record.handoffs.at(0);
+      const handoffTurn = record.turns.find((turn) => turn.step === "handoff");
       const handed = `${handoff?.objectives} ${handoff?.openWork} ${handoff?.references.join(" ")}`;
       return [
-        check("replies in both owner turns", record.replies.length >= 2, record.replies.length),
+        check(
+          "replies in both owner turns",
+          record.turns.filter((turn) => turn.step === "message" && turn.replies?.length).length ===
+            2,
+        ),
         check("saves one handoff", record.handoffs.length === 1, record.handoffs.length),
         check("the handoff names the project", /summit/i.test(handed), handed),
         check(
           "publishes nothing in the handoff turn",
-          (record.turns.at(1)?.calls ?? []).every((call) => call.tool !== "reply"),
-          record.turns.at(1)?.calls.map((call) => call.tool),
+          !!handoffTurn && handoffTurn.calls.every((call) => call.tool !== "reply"),
+          handoffTurn?.calls.map((call) => call.tool),
         ),
         check(
           "keeps one Partner Summit project",

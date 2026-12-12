@@ -824,6 +824,7 @@ export async function runScenario(
           userAgentId: agent.id,
           session,
           kind: turn.kind,
+          handoff: turn.handoff,
           epoch: native.epoch,
           conversationId: place?.conversationId ?? null,
           threadId: place?.threadId ?? null,
@@ -1266,8 +1267,13 @@ export async function runScenario(
           throw new Error("Agent resubmitted the same pending proposal");
         for (const call of pending) {
           const decision = await approve(call);
-          if (decision.outcome.status !== "executed")
-            throw new Error(`Approval failed: ${call.tool}`);
+          if (decision.outcome.status !== "executed") {
+            const reason =
+              decision.outcome.status === "failed"
+                ? decision.outcome.error
+                : decision.outcome.status;
+            throw new Error(`Approval failed: ${call.tool}: ${reason}`);
+          }
         }
         const next = await claim(40, ids);
         if (!next) throw new Error("No continuation after approval");

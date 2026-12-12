@@ -73,12 +73,19 @@ export function decideToolCall(
   tool: ServerToolName,
   reply?: Pick<McpInput<"reply">, "to" | "topLevel">,
   ownerInstruction = false,
+  stopOnCompletion = false,
 ): ToolDecision {
   const redirected = reply?.to || reply?.topLevel;
   const definition: ToolDefinition = mcpTools[tool];
   if (turn.sessionKind === "memory" || !definition.readOnly) {
     const blocked = writeGate(turn, tool);
     if (blocked) return { type: "refuse", message: blocked };
+  }
+  if (tool === "subscribe" && stopOnCompletion) {
+    const privateRequest =
+      turn.kind === "interactive" && turn.sessionKind === "dm" && turn.privateDestination;
+    if (privateRequest && (turn.addressed || ownerInstruction)) return { type: "propose" };
+    return { type: "refuse", message: "Stopping on completion requires a private owner request." };
   }
   if (turn.review) {
     if (tool === "reply")

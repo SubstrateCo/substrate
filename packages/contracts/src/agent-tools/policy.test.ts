@@ -26,13 +26,17 @@ test("profile memory joins the epoch prefix only when there are entries", () => 
   ).toContain("- (private) A preference. [private]");
 });
 
+test("a fresh policy fits in 15,000 characters", () => {
+  expect(runtimePolicy.length).toBeLessThanOrEqual(15000);
+});
+
 test("the policy text changes only together with POLICY_VERSION", () => {
   expect({
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 41,
-    hash: "510e8f0d91457a9dc7f17a04d5959908f1647591a3ad5d92a496990e0c3b5f2e",
+    version: 46,
+    hash: "0b2c57f58417d735124c5d59b7ef121a0cf6b7b6f52e166cbd30cb98af2f6af3",
   });
 });
 

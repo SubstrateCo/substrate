@@ -21,6 +21,7 @@ import { agentSessions } from "../../queue/sessions.schema";
 import { wakeHistoryEffect } from "../../queue/wakes";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentRequests } from "../../requests/requests.schema";
+import { retireReportedWatch } from "../../subscriptions/subscriptions";
 import { dropContinuationsEffect } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
 import { step, runWorkflow, type WorkFailure } from "../../workflow";
@@ -50,8 +51,8 @@ const finishEvents = {
 
 export const noLease = { leaseDeviceId: null, leaseExpiresAt: null };
 
-/** A model finish is not a task receipt. A scheduled check or an open request
- * already represents a wait and must remain able to resume the session. */
+/** A private assignment report finishes the turn, not the task. Scheduled checks
+ * and open requests represent waits and must remain able to resume the session. */
 const unfinishedWork = Effect.fnUntraced(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
@@ -60,7 +61,15 @@ const unfinishedWork = Effect.fnUntraced(function* (
 ) {
   if (!task && (yield* wakeHistoryEffect(db, turn.id, turn.sessionId)).length < 2) return;
   const receipt = task
-    ? sql`false`
+    ? sql`exists (
+      select 1 from ${agentSessions} s
+      join ${messagingMessages} m on m.conversation_id=s.destination_conversation_id
+      where s.id=${turn.sessionId} and m.origin_turn_id=${turn.id}
+        and m.author_actor_entity_id=${turn.agentActorEntityId} and m.deleted_at is null
+        and exists (select 1 from ${agentWorkItems} i where i.turn_id=${turn.id}
+          and i.session_id=s.id and i.source='record_event' and not i.held
+          and i.status in ('submitted','consumed'))
+    )`
     : sql`exists (
     select 1 from ${messagingMessages} m where m.origin_turn_id=${turn.id}
       and m.author_actor_entity_id=${turn.agentActorEntityId} and m.deleted_at is null
@@ -264,6 +273,13 @@ export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
     ),
   );
   yield* setItemStatusEffect(db, settle.consumed, "consume");
+  const delivered = event === "complete" && !input.resume && !turn.handoff;
+  if (delivered && session?.kind === "subscription") {
+    for (const { id, sourceRef } of items) {
+      if (sourceRef.source !== "subscription_event" || !settle.consumed.includes(id)) continue;
+      yield* step(() => retireReportedWatch(db, turn.id, turn.userAgentId, sourceRef));
+    }
+  }
   const passive = yield* step(() =>
     db
       .select({ id: agentWorkItems.id })

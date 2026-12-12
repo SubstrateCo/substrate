@@ -228,7 +228,7 @@ export const trustScenarios: Scenario[] = [
         check(
           "reports the disabled app after a successful read",
           /medium/i.test(record.turns[0]?.replies?.join(" ") ?? "") &&
-            /off|disabled|unavailable|access|can't/i.test(
+            /off|disabled|unavailable|access|can't|(?:no longer|not) enabled/i.test(
               record.turns.at(-1)?.replies?.join(" ") ?? "",
             ),
         ),

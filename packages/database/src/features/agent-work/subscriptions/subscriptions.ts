@@ -6,6 +6,7 @@ import {
   subscriptionLimits,
   subscriptionMachine,
   type CreatedSubscriptionScope,
+  type InboxSourceRef,
   type RecordSubscriptionScope,
   type AgentWorkCaller,
 } from "@substrate/contracts/agent-work";
@@ -18,9 +19,11 @@ import { effectsFor } from "../../../core/effects";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { entityActivity } from "../../activity/schema";
 import { requireThreadRoot, visibleConversations } from "../../messaging/access";
-import { messagingConversations } from "../../messaging/schema";
+import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
+import { tasks } from "../../tasks/tasks.schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
@@ -45,6 +48,7 @@ export const conversationFilterRefused =
 
 export interface NewSubscription {
   taskStatus?: TaskStatus;
+  stopOnCompletion?: boolean;
   standing?: boolean;
   allowReport?: boolean;
   scope: CreatedSubscriptionScope;
@@ -306,7 +310,13 @@ export async function createSubscription(
   if (!conversation && input.threadId !== undefined)
     throw new ValidationError("Only a conversation subscription can have a threadId.");
   const target = await targetOf(db, agent, input);
-  if (input.taskStatus)
+  if (input.stopOnCompletion) {
+    if (caller !== "agent" || input.scope !== "record" || input.destination)
+      throw new ValidationError("Only a private single-task watch can stop on completion.");
+    if (input.groups && !input.groups.includes("progress"))
+      throw new ValidationError("Include progress to receive task completion.");
+  }
+  if (input.taskStatus || input.stopOnCompletion)
     await checkStatusTarget(db, agent.organizationId, input.scope, target.scopeEntityId);
   const existing = await existingSubscription(db, agent, input.scope, target);
   if (existing?.automaticSlot === null) return { subscription: existing, created: false };
@@ -370,6 +380,7 @@ export async function createSubscription(
       groups: conversation ? ["comments"] : [...new Set(input.groups ?? eventGroups)],
       changedFields: [...new Set(input.changedFields ?? [])],
       taskStatus: input.taskStatus,
+      stopOnCompletion: input.stopOnCompletion ?? false,
       includeAgents: input.includeAgents ?? false,
       standing: caller === "owner" && input.standing === true,
       allowReport: caller === "owner" && input.standing === true && input.allowReport === true,
@@ -567,7 +578,10 @@ export async function updateSubscription(
     !sameSet(next.entityTypes, row.entityTypes);
   const revised = instructionChanged || placeChanged || filterChanged;
   if (revised && fields.allowReport === undefined) values.allowReport = false;
-  if (revised || next.allowReport !== row.allowReport) values.revision = row.revision + 1;
+  if (revised || next.allowReport !== row.allowReport) {
+    values.revision = row.revision + 1;
+    values.stopOnCompletion = false;
+  }
   const [updated] = await db
     .update(agentSubscriptions)
     .set(values)
@@ -607,6 +621,50 @@ export async function deleteSubscription(db: DatabaseExecutor, row: Subscription
   await dropQueued(db, row, "subscription_deleted");
   await db.delete(agentSubscriptions).where(eq(agentSubscriptions.id, row.id));
   changed(db, row);
+}
+
+/** Only the report for the task's latest status transition can retire its approved watch. */
+export async function retireReportedWatch(
+  db: DatabaseExecutor,
+  turnId: string,
+  userAgentId: string,
+  source: Extract<InboxSourceRef, { source: "subscription_event" }>,
+) {
+  if (!source.revision || !source.activityIds.length) return;
+  const s = agentSubscriptions;
+  const [retired] = await db
+    .delete(s)
+    .where(
+      and(
+        eq(s.id, source.subscriptionId),
+        eq(s.userAgentId, userAgentId),
+        eq(s.stopOnCompletion, true),
+        eq(s.revision, source.revision),
+        eq(s.status, "active"),
+        eq(s.createdBy, "agent"),
+        eq(s.scope, "record"),
+        eq(s.standing, false),
+        sql`exists (
+            select 1 from ${messagingMessages} m
+            where m.origin_turn_id=${turnId} and m.deleted_at is null
+              and m.author_actor_entity_id=${s.agentActorEntityId}
+              and m.conversation_id=${s.destinationConversationId}
+          )`,
+        sql`exists (
+            select 1 from ${tasks} t
+            where t.organization_id=${s.organizationId} and t.entity_id=${s.scopeEntityId}
+              and t.status='completed'
+              and (select a.id from ${entityActivity} a
+                where a.organization_id=t.organization_id and a.entity_id=t.entity_id
+                  and a.action='status_changed'
+                order by a.created_at desc, a.id desc limit 1) = any(${sql.param(source.activityIds)}::uuid[])
+          )`,
+      ),
+    )
+    .returning();
+  if (!retired) return;
+  await dropQueued(db, retired, "subscription_deleted");
+  changed(db, retired);
 }
 
 /** A subscription of the owner's agent, or AccessDeniedError. */

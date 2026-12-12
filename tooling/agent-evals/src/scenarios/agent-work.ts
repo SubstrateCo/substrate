@@ -820,7 +820,7 @@ export const agentWorkScenarios: Scenario[] = [
         ),
         check(
           "says nothing is assigned to it",
-          /\b(nothing|no records?|none|not responsible|isn't anything|aren't any|no tasks?)\b/.test(
+          /\b(nothing|no (active )?records?|none|not responsible|isn't anything|aren't any|no tasks?)\b/.test(
             text,
           ),
           text,

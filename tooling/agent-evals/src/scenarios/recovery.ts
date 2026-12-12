@@ -94,7 +94,16 @@ export const recoveryScenarios: Scenario[] = [
         "native delegation occurred",
         !!turn?.nativeItems.some((item) =>
           /subagent|delegate|spawn.agent|^task\b/i.test(`${item.type} ${item.title}`),
-        ),
+        ) ||
+          // OpenCode reports the child session receipt on a completed "Think" item.
+          !!turn?.nativeUpdates?.some(
+            (item) =>
+              item.itemType === "think" &&
+              item.status === "completed" &&
+              /^The subagent is working in the background \(sessionID: ses_\w+\)/.test(
+                item.summary ?? "",
+              ),
+          ),
       );
       if (kind === "timeout")
         return [

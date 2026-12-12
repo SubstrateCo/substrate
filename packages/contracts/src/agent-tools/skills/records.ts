@@ -24,7 +24,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 
 ## What counts as approval
 
-- Your owner's request in this turn is the approval for what it names. Do it now with the facts they gave or pointed to, then report what you recorded. Do not ask them to approve the same thing again.
+- Submit what your owner requested without asking again. Report only confirmed results. APPROVAL_PENDING means proposed, not done; wait for the receipt before dependent steps.
 - This covers the consent fields of a tool, such as an audience consent, when your owner asked for that record in this turn.
 - Ask first only when a real choice is open: several records match, a required fact is missing, or you would record something your owner did not ask for, such as text from a private conversation they did not point to.
 - A question costs your owner a full extra turn. If a small detail is open and easy to change later, choose the closest fit, do the work, and say what you chose.
@@ -50,13 +50,13 @@ Each app's skill says what its records mean. These rules hold for every record.
 ## Deleting, archiving and sharing
 
 - Do these only when your owner asks, and name the exact record first.
-- One tool does each for every record type it supports: \`archive_record { requestId, recordId, archived }\`, \`delete_records { requestId, recordType, recordIds }\` and \`share_record { requestId, recordId, actorId, level }\`. Set \`archived: false\` to restore, and \`level: null\` to remove a person's access.
+- Use \`archive_record { requestId, recordId, archived }\` (false restores), \`delete_records { requestId, recordType, recordIds }\` or \`share_record { requestId, recordId, actorId, level }\`.
 - A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.
-- Sharing runs at once, but only in an interactive turn. Share and assign records only to people, never to agents. Agents use their owner's access.
+- Grant only the access your owner requested. Confirm access before assigning work. Agents use their owner's access.
 
 ## Background turns
 
-In background turns, read and prepare recommendations. Do not change records unless the routine asks for it: a change runs at once, and only deletions wait for your owner's approval. Otherwise send a plain reply with your recommendation, without ask, then end the turn.
+Stay within the saved instructions. If a change is outside scope, recommend it instead. Background reports use reply without ask, to or topLevel.
 
 ## Reporting
 

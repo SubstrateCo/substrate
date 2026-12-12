@@ -116,6 +116,7 @@ const subscription = z.object({
       "owner: only your owner can resume it. quiet: the server paused it because its turns kept ending without a reply.",
     ),
   createdBy: z.enum(subscriptionCreators),
+  stopOnCompletion: z.boolean(),
   expiresAt: timestamp
     .nullable()
     .describe(
@@ -161,7 +162,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "List my work",
     description:
-      "See your finished turns across all your sessions, newest first, with their outcomes and outputs. Places and outputs your owner can no longer open are hidden. Use since to limit the history.",
+      "Finished work across all sessions, newest first. One query for recent work; use since only for an explicit cutoff. Inaccessible places and outputs are hidden.",
     readOnly: true,
     input: z.object({ ...pageInput, since: timestamp.optional() }).strict(),
     output: page(
@@ -309,7 +310,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Subscribe",
     description:
-      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, and on your own when your owner asks about the same record again. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: new messages in conversationId; set threadId to watch only that root and its replies, otherwise watch the whole channel or group. People match, and other agents only when your owner includes them; find the conversation with list_conversations. A message that already reaches you as your owner's mention does not come again. Read listed messages with read_thread. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. When your owner asks for findings in a particular thread, set destination to that conversation and root message; destination does not filter what you watch. Subscribing again to the same target, including its watched thread, returns the existing subscription unchanged; change its instructions and filters with update_subscription.",
+      "Watch changes. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Duplicate targets return the existing watch unchanged.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -317,6 +318,12 @@ export const agentWorkTools = {
       .object({
         requestId,
         scope: z.enum(createdSubscriptionScopes),
+        stopOnCompletion: z
+          .boolean()
+          .optional()
+          .describe(
+            "Private DM only: propose true for one task watched until done. Stops after the completion report; no reopening alerts. Requires progress events.",
+          ),
         recordId: id
           .optional()
           .describe("The record, for scope record or container. Leave it out for other scopes."),
@@ -363,7 +370,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update subscription",
     description:
-      "Change one of your subscriptions. Only the fields you supply change, at once. Use it in the same turn when your owner says which updates they do not want: leave those kinds out of events, or limit changedFields, so that such changes stop reaching you, and put the rule in instructions. For a conversation subscription, set threadId to watch only that root and its replies, or null to watch the whole conversation; it has no events or changedFields. paused true stops its events; false resumes it, unless your owner paused it.",
+      "Change a watch directly. Set events or changedFields to filter noise, plus instructions. Conversation watches take neither filter. Revising a watch clears stopOnCompletion. Only the owner can resume an owner-paused watch.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -390,7 +397,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Unsubscribe",
     description:
-      "Delete one of your subscriptions when it no longer helps: what it watches is finished or archived, or your owner is done with it. Its queued events are dropped; work it already did stays.",
+      "Remove an obsolete watch. Never during event delivery. Queued events drop; completed work stays.",
     readOnly: false,
     destructive: true,
     idempotent: true,

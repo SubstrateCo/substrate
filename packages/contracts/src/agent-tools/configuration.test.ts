@@ -1,4 +1,4 @@
-import type { AppId } from "../apps/index.ts";
+import { appIds, type AppId } from "../apps/index.ts";
 import { harnessConfiguration, type RuntimeAgentDefinition } from "./configuration.ts";
 import { startupSkills } from "./skills/registry.ts";
 import { expect, test } from "bun:test";
@@ -51,6 +51,14 @@ test("main folders can publish and keeper folders only update memory", () => {
   expect(tools?.main).toContain("reply");
   expect(tools?.main).toContain("save_handoff");
   expect(tools?.keeper).toEqual(["update_memory"]);
+});
+
+test("all apps fit in 7,500 startup characters with routing and write reminders", () => {
+  const { instructions } = runtimeAgent({ instructions: "" }, [...appIds]);
+  expect(instructions).toContain("sourceMessageId");
+  expect(instructions).toContain("read_conversation");
+  expect(instructions).toContain("expectedSchemaVersion");
+  expect(instructions.length).toBeLessThanOrEqual(7500);
 });
 
 test("without the guide the agent runs on its own instructions and keeps its tools", () => {

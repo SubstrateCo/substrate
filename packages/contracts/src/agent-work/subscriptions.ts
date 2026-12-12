@@ -190,6 +190,7 @@ export interface SubscriptionView {
   groups: EventGroup[];
   changedFields: ActivityField[];
   taskStatus?: TaskStatus | null;
+  stopOnCompletion?: boolean;
   includeAgents: boolean;
   standing?: boolean;
   allowReport?: boolean;

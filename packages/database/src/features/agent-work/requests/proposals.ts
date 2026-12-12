@@ -21,17 +21,24 @@ import {
 import { isOptionalApp } from "@substrate/contracts/apps";
 import type { EntityType } from "@substrate/contracts/records";
 
+import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { deletableAuthors, requireInteraction } from "../../../core/contacts/access";
 import { entities } from "../../../core/entities/schema";
+import { entityGrants } from "../../../core/permissions/schema";
+import { entityReaders } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { folderSubtreeIds } from "../../files/library/folder-tree";
+import { requireValidInterface } from "../../interfaces/repository";
+import { editableSubscription } from "../../mcp/agent-work/agent-work";
 import { requireProposalTargets } from "../../mcp/execution/targets";
 import { serverToolHandlers } from "../../mcp/handlers";
+import { fixedReplyTarget } from "../../mcp/messaging/publishing";
 import { requireMessage } from "../../messaging/access";
 import { checkAttachmentRemoval } from "../../messaging/messages/editing/attachment-removal";
 import { checkMessageMove } from "../../messaging/messages/editing/message-moves";
@@ -42,6 +49,7 @@ import { liveParent } from "../admission/activity";
 import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
 import { agentSessions } from "../queue/sessions.schema";
+import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurnSourceMessages, agentTurns } from "../turns/turns.schema";
 import { step, failWork, type WorkFailure } from "../workflow";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -55,10 +63,19 @@ type ActionInput = ProposalAction["input"];
 const serverToolName = mcpCall.shape.tool;
 const quotedUuid = /"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
 
+const privateProposals: ReadonlySet<ServerToolName> = new Set([
+  "attach_file",
+  "share_record",
+  "subscribe",
+  "update_subscription",
+  "unsubscribe",
+]);
+
 function proposableTool(tool: string): ServerToolName | null {
   const parsed = serverToolName.safeParse(tool);
   if (!parsed.success) return null;
   const name = parsed.data;
+  if (privateProposals.has(name)) return name;
   const definition: ToolDefinition = mcpTools[name];
   return !definition.readOnly && !definition.liveTurnOnly && !definition.ownWork ? name : null;
 }
@@ -197,6 +214,19 @@ const precheck = Effect.fn("precheck")(function* (
 ) {
   const requestId = crypto.randomUUID();
   const parsed = parseInput(tool, input, requestId);
+  if (tool === "subscribe" && input.stopOnCompletion) {
+    const watch = mcpTools.subscribe.input.parse({ ...input, requestId });
+    if (watch.scope !== "record" || !watch.recordId || watch.events?.includes("progress") === false)
+      return yield* failWork(new ValidationError("Choose one task and include progress events."));
+    const { recordId } = watch;
+    const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
+    if (entity.entityType !== "task")
+      return yield* failWork(new ValidationError("Only a task watch can stop on completion."));
+  }
+  if ((tool === "create_interface" || tool === "update_interface") && "definition" in parsed) {
+    const { definition } = parsed;
+    if (definition) yield* step(async () => requireValidInterface(definition));
+  }
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });
     for (const recordId of batch.recordIds) {
@@ -209,7 +239,8 @@ const precheck = Effect.fn("precheck")(function* (
     }
   }
   const definition: ToolDefinition = mcpTools[tool];
-  if (definition.approval === "owner") yield* requireProposalTargets(ctx, identity, tool, parsed);
+  if (definition.approval === "owner" || privateProposals.has(tool))
+    yield* requireProposalTargets(ctx, identity, tool, parsed);
   if (tool === "reply") {
     const reply = mcpTools.reply.input.parse({ ...input, requestId });
     if (!reply.to)
@@ -223,8 +254,17 @@ const precheck = Effect.fn("precheck")(function* (
         new ValidationError("Background work cannot ask your owner. Reply without ask."),
       );
     messageReferences(reply.body);
-    const destination = reply.to;
+    const fixed = yield* step(() => fixedReplyTarget(ctx, identity, reply));
+    const newDiscussion = !fixed && reply.to.recordId && !reply.to.threadId;
+    if (newDiscussion && !reply.topLevel)
+      return yield* failWork(
+        new ValidationError(
+          "This record has no fixed source thread. Set topLevel: true to start a note in its discussion.",
+        ),
+      );
+    const destination = fixed ?? reply.to;
     yield* step(() => requirePlace(ctx.db, identity, destination));
+    return fixed;
   } else if (tool === "remove_message_attachments") {
     const value = mcpTools.remove_message_attachments.input.parse({ ...input, requestId });
     yield* step(() => checkAttachmentRemoval(ctx, identity, value.attachments));
@@ -250,7 +290,7 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   if (Object.hasOwn(action.input, "requestId"))
     return yield* failWork(new ValidationError("Invalid proposal."));
   yield* step(() => requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp)));
-  yield* precheck(ctx, identity, tool, action.input);
+  const fixed = yield* precheck(ctx, identity, tool, action.input);
   const definition: ToolDefinition = mcpTools[tool];
   const recordTargetIds = new Set(
     (definition.targets ?? []).flatMap((target) =>
@@ -258,7 +298,14 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     ),
   );
   const ids = namedUuids(action.input);
+  // A record-only reply also binds the channel audience and root at proposal time.
+  if (fixed) {
+    ids.add(fixed.conversationId);
+    ids.add(fixed.threadId);
+  }
   const session = parseSessionKey(sessionKey);
+  if (tool === "subscribe" && (session?.kind !== "dm" || action.input.destination))
+    return yield* failWork(new AccessDeniedError());
   if (session?.kind === "task") ids.add(session.id);
   const [source] = yield* step(() =>
     ctx.db
@@ -275,6 +322,85 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   );
   if (source) ids.add(source.id);
   const basis = yield* namedTargets(ctx, identity, ids, recordTargetIds);
+  if (tool === "share_record") {
+    const { recordId, actorId, level } = mcpTools.share_record.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    if (session?.kind !== "dm" || !level || level === "owner")
+      return yield* failWork(new AccessDeniedError());
+    const [recipient] = yield* step(() =>
+      ctx.db
+        .select({ id: actors.entityId })
+        .from(actors)
+        .where(
+          and(
+            eq(actors.organizationId, identity.organizationId),
+            eq(actors.entityId, actorId),
+            eq(actors.type, "human"),
+            isNull(actors.disabledAt),
+          ),
+        ),
+    );
+    if (!recipient) return yield* failWork(new AccessDeniedError());
+    const grants = yield* step(() =>
+      ctx.db
+        .select()
+        .from(entityGrants)
+        .where(
+          and(
+            eq(entityGrants.organizationId, identity.organizationId),
+            eq(entityGrants.entityId, recordId),
+          ),
+        ),
+    );
+    basis.shareGrants = Object.fromEntries(
+      grants.map((grant) => [grant.actorEntityId, grant.level]),
+    );
+    if (basis.shareGrants[actorId] === "owner") return yield* failWork(new AccessDeniedError());
+  }
+  if (tool === "update_subscription" || tool === "unsubscribe") {
+    if (
+      session?.kind !== "dm" ||
+      action.input.threadId !== undefined ||
+      action.input.paused === false
+    )
+      return yield* failWork(new AccessDeniedError());
+    const [turn] = yield* step(() =>
+      ctx.db
+        .select({ agent: agentTurns.userAgentId })
+        .from(agentTurns)
+        .where(
+          and(
+            eq(agentTurns.id, turnId),
+            eq(agentTurns.agentActorEntityId, ctx.scope.actorEntityId),
+          ),
+        ),
+    );
+    if (!turn) return yield* failWork(new AccessDeniedError());
+    const id = z.uuid().parse(action.input.subscriptionId);
+    const watch = yield* step(() => editableSubscription(ctx, identity, turn.agent, id));
+    if (watch.destinationConversationId !== session.id || watch.automaticSlot !== null)
+      return yield* failWork(new AccessDeniedError());
+    basis.watchRevision = watch.revision;
+  }
+  if (tool === "attach_file") {
+    const { recordId, file } = mcpTools.attach_file.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    if (session?.kind !== "dm" || file.type !== "uploaded_file")
+      return yield* failWork(new AccessDeniedError());
+    yield* step(() => resolveAgentAttachments(ctx, identity, [file]));
+    const readers = yield* step(() =>
+      ctx.db
+        .select({ id: entities.entityId })
+        .from(entities)
+        .where(sql`${entities.entityId} in (${entityReaders(identity.organizationId, recordId)})`)
+        .orderBy(entities.entityId),
+    );
+    basis.attachmentReaders = readers.map((row) => row.id);
+  }
   if (source) basis.sourceMessageId = source.id;
   return basis;
 });
@@ -481,6 +607,7 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     ctx.db
       .select({
         revision: agentSessions.sourceRevision,
+        userAgentId: agentTurns.userAgentId,
         key: agentSessions.key,
         origin: agentSessions.originConversationId,
         destination: agentSessions.destinationConversationId,
@@ -510,6 +637,23 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
   if (canonicalJson(proposed.data) !== canonicalJson(current))
     return yield* failWork(new ConflictError(staleProposalError));
   yield* bindTargets(ctx, proposed.data);
+  if (current.watchRevision !== undefined) {
+    const revision = current.watchRevision;
+    const [bound] = yield* step(() =>
+      ctx.db
+        .update(agentSubscriptions)
+        .set({ revision })
+        .where(
+          and(
+            eq(agentSubscriptions.id, z.uuid().parse(action.input.subscriptionId)),
+            eq(agentSubscriptions.revision, revision),
+            eq(agentSubscriptions.userAgentId, source.userAgentId),
+          ),
+        )
+        .returning({ id: agentSubscriptions.id }),
+    );
+    if (!bound) return yield* failWork(new ConflictError(staleProposalError));
+  }
   const tool = proposableTool(action.tool);
   if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
   const noFileContent = async () => {
@@ -519,7 +663,7 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     ctx,
     identity,
     agent,
-    { kind: "proposal", id: proposal.id, turnId: proposal.turnId },
+    { kind: "proposal", id: proposal.id, turnId: proposal.turnId, userAgentId: source.userAgentId },
     { bytes: noFileContent, preview: noFileContent },
   );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.

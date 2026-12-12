@@ -113,7 +113,7 @@ export function localTime(
 }
 
 export const unsentAnswerNudge =
-  "Your owner's request still needs an answer in this conversation. Collect any delegated subagent results and finish the request. Do not repeat completed work. If you have an answer, send it now with the reply tool without reply.to. If blocked, explain what is missing with reply. If you already replied here, do not send a duplicate.";
+  "Finish the owner's unanswered request. Pending delegation is not a blocker. Collect the subagent result without posting progress. If you have the answer or a confirmed blocker, send it now with the reply tool, omitting to. Never repeat completed work or a sent reply.";
 
 const replyReminder =
   "Your owner reads only what you send with the reply tool. Plain text is not sent.";
@@ -151,6 +151,13 @@ export function renderEnvelope(turn: EnvelopeTurn) {
     );
   if (turn.kind === "interactive" && turn.items.some((item) => item.source === "owner_message"))
     parts.push(`<reminder>${replyReminder}</reminder>`);
+  else if (
+    turn.session === "thread" &&
+    turn.items.some((item) => item.source === "approval_result")
+  )
+    parts.push(
+      "<reminder>The owner sees the decision. Continue requested work, but don't post a receipt or repeat a status update.</reminder>",
+    );
   parts.push("</turn>");
   return parts.join("\n");
 }
@@ -343,7 +350,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       authorKind: "owner",
       body: [
         item.body ?? `Your owner made you responsible for record ${ref.entityId}.`,
-        "Read the current record, its parent context and linked source messages. Carry out the requested work, preserve other people's edits, and update progress only to match verified results. Report the result or a blocking question here; assignment alone is not a request to post progress in the record's discussion.",
+        "Read only the assigned record. Preserve others' edits. Report results or blockers privately with reply (omit to and topLevel).",
       ].join("\n"),
     };
   },

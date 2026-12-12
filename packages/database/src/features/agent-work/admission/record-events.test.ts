@@ -3,9 +3,11 @@ import { agentSubscriptions, agentTurns, agentWorkItems } from "../../../schema"
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { finishTurn } from "../host/lifecycle/finish";
 import { startTurn } from "../host/lifecycle/lifecycle";
 import { admit } from "./admission";
 import { goalLimits } from "./goal-budget";
@@ -13,6 +15,39 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+for (const report of [false, true])
+  test(`an open assignment needs a delivered private result (report=${report})`, async () => {
+    const x = await hostFixture(f);
+    const alice = f.forActor(f.alice);
+    const project = await alice.projects.create({ name: "Launch" });
+    const task = await alice.tasks.create({
+      title: "Check delivery",
+      projectEntityId: project.entityId,
+      assigneeActorEntityId: x.agent.actorId,
+    });
+    const [assignment] = await x.claim();
+    const id = assignment!.turn.id;
+    await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
+    if (report)
+      await executeAgentTool(
+        f.db,
+        { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+        "reply",
+        { requestId: crypto.randomUUID(), body: "Check delivery is assigned to me." },
+        { turnId: id, attempt: 1 },
+      );
+    const turn = await x.turnRow(id);
+    const ended = await x.run((tx) =>
+      finishTurn(tx, turn, { status: "completed" }, x.identity.deviceId, new Date()),
+    );
+    expect(ended?.status).toBe(report ? "completed" : "needs_attention");
+    expect((await alice.tasks.list(project.entityId))[0]).toMatchObject({
+      entityId: task.entityId,
+      status: "not_started",
+      assigneeActorEntityId: x.agent.actorId,
+    });
+  });
 
 test("a first assignment creates its private result destination and keeps comments in that task", async () => {
   const agent = await ownedAgent(f);

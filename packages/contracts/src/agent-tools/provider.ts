@@ -17,11 +17,8 @@ const server = {
   name: substrateMcpServerId,
   version: "1.0.0",
   instructions:
-    "Substrate holds workspace search, messages and the records of the enabled workspace apps. " +
-    "Call directly exposed tools, such as reply, as offered; do not discover them again. For a known operation use substrate search {name} for its exact schema. For an unknown operation use substrate search {query} for previews, then search {name}. Reuse schemas already in context. " +
-    "Run operations with substrate execute {name, input}; this is JSON, not JavaScript. Operation names are not native tool names. Harness discovery only loads missing Substrate entry tools. " +
-    "Substrate search discovers operations, not records. For workspace records, load search {name: 'search'} if needed, then execute {name: 'search', input} with the workspace query and filters. " +
-    "The substrate-* skills explain multi-step workflows. Only tools offered to this session are available.",
+    "Call directly exposed tools as offered. For a known operation load search {name}; for an unknown operation preview with search {query} first. Reuse schemas. " +
+    "Use execute {name, input} (JSON, not JavaScript). Operations are not native tool names. For records use execute {name: 'search', input}. See substrate-* skills for workflows.",
 };
 
 // oxlint-disable-next-line deslop/prefer-literal-union -- Workspace errors use an open string code; unknown codes need the default hint.
@@ -30,7 +27,7 @@ function errorHint(code: string) {
     case "NOT_FOUND":
       return "The record does not exist or you cannot access it. Find IDs with search or a list tool; do not guess IDs.";
     case "INVALID_INPUT":
-      return "Correct the input as the message says, then retry.";
+      return "Retry only for correctable input errors. Respect scope and permission refusals.";
     case "FILE_NOT_FOUND":
     case "FILE_OUTSIDE_FOLDERS":
     case "FILE_TOO_LARGE":

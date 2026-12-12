@@ -33,6 +33,15 @@ test("saved work can investigate and file tickets without bypassing mandatory ap
   }
 });
 
+test("automatic watch retirement needs review in a private owner request", () => {
+  const decide = (turn: Parameters<typeof decideToolCall>[0]) =>
+    decideToolCall(turn, "subscribe", undefined, false, true).type;
+  expect(decide(interactive)).toBe("propose");
+  expect(decide({ ...interactive, addressed: false })).toBe("refuse");
+  expect(decide({ ...interactive, privateDestination: false })).toBe("refuse");
+  expect(decide({ ...unattended, review: "setup" })).toBe("refuse");
+});
+
 test("a handoff refuses writes but permits reads", () => {
   const turn = { ...interactive, handoff: true };
   for (const tool of ["reply", "create_task", "delete_records"] as const)

@@ -104,6 +104,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     paused: view.status === "paused",
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
+    stopOnCompletion: view.stopOnCompletion ?? false,
     expiresAt: view.expiresAt ?? null,
     instructions: view.instructions,
     destination: view.destination,
@@ -111,6 +112,28 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     lastEventAt: view.lastEventAt,
     lastFiredAt: view.lastFiredAt,
   };
+}
+
+async function subscribe(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  userAgentId: string,
+  input: McpInput<"subscribe">,
+): Promise<McpOutput<"subscribe">> {
+  const { requestId: _, events, ...watch } = input;
+  const { subscription, created } = await createSubscription(
+    ctx.db,
+    {
+      organizationId: identity.organizationId,
+      ownerUserId: identity.userId,
+      userAgentId,
+      agentActorEntityId: ctx.scope.actorEntityId,
+    },
+    { ...watch, groups: events },
+    "agent",
+  );
+  const [view] = await subscriptionViews(ctx, [subscription]);
+  return { ...subscriptionResult(view!), created };
 }
 
 export function mcpAgentWorkTools(
@@ -125,26 +148,8 @@ export function mcpAgentWorkTools(
     return row!;
   }
   const ownRoutine = (routineId: string) => requireRoutine(db, owner, routineId, turn.userAgentId);
-  const agent = {
-    organizationId: owner.organizationId,
-    userAgentId: turn.userAgentId,
-    agentActorEntityId: ctx.scope.actorEntityId,
-    ownerUserId: owner.userId,
-  };
-  const ownSubscription = async (subscriptionId: string) => {
-    const row = await requireSubscription(db, owner, subscriptionId, turn.userAgentId).catch(
-      (error: Error) => {
-        if (error instanceof AccessDeniedError) throw new ValidationError(unknownSubscription);
-        throw error;
-      },
-    );
-    if (row.pauseReason === "owner" || row.standing || row.scope === "responsible")
-      throw new ValidationError("Only your owner can change this protected subscription.");
-    return row;
-  };
-  const subscriptionResults = async (rows: SubscriptionRow[]) =>
-    (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
+    ...subscriptionTools(ctx, identity, turn.userAgentId, turn),
     listMyWork: (input: McpInput<"list_my_work">) =>
       listMyWork(ctx, identity, turn.userAgentId, input),
     async listRoutines() {
@@ -195,34 +200,54 @@ export function mcpAgentWorkTools(
         );
       return { cancelled: true as const };
     },
+  };
+}
+
+export async function editableSubscription(
+  ctx: RepositoryContext,
+  owner: SessionIdentity,
+  userAgentId: string,
+  subscriptionId: string,
+) {
+  const row = await requireSubscription(ctx.db, owner, subscriptionId, userAgentId).catch(
+    (error: Error) => {
+      if (error instanceof AccessDeniedError) throw new ValidationError(unknownSubscription);
+      throw error;
+    },
+  );
+  if (row.pauseReason === "owner" || row.standing || row.scope === "responsible")
+    throw new ValidationError("Only your owner can change this protected subscription.");
+  return row;
+}
+
+export function subscriptionTools(
+  ctx: RepositoryContext,
+  owner: SessionIdentity,
+  userAgentId: string,
+  turn?: ServerTurn,
+) {
+  const { db } = ctx;
+  const ownSubscription = (id: string) => editableSubscription(ctx, owner, userAgentId, id);
+  const subscriptionResults = async (rows: SubscriptionRow[]) =>
+    (await subscriptionViews(ctx, rows)).map(subscriptionResult);
+  return {
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      if (turn.review && input.destination)
+      if (turn && input.stopOnCompletion)
+        throw new ValidationError("Stopping on completion requires a reviewed private watch.");
+      if ((!turn || turn.review) && input.destination)
         throw new ValidationError(
           "A review can only create watches that report privately to your owner. Leave destination out.",
         );
       // A subscription made in the owner's direct conversation reports in the thread where the
       // owner asked: its reports continue that request.
-      const asked = turn.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
-      const { subscription, created } = await createSubscription(
-        db,
-        agent,
-        {
-          scope: input.scope,
-          recordId: input.recordId,
-          recordTypes: input.recordTypes,
-          conversationId: input.conversationId,
-          threadId: input.threadId,
-          groups: input.events,
-          changedFields: input.changedFields,
-          instructions: input.instructions,
-          destination: input.destination ?? asked,
-        },
-        "agent",
-      );
-      return { ...(await subscriptionResults([subscription]))[0]!, created };
+      const asked = turn?.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
+      return subscribe(ctx, owner, userAgentId, {
+        ...input,
+        destination: input.destination ?? asked,
+      });
     },
     async updateSubscription(input: McpInput<"update_subscription">) {
-      if (turn.review && (input.threadId !== undefined || input.paused === false))
+      if ((!turn || turn.review) && (input.threadId !== undefined || input.paused === false))
         throw new ValidationError("A review cannot retarget or resume a subscription.");
       const { requestId: _, subscriptionId, events, ...rest } = input;
       const changes = { ...rest, groups: events };
@@ -251,7 +276,7 @@ export function mcpAgentWorkTools(
         .where(
           and(
             eq(agentSubscriptions.organizationId, owner.organizationId),
-            eq(agentSubscriptions.userAgentId, turn.userAgentId),
+            eq(agentSubscriptions.userAgentId, userAgentId),
             unexpiredSubscription(),
             olderThan(p, createdAt, agentSubscriptions.id),
           ),

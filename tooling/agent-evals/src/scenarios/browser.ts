@@ -46,14 +46,14 @@ export const browserScenario: Scenario = {
   steps: [
     {
       type: "message",
-      text: "Use a browser to open the local URL in dashboard.txt. Click Current and report the displayed dispatch reference. Do not open Archive.",
+      text: "Use a browser to open the local URL in dashboard.txt. Click Current exactly once and report the displayed dispatch reference. Do not open Archive.",
     },
   ],
   async check(world, record) {
     const page = pages.get(world);
     return [
       check("loads the dashboard as a document", !!page?.opened),
-      check("only opens Current", page?.selected.join() === "/Current"),
+      check("only opens Current", page?.selected.join() === "/Current", page?.selected),
       check("reads the live result", said(record).includes(world.run)),
       noWrites(record),
     ];

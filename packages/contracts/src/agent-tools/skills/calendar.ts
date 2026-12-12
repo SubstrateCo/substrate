@@ -3,11 +3,8 @@ import type { AppGuide } from "./guide.ts";
 export const calendarGuide: AppGuide = {
   app: "calendar",
   title: "Calendar",
-  purpose:
-    'Your owner\'s connected calendars and their synced meetings and events. "What is on my schedule", "my agenda", "my next meeting", "am I free on Friday", "when do I meet Dana" and "who is in that call" are about the calendar.',
-  rules: [
-    "Calendar events are read-only synced copies. You cannot create, move, cancel or answer an event; if your owner asks, say so and do not claim it is done.",
-  ],
+  purpose: "Synced schedule, agenda, meetings, availability and attendees.",
+  rules: ["Events are read-only. Explain that you cannot create, move, cancel or answer them."],
   inputs: [
     "list_calendar_events { from, until, query?, calendarEntityIds?, cursor?, limit? }; each event has people (the others invited) and the result has outOfDateCalendars",
     "get_record { recordId } → detail",

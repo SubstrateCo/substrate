@@ -26,7 +26,7 @@ import { interfaceVersions, interfaces } from "./schema";
 import { and, eq } from "drizzle-orm";
 
 /** Refuses a definition that would not render, with every problem at once. */
-function requireValidInterface(definition: InterfaceDefinition) {
+export function requireValidInterface(definition: InterfaceDefinition) {
   const issues = interfaceIssues(definition);
   if (issues.length) throw new ValidationError(formatInterfaceIssues(issues));
 }

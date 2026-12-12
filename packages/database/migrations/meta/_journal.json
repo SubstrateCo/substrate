@@ -484,6 +484,13 @@
       "when": 1797111891276,
       "tag": "0068_custom_agent_capacity",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797113814215,
+      "tag": "0069_task_watch_completion",
+      "breakpoints": true
     }
   ]
 }

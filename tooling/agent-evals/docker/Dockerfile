@@ -16,6 +16,11 @@ RUN curl -fsSL https://claude.ai/install.sh | bash
 # The OpenCode CLI that the opencode harness starts.
 ENV PATH=/home/bun/.opencode/bin:$PATH
 RUN curl -fsSL https://opencode.ai/v2/install | bash
+USER root
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends chromium \
+  && rm -rf /var/lib/apt/lists/*
+USER bun
 WORKDIR /work
 
 COPY --chown=bun:bun entrypoint.sh /usr/local/bin/evals-entrypoint

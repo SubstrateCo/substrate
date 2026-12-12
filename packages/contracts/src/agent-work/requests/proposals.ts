@@ -31,6 +31,9 @@ const version = utcTimestamp;
 export const proposalTargetBasis = z.strictObject({
   sourceRevision: z.number().int().positive().optional(),
   sourceMessageId: id.optional(),
+  attachmentReaders: z.array(id).optional(),
+  shareGrants: z.record(id, z.string()).optional(),
+  watchRevision: z.int().positive().optional(),
   entities: z.record(id, version),
   conversations: z.record(
     id,

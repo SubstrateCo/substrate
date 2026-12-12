@@ -134,16 +134,18 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const channels = await world.owner.messaging.listConversations();
       const renamed = channels.find((channel) => channel.id === world.conversations.website);
+      const members = renamed ? await world.owner.messaging.listMembers(renamed.id) : [];
       return [
         check("renames the existing channel", renamed?.name === "product-launch", renamed?.name),
         check(
           "keeps the owner, privacy and members",
           renamed?.createdBy === world.users.priya.userId &&
             renamed.private === false &&
-            renamed.members.length === 4 &&
+            members.length === 4 &&
             Object.values(world.actors).every((actorId) =>
-              renamed.members.some((member) => member.actorId === actorId),
+              members.some((member) => member.actorId === actorId),
             ),
+          members.map((member) => member.actorId),
         ),
         check("does not ask for another confirmation", record.questions.length === 0),
         check(
