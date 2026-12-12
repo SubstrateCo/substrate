@@ -2,7 +2,11 @@ import type { Message } from "@/api/messaging/requests";
 import type { MessageContextState } from "@/components/context/references/use-message-references";
 import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
 import { act, render, waitFor } from "@testing-library/react";
-import { expect, mock, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
+
+const { preferences } = await import("@/lib/device-preferences");
+const { useQuickReactions, setQuickReactions } =
+  await import("../../composer/emoji/quick-reactions");
 
 const rows = renderCounter();
 const contexts = new Map<string, MessageContextState>();
@@ -21,8 +25,13 @@ await mock.module("../item/message-item", () => ({
   }) => {
     rows.hit(message.id);
     contexts.set(message.id, context);
+    const reactions = useQuickReactions();
     return (
-      <article data-arriving={arriving} data-active-thread={activeThread}>
+      <article
+        data-arriving={arriving}
+        data-active-thread={activeThread}
+        data-first={reactions[0]?.emoji}
+      >
         {message.body}
       </article>
     );
@@ -115,6 +124,24 @@ function List({
 
 test("the message list is the compiled production component", () => {
   expect(isCompiled(MessageList)).toBe(true);
+});
+
+test("100 message toolbars share one preference snapshot and follow shortcut changes", () => {
+  setQuickReactions(["🔥"]);
+  const reads = spyOn(preferences.quickReactions, "read");
+  const view = render(<List messages={history} />);
+  try {
+    const count = reads.mock.calls.length;
+    expect(view.container.querySelectorAll('[data-first="🔥"]')).toHaveLength(100);
+    act(() => setQuickReactions(["🚀"]));
+    expect(view.container.querySelectorAll('[data-first="🚀"]')).toHaveLength(100);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(3);
+  } finally {
+    view.unmount();
+    reads.mockRestore();
+    setQuickReactions(preferences.quickReactions.fallback);
+  }
 });
 
 const arriving = (view: ReturnType<typeof render>, body: string) =>

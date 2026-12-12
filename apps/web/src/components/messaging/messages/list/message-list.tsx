@@ -16,6 +16,7 @@ import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-ancho
 import { useMessageRows } from "./use-message-rows";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { messageRows, timelineRows } from "@/components/messaging/messages/list/message-grouping";
 import { MessageRun } from "@/components/messaging/messages/list/message-run";
 import {
@@ -254,7 +255,7 @@ export function MessageList({
       onContextRetry={context.refetch}
     />
   );
-  return (
+  const list = (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={container}
@@ -347,6 +348,7 @@ export function MessageList({
       )}
     </div>
   );
+  return <QuickReactionProvider>{list}</QuickReactionProvider>;
 }
 
 /**

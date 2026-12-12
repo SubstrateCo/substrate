@@ -26,6 +26,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
 import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
@@ -102,7 +103,9 @@ export function ThreadPane({
           <>
             {!resource.data ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
-                <div className="shrink-0">{rootMessage}</div>
+                <div className="shrink-0">
+                  <QuickReactionProvider>{rootMessage}</QuickReactionProvider>
+                </div>
                 <MessageLoading label="Loading replies" />
               </div>
             ) : (
