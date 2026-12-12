@@ -111,7 +111,7 @@ test("admitted work links source messages; starts and final usage count once per
         cached_write_tokens: 10,
         reasoning_tokens: 5,
         usage_complete: true,
-        usage_source: "harness",
+        usage_source: "codex",
         attempt: 1,
       },
     },
@@ -267,13 +267,18 @@ test("recovery ends the prior attempt with unknown usage; context size is not to
     interruption: null,
     consumedItemIds: [],
     stillQueuedItemIds: [],
-    usage: { contextUsed: 500, contextWindow: 1000 },
+    usage: { model: "native-default", contextUsed: 500, contextWindow: 1000 },
   });
   expect(finished.analytics).toMatchObject([
-    { event: "agent_turn_finished", properties: { attempt: 2, duration_ms: expect.any(Number) } },
+    {
+      event: "agent_turn_finished",
+      properties: { attempt: 2, duration_ms: expect.any(Number), model: "native-default" },
+    },
     {
       event: "agent_usage_recorded",
       properties: {
+        model: "native-default",
+        usage_source: "claude",
         input_tokens: null,
         output_tokens: null,
         cached_input_tokens: null,

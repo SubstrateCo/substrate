@@ -147,7 +147,11 @@ class AcpAdapter {
     if (this.closed) return;
     if (update.type === "usage") {
       this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
+      const model = this.client.currentModel;
+      if (model) this.contextUsage.model = model;
       if (this.turnState) this.turnState.usage = this.contextUsage;
+      this.context.emit({ type: "usage.updated", usage: this.contextUsage }, this.scope());
+      return;
     }
     // ACP CompactionUpdate: v1 types.gen.d.ts:3907; v2:5199. IDs can overlap.
     if (update.type === "compaction") {
@@ -357,6 +361,8 @@ class AcpAdapter {
             consumedInputIds: turn.consumed,
           };
       const usage = { ...response.usage, ...turn.usage };
+      const model = this.client.currentModel;
+      if (model) usage.model = model;
       if (Object.keys(usage).length) result.usage = usage;
       return result;
     }).pipe(Effect.scoped);

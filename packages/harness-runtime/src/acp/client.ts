@@ -17,8 +17,10 @@ import type {
   AcpUpdate,
 } from "./driver.ts";
 import { Deferred, Effect } from "effect";
+import { z } from "zod";
 
 const { setupTimeoutMs, commandsWaitMs } = runtimeLimits.acp;
+const modelId = z.string().trim().min(1).max(500);
 
 function setupCall<A>(run: (signal: AbortSignal) => DriverCall<A>) {
   return Effect.abortSignal.pipe(
@@ -61,6 +63,13 @@ export class AcpClient {
   get sessionId() {
     if (!this.id) throw new HarnessError("not-connected", "The ACP session is not open.");
     return this.id;
+  }
+
+  get currentModel() {
+    const option = this.configOptions.find(
+      (entry) => entry.category === "model" && entry.type === "select",
+    );
+    return modelId.safeParse(option?.currentValue).data;
   }
 
   owns(sessionId: string | undefined) {

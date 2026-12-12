@@ -141,6 +141,11 @@ for (const version of [1, 2] as const) {
     const f = fixture(version, true);
     const adapter = await f.connect("");
     try {
+      const result = await adapter.turn(
+        { inputIds: ["input"], text: "go" },
+        { mode: "interactive" },
+      );
+      expect(result.usage).toMatchObject({ model: "small" });
       expect(f.calls("session/options")).toEqual([]);
       expect(f.calls("session/new")).toEqual([{ cwd: "C:/agent", mcpServers: [] }]);
       expect(f.calls("session/set_config_option")).toEqual([]);

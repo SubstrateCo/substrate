@@ -48,8 +48,8 @@ export interface TurnAnalyticsProperties extends AgentProperties {
   attempt: number;
   turn_kind: TurnKind;
   is_handoff: boolean;
-  /** Agent configuration when the event was recorded, not resolved runtime defaults. */
   harness: HarnessKind;
+  /** Native session model when reported, otherwise the agent configuration. */
   model: string | null;
 }
 
@@ -133,7 +133,7 @@ export interface AnalyticsEventProperties {
     cached_input_tokens: number | null;
     cached_write_tokens: number | null;
     reasoning_tokens: number | null;
-    usage_source: "harness";
+    usage_source: HarnessKind;
     usage_complete: boolean;
   };
 }
