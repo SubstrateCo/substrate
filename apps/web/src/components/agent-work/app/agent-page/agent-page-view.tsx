@@ -28,6 +28,7 @@ const viewOptions = [
 
 export function AgentPage({
   agentId,
+  enabled,
   name,
   avatar,
   status,
@@ -41,6 +42,7 @@ export function AgentPage({
   settings,
 }: {
   agentId: string;
+  enabled: boolean;
   name: string;
   avatar: AgentAvatarCode;
   status?: AgentStatusView;
@@ -57,8 +59,7 @@ export function AgentPage({
 }) {
   const { organizationId } = useWorkspaceScope();
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
-  const header =
-    status && agentHeaderStatus(status, agentDirectMessage(conversations, agentId)?.id);
+  const header = agentHeaderStatus(status, agentDirectMessage(conversations, agentId)?.id, enabled);
   const desktop = useMediaQuery("(min-width: 768px)");
   const current = settingsOpen ? "settings" : view;
   const changeView = (next: string) => {

@@ -197,6 +197,7 @@ export function AgentsWorkspace({
         agentId={selected.id}
         name={selected.name}
         avatar={selected.avatar}
+        enabled={selected.enabled}
         status={status(selected.id)}
         view={view}
         settingsOpen={!!settings}

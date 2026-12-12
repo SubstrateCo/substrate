@@ -203,19 +203,22 @@ export type AgentHeaderStatus = WorkStatus & {
 };
 
 export function agentHeaderStatus(
-  status: AgentStatusView,
+  status: AgentStatusView | undefined,
   homeConversationId: string | undefined,
+  enabled?: boolean,
 ): AgentHeaderStatus | null {
-  const { device } = status;
   const line = (tone: WorkTone, label: string, mood: WorkMood | null = null) => ({
     tone,
     label,
     mood,
     elsewhereConversationId: null,
   });
+  if (enabled === false) return line("attention", "Disabled");
+  if (!status) return null;
+  const { device } = status;
   if (status.state === "needs_you") return line("attention", "Needs you");
   if (!device) return line("idle", noDesktopLabel);
-  if (!device.online) return line("idle", `${device.name} is offline`);
+  if (!device.online) return line("attention", "Offline");
   if (status.state === "working") {
     const place = status.liveConversationId;
     return {

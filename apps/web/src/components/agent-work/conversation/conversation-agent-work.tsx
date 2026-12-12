@@ -94,8 +94,13 @@ export function ConversationAgentWork({
 
   const header = (threadId: string | null) => {
     const dmAgent = conversation.kind === "agent_dm" && threadId === null ? members[0] : undefined;
-    const dmStatus = dmAgent && statusByAgent.get(dmAgent.agentId);
-    const dmHeader = dmStatus && agentHeaderStatus(dmStatus, conversation.id);
+    if (!dmAgent) return null;
+    const agent = catalog?.agents.find((entry) => entry.id === dmAgent.agentId);
+    const dmHeader = agentHeaderStatus(
+      statusByAgent.get(dmAgent.agentId),
+      conversation.id,
+      agent?.enabled,
+    );
     // Working agents already appear in the workspace's top bar.
     if (dmHeader?.tone === "working" && !dmHeader.elsewhereConversationId) return null;
     return dmHeader ? <AgentHeaderStatus status={dmHeader} conversations={conversations} /> : null;
