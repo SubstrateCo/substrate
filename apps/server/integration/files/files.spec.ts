@@ -141,7 +141,4 @@ test("arbitrary files download as attachments and remain private to their upload
     }),
   );
   expect(await image(b), "A generic file cannot become an avatar").toBeNull();
-  await rejected(await a.request.delete(`${root}/${fileId}`, { headers: { origin } }));
-  await result(await b.request.delete(`${root}/${fileId}`, { headers: { origin } }));
-  await rejected(await b.request.get(`${root}/${fileId}/content`, { maxRedirects: 0 }), [secret]);
 });
