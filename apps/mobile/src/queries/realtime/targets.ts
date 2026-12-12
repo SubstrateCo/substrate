@@ -180,7 +180,6 @@ export function realtimeTargets(
     case "notifications":
     case "notification-preferences":
     case "presence-preferences":
-    case "presence-calls":
     case "session":
     case "access":
     case "interfaces":

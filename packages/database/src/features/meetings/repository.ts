@@ -31,7 +31,6 @@ import {
   type MeetingSession,
 } from "./access";
 import { demanded, receives } from "./demand";
-import { hintCallPresence, hintEndpointPresence } from "./presence";
 import {
   hasAnyPendingMeetingRings,
   reconcileMeetingRings,
@@ -255,7 +254,6 @@ async function retireEndpoint(
     else await hintEndpoint(db, endpoint.id);
   }
   if (updated && call) hintCallMessage(db, call);
-  if (updated && !endpoint.endedAt) await hintEndpointPresence(db, endpoint);
   const tracks = await db
     .select()
     .from(meetingTracks)
@@ -786,7 +784,6 @@ function meetingRepository(
           .returning();
         const state = await reconcileCall(tx, call, members);
         if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
-        if (member.userId) hintCallPresence(tx, member.userId);
         const started = !call.messageId;
         if (started) {
           const [message] = await tx

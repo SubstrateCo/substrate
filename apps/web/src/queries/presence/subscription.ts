@@ -6,8 +6,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/queries/keys";
 
 export type PresenceSnapshot = Readonly<Partial<Record<string, PresenceState>>>;
-/** The watched actors who are in a call. An actor who is not has no entry. */
-export type PresenceCallsSnapshot = Readonly<Partial<Record<string, true>>>;
 export type PresencePriority = "background" | "foreground" | "self";
 
 export function selectActorPresence<T>(
@@ -33,7 +31,6 @@ export function createPresenceSubscription({
   schedule?: (callback: () => void) => void;
 }) {
   const key = queryKeys.presenceSnapshot(organizationId);
-  const callsKey = queryKeys.presenceCalls(organizationId);
   const registrations = new Map<
     symbol,
     {
@@ -50,7 +47,6 @@ export function createPresenceSubscription({
   let generation = 0;
   const clear = () => {
     queryClient.setQueryData<PresenceSnapshot>(key, {});
-    queryClient.setQueryData<PresenceCallsSnapshot>(callsKey, {});
   };
 
   const watching = () => ready && !hidden && !disposed;
@@ -70,9 +66,6 @@ export function createPresenceSubscription({
     if (force) clear();
     else {
       queryClient.setQueryData<PresenceSnapshot>(key, (previous = {}) =>
-        selectActorPresence(previous, next),
-      );
-      queryClient.setQueryData<PresenceCallsSnapshot>(callsKey, (previous = {}) =>
         selectActorPresence(previous, next),
       );
     }
@@ -152,24 +145,15 @@ export function createPresenceSubscription({
         event.organizationId === organizationId
       ) {
         const previous = queryClient.getQueryData<PresenceSnapshot>(key);
-        const previousCalls = queryClient.getQueryData<PresenceCallsSnapshot>(callsKey);
         let next: Partial<Record<string, PresenceState>> | undefined;
-        let nextCalls: Partial<Record<string, true>> | undefined;
-        const calls = new Set(event.calls);
         for (const [actorId, state] of event.entries) {
           if (!watched.includes(actorId)) continue;
           if ((next ?? previous)?.[actorId] !== state) {
             next ??= { ...previous };
             next[actorId] = state;
           }
-          const inCall = calls.has(actorId);
-          if (Boolean((nextCalls ?? previousCalls)?.[actorId]) === inCall) continue;
-          nextCalls ??= { ...previousCalls };
-          if (inCall) nextCalls[actorId] = true;
-          else delete nextCalls[actorId];
         }
         if (next) queryClient.setQueryData(key, next);
-        if (nextCalls) queryClient.setQueryData(callsKey, nextCalls);
       }
     },
     dispose() {

@@ -6,12 +6,11 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
+import { PersonAvatar } from "@/components/people/person-avatar";
+import { AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { actorIdentity } from "@/lib/actors/identity";
 import { callSummariesOptions } from "@/queries/meetings/summaries";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { Video } from "lucide-react";
 
 const CallsContext = createContext<ReadonlyMap<string, ConversationCallSummary>>(new Map([]));
 
@@ -35,27 +34,18 @@ export function SidebarCallPreview({ conversationId }: { conversationId: string 
 }
 
 export function ConversationCallPreview({ summary }: { summary: ConversationCallSummary }) {
-  const others = summary.participantCount - summary.participants.length;
-  const names = summary.participants.map((person) => person.name).join(", ");
+  const participants = summary.participants.slice(0, 3);
+  const others = summary.participantCount - participants.length;
+  const names = participants.map((person) => person.name).join(", ");
   const label = `Call running · ${names}${others > 0 ? ` and ${others} ${others === 1 ? "other" : "others"}` : ""}`;
   return (
     <ActionTooltip label={label}>
-      <span
-        role="img"
-        aria-label={label}
-        className="inline-flex shrink-0 items-center gap-1 md:mr-6"
-      >
-        <Video aria-hidden="true" className="size-3.5 text-success" />
-        <ActorAvatarStack
-          actors={summary.participants.map((person) => ({
-            key: person.actorId,
-            actor: actorIdentity(person),
-          }))}
-          limit={3}
-          total={summary.participantCount}
-          surface="rail"
-        />
-      </span>
+      <AvatarGroup role="img" aria-label={label} className="shrink-0 md:mr-6">
+        {participants.map((person) => (
+          <PersonAvatar key={person.actorId} name={person.name} image={person.image} size="xs" />
+        ))}
+        {others > 0 && <AvatarGroupCount>+{others}</AvatarGroupCount>}
+      </AvatarGroup>
     </ActionTooltip>
   );
 }

@@ -198,7 +198,7 @@ test("presence consumers see only their actors and stay unchanged when other act
   }
 });
 
-test("100 identical visible updates write only the initial presence and call state, and call end still clears", () => {
+test("100 identical visible updates write only the initial presence state", () => {
   const f = fixture();
   f.subscription.register(["alice"]);
   f.subscription.receive({ type: "ready", version: 1 });
@@ -212,21 +212,10 @@ test("100 identical visible updates write only the initial presence and call sta
       version: 1,
       organizationId: "workspace",
       entries: [["alice", "active"]],
-      calls: ["alice"],
     });
   }
-  const key = queryKeys.presenceCalls("workspace");
   expect(f.read()).toEqual({ alice: "active" });
-  expect(f.queryClient.getQueryData(key)).toEqual({ alice: true });
-  expect(writes).toBe(2);
-  f.subscription.receive({
-    type: "presence",
-    version: 1,
-    organizationId: "workspace",
-    entries: [["alice", "active"]],
-  });
-  expect(f.queryClient.getQueryData(key)).toEqual({});
-  expect(writes).toBe(3);
+  expect(writes).toBe(1);
   unsubscribe();
   f.queryClient.clear();
 });
@@ -426,35 +415,6 @@ test("a replacement clears removed and omitted actors, and ignores events from a
     entries: [["alice", "active"]],
   });
   expect(f.read()).toEqual({});
-  f.queryClient.clear();
-});
-
-test("an entry without its actor in calls ends that actor's call, and a disconnect forgets every call", () => {
-  const f = fixture();
-  f.subscription.register(["alice", "bob"]);
-  f.flush();
-  f.subscription.receive({ type: "ready", version: 1 });
-  const calls = () => f.queryClient.getQueryData(queryKeys.presenceCalls("workspace"));
-  f.subscription.receive({
-    type: "presence",
-    version: 1,
-    organizationId: "workspace",
-    entries: [
-      ["alice", "active"],
-      ["bob", "away"],
-    ],
-    calls: ["alice", "bob"],
-  });
-  expect(calls()).toEqual({ alice: true, bob: true });
-  f.subscription.receive({
-    type: "presence",
-    version: 1,
-    organizationId: "workspace",
-    entries: [["alice", "active"]],
-  });
-  expect(calls()).toEqual({ bob: true });
-  f.subscription.receive({ type: "status", status: "disconnected" });
-  expect(calls()).toEqual({});
   f.queryClient.clear();
 });
 
