@@ -4,12 +4,12 @@ import { BackgroundWorkError } from "../../shared/background-work-error";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { decideAddressee } from "./decision-gateway";
-import type { LanguageModel } from "ai";
+import type { Experimental_DecisionModel } from "ai";
 import { Clock, Effect } from "effect";
 
 interface Dependencies {
   db: Database;
-  model: LanguageModel | null | undefined;
+  model: Experimental_DecisionModel;
   publish: CommittedPublisher;
 }
 
@@ -25,10 +25,9 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
   const claim = yield* persist(() => claimThreadReply(db, new Date(now)));
   if (!claim) return;
   // Only inference is interruptible. Finish the lease even if the provider stalls.
-  const target =
-    model && claim.packet
-      ? yield* Effect.interruptible(decideAddressee(model, claim.packet))
-      : null;
+  const target = claim.packet
+    ? yield* Effect.interruptible(decideAddressee(model, claim.packet))
+    : null;
   const finished = yield* Clock.currentTimeMillis;
   const committed = yield* persist(() => claim.complete(target, new Date(finished)));
   yield* persist(() => publish(committed));

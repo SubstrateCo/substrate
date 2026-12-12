@@ -1,5 +1,5 @@
 {
-  "id": "54d87a00-001b-4c17-8fcc-52910d486dda",
+  "id": "20559b5b-e920-4f8c-bfdf-41ce49aae9ac",
   "prevId": "e1d1198c-b0ea-4670-8633-5c93d5db1b7e",
   "version": "7",
   "dialect": "postgresql",
@@ -5533,6 +5533,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reply_to_message_id": {
+          "name": "reply_to_message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "needs_mention": {
+          "name": "needs_mention",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "edited_at": {
           "name": "edited_at",
           "type": "timestamp with time zone",
@@ -5566,6 +5579,28 @@
         }
       },
       "indexes": {
+        "messaging_reply_target_idx": {
+          "name": "messaging_reply_target_idx",
+          "columns": [
+            {
+              "expression": "reply_to_message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"messaging_messages\".\"reply_to_message_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "messaging_attention_due_idx": {
           "name": "messaging_attention_due_idx",
           "columns": [
@@ -5759,6 +5794,21 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "messaging_reply_target_fk": {
+          "name": "messaging_reply_target_fk",
+          "tableFrom": "messaging_messages",
+          "tableTo": "messaging_messages",
+          "columnsFrom": [
+            "conversation_id",
+            "reply_to_message_id"
+          ],
+          "columnsTo": [
+            "conversation_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "cascade"
+        },
         "messaging_messages_author_organization_id_author_actor_entity_id_actors_organization_id_entity_id_fk": {
           "name": "messaging_messages_author_organization_id_author_actor_entity_id_actors_organization_id_entity_id_fk",
           "tableFrom": "messaging_messages",
@@ -5847,6 +5897,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "messaging_reply_requires_thread": {
+          "name": "messaging_reply_requires_thread",
+          "value": "\"messaging_messages\".\"reply_to_message_id\" is null or \"messaging_messages\".\"thread_id\" is not null"
+        },
         "messaging_settled_check": {
           "name": "messaging_settled_check",
           "value": "(\"messaging_messages\".\"settled_at\" IS NULL) = (\"messaging_messages\".\"settled_by_actor_entity_id\" IS NULL) AND (\"messaging_messages\".\"settled_at\" IS NULL OR \"messaging_messages\".\"thread_id\" IS NULL)"
@@ -9505,67 +9559,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.user_agent_triggers": {
-      "name": "user_agent_triggers",
-      "schema": "",
-      "columns": {
-        "user_agent_id": {
-          "name": "user_agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "user_agent_triggers_user_agent_id_user_agents_id_fk": {
-          "name": "user_agent_triggers_user_agent_id_user_agents_id_fk",
-          "tableFrom": "user_agent_triggers",
-          "tableTo": "user_agents",
-          "columnsFrom": [
-            "user_agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "user_agent_triggers_user_agent_id_kind_pk": {
-          "name": "user_agent_triggers_user_agent_id_kind_pk",
-          "columns": [
-            "user_agent_id",
-            "kind"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.agent_sessions": {
       "name": "agent_sessions",
       "schema": "",
@@ -9650,6 +9643,54 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "goal_starts": {
+          "name": "goal_starts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_tool_calls": {
+          "name": "goal_tool_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_proposals": {
+          "name": "goal_proposals",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_tokens": {
+          "name": "goal_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_elapsed_ms": {
+          "name": "goal_elapsed_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "report_sent": {
+          "name": "report_sent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "source_revision": {
+          "name": "source_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "reset_reason": {
           "name": "reset_reason",
@@ -10763,6 +10804,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "allow_report": {
+          "name": "allow_report",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "destination_conversation_id": {
           "name": "destination_conversation_id",
           "type": "uuid",
@@ -11033,6 +11081,27 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "standing": {
+          "name": "standing",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "allow_report": {
+          "name": "allow_report",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "status": {
           "name": "status",

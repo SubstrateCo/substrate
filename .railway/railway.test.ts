@@ -28,8 +28,11 @@ test("the existing web deployment owns both frontend domains and rebuilds both S
     ADMIN_HOST: { type: "literal", value: "admin.substrateco.xyz" },
   });
   expect(api.variables).toMatchObject({
+    AI_GATEWAY_API_KEY: { type: "preserve" },
+    AGENT_DECISION_MODEL: { type: "literal", value: "typesafe-ai/jev-1.14.0" },
     FRONTEND_ORIGINS: { type: "literal", value: "https://admin.substrateco.xyz" },
   });
+  expect(web.variables).not.toHaveProperty("AI_GATEWAY_API_KEY");
   expect(resources.some((r) => r.type === "service" && r.name === "admin")).toBe(false);
 });
 

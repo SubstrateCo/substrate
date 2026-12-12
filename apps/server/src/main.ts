@@ -133,7 +133,7 @@ const program = runServer(
         routines: { wake: () => runSync(routineScheduler.wake()) },
         threadDecisions: { wake: () => runSync(threadDecisions.wake()) },
       });
-      const gateway = environment.decisionGateway && decisionModel(environment.decisionGateway);
+      const gateway = decisionModel(environment.decisionGateway);
       const threadDecisions = yield* createThreadDecisions({ db, model: gateway, publish }).pipe(
         Effect.provideService(Scope.Scope, lifecycle.workers),
       );

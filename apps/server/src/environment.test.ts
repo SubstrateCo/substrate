@@ -48,6 +48,8 @@ const production = {
 describe("server environment", () => {
   test.each([
     "SERVER_PORT",
+    "AI_GATEWAY_API_KEY",
+    "AGENT_DECISION_MODEL",
     "VALKEY_URL",
     "SMTP_USER",
     "SMTP_PASSWORD",
@@ -77,6 +79,10 @@ describe("server environment", () => {
     const config = parse(production);
     expect(config.smtp.auth).toEqual({ user: "user", pass: "password" });
     expect(config.posthogApiKey).toBe("phc_test");
+    expect(config.decisionGateway).toEqual({
+      apiKey: testEnvironment.AI_GATEWAY_API_KEY,
+      model: testEnvironment.AGENT_DECISION_MODEL,
+    });
     expect(config.meetingSfu.appId).toBe("app");
     expect(config.meetingTurn.keyId).toBe("key");
     expect(config.push.publicKey).toBe("public");

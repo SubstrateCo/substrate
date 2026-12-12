@@ -59,7 +59,7 @@ The server rechecks membership, visibility, billing and freshness after the call
 
 The [Effect worker](../apps/server/src/v1/agent-work/thread-decisions.ts) wakes after the message commits. It claims a 30-second lease, then calls the Vercel AI SDK outside the transaction. After eight seconds it aborts the model request and resolves without a recipient. A recovery scan picks up abandoned leases. Replies older than five minutes expire without inference.
 
-Set `AI_GATEWAY_API_KEY` and `AGENT_DECISION_MODEL` (a Gateway `provider/model` identifier) on the server. Choose a model that supports structured JSON output. Without both settings, explicit and deterministic routing still work. Decision models are separate from the agent's execution and memory models.
+The API server requires `AI_GATEWAY_API_KEY` and `AGENT_DECISION_MODEL` at startup. Railway preserves the API service secret and sets `AGENT_DECISION_MODEL=typesafe-ai/jev-1.14.0`. Jev answers one multiple-choice question through the AI SDK decision API. Decision models are separate from the agent's execution and memory models.
 
 ## Waiting and resuming
 

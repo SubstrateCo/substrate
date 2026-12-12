@@ -85,8 +85,8 @@ const variables = z
     S3_ACCESS_KEY_ID: nonblank,
     S3_SECRET_ACCESS_KEY: nonblank,
     VALKEY_URL: nonblank,
-    AI_GATEWAY_API_KEY: nonblank.optional(),
-    AGENT_DECISION_MODEL: nonblank.optional(),
+    AI_GATEWAY_API_KEY: nonblank,
+    AGENT_DECISION_MODEL: nonblank,
     SUBSTRATE_CLIENT_IP_SOURCE: z.enum(ipSources).default("direct"),
     REALTIME_CHANNEL: z.string().default("substrate:realtime:v1"),
     POSTHOG_API_KEY: z.string().trim().min(1),
@@ -229,10 +229,7 @@ const variables = z
       ],
       authSecret: env.BETTER_AUTH_SECRET,
       databaseURL: env.DATABASE_URL,
-      decisionGateway:
-        env.AI_GATEWAY_API_KEY && env.AGENT_DECISION_MODEL
-          ? { apiKey: env.AI_GATEWAY_API_KEY, model: env.AGENT_DECISION_MODEL }
-          : null,
+      decisionGateway: { apiKey: env.AI_GATEWAY_API_KEY, model: env.AGENT_DECISION_MODEL },
       databasePoolSize: env.DATABASE_POOL_SIZE,
       measureWork: env.SUBSTRATE_MEASURE_WORK,
       fetchLinkTitles: env.SUBSTRATE_FETCH_LINK_TITLES,

@@ -1,1 +1,0 @@
-CREATE INDEX "messaging_reply_target_idx" ON "messaging_messages" USING btree ("reply_to_message_id","conversation_id") WHERE "messaging_messages"."reply_to_message_id" is not null;
