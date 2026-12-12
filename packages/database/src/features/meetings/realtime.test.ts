@@ -63,7 +63,7 @@ async function durable(committed: Committed<unknown>) {
   expect(stored?.changes.map(({ id: _id, ...hint }) => hint)).toEqual(committed.hints);
 }
 
-test("starting and ending a call hint the conversation; joining and leaving hint the call", async () => {
+test("starting, ending, joining and leaving hint the conversation roster", async () => {
   const { alice, bob, joined, a } = await started();
   const messageHint: RealtimeHint = {
     audience: ["conversation", a.conversationId],
@@ -71,7 +71,7 @@ test("starting and ending a call hint the conversation; joining and leaving hint
     messageId: joined.result.snapshot.call!.threadId,
     threadId: null,
   };
-  const inCall = [callHint(a.conversationId), messageHint];
+  const inCall = [conversationHint(a.conversationId), messageHint];
   const expected = [conversationHint(a.conversationId), messageHint];
   expect(joined.hints).toHaveLength(5);
   expect(joined.hints).toEqual(
@@ -275,7 +275,7 @@ test("the sweep hints when an expired endpoint is retired", async () => {
     .where(eq(meetingEndpoints.id, second.result.participantId));
   const swept = await Array.fromAsync(sweepMeetingState(f.db));
   expect(swept.flatMap((committed) => committed.hints)).toEqual([
-    callHint(a.conversationId),
+    conversationHint(a.conversationId),
     {
       audience: ["conversation", a.conversationId],
       domain: "messaging",

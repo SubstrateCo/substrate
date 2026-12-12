@@ -12,7 +12,6 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { PersonCall } from "@/components/presence/person-call";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -172,9 +171,6 @@ function PersonHoverCardBody({
         state={state}
         name={name}
         profile={data}
-        call={
-          data?.type === "human" && <PersonCall organizationId={organizationId} actorId={actorId} />
-        }
         action={
           canMessage && (
             <Tooltip>
@@ -259,14 +255,11 @@ function PersonCard({
   name,
   profile,
   action,
-  call,
 }: {
   state: "loading" | "unavailable" | "ready";
   name: string;
   profile?: PersonCardProfile;
   action?: ReactNode;
-  /** Where the person's call is, while they are in one. */
-  call?: ReactNode;
 }) {
   if (state === "loading")
     return (
@@ -317,7 +310,6 @@ function PersonCard({
           secondary && <p className="text-xs wrap-anywhere text-muted-foreground">{secondary}</p>
         }
       />
-      {call}
       {profile.agent?.ownerName && (
         <p className="text-xs wrap-anywhere text-muted-foreground">
           Owned by <span className="font-medium text-foreground">{profile.agent.ownerName}</span>

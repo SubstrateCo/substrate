@@ -293,7 +293,7 @@ function standalone(
       /** From the facts the workspace resolution already read: no statement. */
       notice: () => billingNotice(resolved.billing, new Date()),
     },
-    meetings: domain("meetings", ["verifyAccess", "snapshot"]),
+    meetings: domain("meetings", ["verifyAccess", "snapshot", "summaries"]),
     meetingRings: {
       ...meetingRings,
       inbox: async () => {

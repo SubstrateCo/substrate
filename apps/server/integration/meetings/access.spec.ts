@@ -91,3 +91,18 @@ test("meeting access requires channel consent as well as a global connection", a
   await connect();
   expect((await snapshot(partner)).status()).toBe(404);
 });
+
+test("call summaries require a signed-in member of the requested workspace", async ({
+  actors,
+  request,
+}) => {
+  const owner = actors.owner;
+  const params = { organizationId: owner.organizationId };
+  expect((await request.get("/api/v1/meetings/summaries", { params })).status()).toBe(401);
+  expect(
+    (await actors.recipient.request.get("/api/v1/meetings/summaries", { params })).status(),
+  ).toBe(403);
+  const allowed = await owner.request.get("/api/v1/meetings/summaries", { params });
+  expect(allowed.ok(), await allowed.text()).toBe(true);
+  expect(await allowed.json()).toEqual({ success: true, data: [] });
+});

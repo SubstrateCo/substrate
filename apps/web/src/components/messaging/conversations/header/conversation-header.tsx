@@ -16,8 +16,7 @@ import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/s
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PeopleFilter } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
-import { CallMark } from "@/components/presence/call-mark";
-import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
+import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -175,14 +174,12 @@ function MemberRows({
     .filter((member) => member.type === "human")
     .map((member) => member.actorId);
   const presence = useActorPresence(people, "foreground");
-  const calls = useActorCalls(people);
   const long = members.length > peopleFilterThreshold;
   const row = (member: HeaderMember) => (
     <PersonRow
       key={member.actorId}
       actor={actorIdentity(member)}
       presence={member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined}
-      inCall={!!calls[member.actorId]}
       remove={memberRemoval?.(member)}
     />
   );
@@ -318,19 +315,11 @@ export function ConversationHeader({
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
-  const calls = useActorCalls(actorId ? [actorId] : []);
-  let heading = title;
-  if (actorId && calls[actorId])
-    heading = (
-      <>
-        {title} <CallMark />
-      </>
-    );
   return (
     <PageHeader
       variant="pane"
       leading={<MobileBackButton label="Back to conversations" />}
-      title={heading}
+      title={title}
       icon={
         visibility && visibility.kind !== "channel" && members.length > 0 ? (
           <ConversationAvatar

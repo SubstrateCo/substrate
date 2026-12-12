@@ -144,7 +144,10 @@ test("call changes mark cached call data stale but refetch only participants", (
     { queryKey, refetchType: "none" },
     { queryKey, inCall: true },
   ]);
-  expect(policy.targets({ ...event, scope: undefined }, "user")).toEqual([{ queryKey }]);
+  expect(policy.targets({ ...event, scope: undefined }, "user")).toEqual([
+    { queryKey },
+    { queryKey: queryKeys.conversationCalls("org") },
+  ]);
   expect(policy.targets({ ...event, conversationId: undefined }, "user")).toEqual([
     { queryKey: queryKeys.meetingRings("org") },
   ]);

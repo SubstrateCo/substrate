@@ -13,6 +13,7 @@ import {
   meetingJoinInput,
   meetingExtendInput,
 } from "@substrate/contracts/meetings";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -23,6 +24,9 @@ import { Hono } from "hono";
 export function createMeetingRoutes(service: MeetingService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
     .route("/partytracks", createPartytracksRoutes(service, scopes))
+    .get("/summaries", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
+      respond(c, await service.summaries(c.var.scope)),
+    )
     .get("/snapshot", v("query", meetingTargetInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.snapshot(c.var.scope, c.req.valid("query"))),
     )

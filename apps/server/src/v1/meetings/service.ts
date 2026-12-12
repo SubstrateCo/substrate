@@ -235,6 +235,9 @@ export function createMeetingService({
   }
   return {
     partytracks: createPartytracksService({ db, publish, sfu }),
+    summaries(this: void, scope: WorkspaceScope) {
+      return serviceResult(() => scope.repositories.meetings.summaries());
+    },
     enable(this: void, scope: WorkspaceScope, input: Target) {
       return serviceResult(() =>
         scope.repositories.meetings.enable(input.conversationId).then(publish),

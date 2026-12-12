@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { CallMark } from "@/components/presence/call-mark";
 import {
   Item,
   ItemActions,
@@ -25,7 +24,6 @@ export function PersonRow({
   actor,
   meta,
   presence,
-  inCall = false,
   level,
   remove,
   disabled = false,
@@ -36,7 +34,6 @@ export function PersonRow({
   actor: ActorIdentity;
   meta?: ReactNode;
   presence?: PresenceState | "unknown";
-  inCall?: boolean;
   level?: ReactNode;
   remove?: { label: string; icon?: ReactNode; onRemove: () => void };
   disabled?: boolean;
@@ -56,7 +53,6 @@ export function PersonRow({
             <span className="truncate" title={actorLabel(actor)}>
               {name}
             </span>
-            {inCall && <CallMark />}
           </ItemTitle>
           {meta && (
             <ItemDescription>

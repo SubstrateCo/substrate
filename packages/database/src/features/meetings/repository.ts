@@ -45,6 +45,7 @@ import {
   meetingEndpoints,
   meetingTracks,
 } from "./schema";
+import { conversationCallSummaries } from "./summaries";
 import { meetingUsageSessions } from "./usage.schema";
 import {
   and,
@@ -184,8 +185,8 @@ async function closeTracks(db: DatabaseExecutor, ids: string[]) {
 }
 
 /**
- * A change of the call itself. `inCall` marks a change that only the call's participants see: who
- * is in it, their tracks or what they receive. A call that starts or ends has no scope.
+ * A change of the call itself. `inCall` marks participant-only changes to tracks or receive state.
+ * Roster changes, starts and ends have no scope.
  */
 function hintCall(
   db: DatabaseExecutor,
@@ -250,7 +251,7 @@ async function retireEndpoint(
     )
     .returning();
   if (updated || demands.length) {
-    if (call) hintCall(db, call);
+    if (call) hintCall(db, call, !updated);
     else await hintEndpoint(db, endpoint.id);
   }
   if (updated && call) hintCallMessage(db, call);
@@ -679,6 +680,10 @@ function meetingRepository(
     return renewed;
   }
   return {
+    async summaries() {
+      await resolveWorkspace(db);
+      return conversationCallSummaries(db, identity);
+    },
     async verifyAccess(conversationId: string, threadId?: string) {
       await access(db, conversationId, threadId);
     },
@@ -822,7 +827,7 @@ function meetingRepository(
             effectsFor(tx).hint(hint);
           await ringMeetingMembers(tx, call, endpoint, members);
         }
-        hintCall(tx, call, !started);
+        hintCall(tx, call, false);
         if (!started) hintCallMessage(tx, call);
         return {
           replacedParticipantIds: replaced.map((item) => item.id),

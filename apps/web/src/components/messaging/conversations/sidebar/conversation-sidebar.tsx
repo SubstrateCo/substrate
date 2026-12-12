@@ -29,9 +29,9 @@ import {
 } from "@/components/layout/page-layout";
 import { rowTitleVariants } from "@/components/layout/row-state";
 import { useNavigationPrefetch } from "@/components/layout/use-navigation-prefetch";
+import { SidebarCalls, SidebarCallPreview } from "@/components/meetings/conversation/sidebar-calls";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { CallMark } from "@/components/presence/call-mark";
-import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
+import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -204,100 +204,102 @@ export function ConversationSidebar({
     return null;
   };
   return (
-    <PageSidebar id={sidebarId} aria-label="Conversations" aria-busy={loading}>
-      <PageSidebarHeader
-        title={archived ? "Archived channels" : "Messages"}
-        leading={
-          archived &&
-          onBackToMessages && (
-            <IconAction label="Back to messages" onClick={onBackToMessages}>
-              <ArrowLeft />
-            </IconAction>
-          )
-        }
-        actions={
-          showList &&
-          !archived && (
-            <>
-              <NewConversationAction onCreate={onCreate ?? (() => links.organizer.onCreate())} />
-              {onShowArchived && <MessagesSidebarMenu onArchived={onShowArchived} />}
-            </>
-          )
-        }
-      />
-      {showList && archived && (
-        <PageSidebarContent onKeyDown={moveBetweenConversations}>
-          <section aria-label="Archived channels">
-            <div className="mt-1 flex flex-col gap-0.5">
-              {loading && <ConversationSidebarLoadingRow />}
-              {conversations.map((conversation) => (
-                <ConversationSidebarItem
-                  key={conversation.id}
-                  conversation={conversation}
-                  filed={false}
-                  sectionLabel="Archived channels"
-                  {...rowLinks(links, conversation)}
-                />
-              ))}
-              {!loading && !conversations.length && (
-                <ContentNotice
-                  variant="compact"
-                  title="No archived channels"
-                  description="Channels you archive will appear here."
+    <SidebarCalls>
+      <PageSidebar id={sidebarId} aria-label="Conversations" aria-busy={loading}>
+        <PageSidebarHeader
+          title={archived ? "Archived channels" : "Messages"}
+          leading={
+            archived &&
+            onBackToMessages && (
+              <IconAction label="Back to messages" onClick={onBackToMessages}>
+                <ArrowLeft />
+              </IconAction>
+            )
+          }
+          actions={
+            showList &&
+            !archived && (
+              <>
+                <NewConversationAction onCreate={onCreate ?? (() => links.organizer.onCreate())} />
+                {onShowArchived && <MessagesSidebarMenu onArchived={onShowArchived} />}
+              </>
+            )
+          }
+        />
+        {showList && archived && (
+          <PageSidebarContent onKeyDown={moveBetweenConversations}>
+            <section aria-label="Archived channels">
+              <div className="mt-1 flex flex-col gap-0.5">
+                {loading && <ConversationSidebarLoadingRow />}
+                {conversations.map((conversation) => (
+                  <ConversationSidebarItem
+                    key={conversation.id}
+                    conversation={conversation}
+                    filed={false}
+                    sectionLabel="Archived channels"
+                    {...rowLinks(links, conversation)}
+                  />
+                ))}
+                {!loading && !conversations.length && (
+                  <ContentNotice
+                    variant="compact"
+                    title="No archived channels"
+                    description="Channels you archive will appear here."
+                  />
+                )}
+              </div>
+            </section>
+          </PageSidebarContent>
+        )}
+        {showList && !archived && (
+          <SidebarDrag
+            onDrop={(conversationId, target) => {
+              const conversation = conversations.find((item) => item.id === conversationId);
+              if (!conversation) return;
+              if (target.row) {
+                const after = dropAfter(groups, conversationId, target);
+                if (after !== undefined)
+                  links.organizer.onPlace(conversationId, target.sectionId, after);
+              } else if ((conversation.sidebarSectionId ?? null) !== target.sectionId)
+                links.organizer.onMove(conversationId, target.sectionId);
+            }}
+            renderOverlay={(conversationId) => {
+              const conversation = conversations.find((item) => item.id === conversationId);
+              return conversation ? (
+                <div
+                  className={cn(
+                    buttonVariants({ variant: "sidebar" }),
+                    "w-56 cursor-grabbing justify-start bg-popover shadow-floating ring-1 ring-foreground/10",
+                  )}
+                >
+                  <ConversationItemContent conversation={conversation} viewerId={links.viewerId} />
+                </div>
+              ) : null;
+            }}
+          >
+            <PageSidebarContent onKeyDown={moveBetweenConversations}>
+              {recent.length > 0 && (
+                <ConversationSection
+                  group={{ key: "recent", label: "Recent conversations", items: recent }}
+                  recent
+                  {...links}
                 />
               )}
-            </div>
-          </section>
-        </PageSidebarContent>
-      )}
-      {showList && !archived && (
-        <SidebarDrag
-          onDrop={(conversationId, target) => {
-            const conversation = conversations.find((item) => item.id === conversationId);
-            if (!conversation) return;
-            if (target.row) {
-              const after = dropAfter(groups, conversationId, target);
-              if (after !== undefined)
-                links.organizer.onPlace(conversationId, target.sectionId, after);
-            } else if ((conversation.sidebarSectionId ?? null) !== target.sectionId)
-              links.organizer.onMove(conversationId, target.sectionId);
-          }}
-          renderOverlay={(conversationId) => {
-            const conversation = conversations.find((item) => item.id === conversationId);
-            return conversation ? (
-              <div
-                className={cn(
-                  buttonVariants({ variant: "sidebar" }),
-                  "w-56 cursor-grabbing justify-start bg-popover shadow-floating ring-1 ring-foreground/10",
-                )}
-              >
-                <ConversationItemContent conversation={conversation} viewerId={links.viewerId} />
-              </div>
-            ) : null;
-          }}
-        >
-          <PageSidebarContent onKeyDown={moveBetweenConversations}>
-            {recent.length > 0 && (
-              <ConversationSection
-                group={{ key: "recent", label: "Recent conversations", items: recent }}
-                recent
-                {...links}
-              />
-            )}
-            {invitations}
-            {groups.map((group) => (
-              <ConversationSection
-                key={group.key}
-                group={group}
-                loading={loading && conversations.length === 0}
-                actions={groupActions(group)}
-                {...links}
-              />
-            ))}
-          </PageSidebarContent>
-        </SidebarDrag>
-      )}
-    </PageSidebar>
+              {invitations}
+              {groups.map((group) => (
+                <ConversationSection
+                  key={group.key}
+                  group={group}
+                  loading={loading && conversations.length === 0}
+                  actions={groupActions(group)}
+                  {...links}
+                />
+              ))}
+            </PageSidebarContent>
+          </SidebarDrag>
+        )}
+      </PageSidebar>
+    </SidebarCalls>
   );
 }
 
@@ -543,7 +545,6 @@ type ConversationItemProps = { conversation: Conversation; viewerId: string };
 
 function ConversationItemContent({ conversation, viewerId }: ConversationItemProps) {
   const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
-  const calls = useActorCalls(actorId ? [actorId] : []);
   return (
     <SidebarItemContent
       icon={
@@ -556,7 +557,7 @@ function ConversationItemContent({ conversation, viewerId }: ConversationItemPro
       title={conversationName(conversation)}
       unread={!!conversation.unreadCount}
     >
-      {actorId && calls[actorId] && <CallMark />}
+      <SidebarCallPreview conversationId={conversation.id} />
       {conversation.partner && (conversation.kind !== "channel" || conversation.private) && (
         <ActionTooltip label="Includes people from another organization">
           <span

@@ -4,6 +4,13 @@ import { z } from "zod";
 export type MeetingConversationKind = "channel" | "dm" | "group";
 export type MeetingMediaService = "sfu" | "turn";
 
+/** Sidebar preview across a conversation's live calls, including thread calls. */
+export type ConversationCallSummary = {
+  conversationId: string;
+  participantCount: number;
+  participants: { actorId: string; name: string; image: string | null }[];
+};
+
 export const meetingTargetInput = z.object({
   organizationId,
   conversationId: z.uuid(),

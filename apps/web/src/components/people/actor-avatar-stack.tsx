@@ -34,20 +34,24 @@ function Slot({
 }
 
 /**
- * Overlapping avatars. Past four actors, the last slot counts the rest.
+ * Overlapping avatars. By default, past four actors the last slot counts the rest.
  * Decorative: name the actors in the text beside the stack.
  */
 export function ActorAvatarStack({
   actors,
   size = "sm",
   surface = "surface",
+  limit,
+  total = actors.length,
 }: {
   actors: readonly { key: string; actor: ActorIdentity }[];
   size?: keyof typeof sizes;
   surface?: keyof typeof surfaces;
+  limit?: number;
+  total?: number;
 }) {
-  const shown = actors.length > 4 ? actors.slice(0, 3) : actors;
-  const rest = actors.length - shown.length;
+  const shown = actors.slice(0, limit ?? (total > 4 ? 3 : 4));
+  const rest = total - shown.length;
   return (
     <span aria-hidden="true" className={cn("flex shrink-0", sizes[size].stack)}>
       {shown.map(({ key, actor }) => (

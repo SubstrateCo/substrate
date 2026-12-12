@@ -218,7 +218,7 @@ const domainPolicy = {
             { queryKey, refetchType: "none" },
             { queryKey, inCall: true },
           ]
-        : [{ queryKey }];
+        : [{ queryKey }, { queryKey: queryKeys.conversationCalls(organizationId) }];
     },
     attention: quiet,
     route: false,
