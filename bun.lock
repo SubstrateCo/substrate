@@ -64,7 +64,7 @@
     },
     "apps/desktop": {
       "name": "@substrate/desktop",
-      "version": "0.1.64",
+      "version": "0.1.65",
       "dependencies": {
         "@better-auth/core": "1.7.18",
         "@better-auth/electron": "catalog:auth",
