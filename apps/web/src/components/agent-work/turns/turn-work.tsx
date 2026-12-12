@@ -5,10 +5,8 @@ import type {
 } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { NeedsAttention } from "../attention/needs-attention";
-import type { TurnVisibilityChange } from "../conversation/turn-visibility";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -16,14 +14,11 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
   itemStatus,
-  stoppedNeedsYouLabel,
   turnLabel,
   turnTone,
   type ItemContext,
@@ -31,14 +26,13 @@ import {
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, CircleAlert, Clock, FileText, Square, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Clock, FileText, Square, X } from "lucide-react";
 import { toast } from "sonner";
 
 type TurnProps = {
   turn: AgentWorkTurnView;
   openRequest?: AgentRequestView;
   onTranscript: (turnId: string) => void;
-  onVisibilityChange?: TurnVisibilityChange;
 };
 
 function ToneIcon({ tone }: { tone: WorkTone }) {
@@ -51,16 +45,14 @@ function ToneIcon({ tone }: { tone: WorkTone }) {
   return null;
 }
 
-export function TurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }: TurnProps) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useVisibilityReport(ref, turn.id, onVisibilityChange);
+export function TurnStatus({ turn, openRequest, onTranscript }: TurnProps) {
   const scope = useWorkspaceScope();
   const now = useNow(liveTurnStatuses.includes(turn.status));
   const tone = turnTone(turn, openRequest);
   const label = turnLabel(turn, now, openRequest);
   const prefix = "Worked for ";
   return (
-    <span ref={ref} data-turn-status={turn.id} className="flex min-w-0 flex-1">
+    <span data-turn-status={turn.id} className="flex min-w-0 flex-1">
       <span className="flex max-w-full min-w-0 flex-1 items-center gap-1 max-md:pointer-coarse:justify-end max-md:pointer-coarse:gap-0">
         <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground max-md:pointer-coarse:gap-1 max-md:pointer-coarse:px-0">
           <ToneIcon tone={tone} />
@@ -121,28 +113,6 @@ export function TurnActions({
         </ActionTooltip>
       )}
     </>
-  );
-}
-
-/** Only work that needs an owner decision stays in the message log. */
-export function TurnWork({
-  turn,
-  agentName,
-  uncertainItemIds,
-}: {
-  turn: AgentWorkTurnView;
-  agentName: string;
-  uncertainItemIds?: readonly string[];
-}) {
-  if (turn.status !== "needs_attention") return null;
-  return (
-    <div className="min-w-0 px-4 sm:pl-16">
-      <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
-        <MessageCardBody>
-          <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
-        </MessageCardBody>
-      </MessageCard>
-    </div>
   );
 }
 

@@ -13,7 +13,6 @@ import type { MessageTarget } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import {
   AgentWorkMessages,
-  AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
@@ -132,7 +131,6 @@ export function ThreadPane({
               />
             )}
             <div className="mt-auto shrink-0">
-              <AgentWorkNotice threadId={threadId} />
               {target && canPost && !readOnly && (
                 <div className="flex items-center gap-2 px-4 text-sm">
                   <span className="truncate">

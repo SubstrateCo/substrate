@@ -12,7 +12,6 @@ function renderer(work: Record<string, Partial<MessageWork>>, pending: string[] 
     badge: () => null,
     pendingKey: pending.join("\n"),
     view,
-    notice: () => null,
   };
   return next;
 }

@@ -7,7 +7,6 @@ import {
   useMessageWork,
 } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
-import { createPaneVisibility } from "./turn-visibility";
 import type { WorkMood } from "@/lib/agent-work/status";
 
 /** Narrows the agent work to the shown messages, with its own store for their slots. */
@@ -21,8 +20,7 @@ export function AgentWorkMessages({
   children: ReactNode;
 }) {
   const source = useAgentWorkRenderer();
-  const [visibility] = useState(createPaneVisibility);
-  const renderer = source?.forMessages(messageIds, threadId, visibility) ?? null;
+  const renderer = source?.forMessages(messageIds, threadId) ?? null;
   const [store] = useState(() => createAgentWorkStore(renderer));
   useLayoutEffect(() => store.set(renderer), [store, renderer]);
   return <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>;
@@ -56,8 +54,4 @@ export function AgentWorkMood({
 
 export function AgentWorkBadge({ messageId }: { messageId: string }) {
   return useMessageWork(messageId).renderer?.badge(messageId);
-}
-
-export function AgentWorkNotice({ threadId }: { threadId: string | null }) {
-  return useAgentWorkRenderer()?.notice(threadId);
 }

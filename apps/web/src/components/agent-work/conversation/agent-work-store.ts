@@ -36,7 +36,7 @@ export type AgentWorkStore = ReturnType<typeof createAgentWorkStore>;
 /**
  * Holds the agent-work renderer and gives each message slot its own subscription. A new renderer,
  * after a new message or an agent status update, notifies only the messages whose work changed;
- * whole-renderer readers (the composer notice, the list's pending replies) hear every change.
+ * whole-renderer readers such as the list's pending replies hear every change.
  */
 export function createAgentWorkStore(initial: AgentWorkRenderer | null) {
   let renderer = initial;
