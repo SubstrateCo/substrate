@@ -59,17 +59,18 @@ export function MessageAttachments({
       {!!images.length && (
         <ul
           aria-label="Image attachments"
-          className={cn("my-2 w-full min-w-0 items-start gap-2", mosaic && "flex flex-wrap")}
+          className={cn(
+            "my-2 w-full min-w-0 items-start gap-2",
+            mosaic ? "flex max-w-2xl flex-wrap" : "max-w-md",
+          )}
         >
           {images.map((attachment) => {
             const size = imageSizes[attachment.id];
-            const ratio = size ? size.width / size.height : 1;
-            // Aspect-weighted flex growth keeps rows close in height without cropping or upscaling.
+            const ratio = size ? Math.max(0.5, Math.min(2, size.width / size.height)) : 1;
+            // Bounded aspect weighting gives wide images room without squeezing their neighbours.
             const style: CSSProperties & Record<`--${string}`, string> = {
               "--mosaic-basis": `${Math.min(size?.width ?? 128, ratio * 96)}px`,
               "--mosaic-grow": String(ratio),
-              "--mosaic-width": `${Math.min(size?.width ?? 128, ratio * 192)}px`,
-              "--mosaic-desktop-width": `${Math.min(size?.width ?? 128, ratio * 320)}px`,
             };
             return (
               <li
@@ -77,9 +78,7 @@ export function MessageAttachments({
                 className={cn(
                   "min-w-0",
                   mosaic && size === null && "basis-full",
-                  mosaic &&
-                    size !== null &&
-                    "max-w-(--mosaic-width) grow-(--mosaic-grow) basis-(--mosaic-basis) sm:max-w-(--mosaic-desktop-width)",
+                  mosaic && size !== null && "grow-(--mosaic-grow) basis-(--mosaic-basis)",
                 )}
                 style={mosaic ? style : undefined}
               >
@@ -137,7 +136,7 @@ function ImageThumbnail({
   if (status === "failed")
     return <AttachmentList attachments={[attachment]} href={() => href} compact />;
   return (
-    <div className="w-fit max-w-full overflow-hidden rounded-md bg-muted">
+    <div className="w-full overflow-hidden rounded-md border bg-muted">
       <ActionContextMenu
         actions={[
           imageFileActions({
@@ -151,13 +150,13 @@ function ImageThumbnail({
         <Pressable
           onClick={onOpen}
           aria-label={`Preview ${attachment.filename}`}
-          className="relative block w-fit max-w-full cursor-zoom-in"
+          className="relative flex h-48 w-full cursor-zoom-in items-center justify-center"
         >
           {status === "loading" && <Skeleton className="absolute inset-0" />}
           <Image
             src={src}
             alt={attachment.filename}
-            className="block h-auto max-h-48 w-auto max-w-full object-contain sm:max-h-80"
+            className="block h-auto max-h-full w-auto max-w-full object-contain"
             onLoad={(event) => {
               setStatus("ready");
               onSize({
