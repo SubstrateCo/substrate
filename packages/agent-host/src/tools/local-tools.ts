@@ -2,8 +2,10 @@ import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
+import { runtimeCall, runRuntime, RuntimeWorkError } from "../runtime/work.ts";
 import { memorySources, resolveMemorySources } from "./memory-sources.ts";
 import { searchMemory } from "./search-memory.ts";
+import { Effect } from "effect";
 
 /** What the local tools read of the host. A runner without the full runtime can supply it. */
 export type LocalToolContext = Pick<RuntimeContext, "organizationId" | "now" | "progressed"> & {
@@ -49,7 +51,7 @@ export function createLocalTools(
     return live;
   }
 
-  async function run(request: LocalToolRequest) {
+  const run = Effect.fn("agentHost.localTool")(function* (request: LocalToolRequest) {
     const live = liveTurn(request);
     const keeper = live.session.kind === "memory";
     const origin = {
@@ -61,11 +63,13 @@ export function createLocalTools(
     if (request.tool !== "save_handoff") {
       if (keeper !== (request.tool === "update_memory"))
         throw new ToolError("FORBIDDEN", "This memory tool is not available in this folder.");
-      const entries = await context.store.memories.list(
-        context.organizationId,
-        live.userAgentId,
-        undefined,
-        context.now(),
+      const entries = yield* runtimeCall(() =>
+        context.store.memories.list(
+          context.organizationId,
+          live.userAgentId,
+          undefined,
+          context.now(),
+        ),
       );
       if (request.tool === "search_memory")
         return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));
@@ -94,59 +98,66 @@ export function createLocalTools(
             "Profile memory can change only in an interactive turn or a memory review. Use notes for working state.",
           );
       };
-      const apply = async (operations: Parameters<typeof context.store.memories.apply>[2]) => {
-        try {
-          const result = await context.store.memories.apply(
+      const apply = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
+        runtimeCall(() =>
+          context.store.memories.apply(
             context.organizationId,
             live.userAgentId,
             withSources(operations),
             origin,
             context.now(),
-          );
-          context.progressed({ userAgentId: live.userAgentId });
-          return result;
-        } catch (error) {
-          throw new ToolError(
-            "INVALID_INPUT",
-            error instanceof Error
-              ? error.message
-              : "Memory could not change. Check the entry IDs, text limits and expiry.",
-          );
-        }
-      };
+          ),
+        ).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => context.progressed({ userAgentId: live.userAgentId })),
+          ),
+          Effect.mapError((failure) => {
+            const error = failure instanceof RuntimeWorkError ? failure.cause : failure;
+            return new RuntimeWorkError({
+              cause: new ToolError(
+                "INVALID_INPUT",
+                error instanceof Error
+                  ? error.message
+                  : "Memory could not change. Check the entry IDs, text limits and expiry.",
+              ),
+            });
+          }),
+        );
       if (request.tool === "remember") {
         const input = mcpTools.remember.input.parse(request.input);
         check(input.scope);
-        const result = await apply([{ op: "add", ...input }]);
+        const result = yield* apply([{ op: "add", ...input }]);
         return { id: result.createdIds[0]! };
       }
       if (request.tool === "forget") {
         const input = mcpTools.forget.input.parse(request.input);
         check(entries.find((entry) => entry.id === input.id)?.scope);
-        await apply([{ op: "remove", id: input.id }]);
+        yield* apply([{ op: "remove", id: input.id }]);
         return { forgotten: true };
       }
       const input = mcpTools.update_memory.input.parse(request.input);
-      const result = await apply(input.operations);
+      const result = yield* apply(input.operations);
       if (live.reflection) live.reflection.committed = true;
       return { applied: result.applied };
     }
     if (keeper) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");
     const input = mcpTools.save_handoff.input.parse(request.input);
-    await context.store.handoffs.save(
-      context.organizationId,
-      live.sessionId,
-      live.epoch,
-      input,
-      context.now(),
+    yield* runtimeCall(() =>
+      context.store.handoffs.save(
+        context.organizationId,
+        live.sessionId,
+        live.epoch,
+        input,
+        context.now(),
+      ),
     );
     return { saved: true };
-  }
+  });
 
   return async function handle(request: LocalToolRequest): Promise<WorkspaceApiResult> {
     try {
       // SAFETY: tool results are plain JSON objects built above.
-      return { success: true, data: (await run(request)) as never };
+      return { success: true, data: (await runRuntime(run(request))) as never };
     } catch (error) {
       if (error instanceof ToolError)
         return { success: false, error: { code: error.code, message: error.message } };

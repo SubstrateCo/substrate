@@ -9,7 +9,9 @@ import type { HostTurn } from "@substrate/contracts/agent-work/control";
 import { memorySources } from "../../tools/memory-sources.ts";
 import { envelopeKinds, memoryLine, reviewEnvelope } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
+import { runtimeCall, runRuntime, RuntimeWorkError } from "../work.ts";
 import type { MemoryContext } from "./memory.ts";
+import { Effect } from "effect";
 
 export const reflectionIdleMs = 5 * 60_000;
 export const reflectionCheckMs = 60_000;
@@ -35,29 +37,34 @@ export type ReviewContext = MemoryContext & {
   store: Pick<RuntimeContext["store"], "events" | "turnRuns" | "memoryReflections">;
 };
 
-async function transcript(context: ReviewContext, agentId: string, through: string, after: string) {
+const transcript = Effect.fn("agentHost.transcript")(function* (
+  context: ReviewContext,
+  agentId: string,
+  through: string,
+  after: string,
+) {
   const events = [];
   for (;;) {
-    const page = await context.store.events.forAgent(context.organizationId, agentId, {
-      after,
-      through,
-    });
+    const page = yield* runtimeCall(() =>
+      context.store.events.forAgent(context.organizationId, agentId, {
+        after,
+        through,
+      }),
+    );
     events.push(...page.events);
     if (!page.nextCursor || page.nextCursor === through || page.events.length < 1000) break;
     after = page.nextCursor;
   }
-  const runs = (
-    await Promise.all(
-      [...new Set(events.map((event) => event.turnId))].map((turnId) =>
-        context.store.turnRuns.forTurn(context.organizationId, turnId),
-      ),
-    )
-  )
+  const runs = (yield* Effect.forEach(
+    new Set(events.map((event) => event.turnId)),
+    (turnId) => runtimeCall(() => context.store.turnRuns.forTurn(context.organizationId, turnId)),
+    { concurrency: "unbounded" },
+  ))
     .flat()
     .filter((run) => run.userAgentId === agentId);
   runs.sort((a, b) => a.createdAt - b.createdAt || a.attempt - b.attempt);
   return { events, runs };
-}
+});
 
 /** A published message's text beyond this is cut: the review needs its gist, not all of it. */
 const reflectionReplyChars = 4000;
@@ -187,14 +194,19 @@ function reviewEntries(events: (TurnEventView & { cursor: string })[]) {
   return entries;
 }
 
-export async function reflectInput(context: ReviewContext, turn: HostTurn) {
+export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
+  context: ReviewContext,
+  turn: HostTurn,
+) {
   const ref = turn.items.find((item) => item.sourceRef.source === "reflect")?.sourceRef;
-  if (ref?.source !== "reflect") throw new Error("Memory review has no transcript cursor.");
-  const reflection = await context.store.memoryReflections.get(
-    context.organizationId,
-    turn.turn.userAgentId,
+  if (ref?.source !== "reflect")
+    return yield* new RuntimeWorkError({
+      cause: new Error("Memory review has no transcript cursor."),
+    });
+  const reflection = yield* runtimeCall(() =>
+    context.store.memoryReflections.get(context.organizationId, turn.turn.userAgentId),
   );
-  const { events, runs } = await transcript(
+  const { events, runs } = yield* transcript(
     context,
     turn.turn.userAgentId,
     ref.through,
@@ -211,7 +223,10 @@ export async function reflectInput(context: ReviewContext, turn: HostTurn) {
   for (const entry of reviewEntries(events)) {
     const { key } = entry;
     const run = attempts.get(key);
-    if (!run) throw new Error("Memory review is missing a transcript attempt.");
+    if (!run)
+      return yield* new RuntimeWorkError({
+        cause: new Error("Memory review is missing a transcript attempt."),
+      });
     const { session } = envelopeKinds(run.envelope);
     const line = entry.lines.length ? entry.lines.join("\n") : null;
     const first = !shown.has(key);
@@ -240,11 +255,13 @@ export async function reflectInput(context: ReviewContext, turn: HostTurn) {
     }
     through = entry.cursor;
   }
-  const entries = await context.store.memories.list(
-    context.organizationId,
-    turn.turn.userAgentId,
-    undefined,
-    context.now(),
+  const entries = yield* runtimeCall(() =>
+    context.store.memories.list(
+      context.organizationId,
+      turn.turn.userAgentId,
+      undefined,
+      context.now(),
+    ),
   );
   return {
     through,
@@ -264,6 +281,10 @@ export async function reflectInput(context: ReviewContext, turn: HostTurn) {
       ...blocks,
     ].join("\n\n"),
   };
+});
+
+export function reflectInput(context: ReviewContext, turn: HostTurn) {
+  return runRuntime(prepareReflection(context, turn));
 }
 
 export function createReflection(
@@ -276,20 +297,22 @@ export function createReflection(
   >();
   let purgedAt = -Infinity;
   return {
-    async dispatch() {
+    dispatch: Effect.fn("agentHost.dispatchReflection")(function* () {
       const org = context.organizationId;
       const now = context.now();
       if (now - purgedAt >= reflectionCheckMs) {
-        await context.store.memories.purgeExpired(now);
+        yield* runtimeCall(() => context.store.memories.purgeExpired(now));
         purgedAt = now;
       }
-      for (const agent of await context.agents.all()) {
+      for (const agent of yield* runtimeCall(() => context.agents.all())) {
         if (!agent.home || !agent.enabled || deps.busy(agent.id)) continue;
         const last = checked.get(agent.id);
         if (last && now - last.at < reflectionCheckMs) continue;
-        const completed = await context.store.memoryReflections.get(org, agent.id);
+        const completed = yield* runtimeCall(() =>
+          context.store.memoryReflections.get(org, agent.id),
+        );
         const after = completed?.through ?? "0";
-        const through = await context.store.events.cursor(org, agent.id);
+        const through = yield* runtimeCall(() => context.store.events.cursor(org, agent.id));
         const check = { at: now, through, after, readyAt: Infinity };
         checked.set(agent.id, check);
         if (through === after) continue;
@@ -298,9 +321,9 @@ export function createReflection(
           continue;
         }
         // Classification reads trusted mode and structured evidence, never message or tool text.
-        const ends = (
-          await context.store.events.finishedForAgent(org, agent.id, { after, through })
-        ).map((end) => ({ ...end, ...envelopeKinds(end.opening) }));
+        const ends = (yield* runtimeCall(() =>
+          context.store.events.finishedForAgent(org, agent.id, { after, through }),
+        )).map((end) => ({ ...end, ...envelopeKinds(end.opening) }));
         const lastReviewEnd = ends
           .filter((end) => end.session === "memory" && end.status !== "completed")
           .at(-1);
@@ -334,9 +357,13 @@ export function createReflection(
         check.readyAt = Math.min(newest.createdAt + idleMs, oldest + reflectionMaxWaitMs);
         if (now < check.readyAt) continue;
         check.readyAt = now + reflectionBackoffMs;
-        if (await context.host.submitReflect(org, { userAgentId: agent.id, through }))
+        if (
+          yield* runtimeCall(() =>
+            context.host.submitReflect(org, { userAgentId: agent.id, through }),
+          )
+        )
           context.changed({ userAgentId: agent.id });
       }
-    },
+    }),
   };
 }

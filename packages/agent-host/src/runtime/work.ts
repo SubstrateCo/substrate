@@ -1,10 +1,20 @@
-import { isAgentWorkFailure } from "./failures.ts";
-import { Clock, Effect, Fiber, Schema, Scope, Exit, Semaphore } from "effect";
+import { isAgentWorkFailure, type AgentWorkFailure } from "./failures.ts";
+import { Cause, Clock, Effect, Fiber, Schema, Scope, Exit, Semaphore } from "effect";
 
 export class RuntimeWorkError extends Schema.TaggedError<
   RuntimeWorkError,
   { readonly brand: unique symbol }
 >()("RuntimeWorkError", { cause: Schema.Defect() }) {}
+
+export type RuntimeTask<A> = Effect.Effect<A, RuntimeWorkError | AgentWorkFailure>;
+
+/** Public Promise callers receive the original store or transport failure. */
+export async function runRuntime<A>(task: RuntimeTask<A>): Promise<A> {
+  const exit = await Effect.runPromiseExit(task);
+  if (Exit.isSuccess(exit)) return exit.value;
+  const error = Cause.squash(exit.cause);
+  throw error instanceof RuntimeWorkError ? error.cause : error;
+}
 
 export function runtimeCall<A>(task: () => Promise<A>) {
   return Effect.tryPromise({

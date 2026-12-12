@@ -16,7 +16,7 @@ import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
 import { createRuntimeClock, createRuntimeTimers } from "./timers.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
-import { createRuntimeWork, runtimeCall } from "./work.ts";
+import { createRuntimeWork, runtimeCall, runRuntime, RuntimeWorkError } from "./work.ts";
 import { Effect, Fiber } from "effect";
 
 const cycleIntervalMs = 30_000;
@@ -92,9 +92,7 @@ export function createAgentWorkRuntime(
             Effect.sync(() => {
               if (active())
                 execution.fork(
-                  runtimeCall(async () => {
-                    await callback();
-                  }),
+                  Effect.suspend(() => callback() ?? Effect.void),
                   "Could not run scheduled agent work.",
                 );
             }),
@@ -108,7 +106,7 @@ export function createAgentWorkRuntime(
   const requests = createRequestBridge(context, {
     report: (live, state) =>
       void execution.run(
-        runtimeCall(() => executor.progress(live, { attempt: live.attempt, state })),
+        executor.progress(live, { attempt: live.attempt, state }),
         "Could not report agent request state.",
       ),
     isLive: (live) => executor.live.get(live.turnId) === live,
@@ -126,29 +124,37 @@ export function createAgentWorkRuntime(
   const localTools = createLocalTools(context, { executor });
   const reflection = createReflection(context, { busy: (agentId) => executor.busy(agentId) });
 
-  async function editMemory(operation: Extract<MemoryOperation, { op: "replace" | "remove" }>) {
-    for (const agent of await context.agents.all()) {
+  const editMemory = Effect.fn("agentHost.editMemory")(function* (
+    operation: Extract<MemoryOperation, { op: "replace" | "remove" }>,
+  ) {
+    for (const agent of yield* runtimeCall(() => context.agents.all())) {
       if (!agent.home) continue;
-      const entries = await context.store.memories.list(org, agent.id, undefined, context.now());
+      const entries = yield* runtimeCall(() =>
+        context.store.memories.list(org, agent.id, undefined, context.now()),
+      );
       if (!entries.some((entry) => entry.id === operation.id)) continue;
-      await context.store.memories.apply(
-        org,
-        agent.id,
-        [operation],
-        { turnId: null, conversationId: null, threadId: null },
-        context.now(),
+      yield* runtimeCall(() =>
+        context.store.memories.apply(
+          org,
+          agent.id,
+          [operation],
+          { turnId: null, conversationId: null, threadId: null },
+          context.now(),
+        ),
       );
       context.progressed({ userAgentId: agent.id });
       return;
     }
-    throw new Error("Memory entry not found on this desktop.");
-  }
+    return yield* new RuntimeWorkError({
+      cause: new Error("Memory entry not found on this desktop."),
+    });
+  });
 
   const active = () => !draining && !stopped && context.transportAvailable();
 
   const cycle = Effect.fn("agentHost.cycle")(function* () {
-    yield* runtimeCall(() => receipts.flush());
-    yield* runtimeCall(() => executor.reportEnds());
+    yield* receipts.flush();
+    yield* executor.reportEnds();
     if (!active()) return;
     reconciledAt = context.now();
     cycles++;
@@ -160,9 +166,9 @@ export function createAgentWorkRuntime(
     );
     if (!active()) return;
     wakeAt(result.nextAvailableAt);
-    yield* runtimeCall(() => executor.reconcile(result.turns));
+    yield* executor.reconcile(result.turns);
     if (!active()) return;
-    yield* runtimeCall(() => steering.dispatch(result.inputs));
+    yield* steering.dispatch(result.inputs);
     if (!active()) return;
     yield* reflect();
   });
@@ -178,10 +184,7 @@ export function createAgentWorkRuntime(
     return Effect.suspend(() => {
       if (!active()) return Effect.void;
       if (!reflecting || reflecting.pollUnsafe())
-        reflecting = control.fork(
-          runtimeCall(() => reflection.dispatch()),
-          "Could not check agent memory reviews.",
-        );
+        reflecting = control.fork(reflection.dispatch(), "Could not check agent memory reviews.");
       return reflecting ? Fiber.join(reflecting) : Effect.void;
     });
   }
@@ -225,10 +228,7 @@ export function createAgentWorkRuntime(
   function deliver() {
     if (!active()) return Promise.resolve();
     deliveredAt = context.now();
-    return control.run(
-      runtimeCall(() => requests.deliver()),
-      "Could not deliver agent answers.",
-    );
+    return control.run(requests.deliver(), "Could not deliver agent answers.");
   }
 
   function pump() {
@@ -238,7 +238,7 @@ export function createAgentWorkRuntime(
   function refreshSettings() {
     if (!active()) return Promise.resolve();
     return control.run(
-      runtimeCall(() => epochs.refreshSettings()),
+      epochs.refreshSettings(),
       "Could not refresh agent sessions after a settings change.",
     );
   }
@@ -263,10 +263,6 @@ export function createAgentWorkRuntime(
     ));
   }
 
-  async function ranHere(turnId: string) {
-    if (!(await context.store.turnRuns.ranHere(org, turnId))) throw new Error("Turn not found.");
-  }
-
   return {
     start() {
       if (!active()) return Promise.resolve();
@@ -276,7 +272,7 @@ export function createAgentWorkRuntime(
             Effect.catch(() => Effect.sync(() => context.log("Could not register this desktop."))),
           );
           if (!active()) return;
-          yield* runtimeCall(() => epochs.rotateOutdatedPolicy()).pipe(Effect.ignore);
+          yield* epochs.rotateOutdatedPolicy().pipe(Effect.ignore);
           yield* runtimeCall(refreshSettings);
           if (!active()) return;
           timers.every(() => {
@@ -321,8 +317,8 @@ export function createAgentWorkRuntime(
             ),
           );
           yield* execution.close;
-          yield* runtimeCall(() => receipts.flush());
-          yield* runtimeCall(() => executor.reportEnds());
+          yield* receipts.flush();
+          yield* executor.reportEnds();
         }).pipe(Effect.ensuring(Effect.promise(dispose)), Effect.orDie),
       ));
     },
@@ -336,13 +332,17 @@ export function createAgentWorkRuntime(
       void refreshSettings();
     },
     /** Reconnects and session or app changes run the cycle, and deliver answers, at once. */
-    async sync(options: { agentsChanged?: boolean } = {}) {
-      if (!active()) return;
-      if (options.agentsChanged) executor.unsynchronize();
-      await refreshSettings();
-      pump();
-      await Effect.runPromise(cycling.idle);
-      await deliver();
+    sync(options: { agentsChanged?: boolean } = {}) {
+      return runRuntime(
+        Effect.gen(function* () {
+          if (!active()) return;
+          if (options.agentsChanged) executor.unsynchronize();
+          yield* runtimeCall(refreshSettings);
+          pump();
+          yield* cycling.idle;
+          yield* runtimeCall(deliver);
+        }),
+      );
     },
     hint,
     onHarnessEvent(event: HarnessEvent) {
@@ -369,45 +369,68 @@ export function createAgentWorkRuntime(
      * same turn. The server consumes that item before the agent sees the result, so it never
      * starts a later turn; the turn's end reports it again if this report fails.
      */
-    async observeToolCall(
+    observeToolCall(
       request: WorkspaceApiRequest,
       result: WorkspaceApiResult,
       decided?: { requestId: string },
     ) {
-      const held = executor.live.get(request.turn.turnId);
-      if (decided && held?.attempt === request.turn.attempt) {
-        held.approvals.set(decided.requestId, "received");
-        await receipts.record(held, { kind: "approval", id: decided.requestId });
-      }
-      const found = toolOutputs(request, result);
-      if (!found) return;
-      const state = executor.live.get(found.turnId);
-      if (!state || state.attempt !== request.turn.attempt) return;
-      const createdAt = new Date(context.now()).toISOString();
-      state.outputs.push(...found.outputs);
-      await executor.append(
-        state,
-        found.outputs.map((output) => ({
-          kind: "output" as const,
-          data: outputView(output, createdAt),
-        })),
+      return runRuntime(
+        Effect.gen(function* () {
+          const held = executor.live.get(request.turn.turnId);
+          if (decided && held?.attempt === request.turn.attempt) {
+            held.approvals.set(decided.requestId, "received");
+            yield* receipts.record(held, { kind: "approval", id: decided.requestId });
+          }
+          const found = toolOutputs(request, result);
+          if (!found) return;
+          const state = executor.live.get(found.turnId);
+          if (!state || state.attempt !== request.turn.attempt) return;
+          const createdAt = new Date(context.now()).toISOString();
+          state.outputs.push(...found.outputs);
+          yield* executor.append(
+            state,
+            found.outputs.map((output) => ({
+              kind: "output" as const,
+              data: outputView(output, createdAt),
+            })),
+          );
+          context.progressed({ turnId: state.turnId });
+        }),
       );
-      context.progressed({ turnId: state.turnId });
     },
     handleLocalTool: localTools,
-    async memoryList(userAgentId: string) {
-      const agent = await context.agents.get(userAgentId);
-      if (!agent?.home) throw new Error("Open memory on the agent's home desktop.");
-      return context.store.memories.list(org, userAgentId, undefined, context.now());
+    memoryList(userAgentId: string) {
+      return runRuntime(
+        Effect.gen(function* () {
+          const agent = yield* runtimeCall(() => context.agents.get(userAgentId));
+          if (!agent?.home)
+            return yield* new RuntimeWorkError({
+              cause: new Error("Open memory on the agent's home desktop."),
+            });
+          return yield* runtimeCall(() =>
+            context.store.memories.list(org, userAgentId, undefined, context.now()),
+          );
+        }),
+      );
     },
-    memoryUpdate: (id: string, text: string) => editMemory({ op: "replace", id, text }),
-    memoryRemove: (id: string) => editMemory({ op: "remove", id }),
+    memoryUpdate: (id: string, text: string) => runRuntime(editMemory({ op: "replace", id, text })),
+    memoryRemove: (id: string) => runRuntime(editMemory({ op: "remove", id })),
 
-    async turnEvents(turnId: string, after?: number) {
-      const events = await context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize);
-      // Events exist only for attempts that ran here: only an empty page needs the check.
-      if (!events.length) await ranHere(turnId);
-      return events;
+    turnEvents(turnId: string, after?: number) {
+      return runRuntime(
+        Effect.gen(function* () {
+          const events = yield* runtimeCall(() =>
+            context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize),
+          );
+          // Events exist only for attempts that ran here: only an empty page needs the check.
+          if (
+            !events.length &&
+            !(yield* runtimeCall(() => context.store.turnRuns.ranHere(org, turnId)))
+          )
+            return yield* new RuntimeWorkError({ cause: new Error("Turn not found.") });
+          return events;
+        }),
+      );
     },
     async turnRuns(turnId: string) {
       return (await context.store.turnRuns.forTurn(org, turnId)).map(turnRunView);

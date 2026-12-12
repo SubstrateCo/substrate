@@ -24,7 +24,7 @@ import type {
   HostStore,
   Logger,
 } from "../ports.ts";
-import type { RuntimeLane } from "./work.ts";
+import type { RuntimeLane, RuntimeTask } from "./work.ts";
 import type { Deferred } from "effect";
 
 export interface RuntimeContext extends HostCapabilities, Clock, Logger {
@@ -42,7 +42,7 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
    * agent's ID also refreshes its memory, so only memory writes name it.
    */
   progressed(change: AgentWorkChange): void;
-  later(callback: () => void | Promise<void>, milliseconds: number): () => void;
+  later(callback: () => void | RuntimeTask<void>, milliseconds: number): () => void;
 }
 
 export type TurnOutput =

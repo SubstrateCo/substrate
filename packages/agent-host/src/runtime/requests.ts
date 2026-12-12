@@ -17,6 +17,8 @@ import {
 } from "@substrate/harness-runtime/requests";
 
 import type { LiveTurn, RuntimeContext } from "./context.ts";
+import { runtimeCall } from "./work.ts";
+import { Effect, Result } from "effect";
 
 type RequestOpened = Extract<HarnessEventBody, { type: "request.opened" }>;
 
@@ -49,42 +51,47 @@ export function createRequestBridge(
   const open = new Map<string, OpenRequest>();
   const key = (turnId: string, nativeRequestId: string) => `${turnId}:${nativeRequestId}`;
   const append = (turn: TurnContext, events: NewTurnEvent[]) =>
-    context.store.events.append(context.organizationId, turn, events, context.now());
+    runtimeCall(() =>
+      context.store.events.append(context.organizationId, turn, events, context.now()),
+    );
 
-  async function respond(request: OpenRequest, response: AgentRequestResponse) {
-    await context.harness.execute({
-      type: "respond",
-      organizationId: context.organizationId,
-      sessionId: request.sessionId,
-      requestId: request.nativeRequestId,
-      response: acpRequestResponse(request.kind, request.data, response),
-    });
+  const close = (id: string, status: Parameters<typeof context.server.closeRequest>[2]) =>
+    runtimeCall(() => context.server.closeRequest(context.organizationId, id, status));
+  const closeBestEffort = (id: string, status: Parameters<typeof context.server.closeRequest>[2]) =>
+    close(id, status).pipe(
+      Effect.catch(() => Effect.sync(() => context.log("Could not close an agent request."))),
+    );
+
+  function respond(request: OpenRequest, response: AgentRequestResponse) {
+    return runtimeCall(() =>
+      context.harness.execute({
+        type: "respond",
+        organizationId: context.organizationId,
+        sessionId: request.sessionId,
+        requestId: request.nativeRequestId,
+        response: acpRequestResponse(request.kind, request.data, response),
+      }),
+    );
   }
 
   function stillWaits(turnId: string) {
     return [...open.values()].some((entry) => entry.turnId === turnId);
   }
 
-  async function settle(
+  const settle = Effect.fn("agentHost.settleRequest")(function* (
     request: OpenRequest,
     response: AgentRequestResponse,
     status: "delivered" | "expired",
   ) {
     open.delete(key(request.turnId, request.nativeRequestId));
     request.timer();
-    const delivered = await respond(request, response).then(
-      () => true,
-      () => false,
-    );
+    const delivered = yield* Effect.isSuccess(respond(request, response));
     if (request.serverId)
-      await context.server
-        .closeRequest(
-          context.organizationId,
-          request.serverId,
-          delivered || status === "expired" ? status : "orphaned",
-        )
-        .catch(() => context.log("Could not close an agent request."));
-    await append(request.live, [
+      yield* closeBestEffort(
+        request.serverId,
+        delivered || status === "expired" ? status : "orphaned",
+      );
+    yield* append(request.live, [
       {
         kind: "request_resolved",
         data: { requestId: request.serverId ?? request.nativeRequestId },
@@ -92,24 +99,29 @@ export function createRequestBridge(
     ]);
     if (!stillWaits(request.turnId)) turns.report(request.live, "running");
     context.progressed({ turnId: request.turnId });
-  }
+  });
 
   return {
-    async opened(live: LiveTurn, event: Pick<RequestOpened, "requestId" | "kind" | "data">) {
+    opened: Effect.fn("agentHost.openRequest")(function* (
+      live: LiveTurn,
+      event: Pick<RequestOpened, "requestId" | "kind" | "data">,
+    ) {
       const data = acpRequestData.parse(event.data);
       const payload = normalizeAcpRequest(event.kind, data);
       if (!payload) {
-        await context.harness
-          .execute({
+        yield* runtimeCall(() =>
+          context.harness.execute({
             type: "respond",
             organizationId: context.organizationId,
             sessionId: live.sessionId,
             requestId: event.requestId,
             response: event.kind === "permission" ? null : { action: "decline" },
-          })
-          .catch(() => context.log("Could not decline an agent request."));
+          }),
+        ).pipe(
+          Effect.catch(() => Effect.sync(() => context.log("Could not decline an agent request."))),
+        );
         const secret = event.kind === "input" && asksForSecret(data);
-        await append(live, [
+        yield* append(live, [
           {
             kind: "error",
             data: secret
@@ -139,8 +151,8 @@ export function createRequestBridge(
         expiresAt: context.now() + blockingRequestTimeoutMs,
       };
       if (live.kind === "unattended") {
-        await respond(request, fallbackResponse(payload)).catch(() => {});
-        await append(live, [
+        yield* respond(request, fallbackResponse(payload)).pipe(Effect.ignore);
+        yield* append(live, [
           { kind: "note", data: { text: "Denied a prompt: background work cannot ask." } },
         ]);
         return;
@@ -151,29 +163,27 @@ export function createRequestBridge(
         if (open.get(entry) === request)
           return settle(request, fallbackResponse(payload), "expired");
       }, blockingRequestTimeoutMs);
-      let opened: { id: string };
-      try {
-        const input: Parameters<typeof context.server.openRequest>[0] = {
-          organizationId: context.organizationId,
-          turnId: live.turnId,
-          epoch: live.epoch,
-          kind: event.kind === "permission" ? "permission" : "question",
-          mode: "blocking",
-          nativeRequestId: event.requestId,
-          payload,
-        };
-        const anchor = live.sourceMessages.at(-1);
-        if (anchor) input.anchorMessageId = anchor.messageId;
-        if (live.conversationId) input.conversationId = live.conversationId;
-        if (live.threadId) input.threadId = live.threadId;
-        opened = await context.server.openRequest(input);
-      } catch {
+      const input: Parameters<typeof context.server.openRequest>[0] = {
+        organizationId: context.organizationId,
+        turnId: live.turnId,
+        epoch: live.epoch,
+        kind: event.kind === "permission" ? "permission" : "question",
+        mode: "blocking",
+        nativeRequestId: event.requestId,
+        payload,
+      };
+      const anchor = live.sourceMessages.at(-1);
+      if (anchor) input.anchorMessageId = anchor.messageId;
+      if (live.conversationId) input.conversationId = live.conversationId;
+      if (live.threadId) input.threadId = live.threadId;
+      const result = yield* Effect.result(runtimeCall(() => context.server.openRequest(input)));
+      if (Result.isFailure(result)) {
         if (open.get(entry) === request) {
           open.delete(entry);
           request.timer();
-          await respond(request, fallbackResponse(payload)).catch(() => {});
+          yield* respond(request, fallbackResponse(payload)).pipe(Effect.ignore);
         }
-        await append(live, [
+        yield* append(live, [
           {
             kind: "error",
             data: { code: "request_failed", message: "Could not show the request. Denied it." },
@@ -182,18 +192,17 @@ export function createRequestBridge(
         context.progressed({ turnId: live.turnId });
         return;
       }
+      const opened = result.success;
       if (open.get(entry) !== request || !turns.isLive(live)) {
         if (open.get(entry) === request) {
           open.delete(entry);
           request.timer();
         }
-        await context.server
-          .closeRequest(context.organizationId, opened.id, "cancelled")
-          .catch(() => context.log("Could not close an agent request."));
+        yield* closeBestEffort(opened.id, "cancelled");
         return;
       }
       request.serverId = opened.id;
-      await append(live, [
+      yield* append(live, [
         {
           kind: "request",
           data: {
@@ -204,54 +213,54 @@ export function createRequestBridge(
       ]);
       turns.report(live, "waiting");
       context.progressed({ turnId: live.turnId });
-    },
-    async deliver() {
-      const answers = await context.server.requestAnswers(context.organizationId);
+    }),
+    deliver: Effect.fn("agentHost.deliverAnswers")(function* () {
+      const answers = yield* runtimeCall(() =>
+        context.server.requestAnswers(context.organizationId),
+      );
       for (const answer of answers) {
         const request = open.get(key(answer.turnId, answer.nativeRequestId));
-        if (request) await settle(request, answer.response, "delivered");
-        else
-          await context.server
-            .closeRequest(context.organizationId, answer.requestId, "orphaned")
-            .catch(() => {});
+        if (request) yield* settle(request, answer.response, "delivered");
+        else yield* close(answer.requestId, "orphaned").pipe(Effect.ignore);
       }
-    },
-    async withdrawn(live: LiveTurn, nativeRequestId: string) {
+    }),
+    withdrawn: Effect.fnUntraced(function* (live: LiveTurn, nativeRequestId: string) {
       const entry = key(live.turnId, nativeRequestId);
       const request = open.get(entry);
       if (!request) return;
       open.delete(entry);
       request.timer();
       if (!request.serverId) return;
-      await context.server
-        .closeRequest(context.organizationId, request.serverId, "cancelled")
-        .catch(() => context.log("Could not close an agent request."));
-      await append(live, [
+      yield* closeBestEffort(request.serverId, "cancelled");
+      yield* append(live, [
         { kind: "note", data: { text: "The agent withdrew its request." } },
         { kind: "request_resolved", data: { requestId: request.serverId } },
       ]);
       if (!stillWaits(request.turnId)) turns.report(live, "running");
       context.progressed({ turnId: request.turnId });
-    },
-    async closeTurn(turnId: string, status: "cancelled" | "orphaned" = "cancelled") {
+    }),
+    closeTurn: Effect.fnUntraced(function* (
+      turnId: string,
+      status: "cancelled" | "orphaned" = "cancelled",
+    ) {
       for (const [entry, request] of open) {
         if (request.turnId !== turnId) continue;
         open.delete(entry);
         request.timer();
         if (!request.serverId) continue;
-        await context.server
-          .closeRequest(context.organizationId, request.serverId, status)
-          .catch(() => context.log("Could not close an agent request."));
-        await append(request.live, [
+        yield* closeBestEffort(request.serverId, status);
+        yield* append(request.live, [
           { kind: "request_resolved", data: { requestId: request.serverId } },
-        ]).catch(() => {});
+        ]).pipe(Effect.ignore);
       }
-    },
-    async closeOrphans(turn: TurnContext) {
-      const events = await context.store.events.ofKinds(context.organizationId, turn.turnId, [
-        "request",
-        "request_resolved",
-      ]);
+    }),
+    closeOrphans: Effect.fnUntraced(function* (turn: TurnContext) {
+      const events = yield* runtimeCall(() =>
+        context.store.events.ofKinds(context.organizationId, turn.turnId, [
+          "request",
+          "request_resolved",
+        ]),
+      );
       const resolved = new Set(
         events.flatMap((event) =>
           event.kind === "request_resolved" ? [event.data.requestId] : [],
@@ -260,21 +269,16 @@ export function createRequestBridge(
       for (const event of events) {
         if (event.kind !== "request" || resolved.has(event.data.requestId)) continue;
         if (event.data.kind !== "permission" && event.data.kind !== "question") continue;
-        const closed = await context.server
-          .closeRequest(context.organizationId, event.data.requestId, "orphaned")
-          .then(
-            () => true,
-            () => false,
-          );
+        const closed = yield* Effect.isSuccess(close(event.data.requestId, "orphaned"));
         if (!closed) {
           context.log("Could not close an agent request.");
           continue;
         }
-        await append({ turnId: turn.turnId, attempt: event.attempt }, [
+        yield* append({ turnId: turn.turnId, attempt: event.attempt }, [
           { kind: "request_resolved", data: { requestId: event.data.requestId } },
         ]);
       }
-    },
+    }),
     waiting() {
       return open.size > 0;
     },

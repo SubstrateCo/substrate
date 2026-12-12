@@ -1,6 +1,6 @@
 import { AgentWorkOutageError } from "./failures.ts";
 import { deferred } from "./test-support.ts";
-import { createRuntimeWork, RuntimeWorkError, runtimeCall } from "./work.ts";
+import { createRuntimeWork, RuntimeWorkError, runtimeCall, runRuntime } from "./work.ts";
 import { expect, test } from "bun:test";
 import { Cause, Effect, Exit, Option } from "effect";
 
@@ -66,6 +66,18 @@ test("event lanes preserve write order, recover from failure, and drain independ
   await Effect.runPromise(first.drain);
   expect(written).toEqual(["other", "first", "next"]);
   expect(failures).toEqual(["Could not persist the first event."]);
+});
+
+test("public calls preserve store errors and typed server failures", async () => {
+  for (const error of [
+    new Error("Write failed."),
+    new AgentWorkOutageError({ code: "TIMEOUT", message: "Timed out." }),
+  ]) {
+    const rejected = await runRuntime(runtimeCall(() => Promise.reject(error))).catch(
+      (cause: unknown) => cause,
+    );
+    expect(rejected).toBe(error);
+  }
 });
 
 test("runtime calls keep typed agent-work failures and wrap unknown causes", async () => {

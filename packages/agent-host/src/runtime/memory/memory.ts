@@ -8,36 +8,67 @@ import type { HostItem } from "@substrate/contracts/agent-work/control";
 
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
+import { runtimeCall, runRuntime, type RuntimeTask, RuntimeWorkError } from "../work.ts";
 import type { MemoryBudget } from "./budget.ts";
+import { Effect } from "effect";
 
 export type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
   store: Pick<RuntimeContext["store"], "memories">;
 };
 
-export async function memoryChanges(
+type MemorySession = Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">;
+
+export function memoryChanges(
   context: MemoryContext,
-  native: Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">,
+  native: MemorySession,
   /** The live profile and notes entries, when the caller already read them. */
   profileAndNotes?: () => Promise<MemoryEntry[]>,
+  budget?: MemoryBudget,
+) {
+  return runRuntime(
+    prepareMemoryChanges(context, native, profileAndNotes && runtimeCall(profileAndNotes), budget),
+  );
+}
+
+export const prepareMemoryChanges = Effect.fnUntraced(function* (
+  context: MemoryContext,
+  native: MemorySession,
+  profileAndNotes?: RuntimeTask<MemoryEntry[]>,
   budget?: MemoryBudget,
 ) {
   const org = context.organizationId;
   const now = context.now();
   const scopes = [{ kind: "profile" }, { kind: "notes" }] as const;
+  const cursor = native.memoryCursor;
   const delta =
-    native.memoryCursor === null
+    cursor === null
       ? {
-          entries: await (profileAndNotes?.() ??
-            context.store.memories.list(org, native.userAgentId, scopes, now)),
+          entries: yield* (
+            profileAndNotes ??
+            runtimeCall(() => context.store.memories.list(org, native.userAgentId, scopes, now))
+          ),
           removedIds: [],
         }
-      : await context.store.memories.changedSince(
-          org,
-          native.userAgentId,
-          ["profile", "notes"],
-          native.memoryCursor,
-          now,
+      : yield* runtimeCall(() =>
+          context.store.memories.changedSince(
+            org,
+            native.userAgentId,
+            ["profile", "notes"],
+            cursor,
+            now,
+          ),
         );
+  return yield* Effect.try({
+    try: () => selectMemory(native, delta, budget),
+    catch: (cause) => new RuntimeWorkError({ cause }),
+  });
+});
+
+function selectMemory(
+  native: MemorySession,
+  delta: { entries: MemoryEntry[]; removedIds: string[] },
+  budget?: MemoryBudget,
+) {
   let entries =
     native.memoryCursor === null && native.prefix?.includes("## What you remember")
       ? delta.entries.filter((entry) => entry.scope.kind !== "profile")
@@ -99,19 +130,27 @@ function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], remov
 
 /** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
 export function createScopedMemory(context: MemoryContext, agentId: string, budget?: MemoryBudget) {
-  let loaded: Promise<MemoryEntry[]> | undefined;
+  const enrich = Effect.runSync(scopedSnapshot(context, agentId, budget));
+  return (source: HostItem, item: EnvelopeItem) => runRuntime(enrich(source, item));
+}
+
+export const scopedSnapshot = Effect.fnUntraced(function* (
+  context: MemoryContext,
+  agentId: string,
+  budget?: MemoryBudget,
+) {
+  const loaded = yield* Effect.cached(
+    runtimeCall(() =>
+      context.store.memories.list(context.organizationId, agentId, undefined, context.now()),
+    ),
+  );
   const shown = new Set<string>();
-  return async (source: HostItem, item: EnvelopeItem) => {
+  return Effect.fnUntraced(function* (source: HostItem, item: EnvelopeItem) {
     const ref = source.sourceRef;
     const subscriptionId = "subscriptionId" in ref ? ref.subscriptionId : undefined;
     const routineId = "routineId" in ref ? ref.routineId : undefined;
     if (!subscriptionId && !routineId && ref.source !== "subscription_review") return item;
-    const entries = await (loaded ??= context.store.memories.list(
-      context.organizationId,
-      agentId,
-      undefined,
-      context.now(),
-    ));
+    const entries = yield* loaded;
     const keys =
       ref.source === "subscription_review"
         ? [
@@ -123,31 +162,35 @@ export function createScopedMemory(context: MemoryContext, agentId: string, budg
           ]
         : [subscriptionId ?? routineId!];
     const kind = routineId ? "routine" : "subscription";
-    const blocks = keys.flatMap((id) => {
-      const matching = entries.filter(
-        (entry) => entry.scope.kind === kind && entry.scope.id === id,
-      );
-      if (!budget) return [scopedMemoryBlock(kind, id, matching)];
-      if (!matching.length) {
-        const empty = scopedMemoryBlock(kind, id, []);
-        return budget.include(`\n${empty}`) ? [empty] : [];
-      }
-      const selected: MemoryEntry[] = [];
-      for (const entry of matching) {
-        if (shown.has(entry.id)) continue;
-        shown.add(entry.id);
-        const block = scopedMemoryBlock(kind, id, [...selected, entry]);
-        if (budget.fits(`\n${block}`)) selected.push(entry);
-        else budget.omit();
-      }
-      if (!selected.length) return [];
-      const block = scopedMemoryBlock(kind, id, selected);
-      budget.require(`\n${block}`);
-      return [block];
+    const blocks = yield* Effect.try({
+      try: () =>
+        keys.flatMap((id) => {
+          const matching = entries.filter(
+            (entry) => entry.scope.kind === kind && entry.scope.id === id,
+          );
+          if (!budget) return [scopedMemoryBlock(kind, id, matching)];
+          if (!matching.length) {
+            const empty = scopedMemoryBlock(kind, id, []);
+            return budget.include(`\n${empty}`) ? [empty] : [];
+          }
+          const selected: MemoryEntry[] = [];
+          for (const entry of matching) {
+            if (shown.has(entry.id)) continue;
+            shown.add(entry.id);
+            const block = scopedMemoryBlock(kind, id, [...selected, entry]);
+            if (budget.fits(`\n${block}`)) selected.push(entry);
+            else budget.omit();
+          }
+          if (!selected.length) return [];
+          const block = scopedMemoryBlock(kind, id, selected);
+          budget.require(`\n${block}`);
+          return [block];
+        }),
+      catch: (cause) => new RuntimeWorkError({ cause }),
     });
     return blocks.length ? { ...item, body: [item.body, ...blocks].join("\n") } : item;
-  };
-}
+  });
+});
 
 export function scopedMemory(
   context: Parameters<typeof createScopedMemory>[0],

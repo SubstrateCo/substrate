@@ -7,6 +7,8 @@ import type {
 
 import type { RuntimeContext } from "./context.ts";
 import { classifyFailure } from "./failures.ts";
+import { runtimeCall } from "./work.ts";
+import { Effect, Result } from "effect";
 
 type Receipt = HostCommandBody<HostReceiptInput>;
 
@@ -16,31 +18,32 @@ export function createInputReceipts(context: RuntimeContext) {
   const key = ({ turnId, attempt, receipt }: Receipt) =>
     `${turnId}:${attempt}:${receipt.kind}:${receipt.id}`;
 
-  async function send(input: Receipt) {
+  const send = Effect.fnUntraced(function* (input: Receipt) {
     const id = key(input);
-    try {
-      await context.host.receipt(context.organizationId, input);
-    } catch (error) {
-      const code = classifyFailure(error).code;
+    const result = yield* Effect.result(
+      runtimeCall(() => context.host.receipt(context.organizationId, input)),
+    );
+    if (Result.isFailure(result)) {
+      const code = classifyFailure(result.failure).code;
       if (code !== "FORBIDDEN" && code !== "NOT_FOUND") {
         context.log("Could not report agent input delivery.");
         return;
       }
     }
     if (pending.get(id) === input) pending.delete(id);
-  }
+  });
 
   return {
-    async record(turn: TurnContext, receipt: InputReceipt) {
+    record: Effect.fnUntraced(function* (turn: TurnContext, receipt: InputReceipt) {
       const input = { turnId: turn.turnId, attempt: turn.attempt, receipt };
       pending.set(key(input), input);
-      await send(input);
-    },
-    async flush() {
+      yield* send(input);
+    }),
+    flush: Effect.fnUntraced(function* () {
       // New receipts can arrive while a send waits; leave them for the next cycle.
       const batch = Array.from(pending.values());
-      for (const input of batch) await send(input);
-    },
+      for (const input of batch) yield* send(input);
+    }),
   };
 }
 export type InputReceipts = ReturnType<typeof createInputReceipts>;

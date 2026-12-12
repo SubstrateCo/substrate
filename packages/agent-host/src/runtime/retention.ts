@@ -1,6 +1,8 @@
 import { turnTranscriptRetentionMs } from "@substrate/contracts/agent-work/desktop";
 
 import type { HostStore, RuntimeTimers } from "../ports.ts";
+import { runtimeCall } from "./work.ts";
+import { Effect, Result } from "effect";
 
 const day = 24 * 60 * 60_000;
 /** Owner decision D7: local turn logs go 90 days after the turn finished. */
@@ -29,30 +31,29 @@ export function createTranscriptRetention(options: {
   function schedule(dueAt: number) {
     if (stopped) return;
     const delay = Math.min(Math.max(dueAt - options.now(), minimumIntervalMs), maximumTimerMs);
-    cancel = options.later(() => void prune(), delay);
+    cancel = options.later(() => void Effect.runPromise(prune), delay);
   }
 
-  async function prune() {
+  const prune = Effect.gen(function* () {
     cancel = undefined;
     if (stopped) return;
     const now = options.now();
-    let next: number | null = null;
-    try {
-      ({ nextFinishedAt: next } = await options.store.events.pruneFinished(
-        now - transcriptRetentionMs,
-        options.liveTurnIds(),
-      ));
-    } catch {
+    const result = yield* Effect.result(
+      runtimeCall(() =>
+        options.store.events.pruneFinished(now - transcriptRetentionMs, options.liveTurnIds()),
+      ),
+    );
+    if (Result.isFailure(result)) {
       options.log("Could not remove old agent turn logs.");
       // Try again in a day.
       schedule(now);
       return;
     }
-    schedule((next ?? now) + transcriptRetentionMs);
-  }
+    schedule((result.success.nextFinishedAt ?? now) + transcriptRetentionMs);
+  });
 
   return {
-    start: () => prune(),
+    start: () => Effect.runPromise(prune),
     stop() {
       stopped = true;
       cancel?.();

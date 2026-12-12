@@ -13,6 +13,8 @@ import {
 
 import type { AgentWorkServer } from "../ports.ts";
 import { AgentWorkOutageError, agentWorkFailure } from "../runtime/failures.ts";
+import { runtimeCall, runRuntime, RuntimeWorkError } from "../runtime/work.ts";
+import { Effect } from "effect";
 import { z } from "zod";
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -62,44 +64,49 @@ export function createServerCall(options: {
       options.fetchAPI(input instanceof Request ? input.url : input.toString(), init ?? {}),
     options,
   );
-  return async (path, body, schema, method = "POST") => {
-    const signal = AbortSignal.timeout(30_000);
-    let json: unknown;
-    try {
-      const response = await fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
-        method,
-        headers: { "content-type": "application/json" },
-        body: method === "GET" ? undefined : JSON.stringify(body),
-        redirect: "error",
-        signal,
-      });
-      json = await response.json().catch(() => {
-        signal.throwIfAborted();
-        return null;
-      });
-    } catch (error) {
-      if (signal.aborted)
-        throw new AgentWorkOutageError({
-          code: "TIMEOUT",
-          message: "Agent work server request timed out.",
-          cause: error,
-        });
-      throw error;
-    }
-    const parsed = result.safeParse(json);
-    if (!parsed.success) throw agentWorkFailure("INVALID_RESPONSE", path);
-    if (!parsed.data.success) {
-      if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
-      throw agentWorkFailure(
-        parsed.data.error.code,
-        parsed.data.error.message,
-        parsed.data.error.retryAfterSeconds,
-      );
-    }
-    const data = schema.safeParse(parsed.data.data);
-    if (!data.success) throw agentWorkFailure("INVALID_RESPONSE", path);
-    return data.data;
-  };
+  return (path, body, schema, method = "POST") =>
+    runRuntime(
+      Effect.gen(function* () {
+        const signal = AbortSignal.timeout(30_000);
+        const json = yield* runtimeCall(() =>
+          fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
+            method,
+            headers: { "content-type": "application/json" },
+            body: method === "GET" ? undefined : JSON.stringify(body),
+            redirect: "error",
+            signal,
+          }),
+        ).pipe(
+          Effect.flatMap((response) =>
+            runtimeCall(() => response.json()).pipe(
+              Effect.catch((error) => (signal.aborted ? Effect.fail(error) : Effect.succeed(null))),
+            ),
+          ),
+          Effect.mapError((error) =>
+            signal.aborted
+              ? new AgentWorkOutageError({
+                  code: "TIMEOUT",
+                  message: "Agent work server request timed out.",
+                  cause: error instanceof RuntimeWorkError ? error.cause : error,
+                })
+              : error,
+          ),
+        );
+        const parsed = result.safeParse(json);
+        if (!parsed.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
+        if (!parsed.data.success) {
+          if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
+          return yield* agentWorkFailure(
+            parsed.data.error.code,
+            parsed.data.error.message,
+            parsed.data.error.retryAfterSeconds,
+          );
+        }
+        const data = schema.safeParse(parsed.data.data);
+        if (!data.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
+        return data.data;
+      }),
+    );
 }
 
 export function createAgentWorkServer(options: {
