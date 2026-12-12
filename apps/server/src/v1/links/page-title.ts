@@ -1,10 +1,70 @@
+import type { LinkMetadata } from "@substrate/contracts/urls";
+
 import { requestPage } from "./page-request";
 import type { PageReply } from "./page-request";
 import { resolvePublicUrl, type PublicTarget, type ResolveAddresses } from "./public-url";
 import { decodeHTML } from "entities";
 import { z } from "zod";
 
-const videoMetadata = z.object({ title: z.string() });
+const videoMetadata = z.object({
+  title: z.string(),
+  author_name: z.string().optional(),
+  thumbnail_url: z.string().optional(),
+});
+const postMetadata = z.object({
+  html: z.string().max(64_000),
+  author_name: z.string().optional(),
+  author_url: z.string().optional(),
+});
+
+function postAuthorUrl(value?: string) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    const safeHost = ["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(
+      url.hostname,
+    );
+    if (!safeHost || url.username || url.password) return undefined;
+    const handle = /^\/(\w+)\/?$/.exec(url.pathname)?.[1];
+    return handle ? `https://x.com/${handle}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function postMetadataUrl(url: URL) {
+  if (!["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(url.hostname)) return null;
+  const match = /^\/([\w]+)\/status\/(\d+)\/?$/.exec(url.pathname);
+  if (!match) return null;
+  const endpoint = new URL("https://publish.twitter.com/oembed");
+  endpoint.searchParams.set("url", `https://twitter.com/${match[1]}/status/${match[2]}`);
+  endpoint.searchParams.set("omit_script", "true");
+  endpoint.searchParams.set("dnt", "true");
+  return endpoint.href;
+}
+
+async function extractPost(post: z.infer<typeof postMetadata>): Promise<LinkMetadata | null> {
+  let text = "";
+  await new HTMLRewriter()
+    .on("p", {
+      text(chunk) {
+        text += chunk.text;
+      },
+    })
+    // oxlint-disable-next-line architecture/layer-syntax -- HTMLRewriter uses Response as parser input.
+    .transform(new Response(post.html))
+    .text();
+  const description = cleanText(text);
+  if (!description) return null;
+  const author = cleanText(post.author_name, 100);
+  return {
+    title: author ? `Post by ${author}` : "Post on X",
+    description,
+    author,
+    authorUrl: postAuthorUrl(post.author_url),
+    siteName: "X",
+  };
+}
 
 function youtubeMetadataUrl(url: URL) {
   const host = url.hostname.toLowerCase();
@@ -38,9 +98,14 @@ function usableTitle(value: string) {
 }
 
 export async function extractPageTitle(html: string): Promise<string | null> {
+  return (await extractPageMetadata(html)).title;
+}
+
+export async function extractPageMetadata(html: string, base?: string): Promise<LinkMetadata> {
   let openGraph = "",
     twitter = "",
     title = "";
+  const values = new Map<string, string>();
   await new HTMLRewriter()
     .on("meta", {
       element(element) {
@@ -50,6 +115,7 @@ export async function extractPageTitle(html: string): Promise<string | null> {
           ""
         ).toLowerCase();
         const content = element.getAttribute("content") ?? "";
+        if (content && !values.has(key)) values.set(key, content);
         if (key === "og:title" && !openGraph) openGraph = content;
         if (key === "twitter:title" && !twitter) twitter = content;
       },
@@ -62,7 +128,50 @@ export async function extractPageTitle(html: string): Promise<string | null> {
     // oxlint-disable-next-line architecture/layer-syntax -- HTMLRewriter uses Response as its parser input, not as an HTTP route response.
     .transform(new Response(html))
     .text();
-  return usableTitle(openGraph || twitter || title);
+  return {
+    title: [openGraph, twitter, title].map(usableTitle).find(Boolean) ?? null,
+    description: cleanText(
+      values.get("og:description") ||
+        values.get("twitter:description") ||
+        values.get("description"),
+    ),
+    siteName: cleanText(values.get("og:site_name"), 80),
+    author: cleanText(values.get("author") || values.get("article:author"), 100),
+    image: imageUrl(
+      values.get("og:image") || values.get("twitter:image") || values.get("twitter:image:src"),
+      base,
+    ),
+  };
+}
+
+function cleanText(value: string | undefined, limit = 320) {
+  if (!value) return undefined;
+  const text = decodeHTML(value)
+    // oxlint-disable-next-line eslint/no-control-regex -- Remote metadata must not contain control or bidi characters.
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return undefined;
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+}
+
+function imageUrl(value: string | undefined, base?: string) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value, base);
+    const unsafeAuthority = !!url.username || !!url.password || !!url.port;
+    if (url.protocol !== "https:" || unsafeAuthority) return undefined;
+    if (
+      !url.hostname.includes(".") ||
+      /(?:^|\.)(?:localhost|local|internal|home|test|invalid|arpa)$/.test(url.hostname)
+    )
+      return undefined;
+    // Images are public web resources, never literal network addresses.
+    if (/^[\d.]+$/.test(url.hostname) || url.hostname.includes(":")) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
 }
 
 function loginDestination(url: URL) {
@@ -74,24 +183,34 @@ function loginDestination(url: URL) {
 
 export async function readPublicPageTitle(
   href: string,
+  options: Parameters<typeof readPublicPageMetadata>[1] = {},
+): Promise<string | null> {
+  return (await readPublicPageMetadata(href, options))?.title ?? null;
+}
+
+export async function readPublicPageMetadata(
+  href: string,
   options: {
     resolve?: ResolveAddresses;
     request?: (target: PublicTarget, signal: AbortSignal) => Promise<PageReply>;
     signal?: AbortSignal;
   } = {},
-): Promise<string | null> {
+): Promise<LinkMetadata | null> {
   const signal = options.signal ?? AbortSignal.timeout(3000);
   const request = options.request ?? requestPage;
   const load = async () => {
     try {
       let readingVideoMetadata = false;
+      let readingPostMetadata = false;
       for (let redirects = 0; redirects <= 3; redirects++) {
         signal.throwIfAborted();
         let target = await resolvePublicUrl(href, options.resolve);
         if (!target || loginDestination(target.url)) return null;
-        const metadataUrl = youtubeMetadataUrl(target.url);
+        const postUrl = postMetadataUrl(target.url);
+        const metadataUrl = youtubeMetadataUrl(target.url) ?? postUrl;
         if (metadataUrl) {
-          readingVideoMetadata = true;
+          readingPostMetadata = !!postUrl;
+          readingVideoMetadata = !postUrl;
           target = await resolvePublicUrl(metadataUrl, options.resolve);
           if (!target) return null;
         }
@@ -104,12 +223,25 @@ export async function readPublicPageTitle(
           continue;
         }
         if (response.status < 200 || response.status >= 300) return null;
+        if (readingPostMetadata) {
+          const post = postMetadata.safeParse(response.json);
+          return post.success ? await extractPost(post.data) : null;
+        }
         if (readingVideoMetadata) {
           const metadata = videoMetadata.safeParse(response.json);
-          return metadata.success ? usableTitle(metadata.data.title) : null;
+          if (!metadata.success) return null;
+          const title = usableTitle(metadata.data.title);
+          return title
+            ? {
+                title,
+                siteName: "YouTube",
+                author: cleanText(metadata.data.author_name, 100),
+                image: imageUrl(metadata.data.thumbnail_url),
+              }
+            : null;
         }
         if (!response.html) return null;
-        return await extractPageTitle(response.html);
+        return await extractPageMetadata(response.html, target.url.href);
       }
     } catch {
       return null;

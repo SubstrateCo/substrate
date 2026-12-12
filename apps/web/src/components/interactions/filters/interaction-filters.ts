@@ -14,6 +14,7 @@ import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { interactionLoggedBy } from "../interaction-types";
 import { withClause, type FilterValue } from "@/components/filters";
 import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
@@ -46,7 +47,6 @@ export type InteractionFilters = {
   countUntil?: number;
 };
 
-export const interactionLoggedBy = ["me", "anyone"] as const;
 const interactionScopes = interactionTimeline.shape.scope.unwrap().options;
 const countOperators = interactionDirectory.shape.countOperator.unwrap().options;
 

@@ -3,7 +3,6 @@ import type { EyeFrame, Frame, ParticleFrame } from "../motion/frame/frame.ts";
 import { PARTICLES } from "../render/paint.ts";
 
 interface AvatarNodes {
-  fragments: { group: SVGGElement; paths: SVGPathElement[]; front: boolean }[];
   group: SVGGElement;
   body: SVGPathElement;
   outline: SVGPathElement;
@@ -27,13 +26,6 @@ function one<T extends Element>(svg: SVGSVGElement, part: string, type: ElementT
 
 export function collectNodes(svg: SVGSVGElement): AvatarNodes {
   return {
-    fragments: ["back", "front"].flatMap((layer) =>
-      all(svg, `fragment-${layer}`, SVGGElement).map((group) => ({
-        group,
-        paths: Array.from(group.querySelectorAll("path")),
-        front: layer === "front",
-      })),
-    ),
     group: one(svg, "group", SVGGElement),
     body: one(svg, "body", SVGPathElement),
     outline: one(svg, "outline", SVGPathElement),
@@ -67,18 +59,6 @@ export class FrameWriter {
 
   write(frame: Frame, palette: Palette, outline: string | null): void {
     const n = this.nodes;
-    for (const front of [false, true]) {
-      const fragments = frame.fragments.filter((fragment) => fragment.depth > 0 === front);
-      n.fragments
-        .filter((slot) => slot.front === front)
-        .forEach((slot, i) => {
-          const fragment = fragments.at(i);
-          this.set(slot.group, { opacity: fragment ? 1 : 0 });
-          if (!fragment) return;
-          const body = slot.paths.at(0);
-          if (body) this.set(body, { d: fragment.body, fill: palette.from });
-        });
-    }
     this.set(n.group, { transform: frame.transform });
     this.set(n.body, { d: frame.body, fill: palette.from });
     this.set(n.outline, { d: outline ? frame.body : "" });

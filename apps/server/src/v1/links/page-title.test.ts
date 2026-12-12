@@ -1,5 +1,118 @@
-import { extractPageTitle, readPublicPageTitle } from "./page-title";
+import {
+  extractPageMetadata,
+  extractPageTitle,
+  readPublicPageMetadata,
+  readPublicPageTitle,
+} from "./page-title";
 import { expect, test } from "bun:test";
+
+test("extracts bounded OG metadata and resolves relative images without accepting unsafe schemes", async () => {
+  expect(
+    await extractPageMetadata(
+      `<title>Fallback</title>
+    <meta property="og:title" content="Launch &amp; learn">
+    <meta property="og:description" content="A better workspace">
+    <meta property="og:site_name" content="Journal">
+    <meta property="og:image" content="/cover.jpg">
+    <meta name="author" content="Ada">`,
+      "https://example.com/story",
+    ),
+  ).toEqual({
+    title: "Launch & learn",
+    description: "A better workspace",
+    siteName: "Journal",
+    author: "Ada",
+    image: "https://example.com/cover.jpg",
+  });
+  for (const image of [
+    "javascript:alert(1)",
+    "https://127.0.0.1/a",
+    "https://localhost/a",
+    "https://u:p@example.com/a",
+  ]) {
+    expect(
+      (await extractPageMetadata(`<meta property="og:image" content="${image}">`)).image,
+    ).toBeUndefined();
+  }
+  expect(
+    await extractPageTitle(
+      '<meta property="og:title" content="Sign in"><title>Useful title</title>',
+    ),
+  ).toBe("Useful title");
+});
+
+test("YouTube metadata includes the channel and thumbnail", async () => {
+  expect(
+    await readPublicPageMetadata("https://youtu.be/dQw4w9WgXcQ", {
+      resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+      request: async () => ({
+        status: 200,
+        json: {
+          title: "Designing a calmer workspace",
+          author_name: "Design studio",
+          thumbnail_url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        },
+      }),
+    }),
+  ).toEqual({
+    title: "Designing a calmer workspace",
+    author: "Design studio",
+    siteName: "YouTube",
+    image: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+  });
+});
+
+test("X posts use public oEmbed text, never render remote embed HTML", async () => {
+  const requests: string[] = [];
+  const result = await readPublicPageMetadata("https://x.com/ada/status/12345?s=20", {
+    resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: async (target) => {
+      requests.push(target.url.href);
+      return {
+        status: 200,
+        json: {
+          author_name: "Ada",
+          author_url: "https://twitter.com/ada",
+          html: "<blockquote><p>Small details &amp; better defaults.</p>— Ada</blockquote><script>bad()</script>",
+        },
+      };
+    },
+  });
+  expect(result).toEqual({
+    title: "Post by Ada",
+    author: "Ada",
+    authorUrl: "https://x.com/ada",
+    siteName: "X",
+    description: "Small details & better defaults.",
+  });
+  expect(requests).toEqual([
+    "https://publish.twitter.com/oembed?url=https%3A%2F%2Ftwitter.com%2Fada%2Fstatus%2F12345&omit_script=true&dnt=true",
+  ]);
+});
+
+test("X metadata refuses external author destinations and unavailable post bodies", async () => {
+  for (const author_url of [
+    "https://evil.example/ada",
+    "https://x.com@evil.example/ada",
+    "javascript:alert(1)",
+  ]) {
+    const metadata = await readPublicPageMetadata("https://x.com/ada/status/1", {
+      resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+      request: async () => ({
+        status: 200,
+        json: { html: "<p>Public post</p>", author_name: "Ada", author_url },
+      }),
+    });
+    expect(metadata?.authorUrl).toBeUndefined();
+    expect(metadata?.description).toBe("Public post");
+  }
+  expect(
+    await readPublicPageMetadata("https://x.com/ada/status/1", {
+      resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+      request: async () => ({ status: 404, json: { html: "<p>Unavailable</p>" } }),
+    }),
+  ).toBeNull();
+});
 
 test("prefers Open Graph over a generic document title and decodes entities", async () => {
   expect(

@@ -140,7 +140,7 @@ test("a stored profile that exceeds the rendered budget stops the turn instead o
     Array.from({ length: 8 }, (_, index) => ({
       op: "add" as const,
       scope: { kind: "profile" as const },
-      text: `${index} ${"\u{10ffff}".repeat(249)}`,
+      text: `${index} ${"界".repeat(498)}`,
     })),
     origin,
     f.now(),

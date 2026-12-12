@@ -1,6 +1,26 @@
 import { seededRandom } from "../config/generate.ts";
-import { fmt, fmtText } from "./path.ts";
-import { expect, test } from "bun:test";
+import { bodyRadii, PROFILE_SAMPLES } from "./bodies.ts";
+import { fmt, fmtText, radialPath } from "./path.ts";
+import { expect, spyOn, test } from "bun:test";
+
+test("moving profiles reuse all sample directions and close at the first point", () => {
+  const profiles = [bodyRadii("blob", 1), bodyRadii("blob", 2)];
+  const sin = spyOn(Math, "sin");
+  const cos = spyOn(Math, "cos");
+  try {
+    for (const radii of profiles) {
+      const path = radialPath(radii, 33);
+      const start = `${fmt(radii[0]! * 33)} 0`;
+      expect(path).toStartWith(`M${start}C`);
+      expect(path).toEndWith(` ${start}Z`);
+      expect(path.match(/C/g)).toHaveLength(PROFILE_SAMPLES);
+    }
+    expect(sin.mock.calls.length + cos.mock.calls.length).toBe(0);
+  } finally {
+    sin.mockRestore();
+    cos.mockRestore();
+  }
+});
 
 test("fmtText writes exactly the text of fmt", () => {
   const random = seededRandom(1);

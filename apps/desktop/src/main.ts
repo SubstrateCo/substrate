@@ -15,6 +15,7 @@ import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
+import { startPerformanceLog } from "./app/performance-log.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { clearingHttpCache } from "./auth/http-cache.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
@@ -22,6 +23,7 @@ import { HarnessCommandError } from "./harness/controller/harness-controller.ts"
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
+import { flashNotification } from "./notifications/flash.ts";
 import { registerMeetingAlert } from "./notifications/meetings/meeting-alert.ts";
 import {
   setupScreenNotifications,
@@ -57,6 +59,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 function main() {
+  // Pause hidden painting without delaying ring expiry, badge reconciliation or realtime timers.
+  app.commandLine.appendSwitch("disable-background-timer-throttling");
+  if (process.platform === "win32") {
+    // Electron 43 can report a minimized workspace as visible and its restored window as hidden.
+    // Use explicit window visibility rather than Chromium's Windows occlusion estimates.
+    const disabled = app.commandLine.getSwitchValue("disable-features");
+    app.commandLine.appendSwitch(
+      "disable-features",
+      [disabled, "CalculateNativeWinOcclusion"].filter(Boolean).join(","),
+    );
+  }
   const identity = desktopIdentity(app.isPackaged);
   const desktopScheme = identity.scheme;
   const bundled = app.isPackaged || app.commandLine.hasSwitch("bundled-renderer");
@@ -236,10 +249,13 @@ function main() {
       },
     });
     mainWindow = window;
+    window.on("unresponsive", () => timing("window-unresponsive", { msSinceStart: sinceStart() }));
+    window.on("responsive", () => timing("window-responsive", { msSinceStart: sinceStart() }));
     window.webContents.on("render-process-gone", () => void dictation?.cancel());
     if (!windowTimed) {
       windowTimed = true;
-      window.once("ready-to-show", () => timing("window-ready", { msSinceStart: sinceStart() }));
+      if (!startHidden || smokeTest)
+        window.once("ready-to-show", () => timing("window-ready", { msSinceStart: sinceStart() }));
       window.webContents.once("did-finish-load", () =>
         timing("page-loaded", { msSinceStart: sinceStart() }),
       );
@@ -262,9 +278,33 @@ function main() {
         : icon;
     tray = new Tray(trayIcon);
     tray.setToolTip(identity.name);
+    const path = join(app.getPath("userData"), "performance.jsonl");
+    const diagnostics = startPerformanceLog({
+      path,
+      version: app.getVersion(),
+      startedAt,
+      metrics: () => app.getAppMetrics(),
+      meetingWindowOpen: () => !!meetingWindow && !meetingWindow.isDestroyed(),
+      workspace: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return "closed";
+        if (mainWindow.isMinimized()) return "minimized";
+        if (!mainWindow.isVisible()) return "tray";
+        return mainWindow.isFocused() ? "focused" : "background";
+      },
+    });
+    app.once("will-quit", diagnostics.stop);
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: `Open ${identity.name}`, click: showWindow },
+        {
+          label: "Show performance log",
+          click: () => {
+            void diagnostics.capture().then(
+              () => shell.showItemInFolder(path),
+              () => shell.showItemInFolder(join(app.getPath("userData"), "timing.log")),
+            );
+          },
+        },
         { type: "separator" },
         { label: "Quit", click: () => app.quit() },
       ]),
@@ -426,12 +466,7 @@ function main() {
               void onClick().catch(() => {});
             });
             notification.show();
-            const away = powerMonitor.getSystemIdleTime() >= 10;
-            const frame = mainWindow;
-            if (frame && (flash === "always" || (flash === "idle" && away))) {
-              frame.flashFrame(true);
-              frame.once("focus", () => frame.flashFrame(false));
-            }
+            flashNotification(mainWindow, flash, powerMonitor);
             return () => notification.close();
           },
           openNotification: (target) => {

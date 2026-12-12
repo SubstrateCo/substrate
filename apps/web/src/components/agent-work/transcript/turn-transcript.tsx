@@ -66,9 +66,30 @@ function useLocalTranscript(userId: string, organizationId: string, turn?: Agent
   return false;
 }
 
+function TranscriptLabel({
+  turn,
+  openRequest,
+}: {
+  turn: AgentWorkTurnView;
+  openRequest?: AgentRequestView;
+}) {
+  const now = useNow(
+    !openRequest && !turn.finishedAt && (turn.status === "running" || turn.status === "waiting"),
+  );
+  return (
+    <span
+      className={cn(
+        "mr-1.5 max-w-20 truncate text-xs text-muted-foreground tabular-nums sm:max-w-32",
+        toneText[turnTone(turn, openRequest)],
+      )}
+    >
+      {turnLabel(turn, now, openRequest)}
+    </span>
+  );
+}
+
 function transcriptDetails(
   turn: AgentWorkTurnView | undefined,
-  now: ReturnType<typeof useNow>,
   requests: readonly AgentRequestView[],
   organizationId: string,
   canOpenConversation: (conversationId: string) => boolean,
@@ -105,8 +126,7 @@ function transcriptDetails(
     ];
   });
   return {
-    tone: turnTone(turn, openRequest),
-    label: turnLabel(turn, now, openRequest),
+    label: <TranscriptLabel turn={turn} openRequest={openRequest} />,
     startedAt: turn.startedAt ?? turn.createdAt,
     session: sessionKindLabels[turn.sessionKind],
     wakeReason: turn.wakeReasons.join(" · ") || undefined,
@@ -235,14 +255,13 @@ function TurnTranscript({
   });
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
-  const now = useNow(live);
   const close = useRef<HTMLButtonElement>(null);
   useAsideDismiss(onClose, !standalone, "Agent transcript");
   const canOpenConversation = (conversationId: string) =>
     conversations.data?.some((conversation) => conversation.id === conversationId) ?? false;
   const request = (id: string) => requests.find((entry) => entry.id === id);
-  const { tone, label, startedAt, session, wakeReason, usage, diagnostic, sources, outputs } =
-    transcriptDetails(turn, now, requests, organizationId, canOpenConversation);
+  const { label, startedAt, session, wakeReason, usage, diagnostic, sources, outputs } =
+    transcriptDetails(turn, requests, organizationId, canOpenConversation);
   const Frame = standalone ? "section" : PageAside;
   return (
     <Frame
@@ -256,16 +275,7 @@ function TurnTranscript({
         title={`${agentName} · transcript`}
         actions={
           <>
-            {label && (
-              <span
-                className={cn(
-                  "mr-1.5 max-w-20 truncate text-xs text-muted-foreground tabular-nums sm:max-w-32",
-                  toneText[tone],
-                )}
-              >
-                {label}
-              </span>
-            )}
+            {label}
             {onStop && (
               <PendingButton
                 type="button"

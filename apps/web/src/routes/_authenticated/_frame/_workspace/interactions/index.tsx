@@ -6,8 +6,8 @@ import {
 
 import { createFileRoute } from "@tanstack/react-router";
 
-import { interactionLoggedBy } from "@/components/interactions/filters/interaction-filters";
 import {
+  interactionLoggedBy,
   interactionProfileTabs,
   interactionSections,
 } from "@/components/interactions/interaction-types";

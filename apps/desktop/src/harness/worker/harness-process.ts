@@ -11,11 +11,12 @@ import {
   type HarnessKind,
   isHarnessErrorCode,
   type HarnessCommand,
+  type HarnessConfiguration,
   type HarnessEvent,
   type McpCredentialRequest,
   type McpCredentials,
 } from "@substrate/contracts/harness-runtime";
-import { diagnosticError, diagnosticLog } from "@substrate/harness-runtime";
+import { diagnosticError, diagnosticLog } from "@substrate/harness-runtime/diagnostics";
 
 import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import { createOpenSessions } from "./open-sessions.ts";
@@ -76,12 +77,17 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   onEvent: (event: HarnessEvent) => void,
   proxy: WorkspaceApiProxy,
   localTools: LocalToolProxy,
-  options: { commandMs?: number; requestMs?: number; log?: DiagnosticLog } = {},
+  options: { commandMs?: number; requestMs?: number; log?: DiagnosticLog; idleMs?: number } = {},
   credentials: (request: McpCredentialRequest) => Promise<McpCredentials> = async () => ({
     status: "sign-in-required",
   }),
   onAuthChange?: (harness: HarnessKind) => void,
   onStatusChange?: (harness: HarnessKind) => void,
+  lifecycle?: {
+    resume?: HarnessConfiguration[];
+    configured(configuration: HarnessConfiguration): void;
+    park(): void;
+  },
 ): Effect.fn.Return<HarnessWorker> {
   const services = yield* Effect.context<never>();
   const runSync = Effect.runSyncWith(services);
@@ -139,6 +145,16 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   let disposed = false;
   let stoppedOnce = false;
   const open = createOpenSessions();
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let active = 0;
+  let ownsJob = false;
+  function scheduleIdle() {
+    if (!lifecycle || disposed) return;
+    if (active || ownsJob || !open.empty()) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => lifecycle.park(), options.idleMs ?? 5 * 60_000);
+    idleTimer.unref();
+  }
   const pending = new Map<
     number,
     {
@@ -150,6 +166,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   function stopped() {
     if (stoppedOnce) return;
     stoppedOnce = true;
+    clearTimeout(idleTimer);
     disposed = true;
     pending.clear();
     closeOpenSessions();
@@ -255,6 +272,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
         return;
       }
       open.observe(event.data);
+      if (event.data.type === "session.closed") scheduleIdle();
       onEvent(event.data);
       return;
     }
@@ -355,16 +373,29 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       throw error;
     }
   }
-  const ready = send({ method: "initialize", value: accountDirectory });
+  const ready = send({ method: "initialize", value: accountDirectory, resume: lifecycle?.resume });
   void ready.catch(() => {});
   return {
     request: async (method, ...[value]) => {
-      await ready;
-      // SAFETY: HarnessWorker types value by method; TypeScript cannot correlate the two here.
-      return request({ method, value } as HarnessWorkerCall);
+      clearTimeout(idleTimer);
+      active++;
+      try {
+        await ready;
+        // SAFETY: HarnessWorker types value by method; TypeScript cannot correlate the two here.
+        const call = { method, value } as HarnessWorkerCall;
+        const result = await request(call);
+        if (call.method === "configure") lifecycle?.configured(call.value);
+        // These jobs and their output outlive the IPC response and are read by ID.
+        if (method === "signIn" || method === "installHarness") ownsJob = true;
+        return result;
+      } finally {
+        active--;
+        scheduleIdle();
+      }
     },
     dispose() {
       if (disposed) return;
+      clearTimeout(idleTimer);
       const shutdown = send({ method: "dispose" });
       // A failed send can close the scope before the shutdown fiber starts.
       void shutdown.catch(() => {});
@@ -385,5 +416,53 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
 export function createHarnessProcess(
   ...args: Parameters<typeof makeHarnessProcess>
 ): HarnessWorker {
-  return Effect.runSync(makeHarnessProcess(...args));
+  const configurations = new Map<string, HarnessConfiguration>();
+  let disposed = false;
+  function start(resume?: HarnessConfiguration[]) {
+    const [processes, entry, directory, event, proxy, tools, options, credentials, auth, status] =
+      args;
+    return Effect.runSync(
+      makeHarnessProcess(
+        processes,
+        entry,
+        directory,
+        event,
+        proxy,
+        tools,
+        options,
+        credentials,
+        auth,
+        status,
+        {
+          resume,
+          configured(configuration) {
+            if (disposed) return;
+            if (configuration.agents.length)
+              configurations.set(configuration.organizationId, configuration);
+            else configurations.delete(configuration.organizationId);
+          },
+          park() {
+            const current = worker;
+            worker = undefined;
+            current?.dispose();
+          },
+        },
+      ),
+    );
+  }
+  let worker: HarnessWorker | undefined = start();
+  return {
+    async request(method, ...args) {
+      if (disposed) throw new HarnessWorkerError("worker-stopped");
+      if (!worker && method === "closeOrganization") return;
+      worker ??= start([...configurations.values()]);
+      return worker.request(method, ...args);
+    },
+    dispose() {
+      disposed = true;
+      configurations.clear();
+      worker?.dispose();
+      worker = undefined;
+    },
+  };
 }

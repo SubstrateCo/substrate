@@ -9,7 +9,7 @@ import { EntityReference, type WorkspaceReference } from "../references/entity-r
 import { remarkLinkPreviews } from "./remark/remark-link-previews";
 import { remarkMessageLinks } from "./remark/remark-message-links";
 import { remarkWorkspaceReferences } from "./remark/remark-workspace-references";
-import { DomainLink, StandaloneLink } from "@/components/links/domain-link";
+import { DomainLink, LinkPreviewGroup } from "@/components/links/domain-link";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { referenceKey } from "@/lib/messaging/reference-token";
 import ReactMarkdown, { type ExtraProps, type Options } from "react-markdown";
@@ -51,17 +51,9 @@ const textOf = (node: TextNode | undefined): string =>
 
 const components = {
   span: ReferenceSpan,
-  p: ({ node, children }) => {
-    const child = node?.children.length === 1 ? node.children[0] : undefined;
-    const href =
-      child?.type === "element" && child.tagName === "a" ? child.properties.href : undefined;
-    return href && node?.properties["data-link-preview"] ? (
-      <StandaloneLink key={String(href)} href={String(href)}>
-        {children}
-      </StandaloneLink>
-    ) : (
-      <p>{children}</p>
-    );
+  div: ({ node, children }) => {
+    const hrefs = node?.properties["data-link-previews"];
+    return hrefs ? <LinkPreviewGroup hrefs={JSON.parse(String(hrefs))} /> : <div>{children}</div>;
   },
   a: ({ children, href }) => <MarkdownLink href={href}>{children}</MarkdownLink>,
   table: ({ children }) => (
@@ -82,10 +74,12 @@ export function MessageMarkdown({
   body,
   references,
   referencesLoading = false,
+  linkPreviews = true,
 }: {
   body: string;
   references?: WorkspaceReference[];
   referencesLoading?: boolean;
+  linkPreviews?: boolean;
 }) {
   const referencesByKey =
     references &&
@@ -101,7 +95,7 @@ export function MessageMarkdown({
             remarkGfm,
             ...(references ? [remarkWorkspaceReferences] : []),
             remarkMessageLinks,
-            remarkLinkPreviews,
+            ...(linkPreviews ? [remarkLinkPreviews] : []),
           ]}
           skipHtml
           components={components}

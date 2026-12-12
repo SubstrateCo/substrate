@@ -5,6 +5,36 @@ import { mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+test("an idle host wakes with the configured agent and makes no folder writes on startup", async () => {
+  await mkdir(join(tmpdir(), "opencode"), { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "opencode", "agent-resume-"));
+  const agent = {
+    id: "agent-a",
+    harness: "opencode" as const,
+    enabled: true,
+    instructions: "",
+    managedSkills: [],
+    tools: null,
+  };
+  const scope = { organizationId: "org-a", agentId: agent.id, harness: agent.harness };
+  const directory = join(root, "orgs", scope.organizationId, agent.id);
+  await mkdir(directory, { recursive: true });
+  const host = await createHarnessHost({
+    accountDirectory: root,
+    resumeConfigurations: [{ organizationId: scope.organizationId, agents: [agent] }],
+  });
+  try {
+    expect(await readdir(directory)).toEqual([]);
+    expect((await host.scanConfiguration(scope)).skills).toEqual([]);
+    await rejects(host.scanConfiguration({ ...scope, organizationId: "other" }), {
+      code: "agent-not-found",
+    });
+  } finally {
+    await host.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("agents in the same organization have separate working folders and native configuration", async () => {
   await mkdir(join(tmpdir(), "opencode"), { recursive: true });
   const root = await mkdtemp(join(tmpdir(), "opencode", "agent-directory-test-"));

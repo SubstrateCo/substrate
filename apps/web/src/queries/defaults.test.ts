@@ -1,7 +1,12 @@
 import { ApiError, NetworkError } from "@substrate/contracts/http-result";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import {
+  environmentManager,
+  MutationObserver,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
 
 import { AppQueryClient, queryDefaults } from "./defaults";
 import { queryKeys } from "./keys";
@@ -41,6 +46,38 @@ test("a network, server or timeout failure is read once more", async () => {
     new ApiError("INTERNAL_ERROR", "Timed out.", 408),
   ])
     expect(await readsUntilFailure(error)).toEqual({ reads: 2, failure: error });
+});
+
+test("discard superseded upload payloads within five seconds but keep active results and message echoes", async () => {
+  vi.useFakeTimers();
+  const wasServer = environmentManager.isServer();
+  environmentManager.setIsServer(() => false);
+  const client = new AppQueryClient();
+  const upload = new MutationObserver(client, {
+    mutationFn: async (file: File) => file.name,
+  });
+  const stop = upload.subscribe(() => {});
+  try {
+    const send = new MutationObserver(client, {
+      mutationKey: [...queryKeys.messages("org", "conversation"), "send"],
+      mutationFn: async () => ({ id: "message" }),
+    });
+    await send.mutate();
+    send.reset();
+    for (let i = 0; i < 10; i++) await upload.mutate(new File(["picture"], `${i}.png`));
+    await advanceTimersAsync(5_000, 1_000);
+    const cached = client.getMutationCache().getAll();
+    expect(cached.filter((item) => item.state.variables instanceof File)).toHaveLength(1);
+    expect(upload.getCurrentResult().data).toBe("9.png");
+    expect(
+      client.getMutationCache().find({ mutationKey: send.options.mutationKey })?.state.data,
+    ).toEqual({ id: "message" });
+  } finally {
+    stop();
+    client.clear();
+    environmentManager.setIsServer(() => wasServer);
+    vi.useRealTimers();
+  }
 });
 
 describe("cache time of unobserved views", () => {

@@ -1,6 +1,6 @@
 {
   "name": "@substrate/desktop",
-  "version": "0.1.60",
+  "version": "0.1.62",
   "private": true,
   "description": "The connected Substrate desktop workspace",
   "author": "Substrate",
@@ -81,6 +81,7 @@
       "executableName": "Substrate"
     },
     "nsis": {
+      "include": "scripts/packaging/installer.nsh",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "${productName}-Setup.${ext}"

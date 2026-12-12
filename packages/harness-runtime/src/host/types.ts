@@ -1,5 +1,6 @@
 import type {
   HarnessAgent,
+  HarnessConfiguration,
   HarnessEventBody,
   HarnessHost,
   HarnessKind,
@@ -33,6 +34,8 @@ export interface HostClock {
 
 export interface HarnessHostOptions<Binding = unknown> {
   accountDirectory: string;
+  /** Already materialized in this account before the idle host stopped. */
+  resumeConfigurations?: readonly HarnessConfiguration[];
   log?: AcpDiagnosticLog;
   onAuthChange?: (harness: HarnessKind) => void;
   onStatusChange?: (harness: HarnessKind) => void;

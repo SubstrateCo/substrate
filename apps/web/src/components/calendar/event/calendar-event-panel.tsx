@@ -199,7 +199,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
           </Property>
           {event.location && (
             <Property label="Location">
-              <MessageMarkdown body={event.location} />
+              <MessageMarkdown body={event.location} linkPreviews={false} />
             </Property>
           )}
           {event.conferenceUrl && (

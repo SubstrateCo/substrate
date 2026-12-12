@@ -1,7 +1,9 @@
 import type { TurnEventView } from "@substrate/contracts/agent-work";
 import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
 
-import { loadTurnEvents } from "./local";
+import { QueryClient } from "@tanstack/react-query";
+
+import { loadTurnEvents, turnEventsOptions } from "./local";
 import { expect, test } from "bun:test";
 
 function event(seq: number): TurnEventView {
@@ -28,6 +30,49 @@ function bridge(stored: TurnEventView[]) {
 }
 
 const sequence = (count: number) => Array.from({ length: count }, (_, index) => event(index + 1));
+
+test("refreshing 10,000 transcript events reads only the cursor when idle and copies history once on append", async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const client = new QueryClient();
+  const stored = sequence(10_000);
+  const source = bridge(stored);
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      substrateAgentWork: { turnEvents: (_id: string, after: number) => source.read(after) },
+    },
+  });
+  try {
+    const options = turnEventsOptions("user", "org", "turn");
+    let reads = 0;
+    const cached = stored.slice();
+    cached.forEach((item, index) => {
+      Object.defineProperty(cached, index, {
+        get() {
+          reads++;
+          return item;
+        },
+      });
+    });
+    client.setQueryData(options.queryKey, cached);
+    reads = 0;
+    const same = await client.query(options);
+    expect(reads).toBe(1);
+    expect(same).toBe(cached);
+    stored.push(event(10_001));
+    reads = 0;
+    const updated = await client.query(options);
+    expect(reads).toBeLessThanOrEqual(10_001);
+    expect(source.requests).toEqual([10_000, 10_000]);
+    expect(cached).toHaveLength(10_000);
+    expect(updated.at(-1)?.seq).toBe(10_001);
+    expect(updated[0]).toBe(stored[0]);
+  } finally {
+    client.clear();
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
 
 test("loads every event of a turn that is longer than one page", async () => {
   const stored = sequence(turnEventsPageSize * 2 + 5);

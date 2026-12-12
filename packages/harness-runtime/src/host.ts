@@ -39,6 +39,10 @@ export async function createHarnessHost<Binding = unknown>(
   await mkdir(options.accountDirectory, { recursive: true });
   const accountDirectory = await realpath(options.accountDirectory);
   const configurations = new Map<string, HarnessConfiguration>();
+  for (const input of options.resumeConfigurations ?? []) {
+    const configuration = harnessConfigurationSchema.parse(input);
+    configurations.set(configuration.organizationId, configuration);
+  }
   const clock = options.clock ?? systemClock;
   let disposed = false;
   let disposal: Promise<void> | undefined;

@@ -30,10 +30,17 @@ export const queryDefaults = {
   refetchOnReconnect: false,
 } satisfies DefaultOptions["queries"];
 
-/**
- * TanStack takes `gcTime` only as a number, so the app's client sets it per query key here.
- */
+type MutationDefaults = NonNullable<Parameters<QueryClient["defaultMutationOptions"]>[0]>;
+
 export class AppQueryClient extends QueryClient {
+  override defaultMutationOptions<T extends MutationDefaults>(options?: T): T {
+    const defaults = super.defaultMutationOptions(options);
+    // Realtime matches late echoes to keyed mutations. Other writes can release their
+    // inputs and rollback snapshots soon after the last observer leaves.
+    if (defaults.mutationKey || defaults.gcTime !== undefined) return defaults;
+    return { ...defaults, gcTime: 5_000 };
+  }
+
   override defaultQueryOptions<
     TQueryFnData,
     TError,

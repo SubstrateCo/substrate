@@ -1,3 +1,4 @@
+import type { LinkMetadata } from "@substrate/contracts/urls";
 import { linkMetadataLimit } from "@substrate/contracts/urls/input";
 
 import { queryOptions } from "@tanstack/react-query";
@@ -5,7 +6,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { getLinkTitles } from "@/api/links/metadata";
 import { queryKeys } from "@/queries/keys";
 
-type Waiter = { resolve: (title: string | null) => void; reject: (error: Error) => void };
+type Waiter = { resolve: (metadata: LinkMetadata) => void; reject: (error: Error) => void };
 
 /**
  * Asks for the titles of links that mount together in one request per workspace (at most
@@ -21,12 +22,14 @@ export function createLinkTitleBatcher(load = getLinkTitles) {
     };
     try {
       const { titles } = await load({ data: { organizationId, hrefs } });
-      for (const item of titles)
-        settle(item.href, (waiter) =>
-          "limited" in item
+      for (const item of titles) {
+        const { href, ...metadata } = item;
+        settle(href, (waiter) =>
+          "limited" in metadata
             ? waiter.reject(new Error("Link titles are temporarily unavailable."))
-            : waiter.resolve(item.title),
+            : waiter.resolve(metadata),
         );
+      }
     } catch (error) {
       for (const href of hrefs)
         settle(href, (waiter) =>
@@ -45,7 +48,7 @@ export function createLinkTitleBatcher(load = getLinkTitles) {
       void send(organizationId, queue, hrefs.slice(index, index + linkMetadataLimit));
   }
   return (organizationId: string, href: string) =>
-    new Promise<string | null>((resolve, reject) => {
+    new Promise<LinkMetadata>((resolve, reject) => {
       let queue = queues.get(organizationId);
       if (!queue) {
         queue = new Map<string, Waiter[]>();

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./diagnostics": "./src/acp/connection/diagnostics.ts",
     "./requests": "./src/acp/requests/requests.ts",
     "./paths": "./src/paths.ts",
     "./loopback": "./src/mcp/loopback.ts",

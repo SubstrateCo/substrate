@@ -19,6 +19,7 @@ export const interactionSections = [
 export type InteractionSection = (typeof interactionSections)[number];
 export const interactionProfileTabs = ["activity", "map"] as const;
 export type InteractionProfileTab = (typeof interactionProfileTabs)[number];
+export const interactionLoggedBy = ["me", "anyone"] as const;
 
 export const interactionOrigins = {
   manual: { tag: "Manual", short: "Manual", long: "Logged manually" },

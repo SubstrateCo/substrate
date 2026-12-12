@@ -29,12 +29,14 @@ export async function loadTurnEvents(
   cached: TurnEventView[] = [],
   signal?: AbortSignal,
 ) {
-  const events = [...cached];
+  let events = cached;
   for (;;) {
     signal?.throwIfAborted();
     const page = await read(events.at(-1)?.seq ?? 0);
     signal?.throwIfAborted();
-    events.push(...page);
+    if (!page.length) return events;
+    if (events === cached) events = cached.concat(page);
+    else events.push(...page);
     if (page.length < turnEventsPageSize) return events;
   }
 }
@@ -42,6 +44,8 @@ export async function loadTurnEvents(
 export const turnEventsOptions = (userId: string, organizationId: string, turnId?: string) =>
   queryOptions({
     queryKey: queryKeys.agentWorkTurnEvents(userId, organizationId, turnId ?? ""),
+    // The append-only loader already shares every old event and the whole array when idle.
+    structuralSharing: false,
     queryFn: turnId
       ? ({ client, queryKey, signal }) =>
           loadTurnEvents(

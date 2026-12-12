@@ -4,9 +4,10 @@ import { bodyDetails } from "../geometry/details.ts";
 import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import { BODY_RADIUS, buildFrame, type EyeFrame, type FrameInput } from "./frame/frame.ts";
+import * as matrices from "./frame/matrix.ts";
 import { NEUTRAL_POSE, type EyeKind } from "./pose.ts";
 import { eyeStyleFrames, eyeStyleRuns, Violations } from "./test-support.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const KINDS: EyeKind[] = ["open", "closed", "happy", "heart", "spiral", "squeeze"];
 const INPUT: ControllerInput = {
@@ -38,6 +39,33 @@ const fixture = (body: ControllerInput["body"]): FrameInput => ({
   particles: null,
   particleAge: 1,
   t: 0,
+});
+
+test("body matrices match SVG pivot transforms without intermediate matrix products", () => {
+  const input = fixture("circle");
+  const compose = matrices.compose;
+  const products = spyOn(matrices, "compose");
+  try {
+    for (const world of WORLDS) {
+      for (const degrees of [-177, -20, 0, 40, 120]) {
+        const pose = { ...input.pose, roll: (degrees * Math.PI) / 180, squashX: 1.1, squashY: 0.8 };
+        const frame = buildFrame({ ...input, world, pose });
+        const pivot = world === "floor" ? BODY_RADIUS : 0;
+        expect(frame.matrix).toEqual(
+          compose(
+            matrices.translation(0, 1),
+            matrices.rotation(degrees),
+            matrices.translation(0, pivot),
+            matrices.scaling(1.1, 0.8),
+            matrices.translation(0, -pivot),
+          ),
+        );
+      }
+    }
+    expect(products.mock.calls.length).toBe(0);
+  } finally {
+    products.mockRestore();
+  }
 });
 
 /** The parts of an eye that reach outside the Lumen core; empty when the eye fits. */

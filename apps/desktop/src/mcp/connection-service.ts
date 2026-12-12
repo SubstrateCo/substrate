@@ -18,7 +18,7 @@ import {
 import type { rendererMcpSchemas } from "@substrate/contracts/harness/ipc";
 
 import { requireHomedHere } from "../harness/controller/local-configuration.ts";
-import { probeConnection, type ProbeResult, type ProbeTarget } from "./connection-probe.ts";
+import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
 import {
   accessToken,
   readOAuthState,
@@ -100,7 +100,6 @@ export function createMcpConnectionService(options: {
   listen?: (port: number) => Promise<LoopbackCallback>;
 }) {
   const now = options.now ?? (() => Date.now());
-  const probe = options.probe ?? probeConnection;
   const signIns = new Map<string, AbortController>();
   /** Catalog logos downloaded in this run, by catalog ID. A failed one is tried again later. */
   const catalogLogos = new Map<string, string>();
@@ -240,6 +239,7 @@ export function createMcpConnectionService(options: {
         test: { status: "sign-in-required", message: "Sign in to use this connection." },
         icons: [],
       };
+    const probe = options.probe ?? (await import("./connection-probe.ts")).probeConnection;
     const result = await probe(
       connection.transport === "stdio"
         ? {
