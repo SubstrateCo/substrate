@@ -5,6 +5,12 @@ import { entityTypes } from "@substrate/contracts/records";
 import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
 import { organizationBilling } from "../core/billing/schema";
+import {
+  featureFlags,
+  organizationFlags,
+  memberFlags,
+  flagAudit,
+} from "../core/feature-flags/schema";
 import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
@@ -195,6 +201,23 @@ async function fillBilling(f: Fixture) {
     { organizationId: f.orgA, usedBytes: 10 },
     { organizationId: f.orgB, usedBytes: 20 },
   ]);
+  const flagKey = "purge.test";
+  await f.db.insert(featureFlags).values({ key: flagKey, name: "Purge", description: "" });
+  for (const [organizationId, userId] of [
+    [f.orgA, "alice"],
+    [f.orgB, "outsider"],
+  ] as const) {
+    await f.db.insert(organizationFlags).values({ flagKey, organizationId, enabled: true });
+    await f.db.insert(memberFlags).values({ flagKey, organizationId, userId, enabled: false });
+    await f.db.insert(flagAudit).values({
+      flagKey,
+      organizationId,
+      targetUserId: userId,
+      operatorEmail: "op@example.com",
+      action: "override",
+      reason: "Test",
+    });
+  }
   const facts = {
     complimentary: false,
     complimentaryUntil: null,

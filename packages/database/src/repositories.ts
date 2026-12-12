@@ -416,7 +416,13 @@ function standalone(
     activity: domain("activity", ["list"]),
     notificationPreferences: domain("notificationPreferences", ["workspace", "conversation"]),
     files: domain("files", ["list", "listTaskSource", "content", "messageContent"]),
-    organizations: domain("organizations", ["summary", "people", "pendingInvitation", "apps"]),
+    organizations: domain("organizations", [
+      "summary",
+      "people",
+      "pendingInvitation",
+      "apps",
+      "featureFlags",
+    ]),
     connections: domain("connections", ["list"]),
     agentWork: domain("agentWork", [
       "listConversationRequests",

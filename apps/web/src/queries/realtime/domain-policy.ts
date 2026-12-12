@@ -147,16 +147,19 @@ const domainPolicy = {
     lane: batched,
   },
   organization: {
-    targets: ({ organizationId, scope }) =>
-      scope === "invitations"
+    targets: ({ organizationId, scope }) => {
+      if (scope === "feature-flags")
+        return organizationId ? [{ queryKey: queryKeys.featureFlags(organizationId) }] : [];
+      return scope === "invitations"
         ? [
             { queryKey: queryKeys.userInvitations },
             ...(organizationId ? [{ queryKey: queryKeys.invitations(organizationId) }] : []),
           ]
-        : organizationTargets(organizationId),
-    attention: notActivity,
+        : organizationTargets(organizationId);
+    },
+    attention: (event) => event.scope !== "feature-flags" && notActivity(event),
     route: true,
-    skipsRoute: (event) => event.scope === "invitations",
+    skipsRoute: (event) => event.scope === "invitations" || event.scope === "feature-flags",
     lane: batched,
   },
   access: {

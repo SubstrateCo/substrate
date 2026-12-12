@@ -15,7 +15,8 @@ type Hint = Pick<RealtimeHint, "domain"> & Partial<Pick<RealtimeHint, "audience"
  * access hints.
  */
 export function changesIdentity(hint: Hint) {
-  if (!domains.has(hint.domain) || hint.scope === "invitations") return false;
+  if (!domains.has(hint.domain) || hint.scope === "invitations" || hint.scope === "feature-flags")
+    return false;
   return !personal.has(hint.domain) || !hint.audience || hint.audience[0] === "user";
 }
 
