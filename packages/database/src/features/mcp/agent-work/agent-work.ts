@@ -131,11 +131,17 @@ export function mcpAgentWorkTools(
     agentActorEntityId: ctx.scope.actorEntityId,
     ownerUserId: owner.userId,
   };
-  const ownSubscription = (subscriptionId: string) =>
-    requireSubscription(db, owner, subscriptionId, turn.userAgentId).catch((error: Error) => {
-      if (error instanceof AccessDeniedError) throw new ValidationError(unknownSubscription);
-      throw error;
-    });
+  const ownSubscription = async (subscriptionId: string) => {
+    const row = await requireSubscription(db, owner, subscriptionId, turn.userAgentId).catch(
+      (error: Error) => {
+        if (error instanceof AccessDeniedError) throw new ValidationError(unknownSubscription);
+        throw error;
+      },
+    );
+    if (row.pauseReason === "owner" || row.standing || row.scope === "responsible")
+      throw new ValidationError("Only your owner can change this protected subscription.");
+    return row;
+  };
   const subscriptionResults = async (rows: SubscriptionRow[]) =>
     (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
@@ -177,7 +183,11 @@ export function mcpAgentWorkTools(
     async cancelWake(input: McpInput<"cancel_wake">) {
       const cancelled = await cancelWake(
         db,
-        and(eq(agentWorkItems.id, input.wakeId), eq(agentWorkItems.userAgentId, turn.userAgentId)),
+        and(
+          eq(agentWorkItems.id, input.wakeId),
+          eq(agentWorkItems.userAgentId, turn.userAgentId),
+          turn.addressed ? undefined : eq(agentWorkItems.sessionId, turn.sessionId),
+        ),
       );
       if (!cancelled)
         throw new ValidationError(
@@ -186,6 +196,10 @@ export function mcpAgentWorkTools(
       return { cancelled: true as const };
     },
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
+      if (turn.review && input.destination)
+        throw new ValidationError(
+          "A review can only create watches that report privately to your owner. Leave destination out.",
+        );
       // A subscription made in the owner's direct conversation reports in the thread where the
       // owner asked: its reports continue that request.
       const asked = turn.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
@@ -208,6 +222,8 @@ export function mcpAgentWorkTools(
       return { ...(await subscriptionResults([subscription]))[0]!, created };
     },
     async updateSubscription(input: McpInput<"update_subscription">) {
+      if (turn.review && (input.threadId !== undefined || input.paused === false))
+        throw new ValidationError("A review cannot retarget or resume a subscription.");
       const { requestId: _, subscriptionId, events, ...rest } = input;
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))

@@ -5,7 +5,6 @@ import { isDirectConversation } from "@substrate/contracts/messaging/input";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { messageReferences } from "../../../core/text/references";
 import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
@@ -19,34 +18,12 @@ import type {
   RequestTrigger,
   ThreadTurnFacts,
 } from "./admission";
-import { threadAddress } from "./messages/addressing";
+import { mentionedAgents, type RoutedMessage } from "./messages/addressing";
 import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 const passiveThread = (trigger: MessageTrigger) =>
   trigger.message.threadId !== null && !isDirectConversation(trigger.conversationKind);
-
-/** A reference in quoted history or a code example is not an instruction. */
-function addressedText(body: string) {
-  let fence: string | undefined;
-  return body
-    .split("\n")
-    .flatMap((line) => {
-      const text = line.trimStart();
-      const marker = /^(`{3,}|~{3,})/.exec(text)?.[0];
-      if (fence) {
-        if (text.startsWith(fence) && text.slice(fence.length).trim() === "") fence = undefined;
-        return [];
-      }
-      if (marker) {
-        fence = marker;
-        return [];
-      }
-      if (text.startsWith(">")) return [];
-      return [line.replace(/`[^`\n]*`/g, " ")];
-    })
-    .join("\n");
-}
 
 async function threadTurns(db: DatabaseExecutor, rootId: string, userAgentIds: string[]) {
   const rows = await db
@@ -80,7 +57,7 @@ async function threadTurns(db: DatabaseExecutor, rootId: string, userAgentIds: s
 
 export async function messageInputs(
   db: DatabaseExecutor,
-  trigger: MessageTrigger,
+  trigger: RoutedMessage,
 ): Promise<Extract<AdmissionInput, { type: "message" }>[]> {
   const { author, message } = trigger;
   const passive = passiveThread(trigger);
@@ -122,41 +99,26 @@ export async function messageInputs(
       ),
     );
   if (!rows.length) return [];
-  const address =
-    passive &&
-    !trigger.implicitActorId &&
-    author.kind === "human" &&
-    rows.some((row) => row.ownerUserId === author.userId)
-      ? await threadAddress(db, trigger)
-      : undefined;
+  const mentioned = mentionedAgents(message.body);
   const turns =
-    passive && message.threadId
+    passive &&
+    message.threadId &&
+    !trigger.addressing &&
+    !trigger.implicitActorId &&
+    !(author.kind === "human" && mentioned.size)
       ? await threadTurns(
           db,
           message.threadId,
           rows.map((row) => row.userAgentId),
         )
       : new Map<string, ThreadTurnFacts>();
-  const mentioned = new Set(
-    messageReferences(addressedText(message.body))
-      .filter((reference) => reference.kind === "agent")
-      .map((reference) => reference.id),
-  );
   return rows.map(({ activity, ...agent }) => ({
     type: "message",
     trigger,
     facts: {
       agent,
-      mentioned:
-        mentioned.has(agent.actorId) ||
-        trigger.implicitActorId === agent.actorId ||
-        (address?.kind === "direct" && address.agents[0]?.actorId === agent.actorId),
-      addressing:
-        (address?.kind === "decide" || address?.kind === "blocked") &&
-        author.kind === "human" &&
-        agent.ownerUserId === author.userId
-          ? address.kind
-          : undefined,
+      mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
+      addressing: trigger.addressing,
       disabled: activity === "request" ? ["thread_reply"] : [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },

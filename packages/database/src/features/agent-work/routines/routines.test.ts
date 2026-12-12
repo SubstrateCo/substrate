@@ -1,13 +1,15 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentSessions, userAgents, messagingMessages } from "../../../schema";
+import { agentSessions, desktopDevices, userAgents, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { refillMs } from "../admission/device-budget";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
+import { setWake } from "../queue/wakes";
 import {
   approveRoutine,
   createRoutine,
@@ -104,6 +106,71 @@ for (const permission of ["approved", "ask", "revoked"]) {
     }
   });
 }
+
+test("a delayed timer cannot spend the next scheduled run's unused report", async () => {
+  const x = await routines();
+  const { result } = await x.repository.createRoutine(x.agent.agentId, {
+    ...daily,
+    allowReport: true,
+  });
+  const start = async (now: Date) => {
+    const [claim] = await x.claim({}, now);
+    const id = claim!.turn.id;
+    await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }, now));
+    return id;
+  };
+  const finish = (id: string, now: Date) =>
+    x.run((tx) =>
+      finishHeldTurn(
+        tx,
+        x.identity,
+        id,
+        {
+          attempt: 1,
+          status: "completed",
+          outcome: "silent",
+          error: null,
+          interruption: null,
+          attentionReason: null,
+          consumedItemIds: [],
+          stillQueuedItemIds: [],
+          usage: null,
+        },
+        now,
+      ),
+    );
+  const send = (turnId: string) =>
+    executeAgentTool(
+      f.db,
+      { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+      "reply",
+      { requestId: crypto.randomUUID(), body: "Daily digest" },
+      { turnId, attempt: 1 },
+    );
+  const first = new Date(result.nextFireAt!);
+  await x.run((tx) => fireDueRoutines(tx, first));
+  const original = await start(first);
+  await send(original);
+  const next = (await x.row(result.id)).nextFireAt!;
+  const at = new Date(+next + 120_000);
+  const session = await x.session({ kind: "routine", key: sessionKeys.routine(result.id) });
+  await x.run((tx) =>
+    setWake(
+      tx,
+      session,
+      original,
+      { requestId: crypto.randomUUID(), at, note: "Check progress" },
+      first,
+    ),
+  );
+  await finish(original, first);
+  await x.run((tx) => fireDueRoutines(tx, next));
+  const subsequent = await start(next);
+  await finish(subsequent, next);
+  const wake = await start(at);
+  expect(await rejection(send(wake))).toBeInstanceOf(ValidationError);
+  expect((await x.turnRow(subsequent)).reportSent).toBe(false);
+});
 
 test("a routine the agent creates or revises waits for the owner; pausing keeps the approval", async () => {
   const x = await routines();
@@ -380,8 +447,17 @@ test("concurrent start requests count the routine run once", async () => {
     x.run((tx) =>
       startTurn(tx, x.identity, claimed!.turn.id, { attempt: 1, droppedItemIds: [] }, due),
     );
-  await Promise.all([start(), start()]);
+  expect(await Promise.all([start(), start()])).toEqual([
+    { status: "running" },
+    { status: "running" },
+  ]);
   expect((await x.row(routine.id)).runsStarted).toBe(1);
+  expect((await x.turnRow(claimed!.turn.id)).goalStarts).toBe(1);
+  const [device] = await f.db
+    .select({ fullAt: desktopDevices.automaticFullAt })
+    .from(desktopDevices)
+    .where(eq(desktopDevices.id, x.identity.deviceId));
+  expect(device!.fullAt).toEqual(new Date(due.getTime() + refillMs));
 });
 
 test("a five-run routine stops after five starts, including a failed run", async () => {

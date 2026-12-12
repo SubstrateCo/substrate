@@ -9,6 +9,7 @@ import { desktopDevices } from "../../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { attentionHold } from "../../admission/activity";
+import { nextAutomaticStart } from "../../admission/device-budget";
 import { claimableStatuses } from "../../queue/items";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
@@ -18,7 +19,7 @@ import { expiredLease, turnAgent } from "../leases/lease";
 import { steerTurnsWithChanges } from "../steering/steer";
 import { hostTurnsWhere } from "../views";
 import { claimableItem, claimTurnIds, homelessWithWork } from "./claim";
-import { and, eq, exists, gt, inArray, isNull, min, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
 function leasedToDevice(identity: ResolvedDeviceIdentity) {
   return and(
@@ -38,8 +39,11 @@ export function syncTurns(db: DatabaseExecutor, identity: ResolvedDeviceIdentity
  * device runs or would adopt becomes available. A timer set for it never fires before the item is.
  */
 function nextAvailableMs(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, now: Date) {
+  const ready = sql`case when ${agentWorkItems.lane} = 'owner' or
+    (${agentWorkItems.source} = 'subscription_review' and ${agentWorkItems.sourceRef}->>'reason' = 'setup')
+    then ${agentWorkItems.availableAt} else greatest(${agentWorkItems.availableAt}, ${nextAutomaticStart()}) end`;
   const next = db
-    .select({ at: min(agentWorkItems.availableAt) })
+    .select({ at: sql`min(${ready})` })
     .from(agentWorkItems)
     .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
     .innerJoin(desktopDevices, eq(desktopDevices.id, identity.deviceId))
@@ -54,7 +58,7 @@ function nextAvailableMs(db: DatabaseExecutor, identity: ResolvedDeviceIdentity,
         or(eq(userAgents.homeDeviceId, identity.deviceId), isNull(userAgents.homeDeviceId)),
         sql`(${attentionHold(db, "claim")}) is null`,
         inArray(agentWorkItems.status, claimableStatuses),
-        gt(agentWorkItems.availableAt, now),
+        gt(ready, now.toISOString()),
       ),
     );
   return sql`CEIL(EXTRACT(EPOCH FROM (${next})) * 1000)::float8`;

@@ -9,7 +9,6 @@ import { messagingConversations, messagingMessages } from "../../messaging/schem
 import { agentWorkColumns, agentWorkForeignKeys } from "../provenance.schema";
 import { sql } from "drizzle-orm";
 import {
-  boolean,
   check,
   foreignKey,
   index,
@@ -34,12 +33,6 @@ export const agentSessions = pgTable(
     destinationThreadId: uuid("destination_thread_id"),
     status: text("status").$type<AgentSessionStatus>().notNull().default("idle"),
     resetGeneration: integer("reset_generation").notNull().default(0),
-    goalStarts: integer("goal_starts").notNull().default(0),
-    goalToolCalls: integer("goal_tool_calls").notNull().default(0),
-    goalProposals: integer("goal_proposals").notNull().default(0),
-    goalTokens: integer("goal_tokens").notNull().default(0),
-    goalElapsedMs: integer("goal_elapsed_ms").notNull().default(0),
-    reportSent: boolean("report_sent").notNull().default(false),
     sourceRevision: integer("source_revision"),
     resetReason: text("reset_reason").$type<AgentSessionResetReason>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

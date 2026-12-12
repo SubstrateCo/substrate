@@ -9,7 +9,7 @@ import { Clock, Effect } from "effect";
 
 interface Dependencies {
   db: Database;
-  model: Experimental_DecisionModel;
+  model: Exclude<Experimental_DecisionModel, string>;
   publish: CommittedPublisher;
 }
 
@@ -25,11 +25,42 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
   const claim = yield* persist(() => claimThreadReply(db, new Date(now)));
   if (!claim) return;
   // Only inference is interruptible. Finish the lease even if the provider stalls.
-  const target = claim.packet
+  const started = yield* Clock.currentTimeMillis;
+  const result = claim.packet
     ? yield* Effect.interruptible(decideAddressee(model, claim.packet))
     : null;
   const finished = yield* Clock.currentTimeMillis;
-  const committed = yield* persist(() => claim.complete(target, new Date(finished)));
+  const elapsedMs = Math.max(0, finished - started);
+  const usage = result?.usage;
+  const tokens = usage?.totalTokens ?? (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
+  const committed = yield* persist(() =>
+    claim.complete(
+      result?.target ?? null,
+      new Date(finished),
+      result ? { tokens, elapsedMs } : undefined,
+    ),
+  );
+  if (result) {
+    committed.analytics = [
+      ...(committed.analytics ?? []),
+      {
+        ...claim.analytics,
+        event: "agent_gateway_decision",
+        timestamp: new Date(finished),
+        properties: {
+          model: model.modelId,
+          source_message_id: claim.messageId,
+          disposition: committed.result,
+          decision: result.decision,
+          duration_ms: elapsedMs,
+          input_tokens: usage?.inputTokens ?? null,
+          output_tokens: usage?.outputTokens ?? null,
+          total_tokens: usage?.totalTokens ?? null,
+          usage_complete: usage?.inputTokens !== undefined && usage.outputTokens !== undefined,
+        },
+      },
+    ];
+  }
   yield* persist(() => publish(committed));
   return 0;
 });

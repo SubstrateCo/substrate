@@ -1,6 +1,11 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { agentSessions, agentWorkItems, messagingMessages } from "../../../../schema";
+import {
+  agentRequests,
+  agentSessions,
+  agentWorkItems,
+  messagingMessages,
+} from "../../../../schema";
 import { agentWorkFixture } from "../../../../testing/agent-work/agent-work";
 import { threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
@@ -10,6 +15,37 @@ import { expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("a targeted choice ignores quoted mentions and a leading mention of the questioner", async () => {
+  const { alice, agent, call } = await agentWorkFixture(f);
+  const channel = await alice.createConversation({ kind: "channel", name: "Planning" });
+  await alice.addAgent(channel.id, agent.agentId);
+  const root = await alice.sendMessage(channel.id, "Release");
+  const question = await call(
+    "reply",
+    {
+      requestId: crypto.randomUUID(),
+      body: "Ship?",
+      ask: { question: "Ship?", options: [{ label: "Yes" }, { label: "No" }], allowCustom: false },
+    },
+    threadTurn(channel.id, root.id),
+  );
+  const mention = `@[agent:${agent.actorId}]`;
+  await alice.sendMessage(
+    channel.id,
+    `> ${mention} No\n${mention}: Yes`,
+    root.id,
+    crypto.randomUUID(),
+    [],
+    question.messageId,
+  );
+  const [request] = await f.db
+    .select()
+    .from(agentRequests)
+    .where(eq(agentRequests.id, question.questionId!));
+  expect(request?.response).toEqual({ type: "questions", answers: { answer: ["Yes"] } });
+  expect((await wakes()).map((entry) => entry.sourceRef.source)).toEqual(["answer"]);
+});
 
 test("a targeted owner answer in a shared thread settles only its anchored question", async () => {
   const { alice, bob, call } = await agentWorkFixture(f);

@@ -159,6 +159,7 @@ test("a claim batches the session's owner messages into one interactive turn lea
   expect(claimed!.turn).toMatchObject({
     kind: "interactive",
     status: "assigned",
+    nativeAccess: "host-tools",
     attempt: 1,
     handoff: false,
     folderKey: `main:${x.agent.agentId}`,

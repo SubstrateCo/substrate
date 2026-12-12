@@ -7,6 +7,7 @@ import {
 import { interruptionNote, type RecoveryDecision } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { chargeUsage } from "../../admission/goal-budget";
 import { trackTurnFinished } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { setItemStatus } from "../../queue/items";
@@ -178,6 +179,7 @@ export async function recoverTurn(
       )
       .returning({ id: agentTurns.id });
     if (changed.length) {
+      await chargeUsage(db, turn, now, turn.usage);
       await trackTurnFinished(
         db,
         turn,
@@ -206,7 +208,15 @@ export async function recoverTurn(
       ),
     )
     .returning({ id: agentTurns.id });
-  if (continued.length)
-    await trackTurnFinished(db, turn, { status: "interrupted", interruption: "app" }, now);
+  if (continued.length) {
+    await chargeUsage(db, turn, now, turn.usage);
+    await trackTurnFinished(
+      db,
+      turn,
+      { status: "interrupted", interruption: "app" },
+      now,
+      turn.usage,
+    );
+  }
   return { action: "continue" };
 }

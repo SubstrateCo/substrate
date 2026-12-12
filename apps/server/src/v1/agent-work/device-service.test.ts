@@ -15,6 +15,7 @@ test("heartbeat marks a registered device seen in the device service", async () 
       name: "Workstation",
       platform: "win32",
       backgroundPaused: false,
+      automaticFullAt: null,
       lastSeenAt: new Date(),
       createdAt: new Date(),
     },

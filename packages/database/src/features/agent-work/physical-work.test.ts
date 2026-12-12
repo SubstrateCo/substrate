@@ -281,7 +281,8 @@ test("host start and progress return the turn status from their writes", async (
   );
   expect(finished.result.result).toMatchObject({ status: "completed" });
   expect(finished.result.hints).toContainEqual(presence);
-  expect(finished.statements).toBe(10);
+  // Finish also charges the goal's usage and reads its tool and output evidence once.
+  expect(finished.statements).toBe(12);
 });
 
 test("activity batches current and historical turn details without reading sibling status", async () => {

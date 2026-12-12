@@ -23,7 +23,8 @@ export type LocalToolTurn = Pick<
   | "conversationId"
   | "threadId"
   | "reflection"
->;
+> &
+  Partial<Pick<LiveTurn, "stopping" | "handoff" | "isolated" | "items">>;
 
 class ToolError extends Error {
   readonly code: string;
@@ -39,7 +40,7 @@ export function createLocalTools(
 ) {
   function liveTurn(request: LocalToolRequest): LocalToolTurn {
     const live = deps.executor.live.get(request.turn.turnId);
-    const sameAttempt = live?.attempt === request.turn.attempt && !live.released;
+    const sameAttempt = live?.attempt === request.turn.attempt && !live.released && !live.stopping;
     const sameScope =
       live?.sessionId === request.sessionId &&
       live.userAgentId === request.agentId &&
@@ -52,6 +53,26 @@ export function createLocalTools(
   async function run(request: LocalToolRequest) {
     const live = liveTurn(request);
     const keeper = live.session.kind === "memory";
+    const restricted = live.kind === "unattended" || live.isolated;
+    if (restricted && !keeper && !(live.handoff && request.tool === "save_handoff")) {
+      const note = request.tool === "remember" && mcpTools.remember.input.parse(request.input);
+      const scoped =
+        note &&
+        live.items?.some(
+          ({ sourceRef }) =>
+            (note.scope.kind === "subscription" &&
+              sourceRef.source === "subscription_event" &&
+              sourceRef.subscriptionId === note.scope.id) ||
+            (note.scope.kind === "routine" &&
+              sourceRef.source === "routine" &&
+              sourceRef.routineId === note.scope.id),
+        );
+      if (!scoped)
+        throw new ToolError(
+          "FORBIDDEN",
+          "This turn can save notes only for its own routine or subscription.",
+        );
+    }
     const origin = {
       turnId: live.turnId,
       conversationId: live.conversationId,
@@ -61,12 +82,16 @@ export function createLocalTools(
     if (request.tool !== "save_handoff") {
       if (keeper !== (request.tool === "update_memory"))
         throw new ToolError("FORBIDDEN", "This memory tool is not available in this folder.");
-      const entries = await context.store.memories.list(
-        context.organizationId,
-        live.userAgentId,
-        undefined,
-        context.now(),
-      );
+      const entries =
+        restricted && !keeper
+          ? []
+          : await context.store.memories.list(
+              context.organizationId,
+              live.userAgentId,
+              undefined,
+              context.now(),
+            );
+      liveTurn(request);
       if (request.tool === "search_memory")
         return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));
       const sources = live.reflection?.sources ?? memorySources(entries);

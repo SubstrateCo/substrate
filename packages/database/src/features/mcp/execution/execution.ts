@@ -1,9 +1,10 @@
 import type { TurnContext, WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { commit, type Committed } from "../../../core/effects";
+import { commit } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { ValidationError } from "../../../errors";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import type { FileContentReader } from "../files";
 import {
   executeAgentToolInTransaction,
@@ -43,18 +44,32 @@ export async function executeAgentTool<K extends ServerToolName>(
   return commit(db, (tx) => executeAgentToolInTransaction(tx, caller, tool, input, turn, reader));
 }
 
-/**
- * Tools whose handlers were audited to only read: no ledger row, no hint, no lazy creation. They
- * run without BEGIN and COMMIT on a read-only connection, where a write fails instead of running
- * outside a transaction. Add a tool only after auditing its handler.
- */
-const autocommitTools: ReadonlySet<ServerToolName> = new Set(["get_me", "list_projects"]);
+/** A human session submitting one exact operation, not a desktop host
+ * reporting a model call. Never derive the human session from the tool input. */
+export async function executeOwnerInstruction<K extends ServerToolName>(
+  db: DatabaseExecutor,
+  owner: SessionIdentity,
+  caller: AgentCaller,
+  tool: K,
+  raw: WorkspaceApiRequest["input"],
+  turn: TurnContext,
+  reader: FileContentReader,
+) {
+  if (
+    owner.actorEntityId !== undefined ||
+    owner.userId !== caller.userId ||
+    owner.organizationId !== caller.organizationId
+  )
+    throw new AccessDeniedError();
+  const input = parseAgentToolInput(tool, raw);
+  return commit(db, (tx) =>
+    executeAgentToolInTransaction(tx, caller, tool, input, turn, reader, { tool, input }),
+  );
+}
 
 /**
  * Runs a call for the owner's agent, as the agent's actor in this organization. The agent and its
- * turn resolve before the input is parsed: a caller that may not act learns nothing about input.
- * `readOnly` is a database whose connections are read-only; an audited tool runs on it without a
- * transaction, every other tool in one transaction on `db`.
+ * turn resolve before the input is parsed. Even reads reserve a tool call in this transaction.
  */
 export async function executeUserAgentTool<K extends ServerToolName>(
   db: DatabaseExecutor,
@@ -63,21 +78,8 @@ export async function executeUserAgentTool<K extends ServerToolName>(
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
   reader: FileContentReader,
-  readOnly?: DatabaseExecutor,
+  _readOnly?: DatabaseExecutor,
 ) {
-  if (readOnly && autocommitTools.has(tool)) {
-    // Each statement sees its own snapshot under READ COMMITTED, as it would inside BEGIN.
-    const call = await resolveAgentCall(readOnly, owner, turn, { apps: usesOptionalApps(tool) });
-    const input = parseAgentToolInput(tool, raw);
-    // Even read tools spend the shared allowance on background turns.
-    if (call.live().kind === "unattended")
-      return commit(db, (tx) =>
-        executeAgentToolInTransaction(tx, owner, tool, input, turn, reader),
-      );
-    const result = await executeAgentToolInTransaction(readOnly, call, tool, input, turn, reader);
-    const hints: Committed<typeof result>["hints"] = [];
-    return { result, hints };
-  }
   return commit(db, async (tx) => {
     const call = await resolveAgentCall(tx, owner, turn, { apps: usesOptionalApps(tool) });
     return executeAgentToolInTransaction(

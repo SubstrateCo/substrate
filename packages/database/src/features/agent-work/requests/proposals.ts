@@ -10,6 +10,7 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import {
   canonicalJson,
+  parseSessionKey,
   proposalAction,
   proposalTargetBasis,
   staleProposalError,
@@ -33,11 +34,7 @@ import { requireProposalTargets } from "../../mcp/execution/targets";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { requireMessage } from "../../messaging/access";
 import { checkAttachmentRemoval } from "../../messaging/messages/editing/attachment-removal";
-import {
-  checkMessageMove,
-  messageConversations,
-  messagePlaces,
-} from "../../messaging/messages/editing/message-moves";
+import { checkMessageMove } from "../../messaging/messages/editing/message-moves";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
@@ -45,8 +42,8 @@ import { liveParent } from "../admission/activity";
 import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
 import { agentSessions } from "../queue/sessions.schema";
-import { agentTurns } from "../turns/turns.schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { agentTurnSourceMessages, agentTurns } from "../turns/turns.schema";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 type Agent = Parameters<typeof serverToolHandlers>[2];
@@ -122,6 +119,7 @@ async function namedTargets(
       id: messagingConversations.id,
       kind: messagingConversations.kind,
       private: messagingConversations.private,
+      version: messagingConversations.version,
     })
     .from(messagingConversations)
     .where(inArray(messagingConversations.id, rest));
@@ -136,8 +134,17 @@ async function namedTargets(
     .from(messagingMessages)
     .where(inArray(messagingMessages.id, rest));
   for (const { id } of messages) {
-    const { conversation } = await requireMessage(ctx.db, identity, id);
-    if (conversation.organizationId !== identity.organizationId) throw new AccessDeniedError();
+    const { conversation, message } = await requireMessage(ctx.db, identity, id);
+    if (conversation.organizationId !== identity.organizationId || message.deletedAt)
+      throw new AccessDeniedError();
+    (basis.messages ??= {})[id] = message.threadId;
+    (basis.messageConversations ??= {})[id] = conversation.id;
+    (basis.messageEdits ??= {})[id] = message.editedAt?.toISOString() ?? null;
+    basis.conversations[conversation.id] = {
+      kind: conversation.kind,
+      private: conversation.private,
+      version: conversation.version,
+    };
   }
   return basis;
 }
@@ -188,6 +195,8 @@ async function precheck(
   if (tool === "reply") {
     const reply = mcpTools.reply.input.parse({ ...input, requestId });
     if (!reply.to) throw new ValidationError("Reply to the turn's own place without approval.");
+    if (reply.attachments?.length || !reply.body.trim())
+      throw new ValidationError("Propose a text message without attachments.");
     if (reply.ask)
       throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
     messageReferences(reply.body);
@@ -211,6 +220,8 @@ export async function checkProposalAccess(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   action: ProposalAction,
+  sessionKey: string,
+  turnId: string,
 ): Promise<ProposalTargetBasis> {
   const tool = proposableTool(action.tool);
   if (!tool) throw new ValidationError("This tool cannot wait for approval.");
@@ -223,31 +234,23 @@ export async function checkProposalAccess(
       "type" in target ? fieldValues(action.input, target.field).map((id) => id.toLowerCase()) : [],
     ),
   );
-  const basis = await namedTargets(ctx, identity, namedUuids(action.input), recordTargetIds);
-  if (tool === "move_messages") {
-    const { messageIds } = mcpTools.move_messages.input.parse({
-      ...action.input,
-      requestId: crypto.randomUUID(),
-    });
-    basis.messages = await messagePlaces(ctx.db, messageIds);
-    basis.messageConversations = await messageConversations(ctx.db, messageIds);
-  }
-  if (tool === "remove_message_attachments") {
-    const { attachments } = mcpTools.remove_message_attachments.input.parse({
-      ...action.input,
-      requestId: crypto.randomUUID(),
-    });
-    const ids = [...new Set(attachments.map((item) => item.messageId))];
-    basis.messages = await messagePlaces(ctx.db, ids);
-    basis.messageConversations = await messageConversations(ctx.db, ids);
-    for (const id of ids) {
-      const { conversation } = await requireMessage(ctx.db, identity, id);
-      basis.conversations[conversation.id] = {
-        kind: conversation.kind,
-        private: conversation.private,
-      };
-    }
-  }
+  const ids = namedUuids(action.input);
+  const session = parseSessionKey(sessionKey);
+  if (session?.kind === "task") ids.add(session.id);
+  const [source] = await ctx.db
+    .select({ id: agentTurnSourceMessages.messageId })
+    .from(agentTurnSourceMessages)
+    .where(
+      and(
+        eq(agentTurnSourceMessages.turnId, turnId),
+        eq(agentTurnSourceMessages.organizationId, identity.organizationId),
+      ),
+    )
+    .orderBy(desc(agentTurnSourceMessages.messageId))
+    .limit(1);
+  if (source) ids.add(source.id);
+  const basis = await namedTargets(ctx, identity, ids, recordTargetIds);
+  if (source) basis.sourceMessageId = source.id;
   return basis;
 }
 
@@ -286,6 +289,7 @@ function bindConversation(
           eq(messagingConversations.id, id),
           eq(messagingConversations.kind, audience.kind),
           eq(messagingConversations.private, audience.private),
+          eq(messagingConversations.version, audience.version),
         ),
       )
       .returning({ id: messagingConversations.id }),
@@ -297,6 +301,7 @@ function bindMessage(
   id: string,
   threadId: string | null,
   conversationId: string | undefined,
+  editedAt: string | null | undefined,
 ) {
   return bindTarget(
     ctx.db
@@ -305,6 +310,10 @@ function bindMessage(
       .where(
         and(
           eq(messagingMessages.id, id),
+          isNull(messagingMessages.deletedAt),
+          editedAt == null
+            ? isNull(messagingMessages.editedAt)
+            : sql`date_trunc('milliseconds', ${messagingMessages.editedAt}) = ${editedAt}::timestamptz`,
           threadId === null
             ? isNull(messagingMessages.threadId)
             : eq(messagingMessages.threadId, threadId),
@@ -322,7 +331,13 @@ async function bindTargets(ctx: RepositoryContext, basis: ProposalTargetBasis) {
   for (const [id, audience] of Object.entries(basis.conversations))
     await bindConversation(ctx, id, audience);
   for (const [id, threadId] of Object.entries(basis.messages ?? {}))
-    await bindMessage(ctx, id, threadId, basis.messageConversations?.[id]);
+    await bindMessage(
+      ctx,
+      id,
+      threadId,
+      basis.messageConversations?.[id],
+      basis.messageEdits?.[id],
+    );
 }
 
 const deletedResult = z.object({ deleted: z.literal(true) });
@@ -423,26 +438,37 @@ export async function runProposalAction(
   proposal: { id: string; turnId: string; action: ProposalAction; targetBasis: unknown },
 ) {
   const { action } = proposal;
-  const current = await checkProposalAccess(ctx, identity, action);
   const proposed = proposalTargetBasis.safeParse(proposal.targetBasis);
-  if (proposed.success && proposed.data.sourceRevision !== undefined) {
-    const [source] = await ctx.db
-      .select({ revision: agentSessions.sourceRevision })
-      .from(agentTurns)
-      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-      .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
-      .where(
-        and(
-          eq(agentTurns.id, proposal.turnId),
-          eq(userAgents.enabled, true),
-          liveParent(sql`${agentTurns.sessionId}`),
-          currentTaskScope(agentTurns.sessionId),
-        ),
-      );
-    if (!source?.revision) throw new ConflictError(staleProposalError);
-    current.sourceRevision = source.revision;
-  }
-  if (!proposed.success || canonicalJson(proposed.data) !== canonicalJson(current))
+  if (!proposed.success) throw new ConflictError(staleProposalError);
+  const [source] = await ctx.db
+    .select({
+      revision: agentSessions.sourceRevision,
+      key: agentSessions.key,
+      origin: agentSessions.originConversationId,
+      destination: agentSessions.destinationConversationId,
+    })
+    .from(agentTurns)
+    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+    .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+    .where(
+      and(
+        eq(agentTurns.id, proposal.turnId),
+        eq(agentTurns.organizationId, identity.organizationId),
+        eq(agentTurns.ownerUserId, identity.userId),
+        eq(agentTurns.agentActorEntityId, agent.entityId),
+        eq(agentTurns.resetGeneration, agentSessions.resetGeneration),
+        isNull(agentTurns.interruption),
+        eq(userAgents.enabled, true),
+        liveParent(sql`${agentTurns.sessionId}`),
+        currentTaskScope(agentTurns.sessionId),
+      ),
+    );
+  if (!source) throw new ConflictError(staleProposalError);
+  for (const conversationId of new Set([source.origin, source.destination]))
+    if (conversationId) await requirePlace(ctx.db, identity, { conversationId });
+  const current = await checkProposalAccess(ctx, identity, action, source.key, proposal.turnId);
+  if (source.revision !== null) current.sourceRevision = source.revision;
+  if (canonicalJson(proposed.data) !== canonicalJson(current))
     throw new ConflictError(staleProposalError);
   await bindTargets(ctx, proposed.data);
   const tool = proposableTool(action.tool);

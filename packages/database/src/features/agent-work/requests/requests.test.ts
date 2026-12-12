@@ -5,6 +5,8 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import {
   agentRequests,
   agentSessions,
+  agentTurns,
+  agentTurnSourceMessages,
   agentWorkItems,
   messagingConversations,
   messagingMessages,
@@ -40,9 +42,118 @@ test("equivalent proposals reuse a pending decision and respect a decline until 
   const first = await ask();
   expect(await ask()).toBe(first);
   await (await ownerAgentWork(f.db, owner)).declineProposal(first);
+  await f.db
+    .update(agentRequests)
+    .set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(agentRequests.id, first));
   expect(await rejection(ask())).toBeInstanceOf(ValidationError);
   await alice.tasks.update(task.entityId, { title: "New evidence" });
   expect(await ask()).not.toBe(first);
+});
+
+test("concurrent proposals share one deadline and an expired approval cannot publish or wake", async () => {
+  const { dm, owner, alice, propose, turn } = await agentWorkFixture(f);
+  const root = await alice.sendMessage(dm.id, "Review this");
+  const spec = dmTurn(dm.id, "unattended");
+  const { turnId } = await turn(spec);
+  const ask = () => propose("reply", reply(dm.id, "Draft", root.id), spec);
+  const [first, second] = await Promise.all([ask(), ask()]);
+  expect(second).toBe(first);
+  await f.db
+    .update(agentTurns)
+    .set({ usage: { totalTokens: 123 } })
+    .where(eq(agentTurns.id, turnId));
+  const work = await ownerAgentWork(f.db, owner);
+  const view = (await work.listNeedsYou()).requests.find((item) => item.id === first)!;
+  expect(Date.parse(view.expiresAt!) - Date.parse(view.createdAt)).toBe(86_400_000);
+  expect(view.proposal?.context).toMatchObject({ turnTokens: 123, messages: 1 });
+  await f.db
+    .update(agentRequests)
+    .set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(agentRequests.id, first));
+  expect(await rejection(work.approveProposal(first))).toBeInstanceOf(ConflictError);
+  expect(await wakesFor(first)).toEqual([]);
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
+  ).toEqual([]);
+  expect(await ask()).not.toBe(first);
+});
+
+test("revoking a task invalidates its proposed send even when the task is not a tool target", async () => {
+  const { agent, dm, owner, alice, propose } = await agentWorkFixture(f);
+  const repo = f.forActor(f.alice);
+  const project = await repo.projects.create({ name: "Delivery" });
+  const task = await repo.tasks.create({
+    title: "Plan",
+    projectEntityId: project.entityId,
+    assigneeActorEntityId: agent.actorId,
+  });
+  const root = await alice.sendMessage(dm.id, "Updates");
+  const id = await propose("reply", reply(dm.id, "Draft", root.id), {
+    key: `task:${task.entityId}`,
+    kind: "unattended",
+    origin: null,
+    destination: { conversationId: dm.id, threadId: null },
+  });
+  await repo.tasks.update(task.entityId, { assigneeActorEntityId: null });
+  const work = await ownerAgentWork(f.db, owner);
+  expect((await work.approveProposal(id)).result.outcome.status).toBe("failed");
+  expect(await wakesFor(id)).toEqual([]);
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
+  ).toEqual([]);
+});
+
+test("adding a reader invalidates a private channel draft even when its privacy flag stays the same", async () => {
+  const { dm, owner, alice, propose } = await agentWorkFixture(f);
+  const channel = await alice.createConversation({ kind: "channel", name: "plans", private: true });
+  const root = await alice.sendMessage(channel.id, "Plans");
+  const id = await propose(
+    "reply",
+    reply(channel.id, "Draft", root.id),
+    dmTurn(dm.id, "unattended"),
+  );
+  await alice.addMembers(channel.id, ["bob@example.com"]);
+  const work = await ownerAgentWork(f.db, owner);
+  expect((await work.approveProposal(id)).result.outcome).toEqual({
+    status: "failed",
+    error: staleProposalError,
+  });
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
+  ).toEqual([]);
+});
+
+test("approval binds the source evidence separately from the destination draft", async () => {
+  const { dm, owner, alice, propose, turn } = await agentWorkFixture(f);
+  const source = await alice.sendMessage(dm.id, "The release is ready.");
+  const channel = await alice.createConversation({ kind: "channel", name: "release" });
+  const root = await alice.sendMessage(channel.id, "Release notes");
+  const spec = dmTurn(dm.id, "unattended");
+  const { turnId } = await turn(spec);
+  await f.db.insert(agentTurnSourceMessages).values({
+    organizationId: owner.organizationId,
+    turnId,
+    conversationId: dm.id,
+    messageId: source.id,
+  });
+  const id = await propose("reply", reply(channel.id, "Ready", root.id), spec);
+  const work = await ownerAgentWork(f.db, owner);
+  const context = async () =>
+    (await work.listNeedsYou()).requests.find((row) => row.id === id)?.proposal?.context;
+  expect((await context())?.evidence).toBe("The release is ready.");
+  await f.db
+    .update(messagingMessages)
+    .set({ body: "Wait", editedAt: new Date() })
+    .where(eq(messagingMessages.id, source.id));
+  expect((await context())?.evidence).toBeNull();
+  expect((await work.approveProposal(id)).result.outcome).toEqual({
+    status: "failed",
+    error: staleProposalError,
+  });
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
+  ).toEqual([]);
 });
 
 const approval = {
@@ -257,6 +368,27 @@ test("approving a proposal runs the exact call once, even when approved twice at
     },
   });
   expect(await wakesFor(proposalId)).toEqual([{ source: "approval_result", sessionKey: turn.key }]);
+});
+
+test("a changed draft cannot run under the original action hash", async () => {
+  const { dm, owner, alice, propose } = await agentWorkFixture(f);
+  const root = await alice.sendMessage(dm.id, "Review");
+  const id = await propose("reply", reply(dm.id, "Original", root.id), dmTurn(dm.id));
+  await f.db
+    .update(agentRequests)
+    .set({
+      proposedAction: {
+        tool: "reply",
+        input: { body: "Changed", to: { conversationId: dm.id, threadId: root.id } },
+      },
+    })
+    .where(eq(agentRequests.id, id));
+  const work = await ownerAgentWork(f.db, owner);
+  expect((await work.approveProposal(id)).result.outcome.status).toBe("failed");
+  expect(await wakesFor(id)).toEqual([]);
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
+  ).toEqual([]);
 });
 
 test("a proposal stores the call without its requestId, under the tool's title", async () => {
@@ -497,7 +629,7 @@ test("an approval runs only while the target is as it was proposed", async () =>
   });
   const [row] = await f.db.select().from(tasks).where(eq(tasks.entityId, task.entityId));
   expect(row).toMatchObject({ status: "not_started", priority: "high" });
-  expect(await wakesFor(update)).toEqual([{ source: "approval_result", sessionKey: turn.key }]);
+  expect(await wakesFor(update)).toEqual([]);
 
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
   const root = await alice.sendMessage(channel.id, "Updates here");

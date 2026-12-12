@@ -10,7 +10,7 @@ import {
 } from "../../features/agent-work/host/claims/execution-slots";
 import { leaseUntil } from "../../features/agent-work/host/leases/lease-time";
 import { ensureSession } from "../../features/agent-work/queue/sessions";
-import { agentTurns, agentRoutines, agentSessions } from "../../schema";
+import { agentTurns, agentRoutines, agentSessions, agentSubscriptions } from "../../schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 export interface TurnSpec {
@@ -66,6 +66,22 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
     { key: spec.key, kind, origin: spec.origin, destination: spec.destination ?? null },
     now,
   );
+  if (kind === "subscription") {
+    const [source] = await db
+      .select()
+      .from(agentSubscriptions)
+      .where(
+        and(
+          eq(agentSubscriptions.id, parseSessionKey(spec.key)!.id),
+          eq(agentSubscriptions.userAgentId, agent.agentId),
+        ),
+      );
+    if (source)
+      await db
+        .update(agentSessions)
+        .set({ sourceRevision: source.revision })
+        .where(eq(agentSessions.id, session.id));
+  }
   if (spec.approvedReport && spec.destination) {
     await db
       .insert(agentRoutines)
@@ -84,7 +100,7 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
       .onConflictDoNothing();
     await db
       .update(agentSessions)
-      .set({ sourceRevision: 1, reportSent: false })
+      .set({ sourceRevision: 1 })
       .where(eq(agentSessions.id, session.id));
   }
   // Each fixture call represents the next turn in this conversation.
@@ -102,6 +118,7 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
     .values({
       ...ref,
       sessionId: session.id,
+      reportSent: spec.approvedReport || kind === "subscription" ? false : null,
       executionSlot: (await availableAgentSlots(db, agent.agentId))[0] ?? 0,
       deviceSlot: (await availableDeviceSlots(db, spec.leaseDeviceId ?? agent.device.id))[0] ?? 0,
       folderKey: `test:${crypto.randomUUID()}`,

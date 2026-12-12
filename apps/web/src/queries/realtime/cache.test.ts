@@ -1147,11 +1147,11 @@ test("an agent-work activity hint refreshes what shows a turn's activity, not wh
   client.clear();
 });
 
-test("another workspace's agent work refreshes no agent-work view of this one", () => {
+test("another workspace's agent work refreshes device counts without refreshing all work", () => {
   const agentWork = { queryKey: queryKeys.agentWork("user", "org") };
   expect(
     realtimeQueryTargets({ ...change("agent-work"), workOrganizationId: "other" }, "user"),
-  ).not.toContainEqual(agentWork);
+  ).toEqual([{ queryKey: [...agentWork.queryKey, "activity"] }]);
   expect(
     realtimeQueryTargets({ ...change("agent-work"), workOrganizationId: "org" }, "user"),
   ).toContainEqual(agentWork);

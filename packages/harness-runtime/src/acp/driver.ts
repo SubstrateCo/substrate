@@ -61,6 +61,7 @@ export interface AcpMcpRegistration {
 }
 
 export interface AcpSessionSetup {
+  meta?: Record<string, JsonValue>;
   cwd: string;
   additionalDirectories?: string[];
   mcpServers: AcpMcpServer[];

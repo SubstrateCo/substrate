@@ -67,7 +67,7 @@ An owner assignment opens a task session with a private result destination. Resp
 
 An automatic retry rechecks background controls even if the original request was direct. A timer-started turn can schedule one follow-up at least twice as far out. That follow-up cannot extend the chain. Stopping a turn cancels its pending timers. Newer routine ticks and weekly reviews replace older pending ones.
 
-The server records starts, background tool calls, proposals, reported tokens and elapsed time on the work session. A task update, retry or self-wake uses the remaining allowance. A new owner request, assignment, scheduled occurrence or maintenance run starts a new allowance. [Server limits](../packages/database/src/features/agent-work/admission/goal-budget.ts) are engineering defaults. Token and elapsed-time checks rely on reported usage and completed turns, so they limit subsequent starts rather than interrupting a native model mid-call.
+The server charges starts, tool calls, proposals, reported tokens and elapsed time to the first turn of each goal. A task update, retry or self-wake uses the remaining allowance, even if another request has started in the same conversation. A new owner request, assignment, scheduled occurrence or maintenance run starts a new allowance. [Goal limits](../packages/database/src/features/agent-work/admission/goal-budget.ts) and the [device burst limit](../packages/database/src/features/agent-work/admission/device-budget.ts) are engineering defaults. Usage checks limit subsequent starts and tool calls. They do not interrupt a native model mid-call.
 
 ## Autonomy and maintenance
 
@@ -77,7 +77,7 @@ The server records starts, background tool calls, proposals, reported tokens and
 | Prepare  | Investigate and draft privately. Propose unrequested changes. |
 | Act      | Perform permitted operations within authorized scope.         |
 
-An explicit instruction is separate from independent initiative. Approvals required by a tool still apply at Act. Do not treat a subscription brief, model selection or prompt as a native sandbox. The server tool policy covers Substrate operations; shell, filesystem, network and external tools require separate harness enforcement.
+An explicit instruction is separate from independent initiative. Approvals required by a tool still apply at Act. The server grants host tools only, including for direct requests. The desktop opens an isolated Claude session without workspace access, native tools or external MCP servers. An adapter that cannot enforce this profile cannot run the turn.
 
 For a routine or standing instruction, **Allow one report** authorizes one text reply to the saved destination per run or batch. It defaults off, including for existing automations. Without permission, a scheduled report or shared subscription report goes to the owner as a proposal for that specific text and destination. Approval does not enable future sends. A new request ID does not grant a second automatic send. The server checks the current revision, destination and permission again in the publishing transaction. A private subscription suggestion can still go to the owner's agent DM.
 

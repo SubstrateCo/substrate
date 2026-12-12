@@ -271,6 +271,8 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
       )
         throw new HarnessError("session-conflict", "Session belongs to another agent folder.");
       const stale =
+        command.isolation !== undefined ||
+        existing.adapter.isolation !== undefined ||
         existing.epoch !== command.epoch ||
         existing.mcpServers !== JSON.stringify(command.mcpServers) ||
         existing.workspace !== command.workspace ||
@@ -417,6 +419,14 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
           return openSession(command);
         case "turn": {
           const live = session(command);
+          if (
+            command.isolation !== live.adapter.isolation ||
+            (command.mode === "unattended" && !command.isolation)
+          )
+            throw new HarnessError(
+              "unsupported-capability",
+              "The native session has the wrong isolation profile.",
+            );
           if (changingFiles.has(`${command.organizationId}/${live.ref.agentId}`))
             throw new HarnessError("session-closing", "Skill files are being updated.");
           turns.start(live, command);

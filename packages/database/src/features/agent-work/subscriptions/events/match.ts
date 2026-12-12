@@ -5,25 +5,29 @@ import {
   type ActivityField,
   type EventGroup,
 } from "@substrate/contracts/activity";
+import { subscriptionConditionError } from "@substrate/contracts/agent-work";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { ActorType, EntityType } from "@substrate/contracts/records";
+import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import type { entityActivity } from "../../../activity/schema";
-import { messagingConversations } from "../../../messaging/schema";
+import { entityActivity } from "../../../activity/schema";
+import { messagingConversations, messagingMessages } from "../../../messaging/schema";
+import { tasks } from "../../../tasks/tasks.schema";
 import { admit, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessage } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
 import { agentWorkItems } from "../../queue/work-items.schema";
+import { agentTurns } from "../../turns/turns.schema";
 import { conversationPairKey, pairKey, readablePairs, visibleConversationPairs } from "../access";
 import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { claimSubscriptionMessage } from "./message-receipts";
+import { claimSubscriptionEvent } from "./event-receipts";
 import { and, eq, getTableName, getTableColumns, inArray, or, sql } from "drizzle-orm";
 
 /** The record an event is about, with what decides which subscriptions cover it. */
@@ -46,6 +50,8 @@ export type MatchedActivity = EventTarget & {
   responsibleAgent: unknown;
   /** Whether an active subscription may cover the record, from `subscriptionColumns`. */
   subscribed: boolean;
+  unchanged?: boolean;
+  taskStatus?: TaskStatus | null;
 };
 
 /**
@@ -56,6 +62,10 @@ export function subscriptionColumns(activity: typeof entityActivity) {
   // Drizzle leaves column references unqualified in an insert's RETURNING; see responsibleColumns.
   const row = (column: string) => sql.raw(`"${getTableName(activity)}"."${column}"`);
   return {
+    taskStatus: sql<TaskStatus | null>`case when ${row("action")} = 'status_changed' and ${row("entity_type")} = 'task' then (
+      select t.status from ${tasks} t where t.organization_id = ${row("organization_id")} and t.entity_id = ${row("entity_id")}
+    ) end`,
+    unchanged: sql<boolean>`${row("changes")} is not null and ${row("changes")}->'before' is not distinct from ${row("changes")}->'after'`,
     subscribed: sql<boolean>`EXISTS (
       SELECT 1 FROM ${entities} se
       JOIN ${agentSubscriptions} sub ON sub.organization_id = se.organization_id AND sub.status = 'active'
@@ -96,11 +106,14 @@ export function subscriptionCovers(subscription: Subscription, target: EventTarg
 
 /**
  * The loop rule: an agent never hears its own changes, and hears other agents' changes only when
- * its owner included them.
+ * its owner included them in a standing instruction.
  */
-export function writerHeard(subscription: Subscription, writer: EventWriter) {
+export function writerHeard(
+  subscription: Subscription & Pick<SubscriptionRow, "standing">,
+  writer: EventWriter,
+) {
   if (writer.actorEntityId === subscription.agentActorEntityId) return false;
-  return writer.kind === "human" || subscription.includeAgents;
+  return writer.kind === "human" || (subscription.includeAgents && subscription.standing);
 }
 
 /** Whether the subscription's filter takes an event of this group and these changed fields. */
@@ -110,7 +123,12 @@ export function groupMatches(
   changedFields: readonly ActivityField[] = [],
 ) {
   if (!group || !subscription.groups.includes(group)) return false;
-  if (group !== "content" || !subscription.changedFields.length) return true;
+  if (group !== "content") return true;
+  if (!subscription.changedFields.length)
+    return (
+      !changedFields.length ||
+      changedFields.some((field) => field !== "labelIds" && field !== "folder")
+    );
   return changedFields.some((field) => subscription.changedFields.includes(field));
 }
 
@@ -228,8 +246,14 @@ async function writerOf(db: DatabaseExecutor, organizationId: string, actorEntit
     .select({ type: actors.type })
     .from(actors)
     .where(and(eq(actors.organizationId, organizationId), eq(actors.entityId, actorEntityId)));
-  return { actorEntityId, kind: actor?.type ?? "human" } satisfies EventWriter;
+  return actor && ({ actorEntityId, kind: actor.type } satisfies EventWriter);
 }
+
+type EventOrigin = {
+  agentHops: number;
+  originTurnId?: string;
+  upstream?: ReadonlySet<string>;
+};
 
 /**
  * How many agent-to-agent hops an event is from a person: 0 for a person's event, and one more
@@ -239,14 +263,39 @@ export async function eventAgentHops(
   db: DatabaseExecutor,
   writer: EventWriter,
   turnId: string | null | undefined,
-) {
-  if (writer.kind === "human") return 0;
-  if (!turnId) return 1;
-  const [turn] = await db
-    .select({ hops: sql<number>`coalesce(max(${agentWorkItems.agentHops}), 0)::int` })
-    .from(agentWorkItems)
-    .where(and(eq(agentWorkItems.turnId, turnId), eq(agentWorkItems.source, "subscription_event")));
-  return (turn?.hops ?? 0) + 1;
+): Promise<EventOrigin> {
+  if (writer.kind === "human") return { agentHops: 0 };
+  if (!turnId) return { agentHops: 1 };
+  // A response on the same subject must not wake its sender again. A different
+  // task or thread can satisfy an independent owner-authorized wait.
+  const inputs = await db
+    .select({
+      hops: agentWorkItems.agentHops,
+      upstream: sql<string[]>`to_jsonb(array(
+        select m.author_actor_entity_id || ':' || coalesce(c.subject_entity_id, m.thread_id, m.id)
+        from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'messageIds') ids
+        join ${messagingMessages} m on m.id = ids.value::uuid
+        join ${messagingConversations} c on c.id = m.conversation_id
+        union
+        select a.actor_entity_id || ':' || a.entity_id from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'activityIds') ids
+        join ${entityActivity} a on a.id = ids.value::uuid and a.organization_id = ${agentWorkItems.organizationId}
+      ))`,
+    })
+    .from(agentTurns)
+    .leftJoin(
+      agentWorkItems,
+      and(
+        eq(agentWorkItems.turnId, agentTurns.id),
+        eq(agentWorkItems.source, "subscription_event"),
+      ),
+    )
+    .where(and(eq(agentTurns.id, turnId), eq(agentTurns.agentActorEntityId, writer.actorEntityId)));
+  if (!inputs.length) return { agentHops: 1 };
+  return {
+    agentHops: Math.max(...inputs.map((input) => input.hops ?? 0)) + 1,
+    originTurnId: turnId,
+    upstream: new Set(inputs.flatMap((input) => input.upstream)),
+  };
 }
 
 /** What a matched event is about: a record, or a channel or group conversation. */
@@ -275,9 +324,11 @@ export async function admitSubscriptionMatches(
   organizationId: string,
   matches: SubscriptionMatch[],
   now = new Date(),
-  agentHops = 0,
+  origin: EventOrigin = { agentHops: 0 },
   options: { addressedAgents?: ReadonlySet<string>; renewAutomatic?: boolean } = {},
 ): Promise<RealtimeHint[]> {
+  const { agentHops, originTurnId, upstream } = origin;
+  if (agentHops && !originTurnId) return [];
   const pairs = matches.flatMap(({ subscription, events }) =>
     events.map((event) => ({ subscription, event })),
   );
@@ -313,7 +364,14 @@ export async function admitSubscriptionMatches(
     if (subscription.scope === "record" || subscription.scopeThreadId) return 0;
     return subscription.scope === "type" ? 2 : 1;
   };
-  for (const { subscription, events } of matches.toSorted((a, b) => rank(a) - rank(b))) {
+  for (const { subscription, events } of matches.toSorted(
+    (a, b) => rank(a) - rank(b) || a.subscription.id.localeCompare(b.subscription.id),
+  )) {
+    if (
+      subscriptionConditionError(subscription) ||
+      (subscription.standing && !subscription.instructions.trim())
+    )
+      continue;
     const actorEntityId = subscription.agentActorEntityId;
     const visible = events.filter((event) =>
       event.entityId === undefined
@@ -324,15 +382,26 @@ export async function admitSubscriptionMatches(
     );
     if (!visible.length) continue;
     if (options.renewAutomatic && subscription.automaticSlot !== null) renew.push(subscription.id);
-    if (options.addressedAgents?.has(subscription.userAgentId)) continue;
+    if (!subscription.standing && options.addressedAgents?.has(subscription.userAgentId)) continue;
     const groups = new Map<string, MatchedEvent[]>();
     for (const event of visible) {
-      if (subscription.scope !== "responsible" && subscription.automaticSlot === null) {
+      if (upstream?.has(`${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`))
+        continue;
+      if (
+        subscription.standing &&
+        subscription.scopeThreadId !== null &&
+        event.threadId !== subscription.scopeThreadId
+      )
+        continue;
+      if (
+        !subscription.standing &&
+        subscription.scope !== "responsible" &&
+        subscription.automaticSlot === null
+      ) {
         const operation = JSON.stringify([
           actorEntityId,
           event.activityId,
           event.messageId,
-          subscription.standing,
           subscription.instructions,
           subscription.destinationConversationId,
           subscription.destinationThreadId,
@@ -340,12 +409,7 @@ export async function admitSubscriptionMatches(
         if (seen.has(operation)) continue;
         seen.add(operation);
       }
-      if (
-        subscription.scope === "conversation" &&
-        event.messageId &&
-        !(await claimSubscriptionMessage(db, subscription, event.messageId))
-      )
-        continue;
+      if (!(await claimSubscriptionEvent(db, subscription, event))) continue;
       let key = "";
       if (subscription.scope === "responsible" && event.entityType === "task" && event.entityId)
         key = event.entityId;
@@ -373,6 +437,7 @@ export async function admitSubscriptionMatches(
         activityIds: events.flatMap((event) => event.activityId ?? []),
         messageIds: events.flatMap((event) => event.messageId ?? []),
         agentHops,
+        originTurnId,
       };
       if (threadId && subscription.scope === "responsible") trigger.responsibleTaskId = threadId;
       else if (threadId)
@@ -430,7 +495,12 @@ export async function matchActivities(
   now = new Date(),
   writerTurnId?: string,
 ): Promise<RealtimeHint[]> {
-  const events = written.filter((event) => activityEventGroup[event.action] !== null);
+  const events = written.filter(
+    (event) =>
+      !event.unchanged &&
+      activityEventGroup[event.action] !== null &&
+      (event.action !== "updated" || event.changedFields.length > 0),
+  );
   const assigned = events.some(
     (event) => responsibleAgent.safeParse(event.responsibleAgent).success,
   );
@@ -439,12 +509,17 @@ export async function matchActivities(
   found.push(...(await ensureAssigned(db, organizationId, events, found)));
   if (!found.length) return [];
   const writer = await writerOf(db, organizationId, writerActorEntityId);
+  if (!writer) return [];
   const matches: SubscriptionMatch[] = [];
   for (const subscription of found) {
     if (!writerHeard(subscription, writer)) continue;
     const hits = events.filter(
       (event) =>
-        !wakes.has(`${subscription.userAgentId}:${event.id}`) &&
+        (subscription.standing || !wakes.has(`${subscription.userAgentId}:${event.id}`)) &&
+        (subscription.taskStatus === null ||
+          (event.entityType === "task" &&
+            event.action === "status_changed" &&
+            event.taskStatus === subscription.taskStatus)) &&
         subscriptionCovers(subscription, event) &&
         groupMatches(
           subscription,

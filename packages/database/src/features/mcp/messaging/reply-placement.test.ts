@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { ValidationError } from "../../../errors";
-import { messagingMessages } from "../../../schema";
+import { agentSubscriptions, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn, routineTurn, threadTurn, type TurnSpec } from "../../../testing/agent-work/turns";
@@ -144,8 +144,23 @@ test("each routine run posts a new top-level message, in a channel or the direct
 
 test("a subscription's reports stay in the thread its first report started", async () => {
   const x = await mcpFixture(f);
+  const [source] = await f.db
+    .insert(agentSubscriptions)
+    .values({
+      organizationId: f.orgA,
+      userAgentId: x.agent.agentId,
+      ownerUserId: "alice",
+      agentActorEntityId: x.agent.actorId,
+      scope: "type",
+      entityTypes: ["task"],
+      groups: ["progress"],
+      status: "active",
+      createdBy: "owner",
+      destinationConversationId: x.dm.id,
+    })
+    .returning();
   const first: TurnSpec = {
-    key: sessionKeys.subscription(crypto.randomUUID()),
+    key: sessionKeys.subscription(source!.id),
     kind: "unattended",
     origin: null,
     destination: { conversationId: x.dm.id, threadId: null },

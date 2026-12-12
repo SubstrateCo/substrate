@@ -28,7 +28,9 @@ import {
 import { chargeTool } from "../../agent-work/admission/goal-budget";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
+import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { loadConversation, requireMessage } from "../../messaging/access";
+import { messagingMessages } from "../../messaging/schema";
 import { messageChangeHints } from "../../realtime/routing";
 import { mcpCrmTools } from "../crm/crm";
 import type { FileContentReader } from "../files";
@@ -36,7 +38,13 @@ import { serverToolHandlers } from "../handlers";
 import { proposeToolCall } from "./proposals";
 import { requireReplayTargets } from "./targets";
 import { decideToolCall } from "./tool-policy";
-import { requireTurnPlaces, resolveAgentCall, type AgentCall, type AgentCaller } from "./turn";
+import {
+  requireTurnPlaces,
+  resolveAgentCall,
+  turnPlace,
+  type AgentCall,
+  type AgentCaller,
+} from "./turn";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -95,6 +103,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   input: McpInput<K>,
   turn: TurnContext,
   reader: FileContentReader,
+  instruction?: { tool: K; input: McpInput<K> },
 ): Promise<Extract<AgentToolExecution, { tool: K }> | PendingToolCall> {
   const definition = mcpTools[tool];
   const call =
@@ -125,9 +134,15 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   // Records this call creates name the turn that created them.
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
   const replyInput = tool === "reply" ? mcpTools.reply.input.parse(input) : undefined;
-  const decision = decideToolCall(live, tool, !!(replyInput?.to || replyInput?.topLevel));
+  const decision = decideToolCall(
+    live,
+    tool,
+    !!(replyInput?.to || replyInput?.topLevel),
+    input,
+    instruction,
+  );
   if (decision.type === "refuse") throw new ValidationError(decision.message);
-  if (decision.type === "report" && (replyInput?.ask || replyInput?.attachments?.length))
+  if (decision.type !== "execute" && (replyInput?.ask || replyInput?.attachments?.length))
     throw new ValidationError("Send only the text report, without a question or attachments.");
   if (live.sessionKind === "memory" || !definition.readOnly) {
     await requireTurnPlaces(tx, identity, live);
@@ -146,17 +161,29 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
   const proposeReport = decision.type === "report" && live.needsReportApproval;
   const propose = decision.type === "propose" || !!proposeReport;
-  if (!existing && (live.kind === "unattended" || decision.type === "report"))
+  if (!existing)
     await chargeTool(tx, live.sessionId, propose, decision.type === "report" && !propose);
+  if (!existing && decision.type === "digest") {
+    // chargeTool serializes calls on the same goal, including recovery turns.
+    const [digest] = await tx
+      .select({ id: messagingMessages.id })
+      .from(messagingMessages)
+      .innerJoin(agentTurns, eq(agentTurns.id, messagingMessages.originTurnId))
+      .where(sql`coalesce(${agentTurns.goalTurnId}, ${agentTurns.id}) =
+        (select coalesce(goal_turn_id, id) from ${agentTurns} where id=${live.turnId})`)
+      .limit(1);
+    if (digest) throw new ValidationError("This review already sent its digest.");
+  }
   if (!existing && propose) {
     const action = proposalInput(input);
-    if (proposeReport) {
-      const place = live.destination;
+    if (replyInput && !replyInput.to) {
+      const place = proposeReport ? live.destination : turnPlace(live);
       if (!place) throw new ValidationError("Choose a report destination first.");
-      action.to = place.threadId
-        ? { conversationId: place.conversationId, threadId: place.threadId }
+      const threadId = replyInput.topLevel ? null : place.threadId;
+      action.to = threadId
+        ? { conversationId: place.conversationId, threadId }
         : { conversationId: place.conversationId };
-      action.topLevel = !place.threadId;
+      action.topLevel = !threadId;
     }
     const proposalId = await proposeToolCall(
       ctx,

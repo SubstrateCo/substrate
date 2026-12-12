@@ -72,6 +72,7 @@ export const hostTurnSummary = z.object({
   resumesTurnId: ref.nullable(),
   /** The lease this device holds. Heartbeats and turn reports renew it. */
   leaseExpiresAt: z.string().nullable(),
+  nativeAccess: z.enum(["host-tools", "workspace"]).optional(),
   createdAt: z.string(),
   startedAt: z.string().nullable(),
 });

@@ -2,6 +2,7 @@ import { activityFields, type ActivityField } from "../activity/activity.ts";
 import { eventGroups, type EventGroup } from "../activity/groups.ts";
 import type { TurnPlace } from "../agent-tools/turn-context.ts";
 import { entityTypes, type EntityType } from "../records/registry.ts";
+import { taskStatusValues, type TaskStatus } from "../tasks/status.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
@@ -106,6 +107,42 @@ const changedFields = z.array(z.enum(activityFields)).max(activityFields.length)
 const recordTypes = z.array(z.enum(entityTypes)).min(1).max(entityTypes.length);
 const instructions = z.string().trim().min(1).max(subscriptionLimits.instructions);
 
+/** The saved filter is the trigger. Free text describes the work, never the condition. */
+export function subscriptionConditionError({
+  scope,
+  groups,
+  changedFields,
+  taskStatus,
+  entityTypes,
+  standing,
+}: {
+  scope: SubscriptionScope;
+  groups?: readonly EventGroup[];
+  changedFields?: readonly ActivityField[];
+  taskStatus?: TaskStatus | null;
+  entityTypes?: readonly EntityType[];
+  standing?: boolean;
+}) {
+  if (taskStatus != null) {
+    const unsupportedScope = scope === "conversation" || scope === "responsible";
+    if (
+      !taskStatusValues.includes(taskStatus) ||
+      unsupportedScope ||
+      (scope === "type" && (entityTypes?.length !== 1 || entityTypes[0] !== "task"))
+    )
+      return "Choose a task, a project or the task record type for a task status condition.";
+    if (groups?.length !== 1 || groups[0] !== "progress" || changedFields?.length)
+      return "Choose only status changes for a task status condition.";
+  }
+  if (!standing) return;
+  if (scope === "responsible") return "Responsibility already follows assigned work.";
+  if (scope === "conversation") return;
+  if (!groups?.length || new Set(groups).size === eventGroups.length)
+    return "Choose the specific events that trigger this instruction.";
+  if (changedFields?.length && !groups.includes("content"))
+    return "Choose content changes to use a field filter.";
+}
+
 /** Field schemas for the agent tools and the owner API. */
 export const subscriptionFields = {
   groups,
@@ -152,6 +189,7 @@ export interface SubscriptionView {
   entityTypes: EntityType[];
   groups: EventGroup[];
   changedFields: ActivityField[];
+  taskStatus?: TaskStatus | null;
   includeAgents: boolean;
   standing?: boolean;
   allowReport?: boolean;
@@ -191,6 +229,9 @@ function checkTarget(
     threadId?: string;
     events?: EventGroup[];
     changedFields?: ActivityField[];
+    taskStatus?: TaskStatus;
+    standing?: boolean;
+    allowReport?: boolean;
   },
   context: z.core.$RefinementCtx,
 ) {
@@ -209,6 +250,23 @@ function checkTarget(
         value.scope === "type" ? "Name the record types." : "Leave recordTypes out for this scope.",
     });
   const conversation = value.scope === "conversation";
+  if (value.allowReport && !value.standing)
+    context.addIssue({
+      code: "custom",
+      path: ["allowReport"],
+      message: "A report requires a standing instruction.",
+    });
+  const message = subscriptionConditionError({
+    ...value,
+    groups: value.events,
+    entityTypes: value.recordTypes,
+  });
+  if (message)
+    context.addIssue({
+      code: "custom",
+      path: [value.taskStatus ? "taskStatus" : "events"],
+      message,
+    });
   if (conversation !== (value.conversationId !== undefined))
     context.addIssue({
       code: "custom",
@@ -243,6 +301,7 @@ export const ownerCreateSubscriptionInput = z
     ...scopeTarget,
     events: groups.optional(),
     changedFields: changedFields.optional(),
+    taskStatus: z.enum(taskStatusValues).optional(),
     includeAgents: z.boolean().optional(),
     standing: z.boolean().optional(),
     allowReport: z.boolean().optional(),
@@ -256,6 +315,7 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
     .strictObject({
       events: groups,
       changedFields,
+      taskStatus: z.enum(taskStatusValues).nullable(),
       instructions,
       paused: z.boolean(),
       includeAgents: z.boolean(),

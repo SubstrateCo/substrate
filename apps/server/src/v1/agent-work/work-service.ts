@@ -1,3 +1,4 @@
+import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type {
   agentActivityInput,
   ownerCreateRoutineInput,
@@ -5,17 +6,37 @@ import type {
   ownerUpdateRoutineInput,
   ownerUpdateSubscriptionInput,
 } from "@substrate/contracts/agent-work";
+import { executeOwnerInstruction } from "@substrate/database/mcp";
+import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
+import { admitTool } from "../../shared/rate-limit/admission";
+import type { RateLimiter } from "../../shared/rate-limit/types";
 import type { WorkspaceScope } from "../../shared/scope/types";
-import { serviceResult } from "../../shared/service-result";
+import { ServiceError, serviceResult } from "../../shared/service-result";
+import type { ObjectStorage } from "../../storage/types";
+import { storageFileReader } from "../files/agent-file-reader";
+import type { ImageCodec } from "../files/images/codec";
+import { validateWorkspaceToolCall } from "../mcp/validation";
 import type { z } from "zod";
 
 type Repository = WorkspaceScope["repositories"]["agentWork"];
 type TurnCommand = "stopTurn" | "retryTurn" | "dismissTurn" | "startFresh";
 type ItemCommand = "sendNow" | "resendItem" | "discardItem" | "cancelWake";
 
-export function createWorkService({ publish }: { publish: CommittedPublisher }) {
+export function createWorkService({
+  publish,
+  db,
+  rateLimiter,
+  storage,
+  images,
+}: {
+  publish: CommittedPublisher;
+  db: Database;
+  rateLimiter: RateLimiter;
+  storage: ObjectStorage;
+  images: ImageCodec;
+}) {
   const repository = (scope: WorkspaceScope): Repository => scope.repositories.agentWork;
   return {
     activity(
@@ -36,6 +57,28 @@ export function createWorkService({ publish }: { publish: CommittedPublisher }) 
     },
     turn(this: void, scope: WorkspaceScope, turnId: string) {
       return serviceResult(() => repository(scope).turn(turnId));
+    },
+    instruct(this: void, scope: WorkspaceScope, action: WorkspaceApiRequest) {
+      return serviceResult(async () => {
+        const { userId, organizationId, installationId } = scope;
+        await admitTool(rateLimiter, userId, action.tool, action.input);
+        if (action.tool === "upload_file")
+          throw new ServiceError("INVALID_INPUT", "Upload the file privately before sharing it.");
+        validateWorkspaceToolCall(action.tool, action.input);
+        const owner = { userId, organizationId };
+        const result = await publish(
+          await executeOwnerInstruction(
+            db,
+            owner,
+            { ...owner, installationId, userAgentId: action.agentId },
+            action.tool,
+            action.input,
+            action.turn,
+            storageFileReader(storage, images),
+          ),
+        );
+        return "pending" in result ? { pending: result.pending } : { output: result.output };
+      });
     },
     turnCommand(this: void, scope: WorkspaceScope, command: TurnCommand, turnId: string) {
       return serviceResult(async () => publish(await repository(scope)[command](turnId)));

@@ -1,11 +1,14 @@
 import { AccessDeniedError } from "../../../errors";
-import { agentWorkItems } from "../../../schema";
+import { agentSubscriptions, agentTurns, agentWorkItems } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { startTurn } from "../host/lifecycle/lifecycle";
+import { admit } from "./admission";
+import { goalLimits } from "./goal-budget";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -39,6 +42,41 @@ test("a first assignment creates its private result destination and keeps commen
     .where(eq(agentWorkItems.status, "pending"));
   expect(pending.map((row) => row.source)).toEqual(["record_event"]);
   expect(pending[0]!.id).not.toBe(assignment!.id);
+});
+
+test("a peer update cannot lend its allowance to an exhausted assignment", async () => {
+  const x = await hostFixture(f);
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Delivery" });
+  const task = await alice.tasks.create({
+    title: "Plan",
+    projectEntityId: project.entityId,
+    assigneeActorEntityId: x.agent.actorId,
+  });
+  const [assignment] = await x.claim();
+  const id = assignment!.turn.id;
+  await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
+  await f.db.update(agentTurns).set({ goalStarts: goalLimits.starts }).where(eq(agentTurns.id, id));
+  const peer = await agentWorkFixture(f, "Peer");
+  const parent = await peer.turn(dmTurn(peer.dm.id));
+  const [watch] = await f.db
+    .select()
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.userAgentId, x.agent.agentId));
+  const { items } = await x.run((tx) =>
+    admit(tx, [
+      {
+        type: "subscription",
+        originTurnId: parent.turnId,
+        responsibleTaskId: task.entityId,
+        subscription: { ...watch!, destination: { conversationId: x.dm.id, threadId: null } },
+        activityIds: [crypto.randomUUID()],
+        messageIds: [],
+        agentHops: 1,
+      },
+    ]),
+  );
+  expect(items.map((item) => item.goalTurnId)).toEqual([id]);
 });
 
 test("both blockers must clear before claim; reassignment before start revokes the task", async () => {

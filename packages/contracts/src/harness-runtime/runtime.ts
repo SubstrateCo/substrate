@@ -84,6 +84,8 @@ const harnessFolderSchema = z.union([
 ]);
 export type HarnessFolder = z.infer<typeof harnessFolderSchema>;
 
+const isolation = z.literal("host-tools").optional();
+
 /** A native session that the host keeps open for a local agent-work session. */
 export const harnessSessionRefSchema = z.object({
   /** The local agent-work session ID. */
@@ -94,6 +96,7 @@ export const harnessSessionRefSchema = z.object({
   nativeSessionId: z.string(),
   folder: harnessFolderSchema,
   capabilities: adapterCapabilitiesSchema,
+  isolation,
   /** False when a new native session started instead of resuming nativeSessionId. */
   resumed: z.boolean(),
 });
@@ -105,6 +108,8 @@ const text = z.string().min(1).max(1_000_000);
 export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("open"),
+    /** Fresh session with only the host's leased tools. No workspace, native tools or external MCP. */
+    isolation,
     ...session,
     agentId: harnessIdSchema,
     folder: harnessFolderSchema,
@@ -122,6 +127,8 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("turn"),
+    /** Must match the session opened for this turn. Required for unattended turns. */
+    isolation,
     ...session,
     turnId: z.uuid(),
     generation: z.number().int().min(0),

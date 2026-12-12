@@ -227,10 +227,11 @@ function TurnTranscript({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const live = !!turn && liveTurnStatuses.includes(turn.status);
-  const local = useLocalTranscript(userId, organizationId, turn);
+  const hidden = turn?.placeVisible === false;
+  const local = useLocalTranscript(userId, organizationId, hidden ? undefined : turn);
   const events = useQuery({
     ...turnEventsOptions(userId, organizationId, turn?.id),
-    enabled: !unavailable && local === true,
+    enabled: !hidden && !unavailable && local === true,
   });
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
@@ -285,7 +286,9 @@ function TurnTranscript({
       />
       <TranscriptBody
         body={transcriptBody({
-          unavailable,
+          unavailable: hidden
+            ? "You no longer have access to the source of this work."
+            : unavailable,
           device,
           turn: { loading: turnLoading, loaded: !!turn, finishedAt: turn?.finishedAt },
           local,
@@ -331,7 +334,7 @@ function TurnTranscript({
           </div>
         }
         timeline={
-          turn &&
+          turn?.placeVisible &&
           events.data && (
             <TurnTimeline
               entries={transcriptEntries(events.data, live)}

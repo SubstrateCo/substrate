@@ -41,12 +41,20 @@ export const decideAddressee = Effect.fn("decideAddressee")(
         }),
       catch: () => new DecisionUnavailable(),
     });
-    const target = result.answers.target.choice;
-    if (target === "none") return target;
-    const index = candidates.indexOf(target);
-    return index < 0 ? null : index;
+    const choice = result.answers.target.choice;
+    const index = candidates.indexOf(choice);
+    const { usage } = result;
+    if (choice === "none") return { target: "none", decision: "none", usage } as const;
+    if (index < 0) return { target: null, decision: "uncertain", usage } as const;
+    return { target: index, decision: "selected", usage } as const;
   },
   Effect.timeout("8 seconds"),
   // Provider errors can contain thread text. Fail closed without logging the payload.
-  Effect.catch(() => Effect.succeed(null)),
+  Effect.catch((error) =>
+    Effect.succeed({
+      target: null,
+      decision: error._tag === "TimeoutError" ? "timeout" : "unavailable",
+      usage: null,
+    } as const),
+  ),
 );

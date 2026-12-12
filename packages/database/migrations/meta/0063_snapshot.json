@@ -1,5 +1,5 @@
 {
-  "id": "20559b5b-e920-4f8c-bfdf-41ce49aae9ac",
+  "id": "dea6dabc-9159-4765-979a-a0f1f6a7817b",
   "prevId": "e1d1198c-b0ea-4670-8633-5c93d5db1b7e",
   "version": "7",
   "dialect": "postgresql",
@@ -2324,6 +2324,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "automatic_full_at": {
+          "name": "automatic_full_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -9644,48 +9650,6 @@
           "notNull": true,
           "default": 0
         },
-        "goal_starts": {
-          "name": "goal_starts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "goal_tool_calls": {
-          "name": "goal_tool_calls",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "goal_proposals": {
-          "name": "goal_proposals",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "goal_tokens": {
-          "name": "goal_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "goal_elapsed_ms": {
-          "name": "goal_elapsed_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "report_sent": {
-          "name": "report_sent",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "source_revision": {
           "name": "source_revision",
           "type": "integer",
@@ -10008,6 +9972,53 @@
           "primaryKey": false,
           "notNull": true
         },
+        "goal_turn_id": {
+          "name": "goal_turn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "report_sent": {
+          "name": "report_sent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "goal_starts": {
+          "name": "goal_starts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_tool_calls": {
+          "name": "goal_tool_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_proposals": {
+          "name": "goal_proposals",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_tokens": {
+          "name": "goal_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "goal_elapsed_ms": {
+          "name": "goal_elapsed_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "folder_key": {
           "name": "folder_key",
           "type": "text",
@@ -10158,6 +10169,28 @@
         }
       },
       "indexes": {
+        "agent_turns_goal_idx": {
+          "name": "agent_turns_goal_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "goal_turn_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"agent_turns\".\"goal_turn_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "agent_turns_live_session_unique": {
           "name": "agent_turns_live_session_unique",
           "columns": [
@@ -10316,6 +10349,21 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "agent_turns_goal_fk": {
+          "name": "agent_turns_goal_fk",
+          "tableFrom": "agent_turns",
+          "tableTo": "agent_turns",
+          "columnsFrom": [
+            "organization_id",
+            "goal_turn_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "agent_turns_session_fk": {
           "name": "agent_turns_session_fk",
           "tableFrom": "agent_turns",
@@ -10418,6 +10466,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "goal_turn_id": {
+          "name": "goal_turn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source": {
           "name": "source",
           "type": "text",
@@ -10509,6 +10563,28 @@
         }
       },
       "indexes": {
+        "agent_work_items_goal_idx": {
+          "name": "agent_work_items_goal_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "goal_turn_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"agent_work_items\".\"goal_turn_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "agent_work_items_pending_thread_unique": {
           "name": "agent_work_items_pending_thread_unique",
           "columns": [
@@ -10520,6 +10596,12 @@
             },
             {
               "expression": "(\"source_ref\"->'thread'->>'id')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"goal_turn_id\", \"session_id\")",
               "asc": true,
               "isExpression": true,
               "nulls": "last"
@@ -10682,6 +10764,21 @@
             "organization_id",
             "entity_id",
             "user_agent_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_work_items_goal_fk": {
+          "name": "agent_work_items_goal_fk",
+          "tableFrom": "agent_work_items",
+          "tableTo": "agent_turns",
+          "columnsFrom": [
+            "organization_id",
+            "goal_turn_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -11074,6 +11171,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "task_status": {
+          "name": "task_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "include_agents": {
           "name": "include_agents",

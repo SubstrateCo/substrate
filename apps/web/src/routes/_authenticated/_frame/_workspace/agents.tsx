@@ -9,6 +9,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
   validateSearch: z.object({
     agentId: z.uuid().optional(),
     routineId: z.string().optional(),
+    subscriptionId: z.uuid().optional(),
     routineRevision: z.number().int().positive().optional(),
     routineDraft: z.string().optional(),
     turnId: z.uuid().optional(),
@@ -32,6 +33,7 @@ function AgentsRoute() {
   const {
     agentId,
     routineId,
+    subscriptionId,
     routineRevision,
     routineDraft,
     turnId,
@@ -46,6 +48,7 @@ function AgentsRoute() {
     <AgentsWorkspace
       agentId={agentId}
       routineId={routineId}
+      subscriptionId={subscriptionId}
       routineRevision={routineRevision}
       routineDraft={routineDraft}
       turnId={turnId}

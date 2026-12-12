@@ -2,7 +2,6 @@ import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import { folderKeys, sessionMachine, type AgentSessionKind } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { usageCharge } from "../admission/goal-budget";
 import { inStates } from "../machine-sql";
 import { agentSessions } from "./sessions.schema";
 import { and, eq } from "drizzle-orm";
@@ -84,11 +83,10 @@ export async function setSessionStatus(
   id: string,
   event: keyof typeof sessionMachine.events,
   now: Date,
-  charge?: ReturnType<typeof usageCharge>,
 ) {
   await db
     .update(agentSessions)
-    .set({ status: sessionMachine.events[event].to, updatedAt: now, ...charge })
+    .set({ status: sessionMachine.events[event].to, updatedAt: now })
     .where(
       and(eq(agentSessions.id, id), inStates(agentSessions.status, sessionMachine.from(event))),
     );

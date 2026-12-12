@@ -8,13 +8,22 @@ import { agentTurns } from "../../turns/turns.schema";
 import { liveStatuses } from "../held-turn";
 import { endLostTurn } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 
 export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
   await db
     .update(agentTurns)
     .set({ leaseExpiresAt: leaseUntil(now) })
-    .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses)));
+    .from(userAgents)
+    .where(
+      and(
+        turnAgent,
+        eq(userAgents.homeDeviceId, deviceId),
+        eq(agentTurns.leaseDeviceId, deviceId),
+        inArray(agentTurns.status, liveStatuses),
+        gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
+      ),
+    );
 }
 
 function hint(
@@ -37,10 +46,10 @@ export function expiredLease(now: Date) {
   return and(
     inArray(agentTurns.status, liveStatuses),
     isNotNull(agentTurns.leaseExpiresAt),
-    lt(agentTurns.leaseExpiresAt, now),
+    lte(agentTurns.leaseExpiresAt, now),
     or(
       sql`${userAgents.homeDeviceId} IS DISTINCT FROM ${agentTurns.leaseDeviceId}`,
-      lt(agentTurns.leaseExpiresAt, graceEnd),
+      lte(agentTurns.leaseExpiresAt, graceEnd),
     ),
   );
 }

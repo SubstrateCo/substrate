@@ -95,6 +95,8 @@ function hostTurnSummary(turn: TurnRow): HostTurn["turn"] {
     autoContinue: turn.autoContinue,
     resumesTurnId: turn.resumesTurnId,
     leaseExpiresAt: iso(turn.leaseExpiresAt),
+    // Neither Act nor a direct address grants access to the owner's computer.
+    nativeAccess: "host-tools",
     createdAt: turn.createdAt.toISOString(),
     startedAt: iso(turn.startedAt),
   };

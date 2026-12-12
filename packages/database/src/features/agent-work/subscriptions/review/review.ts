@@ -12,7 +12,7 @@ import { scopeLine } from "../events/delivery";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { subscriptionFigures } from "./figures";
-import { and, asc, eq, gte, isNull, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lte, notExists, or, sql, type SQL } from "drizzle-orm";
 
 /** The period a weekly review covers, and the gap between two reviews of one agent. */
 const reviewPeriodMs = 7 * 86_400_000;
@@ -54,6 +54,60 @@ function weeklyReviewBody(
     "Keep what helps. Change events or instructions with update_subscription, keep notes with remember, remove what no longer matters with unsubscribe, and subscribe to what you keep coming back to.",
     "Then reply once with a short digest for your owner: what you followed, what you found, and what you changed.",
   ].join("\n");
+}
+
+function noOtherReview(db: DatabaseExecutor, when: SQL) {
+  return notExists(
+    db
+      .select({ id: sql`1` })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.organizationId, agentSubscriptions.organizationId),
+          eq(agentWorkItems.userAgentId, agentSubscriptions.userAgentId),
+          eq(agentWorkItems.source, "subscription_review"),
+          when,
+        ),
+      ),
+  );
+}
+
+/** A delayed review keeps its dedupe period, but the host needs today's evidence. */
+export async function currentWeeklyBody(
+  db: DatabaseExecutor,
+  agent: AgentRef,
+  conversationId: string | null,
+  period: string,
+  createdAt: Date,
+  now: Date,
+) {
+  const since = new Date(now.getTime() - reviewPeriodMs);
+  if (!conversationId || createdAt < since || period !== isoWeek(createdAt)) return null;
+  const dm = await ownerDirectMessage(db, {
+    actorId: agent.agentActorEntityId,
+    organizationId: agent.organizationId,
+    ownerUserId: agent.ownerUserId,
+  });
+  if (dm !== conversationId) return null;
+  const rows = await db
+    .select()
+    .from(agentSubscriptions)
+    .where(
+      and(
+        eq(agentSubscriptions.organizationId, agent.organizationId),
+        eq(agentSubscriptions.userAgentId, agent.userAgentId),
+        isNull(agentSubscriptions.automaticSlot),
+        noOtherReview(db, gt(agentWorkItems.createdAt, createdAt)),
+      ),
+    )
+    .orderBy(asc(agentSubscriptions.createdAt), asc(agentSubscriptions.id));
+  if (!rows.some(({ lastEventAt }) => lastEventAt && lastEventAt >= since && lastEventAt <= now))
+    return null;
+  const figures = await subscriptionFigures(db, rows, since);
+  return weeklyReviewBody(
+    period,
+    rows.map((subscription) => ({ subscription, figures: figures.get(subscription.id)! })),
+  );
 }
 
 async function admitReview(
@@ -104,19 +158,8 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
         isNull(userAgents.deletedAt),
         isNull(agentSubscriptions.automaticSlot),
         gte(agentSubscriptions.lastEventAt, since),
-        notExists(
-          db
-            .select({ id: sql`1` })
-            .from(agentWorkItems)
-            .where(
-              and(
-                eq(agentWorkItems.organizationId, agentSubscriptions.organizationId),
-                eq(agentWorkItems.userAgentId, agentSubscriptions.userAgentId),
-                eq(agentWorkItems.source, "subscription_review"),
-                gte(agentWorkItems.createdAt, since),
-              ),
-            ),
-        ),
+        lte(agentSubscriptions.lastEventAt, now),
+        noOtherReview(db, gte(agentWorkItems.createdAt, since)),
       ),
     )
     .orderBy(asc(agentSubscriptions.userAgentId))

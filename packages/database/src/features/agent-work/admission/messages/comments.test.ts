@@ -85,6 +85,7 @@ test("a comment in a record's discussion reaches comments subscriptions that cov
   ).toEqual(
     [record.id, container.id].sort().map((subscriptionId) => ({
       source: "subscription_event",
+      revision: 1,
       subscriptionId,
       activityIds: [],
       messageIds: [first.id, second.id],
@@ -94,13 +95,14 @@ test("a comment in a record's discussion reaches comments subscriptions that cov
   expect(await x.reload(record)).toMatchObject({ eventsMatched: 2 });
 });
 
-test("a comment by the subscribed agent, or by another agent the owner did not include, matches nothing", async () => {
+test("self and unanchored peer comments cannot advance a standing instruction", async () => {
   const x = await discussed();
   const root = await x.comment("alice", "Notes go here");
   const subscription = await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
     groups: ["comments"],
+    standing: true,
     instructions: "Follow the discussion.",
   });
   const other = await ownedAgent(f, "bob", "Other");
@@ -116,13 +118,11 @@ test("a comment by the subscribed agent, or by another agent the owner did not i
   const again = await f
     .messaging("bob", f.orgA, other.actorId)
     .sendMessage(x.discussion, "Another agent's second note", root.id);
-  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
-    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [again.id] }),
-  ]);
+  expect(await x.items()).toEqual([]);
   expect(byOther.id).not.toBe(again.id);
 });
 
-test("an owner's discussion mention takes precedence over the agent's comments subscription", async () => {
+test("an owner's discussion mention suppresses a watch but preserves a standing instruction", async () => {
   const x = await discussed();
   await x.subscribe({
     scope: "record",
@@ -130,8 +130,19 @@ test("an owner's discussion mention takes precedence over the agent's comments s
     groups: ["comments"],
     instructions: "Follow the discussion.",
   });
+  const standing = await x.subscribe({
+    scope: "container",
+    recordId: x.project.entityId,
+    groups: ["comments"],
+    standing: true,
+    instructions: "Summarize each comment.",
+  });
   await f.messaging("alice").addAgent(x.discussion, x.agent.agentId);
-  await x.comment("alice", `@[agent:${x.agent.actorId}] what do you think?`);
+  const comment = await x.comment("alice", `@[agent:${x.agent.actorId}] what do you think?`);
   const items = await f.db.select().from(agentWorkItems);
-  expect(items.map((item) => item.source)).toEqual(["owner_message"]);
+  expect(items.map((item) => item.source).sort()).toEqual(["owner_message", "subscription_event"]);
+  expect(items.find((item) => item.source === "subscription_event")?.sourceRef).toMatchObject({
+    subscriptionId: standing.id,
+    messageIds: [comment.id],
+  });
 });

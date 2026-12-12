@@ -43,8 +43,9 @@ function requestAnswer(request: AgentRequestView) {
   return "Answered";
 }
 
-export function requestDeadline(request: Pick<AgentRequestView, "mode" | "expiresAt">) {
-  if (request.mode !== "blocking" || !request.expiresAt) return null;
+export function requestDeadline(request: Pick<AgentRequestView, "mode" | "kind" | "expiresAt">) {
+  if ((request.mode !== "blocking" && request.kind !== "proposal") || !request.expiresAt)
+    return null;
   return Date.parse(request.expiresAt);
 }
 

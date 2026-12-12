@@ -1,16 +1,16 @@
-import { inboxItemMachine, type InboxSourceRef } from "@substrate/contracts/agent-work";
+import type { InboxSourceRef } from "@substrate/contracts/agent-work";
 import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import { ValidationError } from "../../../errors";
-import { inStates } from "../machine-sql";
+import { ConflictError, ValidationError } from "../../../errors";
+import type { ItemRow } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
-import { and, eq, lt, inArray, sql, type SQLWrapper } from "drizzle-orm";
+import { agentTurns } from "../turns/turns.schema";
+import { and, eq, lt, sql, type SQLWrapper } from "drizzle-orm";
 
-// Server ceilings for one accepted goal. Child inputs spend the remaining allowance.
 export const goalLimits = {
   starts: 24,
   tools: 128,
@@ -19,91 +19,120 @@ export const goalLimits = {
   elapsedMs: 3_600_000,
 };
 
-export function exhausted(sessionId: SQLWrapper) {
-  return sql<boolean>`exists (select 1 from ${agentSessions} budget where budget.id=${sessionId}
+/** A conversation can contain several independent goals. Never lend a new
+ * request's allowance to a timer or retry left behind by an older request. */
+export function compatibleGoalItems(items: ItemRow[]) {
+  const first = items.find((item) => item.lane === "owner") ?? items[0];
+  if (!first) return [];
+  return items.filter((item) => item.goalTurnId === first.goalTurnId);
+}
+
+function currentGoal(sessionId: SQLWrapper) {
+  return sql`(select coalesce(active.goal_turn_id, active.id) from ${agentTurns} active
+    where active.session_id=${sessionId} and active.status in ('assigned','running','waiting','stopping'))`;
+}
+
+export function exhausted(sessionId: SQLWrapper, itemGoal?: SQLWrapper) {
+  // Timers accepted before rollout only carry their originating turn in source_ref.
+  const goal = itemGoal
+    ? sql`coalesce(${itemGoal}, case when ${agentWorkItems.source}='self_wake'
+    then (select coalesce(parent.goal_turn_id, parent.id) from ${agentTurns} parent
+      where parent.session_id=${sessionId} and parent.id=(${agentWorkItems.sourceRef}->>'setInTurnId')::uuid) end)`
+    : currentGoal(sessionId);
+  return sql<boolean>`exists (select 1 from ${agentTurns} budget where budget.id=${goal}
     and (budget.goal_starts>=${goalLimits.starts} or budget.goal_tool_calls>=${goalLimits.tools}
       or budget.goal_tokens>=${goalLimits.tokens} or budget.goal_elapsed_ms>=${goalLimits.elapsedMs}))`;
 }
 
-function freshBudget() {
-  return {
-    goalStarts: 0,
-    goalTokens: 0,
-    goalElapsedMs: 0,
-    goalToolCalls: 0,
-    goalProposals: 0,
-    reportSent: false,
-  };
-}
-
-/** Called only after winning the transition to running. A retry is never a new assignment. */
 export async function chargeStart(
   db: DatabaseExecutor,
   sessionId: string,
   attempt: number,
   items: readonly { sourceRef: InboxSourceRef }[],
   session: typeof agentSessions.$inferSelect | null,
+  turnId: string,
 ) {
-  const fresh =
-    attempt === 1 &&
-    items.some(({ sourceRef }) =>
-      ["owner_message", "record_event", "routine", "reflect", "subscription_review"].includes(
-        sourceRef.source,
+  const decisions =
+    attempt === 1
+      ? items.flatMap(({ sourceRef }) =>
+          sourceRef.source === "owner_message" && sourceRef.overhead ? [sourceRef.overhead] : [],
+        )
+      : [];
+  const tokens = decisions.reduce((sum, item) => sum + item.tokens, 0);
+  const elapsed = decisions.reduce((sum, item) => sum + item.elapsedMs, 0);
+  const [charged] = await db
+    .update(agentTurns)
+    .set({
+      goalStarts: sql`${agentTurns.goalStarts}+1`,
+      goalTokens: sql`${agentTurns.goalTokens}+${tokens}`,
+      goalElapsedMs: sql`${agentTurns.goalElapsedMs}+${elapsed}`,
+    })
+    .where(
+      and(
+        eq(
+          agentTurns.id,
+          sql`(select coalesce(child.goal_turn_id, child.id) from ${agentTurns} child
+        where child.id=${turnId} and child.session_id=${sessionId})`,
+        ),
+        lt(agentTurns.goalStarts, goalLimits.starts),
+        lt(agentTurns.goalTokens, goalLimits.tokens - tokens),
+        lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs - elapsed),
+        lt(agentTurns.goalToolCalls, goalLimits.tools),
       ),
-    );
-  const source = items.find(
-    ({ sourceRef }) => sourceRef.source === "subscription_event" || sourceRef.source === "routine",
-  )?.sourceRef;
-  // A later request in the same rolling conversation must not revive spent work.
-  if (fresh && session && budgetSpent(session)) {
+    )
+    .returning({ id: agentTurns.id });
+  if (!charged) throw new ConflictError("This goal has reached its automatic work limit.");
+  if (attempt !== 1 || !session) return;
+  if (
+    session.kind === "task" &&
+    items.some(({ sourceRef }) => sourceRef.source === "record_event")
+  ) {
+    // An update can arrive while a prerequisite is still blocking the first assignment.
     await db
       .update(agentWorkItems)
-      .set({ status: inboxItemMachine.events.drop.to, reason: "goal_budget_spent" })
+      .set({ goalTurnId: turnId })
       .where(
         and(
           eq(agentWorkItems.sessionId, sessionId),
+          eq(agentWorkItems.source, "subscription_event"),
           eq(agentWorkItems.status, "pending"),
-          inStates(agentWorkItems.status, inboxItemMachine.from("drop")),
-          inArray(agentWorkItems.source, ["self_wake", "epoch", "recovery"]),
+          sql`${agentWorkItems.goalTurnId} is null`,
         ),
       );
   }
-  let revision;
-  if (source?.source === "routine") revision = source.revision;
-  if (source?.source === "subscription_event")
-    revision = sql<number>`(select revision from ${agentSubscriptions} where id=${source.subscriptionId})`;
+  const source = items.find(
+    ({ sourceRef }) => sourceRef.source === "subscription_event" || sourceRef.source === "routine",
+  )?.sourceRef;
+  if (source?.source !== "routine" && source?.source !== "subscription_event") return;
+  const revision =
+    source.source === "routine"
+      ? source.revision
+      : (source.revision ??
+        sql<number>`(select revision from ${agentSubscriptions} where id=${source.subscriptionId})`);
   await db
     .update(agentSessions)
-    .set({
-      ...(fresh ? freshBudget() : undefined),
-      goalStarts: fresh ? 1 : sql`${agentSessions.goalStarts}+1`,
-      sourceRevision: attempt === 1 ? revision : undefined,
-      reportSent: fresh || (attempt === 1 && source) ? false : undefined,
-    })
+    .set({ sourceRevision: revision })
     .where(eq(agentSessions.id, sessionId));
 }
 
-function budgetSpent(session: typeof agentSessions.$inferSelect) {
-  const modelSpent =
-    session.goalStarts >= goalLimits.starts || session.goalTokens >= goalLimits.tokens;
-  return (
-    modelSpent ||
-    session.goalToolCalls >= goalLimits.tools ||
-    session.goalElapsedMs >= goalLimits.elapsedMs
-  );
-}
-
-export function usageCharge(started: Date | null, now: Date, usage: Usage | null) {
+export async function chargeUsage(
+  db: DatabaseExecutor,
+  turn: Pick<typeof agentTurns.$inferSelect, "id" | "goalTurnId" | "startedAt" | "status">,
+  now: Date,
+  usage: Usage | null,
+) {
+  if (!turn.startedAt || turn.status === "assigned") return;
   const tokens = usage?.totalTokens ?? (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
-  const elapsed = started ? Math.max(0, now.getTime() - started.getTime()) : 0;
-  return {
-    goalTokens: sql`least(${goalLimits.tokens},${agentSessions.goalTokens}::bigint+${Math.max(0, Math.ceil(tokens))})`,
-    goalElapsedMs: sql`least(${goalLimits.elapsedMs},${agentSessions.goalElapsedMs}::bigint+${elapsed})`,
-  };
+  const elapsed = Math.max(0, now.getTime() - turn.startedAt.getTime());
+  await db
+    .update(agentTurns)
+    .set({
+      goalTokens: sql`least(${goalLimits.tokens},${agentTurns.goalTokens}::bigint+${Math.max(0, Math.ceil(tokens))})`,
+      goalElapsedMs: sql`least(${goalLimits.elapsedMs},${agentTurns.goalElapsedMs}::bigint+${elapsed})`,
+    })
+    .where(eq(agentTurns.id, turn.goalTurnId ?? turn.id));
 }
 
-/** A report is a single text reply to the approved destination. Recheck the
- * revision and reserve it in the same transaction that publishes the message. */
 export async function chargeTool(
   db: DatabaseExecutor,
   sessionId: string,
@@ -111,20 +140,53 @@ export async function chargeTool(
   report: boolean,
 ) {
   const [spent] = await db
-    .update(agentSessions)
+    .update(agentTurns)
     .set({
-      goalToolCalls: sql`${agentSessions.goalToolCalls}+1`,
-      goalProposals: proposal ? sql`${agentSessions.goalProposals}+1` : undefined,
-      reportSent: report ? true : undefined,
+      goalToolCalls: sql`${agentTurns.goalToolCalls}+1`,
+      goalProposals: proposal ? sql`${agentTurns.goalProposals}+1` : undefined,
     })
     .where(
       and(
+        eq(
+          agentTurns.id,
+          sql`(select coalesce(child.goal_turn_id,child.id) from ${agentTurns} child
+      where child.session_id=${sessionId} and child.status in ('running','waiting')
+      and child.lease_expires_at > now()
+      and child.started_at > now() - ${goalLimits.elapsedMs} * interval '1 millisecond')`,
+        ),
+        lt(agentTurns.goalToolCalls, goalLimits.tools),
+        lt(agentTurns.goalTokens, goalLimits.tokens),
+        lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs),
+        proposal ? lt(agentTurns.goalProposals, goalLimits.proposals) : undefined,
+      ),
+    )
+    .returning({ id: agentTurns.id });
+  if (!spent) throw new ValidationError("This goal has reached its automatic work limit.");
+  if (!report) return;
+  const [reserved] = await db
+    .update(agentTurns)
+    .set({ reportSent: true })
+    .from(agentSessions)
+    .where(
+      and(
         eq(agentSessions.id, sessionId),
-        lt(agentSessions.goalToolCalls, goalLimits.tools),
-        proposal ? lt(agentSessions.goalProposals, goalLimits.proposals) : undefined,
-        report ? eq(agentSessions.reportSent, false) : undefined,
-        report
-          ? sql`exists (
+        eq(agentTurns.sessionId, agentSessions.id),
+        eq(agentTurns.reportSent, false),
+        sql`${agentTurns.id} = (
+          with recursive lineage(id) as (
+            select active.id from ${agentTurns} active where active.session_id=${sessionId}
+              and active.status in ('running','waiting')
+            union
+            select coalesce(i.source_ref->>'setInTurnId', i.source_ref->>'turnId', i.goal_turn_id::text)::uuid
+            from lineage l join ${agentWorkItems} i on i.turn_id=l.id
+            where i.session_id=${sessionId} and i.source in ('self_wake','recovery','answer','approval_result')
+              and i.status in ('submitted','consumed')
+          )
+          select (array_agg(run.id))[1] from lineage l join ${agentTurns} run on run.id=l.id
+          where run.session_id=${sessionId} and run.report_sent is not null
+          having count(*) = 1
+        )`,
+        sql`exists (
       select 1 from (
         select 'routine:' || id as key,user_agent_id,revision,destination_conversation_id,destination_thread_id
         from ${agentRoutines} where enabled and revision=approved_revision and allow_report and (expires_at is null or expires_at>now())
@@ -134,15 +196,10 @@ export async function chargeTool(
       ) source where source.key=agent_sessions.key and source.user_agent_id=agent_sessions.user_agent_id
       and source.revision=agent_sessions.source_revision and source.destination_conversation_id=agent_sessions.destination_conversation_id
       and source.destination_thread_id is not distinct from agent_sessions.destination_thread_id
-    )`
-          : undefined,
+    )`,
       ),
     )
-    .returning({ id: agentSessions.id });
-  if (!spent)
-    throw new ValidationError(
-      report
-        ? "No unused report permission for this destination and revision."
-        : "This goal has reached its automatic work limit.",
-    );
+    .returning({ id: agentTurns.id });
+  if (!reserved)
+    throw new ValidationError("No unused report permission for this destination and revision.");
 }

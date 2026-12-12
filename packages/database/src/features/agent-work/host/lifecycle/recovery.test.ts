@@ -49,6 +49,20 @@ test("a started turn continues as its next attempt a few times, then needs the o
   expect((await x.items()).map((item) => item.status)).toEqual(["submitted"]);
 });
 
+test("recovery charges the interrupted attempt once and starts a fresh usage sample", async () => {
+  const x = await claimed();
+  const id = x.turn.turn.id;
+  await f.db
+    .update(agentTurns)
+    .set({ usage: { totalTokens: 321 } })
+    .where(eq(agentTurns.id, id));
+  await x.recover(1);
+  await x.host.start(id, { attempt: 2, droppedItemIds: [] });
+  expect(await x.turnRow(id)).toMatchObject({ goalTokens: 321, goalStarts: 2, usage: null });
+  await x.recover(2);
+  expect((await x.turnRow(id)).goalTokens).toBe(321);
+});
+
 test("a turn continues when its only unfinished calls are Substrate tool calls", async () => {
   const replayable = await claimed();
   expect(await replayable.recover(1, true, true)).toEqual({ action: "continue" });

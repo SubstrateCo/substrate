@@ -1,3 +1,4 @@
+import type { AnalyticsEffect } from "@substrate/database";
 import { claimThreadReply, type AddressPacket } from "@substrate/database/trusted";
 
 import { createMessagingService } from "../../../../../packages/database/src/features/messaging/service";
@@ -44,7 +45,11 @@ function mockDecision(choice: string, during?: () => Promise<void>) {
 
 test("one decision across all candidates keeps conversation data out of system instructions", async () => {
   const model = mockDecision("agent_0");
-  expect(await Effect.runPromise(decideAddressee(model, packet))).toBe(0);
+  expect(await Effect.runPromise(decideAddressee(model, packet))).toMatchObject({
+    target: 0,
+    decision: "selected",
+    usage: { inputTokens: 10, outputTokens: 0 },
+  });
   expect(model.calls).toHaveLength(1);
   const { state, questions } = model.calls[0]!;
   expect(state).toEqual([{ type: "json", value: packet }]);
@@ -69,7 +74,7 @@ for (const [scenario, output] of [
 ] as const) {
   test(`${scenario} cannot select a default agent or retry per candidate`, async () => {
     const model = mockDecision(output);
-    expect(await Effect.runPromise(decideAddressee(model, packet))).toBeNull();
+    expect((await Effect.runPromise(decideAddressee(model, packet))).target).toBeNull();
     expect(model.calls).toHaveLength(1);
   });
 }
@@ -78,14 +83,25 @@ test("a provider timeout does not turn an uncertain decision into an activation"
   const model = mockDecision("agent_0", async () => {
     throw new DOMException("Timed out", "TimeoutError");
   });
-  expect(await Effect.runPromise(decideAddressee(model, packet))).toBeNull();
+  expect(await Effect.runPromise(decideAddressee(model, packet))).toEqual({
+    target: null,
+    decision: "unavailable",
+    usage: null,
+  });
   expect(model.calls).toHaveLength(1);
 });
 
 describe("owner reply through the server queue and AI SDK", () => {
   const f = setupDatabase();
-  const work = (model: Experimental_DecisionMockModelV4) =>
-    resolveThreadReply({ db: f.db, model, publish: async (committed) => committed.result });
+  const work = (model: Experimental_DecisionMockModelV4, events: AnalyticsEffect[] = []) =>
+    resolveThreadReply({
+      db: f.db,
+      model,
+      publish: async (committed) => {
+        events.push(...(committed.analytics ?? []));
+        return committed.result;
+      },
+    });
   async function thread() {
     const x = await agentWorkFixture(f, "Planner");
     const editor = await ownedAgent(f, "alice", "Editor");
@@ -129,7 +145,24 @@ describe("owner reply through the server queue and AI SDK", () => {
     const owner = await ownerAgentWork(f.db, x.owner);
     const prompts = async () => (await owner.conversationWork(channel.id)).needsMentionMessageIds;
     const unclear = await send("Can you do that?");
-    await Effect.runPromise(work(mockDecision("uncertain")));
+    const events: AnalyticsEffect[] = [];
+    await Effect.runPromise(work(mockDecision("uncertain"), events));
+    expect(events).toMatchObject([
+      {
+        event: "agent_gateway_decision",
+        userId: "alice",
+        organizationId: f.orgA,
+        properties: {
+          decision: "uncertain",
+          source_message_id: unclear.id,
+          disposition: "needs_mention",
+          input_tokens: 10,
+          output_tokens: 0,
+          usage_complete: true,
+        },
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toContain("Can you do that?");
     expect(await prompts()).toEqual([unclear.id]);
     expect(await deliveries(unclear.id)).toEqual([]);
     const none = await send("Note to self");
@@ -141,7 +174,8 @@ describe("owner reply through the server queue and AI SDK", () => {
   test("sole participant and explicit mention bypass the model; ambiguous reply delivers once", async () => {
     const { x, editor, send, deliveries, addEditor } = await thread();
     const model = mockDecision("agent_1");
-    const resolve = () => Effect.runPromise(work(model));
+    const events: AnalyticsEffect[] = [];
+    const resolve = () => Effect.runPromise(work(model, events));
     const solo = await send("Shorter please");
     await resolve();
     expect((await deliveries(solo.id)).map((item) => item.userAgentId)).toEqual([x.agent.agentId]);
@@ -152,11 +186,16 @@ describe("owner reply through the server queue and AI SDK", () => {
       editor.agentId,
     ]);
     expect(model.calls).toHaveLength(0);
+    expect(events).toEqual([]);
     const reply = await send("Can you finish?");
     expect(await deliveries(reply.id)).toEqual([]);
     await Promise.all([resolve(), resolve()]);
     await resolve();
     expect(model.calls).toHaveLength(1);
+    expect(events.filter((e) => e.event === "agent_gateway_decision")).toMatchObject([
+      { properties: { source_message_id: reply.id, disposition: "admitted" } },
+    ]);
+    expect(events.some((e) => e.event === "agent_work_admitted")).toBe(true);
     const winner = [x.agent, editor].sort((a, b) => a.actorId.localeCompare(b.actorId))[1]!;
     expect((await deliveries(reply.id)).map((item) => item.userAgentId)).toEqual([winner.agentId]);
   });
@@ -224,13 +263,26 @@ describe("owner reply through the server queue and AI SDK", () => {
           abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason), { once: true });
         }),
     });
-    const pending = clock.run(work(model));
+    const events: AnalyticsEffect[] = [];
+    const pending = clock.run(work(model, events));
     const signal = await started.promise;
     await clock.advance(7999);
     expect(signal.aborted).toBe(false);
     await clock.advance(1);
     await pending;
     expect(signal.aborted).toBe(true);
+    expect(events).toMatchObject([
+      {
+        event: "agent_gateway_decision",
+        properties: {
+          decision: "timeout",
+          duration_ms: 8000,
+          input_tokens: null,
+          output_tokens: null,
+          usage_complete: false,
+        },
+      },
+    ]);
     await clock.advance(30_000);
     const retry = mockDecision("agent_0");
     await clock.run(work(retry));

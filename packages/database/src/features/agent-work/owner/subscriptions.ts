@@ -122,6 +122,7 @@ export async function subscriptionViews(
       entityTypes: row.entityTypes,
       groups: row.groups,
       changedFields: row.changedFields,
+      taskStatus: row.taskStatus,
       includeAgents: row.includeAgents,
       status: row.status,
       pauseReason: row.pauseReason,
@@ -201,6 +202,7 @@ export async function ownerCreateSubscription(
       threadId: input.threadId,
       groups: input.events,
       changedFields: input.changedFields,
+      taskStatus: input.taskStatus,
       includeAgents: input.includeAgents,
       instructions: input.instructions,
       standing: input.standing,
@@ -225,6 +227,7 @@ export async function ownerUpdateSubscription(
     {
       groups: changes.events,
       changedFields: changes.changedFields,
+      taskStatus: changes.taskStatus,
       instructions: changes.instructions,
       standing: changes.standing,
       allowReport: changes.allowReport,

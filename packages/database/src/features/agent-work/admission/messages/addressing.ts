@@ -9,17 +9,48 @@ import {
   messagingParticipants,
 } from "../../../messaging/schema";
 import type { MessageTrigger } from "../admission";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+
+/** A reference in quoted history or a code example is not an instruction. */
+export function addressedText(body: string) {
+  let fence: string | undefined;
+  return body
+    .split("\n")
+    .flatMap((line) => {
+      const text = line.trimStart();
+      const marker = /^(`{3,}|~{3,})/.exec(text)?.[0];
+      if (fence) {
+        if (marker?.startsWith(fence) && !text.slice(marker.length).trim()) fence = undefined;
+        return [];
+      }
+      if (marker) {
+        fence = marker;
+        return [];
+      }
+      if (text.startsWith(">")) return [];
+      return [line.replace(/(`+).*?\1/g, " ")];
+    })
+    .join("\n")
+    .trim();
+}
+
+export function mentionedAgents(body: string) {
+  return new Set(
+    messageReferences(addressedText(body))
+      .filter((reference) => reference.kind === "agent")
+      .map((reference) => reference.id),
+  );
+}
+
+export type RoutedMessage = MessageTrigger & { addressing?: "blocked" | "decide" };
+
+const maxCandidates = 32;
 
 export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigger) {
   const { message, author, organizationId, conversationKind } = trigger;
   if (conversationKind !== "channel" && conversationKind !== "group") return;
   if (message.replyToMessageId) return;
-  if (
-    author.kind !== "human" ||
-    !message.threadId ||
-    messageReferences(message.body).some((ref) => ref.kind === "agent")
-  )
+  if (author.kind !== "human" || !message.threadId || mentionedAgents(message.body).size > 0)
     return;
   // Count all authors before eligibility checks. A departed participant must never
   // turn a shared conversation into a direct instruction to the last agent left.
@@ -29,6 +60,10 @@ export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigge
       userId: actors.userId,
       owner: userAgents.userId,
       organizationId: actors.organizationId,
+      hasAgentMember: sql<boolean>`exists (
+        select 1 from ${messagingParticipants} p join ${actors} member on member.entity_id=p.actor_entity_id
+        where p.conversation_id=${message.conversationId} and member.type='agent'
+      )`,
     })
     .from(messagingMessages)
     .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
@@ -36,16 +71,19 @@ export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigge
     .where(
       and(
         eq(messagingMessages.conversationId, message.conversationId),
+        sql`(${messagingMessages.createdAt}, ${messagingMessages.id}) <=
+          (select current_reply.created_at, current_reply.id from ${messagingMessages} current_reply
+           where current_reply.id = ${message.id})`,
         or(
           eq(messagingMessages.id, message.threadId),
           eq(messagingMessages.threadId, message.threadId),
         ),
       ),
-    )
-    .limit(10);
+    );
+  if (!authors[0]?.hasAgentMember && !authors.some((row) => row.owner))
+    return { kind: "human-only" as const, agents: [] };
   if (
     authors.length < 2 ||
-    authors.length >= 10 ||
     authors.some(
       (row) => row.organizationId !== organizationId || (row.userId ?? row.owner) !== author.userId,
     )
@@ -53,6 +91,8 @@ export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigge
     return;
   const ids = authors.filter((row) => row.owner).map((row) => row.id);
   if (!ids.length) return;
+  // Do not truncate the candidate list or let an oversized decision fall through to follows.
+  if (ids.length > maxCandidates) return { kind: "blocked" as const, agents: [] };
   const eligible = await db
     .select({
       actorId: actors.entityId,
@@ -77,7 +117,11 @@ export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigge
       ),
     )
     .orderBy(actors.entityId);
-  if (eligible.length !== ids.length) return { kind: "blocked" as const, agents: eligible };
+  if (
+    eligible.length !== ids.length ||
+    (ids.length > 1 && eligible.some((agent) => !agent.homeDeviceId))
+  )
+    return { kind: "blocked" as const, agents: eligible };
   return {
     kind: eligible.length === 1 ? ("direct" as const) : ("decide" as const),
     agents: eligible,

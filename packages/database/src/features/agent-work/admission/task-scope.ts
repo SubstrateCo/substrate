@@ -1,3 +1,4 @@
+import { inboxItemMachine, turnMachine } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { permissionActorEntityId } from "../../../core/actors/access";
@@ -6,6 +7,7 @@ import { entityLinks } from "../../../core/links/schema";
 import { entityReaders } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { tasks } from "../../tasks/tasks.schema";
+import { inStates } from "../machine-sql";
 import { claimableStatuses, setItemStatus } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
@@ -41,6 +43,7 @@ export async function taskWorkChanged(
     .select({
       id: agentSessions.id,
       owner: agentSessions.ownerUserId,
+      completed: sql<boolean>`${tasks.status}='completed'`,
       revoked: sql<boolean>`(${entities.responsibleActorEntityId} is distinct from ${agentSessions.agentActorEntityId}
       or ${entities.deletedAt} is not null or ${entities.archivedAt} is not null or ${tasks.status} in ('completed','canceled'))`,
     })
@@ -69,22 +72,62 @@ export async function taskWorkChanged(
     });
   const revoked = relevant.flatMap((session) => (session.revoked ? [session.id] : []));
   if (!revoked.length) return;
-  const pending = await ctx.db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
+  await stopTurns(ctx.db, inArray(agentTurns.sessionId, revoked), "stop");
+  await ctx.db
+    .update(agentWorkItems)
+    .set({ status: inboxItemMachine.events.drop.to, reason: "task_ended" })
     .where(
       and(
         inArray(agentWorkItems.sessionId, revoked),
         inArray(agentWorkItems.status, claimableStatuses),
+        inStates(agentWorkItems.status, inboxItemMachine.from("drop")),
       ),
     );
-  await setItemStatus(
-    ctx.db,
-    pending.map((row) => row.id),
-    "drop",
-    { reason: "task_ended" },
-  );
-  await stopTurns(ctx.db, inArray(agentTurns.sessionId, revoked), "stop");
+  // A resolved wait must not block a later assignment. Leave ambiguous receipts
+  // for reconciliation, even when the task itself is done.
+  for (const completed of [true, false]) {
+    const sessions = relevant
+      .filter((s) => s.revoked && s.completed === completed)
+      .map((s) => s.id);
+    if (!sessions.length) continue;
+    const event = completed ? "settleCompleted" : "settleCancelled";
+    const settled = await ctx.db
+      .update(agentTurns)
+      .set({
+        status: turnMachine.events[event].to,
+        attentionReason: null,
+        error: null,
+        finishedAt: new Date(),
+      })
+      .where(
+        and(
+          inArray(agentTurns.sessionId, sessions),
+          inStates(agentTurns.status, turnMachine.from(event)),
+          sql`${agentTurns.attentionReason} not in ('unfinished_tool','uncertain_input')`,
+          sql`not exists (select 1 from ${agentWorkItems} i where i.turn_id=${agentTurns.id} and i.status='uncertain')`,
+        ),
+      )
+      .returning({ id: agentTurns.id });
+    if (!settled.length) continue;
+    const held = await ctx.db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(
+        and(
+          inArray(
+            agentWorkItems.turnId,
+            settled.map((row) => row.id),
+          ),
+          eq(agentWorkItems.status, "submitted"),
+        ),
+      );
+    await setItemStatus(
+      ctx.db,
+      held.map((row) => row.id),
+      completed ? "consume" : "dismiss",
+      { reason: "task_ended" },
+    );
+  }
 }
 
 /** A task session loses authority on reassignment, completion, removal or loss of project access. */

@@ -242,6 +242,7 @@ export function AgentSettings({
   pageLink,
   onDeleted,
   routineId,
+  subscriptionId,
   routineRevision,
   routineDraft,
   onShowAllRoutines,
@@ -252,6 +253,7 @@ export function AgentSettings({
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
   routineId?: string;
+  subscriptionId?: string;
   routineRevision?: number;
   /** A marketplace routine draft to offer, as `<template ID>/<draft ID>`. */
   routineDraft?: string;
@@ -313,7 +315,7 @@ export function AgentSettings({
           />
         );
       case "subscriptions":
-        return <Subscriptions agentId={agent.id} name={agent.name} />;
+        return <Subscriptions agentId={agent.id} name={agent.name} selectedId={subscriptionId} />;
       case "memory":
         return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
       case "skills":
@@ -358,28 +360,6 @@ export function AgentSettings({
         </div>
         <PageBody width={page === "routines" ? "full" : "reading"}>
           <SettingsPanel title={agentSettingsPageLabels[page]} description={pageDescriptions[page]}>
-            {(page === "routines" || page === "subscriptions") && runSettings && (
-              <div className="text-sm text-muted-foreground">
-                {runSettings.homeDevice?.backgroundPaused && (
-                  <p>
-                    Background activity is paused on {runSettings.homeDevice.name}. Resume it in
-                    Running.
-                  </p>
-                )}
-                {runSettings.activity === "request" && (
-                  <p>
-                    On request holds automatic work. Choose Assigned work or Proactive in Running to
-                    start it.
-                  </p>
-                )}
-                {page === "subscriptions" && runSettings.activity !== "proactive" && (
-                  <p>
-                    Observation-only watches require Proactive. Changing a watch does not change
-                    Activity.
-                  </p>
-                )}
-              </div>
-            )}
             {pageBody()}
           </SettingsPanel>
         </PageBody>

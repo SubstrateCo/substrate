@@ -288,6 +288,33 @@ test("tools publish an output schema only when the provider describes their outp
   }
 });
 
+test("isolated leases return inline results without writing downloads or offloading to disk", async () => {
+  const mcp = await connected(
+    async ({ tool }): Promise<ToolCallResult> =>
+      tool === "download_file"
+        ? {
+            success: true,
+            data: {},
+            download: { id: crypto.randomUUID(), filename: "test.txt", base64: "YWJj" },
+          }
+        : { success: true, data: { items, nextCursor: null } },
+    leaseOptions({ isolation: "host-tools" }),
+  );
+  try {
+    mcp.lease.bind(turn);
+    const result = await mcp.client.callTool({ name: "list_projects", arguments: {} });
+    expect(text(result)).toContain(items.at(-1)!.id);
+    const download = await mcp.client.callTool({
+      name: "download_file",
+      arguments: { file: "test.txt" },
+    });
+    expect(download.isError).toBe(true);
+    expect(await readdir(folder)).toEqual([]);
+  } finally {
+    await mcp.close();
+  }
+});
+
 test("results above the offload limit are written inside the folder and the text names the file", async () => {
   const mcp = await connected(answer({ success: true, data: { items, nextCursor: null } }));
   try {

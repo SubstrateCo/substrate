@@ -1,15 +1,20 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { ActorRepositories } from "../../../repositories";
 import {
   agentRequests,
   agentTurns,
   agentWorkItems,
   desktopDevices,
+  entityGrants,
+  member,
   userAgents,
 } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
@@ -21,7 +26,6 @@ import { activityPageSize } from "./views";
 import { expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { z } from "zod";
 
 const f = setupDatabase();
 
@@ -136,10 +140,34 @@ test("queue distinguishes a full desktop from work not yet picked up without exp
     );
   }
   const full = await x.owner.agentActivity(x.agent.agentId);
+  expect(full.deviceCounts).toEqual({ deviceId: x.identity.deviceId, running: 3, waiting: 1 });
   expect(full.queue[0]).toMatchObject({ waitReason: "capacity", blockingTurnId: null });
   expect(full.currentTurns).toEqual([]);
   await f.db.update(agentTurns).set({ status: "completed" }).where(eq(agentTurns.id, turns[0]!.id));
   expect((await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason).toBe("pickup");
+});
+
+test("device counts follow the home across workspaces and exclude work after membership loss", async () => {
+  const x = await views();
+  await f.db
+    .insert(member)
+    .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
+  const other = await ownedAgent(f, "alice", "Private helper", f.orgB);
+  const messaging = f.messaging("alice", f.orgB);
+  const dm = await messaging.createConversation({ kind: "agent_dm", agentIds: [other.agentId] });
+  await messaging.sendMessage(dm.id, "Private work");
+  const activity = () => x.owner.agentActivity(x.agent.agentId);
+  expect((await activity()).deviceCounts?.waiting).toBe(0);
+  await f.db
+    .update(userAgents)
+    .set({ homeDeviceId: x.identity.deviceId })
+    .where(eq(userAgents.id, other.agentId));
+  const shared = await activity();
+  expect(shared.deviceCounts?.waiting).toBe(1);
+  expect(shared.queue).toEqual([]);
+  expect(shared.subjects).toEqual({});
+  await f.db.delete(member).where(eq(member.id, "alice-b"));
+  expect((await activity()).deviceCounts?.waiting).toBe(0);
 });
 
 test("current work remains visible when newer history fills a page and queue links to its blocker", async () => {
@@ -313,37 +341,25 @@ test("a turn's outputs list every record it created, of any type, and not the on
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
-  const call = async (
-    tool: "create_project" | "create_task" | "update_task",
-    input: Parameters<typeof executeAgentTool>[3],
-  ) => {
-    const { result } = await executeAgentTool(
-      f.db,
-      { ...x.agentIdentity, installationId: x.agent.identity.installationId },
-      tool,
-      input,
-      { turnId: claimed!.turn.id, attempt: 1 },
-    );
-    if ("pending" in result) throw new Error(`${tool} waits for approval.`);
-    return z.object({ id: z.uuid() }).parse(result.output);
-  };
-  const project = await call("create_project", { requestId: crypto.randomUUID(), name: "Launch" });
-  const task = await call("create_task", {
-    requestId: crypto.randomUUID(),
-    projectId: project.id,
+  const repos = new ActorRepositories(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: x.agent.actorId,
+    turnId: claimed!.turn.id,
+  });
+  const project = await repos.projects.create({ name: "Launch" });
+  const task = await repos.tasks.create({
+    projectEntityId: project.entityId,
     title: "Draft the announcement",
   });
-  await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { priority: "high" },
-  });
-  await f.forActor(f.alice).projects.create({ name: "Other" });
+  const other = await f
+    .forActor(f.alice)
+    .tasks.create({ projectEntityId: project.entityId, title: "Other" });
+  await repos.tasks.update(other.entityId, { priority: "high" });
 
   const turn = await x.owner.turn(claimed!.turn.id);
   expect(turn.outputs).toEqual([
-    { kind: "record", entityType: "project", id: project.id, createdAt: expect.any(String) },
-    { kind: "record", entityType: "task", id: task.id, createdAt: expect.any(String) },
+    { kind: "record", entityType: "project", id: project.entityId, createdAt: expect.any(String) },
+    { kind: "record", entityType: "task", id: task.entityId, createdAt: expect.any(String) },
   ]);
 });
 
@@ -371,6 +387,11 @@ test("a turn shows the source messages its host reported first, and the requests
     sourceMessages: [source(other)],
   });
   expect((await x.owner.turn(claimed!.turn.id)).sourceMessages).toEqual([source(first)]);
+  // The unrelated message is its own goal, not part of the later answer.
+  const unrelated = (await x.items()).find(
+    ({ sourceRef }) => sourceRef.source === "owner_message" && sourceRef.messageId === other.id,
+  );
+  await x.owner.discardItem(unrelated!.id);
 
   const reply = await executeAgentTool(
     f.db,
@@ -470,6 +491,28 @@ test("routine history filters dates before pagination without hiding older curre
   expect(filtered.nextCursor).toBeNull();
 });
 
+test("access to the result DM does not reveal a watch after the owner loses the watched record", async () => {
+  const x = await subscriptionFixture(f);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const watch = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Watch progress.",
+  });
+  await x.alice.tasks.update(x.task.entityId, { title: "Launch plan" });
+  const activity = () => owner.agentActivity(x.agent.agentId);
+  const before = await activity();
+  expect(before.queue[0]?.subject).toBe("Launch plan");
+  expect(before.queue[0]?.wakeReasons).toEqual(["Observation watch: Title changed"]);
+  expect(before.sessions[0]?.key).toBe(sessionKeys.subscription(watch.id));
+  await f.db.delete(entityGrants).where(eq(entityGrants.entityId, x.project.entityId));
+  const after = await activity();
+  expect(after.queue).toEqual([]);
+  expect(after.subjects).toEqual({});
+  expect(after.deviceCounts?.waiting).toBe(0);
+  expect(after.sessions[0]?.key).toBeNull();
+});
+
 test("work in a place the owner cannot open keeps its state but hides its place and text", async () => {
   const x = await views();
   const hidden = await x.bob.createConversation({
@@ -514,9 +557,7 @@ test("work in a place the owner cannot open keeps its state but hides its place 
   });
   await x.item(session, { source: "owner_message", messageId: root.id, ...place });
   const queued = await x.owner.agentActivity(x.agent.agentId);
-  expect(queued.queue[0]).toMatchObject({
-    subject: null,
-    items: [expect.objectContaining({ sourceRef: null })],
-  });
+  expect(queued.queue).toEqual([]);
+  expect(queued.deviceCounts).toEqual({ deviceId: x.identity.deviceId, running: 0, waiting: 0 });
   expect(queued.subjects).toEqual({});
 });

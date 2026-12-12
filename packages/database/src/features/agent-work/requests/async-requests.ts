@@ -1,15 +1,16 @@
-import type {
-  AgentRequestPayload,
-  ProposalAction,
-  ProposalTargetBasis,
+import {
+  canonicalJson,
+  type AgentRequestPayload,
+  type ProposalAction,
+  type ProposalTargetBasis,
 } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { ValidationError } from "../../../errors";
 import type { Place } from "../place";
-import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "./requests.schema";
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
 export interface AsyncRequestInput {
   organizationId: string;
@@ -32,12 +33,13 @@ export interface AsyncRequestInput {
 
 export async function createAsyncRequest(db: DatabaseExecutor, input: AsyncRequestInput) {
   const { request, place, ...scope } = input;
+  let id: string | undefined;
   if (request.kind === "proposal") {
     const [prior] = await db
       .select({
         id: agentRequests.id,
         status: agentRequests.status,
-        resolvedAt: agentRequests.resolvedAt,
+        expired: sql<boolean>`${agentRequests.expiresAt} <= now()`,
       })
       .from(agentRequests)
       .where(
@@ -47,29 +49,30 @@ export async function createAsyncRequest(db: DatabaseExecutor, input: AsyncReque
           eq(agentRequests.sessionKey, scope.sessionKey),
           eq(agentRequests.actionHash, request.actionHash),
           eq(agentRequests.targetBasis, request.targetBasis),
-          or(isNull(agentRequests.expiresAt), sql`${agentRequests.expiresAt}>now()`),
         ),
       )
       .orderBy(desc(agentRequests.createdAt), desc(agentRequests.id))
       .limit(1);
-    if (prior?.status === "pending") return prior.id;
-    if (prior?.resolvedAt && prior.status === "resolved") {
-      const [reopened] = await db
-        .select({ id: agentWorkItems.id })
-        .from(agentWorkItems)
-        .where(
-          and(
-            eq(agentWorkItems.turnId, scope.turnId),
-            eq(agentWorkItems.source, "owner_message"),
-            gt(agentWorkItems.createdAt, prior.resolvedAt),
-          ),
-        )
-        .limit(1);
-      if (!reopened)
-        throw new ValidationError(
-          "Your owner declined this action. Wait for a new instruction or a change to the target.",
-        );
-    }
+    if (prior?.status === "pending" && !prior.expired) return prior.id;
+    if (prior?.status === "resolved")
+      throw new ValidationError(
+        "Your owner declined this action. Wait for the evidence to change.",
+      );
+    // Concurrent calls with the same evidence and predecessor compete for one primary key.
+    // A new decision after expiry gets a different UUIDv8 without extending the first deadline.
+    const hash = createHash("sha256")
+      .update(
+        canonicalJson([
+          scope.organizationId,
+          scope.userAgentId,
+          scope.sessionKey,
+          request.actionHash,
+          request.targetBasis,
+          prior?.id ?? null,
+        ]),
+      )
+      .digest("hex");
+    id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
   }
   const [created] = await db
     .insert(agentRequests)
@@ -81,12 +84,16 @@ export async function createAsyncRequest(db: DatabaseExecutor, input: AsyncReque
         ? { kind: "question", payload: request.payload }
         : {
             kind: "proposal",
+            id,
+            expiresAt: sql`now() + interval '24 hours'`,
             payload: { type: "proposal", summary: request.summary },
             proposedAction: request.action,
             actionHash: request.actionHash,
             targetBasis: request.targetBasis,
           }),
     })
+    .onConflictDoNothing({ target: agentRequests.id })
     .returning({ id: agentRequests.id });
-  return created!.id;
+  if (!created && !id) throw new ValidationError("Could not create this request.");
+  return created?.id ?? id!;
 }

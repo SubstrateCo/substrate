@@ -46,6 +46,7 @@ const passiveBatchBudget = 20;
 
 export type MessageTrigger = {
   type: "message";
+  overhead?: { tokens: number; elapsedMs: number };
   /** Resolved by server-side thread addressing, never supplied by the sender. */
   implicitActorId?: string;
   organizationId: string;
@@ -66,6 +67,7 @@ export type RequestTrigger = {
   source: RequestInboxSource;
   request: {
     id: string;
+    turnId?: string;
     organizationId: string;
     userAgentId: string;
     agentActorEntityId: string;
@@ -122,10 +124,13 @@ export type RecordTrigger = {
 /** Record events or discussion messages that matched one of the agent's subscriptions. */
 export type SubscriptionTrigger = {
   type: "subscription";
+  originTurnId?: string;
   responsibleTaskId?: string;
   observationSuppressed?: boolean;
   subscription: AgentRef & {
     id: string;
+    automaticSlot?: number | null;
+    revision?: number;
     scope: SubscriptionScope;
     status: SubscriptionStatus;
     destination: TurnPlace;
@@ -309,6 +314,7 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       source: "owner_message",
       sourceRef: {
         source: "owner_message",
+        overhead: trigger.overhead,
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,
@@ -408,6 +414,7 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
   const sourceRef: Extract<InboxSourceRef, { source: "subscription_event" }> = {
     source: "subscription_event",
     subscriptionId: subscription.id,
+    revision: subscription.revision,
     ...listed,
   };
   if (trigger.thread) sourceRef.thread = trigger.thread;
@@ -427,7 +434,10 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
           kind: "subscription",
           destination: subscription.destination,
         },
-    dedupeKey: wakeDedupeKeys.subscriptionEvent(subscription.id, first),
+    dedupeKey: wakeDedupeKeys.subscriptionEvent(
+      subscription.id,
+      trigger.responsibleTaskId ? `${first}:${trigger.responsibleTaskId}` : first,
+    ),
     body: null,
     batch: {
       earliestStart: subscriptionEarliestStart(subscription.scope, subscription.burstFullAt),
@@ -685,6 +695,13 @@ export function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
   };
 }
 
+function parentOf(trigger: AdmissionTrigger) {
+  if (trigger.type === "request") return trigger.request.turnId;
+  if (trigger.type === "subscription") return trigger.originTurnId;
+  if (trigger.type === "host" && trigger.source === "recovery") return trigger.turn.id;
+  if (trigger.type === "wake") return trigger.setInTurnId;
+}
+
 export async function admit(
   db: DatabaseExecutor,
   triggers: AdmissionTrigger[],
@@ -716,6 +733,11 @@ export async function admit(
         db,
         {
           session,
+          parentTurnId: parentOf(trigger),
+          followThreadId:
+            trigger.type === "subscription" && trigger.subscription.automaticSlot != null
+              ? trigger.thread?.id
+              : undefined,
           source: decision.source,
           sourceRef: decision.sourceRef,
           dedupeKey: decision.dedupeKey,

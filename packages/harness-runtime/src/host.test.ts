@@ -92,6 +92,7 @@ function fakeNative(steer = false) {
     state.prefix = prefix;
     let finish: ((result: TurnResult) => void) | undefined;
     const adapter: NativeAdapter = {
+      isolation: adapterContext.isolation,
       capabilities: { ...capabilities, steer },
       steer: async () => {},
       nativeSessionId: resumeId ?? "native-new",
@@ -288,6 +289,46 @@ const turn = {
   input: { inputIds: ["item-1"], text: "<turn></turn>" },
   context,
 };
+
+test("unattended turns cannot inherit an interactive session or an unsupported adapter", async () => {
+  const f = await host();
+  try {
+    await f.host.execute(open);
+    await rejects(f.host.execute({ ...turn, mode: "unattended" }), {
+      code: "unsupported-capability",
+    });
+    await rejects(f.host.execute({ ...open, isolation: "host-tools" }), {
+      code: "unsupported-capability",
+    });
+    expect(f.native.state.resumes).toHaveLength(1);
+    expect(f.events.some((event) => event.type === "turn.started")).toBe(false);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("isolated turns can use host tools but cannot read files or reuse a previous native session", async () => {
+  const f = await host();
+  try {
+    await f.host.configure({ organizationId: "org-a", agents: [agent({ harness: "claude" })] });
+    const isolated = { ...open, isolation: "host-tools" as const };
+    await rejects(f.host.execute({ ...isolated, nativeSessionId: "old" }), {
+      code: "unsupported-capability",
+    });
+    await rejects(f.host.execute({ ...isolated, workspace: root }), {
+      code: "unsupported-capability",
+    });
+    await f.host.execute(isolated);
+    const ctx = f.native.state.context!;
+    await writeFile(join(ctx.directory, "private.txt"), "private");
+    await f.host.execute({ ...turn, mode: "unattended", isolation: "host-tools" });
+    const result = await ctx.lease!.endpoint!.call("list_projects", {});
+    expect(result.isError).not.toBe(true);
+    await rejects(async () => f.calls[0]!.readFile!("private.txt", 100), /disabled/);
+  } finally {
+    await f.host.dispose();
+  }
+});
 
 test("catalog installs and removals cannot change files during a live turn", async () => {
   const f = await host();

@@ -14,7 +14,7 @@ export async function receiveInput(
   const { receipt } = input;
   if (receipt.kind === "approval") {
     const turn = await requireDeviceTurn(db, identity, input.turnId);
-    await receiveInline(db, turn, [receipt.id]);
+    if (turn.attempt === input.attempt) await receiveInline(db, turn, [receipt.id]);
   } else {
     await reportSteer(db, identity, receipt.id, {
       turnId: input.turnId,

@@ -4,10 +4,14 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import type { TurnAnalyticsProperties } from "../../core/analytics";
 import { effectsFor } from "../../core/effects";
+import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { messagingMessages } from "../messaging/schema";
 import type { TurnRow } from "./host/held-turn";
 import type { ItemRow } from "./queue/items";
-import { and, eq } from "drizzle-orm";
+import { agentRequests } from "./requests/requests.schema";
+import { agentTurns } from "./turns/turns.schema";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 function sourceMessageIds(ref: InboxSourceRef): string[] {
   switch (ref.source) {
@@ -52,9 +56,48 @@ export function trackWorkAdmitted(db: DatabaseExecutor, item: ItemRow, now: Date
   });
 }
 
+export function trackTurnStopRequested(
+  db: DatabaseExecutor,
+  turn: TurnRow & { previous: TurnRow["status"] },
+  now: Date,
+) {
+  // Only the first stop of an active attempt can be paired with a finish.
+  if (turn.previous !== "running" && turn.previous !== "waiting") return;
+  effectsFor(db).track({
+    event: "agent_turn_stop_requested",
+    id: `${turn.id}:${turn.attempt}`,
+    userId: turn.ownerUserId,
+    organizationId: turn.organizationId,
+    timestamp: now,
+    properties: {
+      agent_id: turn.userAgentId,
+      turn_id: turn.id,
+      attempt: turn.attempt,
+      device_id: turn.leaseDeviceId,
+      interruption: turn.interruption,
+    },
+  });
+}
+
 export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow) {
   const [agent] = await db
-    .select({ harness: userAgents.harness, model: userAgents.model })
+    .select({
+      harness: userAgents.harness,
+      model: userAgents.model,
+      background: turn.leaseDeviceId
+        ? db.$count(
+            agentTurns,
+            and(
+              eq(agentTurns.ownerUserId, turn.ownerUserId),
+              eq(agentTurns.leaseDeviceId, turn.leaseDeviceId),
+              sql`case when ${agentTurns.attempt} > 1 then ${agentTurns.interruption}='app'
+                  else ${agentTurns.kind}='unattended' end`,
+              inArray(agentTurns.status, ["running", "waiting", "stopping"]),
+              isNotNull(agentTurns.startedAt),
+            ),
+          )
+        : sql<null>`null`,
+    })
     .from(userAgents)
     .where(
       and(
@@ -65,6 +108,8 @@ export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow) {
     );
   if (!agent) throw new Error("Turn agent configuration is missing.");
   const properties: TurnAnalyticsProperties = {
+    device_id: turn.leaseDeviceId,
+    background_concurrency: agent.background,
     agent_id: turn.userAgentId,
     session_id: turn.sessionId,
     turn_id: turn.id,
@@ -97,16 +142,51 @@ export async function trackTurnFinished(
 ) {
   if (!turn.startedAt || turn.status === "assigned") return;
   const common = await turnAnalytics(db, turn);
+  // A reported reply or a completed prompt alone is not evidence of a workspace effect.
+  const goalTurnId = turn.goalTurnId ?? turn.id;
+  const [snapshot] = await db
+    .select({
+      goalToolCalls: agentTurns.goalToolCalls,
+      turn_messages: db.$count(
+        messagingMessages,
+        and(
+          eq(messagingMessages.originTurnId, turn.id),
+          eq(messagingMessages.authorActorEntityId, turn.agentActorEntityId),
+          isNull(messagingMessages.deletedAt),
+        ),
+      ),
+      turn_records: db.$count(
+        entities,
+        and(
+          eq(entities.originTurnId, turn.id),
+          eq(entities.organizationId, turn.organizationId),
+          isNull(entities.deletedAt),
+        ),
+      ),
+      turn_owner_requests: db.$count(
+        agentRequests,
+        and(
+          eq(agentRequests.turnId, turn.id),
+          eq(agentRequests.organizationId, turn.organizationId),
+          eq(agentRequests.ownerUserId, turn.ownerUserId),
+        ),
+      ),
+    })
+    .from(agentTurns)
+    .where(and(eq(agentTurns.id, goalTurnId), eq(agentTurns.organizationId, turn.organizationId)));
+  if (!snapshot) throw new Error("Turn goal is missing.");
+  const { goalToolCalls, ...outputs } = snapshot;
   effectsFor(db).track({
     ...common,
     event: "agent_turn_finished",
     timestamp: now,
     properties: {
       ...common.properties,
+      ...outputs,
+      needs_owner_attention: result.status === "needs_attention",
       status: result.status,
       outcome: result.outcome ?? null,
-      duration_ms:
-        turn.attempt === 1 ? Math.max(0, now.getTime() - turn.startedAt.getTime()) : null,
+      duration_ms: Math.max(0, now.getTime() - turn.startedAt.getTime()),
       attention_reason: result.attentionReason ?? null,
       interruption: result.interruption ?? turn.interruption,
     },
@@ -117,6 +197,8 @@ export async function trackTurnFinished(
     timestamp: now,
     properties: {
       ...common.properties,
+      goal_turn_id: goalTurnId,
+      goal_tool_calls: goalToolCalls,
       total_tokens: usage?.totalTokens ?? null,
       input_tokens: usage?.inputTokens ?? null,
       output_tokens: usage?.outputTokens ?? null,

@@ -16,12 +16,15 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
+import { automaticStartAllowed } from "../../admission/device-budget";
+import { compatibleGoalItems } from "../../admission/goal-budget";
 import { claimableStatuses, setItemStatus, startingSources, type ItemRow } from "../../queue/items";
 import { folderKey, setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { runnableRoutine } from "../../routines/limits";
 import { agentRoutines } from "../../routines/routines.schema";
+import { currentWeeklyBody } from "../../subscriptions/review/review";
 import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { liveStatuses } from "../held-turn";
@@ -33,6 +36,13 @@ import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm"
 
 export const deviceTurnCap = 3;
 const turnBatchLimit = 20;
+
+export function requestedInput({ sourceRef: ref }: Pick<ItemRow, "sourceRef">) {
+  return (
+    ["owner_message", "answer", "approval_result", "record_event"].includes(ref.source) ||
+    (ref.source === "subscription_review" && ref.reason === "setup")
+  );
+}
 
 export interface ClaimOptions {
   busySessionIds?: string[];
@@ -306,6 +316,7 @@ export async function claimTurnIds(
       a.rank - b.rank ||
       itemOrder(a.best, b.best),
   );
+  let automaticAllowed: boolean | undefined;
   for (const group of ranked) {
     if (free <= 0) break;
     const folder = folderKey(group.session);
@@ -336,9 +347,19 @@ export async function claimTurnIds(
       group.items = group.items.filter((item) => item.source !== "subscription_event");
       if (!group.items.length) continue;
     }
+    // A direct request can use reserved capacity. Automatic inputs cannot borrow it.
+    const requested = group.items.filter(requestedInput);
     let batch = group.items.slice(0, limit);
     if (rotation) batch = [rotation];
-    else if (thread?.source === "subscription_event" && thread.thread) batch = [group.items[0]!];
+    else if (requested.length) batch = requested.slice(0, limit);
+    else if (
+      batch[0]?.source === "subscription_review" ||
+      (thread?.source === "subscription_event" && thread.thread)
+    )
+      batch = batch.slice(0, 1);
+    else batch = batch.filter((item) => item.source !== "subscription_review");
+    batch = compatibleGoalItems(batch);
+    if (!batch.length) continue;
     const interactive =
       group.session.kind !== "memory" &&
       !rotation &&
@@ -375,6 +396,11 @@ export async function claimTurnIds(
       });
       continue;
     }
+    const automatic = !batch.some(requestedInput);
+    if (automatic) {
+      automaticAllowed ??= await automaticStartAllowed(db, identity.deviceId, now);
+      if (!automaticAllowed) continue;
+    }
     let turn: { id: string } | undefined;
     let slots: { executionSlot: number; deviceSlot: number } | undefined;
     const agentSlots = availableSlots(
@@ -388,16 +414,26 @@ export async function claimTurnIds(
         other.leaseDeviceId === identity.deviceId ? [{ slot: other.deviceSlot }] : [],
       ),
       cap,
-    ).filter(
-      (slot) =>
-        interactive ||
-        cap === 1 ||
-        slot < cap - 1 ||
-        batch.some(
-          (item) =>
-            item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "setup",
-        ),
-    );
+    ).filter((slot) => !automatic || cap === 1 || slot < cap - 1);
+    if (!agentSlots.length || !deviceSlots.length) continue;
+    const first = batch[0]!.sourceRef;
+    if (first.source === "subscription_review" && first.reason === "weekly") {
+      const review = batch[0]!;
+      const body = await currentWeeklyBody(
+        db,
+        group.session,
+        group.session.originConversationId,
+        first.period,
+        review.createdAt,
+        now,
+      );
+      if (body === null) {
+        await setItemStatus(db, [review.id], "drop", { reason: "review_no_longer_due" });
+        continue;
+      }
+      if (body !== review.body)
+        await db.update(agentWorkItems).set({ body }).where(eq(agentWorkItems.id, review.id));
+    }
     for (const executionSlot of agentSlots) {
       for (const deviceSlot of deviceSlots) {
         slots = { executionSlot, deviceSlot };
@@ -409,6 +445,7 @@ export async function claimTurnIds(
             agentActorEntityId: group.session.agentActorEntityId,
             ownerUserId: group.session.ownerUserId,
             sessionId: group.session.id,
+            goalTurnId: batch[0]?.goalTurnId,
             folderKey: folder,
             executionSlot,
             deviceSlot,
@@ -437,8 +474,8 @@ export async function claimTurnIds(
       ...slots,
     });
     const submitted: Parameters<typeof setItemStatus>[3] = { turnId: turn.id, held: false };
-    if (thread?.source === "subscription_event" && thread.thread && !rotation)
-      submitted.sourceRef = { ...thread, thread: { ...thread.thread, sealed: true } };
+    if (first.source === "subscription_event" && first.thread)
+      submitted.sourceRef = { ...first, thread: { ...first.thread, sealed: true } };
     await setItemStatus(
       db,
       batch.map((item) => item.id),

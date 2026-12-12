@@ -79,6 +79,46 @@ async function open(
 
 const httpMcp = { mcpCapabilities: { http: true } };
 
+for (const version of [1, 2]) {
+  test(`ACP v${version} restricts Claude to the host MCP server at session creation`, async () => {
+    const f = await open(
+      { protocolVersions: [version], agentCapabilities: httpMcp },
+      { launch: { ...launch, version: "2.1.337" } },
+      { isolation: "host-tools", lease },
+    );
+    try {
+      expect(f.calls("session/new")).toMatchObject([
+        {
+          mcpServers: [{ name: lease.server, url: lease.url }],
+          _meta: {
+            claudeCode: {
+              options: {
+                tools: [],
+                allowedTools: [`mcp__${lease.server}`],
+                strictMcpConfig: true,
+                settingSources: [],
+                settings: { disableAllHooks: true, autoMemoryEnabled: false },
+                extraArgs: { restricted: null, "disable-slash-commands": null },
+                allowDangerouslySkipPermissions: false,
+                persistSession: false,
+              },
+            },
+          },
+        },
+      ]);
+    } finally {
+      await f.adapter.disconnect();
+    }
+  });
+}
+
+test("an older CLI cannot start a restricted session", async () => {
+  await rejects(
+    open({}, { launch: { ...launch, version: "2.1.336" } }, { isolation: "host-tools" }),
+    { code: "unsupported-capability" },
+  );
+});
+
 test("session setup passes the lease, user MCP servers and the system prompt on every setup", async () => {
   const f = await open(
     {

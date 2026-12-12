@@ -1,9 +1,5 @@
 import type { TurnContext, TurnPlace } from "@substrate/contracts/agent-tools";
-import {
-  liveTurnStatuses,
-  type AgentSessionKind,
-  type InboxStatus,
-} from "@substrate/contracts/agent-work";
+import { parseSessionKey, type AgentSessionKind } from "@substrate/contracts/agent-work";
 import { optionalAppIds, type OptionalAppId } from "@substrate/contracts/apps";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
@@ -18,7 +14,12 @@ import { member } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { agentWorkspace, resolvedAgentWorkspace } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { liveParent } from "../../agent-work/admission/activity";
+import {
+  activeLineage,
+  automaticAncestors,
+  liveParent,
+  upstreamHeld,
+} from "../../agent-work/admission/activity";
 import { currentTaskScope } from "../../agent-work/admission/task-scope";
 import { requirePlace } from "../../agent-work/place";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
@@ -26,10 +27,18 @@ import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { agentRoutines } from "../../agent-work/routines/routines.schema";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
-import { messagingConversations, messagingMessages } from "../../messaging/schema";
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "../../messaging/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 export interface ServerTurn {
+  review?: "weekly" | "setup" | null;
+  addressed?: boolean;
+  resourceId?: string | null;
+  watch?: TurnPlace | null;
   sourceRevision?: number | null;
   needsReportApproval?: boolean;
   privateDestination?: boolean;
@@ -52,6 +61,12 @@ const place = (conversationId: string | null, threadId: string | null) =>
 const turnEnded = "This turn has ended. Its calls no longer run.";
 
 interface TurnRow {
+  review: ServerTurn["review"];
+  addressed: boolean;
+  watchRecord: string | null;
+  watchConversation: string | null;
+  watchThread: string | null;
+  unexpired: boolean;
   needsReportApproval: boolean;
   sourceCurrent: boolean;
   privateDestination: boolean;
@@ -70,17 +85,24 @@ interface TurnRow {
  */
 function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn {
   if (!row?.callerDeviceId || !row.turn || !row.session) throw new AccessDeniedError();
-  if (!row.taskAllowed || !row.sourceCurrent) throw new AccessDeniedError();
   const { turn, session } = row;
-  if (turn.leaseDeviceId !== row.callerDeviceId || row.homeDeviceId !== row.callerDeviceId) {
-    if (!liveTurnStatuses.includes(turn.status)) throw new ConflictError(turnEnded);
-    throw new AccessDeniedError();
-  }
-  if (!liveTurnStatuses.includes(turn.status) || turn.attempt !== context.attempt)
+  if (
+    (turn.status !== "running" && turn.status !== "waiting") ||
+    turn.attempt !== context.attempt ||
+    !row.unexpired
+  )
     throw new ConflictError(turnEnded);
+  if (turn.leaseDeviceId !== row.callerDeviceId || row.homeDeviceId !== row.callerDeviceId)
+    throw new AccessDeniedError();
+  if (!row.taskAllowed || !row.sourceCurrent) throw new AccessDeniedError();
   const origin = place(session.originConversationId, session.originThreadId);
   return {
     turnId: turn.id,
+    addressed: row.addressed,
+    review: row.review,
+    resourceId:
+      session.kind === "task" ? (parseSessionKey(session.key)?.id ?? null) : row.watchRecord,
+    watch: place(row.watchConversation, row.watchThread),
     sourceRevision: session.sourceRevision,
     autonomy: row.autonomy,
     privateDestination: row.privateDestination,
@@ -100,7 +122,20 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
   };
 }
 
-const unusedItemStatuses: readonly InboxStatus[] = ["dropped", "superseded", "expired"];
+const activeInput = sql`${agentWorkItems.turnId} = ${agentTurns.id}
+  and ${agentWorkItems.sessionId} = ${agentSessions.id}
+  and not ${agentWorkItems.held}
+  and ${inArray(agentWorkItems.status, ["submitted", "consumed"])}`;
+
+// Match turnPlace, including DM sessions with only an origin. A different agent's
+// private conversation is not this agent's owner digest destination.
+const privateDestination = sql<boolean>`exists (select 1 from ${messagingConversations} c
+  join ${messagingParticipants} p on p.conversation_id=c.id and p.left_at is null
+  where c.kind='agent_dm' and c.organization_id=${agentTurns.organizationId}
+  and p.actor_entity_id=${agentTurns.agentActorEntityId}
+  and c.id=case when ${agentTurns.kind}='unattended' or ${agentSessions.kind} in ('routine','subscription')
+    then coalesce(${agentSessions.destinationConversationId},${agentSessions.originConversationId})
+    else coalesce(${agentSessions.originConversationId},${agentSessions.destinationConversationId}) end)`;
 
 /**
  * Reply under the latest owner message in a DM turn, using the message itself when it starts a
@@ -114,10 +149,9 @@ const dmThreadAsked = sql<string | null>`CASE
       WHEN ${agentWorkItems.source} = 'owner_message'
       THEN ${agentWorkItems.sourceRef}->>'messageId'
       ELSE ${agentWorkItems.sourceRef}->>'anchorMessageId' END)::uuid
-    WHERE ${agentWorkItems.turnId} = ${agentTurns.id}
+    WHERE ${activeInput}
       AND ${inArray(agentWorkItems.source, ["owner_message", "answer", "approval_result"])}
       AND ${messagingMessages.conversationId} = ${agentSessions.originConversationId}
-      AND ${notInArray(agentWorkItems.status, [...unusedItemStatuses])}
     ORDER BY ${agentWorkItems.createdAt} DESC, ${agentWorkItems.id} DESC
     LIMIT 1
   ) END`;
@@ -157,17 +191,29 @@ export async function resolveAgentCall(
       ...agentWorkspace.selection,
       turn: agentTurns,
       session: agentSessions,
+      unexpired: sql<boolean>`${agentTurns.leaseExpiresAt} > clock_timestamp()`,
+      review: sql<
+        "setup" | "weekly" | null
+      >`( ${automaticAncestors(agentTurns.id, agentSessions.id)}
+        select max(i.source_ref->>'reason') from ancestors a join ${agentWorkItems} i on i.turn_id=a.id
+        where i.session_id=${agentSessions.id} and i.source='subscription_review'
+        and i.status in ('submitted','consumed','uncertain') and not i.held)`,
+      addressed: sql<boolean>`exists (select 1 from ${agentWorkItems}
+        where ${activeInput} and ${agentWorkItems.source}='owner_message')`,
+      watchRecord: agentSubscriptions.scopeEntityId,
+      watchConversation: agentSubscriptions.scopeConversationId,
+      watchThread: agentSubscriptions.scopeThreadId,
       taskAllowed: currentTaskScope(agentTurns.sessionId),
-      sourceCurrent: sql<boolean>`${agentSessions.sourceRevision} is null or ${liveParent(sql`${agentTurns.sessionId}`)}`,
+      sourceCurrent: sql<boolean>`${liveParent(agentTurns.sessionId)}
+        and ${activeLineage(agentTurns.id, agentTurns.sessionId)}
+        and not ${upstreamHeld(agentTurns)}`,
       needsReportApproval: sql<boolean>`case ${agentSessions.kind}
         when 'routine' then exists (select 1 from ${agentRoutines} r
           where 'routine:' || r.id=${agentSessions.key} and r.revision=${agentSessions.sourceRevision} and not r.allow_report)
         when 'subscription' then exists (select 1 from ${agentSubscriptions} s
           where 'subscription:' || s.id=${agentSessions.key} and s.revision=${agentSessions.sourceRevision} and not s.allow_report)
         else false end`,
-      privateDestination: sql<boolean>`exists (select 1 from ${messagingConversations}
-        where ${messagingConversations.id} = ${agentSessions.destinationConversationId}
-        and ${messagingConversations.kind} = 'agent_dm')`,
+      privateDestination,
       autonomy: userAgents.autonomy,
       homeDeviceId: userAgents.homeDeviceId,
       callerDeviceId: desktopDevices.id,
@@ -197,6 +243,15 @@ export async function resolveAgentCall(
       ),
     )
     .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+    .leftJoin(
+      agentSubscriptions,
+      and(
+        eq(agentSubscriptions.userAgentId, agentTurns.userAgentId),
+        eq(agentSubscriptions.organizationId, agentTurns.organizationId),
+        eq(agentSubscriptions.revision, agentSessions.sourceRevision),
+        sql`${agentSessions.key}='subscription:' || ${agentSubscriptions.id}`,
+      ),
+    )
     .leftJoin(
       desktopDevices,
       installationId
@@ -261,6 +316,8 @@ export function chosenThread(to: { threadId?: string }, topLevel: boolean) {
 }
 
 export function turnPlace(turn: ServerTurn): TurnPlace | null {
+  if (turn.sessionKind === "routine" || turn.sessionKind === "subscription")
+    return turn.destination;
   if (turn.kind === "unattended" && turn.destination) return turn.destination;
   return turn.origin ?? turn.destination ?? null;
 }

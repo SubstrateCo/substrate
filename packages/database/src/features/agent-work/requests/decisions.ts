@@ -190,7 +190,8 @@ export async function approveProposalInTransaction(
       ),
     )
     .returning();
-  await admit(tx, [{ type: "request", source: "approval_result", request: finished! }]);
+  if (outcome.status === "executed")
+    await admit(tx, [{ type: "request", source: "approval_result", request: finished! }]);
   effectsFor(tx).hint({
     audience: realtimeKeys.user(identity.userId),
     domain: "agent-work",

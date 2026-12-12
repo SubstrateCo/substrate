@@ -141,6 +141,15 @@ describe("desktop harness authority", () => {
     const installed = agent.managedSkills.filter((skill) => skill.installed);
     expect(installed.map((skill) => skill.id)).not.toContain("substrate-tasks");
   });
+  test("forwards the isolation profile to the worker", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent] });
+    await f.controller.run("synchronize");
+    const isolated = { ...open, isolation: "host-tools" as const };
+    await f.controller.execute(isolated);
+    expect(f.calls.filter((call) => call.method === "execute")).toEqual([
+      { method: "execute", value: isolated },
+    ]);
+  });
   test("a turn command without a server turn context never reaches the worker", async () => {
     const f = fixture(undefined, [], { agents: [catalogAgent] });
     await f.controller.run("synchronize");

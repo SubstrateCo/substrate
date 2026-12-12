@@ -1,7 +1,17 @@
-import type { AgentQueueWaitReason, AgentStatusView } from "@substrate/contracts/agent-work";
+import { activityLabel } from "@substrate/contracts/activity";
+import {
+  parseSessionKey,
+  wakeReason,
+  type AgentQueueWaitReason,
+  type AgentStatusView,
+} from "@substrate/contracts/agent-work";
 
+import { actors } from "../../../core/actors/schema";
+import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { entityReaders } from "../../../core/permissions/visibility";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { entityActivity } from "../../activity/schema";
 import { messagingMessages } from "../../messaging/schema";
 import { deviceTurnCap } from "../host/claims/claim";
 import type { TurnRow } from "../host/held-turn";
@@ -9,8 +19,202 @@ import { ownerBatchWindowMs, type ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
 import { agentRoutines } from "../routines/routines.schema";
 import { visibleAmong } from "../status/status";
+import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import type { turnSourceMessages } from "../turns/turn-sources";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+
+type SourceItem = Pick<ItemRow, "sourceRef" | "sessionId">;
+
+/** A private result DM does not confer access to the watched scope or matched evidence. */
+export async function sourceFacts(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  sessions: SessionRow[],
+  items: SourceItem[],
+  known?: ReadonlySet<string>,
+) {
+  const watchIds = new Set<string>();
+  const recordIds = new Set<string>();
+  const messageIds = new Set<string>();
+  const activityIds = new Set<string>();
+  for (const session of sessions) {
+    const key = parseSessionKey(session.key);
+    if (key?.kind === "task") recordIds.add(key.id);
+    if (key?.kind === "subscription") watchIds.add(key.id);
+  }
+  for (const { sourceRef: ref } of items) {
+    if (ref.source === "record_event") recordIds.add(ref.entityId);
+    if (ref.source !== "subscription_event") continue;
+    watchIds.add(ref.subscriptionId);
+    for (const id of ref.messageIds) messageIds.add(id);
+    for (const id of ref.activityIds) activityIds.add(id);
+  }
+  const watches = watchIds.size
+    ? await db
+        .select({
+          id: agentSubscriptions.id,
+          agentId: agentSubscriptions.userAgentId,
+          record: agentSubscriptions.scopeEntityId,
+          conversation: agentSubscriptions.scopeConversationId,
+          standing: agentSubscriptions.standing,
+          scope: agentSubscriptions.scope,
+          automatic: agentSubscriptions.automaticSlot,
+          status: agentSubscriptions.status,
+        })
+        .from(agentSubscriptions)
+        .where(
+          and(
+            eq(agentSubscriptions.organizationId, identity.organizationId),
+            eq(agentSubscriptions.ownerUserId, identity.userId),
+            inArray(agentSubscriptions.id, [...watchIds]),
+          ),
+        )
+    : [];
+  for (const watch of watches) if (watch.record) recordIds.add(watch.record);
+  const events = activityIds.size
+    ? await db
+        .select({
+          id: entityActivity.id,
+          record: entityActivity.entityId,
+          type: entityActivity.entityType,
+          action: entityActivity.action,
+          fields: entityActivity.changedFields,
+        })
+        .from(entityActivity)
+        .where(
+          and(
+            eq(entityActivity.organizationId, identity.organizationId),
+            inArray(entityActivity.id, [...activityIds]),
+          ),
+        )
+    : [];
+  for (const event of events) recordIds.add(event.record);
+  const records = recordIds.size
+    ? await db
+        .select({ id: entities.entityId, title: entities.title })
+        .from(entities)
+        .innerJoin(
+          actors,
+          and(
+            eq(actors.organizationId, identity.organizationId),
+            eq(actors.userId, identity.userId),
+          ),
+        )
+        .where(
+          and(
+            eq(entities.organizationId, identity.organizationId),
+            inArray(entities.entityId, [...recordIds]),
+            isNull(entities.deletedAt),
+            sql`${actors.entityId} in (${entityReaders(identity.organizationId, entities.entityId)})`,
+          ),
+        )
+    : [];
+  const titles = new Map(records.map((row) => [row.id, row.title]));
+  const messages = messageIds.size
+    ? await db
+        .select({ id: messagingMessages.id, conversation: messagingMessages.conversationId })
+        .from(messagingMessages)
+        .where(
+          and(inArray(messagingMessages.id, [...messageIds]), isNull(messagingMessages.deletedAt)),
+        )
+    : [];
+  const conversations = await visibleAmong(
+    db,
+    identity,
+    [
+      ...sessions.flatMap((session) => [
+        session.originConversationId,
+        session.destinationConversationId,
+      ]),
+      ...watches.map((watch) => watch.conversation),
+      ...messages.map((message) => message.conversation),
+    ],
+    known,
+  );
+  const readableMessages = new Map(
+    messages
+      .filter((row) => conversations.has(row.conversation))
+      .map((row) => [row.id, row.conversation]),
+  );
+  const readableEvents = new Map(
+    events.filter((row) => titles.has(row.record)).map((row) => [row.id, row]),
+  );
+  const readableWatches = new Map(
+    watches
+      .filter(
+        (row) =>
+          (!row.record || titles.has(row.record)) &&
+          (!row.conversation || conversations.has(row.conversation)),
+      )
+      .map((row) => [row.id, row]),
+  );
+  const visible = (session: SessionRow) => {
+    if (session.originConversationId && !conversations.has(session.originConversationId))
+      return false;
+    if (session.destinationConversationId && !conversations.has(session.destinationConversationId))
+      return false;
+    const key = parseSessionKey(session.key);
+    if (session.kind === "task") return !!key && titles.has(key.id);
+    if (session.kind === "subscription")
+      return !!key && readableWatches.get(key.id)?.agentId === session.userAgentId;
+    return true;
+  };
+  function canRead({ sourceRef: ref }: SourceItem) {
+    if (ref.source === "record_event") return titles.has(ref.entityId);
+    if (ref.source === "owner_message" || ref.source === "thread_context")
+      return conversations.has(ref.conversationId);
+    return (
+      ref.source !== "subscription_event" ||
+      (readableWatches.has(ref.subscriptionId) &&
+        ref.activityIds.every((id) => readableEvents.has(id)) &&
+        ref.messageIds.every((id) => readableMessages.has(id)))
+    );
+  }
+  function reasons(rows: SourceItem[]) {
+    const reasons = new Set<string>();
+    for (const { sourceRef: ref } of rows) {
+      if (ref.source === "thread_context") continue;
+      if (ref.source === "subscription_event") {
+        const watch = readableWatches.get(ref.subscriptionId);
+        let label = "Observation watch";
+        if (watch?.scope === "responsible") label = "Assigned work";
+        else if (watch?.standing) label = "Standing instruction";
+        else if (watch?.automatic != null) label = "Thread follow";
+        if (ref.messageIds.length) reasons.add(`${label}: new message`);
+        for (const id of ref.activityIds) {
+          const event = readableEvents.get(id);
+          if (event)
+            reasons.add(`${label}: ${activityLabel(event.type, event.action, event.fields)}`);
+        }
+      } else if (ref.source === "subscription_review") {
+        reasons.add(
+          ref.reason === "setup"
+            ? "You requested a subscription review"
+            : "Weekly subscription review",
+        );
+      } else reasons.add(wakeReason(ref));
+    }
+    return [...reasons];
+  }
+  function matchedMessages(rows: SourceItem[]) {
+    return rows.flatMap(({ sourceRef: ref }) =>
+      ref.source === "subscription_event"
+        ? ref.messageIds.flatMap((messageId) => {
+            const conversationId = readableMessages.get(messageId);
+            return conversationId ? [{ messageId, conversationId }] : [];
+          })
+        : [],
+    );
+  }
+  return Object.assign(visible, {
+    conversations,
+    canRead,
+    reasons,
+    titles,
+    matchedMessages,
+    readableWatches,
+  });
+}
 
 export function queueBlocker({
   enabled,
@@ -60,20 +264,24 @@ export async function activitySubjects(
   items: ItemRow[],
   turns: TurnRow[],
   sessions: Map<string, SessionRow>,
-  visible: ((session: SessionRow) => boolean) & { conversations: ReadonlySet<string> },
+  visible: Awaited<ReturnType<typeof sourceFacts>>,
   sources: Awaited<ReturnType<typeof turnSourceMessages>>,
 ) {
+  const hiddenTurns = new Set<string | null>(
+    items.flatMap((item) => (item.turnId && !visible.canRead(item) ? [item.turnId] : [])),
+  );
   const shown = items.filter((item) => {
     const session = sessions.get(item.sessionId);
-    return session && visible(session);
+    return session && visible(session) && visible.canRead(item) && !hiddenTurns.has(item.turnId);
   });
   const messageIds = [
+    ...visible.matchedMessages(shown).map((row) => row.messageId),
     ...shown.flatMap((item) =>
       item.sourceRef.source === "owner_message" ? [item.sourceRef.messageId] : [],
     ),
     ...turns.flatMap((turn) => {
       const session = sessions.get(turn.sessionId);
-      return session && visible(session)
+      return session && visible(session) && !hiddenTurns.has(turn.id)
         ? (sources.get(turn.id) ?? []).map((source) => source.messageId)
         : [];
     }),
@@ -113,6 +321,13 @@ export async function activitySubjects(
     visible.conversations,
   );
   const subjects: Record<string, string> = {};
+  for (const session of sessions.values()) {
+    if (!visible(session)) continue;
+    const key = parseSessionKey(session.key);
+    const id = key?.kind === "task" ? key.id : key && visible.readableWatches.get(key.id)?.record;
+    const title = id && visible.titles.get(id);
+    if (title) subjects[session.id] = title;
+  }
   for (const message of messages)
     if (readable.has(message.conversationId) && message.text.trim())
       subjects[message.id] = message.text.trim();
@@ -148,7 +363,12 @@ export async function activitySubjects(
   }
   for (const turn of turns) {
     const session = sessions.get(turn.sessionId);
-    if (!session || !visible(session) || subjects[turn.id]) continue;
+    if (subjects[turn.id] || hiddenTurns.has(turn.id)) continue;
+    if (!session || !visible(session)) continue;
+    if (subjects[session.id] && (session.kind === "task" || session.kind === "subscription")) {
+      subjects[turn.id] = subjects[session.id]!;
+      continue;
+    }
     if (session.kind === "memory") {
       subjects[turn.id] = "Reviewed its memory";
       continue;

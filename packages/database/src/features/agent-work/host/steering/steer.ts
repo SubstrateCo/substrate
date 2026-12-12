@@ -19,15 +19,22 @@ import {
   type ItemRow,
 } from "../../queue/items";
 import type { SessionRow } from "../../queue/sessions";
+import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { stopTurns } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
 import { deviceTurnCap, itemsWithSessions } from "../claims/claim";
 import { availableAgentSlotsOf, availableSlots } from "../claims/execution-slots";
-import { liveStatuses, requireDeviceTurn, requireHeldTurns, type TurnRow } from "../held-turn";
+import {
+  heldTurnCondition,
+  liveStatuses,
+  requireDeviceTurn,
+  requireHeldTurns,
+  type TurnRow,
+} from "../held-turn";
 import { settleUncertainTurn } from "../lifecycle/uncertain";
 import { hostItems } from "../views";
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, exists, inArray, lte, ne } from "drizzle-orm";
 
 /**
  * How long owner work waits behind an unattended turn before the server interrupts
@@ -53,6 +60,7 @@ function joins(
     triggerRegistry[item.source].steerable &&
     (ref.source !== "thread_context" || ref.targetTurnId === turn.id) &&
     item.sessionId === turn.sessionId &&
+    (item.goalTurnId === null || item.goalTurnId === (turn.goalTurnId ?? turn.id)) &&
     session.resetGeneration === turn.resetGeneration &&
     item.status === "pending" &&
     turn.kind === "interactive" &&
@@ -140,6 +148,7 @@ export async function steerTurnsWithChanges(
     db,
     identity,
     reported.map(({ turnId, input }) => ({ turnId, attempt: input.attempt })),
+    now,
   );
   const agentIds = [...new Set(turns.map((turn) => turn.userAgentId))];
   const agentRows = await itemsWithSessions(db)
@@ -148,7 +157,7 @@ export async function steerTurnsWithChanges(
         inArray(agentWorkItems.userAgentId, agentIds),
         eq(agentWorkItems.organizationId, identity.organizationId),
         inArray(agentWorkItems.source, steerableSources),
-        deliverable(db, identity.deviceId),
+        deliverable(db, identity.deviceId, "start"),
         inArray(agentWorkItems.status, claimableStatuses),
         lte(agentWorkItems.availableAt, now),
       ),
@@ -172,6 +181,7 @@ export async function steerTurnsWithChanges(
               turns.map((turn) => turn.sessionId),
             ),
             eq(agentWorkItems.source, "epoch"),
+            deliverable(db, identity.deviceId),
             inArray(agentWorkItems.status, claimableStatuses),
           ),
         )
@@ -183,7 +193,7 @@ export async function steerTurnsWithChanges(
     const rows = agentRows.filter(({ item }) => item.userAgentId === turn.userAgentId);
     const atCapacity = deviceFull || !slots?.get(turn.userAgentId)?.length;
     results.push(
-      await steerHeldTurn(db, turn, input, now, {
+      await steerHeldTurn(db, identity, turn, input, now, {
         rows,
         deviceTurns,
         atCapacity,
@@ -196,6 +206,7 @@ export async function steerTurnsWithChanges(
 
 async function steerHeldTurn(
   db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
   turn: TurnRow,
   input: SteerInput,
   now: Date,
@@ -239,6 +250,22 @@ async function steerHeldTurn(
         .where(
           and(
             inArray(agentWorkItems.id, eligible),
+            deliverable(db, identity.deviceId, "start"),
+            exists(
+              db
+                .select({ id: agentTurns.id })
+                .from(agentTurns)
+                .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+                .where(
+                  and(
+                    heldTurnCondition(db, identity, turn.id, input.attempt, now),
+                    ne(agentTurns.status, "stopping"),
+                    eq(agentTurns.handoff, false),
+                    eq(agentSessions.resetGeneration, agentTurns.resetGeneration),
+                    eq(agentSessions.id, agentWorkItems.sessionId),
+                  ),
+                ),
+            ),
             eq(agentWorkItems.status, "pending"),
             inStates(agentWorkItems.status, inboxItemMachine.from("submit")),
           ),

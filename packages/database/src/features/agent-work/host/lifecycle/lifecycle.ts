@@ -14,21 +14,23 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { deliverable, discardObservations, liveParent } from "../../admission/activity";
+import { reserveAutomaticStart } from "../../admission/device-budget";
 import { chargeStart, exhausted } from "../../admission/goal-budget";
 import { currentTaskScope } from "../../admission/task-scope";
 import { turnAnalytics } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
-import { setItemStatus, type ItemRow } from "../../queue/items";
+import { setItemStatus } from "../../queue/items";
 import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { reserveRoutineRun } from "../../routines/limits";
+import { currentWeeklyBody } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
+import { requestedInput } from "../claims/claim";
 import {
+  heldTurnCondition,
   holds,
-  homedTurn,
-  liveStatuses,
   requireDeviceTurn,
   requireHeldTurn,
   requireHeldTurnWithSession,
@@ -68,7 +70,9 @@ async function statusOf(db: DatabaseExecutor, turnId: string) {
 /** The turn's new status, or null when the turn was no longer in a state the event leaves. */
 async function fire(
   db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
   turn: TurnRow,
+  now: Date,
   event: keyof typeof turnMachine.events,
   values: Partial<typeof agentTurns.$inferInsert> = {},
 ) {
@@ -77,8 +81,8 @@ async function fire(
     .set({ status: turnMachine.events[event].to, ...values })
     .where(
       and(
-        eq(agentTurns.id, turn.id),
-        eq(agentTurns.attempt, turn.attempt),
+        heldTurnCondition(db, identity, turn.id, turn.attempt, now),
+        event === "run" ? eq(agentTurns.status, turn.status) : undefined,
         inStates(agentTurns.status, turnMachine.from(event)),
       ),
     )
@@ -93,7 +97,13 @@ export async function startTurn(
   input: HostCommandBody<HostStartInput>,
   now = new Date(),
 ) {
-  const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
+  const { turn, session } = await requireHeldTurnWithSession(
+    db,
+    identity,
+    turnId,
+    input.attempt,
+    now,
+  );
   if (input.droppedItemIds.length) {
     const owned = await db
       .select({ id: agentWorkItems.id })
@@ -109,30 +119,64 @@ export async function startTurn(
     );
   }
   let status: TurnRow["status"] | null = turn.status;
-  let read:
-    | (Pick<ItemRow, "id" | "source" | "sourceRef" | "availableAt"> & { held: boolean })[]
-    | undefined;
-  const submitted = async () =>
-    (read ??= await db
-      .select({
-        id: agentWorkItems.id,
-        source: agentWorkItems.source,
-        sourceRef: agentWorkItems.sourceRef,
-        availableAt: agentWorkItems.availableAt,
-        held: sql<boolean>`not ${deliverable(db, identity.deviceId, "start")}`,
-      })
-      .from(agentWorkItems)
-      .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted"))));
-  if (turn.status === "assigned" && turn.attempt === 1) {
-    if ((await submitted()).some((item) => item.held) && neverStarted(turn)) {
+  const inputs =
+    turn.status === "assigned"
+      ? await db
+          .select({
+            id: agentWorkItems.id,
+            source: agentWorkItems.source,
+            sourceRef: agentWorkItems.sourceRef,
+            body: agentWorkItems.body,
+            createdAt: agentWorkItems.createdAt,
+            availableAt: agentWorkItems.availableAt,
+            held: sql<boolean>`not ${deliverable(db, identity.deviceId, "start")}`,
+          })
+          .from(agentWorkItems)
+          .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted")))
+      : [];
+  const requested = inputs.filter(requestedInput);
+  const automatic = turn.attempt > 1 ? turn.interruption === "app" : !requested.length;
+  let staleReview = false;
+  for (const item of inputs) {
+    const ref = item.sourceRef;
+    if (item.held || ref.source !== "subscription_review" || ref.reason !== "weekly") continue;
+    const body = await currentWeeklyBody(
+      db,
+      turn,
+      session?.originConversationId ?? null,
+      ref.period,
+      item.createdAt,
+      now,
+    );
+    // The host already has the claimed text. Make it claim fresh evidence before starting.
+    if (body === null || body !== item.body) staleReview = true;
+  }
+  const defer = async () => {
+    if (neverStarted(turn)) {
       await requeueTurn(db, turn, now, now);
-      if ((await submitted()).some((item) => item.held && item.source === "subscription_event"))
+      if (inputs.some((item) => item.held && item.source === "subscription_event"))
         await discardObservations(db, eq(agentWorkItems.sessionId, turn.sessionId));
-      changed(db, turn);
-      return { status: await statusOf(db, turn.id) };
+    } else {
+      await finishTurn(
+        db,
+        turn,
+        {
+          status: "interrupted",
+          interruption: "app",
+          resume: staleReview ? undefined : (interruptionNote("app") ?? undefined),
+        },
+        identity.deviceId,
+        now,
+        { session },
+      );
     }
-    if (!(await submitted()).length) {
-      status = await fire(db, turn, "cancel", { finishedAt: now, ...noLease });
+    changed(db, turn);
+    return { status: await statusOf(db, turn.id) };
+  };
+  if (turn.status === "assigned" && turn.attempt === 1) {
+    if (staleReview || inputs.some((item) => item.held)) return defer();
+    if (!inputs.length) {
+      status = await fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease });
       await setSessionStatus(db, turn.sessionId, "rest", now);
       changed(db, turn);
       return { status: status ?? (await statusOf(db, turn.id)) };
@@ -142,7 +186,6 @@ export async function startTurn(
   if (turn.status === "assigned" && turn.attempt > 1) {
     // Owner retries clear interruption. Automatic retries are new model starts,
     // even when the interrupted turn originally contained a direct request.
-    const automatic = turn.interruption === "app";
     const [policy] = await db
       .select({
         enabled: userAgents.enabled,
@@ -155,40 +198,56 @@ export async function startTurn(
       .from(userAgents)
       .innerJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
       .where(and(eq(userAgents.id, turn.userAgentId), eq(desktopDevices.id, identity.deviceId)));
-    const inputs = await submitted();
     const maintenance =
       inputs.length > 0 &&
-      inputs.every((item) => item.source === "subscription_review" || item.source === "reflect");
+      inputs.every(
+        (item) =>
+          item.source === "subscription_review" ||
+          item.source === "reflect" ||
+          (item.source === "recovery" && !item.held),
+      );
     const held =
       automatic &&
       (policy?.paused ||
         (policy?.activity === "request" && !maintenance) ||
         inputs.some((item) => item.held));
     const allowed = policy?.enabled && policy.scope && policy.parent;
-    if (!allowed || held || (automatic && policy.spent)) {
-      await finishTurn(
-        db,
-        turn,
-        {
-          status: "interrupted",
-          interruption: "app",
-          resume: interruptionNote("app") ?? undefined,
-        },
-        identity.deviceId,
-        now,
-        { session },
-      );
-      changed(db, turn);
-      return { status: await statusOf(db, turn.id) };
-    }
+    if (!allowed || held || staleReview) return defer();
+    if (automatic && policy.spent) return defer();
   }
   if (turn.status === "assigned") {
-    status = await fire(db, turn, "run", {
-      startedAt: turn.startedAt ?? now,
-      leaseExpiresAt: leaseUntil(now),
-    });
-    if (status && !turn.startedAt) {
-      const items = (await submitted()).filter((item) => item.source === "routine");
+    const run = (tx: DatabaseExecutor) =>
+      fire(tx, identity, turn, now, "run", {
+        startedAt: now,
+        usage: null,
+        reportSent:
+          turn.attempt === 1 &&
+          inputs.some(({ source }) => source === "routine" || source === "subscription_event")
+            ? false
+            : undefined,
+        leaseExpiresAt: leaseUntil(now),
+      });
+    if (automatic) {
+      // Keep the device → turn write order of pause and heartbeat. Roll the
+      // reservation back to the savepoint if another caller started this attempt.
+      const lost = new Error("Concurrent turn start");
+      try {
+        status = await db.transaction(async (tx) => {
+          if (!(await reserveAutomaticStart(tx, identity.deviceId, now))) return null;
+          const started = await run(tx);
+          if (!started) throw lost;
+          return started;
+        });
+        if (!status) return defer();
+      } catch (error) {
+        if (error !== lost) throw error;
+        status = null;
+      }
+    } else status = await run(db);
+    if (!status)
+      return { status: (await requireHeldTurn(db, identity, turn.id, turn.attempt, now)).status };
+    if (!turn.startedAt) {
+      const items = inputs.filter((item) => item.source === "routine");
       const ref = items[0]?.sourceRef;
       if (ref?.source === "routine") {
         routineRun = true;
@@ -200,7 +259,11 @@ export async function startTurn(
           now,
         );
         if (!reserved) {
-          status = await fire(db, turn, "cancel", { startedAt: null, finishedAt: now, ...noLease });
+          status = await fire(db, identity, turn, now, "cancel", {
+            startedAt: null,
+            finishedAt: now,
+            ...noLease,
+          });
           await setItemStatus(
             db,
             items.map((item) => item.id),
@@ -216,14 +279,7 @@ export async function startTurn(
   if (input.sourceMessages?.length && (started === "running" || started === "waiting"))
     await recordTurnSources(db, turn, input.sourceMessages);
   if (turn.status === "assigned" && status === "running") {
-    const inputs = await submitted();
-    await chargeStart(db, turn.sessionId, turn.attempt, inputs, session);
-    const requested = inputs.filter(
-      ({ sourceRef: ref }) =>
-        ["owner_message", "answer", "approval_result", "record_event"].includes(ref.source) ||
-        (ref.source === "subscription_review" && ref.reason === "setup"),
-    );
-    const automatic = turn.attempt > 1 ? turn.interruption === "app" : !requested.length;
+    await chargeStart(db, turn.sessionId, turn.attempt, inputs, session, turn.id);
     const queued = requested.length ? requested : inputs;
     hintPresence(db, [session]);
     const common = await turnAnalytics(db, turn);
@@ -240,7 +296,12 @@ export async function startTurn(
           turn.attempt === 1 && queued.length
             ? Math.max(
                 0,
-                now.getTime() - Math.min(...queued.map((item) => item.availableAt.getTime())),
+                now.getTime() -
+                  Math.min(
+                    ...queued.map((item) =>
+                      (automatic ? item.availableAt : item.createdAt).getTime(),
+                    ),
+                  ),
               )
             : null,
       },
@@ -305,16 +366,7 @@ export async function progressTurn(
     const [updated] = await db
       .update(agentTurns)
       .set(values)
-      .where(
-        homedTurn(
-          db,
-          identity,
-          eq(agentTurns.id, turnId),
-          eq(agentTurns.leaseDeviceId, identity.deviceId),
-          eq(agentTurns.attempt, input.attempt),
-          inArray(agentTurns.status, liveStatuses),
-        ),
-      )
+      .where(heldTurnCondition(db, identity, turnId, input.attempt, now))
       .returning({ status: agentTurns.status, replaced: sql<string | null>`old.activity` });
     if (updated) {
       if (input.activity !== undefined && input.activity !== updated.replaced)
@@ -328,25 +380,20 @@ export async function progressTurn(
     }
   }
   const turn = await requireDeviceTurn(db, identity, turnId);
-  if (!holds(turn, identity.deviceId, input.attempt)) {
-    await consumeEvidence(db, turn, input.consumedItemIds, now);
+  if (!holds(turn, identity.deviceId, input.attempt, now)) {
+    if (turn.attempt === input.attempt) await consumeEvidence(db, turn, input.consumedItemIds, now);
     return { status: turn.status };
   }
   let flipped = false;
-  if (input.state === "waiting") flipped = (await fire(db, turn, "wait")) !== null;
+  if (input.state === "waiting") flipped = (await fire(db, identity, turn, now, "wait")) !== null;
   if (input.state === "running" && turn.status === "waiting")
-    flipped = (await fire(db, turn, "run")) !== null;
+    flipped = (await fire(db, identity, turn, now, "run")) !== null;
   const [updated] = await db
     .update(agentTurns)
     .set(values)
-    .where(
-      and(
-        eq(agentTurns.id, turn.id),
-        eq(agentTurns.attempt, turn.attempt),
-        inArray(agentTurns.status, liveStatuses),
-      ),
-    )
+    .where(heldTurnCondition(db, identity, turn.id, turn.attempt, now))
     .returning({ status: agentTurns.status });
+  if (!updated) return { status: await statusOf(db, turn.id) };
   const sourced =
     !!input.sourceMessages && (await recordTurnSources(db, turn, input.sourceMessages));
   await consumeEvidence(db, turn, input.consumedItemIds, now);
@@ -359,7 +406,7 @@ export async function progressTurn(
       scope: "activity",
       workOrganizationId: turn.organizationId,
     });
-  return { status: updated?.status ?? (await statusOf(db, turn.id)) };
+  return { status: updated.status };
 }
 
 export async function finishHeldTurn(
@@ -369,7 +416,13 @@ export async function finishHeldTurn(
   input: HostCommandBody<HostFinishInput>,
   now = new Date(),
 ) {
-  const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
+  const { turn, session } = await requireHeldTurnWithSession(
+    db,
+    identity,
+    turnId,
+    input.attempt,
+    now,
+  );
   await receiveInline(db, turn, input.decidedRequestIds);
   const result = await finishTurn(db, turn, input, identity.deviceId, now, { session });
   if (result && isPresent(turn.status)) hintPresence(db, [session]);
@@ -386,7 +439,7 @@ export async function retryTurnLater(
   input: { attempt: number; delayMs: number },
   now = new Date(),
 ) {
-  const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
+  const turn = await requireHeldTurn(db, identity, turnId, input.attempt, now);
   if (neverStarted(turn)) {
     await requeueTurn(db, turn, new Date(now.getTime() + input.delayMs), now);
     changed(db, turn);
@@ -402,7 +455,13 @@ export async function recoverHeldTurn(
   input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   now = new Date(),
 ) {
-  const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
+  const { turn, session } = await requireHeldTurnWithSession(
+    db,
+    identity,
+    turnId,
+    input.attempt,
+    now,
+  );
   const decision = await recoverTurn(db, turn, input, identity.deviceId, now);
   if (isPresent(turn.status)) hintPresence(db, [session]);
   changed(db, turn, "host-attention");

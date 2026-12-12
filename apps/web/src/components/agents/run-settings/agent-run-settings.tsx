@@ -3,7 +3,7 @@ import {
   type AgentRunSettings as AgentRunSettingsData,
 } from "@substrate/contracts/agents";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
@@ -20,7 +20,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
 import { isDesktop } from "@/lib/desktop/auth";
-import { agentStatusOptions } from "@/queries/agent-work/server";
+import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
 import {
   localAgentConfiguration,
@@ -69,14 +69,17 @@ export function AgentRunSettings({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const realtimeLive = useRealtimeLive(organizationId);
-  const statuses = useQuery({
-    ...agentStatusOptions(userId, organizationId, realtimeLive),
+  const countsQuery = useInfiniteQuery({
+    ...agentActivityOptions(userId, organizationId, agent.id),
     enabled: !!settings.homeDevice,
+    refetchInterval: agentWorkRefetch(realtimeLive, () => null),
+    select: (data) => data.pages[0]?.deviceCounts,
   });
-  const onDevice = statuses.data?.filter((status) => status.device?.id === settings.homeDevice?.id);
-  const counts = onDevice
-    ? ` In this workspace: ${onDevice.filter((status) => status.state === "working").length} agents working, ${onDevice.reduce((sum, status) => sum + status.queuedCount, 0)} inputs waiting.`
-    : "";
+  const onDevice = countsQuery.data;
+  const counts =
+    onDevice && onDevice.deviceId === settings.homeDevice?.id && !countsQuery.error
+      ? ` Across your workspaces: ${onDevice.running} turns running, ${onDevice.waiting} inputs waiting.`
+      : "";
   const { home, triggers } = useAgentRunSettingsMutations(userId, settings.agentId);
   const { save } = useAgentMutations(userId);
   const pending = triggers.isPending ? triggers.variables : null;
@@ -89,7 +92,7 @@ export function AgentRunSettings({
       <RunSettingsGroup title="Agent">
         <SettingsToggle
           label="Enabled"
-          description="When it’s off, it starts no new work."
+          description="Turning this off stops current work and prevents new starts."
           id="agent-enabled"
           checked={save.isPending ? save.variables.enabled : agent.enabled}
           disabled={saving}
@@ -123,7 +126,7 @@ export function AgentRunSettings({
           <SettingsToggle
             id="device-background-pause"
             label={`Pause background activity on ${homeDevice.name}`}
-            description={`Applies to all your agents on this computer, including reviews. Direct requests still work.${counts}`}
+            description={`Pauses new automatic work and reviews for all your agents here. Current turns and direct requests can continue.${counts}`}
             checked={
               pending && "backgroundPaused" in pending
                 ? pending.backgroundPaused
@@ -166,13 +169,14 @@ export function AgentRunSettings({
         />
         <SettingsRow
           label="Autonomy"
-          description={
+          description={`${
             {
-              suggest: "Recommend next steps. Explicitly approved actions still run.",
-              prepare: "Investigate and draft privately. Ask before unrequested changes.",
-              act: "Make changes within the scope you allow.",
+              suggest: "Recommend next steps using the evidence you supply.",
+              prepare:
+                "Investigate approved resources and draft privately. Ask before other shared changes or sends.",
+              act: "Make changes only for the purpose, resources and audience you allow.",
             }[autonomy]
-          }
+          } Actions you explicitly approved, including scheduled sends, can still run at any level. Mandatory approvals still apply.`}
           control={
             <SegmentedControl<AgentRunSettingsData["autonomy"]>
               aria-label="Autonomy"

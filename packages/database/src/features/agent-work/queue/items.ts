@@ -1,6 +1,7 @@
 import {
   inboxItemMachine,
   inboxSources,
+  sessionKeys,
   subscriptionLimits,
   subscriptionTiming,
   triggerRegistry,
@@ -13,10 +14,11 @@ import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control
 import type { DatabaseExecutor } from "../../../core/executor";
 import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
+import { agentTurns } from "../turns/turns.schema";
 import { agentColumns, type SessionRow } from "./sessions";
 import { agentSessions } from "./sessions.schema";
 import { agentWorkItems } from "./work-items.schema";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 export type ItemRow = typeof agentWorkItems.$inferSelect;
 export type ItemEvent = keyof typeof inboxItemMachine.events;
@@ -73,6 +75,8 @@ export function itemsInSession(
 
 export interface NewWorkItem {
   session: SessionRow;
+  parentTurnId?: string;
+  followThreadId?: string;
   source: InboxSource;
   sourceRef: InboxSourceRef;
   dedupeKey: string;
@@ -141,6 +145,7 @@ async function mergeSubscriptionEvents(
   item: NewWorkItem,
   ref: SubscriptionRef,
   now: Date,
+  goalTurnId: string | null,
 ): Promise<ItemRow | undefined> {
   const [open] = await db
     .select()
@@ -148,6 +153,7 @@ async function mergeSubscriptionEvents(
     .where(
       and(
         eq(agentWorkItems.sessionId, item.session.id),
+        goalTurnId ? eq(agentWorkItems.goalTurnId, goalTurnId) : isNull(agentWorkItems.goalTurnId),
         eq(agentWorkItems.source, "subscription_event"),
         eq(agentWorkItems.status, "pending"),
         isNull(agentWorkItems.turnId),
@@ -197,7 +203,7 @@ async function mergeSubscriptionEvents(
         now,
       );
   }
-  return updated ?? mergeSubscriptionEvents(db, item, ref, now);
+  return updated ?? mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
 }
 
 async function mergeThreadContext(
@@ -251,19 +257,56 @@ async function mergeThreadContext(
   return updated;
 }
 
+async function inheritedGoal(db: DatabaseExecutor, item: NewWorkItem) {
+  const { session, followThreadId, sourceRef: ref } = item;
+  const taskUpdate = session.kind === "task" && ref.source === "subscription_event";
+  // The peer is evidence, not a new budget for an existing assignment.
+  const parentTurnId = taskUpdate ? undefined : item.parentTurnId;
+  const follow = taskUpdate || followThreadId;
+  if (!parentTurnId && !follow && ref.source !== "epoch") return null;
+  const origin = followThreadId
+    ? sql`(select id from ${agentSessions}
+    where user_agent_id=${session.userAgentId} and organization_id=${session.organizationId}
+    and key=${sessionKeys.thread(followThreadId)})`
+    : session.id;
+  const [parent] = await db
+    .select({ id: agentTurns.id, goal: agentTurns.goalTurnId })
+    .from(agentTurns)
+    .where(
+      and(
+        eq(agentTurns.organizationId, session.organizationId),
+        parentTurnId ? eq(agentTurns.id, parentTurnId) : eq(agentTurns.sessionId, origin),
+        parentTurnId && ref.source !== "subscription_event"
+          ? eq(agentTurns.sessionId, session.id)
+          : undefined,
+        follow && !parentTurnId
+          ? sql`exists (select 1 from ${agentWorkItems} assignment
+        where assignment.turn_id=${agentTurns.id} and assignment.source=${taskUpdate ? "record_event" : "owner_message"}
+        and assignment.status not in ('dropped','expired','superseded'))`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
+    .limit(1);
+  if (!parent) return parentTurnId ? undefined : null;
+  return parent.goal ?? parent.id;
+}
+
 export async function enqueue(
   db: DatabaseExecutor,
   item: NewWorkItem,
   now: Date,
 ): Promise<ItemRow | undefined> {
   const ref = item.sourceRef;
+  const goalTurnId = await inheritedGoal(db, item);
+  if (goalTurnId === undefined) return;
   const passive = ref.source === "thread_context";
   if (passive) {
     const merged = await mergeThreadContext(db, ref, now);
     if (merged) return merged;
   }
   if (ref.source === "subscription_event") {
-    const merged = await mergeSubscriptionEvents(db, item, ref, now);
+    const merged = await mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
     if (merged) return merged;
   }
   let availableAt = item.availableAt ?? now;
@@ -278,6 +321,7 @@ export async function enqueue(
     .values({
       ...agentColumns(item.session),
       sessionId: item.session.id,
+      goalTurnId,
       source: item.source,
       sourceRef: item.sourceRef,
       body: item.body ?? null,
@@ -293,7 +337,7 @@ export async function enqueue(
     .returning();
   if (row) trackWorkAdmitted(db, row, now);
   if (!row && ref.source === "subscription_event" && ref.thread) {
-    const merged = await mergeSubscriptionEvents(db, item, ref, now);
+    const merged = await mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
     if (merged) return merged;
     const [duplicate] = await db
       .select({ id: agentWorkItems.id })

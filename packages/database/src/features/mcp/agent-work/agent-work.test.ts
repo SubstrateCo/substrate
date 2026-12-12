@@ -5,10 +5,11 @@ import { maxPendingWakes, parseRoutineApprovalPath } from "@substrate/contracts/
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
-import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
+import { executeAgentTool, unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -22,7 +23,18 @@ async function liveAgent() {
     input: WorkspaceApiRequest["input"],
     turn: { turnId: string; attempt: number },
   ) => {
-    const { result } = await executeAgentTool(f.db, caller, tool, input, turn);
+    const { result } =
+      tool === "create_routine" || tool === "update_routine" || tool === "delete_routine"
+        ? await executeOwnerInstruction(
+            f.db,
+            x.owner,
+            caller,
+            tool,
+            input,
+            turn,
+            unexpectedFileReader,
+          )
+        : await executeAgentTool(f.db, caller, tool, input, turn);
     if ("pending" in result) throw new Error(`${tool} waits for approval`);
     // SAFETY: execution parses its payload with the output schema registered for K.
     return result.output as McpOutput<K>;
@@ -203,8 +215,11 @@ test("routines change only in interactive turns, and the agent's routines wait f
     routineId: created.routineId,
     routineRevision: 2,
   });
-  const background = await x.turn(routineTurn({ conversationId: x.dm.id, threadId: null }));
-  expect((await x.call("list_routines", {}, background)).items).toHaveLength(1);
+  const background = await x.turn({
+    ...routineTurn({ conversationId: x.dm.id, threadId: null }),
+    approvedReport: true,
+  });
+  expect(await rejection(x.call("list_routines", {}, background))).toBeInstanceOf(ValidationError);
   const refused = await rejection(
     x.call("delete_routine", { routineId: created.routineId }, background),
   );

@@ -265,8 +265,87 @@ test("a wake the agent set reaches it as its own note", async () => {
   expect(command.input.text).toContain("Your note:\nCheck whether the invoice was paid.</item>");
 });
 
+test("an owner assignment cannot inherit ambient access from an interactive turn", async () => {
+  const f = await started();
+  const session = f.control.session("dm", crypto.randomUUID());
+  const assignment = f.control.item(
+    session.id,
+    { source: "record_event", entityId: crypto.randomUUID(), activityId: crypto.randomUUID() },
+    "New assignment.",
+  );
+  const turn = f.control.queueTurn({ session, items: [assignment] });
+  await f.hint();
+  expect(f.turnCommand(turn.turn.id)).toMatchObject({
+    mode: "interactive",
+    isolation: "host-tools",
+  });
+  expect(f.commands.find((entry) => entry.type === "open")).toMatchObject({
+    isolation: "host-tools",
+    mcpServers: [],
+  });
+});
+
+test("an assignment waits for its own isolated turn when an interactive workspace session is live", async () => {
+  const f = await started({ capabilities: { steer: true } });
+  const sent = await f.message();
+  const item = f.control.item(
+    sent.sessionId,
+    {
+      source: "record_event",
+      entityId: crypto.randomUUID(),
+      activityId: crypto.randomUUID(),
+    },
+    "New assignment.",
+  );
+  f.control.waiting.push(item);
+  await f.hint();
+  expect(
+    f.commands.some((command) => command.type === "steer" && command.inputId === item.id),
+  ).toBe(false);
+  expect(f.control.waiting).toContainEqual(
+    expect.objectContaining({ id: item.id, status: "pending" }),
+  );
+});
+
+test("a direct request without a native grant runs only with leased tools", async () => {
+  const f = await started({ nativeAccess: "host-tools" });
+  const sent = await f.message();
+  expect(f.turnCommand(sent.turnId)).toMatchObject({
+    mode: "interactive",
+    isolation: "host-tools",
+  });
+  expect(f.commands.find((entry) => entry.type === "open")).toMatchObject({
+    isolation: "host-tools",
+    mcpServers: [],
+  });
+});
+
+test("an unsupported background profile ends visibly without dispatch or a permissive retry", async () => {
+  const f = await started({ capabilities: { noAskProfile: false } });
+  const session = f.control.session("dm", crypto.randomUUID());
+  const wake = f.control.item(
+    session.id,
+    { source: "self_wake", setInTurnId: crypto.randomUUID() },
+    "Check back.",
+  );
+  const turn = f.control.queueTurn({ session, items: [wake] });
+  await f.hint();
+  expect(f.finished(turn.turn.id)).toMatchObject({
+    status: "needs_attention",
+    error: expect.stringContaining("isolated work"),
+  });
+  expect(f.turns()).toHaveLength(0);
+  expect(f.hostCalls("retryLater")).toHaveLength(0);
+});
+
 test("a subscription event runs unattended in the main folder with the server's body", async () => {
   const f = await started();
+  await f.store.mcpConnections.save(
+    organizationId,
+    { id: "files", name: "Files", transport: "stdio", command: "files-mcp" },
+    5,
+  );
+  await f.store.mcpConnections.setAgent(organizationId, agentId, "files", true, 7);
   const subscriptionId = crypto.randomUUID();
   const session = f.control.session("subscription", subscriptionId);
   const body = `Subscription ${subscriptionId}: task ${crypto.randomUUID()}: status changed by member "Dana"`;
@@ -295,6 +374,8 @@ test("a subscription event runs unattended in the main folder with the server's 
   expect(f.commands.find((entry) => entry.type === "open")).toMatchObject({
     sessionId: session.id,
     folder: "main",
+    isolation: "host-tools",
+    mcpServers: [],
   });
 });
 

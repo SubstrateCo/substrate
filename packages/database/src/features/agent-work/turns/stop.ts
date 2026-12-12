@@ -1,4 +1,5 @@
 import {
+  inboxItemMachine,
   turnMachine,
   type TurnInterruption,
   type TurnStatus,
@@ -7,6 +8,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { trackTurnStopRequested } from "../analytics";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { neverStarted, requeueTurn } from "../host/lifecycle/recovery";
 import { inStates } from "../machine-sql";
@@ -16,13 +18,51 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { deleteAgentSubscriptions } from "../subscriptions/subscriptions";
 import { agentTurns } from "./turns.schema";
-import { and, eq, getTableColumns, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+
+export async function dropContinuations(
+  db: DatabaseExecutor,
+  turns: Pick<TurnRow, "id" | "sessionId" | "goalTurnId">[],
+) {
+  if (!turns.length) return;
+  await db
+    .update(agentWorkItems)
+    .set({ status: inboxItemMachine.events.drop.to, reason: "turn_stopped" })
+    .where(
+      and(
+        inArray(
+          agentWorkItems.sessionId,
+          turns.map((turn) => turn.sessionId),
+        ),
+        inArray(agentWorkItems.status, claimableStatuses),
+        inStates(agentWorkItems.status, inboxItemMachine.from("drop")),
+        inArray(agentWorkItems.source, ["self_wake", "recovery", "epoch"]),
+        or(
+          and(
+            eq(agentWorkItems.source, "epoch"),
+            or(
+              isNull(agentWorkItems.goalTurnId),
+              inArray(
+                agentWorkItems.goalTurnId,
+                turns.map((turn) => turn.goalTurnId ?? turn.id),
+              ),
+            ),
+          ),
+          inArray(
+            sql`coalesce(${agentWorkItems.sourceRef}->>'setInTurnId', ${agentWorkItems.sourceRef}->>'turnId')`,
+            turns.map((turn) => turn.id),
+          ),
+        ),
+      ),
+    );
+}
 
 export async function stopTurns(
   db: DatabaseExecutor,
   where: SQL | undefined,
   interruption: TurnInterruption,
 ) {
+  const now = new Date();
   const stopped = await db
     .update(agentTurns)
     .set({ status: turnMachine.events.stop.to, interruption })
@@ -30,40 +70,27 @@ export async function stopTurns(
       and(
         where,
         inStates(agentTurns.status, turnMachine.from("stop")),
-        ne(agentTurns.status, "stopping"),
+        or(
+          ne(agentTurns.status, "stopping"),
+          interruption === "stop"
+            ? sql`${agentTurns.interruption} is distinct from 'stop'`
+            : undefined,
+        ),
       ),
     )
     .returning({
       ...getTableColumns(agentTurns),
       previous: sql<TurnStatus>`old.status`,
     });
-  if (interruption === "stop" && stopped.length) {
-    const wakes = await db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.source, "self_wake"),
-          eq(agentWorkItems.status, "pending"),
-          inArray(
-            sql`${agentWorkItems.sourceRef}->>'setInTurnId'`,
-            stopped.map((turn) => turn.id),
-          ),
-        ),
-      );
-    await setItemStatus(
-      db,
-      wakes.map((wake) => wake.id),
-      "drop",
-      { reason: "turn_stopped" },
-    );
-  }
-  for (const turn of stopped)
+  if (interruption === "stop") await dropContinuations(db, stopped);
+  for (const turn of stopped) {
+    trackTurnStopRequested(db, turn, now);
     effectsFor(db).hint({
       audience: realtimeKeys.user(turn.ownerUserId),
       domain: "agent-work",
       workOrganizationId: turn.organizationId,
     });
+  }
   await hintTurnPresence(
     db,
     stopped.filter((turn) => isPresent(turn.previous)),

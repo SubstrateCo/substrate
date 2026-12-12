@@ -98,7 +98,12 @@ function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], remov
 }
 
 /** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
-export function createScopedMemory(context: MemoryContext, agentId: string, budget?: MemoryBudget) {
+export function createScopedMemory(
+  context: MemoryContext,
+  agentId: string,
+  budget?: MemoryBudget,
+  excludePrivate = false,
+) {
   let loaded: Promise<MemoryEntry[]> | undefined;
   const shown = new Set<string>();
   return async (source: HostItem, item: EnvelopeItem) => {
@@ -106,12 +111,9 @@ export function createScopedMemory(context: MemoryContext, agentId: string, budg
     const subscriptionId = "subscriptionId" in ref ? ref.subscriptionId : undefined;
     const routineId = "routineId" in ref ? ref.routineId : undefined;
     if (!subscriptionId && !routineId && ref.source !== "subscription_review") return item;
-    const entries = await (loaded ??= context.store.memories.list(
-      context.organizationId,
-      agentId,
-      undefined,
-      context.now(),
-    ));
+    const entries = await (loaded ??= context.store.memories
+      .list(context.organizationId, agentId, undefined, context.now())
+      .then((rows) => (excludePrivate ? rows.filter((entry) => !entry.originPrivate) : rows)));
     const keys =
       ref.source === "subscription_review"
         ? [
