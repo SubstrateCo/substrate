@@ -1,8 +1,9 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AgentWorkHeaderContext } from "./agent-work-context";
+import { useLiveListMotion } from "@/components/motion/use-live-list-motion";
 import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PersonRow } from "@/components/people/person-row";
@@ -20,6 +21,74 @@ export type HeaderAgentActivity = {
   status: ReactNode;
   row?: ReactNode;
 };
+
+type AgentGroup = { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] };
+
+function agentRow(agent: HeaderAgentActivity) {
+  return (
+    <Fragment key={agent.id}>
+      {agent.row ?? (
+        <PersonRow
+          actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
+          mood={agent.mood ?? undefined}
+          status={agent.status}
+        />
+      )}
+    </Fragment>
+  );
+}
+
+function OwnedActivityList({
+  owner,
+  agents,
+}: {
+  owner: NonNullable<HeaderAgentActivity["owner"]>;
+  agents: HeaderAgentActivity[];
+}) {
+  const list = useLiveListMotion(agents.map((agent) => agent.id));
+  return agents.some((agent) => agent.row) ? (
+    <ul ref={list} tabIndex={-1} aria-label={`Agents of ${owner.name}`} className="relative">
+      {agents.map(agentRow)}
+    </ul>
+  ) : (
+    <OwnedAgentsList ref={list} tabIndex={-1} ownerName={owner.name}>
+      {agents.map(agentRow)}
+    </OwnedAgentsList>
+  );
+}
+
+function ActivityList({ groups }: { groups: Map<string, AgentGroup> }) {
+  const list = useLiveListMotion(
+    [...groups].flatMap(([key, { owner, agents }]) =>
+      owner ? [key, `${key}:agents`] : agents.map((agent) => agent.id),
+    ),
+    {
+      resize: true,
+      membership: [...groups.values()].flatMap(({ agents }) => agents.map((agent) => agent.id)),
+    },
+  );
+  return (
+    <ul
+      ref={list}
+      tabIndex={-1}
+      className="relative max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1 [&_[data-slot=item]]:py-1.5"
+    >
+      {[...groups].flatMap(([key, { owner, agents }]) =>
+        owner
+          ? [
+              <PersonRow
+                key={key}
+                actor={{ kind: "person", name: owner.name, image: owner.image ?? null }}
+              />,
+              <li key={`${key}:agents`}>
+                <OwnedActivityList owner={owner} agents={agents} />
+              </li>,
+            ]
+          : agents.map(agentRow),
+      )}
+    </ul>
+  );
+}
 
 export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
   return useContext(AgentWorkHeaderContext)?.(threadId);
@@ -54,10 +123,7 @@ export function HeaderActivity({
     );
   }
   const agents = [...byAgent.values()];
-  const groups = new Map<
-    string,
-    { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] }
-  >();
+  const groups = new Map<string, AgentGroup>();
   for (const agent of agents) {
     const key = agent.owner ? `owner:${agent.owner.userId}` : `agent:${agent.id}`;
     const group = groups.get(key);
@@ -76,15 +142,6 @@ export function HeaderActivity({
     }, 150);
   };
   const label = `${agents.length} working`;
-  const row = (agent: HeaderAgentActivity) =>
-    agent.row ?? (
-      <PersonRow
-        key={agent.id}
-        actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
-        mood={agent.mood ?? undefined}
-        status={agent.status}
-      />
-    );
   const summary = (
     <span className="inline-flex items-center gap-2">
       <ActorAvatarStack
@@ -147,25 +204,7 @@ export function HeaderActivity({
           if (mode === "hover") event.preventDefault();
         }}
       >
-        <ul className="max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1 [&_[data-slot=item]]:py-1.5">
-          {[...groups].flatMap(([key, { owner, agents: owned }]) =>
-            owner
-              ? [
-                  <PersonRow
-                    key={key}
-                    actor={{ kind: "person", name: owner.name, image: owner.image ?? null }}
-                  />,
-                  <li key={`${key}:agents`}>
-                    {owned.some((agent) => agent.row) ? (
-                      <ul aria-label={`Agents of ${owner.name}`}>{owned.map(row)}</ul>
-                    ) : (
-                      <OwnedAgentsList ownerName={owner.name}>{owned.map(row)}</OwnedAgentsList>
-                    )}
-                  </li>,
-                ]
-              : owned.map(row),
-          )}
-        </ul>
+        <ActivityList groups={groups} />
       </PopoverContent>
     </Popover>
   );
