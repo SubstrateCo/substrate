@@ -229,11 +229,25 @@ describe("owner reply through the server queue and AI SDK", () => {
     await x.bob.sendMessage(channel.id, "I'll help", root.id);
     const shared = await send("Can you finish?");
     await resolve();
-    expect(model.calls).toHaveLength(1);
-    expect((await deliveries(shared.id)).map((item) => item.source)).toEqual([
-      "subscription_event",
-      "subscription_event",
+    await resolve();
+    expect(model.calls).toHaveLength(2);
+    expect(await deliveries(shared.id)).toMatchObject([
+      { userAgentId: winner.agentId, source: "owner_message" },
     ]);
+  });
+
+  test("a gateway outage leaves a teammate reply on its normal subscription delay", async () => {
+    const { x, channel, root, send, deliveries } = await thread();
+    await send(`@[agent:${x.agent.actorId}] Keep watching`);
+    const reply = await x.bob.sendMessage(channel.id, "Planner, can you check?", root.id);
+    const model = mockDecision("agent_0", async () => {
+      throw new Error("offline");
+    });
+    await Effect.runPromise(work(model));
+    expect(model.calls).toHaveLength(1);
+    const items = await deliveries(reply.id);
+    expect(items).toMatchObject([{ source: "subscription_event", userAgentId: x.agent.agentId }]);
+    expect(items[0]!.availableAt.getTime()).toBeGreaterThan(Date.now());
   });
 
   test("invalid selection and revoked eligibility never fall through to a follow", async () => {

@@ -346,7 +346,11 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     matches: SubscriptionMatch[],
     at?: Date,
     origin: EventOrigin = { agentHops: 0 },
-    options: { addressedAgents?: ReadonlySet<string>; renewAutomatic?: boolean } = {},
+    options: {
+      addressedAgents?: ReadonlySet<string>;
+      directActors?: ReadonlySet<string>;
+      renewAutomatic?: boolean;
+    } = {},
   ): Effect.fn.Return<RealtimeHint[], WorkFailure> {
     const now = at ?? (yield* DateTime.nowAsDate);
     const { agentHops, originTurnId, upstream } = origin;
@@ -456,6 +460,7 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
       for (const [threadId, events] of groups) {
         const trigger: SubscriptionTrigger = {
           type: "subscription",
+          addressed: options.directActors?.has(actorEntityId),
           observationSuppressed:
             subscription.automaticSlot === null &&
             subscription.scope !== "responsible" &&

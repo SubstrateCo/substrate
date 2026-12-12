@@ -230,20 +230,27 @@ const admitSourceThreadComment = Effect.fn("admitSourceThreadComment")(function*
  * or in a thread. The loop rules of record events apply. Agents already receiving this message
  * through message admission do not also receive it through a subscription.
  */
-const admitConversationMessage = Effect.fn("admitConversationMessage")(function* (
+export const admitConversationMessage = Effect.fn("admitConversationMessage")(function* (
   db: DatabaseExecutor,
   message: Message,
   writer: EventWriter,
-  addressedAgents: ReadonlySet<string>,
-  addressedOwner?: string,
+  options: {
+    addressedAgents?: ReadonlySet<string>;
+    addressedOwner?: string;
+    directActors?: ReadonlySet<string>;
+    selectedActor?: string;
+  },
 ) {
+  const { addressedAgents, addressedOwner, selectedActor } = options;
+  const directActors = selectedActor ? new Set([selectedActor]) : options.directActors;
   const matches = (yield* step(() => conversationCandidates(db, message.conversationId)))
+    .filter((subscription) => !selectedActor || subscription.agentActorEntityId === selectedActor)
     // A follow must not turn an owner request for one agent into a broadcast.
     .filter(
       (subscription) =>
         subscription.automaticSlot === null ||
         subscription.ownerUserId !== addressedOwner ||
-        addressedAgents.has(subscription.userAgentId),
+        addressedAgents?.has(subscription.userAgentId),
     )
     .filter(
       (subscription) =>
@@ -275,6 +282,7 @@ const admitConversationMessage = Effect.fn("admitConversationMessage")(function*
     hints.push(
       ...(yield* admitSubscriptionMatchesEffect(db, organizationId, group, undefined, hops, {
         addressedAgents,
+        directActors,
         renewAutomatic: writer.kind === "human",
       })),
     );
@@ -320,6 +328,16 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   );
   if (reply?.answered) suppressFollows.add(reply.answered);
   if (pendingAddress) {
+    if (threadDiscussionOrganizationId && address?.kind === "decide" && address.shared)
+      hints.push(
+        ...(yield* admitSourceThreadComment(
+          db,
+          threadDiscussionOrganizationId,
+          message,
+          { actorEntityId: message.authorActorEntityId, kind: author.kind },
+          suppressFollows,
+        )),
+      );
     const due = yield* Clock.currentTimeMillis;
     yield* step(() =>
       db
@@ -361,19 +379,19 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
       )),
     );
   if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
+    const directActors =
+      author.kind === "human" ? mentionedAgents(message.body) : new Set<string>();
+    if (reply?.actorId) directActors.add(reply.actorId);
     const ownerRequest =
       suppressFollows.size > 0 ||
       items.some((item) => item.source === "owner_message") ||
-      (author.kind === "human" &&
-        (reply?.actorId !== undefined || mentionedAgents(message.body).size > 0));
+      directActors.size > 0;
     hints.push(
-      ...(yield* admitConversationMessage(
-        db,
-        message,
-        writer,
-        addressed,
-        ownerRequest ? scope.userId : undefined,
-      )),
+      ...(yield* admitConversationMessage(db, message, writer, {
+        addressedAgents: addressed,
+        addressedOwner: ownerRequest ? scope.userId : undefined,
+        directActors,
+      })),
     );
   }
   return hints;

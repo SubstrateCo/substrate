@@ -95,7 +95,11 @@ export interface NewWorkItem {
 }
 
 /** How subscription events batch: no turn starts before earliestStart, which the rate limit sets. */
-export type SubscriptionBatch = { earliestStart: Date | null; agentHops: number };
+export type SubscriptionBatch = {
+  earliestStart: Date | null;
+  agentHops: number;
+  addressed?: boolean;
+};
 
 type SubscriptionRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 type EventIds = Pick<SubscriptionRef, "activityIds" | "messageIds" | "more">;
@@ -133,12 +137,18 @@ function subscriptionTimes(
   firstEventAt: Date,
   batch: SubscriptionBatch | undefined,
   ref: SubscriptionRef,
+  deadline?: Date,
 ) {
+  if (batch?.addressed) {
+    const availableAt = batch.earliestStart ? latest(now, batch.earliestStart) : now;
+    return { availableAt, deadlineAt: availableAt };
+  }
   const reply = ref.thread && !ref.thread.root;
-  const window = later(
+  const end = later(
     firstEventAt,
     reply ? subscriptionTiming.replyBatchWindowMs : subscriptionTiming.batchWindowMs,
   );
+  const window = deadline ? earliest(end, deadline) : end;
   const debounced = earliest(
     later(now, reply ? subscriptionTiming.replyDebounceMs : subscriptionTiming.debounceMs),
     window,
@@ -192,7 +202,7 @@ const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
         .update(agentWorkItems)
         .set({
           sourceRef,
-          ...subscriptionTimes(now, open.createdAt, item.batch, sourceRef),
+          ...subscriptionTimes(now, open.createdAt, item.batch, sourceRef, open.deadlineAt),
           agentHops: Math.max(open.agentHops, item.batch?.agentHops ?? 0),
         })
         .where(

@@ -5,6 +5,7 @@ import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { createMessagingService } from "../../messaging/service";
+import { claimThreadReply } from "./messages/decision";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -76,6 +77,9 @@ test("other people's and other agents' thread messages join the live thread turn
   await x.item(session, { ...batch!.sourceRef }, { availableAt: new Date(0) });
   expect(await x.claim()).toEqual([]);
   const after = await x.bob.sendMessage(x.channel.id, "After the turn", x.root.id);
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.messageId).toBe(after.id);
+  await decision!.complete("none");
   expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([
     expect.objectContaining({ sourceRef: expect.objectContaining({ messageIds: [after.id] }) }),
   ]);

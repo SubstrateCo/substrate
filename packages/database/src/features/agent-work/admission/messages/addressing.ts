@@ -91,13 +91,8 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
   );
   if (!authors[0]?.hasAgentMember && !authors.some((row) => row.owner))
     return { kind: "human-only" as const, agents: [] };
-  if (
-    authors.length < 2 ||
-    authors.some(
-      (row) => row.organizationId !== organizationId || (row.userId ?? row.owner) !== author.userId,
-    )
-  )
-    return;
+  if (authors.some((row) => row.organizationId !== organizationId)) return;
+  const shared = authors.some((row) => (row.userId ?? row.owner) !== author.userId);
   const ids = authors.filter((row) => row.owner).map((row) => row.id);
   if (!ids.length) return;
   // Do not truncate the candidate list or let an oversized decision fall through to follows.
@@ -106,6 +101,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
     db
       .select({
         actorId: actors.entityId,
+        ownerUserId: userAgents.userId,
         homeDeviceId: userAgents.homeDeviceId,
         proactiveEnabled: userAgents.proactiveEnabled,
         name: userAgents.name,
@@ -121,7 +117,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
         and(
           liveAgentMember(message.conversationId),
           inArray(actors.entityId, ids),
-          eq(userAgents.userId, author.userId),
+          eq(actors.organizationId, organizationId),
           eq(userAgents.enabled, true),
           isNull(userAgents.deletedAt),
           visibleConversations(db, { organizationId, userId: author.userId }),
@@ -129,14 +125,16 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
       )
       .orderBy(actors.entityId),
   );
+  const decide = shared || ids.length > 1;
   if (
     eligible.length !== ids.length ||
-    (ids.length > 1 && eligible.some((agent) => !agent.homeDeviceId)) ||
-    (ids.length > 1 && !eligible.some((agent) => agent.proactiveEnabled))
+    (decide && eligible.some((agent) => !agent.homeDeviceId)) ||
+    (decide && !eligible.some((agent) => agent.proactiveEnabled))
   )
     return { kind: "blocked" as const, agents: eligible };
   return {
-    kind: eligible.length === 1 ? ("direct" as const) : ("decide" as const),
+    kind: decide ? ("decide" as const) : ("direct" as const),
+    shared,
     agents: eligible,
   };
 });

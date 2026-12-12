@@ -127,6 +127,7 @@ export type RecordTrigger = {
 /** Record events or discussion messages that matched one of the agent's subscriptions. */
 export type SubscriptionTrigger = {
   type: "subscription";
+  addressed?: boolean;
   originTurnId?: string;
   responsibleTaskId?: string;
   observationSuppressed?: boolean;
@@ -444,6 +445,7 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
     ),
     body: null,
     batch: {
+      addressed: trigger.addressed,
       earliestStart: subscriptionEarliestStart(subscription.scope, subscription.burstFullAt),
       agentHops: trigger.agentHops,
     },

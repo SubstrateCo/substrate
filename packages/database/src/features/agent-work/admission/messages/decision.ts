@@ -7,12 +7,13 @@ import { messagingConversations, messagingMessages } from "../../../messaging/sc
 import { runWorkflow, step } from "../../workflow";
 import { admitEffect, lockedWorkspaces, type MessageTrigger } from "../admission";
 import { addressedText, threadAddressEffect } from "./addressing";
+import { admitConversationMessage } from "./router";
 import { and, desc, eq, isNull, lte, or } from "drizzle-orm";
 import { Effect } from "effect";
 
 export type AddressPacket = {
   agents: string[];
-  context: { speaker: number | "owner"; text: string }[];
+  context: { speaker: number | "sender" | "other"; text: string }[];
   reply: string;
 };
 
@@ -40,13 +41,13 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
   );
   if (!row?.userId || !row.message.threadId) return;
   const { message } = row;
-  const trigger: MessageTrigger = {
+  const trigger = {
     type: "message",
     message,
     author: { kind: "human", userId: row.userId },
     organizationId: message.authorOrganizationId,
     conversationKind: row.kind,
-  };
+  } satisfies MessageTrigger;
   const unresolved = { trigger, owner: row.userId, packet: undefined, agents: undefined };
   if (
     now.getTime() - message.createdAt.getTime() > 300_000 ||
@@ -81,16 +82,15 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     context: history
       .slice(1)
       .reverse()
-      .map((item) => ({
-        speaker:
-          item.actor === message.authorActorEntityId
-            ? "owner"
-            : address.agents.findIndex((agent) => agent.actorId === item.actor),
-        text: item.text.slice(0, 512),
-      })),
+      .map((item) => {
+        const index = address.agents.findIndex((agent) => agent.actorId === item.actor);
+        const human = item.actor === message.authorActorEntityId ? "sender" : "other";
+        const speaker = index < 0 ? human : index;
+        return { speaker, text: item.text.slice(0, 512) };
+      }),
     reply: addressedText(message.body).slice(0, 1024),
   };
-  if (!packet.reply || packet.context.some((item) => item.speaker === -1)) return unresolved;
+  if (!packet.reply) return unresolved;
   return { trigger, packet, agents: address.agents, owner: row.userId };
 });
 
@@ -100,7 +100,7 @@ export async function claimThreadReply(db: Database, now = new Date()) {
   if (!claim) return;
   const { messageId, lease, before, analytics } = claim;
   const complete = (
-    selected: number | "none" | null,
+    selected: number | "none" | "unavailable" | null,
     finished = new Date(),
     overhead?: { tokens: number; elapsedMs: number },
   ) =>
@@ -150,7 +150,7 @@ const completeReply = Effect.fn("completeReply")(function* (
   messageId: string,
   lease: Date,
   before: Effect.Success<ReturnType<typeof evidence>>,
-  selected: number | "none" | null,
+  selected: number | "none" | "unavailable" | null,
   finished: Date,
   overhead?: { tokens: number; elapsedMs: number },
 ) {
@@ -173,9 +173,25 @@ const completeReply = Effect.fn("completeReply")(function* (
     JSON.stringify([current.packet, current.agents]) ===
       JSON.stringify([before.packet, before.agents])
   ) {
-    if (selected === "none") return "quiet" as const;
-    const target = selected !== null && Number.isInteger(selected) && current.agents[selected];
-    if (target && target.proactiveEnabled) {
+    const ambient = selected === "none" || selected === "unavailable";
+    const target = ambient || selected === null ? undefined : current.agents[selected];
+    if (ambient || (target && target.proactiveEnabled && target.ownerUserId !== current.owner)) {
+      const actorId = target?.actorId;
+      const message = current.trigger.message;
+      const passive = ambient ? yield* admitEffect(tx, [current.trigger], finished) : undefined;
+      for (const hint of passive?.hints ?? []) effectsFor(tx).hint(hint);
+      const hints = yield* admitConversationMessage(
+        tx,
+        message,
+        { actorEntityId: message.authorActorEntityId, kind: "human" },
+        actorId
+          ? { selectedActor: actorId }
+          : { addressedAgents: new Set(passive?.items.map((item) => item.userAgentId)) },
+      );
+      for (const hint of hints) effectsFor(tx).hint(hint);
+      if (hints.length || passive?.items.length) return "admitted" as const;
+      if (selected === "none" || actorId) return "quiet" as const;
+    } else if (target && target.proactiveEnabled && target.ownerUserId === current.owner) {
       const { hints, items } = yield* admitEffect(
         tx,
         [{ ...current.trigger, implicitActorId: target.actorId, inferred: true, overhead }],
