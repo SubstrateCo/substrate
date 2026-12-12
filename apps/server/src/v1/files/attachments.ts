@@ -4,7 +4,6 @@ import type {
   taskAttachmentTarget,
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
-import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -12,7 +11,7 @@ import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { imagePreview } from "./agent-file-reader";
 import type { ImageCodec } from "./images/codec";
-import { mediaContent, type PlaybackRequest } from "./media-content";
+import { mediaContent, streamContent, type PlaybackRequest } from "./media-content";
 import type { z } from "zod";
 
 export function createAttachmentService({
@@ -63,11 +62,12 @@ export function createAttachmentService({
       scope: WorkspaceScope,
       entityId: string,
       input: z.output<typeof recordAttachmentRequest>,
+      request: PlaybackRequest,
     ) {
       return serviceResult(async () => {
         const file = await scope.repositories.files.content(entityId, input.attachmentId);
         return {
-          bytes: await storage.read(file.objectKey, MAX_FILE_BYTES),
+          ...(await streamContent(storage, file, request)),
           filename: file.filename,
         };
       });
@@ -107,11 +107,12 @@ export function createAttachmentService({
     messageAttachmentContent(
       scope: WorkspaceScope,
       input: z.output<typeof messageAttachmentRequest>,
+      request: PlaybackRequest,
     ) {
       return serviceResult(async () => {
         const file = await scope.repositories.files.messageContent(input);
         return {
-          bytes: await storage.read(file.objectKey, MAX_FILE_BYTES),
+          ...(await streamContent(storage, file, request)),
           filename: file.filename,
         };
       });

@@ -15,7 +15,13 @@ function previewApp() {
   const { attachments, library } = fixture.services;
   attachments.messageAttachmentPreview = async () => (allowed ? bytes() : denied());
   attachments.messageAttachmentContent = async () =>
-    success({ bytes: new TextEncoder().encode("original"), filename: "photo.png" });
+    success({
+      body: new Response("original").body,
+      length: 8,
+      status: 200,
+      contentType: "image/png",
+      filename: "photo.png",
+    });
   library.image = async () => (allowed ? bytes() : denied());
   library.content = async () => success({ url: "https://storage.test/signed" });
   return {

@@ -16,7 +16,8 @@ export async function createTemporaryFile(input: TemporaryFileInput): Promise<Pr
   try {
     const file = new File(directory, input.filename);
     file.create();
-    file.write(input.bytes);
+    if (input.bytes instanceof Uint8Array) file.write(input.bytes);
+    else await input.bytes.pipeTo(file.writableStream());
     return {
       uri: file.uri,
       release: () => {

@@ -1,6 +1,8 @@
 import { MAX_ATTACHMENTS } from "@substrate/contracts/files/attachments";
-import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
+import { uploadLimit } from "@substrate/contracts/files/input";
 import { ApiError } from "@substrate/contracts/http-result";
+
+import { useQuery } from "@tanstack/react-query";
 
 import { useEffect, useState } from "react";
 
@@ -10,6 +12,7 @@ import {
   type AttachmentUploadEvent,
 } from "./attachment-upload-machine";
 import { uploadAttachment } from "@/api/files/attachments";
+import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { Effect, Fiber, Semaphore } from "effect";
 
 export type AttachmentDraft = Omit<AttachmentUploadDraft, "attempt">;
@@ -40,7 +43,15 @@ function createUploads() {
   };
 }
 
-export function useAttachmentUploads(existingCount = 0) {
+export function useUploadLimit(organizationId: string) {
+  const organization = useQuery({
+    ...currentOrganizationQueryOptions(organizationId),
+    enabled: false,
+  });
+  return uploadLimit(organization.data?.billing?.state ?? "trial");
+}
+
+export function useAttachmentUploads(limit: ReturnType<typeof uploadLimit>, existingCount = 0) {
   const [items, setItems] = useState<AttachmentUploadDraft[]>([]);
   const [uploads] = useState(createUploads);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +80,8 @@ export function useAttachmentUploads(existingCount = 0) {
             const error = failure._tag === "UploadFailed" ? failure.cause : undefined;
             if (error instanceof ApiError && error.code === "STORAGE_QUOTA_EXCEEDED")
               setError(error.userMessage ?? "The workspace is out of file storage.");
+            if (error instanceof ApiError && error.code === "INVALID_INPUT" && error.userMessage)
+              setError(error.userMessage);
             update({ type: "fail", attempt: item.attempt });
           },
         }),
@@ -81,8 +94,8 @@ export function useAttachmentUploads(existingCount = 0) {
       setError("You can attach up to 10 files.");
       return;
     }
-    if (files.some((file) => !file.size || file.size > MAX_FILE_BYTES)) {
-      setError("Choose files between 1 byte and 5 MiB each.");
+    if (files.some((file) => !file.size || file.size > limit.bytes)) {
+      setError(`Choose files between 1 byte and ${limit.label} each.`);
       return;
     }
     const added = files.map((file): AttachmentUploadDraft => ({
@@ -96,6 +109,7 @@ export function useAttachmentUploads(existingCount = 0) {
     added.forEach(start);
   };
   return {
+    limitLabel: limit.label,
     items,
     error,
     add,

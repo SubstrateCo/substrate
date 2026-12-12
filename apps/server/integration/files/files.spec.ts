@@ -16,6 +16,30 @@ import { expect, type APIResponse } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 const origin = appOrigin;
+test("a trial can publish files above the picture cap but cannot get an oversized upload ticket", async ({
+  actors: { owner },
+  request,
+}) => {
+  const tooLarge = await owner.request.post(`${root}/uploads`, {
+    headers: { origin },
+    data: {
+      purpose: "file",
+      filename: "large.bin",
+      contentType: "application/octet-stream",
+      size: 100 * 1024 ** 2 + 1,
+    },
+  });
+  expect(tooLarge.status()).toBe(400);
+  await rejected(tooLarge, ["uploadUrl", "uploadId"]);
+  const bytes = Buffer.alloc(6 * 1024 ** 2, 42);
+  const ticket = await createUpload(owner, "file", "large.bin", "application/octet-stream", bytes);
+  await putBytes(request, ticket, bytes);
+  const { fileId } = await result<CompletedUpload>(await complete(owner, ticket));
+  const download = await owner.request.get(`${root}/${fileId}/content`, { maxRedirects: 0 });
+  expect(download.status()).toBe(302);
+  const original = await request.get(download.headers().location!);
+  expect((await original.body()).equals(bytes)).toBe(true);
+});
 test("file endpoints reject unauthenticated requests without exposing upload data", async ({
   request: anonymous,
 }) => {

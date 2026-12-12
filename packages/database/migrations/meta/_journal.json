@@ -449,6 +449,13 @@
       "when": 1797037897824,
       "tag": "0063_agent_attention",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797095364594,
+      "tag": "0064_square_power_man",
+      "breakpoints": true
     }
   ]
 }

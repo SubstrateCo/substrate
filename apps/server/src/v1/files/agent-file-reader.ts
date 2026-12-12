@@ -21,10 +21,12 @@ export async function imagePreview(storage: ObjectStorage, images: ImageCodec, o
   } catch (error) {
     if (!(error instanceof ObjectNotFoundError)) throw error;
   }
-  const preview = await previewAttachmentImage(
-    images,
-    await storage.read(objectKey, MAX_FILE_BYTES),
-  );
+  let preview: Uint8Array | null = null;
+  try {
+    preview = await previewAttachmentImage(images, await storage.read(objectKey, MAX_FILE_BYTES));
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
   await storage.putImmutable(key, preview ?? new Uint8Array(), "image/webp");
   return preview;
 }
@@ -34,7 +36,7 @@ export function storageFileReader(storage: ObjectStorage, images: ImageCodec): F
     try {
       return await storage.read(objectKey, MAX_FILE_BYTES);
     } catch (error) {
-      if (error instanceof ObjectNotFoundError) return null;
+      if (error instanceof ObjectNotFoundError || error instanceof RangeError) return null;
       throw error;
     }
   }

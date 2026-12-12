@@ -42,6 +42,14 @@ export async function mediaContent(
 ): Promise<MediaContent> {
   if (!fileMediaKind(file.contentType))
     throw new ServiceError("INVALID_INPUT", "This file is not audio or video.");
+  return streamContent(storage, file, request);
+}
+
+export async function streamContent(
+  storage: ObjectStorage,
+  file: { objectKey: string; contentType: string; size: number },
+  request: PlaybackRequest,
+): Promise<MediaContent> {
   // HEAD describes the complete representation and must not read its body.
   const range = byteRange(request.ifRange || request.head ? undefined : request.range, file.size);
   if (range === "unsatisfiable")

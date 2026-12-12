@@ -6,7 +6,7 @@ export interface PrivateFile {
 }
 
 export interface TemporaryFileInput {
-  bytes: Uint8Array;
+  bytes: Uint8Array | ReadableStream<Uint8Array>;
   filename: string;
   mimeType: string;
   scope: StorageScope;
@@ -46,7 +46,7 @@ export function createPrivateFileManager(
       signal,
       ...input
     }: Omit<TemporaryFileInput, "bytes"> & {
-      load: (signal: AbortSignal) => Promise<Uint8Array>;
+      load: (signal: AbortSignal) => Promise<TemporaryFileInput["bytes"]>;
       signal?: AbortSignal;
     }): Promise<PrivateFile> {
       const controller = new AbortController();

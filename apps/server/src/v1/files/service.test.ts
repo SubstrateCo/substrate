@@ -61,6 +61,18 @@ function fixture() {
     },
   };
   const storage: ObjectStorage = {
+    async openUpload(key) {
+      const bytes = objects.get(key);
+      if (!bytes) throw new ObjectNotFoundError("Object not found.");
+      return {
+        body: new Response(new Uint8Array(bytes)).body!,
+        async copyTo(destination) {
+          if (objects.get(key) !== bytes) return false;
+          objects.set(destination, bytes.slice());
+          return true;
+        },
+      };
+    },
     stream: () => Promise.reject(new Error("Not used by the file service.")),
     signUpload: async () => ({
       url: "https://s3.test/upload",
@@ -127,6 +139,51 @@ test("legacy picture bytes require a readable normalized picture, never a generi
 });
 
 describe("file workflow", () => {
+  test("large uploads are hashed incrementally and copied without buffering the object", async () => {
+    const f = fixture();
+    const chunk = new Uint8Array(1024 ** 2);
+    f.upload.size = 8 * chunk.length;
+    f.storage.read = async () => {
+      throw new Error("Large uploads cannot use an in-memory read.");
+    };
+    let remaining = 8;
+    let copied = "";
+    f.storage.openUpload = async () => ({
+      body: new ReadableStream(
+        {
+          pull(controller) {
+            if (!remaining) return controller.close();
+            chunk.fill(remaining--);
+            controller.enqueue(chunk);
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+      async copyTo(key) {
+        copied = key;
+        return true;
+      },
+    });
+    expect((await f.service.completeUpload(f.scope, f.id)).success).toBe(true);
+    const hash = new Bun.CryptoHasher("sha256");
+    for (let i = 8; i > 0; i--) hash.update(chunk.fill(i));
+    expect(await f.repository.getReadable(f.scope, f.id)).toMatchObject({
+      sha256: hash.digest("hex"),
+      size: f.upload.size,
+      objectKey: copied,
+    });
+  });
+  test("a replaced temporary object cannot be published under the verified hash", async () => {
+    const f = fixture();
+    f.repository.addCandidate = async () => {
+      f.objects.set(f.upload.temporaryKey, new TextEncoder().encode("other"));
+    };
+    expect(await f.service.completeUpload(f.scope, f.id)).toMatchObject({
+      success: false,
+      error: { code: "CONFLICT" },
+    });
+    expect(await f.repository.getReadable(f.scope, f.id)).toBeNull();
+  });
   test("cleanup acknowledges each successful storage batch with one database write", async () => {
     const f = fixture();
     f.candidates.add("another");

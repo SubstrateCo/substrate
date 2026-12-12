@@ -44,37 +44,63 @@ export function createFileService(deps: FileServiceDependencies) {
         if (completed) return { fileId: completed.id };
         if (upload.expiresAt <= new Date())
           throw new ServiceError("CONFLICT", "Upload expired. Start a new upload.");
-        let bytes: Uint8Array;
         try {
-          bytes = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
+          const hash = createHash("sha256");
+          const source =
+            upload.purpose === "file" ? await storage.openUpload(upload.temporaryKey) : null;
+          let size = 0;
+          let contentType = upload.contentType;
+          let picture: Uint8Array | undefined;
+          if (source) {
+            const reader = source.body.getReader();
+            try {
+              for (;;) {
+                const chunk = await reader.read();
+                if (chunk.done) break;
+                size += chunk.value.length;
+                if (size > upload.size) break;
+                hash.update(chunk.value);
+              }
+            } finally {
+              await reader.cancel();
+            }
+          } else {
+            picture = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
+            size = picture.length;
+          }
+          if (size !== upload.size)
+            throw new ServiceError(
+              "INVALID_INPUT",
+              "Uploaded size does not match the declared size.",
+            );
+          if (picture) {
+            picture = await normalizePicture(images, picture, contentType);
+            if (picture.length > MAX_FILE_BYTES) throw new RangeError();
+            size = picture.length;
+            contentType = "image/webp";
+            hash.update(picture);
+          }
+          const sha256 = hash.digest("hex");
+          const objectKey = finalObjectKey(upload, sha256);
+          await repository.addCandidate(objectKey);
+          if (source) {
+            if (!(await source.copyTo(objectKey, contentType)))
+              throw new ServiceError("CONFLICT", "Upload changed. Try again.");
+          } else await storage.putImmutable(objectKey, picture!, contentType);
+          const file = await repository.complete(scope, id, {
+            objectKey,
+            contentType,
+            size,
+            sha256,
+          });
+          return { fileId: file.id };
         } catch (error) {
-          if (error instanceof RangeError)
+          if (error instanceof RangeError && upload.purpose !== "file")
             throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
           if (error instanceof ObjectNotFoundError)
             throw new ServiceError("CONFLICT", "Upload has not finished. Try again.");
           throw error;
         }
-        if (bytes.length !== upload.size)
-          throw new ServiceError(
-            "INVALID_INPUT",
-            "Uploaded size does not match the declared size.",
-          );
-        const isPicture = upload.purpose !== "file";
-        if (isPicture) bytes = await normalizePicture(images, bytes, upload.contentType);
-        if (bytes.length > MAX_FILE_BYTES)
-          throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
-        const sha256 = createHash("sha256").update(bytes).digest("hex");
-        const objectKey = finalObjectKey(upload, sha256);
-        const contentType = isPicture ? "image/webp" : upload.contentType;
-        await repository.addCandidate(objectKey);
-        await storage.putImmutable(objectKey, bytes, contentType);
-        const file = await repository.complete(scope, id, {
-          objectKey,
-          contentType,
-          size: bytes.length,
-          sha256,
-        });
-        return { fileId: file.id };
       });
     },
     content(scope: StorageScope, id: string) {

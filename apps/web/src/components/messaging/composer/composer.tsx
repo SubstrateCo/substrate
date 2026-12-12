@@ -12,7 +12,7 @@ import {
 } from "@/components/messaging/composer/composer-draft-context";
 import { Composer as ComposerView } from "@/components/messaging/composer/composer-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
+import { useAttachmentUploads, useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { useSendMessage } from "@/queries/messaging/messages/messages";
 
 type ComposerProps = {
@@ -41,7 +41,7 @@ function DestinationComposer({
   onReplySent,
 }: ComposerProps) {
   const { organizationId } = useWorkspaceScope();
-  const uploads = useAttachmentUploads();
+  const uploads = useAttachmentUploads(useUploadLimit(organizationId));
   const prefetchReferences = usePrefetchReferences(conversationId);
   const requests = useContext(ComposerSendRequests);
   const persistDrafts = useContext(ComposerDraftPersistence);

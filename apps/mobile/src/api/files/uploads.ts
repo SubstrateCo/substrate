@@ -5,7 +5,6 @@ import { Platform } from "react-native";
 
 import { api } from "../client";
 import { File } from "expo-file-system";
-import { fetch } from "expo/fetch";
 
 export interface UploadFile {
   uri: string;
@@ -34,18 +33,26 @@ export async function uploadFile(
       { init: { signal } },
     ),
   );
-  const body =
-    Platform.OS === "web" ? await file.file?.arrayBuffer() : await new File(file.uri).arrayBuffer();
-  if (!body) throw new Error("Select the file again before uploading.");
-  const response = await fetch(ticket.uploadUrl, {
-    method: "PUT",
-    headers: storageHeaders(ticket.headers),
-    body,
-    credentials: "omit",
-    redirect: "error",
-    signal,
-  });
-  if (!response.ok) throw new Error("Upload failed. Please try again.");
+  const headers = storageHeaders(ticket.headers);
+  if (Platform.OS === "web" && !file.file)
+    throw new Error("Select the file again before uploading.");
+  const response =
+    Platform.OS === "web"
+      ? await fetch(ticket.uploadUrl, {
+          method: "PUT",
+          headers,
+          body: file.file,
+          credentials: "omit",
+          redirect: "error",
+          signal,
+        })
+      : await new File(file.uri).upload(ticket.uploadUrl, {
+          httpMethod: "PUT",
+          headers: Object.fromEntries(headers.entries()),
+          signal,
+        });
+  if (response.status < 200 || response.status >= 300)
+    throw new Error("Upload failed. Please try again.");
   signal?.throwIfAborted();
   const completed = await readResult(
     api.files.uploads[":id"].complete.$post(

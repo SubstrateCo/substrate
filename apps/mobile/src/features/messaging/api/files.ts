@@ -1,4 +1,4 @@
-import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
+import { MAX_UPLOAD_BYTES } from "@substrate/contracts/files/input";
 
 import { api, authenticatedFetch } from "@/api/client";
 import { uploadFile, type UploadFile } from "@/api/files/uploads";
@@ -12,7 +12,7 @@ export type MessageAttachmentTarget = {
 
 export function fileProblem(file: Pick<UploadFile, "size">): string | undefined {
   if (!file.size) return "This file is empty or its size is unknown.";
-  if (file.size > MAX_FILE_BYTES) return "Files must be 5 MB or smaller.";
+  if (file.size > MAX_UPLOAD_BYTES) return "Files must be 1 GiB or smaller.";
   return undefined;
 }
 

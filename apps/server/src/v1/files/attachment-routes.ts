@@ -5,10 +5,8 @@ import {
   taskAttachmentTarget,
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
-import type { ServiceResult } from "@substrate/contracts/result";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { fileDisposition } from "../../shared/content-disposition";
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { AttachmentService } from "./attachments";
@@ -18,18 +16,7 @@ import {
   previewKeepSeconds,
   privateFileResponse,
 } from "./private-response";
-import { Hono, type Context } from "hono";
-
-function downloadResponse(
-  c: Context,
-  result: ServiceResult<{ filename: string; bytes: Uint8Array }>,
-) {
-  if (!result.success) return respond(c, result);
-  return privateFileResponse(c, result.data.bytes, {
-    disposition: fileDisposition(result.data.filename),
-    type: "application/octet-stream",
-  });
-}
+import { Hono } from "hono";
 
 export function createAttachmentRoutes(services: AttachmentService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
@@ -80,12 +67,13 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
       v("query", recordAttachmentRequest),
       scopes.workspace("query"),
       async (c) =>
-        downloadResponse(
+        mediaResponse(
           c,
           await services.recordAttachmentContent(
             c.var.scope,
             c.req.valid("param").entityId,
             c.req.valid("query"),
+            playbackRequest(c),
           ),
         ),
     )
@@ -141,9 +129,13 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
       v("query", messageAttachmentRequest),
       scopes.workspace("query"),
       async (c) =>
-        downloadResponse(
+        mediaResponse(
           c,
-          await services.messageAttachmentContent(c.var.scope, c.req.valid("query")),
+          await services.messageAttachmentContent(
+            c.var.scope,
+            c.req.valid("query"),
+            playbackRequest(c),
+          ),
         ),
     );
 }

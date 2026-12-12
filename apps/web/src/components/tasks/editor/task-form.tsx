@@ -28,7 +28,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { actorIdentity } from "@/lib/actors/identity";
 import { changeField } from "@/lib/forms/change-field";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
-import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
+import { useAttachmentUploads, useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 
 /** A task item with the description from its own read. */
@@ -170,7 +170,7 @@ export function TaskCreateForm({
   onRestoreFocus: () => void;
 }) {
   const { organizationId, save, mutate } = useTaskSave(onSaved);
-  const uploads = useAttachmentUploads();
+  const uploads = useAttachmentUploads(useUploadLimit(organizationId));
   const requestId = useRef(crypto.randomUUID());
   const [discussionSource, setDiscussionSource] =
     useState<Parameters<typeof TaskDiscussionPicker>[0]["value"]>(null);
@@ -239,7 +239,9 @@ export function TaskCreateForm({
         <FileDropZone label="New task attachments" disabled={pending} onFiles={uploads.add}>
           <div className="grid gap-3 rounded-lg border border-dashed p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground">Drop files here · Up to 5 MiB each</p>
+              <p className="text-xs text-muted-foreground">
+                Drop files here · Up to {uploads.limitLabel} each
+              </p>
               <AttachFilesButton disabled={pending} onFiles={uploads.add} />
             </div>
             <AttachmentDraftList uploads={uploads} disabled={pending} />

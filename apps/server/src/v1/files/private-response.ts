@@ -1,5 +1,6 @@
 import type { ServiceResult } from "@substrate/contracts/result";
 
+import { fileDisposition } from "../../shared/content-disposition";
 import { respond } from "../../shared/http";
 import type { MediaContent, PlaybackRequest } from "./media-content";
 import type { Context } from "hono";
@@ -75,12 +76,21 @@ export function playbackRequest(c: Context): PlaybackRequest {
   };
 }
 
-export function mediaResponse(c: Context, result: ServiceResult<MediaContent>) {
+export function mediaResponse(
+  c: Context,
+  result: ServiceResult<MediaContent & { filename?: string }>,
+) {
   if (!result.success) return respond(c, result);
   const media = result.data;
   privateHeaders(c);
-  c.header("Content-Disposition", "inline");
-  c.header("Content-Type", media.contentType);
+  c.header(
+    "Content-Disposition",
+    media.filename !== undefined ? fileDisposition(media.filename) : "inline",
+  );
+  c.header(
+    "Content-Type",
+    media.filename !== undefined ? "application/octet-stream" : media.contentType,
+  );
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Accept-Ranges", "bytes");
   c.header("Content-Length", String(media.length));

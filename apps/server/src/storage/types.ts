@@ -9,6 +9,11 @@ export interface ByteRange {
 }
 
 export interface ObjectStorage {
+  /** Copy only the exact version opened for verification. */
+  openUpload(key: string): Promise<{
+    body: ReadableStream<Uint8Array>;
+    copyTo(destination: string, contentType: string): Promise<boolean>;
+  }>;
   signUpload(
     key: string,
     contentType: string,

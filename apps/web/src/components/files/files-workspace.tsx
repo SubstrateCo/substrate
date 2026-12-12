@@ -48,6 +48,7 @@ import {
   fileStorageOptions,
   useFileLibraryMutations,
 } from "@/queries/files/library";
+import { useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import {
   Files,
   Folder,
@@ -113,6 +114,7 @@ export function FilesWorkspace({
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
   const storage = useQuery(fileStorageOptions(organizationId));
+  const limit = useUploadLimit(organizationId);
   // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
   const queryClient = useQueryClient();
@@ -134,8 +136,15 @@ export function FilesWorkspace({
       queryClient.invalidateQueries({ queryKey: fileStorageOptions(organizationId).queryKey }),
   });
   const uploading = uploads.isPending;
+  const [sizeError, setSizeError] = useState<string | null>(null);
   const upload = (files: File[]) => {
-    if (canEdit && !uploading) uploads.mutate(files);
+    if (!canEdit || uploading) return;
+    if (files.some((file) => !file.size || file.size > limit.bytes)) {
+      setSizeError(`Choose files between 1 byte and ${limit.label} each.`);
+      return;
+    }
+    setSizeError(null);
+    uploads.mutate(files);
   };
   const items = [...(list.data?.items ?? [])].sort(
     (a, b) =>
@@ -248,7 +257,7 @@ export function FilesWorkspace({
         {showStorage && (
           <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
         )}
-        <FormMessage error={uploads.error} />
+        <FormMessage error={sizeError ?? uploads.error} />
         <FileDropZone
           label="Files"
           disabled={!canEdit || uploading}

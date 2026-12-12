@@ -46,7 +46,10 @@ export const fileUploads = pgTable(
       "file_upload_owner",
       sql`(${t.purpose} = 'avatar' AND ${t.ownerUserId} IS NOT NULL AND ${t.organizationId} IS NULL AND ${t.uploadedBy} = ${t.ownerUserId}) OR (${t.purpose} IN ('organization-logo', 'file') AND ${t.organizationId} IS NOT NULL AND ${t.ownerUserId} IS NULL)`,
     ),
-    check("file_upload_size", sql`${t.size} > 0 AND ${t.size} <= 5242880`),
+    check(
+      "file_upload_size",
+      sql`${t.size} > 0 AND ${t.size} <= CASE WHEN ${t.purpose} = 'file' THEN 1073741824 ELSE 5242880 END`,
+    ),
     index("file_upload_expiry_idx").on(t.expiresAt),
     index("file_upload_uploader_idx")
       .on(t.uploadedBy, t.expiresAt)
@@ -80,7 +83,10 @@ export const storedFiles = pgTable(
       "stored_file_owner",
       sql`(${t.purpose} = 'avatar' AND ${t.ownerUserId} IS NOT NULL AND ${t.organizationId} IS NULL AND ${t.uploadedBy} = ${t.ownerUserId}) OR (${t.purpose} IN ('organization-logo', 'file') AND ${t.organizationId} IS NOT NULL AND ${t.ownerUserId} IS NULL)`,
     ),
-    check("stored_file_size", sql`${t.size} > 0 AND ${t.size} <= 5242880`),
+    check(
+      "stored_file_size",
+      sql`${t.size} > 0 AND ${t.size} <= CASE WHEN ${t.purpose} = 'file' THEN 1073741824 ELSE 5242880 END`,
+    ),
     check("stored_file_image_type", sql`${t.purpose} = 'file' OR ${t.contentType} = 'image/webp'`),
     unique("stored_file_user_purpose").on(t.id, t.ownerUserId, t.purpose),
     unique("stored_file_organization_purpose").on(t.organizationId, t.id, t.purpose),

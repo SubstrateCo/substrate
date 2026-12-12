@@ -3,6 +3,7 @@ import { fileDisposition } from "../shared/content-disposition";
 import { ObjectNotFoundError, type ObjectStorage } from "./types";
 import {
   S3Client,
+  CopyObjectCommand,
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectsCommand,
@@ -25,6 +26,43 @@ export function createS3Storage(
   });
   const Bucket = config.bucket;
   return {
+    async openUpload(key) {
+      let object: GetObjectCommandOutput;
+      try {
+        object = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+      } catch (error) {
+        if (error instanceof Error && ["NoSuchKey", "NotFound"].includes(error.name))
+          throw new ObjectNotFoundError("Object not found.", { cause: error });
+        throw error;
+      }
+      const etag = object.ETag;
+      if (!object.Body || !etag) {
+        await object.Body?.transformToWebStream().cancel();
+        throw new Error("Missing upload body or version.");
+      }
+      return {
+        body: object.Body.transformToWebStream(),
+        async copyTo(destination, contentType) {
+          try {
+            await client.send(
+              new CopyObjectCommand({
+                Bucket,
+                Key: destination,
+                CopySource: `${Bucket}/${key.split("/").map(encodeURIComponent).join("/")}`,
+                CopySourceIfMatch: etag,
+                MetadataDirective: "REPLACE",
+                ContentType: contentType,
+                CacheControl: "private, no-store",
+              }),
+            );
+            return true;
+          } catch (error) {
+            if (error instanceof Error && error.name === "PreconditionFailed") return false;
+            throw error;
+          }
+        },
+      };
+    },
     async signUpload(key, contentType, size) {
       const command = new PutObjectCommand({
         Bucket,

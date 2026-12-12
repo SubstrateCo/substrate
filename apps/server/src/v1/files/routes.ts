@@ -9,13 +9,17 @@ import type { FileService } from "./service";
 import { Hono } from "hono";
 
 export function createFilesRoutes(service: FileService, scopes: Scopes) {
-  return new Hono<ScopeEnv<UserScope>>()
+  return new Hono<
+    ScopeEnv<UserScope> & { Bindings: Partial<Pick<Bun.Server<unknown>, "timeout">> }
+  >()
     .post("/uploads", v("json", createUploadInput), scopes.user(), async (c) =>
       respond(c, await service.createUpload(c.var.scope, c.req.valid("json"))),
     )
-    .post("/uploads/:id/complete", v("param", uploadIdParam), scopes.user(), async (c) =>
-      respond(c, await service.completeUpload(c.var.scope, c.req.valid("param").id)),
-    )
+    .post("/uploads/:id/complete", v("param", uploadIdParam), scopes.user(), async (c) => {
+      // Hashing a large object can outlast Bun's default idle timeout.
+      c.env.timeout?.(c.req.raw, 255);
+      return respond(c, await service.completeUpload(c.var.scope, c.req.valid("param").id));
+    })
     .get("/storage", v("query", workspaceInput), scopes.workspace("query"), async (c) => {
       const { userId, organizationId } = c.var.scope;
       return respond(c, await service.usage({ userId, organizationId }));

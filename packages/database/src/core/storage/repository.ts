@@ -1,15 +1,19 @@
-import type {
-  CreateUploadInput,
-  FilePurpose,
-  StorageScope,
+import { billingAccess } from "@substrate/contracts/billing";
+import {
+  uploadLimit,
+  type CreateUploadInput,
+  type FilePurpose,
+  type StorageScope,
 } from "@substrate/contracts/files/input";
 import type { PictureKind } from "@substrate/contracts/files/pictures";
 
-import { AccessDeniedError, ConflictError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { user } from "../authentication/schema";
+import { billingFactColumns, billingFacts, BillingRequiredError } from "../billing/access";
+import { organizationBilling } from "../billing/schema";
 import type { Database, DatabaseExecutor } from "../executor";
 import { adminRoleCondition } from "../organizations/roles";
-import { member } from "../organizations/schema";
+import { member, organization } from "../organizations/schema";
 import { createStorageCleanup } from "./cleanup";
 import { temporaryObjectKey } from "./object-keys";
 import { chargeStorage, releaseStorage, requireStorage, storageUsage } from "./quota";
@@ -32,14 +36,29 @@ async function requireScope(
   scope: StorageScope,
   purpose: FilePurpose,
   manage = true,
+  uploadBytes?: number,
 ) {
   if (purpose === "avatar") return;
   if (!scope.organizationId) throw new AccessDeniedError();
   const [membership] = await db
-    .select({ admin: sql<boolean>`${adminRoleCondition(member.role)}` })
+    .select({
+      admin: sql<boolean>`${adminRoleCondition(member.role)}`,
+      billing: billingFactColumns,
+      createdAt: organization.createdAt,
+    })
     .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .leftJoin(organizationBilling, eq(organizationBilling.organizationId, member.organizationId))
     .where(and(eq(member.userId, scope.userId), eq(member.organizationId, scope.organizationId)));
   requireMemberRole(purpose, membership?.admin ?? null, manage);
+  if (purpose === "file" && uploadBytes !== undefined) {
+    const facts = billingFacts(membership!.billing, membership!.createdAt);
+    if (!facts) throw new BillingRequiredError();
+    const limit = uploadLimit(billingAccess(facts, new Date()).state);
+    if (!limit.bytes) throw new BillingRequiredError();
+    if (uploadBytes > limit.bytes)
+      throw new ValidationError(`Choose files between 1 byte and ${limit.label} each.`);
+  }
 }
 
 function memberAdmin(scope: StorageScope) {
@@ -121,7 +140,7 @@ export function createStorageRepository(
             );
           pendingBytes = outstanding.reduce((sum, upload) => sum + upload.size, 0);
         }
-        await requireScope(tx, scope, input.purpose);
+        await requireScope(tx, scope, input.purpose, true, input.size);
         if (input.purpose !== "avatar")
           await requireStorage(tx, scope.organizationId!, input.size, pendingBytes);
         const [upload] = await tx
@@ -193,7 +212,7 @@ export function createStorageRepository(
           (upload.organizationId !== null && upload.organizationId !== scope.organizationId)
         )
           throw new AccessDeniedError();
-        await requireScope(tx, scope, upload.purpose);
+        await requireScope(tx, scope, upload.purpose, true, verified.size);
         if (upload.deletedAt) throw new ConflictError("File was deleted. Start a new upload.");
         const stored = () => tx.select().from(storedFiles).where(eq(storedFiles.id, id));
         // A completed upload stays completed after it expires. Otherwise the insert below finds

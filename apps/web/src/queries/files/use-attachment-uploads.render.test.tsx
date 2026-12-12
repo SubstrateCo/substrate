@@ -1,4 +1,5 @@
 import "@/components/test-support";
+import { uploadLimit } from "@substrate/contracts/files/input";
 import { ApiError } from "@substrate/contracts/http-result";
 
 import { useAttachmentUploads } from "./use-attachment-uploads";
@@ -44,7 +45,7 @@ test("removed and cleared attachments cannot start from the queue or finish a la
     active.set(file.name, signal);
     return pending.promise;
   });
-  const view = renderHook(() => useAttachmentUploads());
+  const view = renderHook(() => useAttachmentUploads(uploadLimit("trial")));
   try {
     act(() =>
       view.result.current.add(["a", "b", "c", "d", "e"].map((name) => new File(["x"], name))),
@@ -76,7 +77,7 @@ for (const userMessage of [undefined, "Delete files before uploading more."]) {
     const upload = spyOn(attachments, "uploadAttachment").mockRejectedValue(
       new ApiError("STORAGE_QUOTA_EXCEEDED", "Quota exceeded", 413, { userMessage }),
     );
-    const view = renderHook(() => useAttachmentUploads());
+    const view = renderHook(() => useAttachmentUploads(uploadLimit("trial")));
     try {
       act(() => {
         view.result.current.add([new File(["content"], "notes.txt", { type: "text/plain" })]);
