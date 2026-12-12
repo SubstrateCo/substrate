@@ -87,73 +87,83 @@ export function EventRow({
   const ended = eventEnded(event, now);
   const title = eventTitle(event.title);
   const time = agendaTimeLabel(event, day);
+  if (compact)
+    return (
+      <li>
+        <Link
+          {...eventLink(event)}
+          aria-current={selected ? "true" : undefined}
+          aria-label={`${title}, ${time}`}
+          title={`${title} · ${time}`}
+          style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+          className={cn(
+            "flex items-center gap-1 rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/15 px-1.5 py-0.5 text-xs hover:bg-(--calendar-color)/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            ended && !selected && "bg-(--calendar-color)/8 text-muted-foreground",
+            selected && "ring-2 ring-inset ring-ring",
+            cancelled && "line-through opacity-60",
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+          <span className="hidden shrink-0 text-muted-foreground tabular-nums @min-[72rem]:block">
+            {time}
+          </span>
+        </Link>
+      </li>
+    );
   let state: "read" | "closed" | "canceled" = "read";
   if (cancelled) state = "canceled";
   else if (ended) state = "closed";
   return (
     <li>
-      <Item asChild size={compact ? "xs" : "default"}>
+      <Item asChild>
         <Link
           {...eventLink(event)}
           aria-current={selected ? "true" : undefined}
-          aria-label={compact ? `${title}, ${time}` : undefined}
-          title={compact ? `${title} · ${time}` : undefined}
           className={cn(
-            !compact && "items-start focus-visible:bg-row-hover",
+            "items-start focus-visible:bg-row-hover",
             selected &&
               "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
           )}
         >
-          {!compact && (
-            <ItemMedia className="basis-full justify-start @min-[32rem]:w-36 @min-[32rem]:basis-auto">
-              <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
-            </ItemMedia>
-          )}
+          <ItemMedia className="basis-full justify-start @min-[32rem]:w-36 @min-[32rem]:basis-auto">
+            <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
+          </ItemMedia>
           <ItemMedia>
-            <CalendarColorDot color={event.color} className={compact ? undefined : "mt-1.5"} />
+            <CalendarColorDot color={event.color} className="mt-1.5" />
           </ItemMedia>
           <ItemContent className="min-w-0">
-            <ItemTitle className={compact ? "w-full" : "max-w-full flex-wrap"}>
+            <ItemTitle className="max-w-full flex-wrap">
               <span
-                className={
-                  compact
-                    ? cn(
-                        "min-w-0 truncate text-xs",
-                        ended && !selected && "text-muted-foreground",
-                        cancelled && "line-through",
-                      )
-                    : cn("truncate text-sm font-medium", rowTitleVariants({ state, selected }))
-                }
+                className={cn(
+                  "truncate text-sm font-medium",
+                  rowTitleVariants({ state, selected }),
+                )}
               >
                 {title}
               </span>
-              {!compact && cancelled && <Tag>Cancelled</Tag>}
+              {cancelled && <Tag>Cancelled</Tag>}
             </ItemTitle>
-            {compact ? (
-              <span className="truncate text-xs text-muted-foreground">{time}</span>
-            ) : (
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                <span className="truncate">{event.calendarName}</span>
-                {event.location && (
-                  <span className="inline-flex max-w-full min-w-0 items-center gap-1">
-                    <MapPin aria-hidden className="size-3 shrink-0" />
-                    <span className="truncate">{event.location}</span>
-                  </span>
-                )}
-                {event.conferenceUrl && (
-                  <span className="inline-flex items-center gap-1">
-                    <Video aria-hidden className="size-3 shrink-0" />
-                    Video call
-                  </span>
-                )}
-                {event.attendeeCount > 1 && (
-                  <span className="inline-flex items-center gap-1">
-                    <Users aria-hidden className="size-3 shrink-0" />
-                    {`${event.attendeeCount} people`}
-                  </span>
-                )}
-              </span>
-            )}
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+              <span className="truncate">{event.calendarName}</span>
+              {event.location && (
+                <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                  <MapPin aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate">{event.location}</span>
+                </span>
+              )}
+              {event.conferenceUrl && (
+                <span className="inline-flex items-center gap-1">
+                  <Video aria-hidden className="size-3 shrink-0" />
+                  Video call
+                </span>
+              )}
+              {event.attendeeCount > 1 && (
+                <span className="inline-flex items-center gap-1">
+                  <Users aria-hidden className="size-3 shrink-0" />
+                  {`${event.attendeeCount} people`}
+                </span>
+              )}
+            </span>
           </ItemContent>
         </Link>
       </Item>

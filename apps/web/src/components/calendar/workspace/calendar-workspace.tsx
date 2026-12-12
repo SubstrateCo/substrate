@@ -19,6 +19,7 @@ import {
 import { CalendarMonth } from "./calendar-month";
 import type { CalendarSection } from "./calendar-sections";
 import { CalendarWeek } from "./calendar-week";
+import { ComingUp } from "./coming-up";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -27,6 +28,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { OptionSelect } from "@/components/forms/option-select";
+import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
@@ -56,7 +58,12 @@ import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { groupCalendarsByAccount, type CalendarGroup } from "@/lib/calendar/groups";
 import { calendarHealth, type CalendarHealth } from "@/lib/calendar/health";
 import { preferences } from "@/lib/device-preferences";
-import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
+import {
+  formatDateOnly,
+  formatDateRange,
+  formatMonthYear,
+  formatShortMonth,
+} from "@/lib/format/date";
 import { calendarSettingsLink } from "@/lib/navigation/record-links";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
 import {
@@ -160,12 +167,14 @@ function CalendarHealthChip({ health, mobile }: { health: CalendarHealth; mobile
 function CalendarFrame({
   section,
   calendars,
+  upcoming,
   children,
   aside,
 }: {
   section: CalendarSection;
   /** The calendar list to filter by, in the calendar section. */
   calendars?: ComponentProps<typeof CalendarFilter>;
+  upcoming?: ReactNode;
   children: ReactNode;
   aside?: ReactNode;
 }) {
@@ -213,6 +222,7 @@ function CalendarFrame({
         <PageSidebarContent>
           <SidebarNav label="Calendar sections" items={items} />
           {showsCalendars && filter}
+          {upcoming}
         </PageSidebarContent>
       </PageSidebar>
       <PageContent className="@container">{children}</PageContent>
@@ -248,6 +258,10 @@ function CalendarEvents({
     });
   const setHidden = (next: ReadonlySet<string>) =>
     search({ hidden: next.size ? [...next] : undefined });
+  function changeView(next: CalendarViewMode) {
+    preferences.calendarView.write(next);
+    search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
+  }
   // The grid changes at an event's end and at midnight; the week's now line has its own clock.
   const { now, changesAt } = useChangeClock();
   const anchor = viewAnchor(date, new Date(now));
@@ -338,6 +352,13 @@ function CalendarEvents({
   return (
     <CalendarFrame
       section="calendar"
+      upcoming={
+        !mobile &&
+        showsToday &&
+        !events.isPlaceholderData &&
+        events.isSuccess &&
+        calendarGroups.length > 0 && <ComingUp {...grid} />
+      }
       calendars={{
         groups: calendarGroups,
         hidden,
@@ -391,19 +412,25 @@ function CalendarEvents({
                       </IconAction>
                     ))}
                   </div>
-                  <OptionSelect
-                    value={view}
-                    options={viewOptions}
-                    onChange={(next) => {
-                      preferences.calendarView.write(next);
-                      search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
-                    }}
-                    trigger={{
-                      size: "sm",
-                      className: "min-h-11 md:min-h-0",
-                      "aria-label": "Calendar view",
-                    }}
-                  />
+                  {mobile ? (
+                    <OptionSelect
+                      value={view}
+                      options={viewOptions}
+                      onChange={changeView}
+                      trigger={{
+                        size: "sm",
+                        className: "min-h-11 md:min-h-0",
+                        "aria-label": "Calendar view",
+                      }}
+                    />
+                  ) : (
+                    <SegmentedControl
+                      aria-label="Calendar view"
+                      value={view}
+                      options={viewOptions}
+                      onValueChange={changeView}
+                    />
+                  )}
                 </>
               )}
             </div>
@@ -412,13 +439,43 @@ function CalendarEvents({
       />
       {calendarGroups.length > 0 && (
         <div className="hidden md:contents">
-          <div className="shrink-0 border-b px-4 py-2">
-            <FilterBar
-              aria-label="Calendar filters"
-              fields={calendarFilterFields(calendarGroups)}
-              value={hiddenCalendarsValue(hidden, calendarGroups)}
-              onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
-            />
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
+            <div className="min-w-0 flex-1">
+              <FilterBar
+                aria-label="Calendar filters"
+                fields={calendarFilterFields(calendarGroups)}
+                value={hiddenCalendarsValue(hidden, calendarGroups)}
+                onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
+              />
+            </div>
+            {view === "month" && (
+              <div
+                className="hidden gap-1 @min-[40rem]:flex"
+                role="group"
+                aria-label="Jump to month"
+              >
+                {[-2, -1, 0, 1, 2].map((offset) => {
+                  const month = new Date(anchor.getFullYear(), anchor.getMonth() + offset, 1);
+                  return (
+                    <Button
+                      key={offset}
+                      size="sm"
+                      variant={offset === 0 ? "accent" : "ghost"}
+                      aria-current={offset === 0 ? "true" : undefined}
+                      aria-label={formatMonthYear(month)}
+                      onClick={() => {
+                        if (!offset) return;
+                        const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
+                        month.setDate(Math.min(anchor.getDate(), last.getDate()));
+                        search({ date: formatDateOnly(month) });
+                      }}
+                    >
+                      {formatShortMonth(month)}
+                    </Button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

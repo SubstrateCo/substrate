@@ -9,6 +9,7 @@ import { LoadingScreen } from "./loading-screen";
 import { RecordPanel } from "./record-panel";
 import { WorkspaceShell, type WorkspaceTab } from "./workspace-shell";
 import { api } from "@/api/client";
+import { CalendarScreen } from "@/components/calendar/calendar-screen";
 import { NavigationSurface } from "@/components/gestures/navigation-surface";
 import { ConversationList, MessagingScreen } from "@/components/messaging";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,8 @@ export function WorkspaceContent({
   const [sourceAction, setSourceAction] = useState<MessageSource>();
   const records = useRecordNavigation();
   const tabParam = firstParam(params.tab);
-  const tab: WorkspaceTab = tabParam === "tasks" || tabParam === "crm" ? tabParam : "messages";
+  const tab: WorkspaceTab =
+    tabParam === "tasks" || tabParam === "crm" || tabParam === "calendar" ? tabParam : "messages";
   const conversationId = firstParam(params.conversationId);
   const apps = useQuery({
     queryKey: queryKeys.detail({ userId, organizationId }, "organizations", "apps"),
@@ -89,7 +91,7 @@ export function WorkspaceContent({
     }
   }
 
-  const enabled = tab !== "tasks" || apps.data?.enabledApps.includes("tasks");
+  const enabled = (tab !== "tasks" && tab !== "calendar") || apps.data?.enabledApps.includes(tab);
   let content;
   if (apps.isPending) {
     content = <LoadingScreen />;
@@ -110,6 +112,8 @@ export function WorkspaceContent({
         <Text className="text-muted-foreground">Ask a workspace administrator to enable it.</Text>
       </View>
     );
+  } else if (tab === "calendar") {
+    content = <CalendarScreen key={organizationId} scope={{ userId, organizationId }} />;
   } else if (tab === "tasks") {
     content = <TasksScreen organizationId={organizationId} onOpenRecord={openRecord} />;
   } else if (tab === "crm") {
@@ -149,6 +153,7 @@ export function WorkspaceContent({
         onWorkspaceMenu={onWorkspaceMenu}
         blocked={drawerOpen || !!records.target || !!sourceAction}
         tasksEnabled={apps.data?.enabledApps.includes("tasks") ?? false}
+        calendarEnabled={apps.data?.enabledApps.includes("calendar") ?? false}
         crmEnabled={apps.data?.enabledApps.includes("crm") ?? false}
       >
         {content}

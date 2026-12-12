@@ -123,18 +123,18 @@ test("calendar history restores its view, month view persists and shares event s
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  const picker = page.getByRole("combobox", { name: "Calendar view", exact: true });
+  const picker = page.getByRole("radiogroup", { name: "Calendar view", exact: true });
+  const selectedView = picker.getByRole("radio", { checked: true });
 
   await test.step("calendar history restores its original view and event dismissal preserves Forward", async () => {
-    await expect(picker).toHaveText("Agenda");
+    await expect(selectedView).toHaveText("Agenda");
     await expect(page).toHaveURL(/view=agenda/);
-    await picker.click();
-    await page.getByRole("option", { name: "Month", exact: true }).click();
-    await expect(picker).toHaveText("Month");
+    await picker.getByRole("radio", { name: "Month" }).click();
+    await expect(selectedView).toHaveText("Month");
     await page.goBack();
-    await expect(picker).toHaveText("Agenda");
+    await expect(selectedView).toHaveText("Agenda");
     await page.goForward();
-    await expect(picker).toHaveText("Month");
+    await expect(selectedView).toHaveText("Month");
     await page
       .getByRole("region", { name: "Month", exact: true })
       .getByRole("link", { name: /Pricing review/ })
@@ -152,15 +152,11 @@ test("calendar history restores its view, month view persists and shares event s
   // The history step left Month as the remembered view. Return to Agenda, the fresh default,
   // so the month flow below proves its own Agenda -> Month change persists.
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  await picker.click();
-  await page.getByRole("option", { name: "Agenda", exact: true }).click();
+  await picker.getByRole("radio", { name: "Agenda" }).click();
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  await expect(picker).toHaveText("Agenda");
-  await picker.click();
-  await expect(page.getByRole("option", { name: "Agenda", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Week", exact: true })).toBeVisible();
-  await captureScreenshot(page, "calendar-view-dropdown");
-  await page.getByRole("option", { name: "Month", exact: true }).click();
+  await expect(selectedView).toHaveText("Agenda");
+  await captureScreenshot(page, "calendar-view-switcher");
+  await picker.getByRole("radio", { name: "Month" }).click();
   const month = page.getByRole("region", { name: "Month", exact: true });
   await expect(month).toBeVisible();
   await expect(page.getByRole("heading", { name: "January 2020", exact: true })).toBeVisible();
@@ -176,11 +172,11 @@ test("calendar history restores its view, month view persists and shares event s
   await expect(event).toHaveAttribute("aria-current", "page");
   await panel.getByRole("button", { name: "Close event", exact: true }).click();
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  await expect(picker).toHaveText("Month");
+  await expect(selectedView).toHaveText("Month");
   await expect(month).toBeVisible();
   await expect(event).toBeVisible();
   await page.reload();
-  await expect(picker).toHaveText("Month");
+  await expect(selectedView).toHaveText("Month");
   await expect(event).toBeVisible();
   const calendar = page.getByRole("checkbox", { name: "Customer meetings", exact: true });
   const pill = page.getByRole("group", { name: "Calendar is not Customer meetings", exact: true });
@@ -216,7 +212,7 @@ test("calendar history restores its view, month view persists and shares event s
   await expect(month.locator("time[aria-current='date']")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Today", exact: true })).toBeDisabled();
   await visit(user, undefined, "/calendar", { view: "week", date: "2020-01-15" });
-  await expect(picker).toHaveText("Week");
+  await expect(selectedView).toHaveText("Week");
   await expect(month).toHaveCount(0);
   await page.getByRole("button", { name: "Next week", exact: true }).click();
   await expect(page).toHaveURL(/date=2020-01-22/);

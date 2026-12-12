@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import {
   Building2,
+  CalendarDays,
   CheckCheck,
   ChevronLeft,
   ChevronDown,
@@ -18,11 +19,12 @@ import {
 import { useColorScheme } from "nativewind";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export type WorkspaceTab = "messages" | "tasks" | "crm";
+export type WorkspaceTab = "messages" | "tasks" | "crm" | "calendar";
 
 const tabs = [
   { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "tasks", label: "Tasks", icon: CheckCheck },
+  { id: "calendar", label: "Calendar", icon: CalendarDays },
   { id: "crm", label: "CRM", icon: Building2 },
 ] as const;
 
@@ -34,6 +36,7 @@ type WorkspaceShellProps = {
   onWorkspaceMenu: () => void;
   blocked?: boolean;
   tasksEnabled?: boolean;
+  calendarEnabled?: boolean;
   crmEnabled?: boolean;
   onBack?: () => void;
   children: ReactNode;
@@ -47,6 +50,7 @@ export function WorkspaceShell({
   onWorkspaceMenu,
   blocked = false,
   tasksEnabled = true,
+  calendarEnabled = false,
   crmEnabled = true,
   onBack,
   children,
@@ -130,13 +134,14 @@ export function WorkspaceShell({
         <View className="flex-row border-t border-border bg-surface px-2 py-1">
           {tabs.flatMap((item) => {
             if (item.id === "tasks" && !tasksEnabled) return [];
+            if (item.id === "calendar" && !calendarEnabled) return [];
             const label = item.id === "crm" && !crmEnabled ? "People" : item.label;
             const icon = item.id === "crm" && !crmEnabled ? Users : item.icon;
             return [
               <Button
                 key={item.id}
                 variant="ghost"
-                className="h-14 flex-1 flex-col gap-1 rounded-lg"
+                className="h-14 flex-1 flex-col gap-1 rounded-lg px-0"
                 onPress={() => onTab(item.id)}
                 accessibilityLabel={label}
                 role="tab"
