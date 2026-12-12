@@ -15,6 +15,7 @@ import type { PresenceInterests } from "./subscription";
 import { presenceFixture } from "./test-support";
 import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { Effect, Exit, Scope } from "effect";
 
 const f = setupDatabase();
 const fixture = (interests?: PresenceInterests) => presenceFixture(f, interests);
@@ -32,6 +33,90 @@ test("the first watch snapshot includes a transition that occurs while its subsc
   expect(s.events).toEqual([
     { version: 1, type: "presence", organizationId: f.orgA, entries: [[f.bob, "away"]] },
   ]);
+});
+
+test("disconnect interrupts a pending watch read and settles the full peer queue", async () => {
+  const s = await fixture();
+  const started = Promise.withResolvers<void>();
+  const blocked = Promise.withResolvers<"active">();
+  const operations: string[] = [];
+  s.store.mutate = async (_, operation) => {
+    operations.push(operation);
+    if (operation === "read") {
+      started.resolve();
+      return blocked.promise;
+    }
+    return "active";
+  };
+  const watch = s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob] });
+  await started.promise;
+  const queued = Array.from({ length: 63 }, () => s.manager.reauthorize());
+  expect(s.failures).toBe(0);
+  await s.manager.reauthorize();
+  expect(s.failures).toBe(1);
+  try {
+    await Promise.all([watch, ...queued, s.manager.close("alice")]);
+    expect(operations).toEqual(["read", "close"]);
+  } finally {
+    blocked.resolve("active");
+  }
+  expect(s.events).toEqual([]);
+});
+
+test("disconnect finishes an in-flight renewal before releasing the lease", async () => {
+  const s = await fixture();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const completed: string[] = [];
+  s.store.mutate = async (_, operation) => {
+    if (operation === "renew") {
+      started.resolve();
+      await release.promise;
+    }
+    completed.push(operation);
+    return "active";
+  };
+  const renew = s.manager.message("alice", { type: "presence.activity", activity: "active" });
+  await started.promise;
+  const close = s.manager.close("alice");
+  await Bun.sleep(0);
+  expect(completed).toEqual([]);
+  release.resolve();
+  await Promise.all([renew, close]);
+  expect(completed).toEqual(["renew", "close"]);
+});
+
+test("shutdown drains a shared preference write after its last device disconnects", async () => {
+  const s = await fixture();
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const scope = Scope.makeUnsafe();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let applied = false;
+  const manager = createPresenceRealtime(f.db, s.store, undefined, scope);
+  await manager.open(
+    "device",
+    identity,
+    () => {},
+    () => {},
+  );
+  s.store.mutate = async (_, operation) => {
+    if (operation === "read") {
+      started.resolve();
+      await release.promise;
+      applied = true;
+    }
+    return "active";
+  };
+  const refresh = Promise.allSettled([manager.preferencesChanged("alice")]);
+  await started.promise;
+  await manager.close("device");
+  const shutdown = Effect.runPromise(Scope.close(scope, Exit.void)).then(() => applied);
+  await Bun.sleep(0);
+  release.resolve();
+  expect(await shutdown).toBe(true);
+  await refresh;
 });
 
 test("fresh presence publications use no SQL or store reads per watcher", async () => {

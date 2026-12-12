@@ -145,7 +145,42 @@ test("presence is opt-in: legacy clients receive no new preference domain or pre
   f.hub.close(connection);
   f.hub.close(connection);
   expect(closed).toEqual([connection.id]);
-  f.hub.stop();
+  await f.hub.stop();
+});
+
+test("shutdown waits for disconnected viewers and active presence leases", async () => {
+  const f = fixture();
+  const ended: string[] = [];
+  const release = async (kind: string) => {
+    await Bun.sleep(0);
+    ended.push(kind);
+  };
+  f.deps.viewing = {
+    extend: async () => 0,
+    end: async () => {
+      await release("view");
+      return 1;
+    },
+  };
+  f.deps.presence = {
+    async open() {},
+    close: () => release("presence"),
+    pong() {},
+    message() {},
+    async receive() {},
+    async reauthorize() {},
+    async preferencesChanged() {},
+    async callsChanged() {},
+  };
+  const desk = await f.connect();
+  const active = await f.hub.reserve(new Headers({ cookie: desk.cookie }), "org", true);
+  if (!active) throw new Error("Reservation rejected");
+  await f.hub.open(active, desk.transport);
+  f.hub.message(desk.connection, { type: "viewing", views: [{ conversationId: timeline }] });
+  f.hub.close(desk.connection);
+  await f.hub.stop();
+  expect(ended.sort()).toEqual(["presence", "view"]);
+  expect(desk.terminated).toBe(true);
 });
 
 test("routes server-owned audiences and authorizes each viewer in their own workspace", async () => {
@@ -174,7 +209,7 @@ test("routes server-owned audiences and authorizes each viewer in their own work
   ]);
   expect(denied.events).toMatchObject([{ version: 1, type: "ready" }]);
   expect(account.events.slice(1)).toMatchObject([{ domain: "profile", organizationId: null }]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("changes forward their record identifiers, which the client contract accepts", async () => {
@@ -239,7 +274,7 @@ test("changes forward their record identifiers, which the client contract accept
     aspects: ["related", "activity"],
   });
   expect(elsewhere.events).toMatchObject([{ version: 1, type: "ready" }]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 function drift(f: ReturnType<typeof fixture>, peers: { cookie: string }[]) {
@@ -307,7 +342,7 @@ test("an organization hint, which includes its deletion, rechecks the session be
   await f.publish(realtimeKeys.organization("org"), "organization");
   expect(removed.closed).toEqual([1008]);
   expect(live.events.slice(1)).toMatchObject([{ domain: "organization" }]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 for (const domain of ["session", "access"] as const) {
@@ -328,7 +363,7 @@ for (const domain of ["session", "access"] as const) {
     }
     expect(live.events.slice(1)).toMatchObject([{ domain }]);
     expect(f.hub.size).toBe(1);
-    f.hub.stop();
+    await f.hub.stop();
   });
 }
 
@@ -346,7 +381,7 @@ test("an access hint to a workspace, actor or record names grants and checks no 
       { domain: "access" },
       { domain: "access" },
     ]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a conversation change to fifty other-workspace connections resolves its audience once without session lookups", async () => {
@@ -366,7 +401,7 @@ test("a conversation change to fifty other-workspace connections resolves its au
   expect(f.checks - checks).toBe(0);
   expect(member.events.slice(1)).toMatchObject([{ conversationId: "shared" }]);
   for (const other of others) expect(other.events).toHaveLength(1);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a change checks only the stale sessions of its recipients", async () => {
@@ -390,7 +425,7 @@ test("a change checks only the stale sessions of its recipients", async () => {
     { domain: "organization" },
   ]);
   for (const other of others) expect(other.events).toHaveLength(1);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("each audience is resolved for exactly the connections it could reach", async () => {
@@ -409,7 +444,7 @@ test("each audience is resolved for exactly the connections it could reach", asy
   expect(asked).toEqual({ entity: ["reader-a", "reader-b"], organization: ["elsewhere"] });
   expect(readers.map((reader) => reader.events.length)).toEqual([2, 1]);
   expect(elsewhere.events).toHaveLength(2);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a batch checks each stale session once, resolves each audience once and keeps event order", async () => {
@@ -437,7 +472,7 @@ test("a batch checks each stale session once, resolves each audience once and ke
       "context",
       "messaging",
     ]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("session checks during delivery run with bounded concurrency", async () => {
@@ -464,7 +499,7 @@ test("session checks during delivery run with bounded concurrency", async () => 
   await delivery;
   expect(peak).toBe(2);
   for (const peer of peers) expect(peer.events).toHaveLength(2);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("heartbeat pings without a session lookup until the session check is due", async () => {
@@ -480,7 +515,7 @@ test("heartbeat pings without a session lookup until the session check is due", 
   await f.hub.tick(start + 31);
   expect(f.checks - checks).toBe(1);
   expect(live.pings).toBe(3);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("each heartbeat also sends a message that browsers can see", async () => {
@@ -499,7 +534,7 @@ test("each heartbeat also sends a message that browsers can see", async () => {
       compatibility: compatibilityPolicy,
       cursor: expect.stringMatching(/:0$/),
     });
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("heartbeat rechecks idle sessions and terminates peers that do not pong", async () => {
@@ -518,7 +553,7 @@ test("heartbeat rechecks idle sessions and terminates peers that do not pong", a
   expect(revoked.closed).toEqual([1008]);
   expect(live.closed).toEqual([]);
   expect(live.pings).toBe(2);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a slow heartbeat session check does not delay pings to other connections", async () => {
@@ -539,7 +574,30 @@ test("a slow heartbeat session check does not delay pings to other connections",
   gate.resolve();
   await tick;
   expect(slow.pings).toBe(1);
-  f.hub.stop();
+  await f.hub.stop();
+});
+
+test("shutdown interrupts heartbeat checks without pinging a disconnected viewer", async () => {
+  const f = fixture({ sessionCheckMs: 1 });
+  const peer = await f.connect();
+  expireSessionChecks();
+  const checking = Promise.withResolvers<void>();
+  const blocked = Promise.withResolvers<RealtimeReceiver>();
+  f.deps.authenticate = async () => {
+    checking.resolve();
+    return blocked.promise;
+  };
+  const tick = f.hub.tick();
+  await checking.promise;
+  try {
+    await f.hub.stop();
+    await tick;
+  } finally {
+    blocked.resolve(peer.connection.identity);
+  }
+  expect(peer.terminated).toBe(true);
+  expect(peer.pings).toBe(0);
+  expect(f.failures).toBe(0);
 });
 
 test("bounds reservations and expires abandoned upgrades", async () => {
@@ -560,7 +618,7 @@ test("bounds reservations and expires abandoned upgrades", async () => {
   expect(f.hub.size).toBe(1);
   const recovered = await f.hub.reserve(new Headers({ cookie: "pending" }), null);
   expect(recovered).not.toBeNull();
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("disconnects slow peers and rejects client subscriptions without retaining work", async () => {
@@ -600,7 +658,7 @@ test("subscription loss disconnects clients and blocks upgrades until fan-out re
   f.hub.setAvailable(true);
   const replacement = await f.connect();
   expect(replacement.events).toMatchObject([{ version: 1, type: "ready" }]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("shutdown while authorization is pending prevents a late delivery", async () => {
@@ -614,7 +672,7 @@ test("shutdown while authorization is pending prevents a late delivery", async (
   };
   const pending = f.publish(realtimeKeys.user("user"));
   await resolving.promise;
-  f.hub.stop();
+  await f.hub.stop();
   gate.resolve(true);
   await pending;
   expect(viewer.events).toMatchObject([{ version: 1, type: "ready" }]);
@@ -672,7 +730,7 @@ test("viewing connections hold their leases with one extension per tick, and non
     `alice-actor:${timeline}:${root}`,
   ]);
   expect(f.failures).toBe(0);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a failed viewing extension is reported and retried on the next tick", async () => {
@@ -696,7 +754,7 @@ test("a failed viewing extension is reported and retried on the next tick", asyn
   expect(viewing.extended).toEqual([[`alice-actor:${timeline}:`]]);
   expect(f.failures).toBe(1);
   expect(alice.closed).toEqual([]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a view that goes ends its lease, unless another connection of the person here still views it", async () => {
@@ -715,5 +773,5 @@ test("a view that goes ends its lease, unless another connection of the person h
   expect(viewing.ended).toEqual([[`alice-actor:${timeline}:`]]);
   f.hub.close(laptop.connection);
   expect(viewing.ended).toEqual([[`alice-actor:${timeline}:`], [`alice-actor:${other}:`]]);
-  f.hub.stop();
+  await f.hub.stop();
 });

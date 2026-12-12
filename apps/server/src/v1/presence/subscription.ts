@@ -148,7 +148,7 @@ export function createPresenceSubscription(
       Effect.runSync(loop.pipe(Effect.forkIn(scope)));
       return firstReady.promise;
     },
-    stop() {
+    async stop() {
       if (stopped) return;
       stopped = true;
       setAvailable(false);
@@ -156,7 +156,7 @@ export function createPresenceSubscription(
       interests.clear();
       activeClient?.close();
       activeClient = undefined;
-      void Effect.runPromise(Scope.close(scope, Exit.void));
+      await Effect.runPromise(Scope.close(scope, Exit.void));
     },
   };
 }

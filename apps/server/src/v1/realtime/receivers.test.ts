@@ -169,7 +169,7 @@ test("an organization hint rechecks every connection in one receiver batch and r
         });
         expect(hub.size).toBe(0);
         expect(connections.map(({ events }) => events.length)).toEqual([2, 1, 2, 2]);
-        hub.stop();
+        await hub.stop();
       });
     }).pipe(Effect.scoped),
   );

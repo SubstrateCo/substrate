@@ -342,7 +342,7 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
     setSystemTime();
     await manager.close("source");
     await manager.close("viewer");
-    subscription.stop();
+    await subscription.stop();
     const keys = await client.send("KEYS", [`${topic}:*`]);
     if (Array.isArray(keys) && keys.length) await client.send("DEL", keys.map(String));
     store.close();
@@ -477,7 +477,7 @@ test("presence cache loss closes the live socket and a fresh fenced connection r
     await manager.close(fresh.id);
   } finally {
     setSystemTime();
-    hub.stop();
+    await hub.stop();
     const keys = await client.send("KEYS", [`${topic}:*`]);
     if (Array.isArray(keys) && keys.length) await client.send("DEL", keys.map(String));
     store.close();
@@ -544,8 +544,8 @@ test("presence a delivered access change clears a revoked partner even when view
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
     expect(hub.size).toBe(1);
   } finally {
-    subscription.stop();
-    hub.stop();
+    await subscription.stop();
+    await hub.stop();
     client.close();
   }
 });
@@ -614,8 +614,8 @@ test("presence preference application failure disconnects stale watchers and rec
     await s.manager.message(fresh.id, { type: "presence.watch", actorIds: [f.outsider] });
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
   } finally {
-    subscription.stop();
-    hub.stop();
+    await subscription.stop();
+    await hub.stop();
     client.close();
   }
 });

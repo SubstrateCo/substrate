@@ -23,9 +23,9 @@ const trustedOrigin = "https://desktop.substrate.local";
 const BunWebSocket = globalThis.WebSocket as typeof globalThis.WebSocket & {
   new (url: string, options: WebSocketOptions): WebSocket;
 };
-const cleanup: (() => void)[] = [];
-afterEach(() => {
-  for (const close of cleanup.splice(0)) close();
+const cleanup: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for (const close of cleanup.splice(0)) await close();
 });
 
 function fixture(
@@ -55,8 +55,8 @@ function fixture(
     websocket: realtime.websocket,
     fetch: http.fetch,
   });
-  cleanup.push(() => {
-    hub.stop();
+  cleanup.push(async () => {
+    await hub.stop();
     void server.stop(true);
   });
   function connect(query = "?organizationId=org", prefix = "/api/v1") {
@@ -273,7 +273,7 @@ test("shutdown disconnects real sockets and removes all recipients", async () =>
   const f = fixture();
   const peer = f.connect();
   await peer.next();
-  f.hub.stop();
+  await f.hub.stop();
   await peer.closed;
   expect(f.hub.size).toBe(0);
 });

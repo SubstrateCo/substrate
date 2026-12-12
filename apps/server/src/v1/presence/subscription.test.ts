@@ -84,8 +84,8 @@ test("presence fanout subscribes only to interested users, reference counts loca
     await b.release("other", "state");
     expect(await subscribers(`${topic}:state:other`)).toBe(0);
   } finally {
-    a.stop();
-    b.stop();
+    await a.stop();
+    await b.stop();
     publisher.close();
   }
 });
@@ -137,7 +137,7 @@ test.each(["malformed", "rejected"] as const)(
       expect(await state.promise).toEqual(current);
       expect(await preferences.promise).toEqual(changed);
     } finally {
-      subscription.stop();
+      await subscription.stop();
       publisher.close();
     }
   },

@@ -15,9 +15,10 @@ import type {
 import type { AudienceFilter, RealtimeReceiver } from "@substrate/database/realtime";
 import type { HeldView } from "@substrate/database/trusted";
 
+import { BackgroundWorkError } from "../../shared/background-work-error";
 import { changesIdentity } from "../../shared/workspace-changes";
 import type { PresenceRealtime } from "../presence/realtime";
-import { Effect, Exit, Scope } from "effect";
+import { Clock, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
 
 export interface Change extends Partial<RecordDetail> {
   id: string;
@@ -81,11 +82,11 @@ interface Connection {
   sessionExpiresAt: number;
   /** What the client shows in front, from its last `viewing` message. */
   views: RealtimeView[];
-  /** When the client last answered a ping, sent a message or became ready, on `Date.now()`. */
+  /** When the client last answered a ping, sent a message or became ready, in epoch milliseconds. */
   heardAt: number;
   /** When the latest successful session check started, on the hub's monotonic clock. */
   checkedAt: number;
-  checking?: Promise<boolean>;
+  checking?: Fiber.Fiber<boolean, BackgroundWorkError>;
   /** Where the client's previous connection stopped, when it asked to resume. */
   resume?: { stream: string; seq: number };
   /**
@@ -127,11 +128,11 @@ const heldViewWindowMs = 25_000;
 /** Replay rounds before ready; changes still arriving after them make the replay cover nothing. */
 const replayRounds = 5;
 
-async function forEachLimited<T>(items: T[], limit: number, run: (item: T) => Promise<void>) {
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) await run(items[next++]!);
+function forEachLimited<T>(items: T[], limit: number, run: (item: T) => Promise<void>) {
+  return Effect.runPromise(
+    Effect.forEach(items, (item) => Effect.promise(() => run(item)), {
+      concurrency: limit,
+      discard: true,
     }),
   );
 }
@@ -235,7 +236,23 @@ export function createRealtimeHub(
   const isStopped = () => stopped;
   let running = false;
   let nextHeartbeat = 0;
-  let tickScope: Scope.Closeable | undefined;
+  const clock = Effect.runSync(Clock.Clock);
+  const scope = Scope.makeUnsafe("parallel");
+  const cleanup = Effect.runSync(FiberSet.make<void, never>().pipe(Scope.provide(scope)));
+  let started = false;
+  let stopping: Promise<void> | undefined;
+
+  function trackCleanup(work: Promise<unknown> | undefined) {
+    if (!work) return;
+    const task = Effect.tryPromise({
+      try: () => work,
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    }).pipe(
+      Effect.asVoid,
+      Effect.catch(() => Effect.sync(() => deps.reportFailure())),
+    );
+    FiberSet.addUnsafe(cleanup, Effect.runFork(task));
+  }
 
   /**
    * The leases of these views, except where another connection of the same person on this
@@ -254,7 +271,7 @@ export function createRealtimeHub(
   }
   function endViews(connection: Connection, views: RealtimeView[]) {
     const ended = heldBy(connection, views);
-    if (ended.length) void deps.viewing?.end(ended).catch(() => deps.reportFailure());
+    if (ended.length) trackCleanup(deps.viewing?.end(ended));
   }
 
   /** Keeps alive, in one statement, the leases of every connection here that answered lately. */
@@ -276,10 +293,15 @@ export function createRealtimeHub(
     }
   }
 
-  function remove(connection: Connection, code = 1008, reason = "Reconnect required") {
-    if (!connections.delete(connection)) return;
+  function detach(connection: Connection) {
+    if (!connections.delete(connection)) return false;
     endViews(connection, connection.views);
-    if (connection.presence) void deps.presence?.close(connection.id);
+    if (connection.presence) trackCleanup(deps.presence?.close(connection.id));
+    return true;
+  }
+
+  function remove(connection: Connection, code = 1008, reason = "Reconnect required") {
+    if (!detach(connection)) return;
     connection.transport?.close(code, reason);
     connection.transport?.terminate();
   }
@@ -328,13 +350,13 @@ export function createRealtimeHub(
     );
   }
 
-  async function check(connection: Connection) {
-    const startedAt = Date.now();
+  const check = Effect.fnUntraced(function* (connection: Connection) {
+    const startedAt = yield* Clock.currentTimeMillis;
     const checkedAt = now();
-    const identity = await deps.authenticate(
-      connection.headers,
-      connection.identity.organizationId,
-    );
+    const identity = yield* Effect.tryPromise({
+      try: () => deps.authenticate(connection.headers, connection.identity.organizationId),
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    });
     if (isStopped() || !connections.has(connection)) return false;
     const current = connection.identity;
     const unchanged =
@@ -349,20 +371,27 @@ export function createRealtimeHub(
     connection.sessionExpiresAt = identity.sessionExpiresAt ?? Infinity;
     connection.checkedAt = Math.max(connection.checkedAt, checkedAt);
     return true;
+  });
+
+  async function revalidate(connection: Connection, forced = false) {
+    if (isStopped() || !connections.has(connection)) return false;
+    let pending = connection.checking;
+    if (forced || !pending) {
+      pending = Effect.runSync(
+        check(connection).pipe(Effect.forkIn(scope, { startImmediately: true })),
+      );
+      connection.checking = pending;
+      pending.addObserver(() => {
+        if (connection.checking === pending) connection.checking = undefined;
+      });
+    }
+    const result = await Effect.runPromise(Fiber.await(pending));
+    if (isStopped() || !connections.has(connection)) return false;
+    if (Exit.isFailure(result)) throw new Error("Realtime session check failed");
+    return result.value;
   }
 
-  function revalidate(connection: Connection, forced = false) {
-    if (!forced && connection.checking) return connection.checking;
-    const pending = check(connection);
-    connection.checking = pending;
-    const clear = () => {
-      if (connection.checking === pending) connection.checking = undefined;
-    };
-    void pending.then(clear, clear);
-    return pending;
-  }
-
-  const fresh = (connection: Connection, now = Date.now()) =>
+  const fresh = (connection: Connection, now = clock.currentTimeMillisUnsafe()) =>
     now - connection.verifiedAt < sessionCheckMs && now < connection.sessionExpiresAt;
 
   function send(connection: Connection, event: RealtimeMessage) {
@@ -440,7 +469,7 @@ export function createRealtimeHub(
     if (resumed) ready.resumed = true;
     send(connection, ready);
     connection.ready = connections.has(connection);
-    connection.heardAt = Date.now();
+    connection.heardAt = clock.currentTimeMillisUnsafe();
   }
 
   /**
@@ -510,7 +539,7 @@ export function createRealtimeHub(
     ) {
       if (isStopped() || !isAvailable() || connections.size >= maxConnections)
         throw new Error("Realtime capacity reached");
-      const verifiedAt = Date.now();
+      const verifiedAt = clock.currentTimeMillisUnsafe();
       const checkedAt = now();
       const identity = await deps.authenticate(headers, organizationId);
       if (!identity) return null;
@@ -525,7 +554,7 @@ export function createRealtimeHub(
         presence,
         identity,
         headers: new Headers(headers),
-        expiresAt: Date.now() + 10_000,
+        expiresAt: clock.currentTimeMillisUnsafe() + 10_000,
         awaitingPong: false,
         ready: false,
         verifiedAt,
@@ -549,7 +578,7 @@ export function createRealtimeHub(
       try {
         if (fresh(connection) || (await revalidate(connection))) {
           await sendReady(connection);
-          if (connection.ready && connection.presence)
+          if (connections.has(connection) && connection.ready && connection.presence)
             await deps.presence?.open(
               connection.id,
               connection.identity,
@@ -565,14 +594,12 @@ export function createRealtimeHub(
       }
     },
     close(connection: Connection) {
-      if (!connections.delete(connection)) return;
-      endViews(connection, connection.views);
-      if (connection.presence) void deps.presence?.close(connection.id);
+      detach(connection);
     },
     message(connection: Connection, data: RealtimeClientMessage) {
       if (data.type === "viewing") {
         if (!connections.has(connection) || !connection.ready) return;
-        connection.heardAt = Date.now();
+        connection.heardAt = clock.currentTimeMillisUnsafe();
         const next = new Set(data.views.map(viewKey));
         endViews(
           connection,
@@ -593,7 +620,7 @@ export function createRealtimeHub(
     },
     pong(connection: Connection) {
       connection.awaitingPong = false;
-      connection.heardAt = Date.now();
+      connection.heardAt = clock.currentTimeMillisUnsafe();
       if (connection.presence && connections.has(connection))
         void deps.presence?.pong(connection.id);
     },
@@ -670,12 +697,12 @@ export function createRealtimeHub(
         }
       });
     },
-    async tick(now = Date.now()) {
+    async tick(now = clock.currentTimeMillisUnsafe()) {
       if (running || isStopped()) return;
       running = true;
       try {
         await extendViews(now);
-        if (now >= nextHeartbeat) {
+        if (!isStopped() && now >= nextHeartbeat) {
           nextHeartbeat = now + heartbeatMs;
           await forEachLimited([...connections], maxConcurrentChecks, async (connection) => {
             if (!connections.has(connection)) return;
@@ -689,6 +716,7 @@ export function createRealtimeHub(
             }
             try {
               if (fresh(connection, now) || (await revalidate(connection))) {
+                if (!connections.has(connection)) return;
                 connection.awaitingPong = true;
                 connection.transport.ping();
                 // Browsers cannot see pings; clients end a socket that stays silent. The cursor
@@ -713,25 +741,27 @@ export function createRealtimeHub(
       }
     },
     start() {
-      if (tickScope || isStopped()) return;
-      const scope = Effect.runSync(Scope.make());
-      tickScope = scope;
+      if (started || isStopped()) return;
+      started = true;
       const tick = () => this.tick();
       const interval = Math.min(heartbeatMs, 10_000);
       Effect.runSync(
         Effect.gen(function* () {
           for (;;) {
             yield* Effect.sleep(interval);
-            yield* Effect.promise(tick);
+            yield* Effect.promise(tick).pipe(Effect.uninterruptible);
           }
         }).pipe(Effect.forkIn(scope)),
       );
     },
     stop() {
+      if (stopping) return stopping;
       stopped = true;
-      if (tickScope) void Effect.runPromise(Scope.close(tickScope, Exit.void));
-      tickScope = undefined;
       for (const connection of connections) remove(connection, 1001, "Server stopping");
+      stopping = Effect.runPromise(
+        FiberSet.awaitEmpty(cleanup).pipe(Effect.ensuring(Scope.close(scope, Exit.void))),
+      );
+      return stopping;
     },
     get size() {
       return connections.size;
