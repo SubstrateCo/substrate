@@ -45,9 +45,11 @@ export type PushSubscriptionInput = z.output<typeof pushSubscriptionInput>;
 export const pushUnsubscribeInput = z.object({ endpoint: z.string().min(1).max(2048) });
 
 export const pushKind = z.enum([...notificationKinds, "agent"]);
+export const visiblePushInput = z.object({ ids: z.array(z.uuid()).min(1).max(100) }).strict();
 
 /** What the service worker receives and shows. */
 export const pushPayload = z.object({
+  id: z.uuid().optional(),
   kind: pushKind.optional(),
   title: z.string().max(500),
   body: z.string().max(2000),
@@ -55,9 +57,10 @@ export const pushPayload = z.object({
   tag: z.string().max(200),
 });
 export type PushPayload = z.output<typeof pushPayload>;
+export const trackedPush = pushPayload.required({ id: true, kind: true });
+export type TrackedPush = z.output<typeof trackedPush>;
 
-export const alertCounts = z.partialRecord(pushKind, z.number().int().positive());
-export type AlertCounts = z.output<typeof alertCounts>;
+export type AlertCounts = Partial<Record<z.output<typeof pushKind>, number>>;
 
 /** Only the latest, already privacy-filtered preview contributes text. */
 export function alertSummary(counts: AlertCounts, latest: Pick<PushPayload, "title" | "body">) {

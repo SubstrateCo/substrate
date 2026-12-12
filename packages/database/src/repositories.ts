@@ -134,7 +134,10 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
       (db: DatabaseExecutor) => accountNotificationRepository(db, owner.userId),
       ["get"],
     ),
-    push: domain((db) => pushSubscriptionRepository(db, owner.userId), []),
+    push: domain(
+      (db: DatabaseExecutor) => pushSubscriptionRepository(db, owner.userId),
+      ["visible"],
+    ),
     agents: domain(
       (db: DatabaseExecutor) =>
         createAgentRepository(db, owner.userId, owner.installationId, owner.organizationId),

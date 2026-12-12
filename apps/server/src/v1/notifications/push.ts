@@ -15,8 +15,9 @@ export const createPush = Effect.fn("createPush")(function* (deps: {
   db: Database;
   config: PushConfig;
   webURL: string;
+  desktopActive?: (userId: string) => Promise<boolean>;
 }) {
-  const repository = createPushDeliveryRepository(deps.db, deps.webURL);
+  const repository = createPushDeliveryRepository(deps.db, deps.webURL, deps.desktopActive);
   const scope = yield* Effect.scope;
   const queueScope = yield* Scope.fork(scope);
   const loop = yield* startPushLoop(

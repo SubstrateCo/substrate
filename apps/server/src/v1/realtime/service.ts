@@ -112,6 +112,7 @@ export function createRealtimeService({
   });
   return {
     hub,
+    desktopActive: (userId: string) => store.desktopActive(userId),
     presence,
     start: Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => store.close()));

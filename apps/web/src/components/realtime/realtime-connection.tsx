@@ -22,6 +22,7 @@ import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { realtimeBridge } from "@/lib/desktop/bridges";
 import { createBrowserPresenceActivity } from "@/lib/presence/activity";
+import { watchNotificationTray } from "@/lib/push/tray";
 import { createBrowserRealtime } from "@/lib/realtime/browser";
 import { createRealtimeRelaySource, createRelayedRealtime } from "@/lib/realtime/relay";
 import { refreshSession } from "@/queries/auth/session";
@@ -105,6 +106,7 @@ function RealtimeConnectionContent({
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const nativeBridge = relayed ? undefined : realtimeBridge();
+    const tray = !nativeBridge && !relayed ? watchNotificationTray() : undefined;
     const bridge = relayed ? createRelayedRealtime() : (nativeBridge ?? createBrowserRealtime());
     let socketStatus: RealtimeStatus = "connecting";
     const relay = relayed ? undefined : createRealtimeRelaySource(() => socketStatus);
@@ -155,6 +157,7 @@ function RealtimeConnectionContent({
       relay?.send(event);
       presence?.receive(event);
       if (event.type === "presence") return;
+      tray?.receive(event);
       if (event.type !== "status") {
         const accessChange =
           event.type === "change" &&
@@ -203,6 +206,7 @@ function RealtimeConnectionContent({
       unsubscribe();
       relay?.close();
       activity?.stop();
+      tray?.stop();
       detachPresence?.();
       detachViewing?.();
       cache.dispose();

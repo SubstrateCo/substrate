@@ -48,7 +48,7 @@ export async function queueAgentPushes(db: DatabaseExecutor, userIds: string[]) 
  */
 export async function loadAgentPushDelivery(
   db: DatabaseExecutor,
-  claimed: { organizationId: string; userId: string; key: string },
+  claimed: { id: string; organizationId: string; userId: string; key: string },
   webURL: string,
 ) {
   const { organizationId, userId, key } = claimed;
@@ -61,6 +61,7 @@ export async function loadAgentPushDelivery(
   const { preview } = await accountNotificationRepository(db, userId).get();
   return {
     payload: {
+      id: claimed.id,
       kind: "agent" as const,
       ...agentAlertText(row, preview),
       url: noticeURL({ kind: "feed", organizationId }, webURL),

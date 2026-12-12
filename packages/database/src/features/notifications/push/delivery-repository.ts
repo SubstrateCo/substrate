@@ -2,6 +2,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { queueAgentPushes } from "./agent-pushes";
 import {
   claimPushes,
+  deferDesktopMessage,
   finishPush,
   forgetPushSubscription,
   loadPushDelivery,
@@ -18,7 +19,11 @@ export class PushPersistenceError extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
-export function createPushDeliveryRepository(db: DatabaseExecutor, webURL: string) {
+export function createPushDeliveryRepository(
+  db: DatabaseExecutor,
+  webURL: string,
+  desktopActive?: (userId: string) => Promise<boolean>,
+) {
   const execute = <T>(operation: PushPersistenceError["operation"], work: () => Promise<T>) =>
     Effect.tryPromise({
       try: work,
@@ -30,7 +35,20 @@ export function createPushDeliveryRepository(db: DatabaseExecutor, webURL: strin
   return {
     // PostgreSQL writes cannot be aborted here. Observe settlement before reporting interruption.
     claim: () => execute("claim", () => claimPushes(db)).pipe(Effect.uninterruptible),
-    load: (claimed: ClaimedPush) => execute("load", () => loadPushDelivery(db, claimed, webURL)),
+    load: (claimed: ClaimedPush) =>
+      execute("load", async () => {
+        const delivery = await loadPushDelivery(db, claimed, webURL);
+        if (!delivery || claimed.kind !== "notification" || claimed.attempt !== 1) return delivery;
+        if (
+          claimed.userId &&
+          delivery.payload.kind !== "assignment" &&
+          (await desktopActive?.(claimed.userId))
+        ) {
+          const deferredUntil = await deferDesktopMessage(db, claimed.id);
+          if (deferredUntil !== undefined) return { deferredUntil };
+        }
+        return delivery;
+      }),
     forget: (endpoint: string) =>
       execute("forget", () => forgetPushSubscription(db, endpoint)).pipe(Effect.uninterruptible),
     finish: (claimed: ClaimedPush, retry: boolean) =>

@@ -41,6 +41,7 @@ if op == 'open' or op == 'renew' or op == 'close' then
   end
 end
 local active, away, nextDue, remaining = false, false, nil, false
+local desktopUntil = 0
 local fields = redis.call('HGETALL', key)
 for i = 1, #fields, 2 do
   if string.sub(fields[i], 1, 2) == 'c:' then
@@ -51,6 +52,9 @@ for i = 1, #fields, 2 do
       remaining = true
       if not nextDue or lease[3] < nextDue then nextDue = lease[3] end
       if lease[2] == 'active' then active = true end
+      if lease[2] == 'active' and string.sub(fields[i], 1, 10) == 'c:desktop:' then
+        desktopUntil = math.max(desktopUntil, lease[3])
+      end
       if lease[2] == 'away' then away = true end
     end
   end
@@ -91,10 +95,10 @@ if previousState ~= state then
   }))
 end
 if remaining then
-  redis.call('HSET', key, 'state', state)
+  redis.call('HSET', key, 'state', state, 'desktopUntil', desktopUntil)
   redis.call('ZADD', due, nextDue, person)
 else
-  if revision > 0 then redis.call('HDEL', key, 'state')
+  if revision > 0 then redis.call('HDEL', key, 'state', 'desktopUntil')
   else redis.call('DEL', key) end
   redis.call('ZREM', due, person)
 end

@@ -1,16 +1,14 @@
-import { alertText, noticeTarget, noticeURL } from "@substrate/contracts/notifications/notice";
 import type { PushPayload, PushSubscriptionInput } from "@substrate/contracts/notifications/push";
 
 import { actors } from "../../../core/actors/schema";
 import { session } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError } from "../../../errors";
-import { accountNotificationRepository } from "../preferences/preferences";
 import { notifications } from "../schema";
-import { createFeedService } from "../service";
 import { loadAgentPushDelivery } from "./agent-pushes";
 import { liveSubscriptions, pushLifetimeMs } from "./delivery";
 import { agentPushes, pushSubscriptions } from "./push.schema";
+import { unreadPushes, visiblePushes } from "./visible";
 import { and, eq, sql } from "drizzle-orm";
 
 export const pushAttemptLimit = 5;
@@ -18,6 +16,7 @@ export const pushAttemptLimit = 5;
 /** The account's subscriptions. Each one belongs to the session that saved it. */
 export function pushSubscriptionRepository(db: DatabaseExecutor, userId: string) {
   return {
+    visible: (ids: string[], webURL: string) => visiblePushes(db, userId, ids, webURL),
     /** Saves the browser's subscription. A browser that changes account moves to the new one. */
     async save(sessionId: string, input: PushSubscriptionInput) {
       const values = {
@@ -142,6 +141,24 @@ export interface PushDelivery {
   subscriptions: { endpoint: string; p256dh: string; auth: string }[];
 }
 
+/** Requeue without consuming an attempt. Anchor the grace period to creation so it cannot repeat. */
+export async function deferDesktopMessage(db: DatabaseExecutor, id: string) {
+  // The scheduler uses milliseconds. Store the same precision so it never wakes just before due.
+  const due = sql`date_trunc('milliseconds', ${notifications.createdAt}) + interval '8 seconds'`;
+  const [row] = await db
+    .update(notifications)
+    .set({ pushDueAt: due, pushAttempts: 0 })
+    .where(
+      and(
+        eq(notifications.id, id),
+        eq(notifications.pushAttempts, 1),
+        sql`${notifications.readAt} IS NULL AND ${due} > now()`,
+      ),
+    )
+    .returning({ due: notifications.pushDueAt });
+  return row?.due?.getTime();
+}
+
 /**
  * What to send for a claimed push, read as the recipient sees it now. Null when nothing should be
  * sent: the row is read or gone, its target is no longer readable, or the recipient's settings
@@ -155,32 +172,13 @@ export async function loadPushDelivery(
   if (claimed.kind === "agent") return loadAgentPushDelivery(db, claimed, webURL);
   const { userId, organizationId } = claimed;
   if (!userId) return null;
-  let item;
-  try {
-    [item] = await createFeedService(db, { userId, organizationId }).list(undefined, {
-      ids: [claimed.id],
-      limit: 1,
-      unread: true,
-    });
-  } catch (error) {
-    if (error instanceof AccessDeniedError) return null;
-    throw error;
-  }
-  if (!item?.alert) return null;
-  const row = { ...item, sourceName: item.source.name, sourceKind: item.source.kind };
-  const target = noticeTarget(row, organizationId);
-  if (!target) return null;
+  const [payload] = await unreadPushes(db, userId, organizationId, [claimed.id], webURL);
+  if (!payload) return null;
   const subscriptions = await liveSubscriptions(db, userId);
   if (!subscriptions.length) return null;
-  const { preview } = await accountNotificationRepository(db, userId).get();
   return {
-    payload: {
-      kind: row.kind,
-      ...alertText(row, preview),
-      url: noticeURL(target, webURL),
-      tag: row.conversationId ? `conversation:${row.conversationId}` : `entity:${row.entityId}`,
-    },
-    urgency: row.kind === "message" ? "normal" : "high",
+    payload,
+    urgency: payload.kind === "message" ? "normal" : "high",
     subscriptions,
   };
 }

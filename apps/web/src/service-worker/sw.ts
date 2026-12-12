@@ -1,12 +1,12 @@
 import { compatibilityPath, compatibilityPolicySchema } from "@substrate/contracts/compatibility";
 /// <reference lib="webworker" />
-import { pushPayload } from "@substrate/contracts/notifications/push";
+import { trackedPush } from "@substrate/contracts/notifications/push";
 
 import { applyAppBadge, badgeCount } from "../lib/push/app-badge";
 import { applicationServerKey } from "../lib/push/support";
 import { shareDrafts } from "../lib/sharing/browser-store";
 import { createWorkerCompatibility } from "./compatibility";
-import { createPushNotifications } from "./push-notifications";
+import { createPushNotifications, readPush } from "./push-notifications";
 import { rotateBuilds } from "./rotate-builds";
 import { receiveShare, shareTargetPath } from "./share-target";
 import { cacheNames, setCacheNameDetails } from "workbox-core";
@@ -86,16 +86,35 @@ function appURL(url: string) {
 }
 
 const showPushNotification = createPushNotifications(self.registration);
+const visibleResponse = z.object({ success: z.literal(true), data: z.array(trackedPush) });
+
+function syncTray() {
+  return showPushNotification
+    .sync(async (ids) => {
+      const response = await apiFetch("/api/v1/notifications/push/visible", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.status === 401) return [];
+      if (!response.ok) return null;
+      const { data } = visibleResponse.parse(await response.json());
+      return data.map((item) => ({ ...item, url: appURL(item.url) }));
+    })
+    .catch(() => {});
+}
+
+self.addEventListener("message", (event) => {
+  // The open app already refreshes its badge from the realtime attention query.
+  if (event.data?.type === "SYNC_NOTIFICATIONS") event.waitUntil(syncTray());
+});
 
 self.addEventListener("push", (event) => {
-  const parsed = pushPayload.safeParse(event.data?.json());
   // Browsers require a visible notification for every push.
-  const { title, body, url, tag } = parsed.success
-    ? parsed.data
-    : { title: "Substrate", body: "Open Substrate to see it.", url: "/notifications", tag: "feed" };
-  event.waitUntil(
-    Promise.all([showPushNotification({ title, body, tag, url: appURL(url) }), refreshAppBadge()]),
-  );
+  const payload = readPush(event.data, appURL);
+  event.waitUntil(Promise.all([showPushNotification(payload).then(syncTray), refreshAppBadge()]));
 });
 
 /** Reads the account's attention count so the closed app's icon badge stays current. */

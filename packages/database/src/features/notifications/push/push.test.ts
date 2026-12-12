@@ -59,6 +59,7 @@ test("a delivery is read as the recipient sees it and goes to their live session
   const delivery = await loadPushDelivery(f.db, claimed!, webURL);
   expect(delivery).toEqual({
     payload: {
+      id: claimed!.id,
       kind: "message",
       title: "New direct message",
       body: "",
@@ -68,6 +69,19 @@ test("a delivery is read as the recipient sees it and goes to their live session
     urgency: "normal",
     subscriptions: [{ endpoint: endpoint("live"), ...keys }],
   });
+});
+
+test("tray refresh returns only the caller's still unread, accessible notifications", async () => {
+  await messageBob();
+  const [claimed] = await claimPushes(f.db);
+  const ids = [claimed!.id];
+  const bob = await push("bob");
+  expect(await (await push("alice")).visible(ids, webURL)).toEqual([]);
+  expect(await bob.visible(ids, webURL)).toMatchObject([
+    { id: claimed!.id, title: "New direct message", body: "" },
+  ]);
+  await f.db.update(notifications).set({ readAt: sql`now()` });
+  expect(await bob.visible(ids, webURL)).toEqual([]);
 });
 
 test("muted, read and expired notifications send nothing", async () => {
@@ -124,6 +138,26 @@ test("a browser belongs to the last account that saved it, and signing out remov
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.delete(session).where(eq(session.id, aliceSession));
   expect(await f.db.select().from(pushSubscriptions)).toEqual([]);
+});
+
+test("desktop grace is bounded by creation time and a read cancels the deferred push", async () => {
+  const { dm } = await messageBob();
+  await (await push("bob")).save(await signIn("bob"), { endpoint: endpoint("live"), keys });
+  const repository = createPushDeliveryRepository(f.db, webURL, async (userId) => userId === "bob");
+  const [claimed] = await claimPushes(f.db);
+  const result = await Effect.runPromise(repository.load(claimed!));
+  const [stored] = await f.db.select().from(notifications);
+  expect(result).toEqual({ deferredUntil: stored!.createdAt.getTime() + 8000 });
+  expect(stored!.pushAttempts).toBe(0);
+  expect(await claimPushes(f.db)).toEqual([]);
+  await f.db.update(notifications).set({ readAt: sql`now()`, pushDueAt: sql`now()` });
+  expect(await claimPushes(f.db)).toEqual([]);
+  await f.messaging("alice").sendMessage(dm.id, "Still unread");
+  await f.db.update(notifications).set({ createdAt: sql`now() - interval '9 seconds'` });
+  const [late] = await claimPushes(f.db);
+  expect(await Effect.runPromise(repository.load(late!))).toMatchObject({
+    payload: { id: late!.id },
+  });
 });
 
 test("the Effect retry deadline matches the stored due time and stops at the attempt limit", async () => {

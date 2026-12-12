@@ -233,6 +233,7 @@ const program = runServer(
       });
       const push = yield* createPush({
         db,
+        desktopActive: realtime.desktopActive,
         config: environment.push,
         webURL: environment.webURL,
       }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));

@@ -129,6 +129,15 @@ function fixture(overrides: Partial<Parameters<typeof createPushWorker>[0]> = {}
   return { work, finishes, warnings };
 }
 
+test("a desktop grace deadline wakes delivery without finishing the requeued push", async () => {
+  const { work, finishes } = fixture({
+    load: () => Effect.succeed({ deferredUntil: 8000 }),
+    send: () => Effect.die(new Error("No push during desktop grace")),
+  });
+  expect(await Effect.runPromise(work)).toEqual({ retryAt: 8000, backlog: false });
+  expect(finishes).toEqual([]);
+});
+
 test("a failed subscription removal retries and reports no endpoint or credentials", async () => {
   const f = fixture({
     send: () => Effect.succeed(410),

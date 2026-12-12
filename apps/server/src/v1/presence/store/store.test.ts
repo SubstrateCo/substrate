@@ -43,6 +43,20 @@ async function fixture() {
   return { topic, store, client, person, preference, prefix, key, mutate };
 }
 
+test("only an active desktop lease gives the recipient time to read before mobile delivery", async () => {
+  const f = await fixture();
+  const active = () => f.store.desktopActive(f.person.userId);
+  await f.mutate("open", "browser", 1, "active");
+  expect(await active()).toBe(false);
+  await f.mutate("open", "desktop:one", 1, "active");
+  expect(await active()).toBe(true);
+  await f.mutate("renew", "desktop:one", 2, "away");
+  expect(await active()).toBe(false);
+  await f.mutate("renew", "desktop:one", 3, "active");
+  await f.mutate("close", "desktop:one", 4);
+  expect(await active()).toBe(false);
+});
+
 test("presence leases aggregate active first, fence out-of-order messages and close only their own connection", async () => {
   const f = await fixture();
   expect(await f.mutate("open", "one", 1, "active")).toBe("active");
