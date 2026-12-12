@@ -7,18 +7,18 @@ import type {
 import { diagnosticError, diagnosticLog } from "../acp/connection/diagnostics.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { NativeLifecycleError, runLifecycle } from "../native.ts";
+import { NativeLifecycleError, type Lifecycle } from "../native.ts";
 import { hostDelay } from "./lifecycle.ts";
 import { nativeSessionMachine, transitionSession } from "./session-machine.ts";
 import type { EmitHostEvent, HostClock, LiveSession, LiveTurn } from "./types.ts";
-import { Deferred, Effect } from "effect";
+import { Cause, Deferred, Effect } from "effect";
 
 interface TurnControllerOptions<Binding> {
   clock: HostClock;
   provider?: ToolProvider<Binding>;
   interruptGraceMs?: number;
   emit: EmitHostEvent;
-  onDrained(live: LiveSession): Promise<void> | undefined;
+  onDrained(live: LiveSession): Lifecycle<void>;
 }
 
 const failedTurn: TurnResult = {
@@ -29,14 +29,12 @@ const failedTurn: TurnResult = {
 function bindTurn<Binding>(
   provider: ToolProvider<Binding>,
   command: Extract<HarnessCommand, { type: "turn" }>,
-): Binding {
-  try {
-    return provider.bind(command.context, command.turnId);
-  } catch (error) {
-    throw new HarnessError("invalid-turn-context", "Turn context belongs to another turn.", {
-      cause: error,
-    });
-  }
+) {
+  return Effect.try({
+    try: () => provider.bind(command.context, command.turnId),
+    catch: (cause) =>
+      new HarnessError("invalid-turn-context", "Turn context belongs to another turn.", { cause }),
+  });
 }
 
 /** Owns terminal turn results, MCP binding, and interrupt escalation. */
@@ -44,15 +42,23 @@ export function createTurnController<Binding>(options: TurnControllerOptions<Bin
   const { clock, provider, emit } = options;
   const graceMs = options.interruptGraceMs ?? runtimeLimits.host.interruptGraceMs;
   return {
-    start(live: LiveSession, command: Extract<HarnessCommand, { type: "turn" }>) {
-      if (live.turn) throw new HarnessError("turn-active", "A turn is already running.");
+    start: Effect.fn("harness.startTurn")(function* (
+      live: LiveSession,
+      command: Extract<HarnessCommand, { type: "turn" }>,
+    ) {
+      if (live.turn)
+        return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
       if (!nativeSessionMachine.canFire(live.state, "startTurn"))
-        throw new HarnessError("not-connected", "The session is closing.");
-      if (!command.input.text.trim()) throw new HarnessError("empty-input", "Turn input is empty.");
-      const bound = provider && { turnId: command.turnId, binding: bindTurn(provider, command) };
-      const settled = Deferred.makeUnsafe<void>();
-      const forced = Deferred.makeUnsafe<TurnResult>();
-      const interruptRequested = Deferred.makeUnsafe<void>();
+        return yield* Effect.fail(new HarnessError("not-connected", "The session is closing."));
+      if (!command.input.text.trim())
+        return yield* Effect.fail(new HarnessError("empty-input", "Turn input is empty."));
+      const bound = provider && {
+        turnId: command.turnId,
+        binding: yield* bindTurn(provider, command),
+      };
+      const settled = yield* Deferred.make<void>();
+      const forced = yield* Deferred.make<TurnResult>();
+      const interruptRequested = yield* Deferred.make<void>();
       const turn: LiveTurn = {
         turnId: command.turnId,
         generation: command.generation,
@@ -73,16 +79,17 @@ export function createTurnController<Binding>(options: TurnControllerOptions<Bin
       if (bound) live.lease?.bind(bound);
       const scope = { sessionId: live.ref.id, organizationId: live.ref.organizationId };
       emit(scope, { type: "turn.started" }, turn);
-      const native = Effect.tryPromise({
-        try: () => live.adapter.turn(command.input, { mode: command.mode }),
-        catch: (cause) => new NativeLifecycleError({ cause }),
-      }).pipe(
-        Effect.catch((error) => {
-          log("harness.turn.failed", { level: "error", ...diagnosticError(error.cause) });
+      const native = live.adapter.turn(command.input, { mode: command.mode }).pipe(
+        Effect.catchCause((cause) => {
+          const error = Cause.squash(cause);
+          log("harness.turn.failed", {
+            level: "error",
+            ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+          });
           return Effect.succeed(failedTurn);
         }),
       );
-      Effect.runFork(
+      yield* Effect.forkIn(
         Effect.gen(function* () {
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
@@ -125,24 +132,23 @@ export function createTurnController<Binding>(options: TurnControllerOptions<Bin
               log("harness.turn.completed", { level: "info", status: result.status });
             }),
           ),
-          Effect.ensuring(
-            Effect.sync(() => {
-              Deferred.doneUnsafe(settled, Effect.void);
-              if (live.state === "draining") void options.onDrained(live)?.catch(() => {});
-            }),
+          Effect.ensuring(Deferred.succeed(settled, undefined)),
+          Effect.andThen(
+            Effect.suspend(() =>
+              live.state === "draining" ? options.onDrained(live) : Effect.void,
+            ),
           ),
         ),
+        live.scope,
+        { startImmediately: true },
       );
-    },
+    }),
     interrupt(live: LiveSession, turn: LiveTurn) {
       turn.escalateInterrupt?.();
       live.log("harness.turn.interrupt-requested", { level: "info" });
-      return runLifecycle(
-        Effect.tryPromise({
-          try: () => live.adapter.interrupt(),
-          catch: (cause) => new NativeLifecycleError({ cause }),
-        }).pipe(Effect.raceFirst(Deferred.await(turn.settled).pipe(Effect.as({})))),
-      );
+      return live.adapter
+        .interrupt()
+        .pipe(Effect.raceFirst(Deferred.await(turn.settled).pipe(Effect.as({}))));
     },
   };
 }

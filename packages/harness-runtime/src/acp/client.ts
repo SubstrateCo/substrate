@@ -1,6 +1,5 @@
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { nativeCall } from "../native.ts";
 import type { AcpConfigOption, AcpLaunch } from "./api.ts";
 import {
   acquireConnection,
@@ -10,6 +9,7 @@ import {
 } from "./connection/connection.ts";
 import type { AcpDiagnosticFields } from "./connection/diagnostics.ts";
 import type {
+  DriverCall,
   AcpDriverHandlers,
   AcpOutput,
   AcpSessionOpened,
@@ -20,8 +20,10 @@ import { Deferred, Effect } from "effect";
 
 const { setupTimeoutMs, commandsWaitMs } = runtimeLimits.acp;
 
-function setupCall<A>(run: (signal: AbortSignal) => Promise<A>) {
-  return nativeCall(run).pipe(
+function setupCall<A>(run: (signal: AbortSignal) => DriverCall<A>) {
+  return Effect.abortSignal.pipe(
+    Effect.flatMap(run),
+    Effect.scoped,
     Effect.timeoutOrElse({
       duration: setupTimeoutMs,
       orElse: () => Effect.fail(new HarnessError("timeout", "ACP session setup timed out.")),

@@ -1,3 +1,4 @@
+import { runLifecycle } from "../../native.ts";
 import { followNpmShim } from "./npm-shim.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -26,7 +27,7 @@ const claudePackage = ["node_modules", "@anthropic-ai", "claude-code"];
 
 test("claude resolves to the native bin/claude.exe that postinstall wrote", async () => {
   const native = await place([...claudePackage, "bin", "claude.exe"], "MZ native");
-  expect(await followNpmShim("claude", shim("claude"), "x64")).toBe(native);
+  expect(await runLifecycle(followNpmShim("claude", shim("claude"), "x64"))).toBe(native);
 });
 
 test("the claude placeholder script falls through to the platform package", async () => {
@@ -35,7 +36,7 @@ test("the claude placeholder script falls through to the platform package", asyn
     [...claudePackage, "node_modules", "@anthropic-ai", "claude-code-win32-arm64", "claude.exe"],
     "MZ native",
   );
-  expect(await followNpmShim("claude", shim("claude"), "arm64")).toBe(native);
+  expect(await runLifecycle(followNpmShim("claude", shim("claude"), "arm64"))).toBe(native);
 });
 
 test("codex resolves to a hoisted platform package's vendor binary", async () => {
@@ -51,7 +52,7 @@ test("codex resolves to a hoisted platform package's vendor binary", async () =>
     ],
     "MZ native",
   );
-  expect(await followNpmShim("codex", shim("codex"), "x64")).toBe(native);
+  expect(await runLifecycle(followNpmShim("codex", shim("codex"), "x64"))).toBe(native);
 });
 
 test("codex falls back to the vendor folder inside @openai/codex", async () => {
@@ -59,11 +60,11 @@ test("codex falls back to the vendor folder inside @openai/codex", async () => {
     ["node_modules", "@openai", "codex", "vendor", "aarch64-pc-windows-msvc", "bin", "codex.exe"],
     "MZ native",
   );
-  expect(await followNpmShim("codex", shim("codex"), "arm64")).toBe(native);
+  expect(await runLifecycle(followNpmShim("codex", shim("codex"), "arm64"))).toBe(native);
 });
 
 test("a shim without a native executable resolves to nothing", async () => {
   await place([...claudePackage, "cli.js"], "console.log()");
-  expect(await followNpmShim("claude", shim("claude"), "x64")).toBeUndefined();
-  expect(await followNpmShim("opencode", shim("opencode"), "x64")).toBeUndefined();
+  expect(await runLifecycle(followNpmShim("claude", shim("claude"), "x64"))).toBeUndefined();
+  expect(await runLifecycle(followNpmShim("opencode", shim("opencode"), "x64"))).toBeUndefined();
 });

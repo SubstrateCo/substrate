@@ -8,7 +8,7 @@ import {
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import { nativeCall, type NativeLifecycleError, runLifecycle } from "../native.ts";
-import { safeId, safePath } from "../paths.ts";
+import { safeId, managedPath } from "../paths.ts";
 import { Effect, type Scope } from "effect";
 import { constants } from "node:fs";
 import { open, realpath, writeFile } from "node:fs/promises";
@@ -33,14 +33,14 @@ const readWithin = Effect.fnUntraced(function* (
   root: string,
   path: string,
   maxBytes: number,
-): Effect.fn.Return<SessionFileRead, NativeLifecycleError, Scope.Scope> {
+): Effect.fn.Return<SessionFileRead, NativeLifecycleError | HarnessError, Scope.Scope> {
   const target = resolve(root, path);
   const rel = relative(root, target);
   if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`))
     return { refused: "outside-folders" };
-  const resolved = yield* nativeCall(() => safePath(root, path)).pipe(
+  const resolved = yield* managedPath(root, path).pipe(
     Effect.catch((error) =>
-      error.cause instanceof HarnessError && error.cause.code === "unsafe-path"
+      error instanceof HarnessError && error.code === "unsafe-path"
         ? Effect.succeed(undefined)
         : Effect.fail(error),
     ),
@@ -112,19 +112,16 @@ function safeFilename(filename: string) {
   return name || "file";
 }
 
-export async function saveDownload(
+export const saveDownload = Effect.fnUntraced(function* (
   folder: string,
   turnId: string,
   download: Download,
   data: JsonObject,
-): Promise<SavedDownload> {
+) {
   const path = `.substrate/files/${safeId(turnId)}/${safeId(download.id)}-${safeFilename(download.filename)}`;
-  await writeFile(
-    await safePath(folder, path, false, true),
-    Buffer.from(download.base64, "base64"),
-    {
-      mode: 0o600,
-    },
+  const target = yield* managedPath(folder, path, false, true);
+  yield* nativeCall(() =>
+    writeFile(target, Buffer.from(download.base64, "base64"), { mode: 0o600 }),
   );
   return { ...data, path };
-}
+});

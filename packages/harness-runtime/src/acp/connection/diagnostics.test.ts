@@ -1,6 +1,8 @@
 import { HarnessError } from "../../errors.ts";
+import { runLifecycle, nativeCall } from "../../native.ts";
 import { diagnosticLog, logOperation, type AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 
 test("operation failures retain context and codes without native error content", async () => {
@@ -13,7 +15,7 @@ test("operation failures retain context and codes without native error content",
     cause: Object.assign(new Error("private native error"), { code: -32000 }),
   });
   await rejects(
-    logOperation(log, "authenticate", () => Promise.reject(error)),
+    runLifecycle(logOperation(log, "authenticate", () => nativeCall(() => Promise.reject(error)))),
     error,
   );
   expect(entries).toEqual([
@@ -50,7 +52,9 @@ test("logging failures do not prevent successful ACP operations", async () => {
   const log = diagnosticLog(() => {
     throw new Error("disk full");
   });
-  expect(await logOperation(log, "prompt", async () => "private reply")).toBe("private reply");
+  expect(
+    await runLifecycle(logOperation(log, "prompt", () => Effect.succeed("private reply"))),
+  ).toBe("private reply");
 });
 
 test("logging failures do not replace the original ACP failure", async () => {
@@ -58,20 +62,24 @@ test("logging failures do not replace the original ACP failure", async () => {
     throw new Error("disk full");
   });
   const failure = new HarnessError("native-request", "Agent unavailable");
-  const result = await logOperation(log, "prompt", () => Promise.reject(failure)).catch(
-    (error: Error) => error,
-  );
+  const result = await runLifecycle(
+    logOperation(log, "prompt", () => nativeCall(() => Promise.reject(failure))),
+  ).catch((error: Error) => error);
   expect(result).toBe(failure);
 });
 
 test("auth status is recorded without logging arbitrary operation results", async () => {
   const entries: AcpDiagnosticFields[] = [];
   const log = diagnosticLog((_event, fields) => entries.push(fields), { harness: "codex" });
-  await logOperation(log, "authStatus", async () => ({
-    state: "unauthenticated",
-    accounts: [{ label: "Private account", email: "private@example.com" }],
-  }));
-  await logOperation(log, "prompt", async () => "private reply");
+  await runLifecycle(
+    logOperation(log, "authStatus", () =>
+      Effect.succeed({
+        state: "unauthenticated",
+        accounts: [{ label: "Private account", email: "private@example.com" }],
+      }),
+    ),
+  );
+  await runLifecycle(logOperation(log, "prompt", () => Effect.succeed("private reply")));
   expect(entries[1]).toMatchObject({
     operation: "authStatus",
     status: "unauthenticated",

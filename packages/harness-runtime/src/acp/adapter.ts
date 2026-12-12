@@ -6,11 +6,11 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import { PendingRequests } from "../adapters/requests.ts";
-import type { AdapterContext, NativeAdapter, TurnOptions } from "../adapters/types.ts";
+import type { AdapterContext, SessionAdapter, TurnOptions } from "../adapters/types.ts";
 import { HarnessError } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
-import { nativeCall, NativeLifecycleError, runLifecycle } from "../native.ts";
+import { nativeCall, NativeLifecycleError, type Lifecycle } from "../native.ts";
 import type { AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
 import { adapterCapabilities } from "./capabilities.ts";
 import { AcpClient } from "./client.ts";
@@ -306,113 +306,123 @@ class AcpAdapter {
     );
   }
 
-  private turn(input: TurnInput, options: TurnOptions): Promise<TurnResult> {
-    return runLifecycle(
-      Effect.gen({ self: this }, function* (): Effect.fn.Return<
-        TurnResult,
-        HarnessError,
-        Scope.Scope
-      > {
-        if (this.closed)
-          return yield* Effect.fail(
-            new HarnessError("disconnected", "The ACP agent connection ended."),
-          );
-        if (this.turnState || this.compacting || this.compactions.size)
-          return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
-        const turn: LiveTurn = {
-          mode: options.mode,
-          consumed: [...input.inputIds],
-          interrupted: false,
-          usage: this.contextUsage,
-        };
-        this.turnState = turn;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            this.turnState = undefined;
-            this.requests.cancel();
-          }),
+  private turn(input: TurnInput, options: TurnOptions) {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<
+      TurnResult,
+      HarnessError,
+      Scope.Scope
+    > {
+      if (this.closed)
+        return yield* Effect.fail(
+          new HarnessError("disconnected", "The ACP agent connection ended."),
         );
-        const outcome = yield* Effect.result(
-          nativeCall(() => this.connection.prompt(this.client.sessionId, input.text)),
-        );
-        this.flush();
-        if (Result.isFailure(outcome)) {
-          if (turn.interrupted) return { status: "interrupted", consumedInputIds: turn.consumed };
-          const error = outcome.failure.cause;
-          return {
-            status: "failed",
-            error: error instanceof Error ? error.message : "ACP turn failed.",
-          };
-        }
-        const response = outcome.success;
-        const stopReason = response.stopReason;
-        const result: TurnResult = isEarlyStop(stopReason)
-          ? {
-              status: "failed",
-              stopReason,
-              error: earlyStops[stopReason],
-              consumedInputIds: turn.consumed,
-            }
-          : {
-              status: stopReason === "cancelled" ? "interrupted" : "completed",
-              consumedInputIds: turn.consumed,
-            };
-        const usage = { ...response.usage, ...turn.usage };
-        if (Object.keys(usage).length) result.usage = usage;
-        return result;
-      }).pipe(Effect.scoped),
-    );
-  }
-
-  private async steer(input: { inputId: string; text: string }) {
-    const turn = this.turnState;
-    if (!turn) throw new HarnessError("turn-not-live", "No turn is running.");
-    const outcome = await this.connection.steer(this.client.sessionId, input.text);
-    if (outcome === "promptRequired")
-      throw new HarnessError("turn-not-live", "The turn ended before the input arrived.");
-    if (outcome !== "injected")
-      throw new HarnessError("native-request", `Steering returned ${outcome}.`);
-    if (this.turnState !== turn)
-      throw new HarnessError(
-        "native-request",
-        "The turn ended before the agent confirmed the input.",
+      if (this.turnState || this.compacting || this.compactions.size)
+        return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
+      const turn: LiveTurn = {
+        mode: options.mode,
+        consumed: [...input.inputIds],
+        interrupted: false,
+        usage: this.contextUsage,
+      };
+      this.turnState = turn;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          this.turnState = undefined;
+          this.requests.cancel();
+        }),
       );
-    turn.consumed.push(input.inputId);
-    this.context.emit({ type: "input.consumed", inputId: input.inputId }, "turn");
+      const outcome = yield* Effect.result(
+        this.connection.prompt(this.client.sessionId, input.text),
+      );
+      this.flush();
+      if (Result.isFailure(outcome)) {
+        if (turn.interrupted) return { status: "interrupted", consumedInputIds: turn.consumed };
+        const error = outcome.failure.cause;
+        return {
+          status: "failed",
+          error: error instanceof Error ? error.message : "ACP turn failed.",
+        };
+      }
+      const response = outcome.success;
+      const stopReason = response.stopReason;
+      const result: TurnResult = isEarlyStop(stopReason)
+        ? {
+            status: "failed",
+            stopReason,
+            error: earlyStops[stopReason],
+            consumedInputIds: turn.consumed,
+          }
+        : {
+            status: stopReason === "cancelled" ? "interrupted" : "completed",
+            consumedInputIds: turn.consumed,
+          };
+      const usage = { ...response.usage, ...turn.usage };
+      if (Object.keys(usage).length) result.usage = usage;
+      return result;
+    }).pipe(Effect.scoped);
   }
 
-  private async compact() {
+  private readonly steer = Effect.fnUntraced(
+    { self: this },
+    function* (input: { inputId: string; text: string }) {
+      const turn = this.turnState;
+      if (!turn)
+        return yield* Effect.fail(new HarnessError("turn-not-live", "No turn is running."));
+      const outcome = yield* this.connection.steer(this.client.sessionId, input.text);
+      if (outcome === "promptRequired")
+        return yield* Effect.fail(
+          new HarnessError("turn-not-live", "The turn ended before the input arrived."),
+        );
+      if (outcome !== "injected")
+        return yield* Effect.fail(
+          new HarnessError("native-request", `Steering returned ${outcome}.`),
+        );
+      if (this.turnState !== turn)
+        return yield* Effect.fail(
+          new HarnessError(
+            "native-request",
+            "The turn ended before the agent confirmed the input.",
+          ),
+        );
+      turn.consumed.push(input.inputId);
+      this.context.emit({ type: "input.consumed", inputId: input.inputId }, "turn");
+    },
+  );
+
+  private readonly compact = Effect.fnUntraced({ self: this }, function* () {
     if (!this.client.commands.has("compact"))
-      throw new HarnessError("compact-unsupported", "This agent lists no compact command.");
+      return yield* Effect.fail(
+        new HarnessError("compact-unsupported", "This agent lists no compact command."),
+      );
     if (this.turnState || this.compacting || this.compactions.size)
-      throw new HarnessError("turn-active", "Compact between turns.");
+      return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
     this.compacting = true;
     try {
-      await this.connection.prompt(this.client.sessionId, "/compact");
+      yield* this.connection.prompt(this.client.sessionId, "/compact");
       this.flush();
     } finally {
       this.compacting = false;
     }
-  }
+  });
 
-  private async interrupt() {
+  private readonly interrupt = Effect.fnUntraced({ self: this }, function* () {
     this.requests.cancel();
     const turn = this.turnState;
     if (turn) {
       turn.interrupted = true;
-      await this.connection.cancel(this.client.sessionId);
+      yield* this.connection.cancel(this.client.sessionId);
     }
     return {};
-  }
+  });
 
   private respond(requestId: string, response: JsonValue | undefined) {
     this.requests.respond(requestId, response);
   }
 
-  adapter(disconnect: () => Promise<void>): NativeAdapter {
+  adapter(disconnect: () => Lifecycle<void>): SessionAdapter {
     const connection = this.connection;
     const commands = this.client.commands;
-    const adapter: NativeAdapter = {
+    const adapter: SessionAdapter = {
       get capabilities(): AdapterCapabilities {
         return adapterCapabilities(connection.capabilities, commands);
       },
@@ -420,9 +430,13 @@ class AcpAdapter {
       turn: (input, options) => this.turn(input, options),
       compact: () => this.compact(),
       interrupt: () => this.interrupt(),
-      respond: async (requestId, response) => this.respond(requestId, response),
+      respond: (requestId, response) =>
+        Effect.try({
+          try: () => this.respond(requestId, response),
+          catch: (cause) => new NativeLifecycleError({ cause }),
+        }),
       disconnect,
-      closed: connection.closed,
+      closed: Effect.promise(() => connection.closed),
     };
     if (connection.capabilities.steering !== "none") adapter.steer = (input) => this.steer(input);
     return adapter;
@@ -432,7 +446,7 @@ class AcpAdapter {
 export function createAcpAdapter(
   options: AcpConnectOptions,
   deps: AcpAdapterDeps = {},
-): Promise<NativeAdapter> {
+): Lifecycle<SessionAdapter> {
   const session = new AcpAdapter(options.context);
   const setupSignal = AbortSignal.timeout(deps.setupTimeoutMs ?? setupTimeoutMs);
   return openAcpResource((disconnect) =>

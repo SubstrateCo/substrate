@@ -1,20 +1,24 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { AgentDetection } from "../acp/detect/detect.ts";
+import { runLifecycle } from "../native.ts";
 import { inspectHarness } from "./inspection.ts";
 import { detected, missing } from "./test-support.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 function inspect(
   harness: HarnessKind,
   detection: AgentDetection,
   options: { latest?: string; busy?: boolean } = {},
 ) {
-  return inspectHarness(harness, {
-    detect: async () => detection,
-    latest: async () => options.latest,
-    isBusy: () => options.busy ?? false,
-  });
+  return runLifecycle(
+    inspectHarness(harness, {
+      detect: () => Effect.succeed(detection),
+      latest: () => Effect.succeed(options.latest),
+      isBusy: () => options.busy ?? false,
+    }),
+  );
 }
 
 test("a missing CLI reports why and links to the vendor's install guide", async () => {

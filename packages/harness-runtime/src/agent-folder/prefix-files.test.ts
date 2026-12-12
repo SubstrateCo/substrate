@@ -1,3 +1,4 @@
+import { runLifecycle } from "../native.ts";
 import {
   agentFolders,
   prefixFileMinAgeMs,
@@ -34,17 +35,17 @@ test("only day-old prefix files that no open session uses are deleted", async ()
   await prefixFile(folder, name("old"), 2 * prefixFileMinAgeMs, now);
   await prefixFile(folder, name("fresh"), prefixFileMinAgeMs - 60_000, now);
   await prefixFile(folder, `${name("old")}.1234.tmp`, 2 * prefixFileMinAgeMs, now);
-  expect(await prunePrefixFiles(folder, new Set([used]), now)).toBe(2);
+  expect(await runLifecycle(prunePrefixFiles(folder, new Set([used]), now))).toBe(2);
   expect((await readdir(join(folder, ".substrate", "prefixes"))).sort()).toEqual(
     [name("in use"), name("fresh")].sort(),
   );
-  expect(await prunePrefixFiles(join(root, "missing"), new Set(), now)).toBe(0);
+  expect(await runLifecycle(prunePrefixFiles(join(root, "missing"), new Set(), now))).toBe(0);
 });
 
 test("agent and keeper folders are found under every organization", async () => {
   for (const path of ["orgs/a/agent-1", "orgs/a/_memory/agent-1", "orgs/b/agent-2"])
     await mkdir(join(root, path), { recursive: true });
-  expect((await agentFolders(root)).sort()).toEqual(
+  expect((await runLifecycle(agentFolders(root))).sort()).toEqual(
     [
       join(root, "orgs", "a", "agent-1"),
       join(root, "orgs", "a", "_memory", "agent-1"),

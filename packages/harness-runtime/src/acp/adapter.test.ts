@@ -3,13 +3,13 @@ import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 import type { AdapterContext, EventScope, NativeAdapter } from "../adapters/types.ts";
 import type { McpLease } from "../mcp/mcp.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
-import { createAcpAdapter } from "./adapter.ts";
 import {
   acpAuthRequired,
   type AcpConnectOptions,
   type AcpLaunch,
   type AcpProtocolVersion,
 } from "./api.ts";
+import { createAcpAdapter } from "./test-support.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 

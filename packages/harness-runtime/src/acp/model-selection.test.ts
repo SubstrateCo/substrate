@@ -1,6 +1,6 @@
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
-import { createAcpAdapter } from "./adapter.ts";
 import type { AcpProtocolVersion } from "./api.ts";
+import { createAcpAdapter } from "./test-support.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 

@@ -8,6 +8,7 @@ import {
   stripAnsi,
 } from "./terminal-login.ts";
 import { describe, expect, spyOn, test } from "bun:test";
+import { Effect } from "effect";
 import { tmpdir } from "node:os";
 
 const script = `
@@ -104,11 +105,11 @@ describe("terminal login process", () => {
     try {
       const { login } = run(["argv"]);
       child.emit("close", 0, null);
-      expect(await login.done).toBe(true);
+      expect(await Effect.runPromise(login.done)).toBe(true);
       expect(() =>
         child.stdin.emit("error", Object.assign(new Error("closed pipe"), { code: "EPIPE" })),
       ).not.toThrow();
-      expect(await login.done).toBe(true);
+      expect(await Effect.runPromise(login.done)).toBe(true);
     } finally {
       spawn.mockRestore();
       child.stdin.destroy();
@@ -119,19 +120,19 @@ describe("terminal login process", () => {
 
   test("passes each method argument as its own argv entry, without a shell", async () => {
     const { login, output } = run(["argv", "--flag", "two words", "$(echo no)"]);
-    expect(await login.done).toBe(true);
+    expect(await Effect.runPromise(login.done)).toBe(true);
     expect(JSON.parse(output())).toEqual(["--flag", "two words", "$(echo no)"]);
   });
 
   test("applies the method's allowed environment", async () => {
     const { login, output } = run(["env"], { LOGIN_REGION: "eu" });
-    expect(await login.done).toBe(true);
+    expect(await Effect.runPromise(login.done)).toBe(true);
     expect(output().trim()).toBe("eu");
   });
 
   test("a non-zero exit fails and stderr arrives without escapes", async () => {
     const { login, output } = run(["fail"]);
-    expect(await login.done).toBe(false);
+    expect(await Effect.runPromise(login.done)).toBe(false);
     const text = output();
     expect(text).toContain("denied");
     expect(text).not.toContain("\u001b");
@@ -141,13 +142,13 @@ describe("terminal login process", () => {
     const { login, printed } = run(["code"]);
     await printed("paste the code");
     login.write("123-456");
-    expect(await login.done).toBe(true);
+    expect(await Effect.runPromise(login.done)).toBe(true);
     expect(() => login.write("two\nlines")).toThrow();
   });
 
   test("cancel stops the login command and fails it", async () => {
     const { login } = run(["hang"]);
-    await login.cancel();
-    expect(await login.done).toBe(false);
+    await Effect.runPromise(login.cancel());
+    expect(await Effect.runPromise(login.done)).toBe(false);
   });
 });

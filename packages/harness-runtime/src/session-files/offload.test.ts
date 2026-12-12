@@ -1,5 +1,6 @@
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
+import { runLifecycle } from "../native.ts";
 import { offloadOutput as offload } from "./offload.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -36,16 +37,20 @@ afterEach(async () => {
 
 test("small outputs stay inline", async () => {
   expect(
-    await offloadOutput(root, turnId, "list_projects", 1, { items: [], nextCursor: null }),
+    await runLifecycle(
+      offloadOutput(root, turnId, "list_projects", 1, { items: [], nextCursor: null }),
+    ),
   ).toBeUndefined();
   expect(await readdir(root)).toEqual([]);
 });
 
 test("an offloaded page names its cursor, which the preview would cut off", async () => {
-  const page = await offloadOutput(root, turnId, "list_projects", 1, {
-    ...large,
-    nextCursor: "page-2",
-  });
+  const page = await runLifecycle(
+    offloadOutput(root, turnId, "list_projects", 1, {
+      ...large,
+      nextCursor: "page-2",
+    }),
+  );
   expect(page?.summary.slice(0, 300)).toContain('200 items, nextCursor: "page-2"');
 
   const message = (index: number) => ({
@@ -60,19 +65,24 @@ test("an offloaded page names its cursor, which the preview would cut off", asyn
     createdAt: "2026-11-24T12:00:00.000Z",
     records: [],
   });
-  const thread = await offloadOutput(root, turnId, "read_thread", 2, {
-    conversationId: crypto.randomUUID(),
-    root: message(0),
-    replies: { items: Array.from({ length: 200 }, (_, index) => message(index)), nextCursor: null },
-  });
+  const thread = await runLifecycle(
+    offloadOutput(root, turnId, "read_thread", 2, {
+      conversationId: crypto.randomUUID(),
+      root: message(0),
+      replies: {
+        items: Array.from({ length: 200 }, (_, index) => message(index)),
+        nextCursor: null,
+      },
+    }),
+  );
   expect(thread?.summary.slice(0, 300)).toContain("replies: 200 items, nextCursor: null");
 });
 
 test("offload refuses path segments and redirected folders", async () => {
-  await rejects(offloadOutput(root, "../escape", "get_me", 1, large), {
+  await rejects(runLifecycle(offloadOutput(root, "../escape", "get_me", 1, large)), {
     code: "invalid-id",
   });
-  await rejects(offloadOutput(root, turnId, "../../x", 1, large), {
+  await rejects(runLifecycle(offloadOutput(root, turnId, "../../x", 1, large)), {
     code: "invalid-id",
   });
   const outside = join(root, "outside");
@@ -84,7 +94,7 @@ test("offload refuses path segments and redirected folders", async () => {
     join(folder, ".substrate"),
     process.platform === "win32" ? "junction" : "dir",
   );
-  await rejects(offloadOutput(folder, turnId, "get_me", 1, large), {
+  await rejects(runLifecycle(offloadOutput(folder, turnId, "get_me", 1, large)), {
     code: "unsafe-path",
   });
   expect(await readdir(outside)).toEqual([]);

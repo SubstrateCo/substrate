@@ -1,4 +1,4 @@
-import type { HarnessAgent, TurnResult } from "@substrate/contracts/harness-runtime";
+import type { HarnessAgent } from "@substrate/contracts/harness-runtime";
 
 import { createTurnController } from "./turns.ts";
 import type { LiveSession, LiveTurn } from "./types.ts";
@@ -7,6 +7,8 @@ import { Deferred, Effect, Exit, Scope } from "effect";
 
 test("forcing a turn does not signal drained before terminal emission and cleanup", async () => {
   const scope = Scope.makeUnsafe();
+  const nativeStarted = Deferred.makeUnsafe<void>();
+  const release = Deferred.makeUnsafe<void>();
   const capabilities = {
     steer: false,
     steerEvidence: false,
@@ -26,6 +28,7 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
   const live: LiveSession = {
     state: "idle",
     scope,
+    credentials: await Effect.runPromise(Scope.fork(scope)),
     diagnostics: {},
     log: () => {},
     ref: {
@@ -42,10 +45,14 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
     adapter: {
       capabilities,
       nativeSessionId: "native-a",
-      turn: () => new Promise<TurnResult>(() => {}),
-      interrupt: async () => ({}),
-      respond: async () => {},
-      disconnect: async () => {},
+      turn: () =>
+        Deferred.succeed(nativeStarted, undefined).pipe(
+          Effect.andThen(Effect.never),
+          Effect.ensuring(Deferred.await(release)),
+        ),
+      interrupt: () => Effect.succeed({}),
+      respond: () => Effect.void,
+      disconnect: () => Effect.void,
     },
     epoch: 0,
     mcpServers: "[]",
@@ -54,7 +61,6 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
     prefixFile: "",
   };
   const events: string[] = [];
-  let drainedAtForce: boolean | undefined;
   let started: LiveTurn | undefined;
   const controller = createTurnController({
     clock: { now: () => 42, later: () => () => {} },
@@ -62,31 +68,36 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
       events.push(event.type);
       if (event.type === "turn.started" && turn) {
         started = turn;
-        turn.force({ status: "interrupted" });
-        drainedAtForce = Effect.runSync(Deferred.isDone(turn.settled));
       }
     },
-    onDrained: () => undefined,
+    onDrained: () => Effect.void,
   });
   try {
-    controller.start(live, {
-      type: "turn",
-      organizationId: "org-a",
-      sessionId: "session-a",
-      turnId: "turn-a",
-      generation: 1,
-      mode: "interactive",
-      input: { inputIds: [], text: "Hello" },
-      context: null,
-    });
+    await Effect.runPromise(
+      controller.start(live, {
+        type: "turn",
+        organizationId: "org-a",
+        sessionId: "session-a",
+        turnId: "turn-a",
+        generation: 1,
+        mode: "interactive",
+        input: { inputIds: [], text: "Hello" },
+        context: null,
+      }),
+    );
     const turn = started!;
+    await Effect.runPromise(Deferred.await(nativeStarted));
+    turn.force({ status: "interrupted" });
+    expect(Effect.runSync(Deferred.isDone(turn.settled))).toBe(false);
+    expect(events).toEqual(["turn.started"]);
+    await Effect.runPromise(Deferred.succeed(release, undefined));
     await Effect.runPromise(Deferred.await(turn.settled));
-    expect(drainedAtForce).toBe(false);
     expect(events).toEqual(["turn.started", "turn.completed"]);
     expect(live.turn).toBeUndefined();
     expect(live.state).toBe("idle");
     expect(live.diagnostics.turnId).toBeNull();
   } finally {
+    await Effect.runPromise(Deferred.succeed(release, undefined));
     await Effect.runPromise(Scope.close(scope, Exit.void));
   }
 });

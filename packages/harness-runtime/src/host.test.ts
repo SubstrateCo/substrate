@@ -21,6 +21,7 @@ import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 import {
   mkdir,
@@ -164,7 +165,8 @@ test("host disposal waits for an active terminal sign-in to stop", async () => {
   let stopped = false;
   const f = await host({
     signIn: {
-      requireAgent: async () => ({ harness: "codex", command: "fake", args: [], version: "1" }),
+      requireAgent: () =>
+        Effect.succeed({ harness: "codex", command: "fake", args: [], version: "1" }),
       openPeer: (launch, options) =>
         openAcpPeerWith(launch, options, {
           drivers: [v1Driver],
@@ -173,14 +175,15 @@ test("host disposal waits for an active terminal sign-in to stop", async () => {
             startFakeAgent({ authMethods: [{ id: "login", name: "Log in", type: "terminal" }] }),
         }),
       startTerminal: () => ({
-        done: done.promise,
+        done: Effect.promise(() => done.promise),
         write: () => {},
-        cancel: async () => {
-          stopping.resolve();
-          await release.promise;
-          stopped = true;
-          done.resolve(false);
-        },
+        cancel: () =>
+          Effect.promise(async () => {
+            stopping.resolve();
+            await release.promise;
+            stopped = true;
+            done.resolve(false);
+          }),
       }),
     },
   });

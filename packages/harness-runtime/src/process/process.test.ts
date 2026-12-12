@@ -1,3 +1,4 @@
+import { runLifecycle } from "../native.ts";
 import {
   binaryVersion,
   findCommands,
@@ -265,7 +266,9 @@ test("Windows lookup follows PATH order, then PATHEXT order, and ignores files w
   const npm = await files("npm", ["claude", "claude.cmd", "claude.ps1"]);
   const native = await files("native", ["claude.exe"]);
   expect(
-    await findCommands("claude", `${npm};"${native}"`, { platform: "win32", pathext: ".EXE;.CMD" }),
+    await runLifecycle(
+      findCommands("claude", `${npm};"${native}"`, { platform: "win32", pathext: ".EXE;.CMD" }),
+    ),
   ).toEqual([join(npm, "claude.cmd"), join(npm, "claude.ps1"), join(native, "claude.exe")]);
 });
 

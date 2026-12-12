@@ -1,3 +1,4 @@
+import { runLifecycle } from "../native.ts";
 import { readSessionFile, saveDownload } from "./files.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -51,11 +52,13 @@ test("an upload cannot traverse a junction into another folder", async () => {
 test("a long download name never ends in a dot or space after it is shortened", async () => {
   // Windows drops a trailing dot or space, so such a name points at another file there.
   const filename = `${"a".repeat(119)}. b.pdf`;
-  const saved = await saveDownload(
-    folder,
-    "turn-1",
-    { id: "download-1", filename, base64: Buffer.from("pdf").toString("base64") },
-    {},
+  const saved = await runLifecycle(
+    saveDownload(
+      folder,
+      "turn-1",
+      { id: "download-1", filename, base64: Buffer.from("pdf").toString("base64") },
+      {},
+    ),
   );
   expect(saved.path).toBe(`.substrate/files/turn-1/download-1-${"a".repeat(119)}`);
   expect(await readFile(join(folder, saved.path), "utf8")).toBe("pdf");

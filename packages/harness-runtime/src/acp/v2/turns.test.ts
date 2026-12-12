@@ -19,7 +19,7 @@ test("an auth rejection is recoverable and releases the failed turn for retry", 
   );
   if (Result.isSuccess(failure)) throw new Error("Expected sign-in to be required");
   expect(failure.failure.code).toBe("native-auth-required");
-  const retry = turns.prompt(async () => ({ messageId: "retry" }));
+  const retry = Effect.runPromise(turns.runPrompt(async () => ({ messageId: "retry" })));
   turns.onUserMessage("retry");
   turns.onState({ state: "running" });
   turns.onState({ state: "idle", stopReason: "end_turn" });
@@ -30,7 +30,7 @@ test("connection loss before a cancelled turn processes its acknowledgement ends
   let endings = 0;
   const turns = new SessionTurns(() => endings++);
   const ack = Promise.withResolvers<PromptResponse>();
-  const done = turns.prompt(() => ack.promise);
+  const done = Effect.runPromise(turns.runPrompt(() => ack.promise));
   turns.onUserMessage("first");
   turns.onState({ state: "running" });
   turns.cancel();
@@ -42,23 +42,37 @@ test("connection loss before a cancelled turn processes its acknowledgement ends
   expect(endings).toBe(1);
 });
 
-test("connection loss aborts outstanding prompt and steering requests", async () => {
-  const turns = new SessionTurns(() => {});
-  let signal: AbortSignal | undefined;
-  const done = turns.prompt((pending) => {
-    signal = pending;
-    return new Promise(() => {});
-  });
-  let steerSignal: AbortSignal | undefined;
-  const steered = turns.steer((pending) => {
-    steerSignal = pending;
-    return new Promise(() => {});
-  });
-  turns.fail(new Error("connection lost"));
-  await Promise.all([rejects(done, /connection lost/), rejects(steered)]);
-  expect(signal?.aborted).toBe(true);
-  expect(steerSignal?.aborted).toBe(true);
-});
+test.each(["connection loss", "forced interruption"])(
+  "%s aborts outstanding prompt and steering requests",
+  async (reason) => {
+    const turns = new SessionTurns(() => {});
+    let signal: AbortSignal | undefined;
+    const controller = new AbortController();
+    const done = Effect.runPromise(
+      turns.runPrompt((pending) => {
+        signal = pending;
+        return new Promise(() => {});
+      }),
+      { signal: controller.signal },
+    );
+    let steerSignal: AbortSignal | undefined;
+    const steered = Effect.runPromise(
+      turns.steer((pending) => {
+        steerSignal = pending;
+        return new Promise(() => {});
+      }),
+    );
+    if (reason === "connection loss") {
+      turns.fail(new Error("connection lost"));
+      await Promise.all([rejects(done, /connection lost/), rejects(steered)]);
+    } else {
+      controller.abort();
+      await Promise.all([rejects(done), rejects(steered)]);
+    }
+    expect(signal?.aborted).toBe(true);
+    expect(steerSignal?.aborted).toBe(true);
+  },
+);
 
 const startPrompt = Effect.fnUntraced(function* (turns: SessionTurns) {
   const done = yield* turns
@@ -120,12 +134,14 @@ test("a steer sent during the follow-up wait keeps the turn open until the steer
       });
       turns.onState({ state: "idle", stopReason: "end_turn", background: [] });
       const answer = Promise.withResolvers<PromptResponse>();
-      const steered = turns.steer(() => answer.promise);
+      const steered = yield* turns
+        .steer(() => answer.promise)
+        .pipe(Effect.forkChild({ startImmediately: true }));
       yield* TestClock.adjust(quietGraceMs + 200);
       expect(ended).toBe(false);
       turns.onUserMessage("u2");
       answer.resolve({ messageId: "u2" });
-      expect(yield* Effect.promise(() => steered)).toBe("injected");
+      expect(yield* Fiber.join(steered)).toBe("injected");
       turns.onState({ state: "running" });
       expect(ended).toBe(false);
       turns.onState({ state: "idle", stopReason: "end_turn", background: [] });
@@ -135,7 +151,7 @@ test("a steer sent during the follow-up wait keeps the turn open until the steer
 
 test("a repeated idle does not replace the foreground stop reason", async () => {
   const turns = new SessionTurns(() => {});
-  const done = turns.prompt(async () => ({ messageId: "u1" }));
+  const done = Effect.runPromise(turns.runPrompt(async () => ({ messageId: "u1" })));
   turns.onUserMessage("u1");
   await Bun.sleep(0);
   turns.onState({ state: "running" });
@@ -152,7 +168,7 @@ test("a repeated idle does not replace the foreground stop reason", async () => 
 test("a background follow-up ends at its own idle without a second grace period", async () => {
   const turns = new SessionTurns(() => {});
   let ended = false;
-  const done = turns.prompt(async () => ({ messageId: "u1" }));
+  const done = Effect.runPromise(turns.runPrompt(async () => ({ messageId: "u1" })));
   void done.then(() => (ended = true));
   try {
     turns.onUserMessage("u1");

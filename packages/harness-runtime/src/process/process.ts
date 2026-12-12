@@ -1,5 +1,6 @@
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
+import { nativeCall } from "../native.ts";
 import { Effect } from "effect";
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
@@ -32,20 +33,19 @@ export function isWindowsNative(file: string): boolean {
   return [".exe", ".com"].includes(extname(file).toLowerCase());
 }
 
-async function existingFile(candidate: string): Promise<string | undefined> {
-  try {
-    await access(candidate);
-    return await realpath(candidate);
-  } catch {
-    return undefined;
-  }
-}
+const existingFile = Effect.fnUntraced(
+  function* (candidate: string) {
+    yield* nativeCall(() => access(candidate));
+    return yield* nativeCall(() => realpath(candidate));
+  },
+  Effect.catch(() => Effect.succeed(undefined)),
+);
 
-export async function findCommands(
+export const findCommands = Effect.fnUntraced(function* (
   name: string,
   path: string,
   options: { platform?: NodeJS.Platform; pathext?: string } = {},
-): Promise<string[]> {
+) {
   const windows = (options.platform ?? process.platform) === "win32";
   const extensions = windows ? windowsCommandExtensions(options.pathext) : [""];
   const found: string[] = [];
@@ -53,14 +53,14 @@ export async function findCommands(
     const folder = directory.trim().replace(/^"+|"+$/g, "");
     if (!folder) continue;
     for (const extension of extensions) {
-      const resolved = await existingFile(join(folder, name + extension));
+      const resolved = yield* existingFile(join(folder, name + extension));
       if (!resolved) continue;
       if (windows && !extensions.includes(extname(resolved).toLowerCase())) continue;
       if (!found.includes(resolved)) found.push(resolved);
     }
   }
   return found;
-}
+});
 
 /** base with overrides applied. Windows variable names ignore case, so one PATH replaces Path. */
 export function overrideEnvironment(

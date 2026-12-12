@@ -89,7 +89,7 @@ export function createHostFiles(options: HostFileOptions) {
       return runLifecycle(
         Effect.gen(function* () {
           const root = yield* directory(scope);
-          const skills = yield* nativeCall(() => scanNativeSkills(root, scope.harness));
+          const skills = yield* scanNativeSkills(root, scope.harness);
           return { ...scope, skills };
         }),
       );
@@ -162,7 +162,7 @@ export function createHostFiles(options: HostFileOptions) {
               "invalid-skill",
               "Catalog skills cannot be edited. Create a custom skill instead.",
             );
-          yield* nativeCall(() => saveNativeSkill(root, input.harness, input.skill));
+          yield* saveNativeSkill(root, input.harness, input.skill);
         }),
       );
     },
@@ -176,7 +176,7 @@ export function createHostFiles(options: HostFileOptions) {
             )
           )
             throw new HarnessError("invalid-skill", "Remove catalog skills through the catalog.");
-          yield* nativeCall(() => deleteNativeSkill(root, input.harness, input.id));
+          yield* deleteNativeSkill(root, input.harness, input.id);
         }),
       );
     },

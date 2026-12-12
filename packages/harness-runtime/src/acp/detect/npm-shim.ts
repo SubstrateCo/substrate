@@ -74,18 +74,14 @@ const isPortableExecutable = Effect.fnUntraced(
  * The native executable behind an npm launcher shim (.cmd, .bat or .ps1). shell:false cannot
  * start the shim itself. Undefined when the install has no native executable.
  */
-export async function followNpmShim(
+export const followNpmShim = Effect.fnUntraced(function* (
   cli: string,
   shim: string,
   arch: string = process.arch,
-): Promise<string | undefined> {
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      for (const segments of npmNativeCandidates(cli, arch)) {
-        const candidate = join(dirname(shim), ...segments);
-        if (yield* isPortableExecutable(candidate)) return candidate;
-      }
-      return undefined;
-    }),
-  );
-}
+) {
+  for (const segments of npmNativeCandidates(cli, arch)) {
+    const candidate = join(dirname(shim), ...segments);
+    if (yield* isPortableExecutable(candidate)) return candidate;
+  }
+  return undefined;
+});

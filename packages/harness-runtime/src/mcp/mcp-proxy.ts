@@ -5,9 +5,9 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import { runtimeLimits } from "../limits.ts";
-import { nativeCall } from "../native.ts";
-import { closeServer, listenOnLoopback } from "./loopback.ts";
-import { Effect } from "effect";
+import { nativeCall, type Lifecycle } from "../native.ts";
+import { shutdown, listen } from "./loopback.ts";
+import { Effect, Exit, FiberSet, Scope } from "effect";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable, Transform } from "node:stream";
@@ -67,7 +67,7 @@ interface RouteState extends McpProxyRoute {
   token: string;
   cached?: Extract<McpCredentials, { status: "ready" }>;
   /** The refresh in flight. Requests that the server rejects together share it. */
-  refreshing?: Promise<McpCredentials>;
+  refreshing?: Lifecycle<McpCredentials>;
 }
 
 /**
@@ -76,36 +76,44 @@ interface RouteState extends McpProxyRoute {
  * credentials to each upstream request, refreshes them once when the server rejects them, and
  * never returns them. Secrets stay out of harness configuration, process arguments and logs.
  */
-export async function createMcpProxy(
+export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
   credentials: McpCredentialSource,
   options: { fetch?: typeof fetch } = {},
 ) {
   const send = options.fetch ?? fetch;
   const routes = new Map<string, RouteState>();
+  const requests = yield* Scope.make();
+  const runRequest = yield* FiberSet.makeRuntimePromise().pipe(Scope.provide(requests));
   let authority = "";
 
-  async function credentialsFor(route: RouteState, refresh: boolean) {
+  const credentialsFor = Effect.fnUntraced(function* (route: RouteState, refresh: boolean) {
     if (!refresh && route.cached) return route.cached;
-    if (refresh && route.refreshing) return route.refreshing;
+    if (refresh && route.refreshing) return yield* route.refreshing;
     route.cached = undefined;
     const request: McpCredentialRequest = {
       organizationId: route.organizationId,
       connectionId: route.connectionId,
     };
     if (refresh) request.refresh = true;
-    const pending = credentials(request).then((result) => {
-      if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
-      return result;
-    });
-    if (refresh) {
-      route.refreshing = pending;
-      const settled = () => {
-        if (route.refreshing === pending) route.refreshing = undefined;
-      };
-      pending.then(settled, settled);
-    }
-    return pending;
-  }
+    const load = nativeCall(() => credentials(request)).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
+        }),
+      ),
+    );
+    if (!refresh) return yield* load;
+    route.refreshing = yield* Effect.cached(
+      load.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            route.refreshing = undefined;
+          }),
+        ),
+      ),
+    );
+    return yield* route.refreshing;
+  });
 
   function signInRequired(response: ServerResponse, route: RouteState, body: Buffer | undefined) {
     const message = `${route.name} needs you to sign in again. Open the agent's MCP settings in Substrate and sign in.`;
@@ -165,10 +173,10 @@ export async function createMcpProxy(
     }
     const aborted = new AbortController();
     response.on("close", () => aborted.abort());
-    const upstream = await Effect.runPromise(
+    const upstream = await runRequest(
       Effect.gen(function* () {
         for (const refresh of [false, true]) {
-          const secret = yield* nativeCall(() => credentialsFor(route, refresh)).pipe(
+          const secret = yield* credentialsFor(route, refresh).pipe(
             Effect.catch(() => Effect.succeed(undefined)),
           );
           if (aborted.signal.aborted) return;
@@ -247,7 +255,9 @@ export async function createMcpProxy(
     });
   });
   server.headersTimeout = headersTimeoutMs;
-  const port = await listenOnLoopback(server, 0, "MCP proxy listener failed");
+  const port = yield* listen(server, 0, "MCP proxy listener failed").pipe(
+    Effect.onError((cause) => Scope.close(requests, Exit.failCause(cause))),
+  );
   authority = `127.0.0.1:${port}`;
 
   return {
@@ -267,13 +277,13 @@ export async function createMcpProxy(
         },
       };
     },
-    async close() {
+    close: Effect.fnUntraced(function* () {
       routes.clear();
-      await closeServer(server);
-    },
+      yield* shutdown(server).pipe(Effect.ensuring(Scope.close(requests, Exit.void)));
+    }),
   };
-}
-export type McpProxy = Awaited<ReturnType<typeof createMcpProxy>>;
+});
+export type McpProxy = Effect.Success<ReturnType<typeof createMcpProxy>>;
 
 /** The ID of a JSON-RPC request body, or undefined for a notification, batch or other body. */
 function jsonRpcRequestId(body: Buffer) {

@@ -1,4 +1,5 @@
 import { HarnessError } from "../../errors.ts";
+import { nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { authSnapshot, requestUrl } from "../auth/auth.ts";
 import { peerCapabilitiesV1 } from "../capabilities.ts";
@@ -123,7 +124,8 @@ function connectionV1(
   mcp: McpOverAcpProvider,
 ): AcpDriverConnection {
   const agent = connection.agent;
-  const call = <T>(run: () => Promise<T>) => native(run, connection.signal);
+  const call = <T>(run: (signal: AbortSignal) => Promise<T>) =>
+    nativeCall((signal) => native(() => run(signal), connection.signal));
   const driverConnection: AcpDriverConnection = {
     protocolVersion: 1,
     capabilities: peerCapabilitiesV1(initialized),
@@ -184,9 +186,13 @@ function connectionV1(
         return configOptionsV1(updated.configOptions);
       }),
     prompt: (sessionId, text) =>
-      call(async () =>
+      call(async (signal) =>
         promptResult(
-          await agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] }),
+          await agent.request(
+            "session/prompt",
+            { sessionId, prompt: [{ type: "text", text }] },
+            bounded(signal),
+          ),
         ),
       ),
     cancel: (sessionId) => call(() => agent.notify("session/cancel", { sessionId })),
@@ -194,13 +200,17 @@ function connectionV1(
     // idleBehavior "promptRequired" an idle session returns promptRequired instead of
     // starting a detached turn.
     steer: (sessionId, text) =>
-      call(async () => {
+      call(async (signal) => {
         const response = steerResponse.safeParse(
-          await agent.request(steerMethod, {
-            sessionId,
-            prompt: [{ type: "text", text }],
-            _meta: { steering: { idleBehavior: "promptRequired" } },
-          }),
+          await agent.request(
+            steerMethod,
+            {
+              sessionId,
+              prompt: [{ type: "text", text }],
+              _meta: { steering: { idleBehavior: "promptRequired" } },
+            },
+            bounded(signal),
+          ),
         );
         if (!response.success)
           throw new HarnessError("invalid-protocol", "Steering returned no outcome.");

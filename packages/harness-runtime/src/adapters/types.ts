@@ -12,6 +12,7 @@ import type {
 import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
 import type { JsonValue } from "../json.ts";
 import type { McpLease } from "../mcp/mcp.ts";
+import type { Lifecycle } from "../native.ts";
 import type { HostTools } from "./tool-label.ts";
 
 /**
@@ -84,4 +85,17 @@ export interface NativeAdapter {
    * session with session.closed { native_exited }.
    */
   readonly closed?: Promise<void>;
+}
+
+/** The host lifts injected Promise adapters once, at the package boundary. */
+export interface SessionAdapter {
+  readonly capabilities: AdapterCapabilities;
+  readonly nativeSessionId: string;
+  turn(input: TurnInput, options: TurnOptions): Lifecycle<TurnResult>;
+  steer?(input: { inputId: string; text: string }): Lifecycle<void>;
+  compact?(): Lifecycle<void>;
+  interrupt(): Lifecycle<InterruptReceipt>;
+  respond(requestId: string, response: JsonValue | undefined): Lifecycle<void>;
+  disconnect(): Lifecycle<void>;
+  readonly closed?: Lifecycle<void>;
 }

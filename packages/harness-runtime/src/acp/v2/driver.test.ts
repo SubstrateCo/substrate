@@ -1,12 +1,14 @@
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
 import type { EventScope, NativeAdapter } from "../../adapters/types.ts";
+import { runLifecycle } from "../../native.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
-import { createAcpAdapter } from "../adapter.ts";
 import { acpAuthRequired, type AcpLaunch, type AcpProtocolVersion } from "../api.ts";
-import { connectAcp, type AcpConnectDeps } from "../connection/connection.ts";
+import type { AcpConnectDeps } from "../connection/connection.ts";
 import type { AcpDiagnosticFields } from "../connection/diagnostics.ts";
 import type { AcpDriverHandlers, AcpSteerOutcome, AcpUpdate } from "../driver.ts";
+import { createAcpAdapter } from "../test-support.ts";
+import { connectAcp } from "../test-support.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
@@ -126,9 +128,9 @@ test("the turn ends with the idle state_update, carrying its stop reason and usa
     },
     d.handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
   expect(d.updates).toContainEqual({ type: "commands", names: ["compact"] });
-  const result = await f.connection.prompt(opened.sessionId, "go");
+  const result = await runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   expect(result).toEqual({
     stopReason: "end_turn",
     usage: {
@@ -169,9 +171,9 @@ test("an idle that lists a running subagent keeps the turn open for the agent's 
     },
     d.handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
   let ended = false;
-  const done = f.connection.prompt(opened.sessionId, "go");
+  const done = runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   void done.then(() => (ended = true));
   const gate = (count: number) =>
     f
@@ -211,10 +213,10 @@ test("a cancel ends the turn at its idle even while a subagent is listed", async
     },
     driven().handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
-  const done = f.connection.prompt(opened.sessionId, "go");
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  const done = runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   await f.agent().until((record) => record.waits.includes("waitForCancel"));
-  await f.connection.cancel(opened.sessionId);
+  await runLifecycle(f.connection.cancel(opened.sessionId));
   expect(await done).toMatchObject({ stopReason: "cancelled" });
   await f.live.close();
 });
@@ -237,10 +239,10 @@ test("a cancel after the foreground idle ends a turn held for a subagent", async
     },
     driven().handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
-  const done = f.connection.prompt(opened.sessionId, "go");
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  const done = runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   await f.agent().until((record) => record.waits.includes("waitForRelease"));
-  await f.connection.cancel(opened.sessionId);
+  await runLifecycle(f.connection.cancel(opened.sessionId));
   expect(await done).toEqual({ stopReason: "end_turn" });
   await f.live.close();
 });
@@ -259,8 +261,8 @@ test("background work other than a subagent does not hold the turn", async () =>
     },
     driven().handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
-  expect(await f.connection.prompt(opened.sessionId, "go")).toMatchObject({
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  expect(await runLifecycle(f.connection.prompt(opened.sessionId, "go"))).toMatchObject({
     stopReason: "end_turn",
   });
   await f.live.close();
@@ -283,8 +285,8 @@ test("tool patches preserve clears and cancellation; text remains append-only", 
     },
     d.handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
-  await f.connection.prompt(opened.sessionId, "go");
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  await runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   expect(d.diagnostics).toContainEqual({
     event: "acp.message.rewrite-dropped",
     fields: expect.objectContaining({ previousLength: 5, nextLength: 3 }),
@@ -326,8 +328,8 @@ test("permission and form elicitation requests reach the host and return its ans
     },
     d.handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
-  expect(await f.connection.prompt(opened.sessionId, "go")).toMatchObject({
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  expect(await runLifecycle(f.connection.prompt(opened.sessionId, "go"))).toMatchObject({
     stopReason: "end_turn",
   });
   expect(f.agent().record.permissions).toEqual([
@@ -343,11 +345,11 @@ test("a prompt during the turn steers it natively; without a turn nothing is sen
     { protocolVersions: dual, defaultTurn: [{ text: "a" }, { waitForSteer: true }, { text: "b" }] },
     d.handlers,
   );
-  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
-  expect(await f.connection.steer(opened.sessionId, "early")).toBe("promptRequired");
-  const done = f.connection.prompt(opened.sessionId, "go");
+  const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  expect(await runLifecycle(f.connection.steer(opened.sessionId, "early"))).toBe("promptRequired");
+  const done = runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   await d.seen((update) => update.type === "text" && update.text === "a");
-  expect(await f.connection.steer(opened.sessionId, "more")).toBe("injected");
+  expect(await runLifecycle(f.connection.steer(opened.sessionId, "more"))).toBe("injected");
   expect(await done).toMatchObject({ stopReason: "end_turn" });
   expect(f.agent().record.steers).toEqual(["more"]);
   expect(f.calls("session/prompt")).toHaveLength(2);
@@ -379,13 +381,16 @@ test("a steer still held when the turn goes idle is withdrawn and reports prompt
     },
     driven(
       heldSteer(
-        () => (steered = f.connection.steer(sessionId, "more")),
+        () => (steered = runLifecycle(f.connection.steer(sessionId, "more"))),
         () => f.agent(),
       ),
     ).handlers,
   );
-  sessionId = (await f.connection.newSession(open, AbortSignal.timeout(5000))).sessionId;
-  expect(await f.connection.prompt(sessionId, "go")).toMatchObject({ stopReason: "end_turn" });
+  sessionId = (await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000))))
+    .sessionId;
+  expect(await runLifecycle(f.connection.prompt(sessionId, "go"))).toMatchObject({
+    stopReason: "end_turn",
+  });
   expect(await steered).toBe("promptRequired");
   expect(f.agent().record.steers).toEqual([]);
   await f.live.close();
@@ -394,7 +399,7 @@ test("a steer still held when the turn goes idle is withdrawn and reports prompt
 test("a held steer the agent inserts after the idle extends the turn to the next idle", async () => {
   const d = driven(
     heldSteer(
-      () => (steered = f.connection.steer(sessionId, "more")),
+      () => (steered = runLifecycle(f.connection.steer(sessionId, "more"))),
       () => f.agent(),
     ),
   );
@@ -409,8 +414,11 @@ test("a held steer the agent inserts after the idle extends the turn to the next
     },
     d.handlers,
   );
-  sessionId = (await f.connection.newSession(open, AbortSignal.timeout(5000))).sessionId;
-  expect(await f.connection.prompt(sessionId, "go")).toMatchObject({ stopReason: "end_turn" });
+  sessionId = (await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000))))
+    .sessionId;
+  expect(await runLifecycle(f.connection.prompt(sessionId, "go"))).toMatchObject({
+    stopReason: "end_turn",
+  });
   expect(await steered).toBe("injected");
   expect(textOf(d.updates)).toBe("firstsecond");
   await f.live.close();
@@ -427,10 +435,10 @@ test("cancel ends the turn with the cancelled idle and cancels pending requests"
     { protocolVersions: dual, defaultTurn: [{ permission: { toolCallId: "t1" } }] },
     d.handlers,
   );
-  const session = await f.connection.newSession(open, AbortSignal.timeout(5000));
-  const done = f.connection.prompt(session.sessionId, "go");
+  const session = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  const done = runLifecycle(f.connection.prompt(session.sessionId, "go"));
   await opened.promise;
-  await f.connection.cancel(session.sessionId);
+  await runLifecycle(f.connection.cancel(session.sessionId));
   expect(await done).toMatchObject({ stopReason: "cancelled" });
   expect(f.agent().record.permissions).toEqual([{ outcome: { outcome: "cancelled" } }]);
   await f.live.close();
@@ -467,12 +475,12 @@ test("auth uses auth/login and auth/logout, and maps v2 method descriptors", asy
     },
   ]);
   expect(f.connection.capabilities.logout).toBe(true);
-  await rejects(f.connection.newSession(open, AbortSignal.timeout(5000)), {
+  await rejects(runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000))), {
     code: acpAuthRequired,
   });
-  await f.connection.authenticate("agent-login", AbortSignal.timeout(5000));
-  await f.connection.newSession(open, AbortSignal.timeout(5000));
-  await f.connection.logout(AbortSignal.timeout(5000));
+  await runLifecycle(f.connection.authenticate("agent-login", AbortSignal.timeout(5000)));
+  await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+  await runLifecycle(f.connection.logout(AbortSignal.timeout(5000)));
   expect(f.calls("auth/login")).toEqual([{ methodId: "agent-login" }]);
   expect(f.calls("auth/logout")).toHaveLength(1);
   await f.live.close();
@@ -491,11 +499,11 @@ test("auth/status reports the v2 agent's sign-in state", async () => {
     driven().handlers,
   );
   expect(f.connection.capabilities.authStatus).toBe(true);
-  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toEqual({
+  expect(await runLifecycle(f.connection.authStatus(AbortSignal.timeout(5000)))).toEqual({
     state: "unauthenticated",
   });
-  await f.connection.authenticate("agent-login", AbortSignal.timeout(5000));
-  expect(await f.connection.authStatus(AbortSignal.timeout(5000))).toEqual({
+  await runLifecycle(f.connection.authenticate("agent-login", AbortSignal.timeout(5000)));
+  expect(await runLifecycle(f.connection.authStatus(AbortSignal.timeout(5000)))).toEqual({
     state: "authenticated",
   });
   expect(f.calls("auth/status")).toHaveLength(2);
@@ -520,14 +528,16 @@ test("a provided MCP server answers the agent's mcp/message requests on v2", asy
   const served = f.connection.provideMcpServer!("substrate", (request) => ({
     result: { method: request.method },
   }));
-  const opened = await f.connection.newSession(
-    { cwd: "C:/agent", mcpServers: [served.declaration] },
-    AbortSignal.timeout(5000),
+  const opened = await runLifecycle(
+    f.connection.newSession(
+      { cwd: "C:/agent", mcpServers: [served.declaration] },
+      AbortSignal.timeout(5000),
+    ),
   );
   expect(f.calls("session/new")[0]).toMatchObject({
     mcpServers: [{ type: "acp", name: "substrate", serverId: served.declaration.serverId }],
   });
-  await f.connection.prompt(opened.sessionId, "go");
+  await runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   expect(f.agent().record.mcp).toEqual([{ result: { method: "tools/list" } }]);
   await served.dispose();
   await f.live.close();
@@ -535,8 +545,8 @@ test("a provided MCP server answers the agent's mcp/message requests on v2", asy
 
 test("loading a session resumes it with a replay from the start", async () => {
   const f = await connect({ protocolVersions: dual }, driven().handlers);
-  await f.connection.loadSession("native-1", open, AbortSignal.timeout(5000));
-  await f.connection.resumeSession("native-1", open, AbortSignal.timeout(5000));
+  await runLifecycle(f.connection.loadSession("native-1", open, AbortSignal.timeout(5000)));
+  await runLifecycle(f.connection.resumeSession("native-1", open, AbortSignal.timeout(5000)));
   expect(f.calls("session/resume")).toMatchObject([
     { sessionId: "native-1", replayFrom: { type: "start" } },
     { sessionId: "native-1" },

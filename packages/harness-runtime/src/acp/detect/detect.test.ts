@@ -1,6 +1,8 @@
+import { runLifecycle } from "../../native.ts";
 import { compareVersions, inspectAgent, parseVersion, type DetectEnvironment } from "./detect.ts";
 import { acpManifest } from "./manifest.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { copyFile, link, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,7 +38,7 @@ const environment = (path: string, packages: Record<string, string> = {}): Detec
   env: {},
   platform: process.platform,
   arch: "x64",
-  searchPath: async () => path,
+  searchPath: () => Effect.succeed(path),
   execPath: "/runtime/electron",
   resolvePackage: (name) => packages[name],
 });
@@ -61,7 +63,9 @@ test("an adapter harness runs the bundled adapter and points it at the user's CL
   const installed = await installCli(cli);
   const adapter = await bundleAdapter(name, bin);
   expect(
-    await inspectAgent("claude", environment(installed.directory, { [name]: adapter.manifest })),
+    await runLifecycle(
+      inspectAgent("claude", environment(installed.directory, { [name]: adapter.manifest })),
+    ),
   ).toEqual({
     harness: "claude",
     cli: { command: installed.command, version: runtimeVersion },
@@ -85,9 +89,8 @@ windowsOnly("an npm claude.cmd shim is followed to the package's native claude.e
     "claude.exe",
   ]);
   const adapter = await bundleAdapter(name, bin);
-  const detection = await inspectAgent(
-    "claude",
-    environment(shim.directory, { [name]: adapter.manifest }),
+  const detection = await runLifecycle(
+    inspectAgent("claude", environment(shim.directory, { [name]: adapter.manifest })),
   );
   expect(detection.launch?.env?.[cliEnv]).toBe(shim.command!);
 });
@@ -109,9 +112,8 @@ windowsOnly(
       "codex.exe",
     ]);
     const adapter = await bundleAdapter(name, bin);
-    const detection = await inspectAgent(
-      "codex",
-      environment(shim.directory, { [name]: adapter.manifest }),
+    const detection = await runLifecycle(
+      inspectAgent("codex", environment(shim.directory, { [name]: adapter.manifest })),
     );
     expect(detection.launch?.env?.[cliEnv]).toBe(shim.command!);
   },
@@ -119,7 +121,7 @@ windowsOnly(
 
 windowsOnly("a shim without a native executable in its package is not detected", async () => {
   const shim = await installNpmShim("codex");
-  expect(await inspectAgent("codex", environment(shim.directory))).toEqual({
+  expect(await runLifecycle(inspectAgent("codex", environment(shim.directory)))).toEqual({
     harness: "codex",
     code: "launcher-script",
     reason:
@@ -131,7 +133,9 @@ windowsOnly("a native executable later on PATH wins over an unfollowable shim", 
   const shim = await installNpmShim("opencode");
   const installed = await installCli("opencode");
   expect(
-    await inspectAgent("opencode", environment(`${shim.directory};${installed.directory}`)),
+    await runLifecycle(
+      inspectAgent("opencode", environment(`${shim.directory};${installed.directory}`)),
+    ),
   ).toEqual({
     harness: "opencode",
     code: "below-minimum",
@@ -144,13 +148,15 @@ test("without the user's CLI, an adapter harness is not detected", async () => {
   const { package: name, bin } = acpManifest.codex.locate;
   const adapter = await bundleAdapter(name, bin);
   expect(
-    await inspectAgent("codex", environment(join(root, "empty"), { [name]: adapter.manifest })),
+    await runLifecycle(
+      inspectAgent("codex", environment(join(root, "empty"), { [name]: adapter.manifest })),
+    ),
   ).toEqual({ harness: "codex", code: "not-installed", reason: "codex is not on PATH." });
 });
 
 test("a CLI found without its bundled adapter reports a missing adapter", async () => {
   const installed = await installCli(acpManifest.codex.locate.cli);
-  expect(await inspectAgent("codex", environment(installed.directory))).toEqual({
+  expect(await runLifecycle(inspectAgent("codex", environment(installed.directory)))).toEqual({
     harness: "codex",
     code: "adapter-missing",
     cli: { command: installed.command, version: runtimeVersion },
@@ -160,7 +166,7 @@ test("a CLI found without its bundled adapter reports a missing adapter", async 
 
 test("a native ACP CLI older than the pinned minimum is not detected", async () => {
   const installed = await installCli(acpManifest.opencode.locate.cli);
-  expect(await inspectAgent("opencode", environment(installed.directory))).toEqual({
+  expect(await runLifecycle(inspectAgent("opencode", environment(installed.directory)))).toEqual({
     harness: "opencode",
     code: "below-minimum",
     cli: { command: installed.command, version: runtimeVersion },

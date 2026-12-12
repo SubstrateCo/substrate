@@ -1,3 +1,4 @@
+import { runLifecycle } from "../native.ts";
 import {
   computeSearchPath,
   expandWindowsVariables,
@@ -7,6 +8,7 @@ import {
   type ShellPathProbe,
 } from "./shell-path.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 type Call = { command: string; args: string[]; timeoutMs: number };
 
@@ -21,10 +23,11 @@ function probe(
     platform,
     env,
     userShell,
-    run: async (command, args, timeoutMs) => {
-      calls.push({ command, args, timeoutMs });
-      return answers[command]?.(args);
-    },
+    run: (command, args, timeoutMs) =>
+      Effect.sync(() => {
+        calls.push({ command, args, timeoutMs });
+        return answers[command]?.(args);
+      }),
   };
   return { probe: value, calls };
 }
@@ -54,7 +57,7 @@ test("macOS puts the login-shell PATH in front of the inherited PATH", async () 
     { SHELL: "/usr/local/bin/fish", PATH: "/usr/bin:/bin" },
     { "/usr/local/bin/fish": () => captured("/opt/homebrew/bin:/usr/bin") },
   );
-  expect(await computeSearchPath(value)).toBe("/opt/homebrew/bin:/usr/bin:/bin");
+  expect(await runLifecycle(computeSearchPath(value))).toBe("/opt/homebrew/bin:/usr/bin:/bin");
   expect(calls).toEqual([
     { command: "/usr/local/bin/fish", args: ["-ilc", expect.any(String)], timeoutMs: 5000 },
   ]);
@@ -67,7 +70,7 @@ test("a failing $SHELL falls back to the user's shell, then the platform default
     { "/bin/bash": () => captured("/home/me/.local/bin") },
     "/bin/zsh",
   );
-  expect(await computeSearchPath(value)).toBe("/home/me/.local/bin:/usr/bin");
+  expect(await runLifecycle(computeSearchPath(value))).toBe("/home/me/.local/bin:/usr/bin");
   expect(calls.map((call) => call.command)).toEqual(["/broken/sh", "/bin/zsh", "/bin/bash"]);
 });
 
@@ -77,7 +80,7 @@ test("macOS asks launchctl when no login shell answers", async () => {
     { PATH: "/usr/bin" },
     { "/bin/launchctl": () => "/opt/homebrew/bin:/usr/bin\n" },
   );
-  expect(await computeSearchPath(value)).toBe("/opt/homebrew/bin:/usr/bin");
+  expect(await runLifecycle(computeSearchPath(value))).toBe("/opt/homebrew/bin:/usr/bin");
   expect(calls.at(-1)).toEqual({
     command: "/bin/launchctl",
     args: ["getenv", "PATH"],
@@ -87,7 +90,7 @@ test("macOS asks launchctl when no login shell answers", async () => {
 
 test("without any capture, the inherited PATH is searched unchanged", async () => {
   const { probe: value } = probe("linux", { PATH: "/usr/bin:/bin" }, {});
-  expect(await computeSearchPath(value)).toBe("/usr/bin:/bin");
+  expect(await runLifecycle(computeSearchPath(value))).toBe("/usr/bin:/bin");
 });
 
 test("macOS and Linux also search the vendor installers' folders, after the user's own PATH", async () => {
@@ -96,7 +99,7 @@ test("macOS and Linux also search the vendor installers' folders, after the user
     { HOME: "/home/me", PATH: "/usr/bin" },
     { "/bin/bash": () => captured("/home/me/.local/bin:/usr/bin") },
   );
-  expect(await computeSearchPath(value)).toBe(
+  expect(await runLifecycle(computeSearchPath(value))).toBe(
     "/home/me/.local/bin:/usr/bin:/home/me/.opencode/bin",
   );
 });
@@ -126,7 +129,7 @@ test("Windows searches the inherited PATH, then machine and user registry PATH, 
         ? registry("%SystemRoot%\\System32;C:\\Program Files\\Git\\cmd")
         : registry("%APPDATA%\\npm;C:\\Users\\me\\.cargo\\bin"),
   });
-  expect((await computeSearchPath(value)).split(";")).toEqual([
+  expect((await runLifecycle(computeSearchPath(value))).split(";")).toEqual([
     "C:\\Windows\\System32",
     "C:\\Program Files\\Git\\cmd",
     "C:\\Users\\me\\AppData\\Roaming\\npm",

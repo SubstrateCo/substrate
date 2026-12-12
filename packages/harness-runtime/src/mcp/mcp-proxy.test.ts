@@ -1,5 +1,6 @@
 import type { McpCredentialRequest, McpCredentials } from "@substrate/contracts/harness-runtime";
 
+import { runLifecycle } from "../native.ts";
 import { createMcpProxy, type McpProxyRoute } from "./mcp-proxy.ts";
 import { afterEach, expect, test } from "bun:test";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -29,11 +30,13 @@ async function upstream(handler: (request: IncomingMessage, response: ServerResp
 
 async function proxy(credentials: (request: McpCredentialRequest) => McpCredentials) {
   const requests: McpCredentialRequest[] = [];
-  const created = await createMcpProxy(async (request) => {
-    requests.push(request);
-    return credentials(request);
-  });
-  cleanups.push(() => created.close());
+  const created = await runLifecycle(
+    createMcpProxy(async (request) => {
+      requests.push(request);
+      return credentials(request);
+    }),
+  );
+  cleanups.push(() => runLifecycle(created.close()));
   return { proxy: created, requests };
 }
 
@@ -108,13 +111,15 @@ test("requests that the server rejects together share one credential refresh", a
     response.writeHead(401).end();
   });
   const refreshes: McpCredentialRequest[] = [];
-  const created = await createMcpProxy(async (request) => {
-    if (!request.refresh) return ready("stale");
-    refreshes.push(request);
-    await bothRejected.promise;
-    return ready("fresh");
-  });
-  cleanups.push(() => created.close());
+  const created = await runLifecycle(
+    createMcpProxy(async (request) => {
+      if (!request.refresh) return ready("stale");
+      refreshes.push(request);
+      await bothRejected.promise;
+      return ready("fresh");
+    }),
+  );
+  cleanups.push(() => runLifecycle(created.close()));
   const lease = created.issue(route(`${remote.origin}/mcp`));
   const responses = await Promise.all([call(lease), call(lease)]);
   expect(responses.map((response) => response.status)).toEqual([200, 200]);

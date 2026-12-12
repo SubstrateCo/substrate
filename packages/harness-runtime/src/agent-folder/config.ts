@@ -6,8 +6,8 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
-import { nativeCall, runLifecycle } from "../native.ts";
-import { organizationDirectory, readOptional, safeId, managedPath } from "../paths.ts";
+import { nativeCall } from "../native.ts";
+import { resolveOrganizationDirectory, readOptional, safeId, managedPath } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
 import { Effect } from "effect";
@@ -86,31 +86,23 @@ export const prepareAgentFiles = Effect.fn("harness.prepareAgentFiles")(function
   yield* writeManagedSkills(folder, agent);
 });
 
-export function writeAgentFiles(...args: Parameters<typeof prepareAgentFiles>) {
-  return runLifecycle(prepareAgentFiles(...args));
-}
-
-export async function materialize(
+export const materialize = Effect.fnUntraced(function* (
   accountDirectory: string,
   config: HarnessConfiguration,
-): Promise<string> {
-  return runLifecycle(
-    Effect.gen(function* () {
-      const directory = yield* nativeCall(() =>
-        organizationDirectory(accountDirectory, config.organizationId),
+) {
+  const directory = yield* resolveOrganizationDirectory(accountDirectory, config.organizationId);
+  const ids = new Set<string>();
+  for (const agent of config.agents) {
+    safeId(agent.id);
+    if (ids.has(agent.id))
+      return yield* Effect.fail(
+        new HarnessError("duplicate-id", `Duplicate agent ID: ${agent.id}`),
       );
-      const ids = new Set<string>();
-      for (const agent of config.agents) {
-        safeId(agent.id);
-        if (ids.has(agent.id))
-          throw new HarnessError("duplicate-id", `Duplicate agent ID: ${agent.id}`);
-        ids.add(agent.id);
-        if (agent.enabled) {
-          const folder = yield* managedPath(directory, safeId(agent.id), true);
-          yield* prepareAgentFiles(folder, agent);
-        }
-      }
-      return directory;
-    }),
-  );
-}
+    ids.add(agent.id);
+    if (agent.enabled) {
+      const folder = yield* managedPath(directory, safeId(agent.id), true);
+      yield* prepareAgentFiles(folder, agent);
+    }
+  }
+  return directory;
+});

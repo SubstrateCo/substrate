@@ -1,5 +1,4 @@
 import { runtimeLimits } from "../limits.ts";
-import { nativeCall, runLifecycle } from "../native.ts";
 import { Effect } from "effect";
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
@@ -16,7 +15,7 @@ export interface ShellPathProbe {
   platform: NodeJS.Platform;
   env: Record<string, string | undefined>;
   userShell?: string;
-  run(command: string, args: string[], timeoutMs: number): Promise<string | undefined>;
+  run(command: string, args: string[], timeoutMs: number): Effect.Effect<string | undefined>;
 }
 
 const captureStart = "__SUBSTRATE_PATH_START__";
@@ -69,19 +68,19 @@ function loginShellCandidates(probe: ShellPathProbe): string[] {
   return [...new Set(candidates.filter((shell): shell is string => !!shell))];
 }
 
-async function loginShellPath(probe: ShellPathProbe): Promise<string | undefined> {
+const loginShellPath = Effect.fnUntraced(function* (probe: ShellPathProbe) {
   for (const shell of loginShellCandidates(probe)) {
-    const output = await probe.run(shell, ["-ilc", captureCommand], shellProbeTimeoutMs);
+    const output = yield* probe.run(shell, ["-ilc", captureCommand], shellProbeTimeoutMs);
     const path = output === undefined ? undefined : extractCapturedPath(output);
     if (path) return path;
   }
   if (probe.platform === "darwin")
     return (
-      (await probe.run("/bin/launchctl", ["getenv", "PATH"], launchctlProbeTimeoutMs))?.trim() ||
+      (yield* probe.run("/bin/launchctl", ["getenv", "PATH"], launchctlProbeTimeoutMs))?.trim() ||
       undefined
     );
   return undefined;
-}
+});
 
 export function expandWindowsVariables(
   value: string,
@@ -104,27 +103,25 @@ const registryPathKeys = [
 ];
 
 /** Machine then user PATH from the registry, the way Windows builds a new logon's PATH. */
-async function registryPath(probe: ShellPathProbe): Promise<string[]> {
+const registryPath = Effect.fnUntraced(function* (probe: ShellPathProbe) {
   const reg = win32.join(
     probe.env.SystemRoot ?? probe.env.WINDIR ?? "C:\\Windows",
     "System32",
     "reg.exe",
   );
-  const values = await runLifecycle(
-    Effect.forEach(
-      registryPathKeys,
-      (key) =>
-        nativeCall(() => probe.run(reg, ["query", key, "/v", "Path"], registryProbeTimeoutMs)).pipe(
-          Effect.map((output) => {
-            const path = output === undefined ? undefined : parseRegistryPath(output);
-            return path ? expandWindowsVariables(path, probe.env) : undefined;
-          }),
-        ),
-      { concurrency: "unbounded" },
-    ),
+  const values = yield* Effect.forEach(
+    registryPathKeys,
+    (key) =>
+      probe.run(reg, ["query", key, "/v", "Path"], registryProbeTimeoutMs).pipe(
+        Effect.map((output) => {
+          const path = output === undefined ? undefined : parseRegistryPath(output);
+          return path ? expandWindowsVariables(path, probe.env) : undefined;
+        }),
+      ),
+    { concurrency: "unbounded" },
   );
   return values.filter((value) => value !== undefined);
-}
+});
 
 function knownWindowsCliDirectories(env: Record<string, string | undefined>): string[] {
   const appData = env.APPDATA?.trim();
@@ -167,25 +164,25 @@ function knownUnixCliDirectories(env: Record<string, string | undefined>): strin
  * login shells add the user's CLI folders in front of it; on Windows the registry and known CLI
  * folders follow it.
  */
-export async function computeSearchPath(probe: ShellPathProbe): Promise<string> {
+export const computeSearchPath = Effect.fnUntraced(function* (probe: ShellPathProbe) {
   const inherited = inheritedPath(probe.env);
   if (probe.platform === "win32")
     return mergePaths(
       "win32",
       inherited,
-      ...(await registryPath(probe)),
+      ...(yield* registryPath(probe)),
       knownWindowsCliDirectories(probe.env).join(";"),
     );
   return mergePaths(
     probe.platform,
-    await loginShellPath(probe),
+    yield* loginShellPath(probe),
     inherited,
     knownUnixCliDirectories(probe.env).join(":"),
   );
-}
+});
 
-function run(command: string, args: string[], timeoutMs: number): Promise<string | undefined> {
-  return new Promise((resolve) => {
+function run(command: string, args: string[], timeoutMs: number) {
+  return Effect.callback<string | undefined>((resume) => {
     try {
       const child = execFile(
         command,
@@ -198,11 +195,14 @@ function run(command: string, args: string[], timeoutMs: number): Promise<string
           shell: false,
           windowsHide: true,
         },
-        (error, stdout) => resolve(error ? undefined : stdout),
+        (error, stdout) => resume(Effect.succeed(error ? undefined : stdout)),
       );
       child.stdin?.end();
+      return Effect.sync(() => {
+        child.kill("SIGKILL");
+      });
     } catch {
-      resolve(undefined);
+      resume(Effect.succeed(undefined));
     }
   });
 }
@@ -215,17 +215,19 @@ function readUserShell(): string | undefined {
   }
 }
 
-let cached: Promise<string> | undefined;
+let cached: Effect.Effect<string> | undefined;
 
-export function searchPath(): Promise<string> {
-  cached ??= computeSearchPath({
-    platform: process.platform,
-    env: process.env,
-    userShell: readUserShell(),
-    run,
-  }).catch(() => inheritedPath(process.env));
-  return cached;
-}
+export const searchPath = Effect.fnUntraced(function* () {
+  cached ??= yield* Effect.cached(
+    computeSearchPath({
+      platform: process.platform,
+      env: process.env,
+      userShell: readUserShell(),
+      run,
+    }),
+  );
+  return yield* cached;
+});
 
 /** Computes the PATH again on the next search, after an installer changed it. */
 export function resetSearchPath() {

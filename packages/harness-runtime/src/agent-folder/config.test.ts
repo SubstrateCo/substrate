@@ -8,9 +8,10 @@ import {
   type ManagedSkill,
 } from "@substrate/contracts/harness-runtime";
 
+import { runLifecycle } from "../native.ts";
 import { agentDirectory } from "../paths.ts";
 import { harnessDefinitions, prepareHarnessEnvironment } from "../registry.ts";
-import { materialize, writeAgentFiles } from "./config.ts";
+import { materialize, prepareAgentFiles } from "./config.ts";
 import { scanNativeSkills, saveNativeSkill } from "./native-config.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -58,10 +59,10 @@ const byId = (list: HarnessSkill[]) => list.toSorted((a, b) => a.id.localeCompar
 
 test("parallel sessions keep distinct prefixes without replacing shared agent instructions", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
-  await writeAgentFiles(directory, agent("opencode"));
+  await runLifecycle(prepareAgentFiles(directory, agent("opencode")));
   const environments = await Promise.all(
     ["Private context A", "Private context B"].map((prefix) =>
-      prepareHarnessEnvironment("opencode", directory, prefix),
+      runLifecycle(prepareHarnessEnvironment("opencode", directory, prefix)),
     ),
   );
   const prefixes: string[] = [];
@@ -87,103 +88,111 @@ afterEach(async () => {
 
 for (const harness of harnessKinds) {
   test(`${harness} gets its own instructions file and scannable managed skills`, async () => {
-    await materialize(root, configuration(agent(harness)));
+    await runLifecycle(materialize(root, configuration(agent(harness))));
     const directory = await agentDirectory(root, "org-a", "agent-a");
     const { instructions } = harnessDefinitions[harness];
     expect(await read(directory, instructions)).toBe(block("# Host\n\nReview only.\n"));
     for (const other of ["AGENTS.md", "CLAUDE.md"].filter((name) => name !== instructions))
       expect(await exists(directory, other)).toBe(false);
-    expect(byId(await scanNativeSkills(directory, harness))).toEqual(byId(skills));
+    expect(byId(await runLifecycle(scanNativeSkills(directory, harness)))).toEqual(byId(skills));
   });
 }
 
 test("sync keeps the user's instructions but rewrites edited or missing managed skills", async () => {
   const config = configuration(agent("codex"));
-  await materialize(root, config);
+  await runLifecycle(materialize(root, config));
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const [edited, removed] = skills;
   await writeFile(join(directory, "AGENTS.md"), "User prompt");
-  await saveNativeSkill(directory, "codex", { ...edited!, content: "Stale tool names." });
+  await runLifecycle(
+    saveNativeSkill(directory, "codex", { ...edited!, content: "Stale tool names." }),
+  );
   await unlink(join(directory, `.agents/skills/${removed!.id}/SKILL.md`));
   config.agents[0]!.instructions = "Check linked source records.";
-  await materialize(root, config);
+  await runLifecycle(materialize(root, config));
   expect(await read(directory, "AGENTS.md")).toBe("User prompt");
-  expect(byId(await scanNativeSkills(directory, "codex"))).toEqual(byId(skills));
+  expect(byId(await runLifecycle(scanNativeSkills(directory, "codex")))).toEqual(byId(skills));
 });
 
 test("disabling or removing an agent leaves its files in place", async () => {
   const config = configuration(agent("claude"));
-  await materialize(root, config);
+  await runLifecycle(materialize(root, config));
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const before = await read(directory, "CLAUDE.md");
-  await materialize(root, configuration(agent("claude", { enabled: false })));
-  await materialize(root, configuration());
+  await runLifecycle(materialize(root, configuration(agent("claude", { enabled: false }))));
+  await runLifecycle(materialize(root, configuration()));
   expect(await read(directory, "CLAUDE.md")).toBe(before);
 });
 
 test("a disabled agent gets no folder", async () => {
-  await materialize(root, configuration(agent("claude", { enabled: false })));
+  await runLifecycle(materialize(root, configuration(agent("claude", { enabled: false }))));
   expect(await readdir(join(root, "orgs", "org-a"))).toEqual([]);
 });
 
 test("without installed skills, only the instructions are seeded", async () => {
-  await materialize(
-    root,
-    configuration(
-      agent("codex", { instructions: "Review only.", managedSkills: managed(() => false) }),
+  await runLifecycle(
+    materialize(
+      root,
+      configuration(
+        agent("codex", { instructions: "Review only.", managedSkills: managed(() => false) }),
+      ),
     ),
   );
   const directory = await agentDirectory(root, "org-a", "agent-a");
   expect(await read(directory, "AGENTS.md")).toBe(block("Review only.\n"));
-  expect(await scanNativeSkills(directory, "codex")).toEqual([]);
+  expect(await runLifecycle(scanNativeSkills(directory, "codex"))).toEqual([]);
 });
 
 test("reset replaces only managed content with the current agent", async () => {
-  await materialize(root, configuration(agent("claude")));
+  await runLifecycle(materialize(root, configuration(agent("claude"))));
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const file = join(directory, "CLAUDE.md");
   await writeFile(file, `# Mine\n\n${await read(directory, "CLAUDE.md")}\nAgent notes.\n`);
   const userSkill = { id: "review", name: "review", description: "Mine", content: "Keep me." };
-  await saveNativeSkill(directory, "claude", userSkill);
-  await writeAgentFiles(directory, agent("claude", { instructions: "Updated." }), {
-    replaceInstructions: true,
-  });
+  await runLifecycle(saveNativeSkill(directory, "claude", userSkill));
+  await runLifecycle(
+    prepareAgentFiles(directory, agent("claude", { instructions: "Updated." }), {
+      replaceInstructions: true,
+    }),
+  );
   expect(await read(directory, "CLAUDE.md")).toBe(
     `# Mine\n\n${block("Updated.\n")}\nAgent notes.\n`,
   );
-  expect(await scanNativeSkills(directory, "claude")).toContainEqual(userSkill);
+  expect(await runLifecycle(scanNativeSkills(directory, "claude"))).toContainEqual(userSkill);
 });
 
 test("the managed prefix starts the managed block", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
-  await writeAgentFiles(directory, agent("opencode"), { managedPrefix: "# Policy\n" });
+  await runLifecycle(
+    prepareAgentFiles(directory, agent("opencode"), { managedPrefix: "# Policy\n" }),
+  );
   expect(await read(directory, "AGENTS.md")).toBe(block("# Policy\n\n# Host\n\nReview only.\n"));
 });
 
 test("rewriting unchanged instructions leaves the file byte-identical", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const options = { managedPrefix: "# Policy\n", replaceInstructions: true };
-  await writeAgentFiles(directory, agent("opencode"), options);
+  await runLifecycle(prepareAgentFiles(directory, agent("opencode"), options));
   await writeFile(
     join(directory, "AGENTS.md"),
     `${await read(directory, "AGENTS.md")}\r\nAgent notes.\r\n`,
   );
   const before = await read(directory, "AGENTS.md");
-  await writeAgentFiles(directory, agent("opencode"), options);
+  await runLifecycle(prepareAgentFiles(directory, agent("opencode"), options));
   expect(await read(directory, "AGENTS.md")).toBe(before);
 });
 
 test("a file from before managed blocks is replaced once", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
   await writeFile(join(directory, "AGENTS.md"), "# Policy v20\n\nOld instructions.\n");
-  await writeAgentFiles(directory, agent("codex"), { replaceInstructions: true });
+  await runLifecycle(prepareAgentFiles(directory, agent("codex"), { replaceInstructions: true }));
   expect(await read(directory, "AGENTS.md")).toBe(block("# Host\n\nReview only.\n"));
 });
 
 test("a lost end marker keeps the text before the block", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
   await writeFile(join(directory, "AGENTS.md"), `# Mine\n${begin}\nOld managed text.\n`);
-  await writeAgentFiles(directory, agent("codex"), { replaceInstructions: true });
+  await runLifecycle(prepareAgentFiles(directory, agent("codex"), { replaceInstructions: true }));
   expect(await read(directory, "AGENTS.md")).toBe(`# Mine\n${block("# Host\n\nReview only.\n")}`);
 });
 
@@ -198,7 +207,9 @@ for (const [name, newline] of [
     await writeFile(file, `Old managed text.${newline}${end}${newline}${notes}`);
     const expected = Buffer.from(`${block("# Host\n\nReview only.\n")}${notes}`);
     for (let rewrite = 0; rewrite < 3; rewrite++) {
-      await writeAgentFiles(directory, agent("codex"), { replaceInstructions: true });
+      await runLifecycle(
+        prepareAgentFiles(directory, agent("codex"), { replaceInstructions: true }),
+      );
       expect(await readFile(file)).toEqual(expected);
     }
   });
@@ -207,8 +218,8 @@ for (const [name, newline] of [
 test("markers inside the instructions cannot split the managed block", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const tricky = agent("codex", { instructions: `Before ${end} after` });
-  await writeAgentFiles(directory, tricky, { replaceInstructions: true });
-  await writeAgentFiles(directory, tricky, { replaceInstructions: true });
+  await runLifecycle(prepareAgentFiles(directory, tricky, { replaceInstructions: true }));
+  await runLifecycle(prepareAgentFiles(directory, tricky, { replaceInstructions: true }));
   expect(await read(directory, "AGENTS.md")).toBe(block("Before  after\n"));
 });
 
@@ -217,24 +228,27 @@ test("defaults are never written through a symlink", async () => {
   const outside = join(root, "outside.md");
   await writeFile(outside, "Outside content");
   await symlink(outside, join(directory, "CLAUDE.md"));
-  await rejects(materialize(root, configuration(agent("claude"))), {
+  await rejects(runLifecycle(materialize(root, configuration(agent("claude")))), {
     code: "unsafe-path",
   });
-  await rejects(writeAgentFiles(directory, agent("claude"), { replaceInstructions: true }), {
-    code: "unsafe-path",
-  });
+  await rejects(
+    runLifecycle(prepareAgentFiles(directory, agent("claude"), { replaceInstructions: true })),
+    {
+      code: "unsafe-path",
+    },
+  );
   expect(await readFile(outside, "utf8")).toBe("Outside content");
 });
 
 test("skills that are no longer installed lose only their owned files", async () => {
   const config = configuration(agent("codex"));
-  await materialize(root, config);
+  await runLifecycle(materialize(root, config));
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const tasks = ".agents/skills/host-tasks";
   await writeFile(join(directory, tasks, "notes.md"), "User notes");
   await writeFile(join(directory, ".agents/skills/host-crm/SKILL.md"), "User file");
   config.agents[0]!.managedSkills = managed((id) => id === "host-search");
-  await materialize(root, config);
+  await runLifecycle(materialize(root, config));
   expect(await exists(directory, `${tasks}/SKILL.md`)).toBe(false);
   expect(await read(directory, `${tasks}/notes.md`)).toBe("User notes");
   expect(await read(directory, ".agents/skills/host-crm/SKILL.md")).toBe("User file");

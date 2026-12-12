@@ -26,15 +26,15 @@ export function createUpdateChecks(
   const get = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const entries = new Map<HarnessKind, Entry>();
-  const pending = new Map<HarnessKind, Promise<string | undefined>>();
+  const pending = new Map<HarnessKind, Effect.Effect<string | undefined>>();
 
   const check = Effect.fn("harness.checkUpdate")(
     function* (harness: HarnessKind) {
       const spec: HarnessInstallSpec = installCatalog[harness];
       const signals = [AbortSignal.timeout(timeoutMs), ...(options.signal ? [options.signal] : [])];
-      const response = yield* nativeCall(() =>
+      const response = yield* nativeCall((signal) =>
         get(spec.latest.url, {
-          signal: AbortSignal.any(signals),
+          signal: AbortSignal.any([...signals, signal]),
           redirect: "follow",
         }),
       );
@@ -49,27 +49,24 @@ export function createUpdateChecks(
   );
 
   return {
-    async latest(harness: HarnessKind): Promise<string | undefined> {
+    latest: Effect.fnUntraced(function* (harness: HarnessKind) {
       const entry = entries.get(harness);
       if (entry && now() - entry.checkedAt < (entry.version ? freshMs : retryMs))
         return entry.version;
       const running = pending.get(harness);
-      if (running) return running;
-      const started = Effect.runPromise(
+      if (running) return yield* running;
+      const started = yield* Effect.cached(
         check(harness).pipe(
           Effect.map((version) => {
             entries.set(harness, { checkedAt: now(), version });
             return version;
           }),
+          Effect.ensuring(Effect.sync(() => pending.delete(harness))),
         ),
       );
       pending.set(harness, started);
-      try {
-        return await started;
-      } finally {
-        pending.delete(harness);
-      }
-    },
+      return yield* started;
+    }),
   };
 }
 

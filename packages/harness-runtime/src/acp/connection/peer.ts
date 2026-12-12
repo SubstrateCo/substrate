@@ -1,5 +1,5 @@
 import { HarnessError, unsupported } from "../../errors.ts";
-import { nativeCall, runLifecycle } from "../../native.ts";
+import { type NativeLifecycleError } from "../../native.ts";
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
 import type { AcpDriverHandlers } from "../driver.ts";
 import { cancellableCall, cleanupCall, connectAcp, type AcpConnectDeps } from "./connection.ts";
@@ -10,12 +10,12 @@ const noAsk: AcpDriverHandlers = {
   request: async (request) => request.deny(),
 };
 
-export async function openAcpPeerWith(
+export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
   launch: AcpLaunch,
   options: Parameters<OpenAcpPeer>[1],
   deps: AcpConnectDeps = {},
-): Promise<AcpPeer> {
-  const live = await connectAcp(
+): Effect.fn.Return<AcpPeer, NativeLifecycleError | HarnessError> {
+  const live = yield* connectAcp(
     launch,
     options.cwd,
     {
@@ -37,49 +37,42 @@ export async function openAcpPeerWith(
     agentInfo: connection.agentInfo,
     capabilities,
     authMethods: connection.authMethods,
-    probeConfigOptions: async (cwd, signal) => {
+    probeConfigOptions: (cwd, signal) => {
       if (capabilities.sessionOptions)
-        return runLifecycle(
-          cancellableCall(signal, (request) => connection.sessionOptions(cwd, request)),
-        );
-      return runLifecycle(
-        Effect.acquireUseRelease(
-          nativeCall(() => connection.newSession({ cwd, mcpServers: [] }, signal)),
-          (opened) => Effect.succeed(opened.configOptions),
-          ({ sessionId }) =>
-            Effect.gen(function* () {
-              if (capabilities.close)
-                yield* cleanupCall((request) => connection.closeSession(sessionId, request));
-              if (capabilities.delete)
-                yield* cleanupCall((request) => connection.deleteSession(sessionId, request));
-            }),
-        ),
+        return cancellableCall(signal, (request) => connection.sessionOptions(cwd, request));
+      return Effect.acquireUseRelease(
+        connection.newSession({ cwd, mcpServers: [] }, signal),
+        (opened) => Effect.succeed(opened.configOptions),
+        ({ sessionId }) =>
+          Effect.gen(function* () {
+            if (capabilities.close)
+              yield* cleanupCall((request) => connection.closeSession(sessionId, request));
+            if (capabilities.delete)
+              yield* cleanupCall((request) => connection.deleteSession(sessionId, request));
+          }),
       );
     },
-    authenticate: async (methodId, signal) => {
+    authenticate: Effect.fnUntraced(function* (methodId: string, signal: AbortSignal) {
       const method = connection.authMethods.find((entry) => entry.id === methodId);
       if (!method)
-        throw new HarnessError(
-          "invalid-command",
-          `The agent offers no sign-in method ${methodId}.`,
+        return yield* Effect.fail(
+          new HarnessError("invalid-command", `The agent offers no sign-in method ${methodId}.`),
         );
       // AuthMethodTerminal: the client MUST NOT pass it to authenticate
       // (dist/v1/unstable/schema/types.gen.d.ts:2148).
       if (method.type === "terminal")
         unsupported("Run terminal sign-in in a terminal with the method's launch args.");
-      await runLifecycle(
-        cancellableCall(signal, (request) => connection.authenticate(methodId, request)),
-      );
-    },
+      yield* cancellableCall(signal, (request) => connection.authenticate(methodId, request));
+    }),
     // RFD get-auth-state: clients MUST check the auth.status capability before the call.
-    authStatus: async (signal) => {
+    authStatus: Effect.fnUntraced(function* (signal: AbortSignal) {
       if (!capabilities.authStatus) unsupported("The agent does not report auth status.");
-      return runLifecycle(cancellableCall(signal, (request) => connection.authStatus(request)));
-    },
-    logout: async (signal) => {
+      return yield* cancellableCall(signal, (request) => connection.authStatus(request));
+    }),
+    logout: Effect.fnUntraced(function* (signal: AbortSignal) {
       if (!capabilities.logout) unsupported("The agent does not support logout.");
-      await runLifecycle(cancellableCall(signal, (request) => connection.logout(request)));
-    },
+      return yield* cancellableCall(signal, (request) => connection.logout(request));
+    }),
     close: () => live.close(),
   };
-}
+});

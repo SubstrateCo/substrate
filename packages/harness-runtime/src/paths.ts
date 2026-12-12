@@ -90,48 +90,73 @@ function within(root: string, path: string) {
  * an existing directory apart from the account's managed folders: neither inside them nor
  * containing them, so a session never reaches other agents' files.
  */
-export async function workspaceDirectory(accountDirectory: string, path: string): Promise<string> {
+export const resolveWorkspaceDirectory = Effect.fnUntraced(function* (
+  accountDirectory: string,
+  path: string,
+) {
   if (!isAbsolute(path))
-    throw new HarnessError("invalid-workspace", "The working folder must be an absolute path.");
-  const canonical = await realpath(path).catch(() => undefined);
-  const stat = canonical === undefined ? undefined : await lstat(canonical);
+    return yield* Effect.fail(
+      new HarnessError("invalid-workspace", "The working folder must be an absolute path."),
+    );
+  const canonical = yield* nativeCall(() => realpath(path).catch(() => undefined));
+  const stat = canonical === undefined ? undefined : yield* nativeCall(() => lstat(canonical));
   if (canonical === undefined || !stat?.isDirectory())
-    throw new HarnessError("invalid-workspace", "The working folder does not exist.");
-  await mkdir(accountDirectory, { recursive: true });
-  const account = await realpath(accountDirectory);
+    return yield* Effect.fail(
+      new HarnessError("invalid-workspace", "The working folder does not exist."),
+    );
+  yield* nativeCall(() => mkdir(accountDirectory, { recursive: true }));
+  const account = yield* nativeCall(() => realpath(accountDirectory));
   if (within(account, canonical) || within(canonical, account))
-    throw new HarnessError("invalid-workspace", "The working folder overlaps Substrate's folders.");
+    return yield* Effect.fail(
+      new HarnessError("invalid-workspace", "The working folder overlaps Substrate's folders."),
+    );
   return canonical;
-}
+});
 
-export async function organizationDirectory(
+export const resolveOrganizationDirectory = Effect.fnUntraced(function* (
   accountDirectory: string,
   organizationId: string,
-): Promise<string> {
-  await mkdir(accountDirectory, { recursive: true });
-  return safePath(accountDirectory, join("orgs", safeId(organizationId)), true);
-}
+) {
+  yield* nativeCall(() => mkdir(accountDirectory, { recursive: true }));
+  return yield* managedPath(accountDirectory, join("orgs", safeId(organizationId)), true);
+});
 
-export async function agentDirectory(
+export const resolveAgentDirectory = Effect.fnUntraced(function* (
   accountDirectory: string,
   organizationId: string,
   agentId: string,
-): Promise<string> {
-  return safePath(
-    await organizationDirectory(accountDirectory, organizationId),
+) {
+  return yield* managedPath(
+    yield* resolveOrganizationDirectory(accountDirectory, organizationId),
     safeId(agentId),
     true,
   );
-}
+});
 
-export async function keeperDirectory(
+export const resolveKeeperDirectory = Effect.fnUntraced(function* (
   accountDirectory: string,
   organizationId: string,
   agentId: string,
-): Promise<string> {
-  return safePath(
-    await organizationDirectory(accountDirectory, organizationId),
+) {
+  return yield* managedPath(
+    yield* resolveOrganizationDirectory(accountDirectory, organizationId),
     join("_memory", safeId(agentId)),
     true,
   );
+});
+
+export function workspaceDirectory(...args: Parameters<typeof resolveWorkspaceDirectory>) {
+  return runLifecycle(resolveWorkspaceDirectory(...args));
+}
+
+export function organizationDirectory(...args: Parameters<typeof resolveOrganizationDirectory>) {
+  return runLifecycle(resolveOrganizationDirectory(...args));
+}
+
+export function agentDirectory(...args: Parameters<typeof resolveAgentDirectory>) {
+  return runLifecycle(resolveAgentDirectory(...args));
+}
+
+export function keeperDirectory(...args: Parameters<typeof resolveKeeperDirectory>) {
+  return runLifecycle(resolveKeeperDirectory(...args));
 }

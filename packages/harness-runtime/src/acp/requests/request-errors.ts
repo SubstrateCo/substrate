@@ -27,21 +27,24 @@ export const unsupportedVersion = z.object({
 });
 
 // oxlint-disable-next-line deslop/no-unknown-parameters -- This boundary parses caught exceptions and JSON-RPC error payloads.
-export function requestError(error: unknown, message: string): HarnessError {
+export function requestError(error: unknown, message?: string, closed?: AbortSignal): HarnessError {
+  if (closed?.aborted)
+    return new HarnessError("disconnected", "The ACP connection closed.", { cause: error });
   if (error instanceof HarnessError) return error;
   // auth_required in both SDK versions' schema/types.gen.d.ts ErrorCode.
   if (errorWithCode.safeParse(error).data?.code === authRequiredCode)
     return new HarnessError(acpAuthRequired, "Sign in to the agent first.", { cause: error });
-  return new HarnessError("native-request", message, { cause: error });
+  return new HarnessError(
+    "native-request",
+    message ?? (error instanceof Error ? error.message : "ACP request failed."),
+    { cause: error },
+  );
 }
 
 export async function native<T>(run: () => Promise<T>, closed?: AbortSignal): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (closed?.aborted)
-      throw new HarnessError("disconnected", "The ACP connection closed.", { cause: error });
-    const message = error instanceof Error ? error.message : "ACP request failed.";
-    throw requestError(error, message);
+    throw requestError(error, undefined, closed);
   }
 }

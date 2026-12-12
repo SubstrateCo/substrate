@@ -8,16 +8,15 @@ import {
 import type { AcpLaunch } from "../acp/api.ts";
 import type { AgentDetection } from "../acp/detect/detect.ts";
 import { inspectHarness } from "../install/inspection.ts";
-import { closeFailures, nativeCall } from "../native.ts";
-import { Effect, Exit, Scope } from "effect";
+import type { Lifecycle } from "../native.ts";
+import { Effect, Exit, Fiber, Scope } from "effect";
 
 const detectionFreshMs = 60_000;
 const modelsFreshMs = 5 * 60_000;
 
 interface Detection {
-  controller: AbortController;
   checkedAt: number;
-  promise: Promise<AgentDetection>;
+  task: Fiber.Fiber<AgentDetection>;
   inspection?: HarnessInspection;
 }
 
@@ -25,20 +24,20 @@ interface Catalog {
   harness: HarnessKind;
   expires: number;
   controller: AbortController;
-  promise: Promise<HarnessModelCatalog>;
+  task: Fiber.Fiber<HarnessModelCatalog>;
 }
 
 /** Account-local snapshots. No polling: native work starts on demand or an explicit warm-up. */
 export function createHarnessReadiness(options: {
   now(): number;
-  detect(harness: HarnessKind, signal: AbortSignal): Promise<AgentDetection>;
+  detect(harness: HarnessKind): Lifecycle<AgentDetection>;
   discover(
     harness: HarnessKind,
     directory: string,
     signal: AbortSignal,
     launch: AcpLaunch,
-  ): Promise<HarnessModelCatalog>;
-  latest(harness: HarnessKind): Promise<string | undefined>;
+  ): Lifecycle<HarnessModelCatalog>;
+  latest(harness: HarnessKind): Lifecycle<string | undefined>;
   isBusy(harness: HarnessKind): boolean;
   isUpdating(harness: HarnessKind): boolean;
   onChange(harness: HarnessKind): void;
@@ -52,19 +51,15 @@ export function createHarnessReadiness(options: {
     if (!disposed) options.onChange(harness);
   }
 
-  function detection(harness: HarnessKind): Promise<AgentDetection> {
+  const detection = Effect.fnUntraced(function* (harness: HarnessKind) {
     const previous = detections.get(harness);
-    if (previous && options.now() - previous.checkedAt < detectionFreshMs) return previous.promise;
-    previous?.controller.abort();
+    if (previous && options.now() - previous.checkedAt < detectionFreshMs) return previous.task;
+    previous?.task.interruptUnsafe();
     const entry: Detection = {
-      controller: new AbortController(),
       checkedAt: options.now(),
-      promise: Effect.runPromise(
+      task: yield* Effect.forkIn(
         Effect.gen(function* () {
-          yield* Effect.yieldNow;
-          const result = yield* nativeCall(() =>
-            options.detect(harness, entry.controller.signal),
-          ).pipe(
+          const result = yield* options.detect(harness).pipe(
             Effect.catch(() =>
               Effect.succeed<AgentDetection>({
                 harness,
@@ -74,18 +69,19 @@ export function createHarnessReadiness(options: {
             ),
           );
           const sources = {
-            detect: async () => result,
-            latest: async () => undefined,
+            detect: () => Effect.succeed(result),
+            latest: () => Effect.succeed(undefined),
             isBusy: (kind: HarnessKind) => options.isBusy(kind),
           };
-          const base = yield* Effect.promise(() => inspectHarness(harness, sources));
+          const base = yield* inspectHarness(harness, sources).pipe(Effect.orDie);
           if (disposed || detections.get(harness) !== entry) return result;
           entry.checkedAt = options.now();
           entry.inspection = { ...base, checkedAt: entry.checkedAt };
           changed(harness);
-          yield* nativeCall(() =>
-            inspectHarness(harness, { ...sources, latest: (kind) => options.latest(kind) }),
-          ).pipe(
+          yield* inspectHarness(harness, {
+            ...sources,
+            latest: (kind) => options.latest(kind),
+          }).pipe(
             Effect.map((enriched) => {
               if (disposed || detections.get(harness) !== entry) return;
               entry.inspection = { ...enriched, checkedAt: entry.checkedAt };
@@ -96,11 +92,12 @@ export function createHarnessReadiness(options: {
           );
           return result;
         }),
+        scope,
       ),
     };
     detections.set(harness, entry);
-    return entry.promise;
-  }
+    return entry.task;
+  });
 
   function invalidateModels(harness: HarnessKind) {
     for (const [key, entry] of catalogs) {
@@ -111,7 +108,7 @@ export function createHarnessReadiness(options: {
   }
 
   function invalidate(harness: HarnessKind) {
-    detections.get(harness)?.controller.abort();
+    detections.get(harness)?.task.interruptUnsafe();
     detections.delete(harness);
     invalidateModels(harness);
     changed(harness);
@@ -120,24 +117,25 @@ export function createHarnessReadiness(options: {
   return {
     invalidate,
     invalidateModels,
-    async stopProbes(harness: HarnessKind) {
-      const pending: Promise<unknown>[] = [];
+    stopProbes: Effect.fnUntraced(function* (harness: HarnessKind) {
+      const pending: Fiber.Fiber<unknown>[] = [];
       for (const entry of catalogs.values())
-        if (entry.harness === harness) pending.push(entry.promise);
+        if (entry.harness === harness) pending.push(entry.task);
       const native = detections.get(harness);
-      if (native) pending.push(native.promise);
+      if (native) pending.push(native.task);
       invalidate(harness);
-      await Effect.runPromise(closeFailures(pending.map((promise) => () => promise)));
-    },
-    inspect(refresh = false): HarnessInspection[] {
+      yield* Effect.forEach(pending, Fiber.await, { discard: true });
+    }),
+    inspect: Effect.fnUntraced(function* (refresh = false): Effect.fn.Return<HarnessInspection[]> {
       if (disposed) return [];
       if (refresh)
         for (const harness of harnessKinds) {
-          detections.get(harness)?.controller.abort();
+          detections.get(harness)?.task.interruptUnsafe();
           detections.delete(harness);
           invalidateModels(harness);
         }
-      for (const harness of harnessKinds) if (!options.isUpdating(harness)) void detection(harness);
+      for (const harness of harnessKinds)
+        if (!options.isUpdating(harness)) yield* detection(harness);
       return harnessKinds.flatMap((harness) => {
         const entry = detections.get(harness)?.inspection;
         if (!entry) return [];
@@ -145,10 +143,14 @@ export function createHarnessReadiness(options: {
         if (entry.update) snapshot.update = { ...entry.update, busy: options.isBusy(harness) };
         return [snapshot];
       });
-    },
-    models(harness: HarnessKind, directory: string): Promise<HarnessModelCatalog> {
+    }),
+    models: Effect.fnUntraced(function* (harness: HarnessKind, directory: string) {
       const unavailable: HarnessModelCatalog = { harness, status: "unavailable", models: [] };
-      if (disposed || options.isUpdating(harness)) return Promise.resolve(unavailable);
+      if (disposed || options.isUpdating(harness)) return unavailable;
+      const result = (entry: Catalog) =>
+        Fiber.await(entry.task).pipe(
+          Effect.map((exit) => (Exit.isSuccess(exit) ? exit.value : unavailable)),
+        );
       for (const [key, entry] of catalogs) {
         if (entry.expires > options.now()) continue;
         entry.controller.abort();
@@ -156,39 +158,39 @@ export function createHarnessReadiness(options: {
       }
       const key = JSON.stringify([harness, directory]);
       const previous = catalogs.get(key);
-      if (previous) return previous.promise;
+      if (previous) return yield* result(previous);
       const entry: Catalog = {
         harness,
         expires: Infinity,
         controller: new AbortController(),
-        promise: Effect.runPromise(
+        task: yield* Effect.forkIn(
           Effect.gen(function* () {
-            yield* Effect.yieldNow;
             if (catalogs.get(key) !== entry) return unavailable;
-            const { launch } = yield* Effect.promise(() => detection(harness));
+            const detected = yield* Fiber.await(yield* detection(harness));
+            const launch = Exit.isSuccess(detected) ? detected.value.launch : undefined;
             if (!launch || entry.controller.signal.aborted) {
               entry.expires = options.now();
               return unavailable;
             }
-            const catalog = yield* nativeCall(() =>
-              options.discover(harness, directory, entry.controller.signal, launch),
-            ).pipe(Effect.catch(() => Effect.succeed(unavailable)));
+            const catalog = yield* options
+              .discover(harness, directory, entry.controller.signal, launch)
+              .pipe(Effect.catch(() => Effect.succeed(unavailable)));
             if (disposed || catalogs.get(key) !== entry) return unavailable;
             entry.expires = options.now() + (catalog.status === "unavailable" ? 0 : modelsFreshMs);
             return { ...catalog, checkedAt: options.now() };
           }),
+          scope,
         ),
       };
       catalogs.set(key, entry);
-      return entry.promise;
-    },
-    dispose() {
+      return yield* result(entry);
+    }),
+    dispose: Effect.fnUntraced(function* () {
       disposed = true;
       for (const entry of catalogs.values()) entry.controller.abort();
-      for (const entry of detections.values()) entry.controller.abort();
       catalogs.clear();
       detections.clear();
-      return Effect.runPromise(Scope.close(scope, Exit.void));
-    },
+      yield* Scope.close(scope, Exit.void);
+    }),
   };
 }

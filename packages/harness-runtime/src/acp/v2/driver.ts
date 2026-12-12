@@ -1,4 +1,5 @@
 import { HarnessError } from "../../errors.ts";
+import { NativeLifecycleError, nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { authSnapshot, requestUrl } from "../auth/auth.ts";
 import { peerCapabilitiesV2 } from "../capabilities.ts";
@@ -11,7 +12,7 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
-import { native, unsupportedVersion } from "../requests/request-errors.ts";
+import { requestError, native, unsupportedVersion } from "../requests/request-errors.ts";
 import { commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
 import { elicitationRequestV2, permissionRequestV2 } from "./requests.ts";
 import { SessionTurns } from "./turns.ts";
@@ -31,6 +32,7 @@ import {
   type SendRequestOptions,
   type SessionConfigOption,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
+import { Effect } from "effect";
 import { z } from "zod";
 
 const initializeResult = z.object({
@@ -152,7 +154,7 @@ function connectionV2(
   mcp: McpOverAcpProvider,
 ): AcpDriverConnection {
   const agent = connection.agent;
-  const call = <T>(run: () => Promise<T>) => native(run, connection.signal);
+  const call = <T>(run: () => Promise<T>) => nativeCall(() => native(run, connection.signal));
   const disconnected = () => new HarnessError("disconnected", "The ACP connection closed.");
   void connection.closed.then(() => sessions.failAll(disconnected()));
   /** A setup response replaces the command list the client holds (types.gen.d.ts:3039). */
@@ -233,7 +235,12 @@ function connectionV2(
       }),
     // The turn ends with the idle state_update, not the prompt response (see turns.ts).
     prompt: (sessionId, text) =>
-      call(() => sessions.get(sessionId).turns.prompt(prompt(sessionId, text))),
+      Effect.suspend(() => sessions.get(sessionId).turns.runPrompt(prompt(sessionId, text))).pipe(
+        Effect.mapError(
+          (error) =>
+            new NativeLifecycleError({ cause: requestError(error, undefined, connection.signal) }),
+        ),
+      ),
     cancel: (sessionId) =>
       call(async () => {
         await agent.notify("session/cancel", { sessionId });
@@ -242,7 +249,14 @@ function connectionV2(
     // Native steering: a prompt during the turn joins it. Without a turn the agent would
     // start a detached one, so nothing is sent.
     steer: (sessionId, text) =>
-      call(() => sessions.get(sessionId).turns.steer(prompt(sessionId, text))),
+      Effect.suspend(() => sessions.get(sessionId).turns.steer(prompt(sessionId, text))).pipe(
+        Effect.mapError(
+          (error) =>
+            new NativeLifecycleError({
+              cause: requestError(error.cause, undefined, connection.signal),
+            }),
+        ),
+      ),
     authenticate: (methodId, signal) =>
       call(async () => {
         await agent.request("auth/login", { methodId }, bounded(signal));

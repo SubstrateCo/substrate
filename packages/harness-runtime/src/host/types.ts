@@ -10,14 +10,15 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpDiagnosticFields, AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
-import type { AdapterContext, NativeAdapter } from "../adapters/types.ts";
+import type { AdapterContext, NativeAdapter, SessionAdapter } from "../adapters/types.ts";
 import type { InstallOptions, Installs } from "../install/jobs.ts";
 import type { UpdateChecks } from "../install/updates.ts";
-import type { McpCredentialSource, McpProxyLease } from "../mcp/mcp-proxy.ts";
+import type { McpCredentialSource } from "../mcp/mcp-proxy.ts";
 import type { McpLease } from "../mcp/mcp.ts";
+import type { Lifecycle } from "../native.ts";
 import type { SignInOptions, SignIns } from "../sign-in.ts";
 import type { NativeSessionState } from "./session-machine.ts";
-import type { Deferred, Scope } from "effect";
+import type { Deferred, Effect, Scope } from "effect";
 
 export type ConnectNative = (
   harness: HarnessKind,
@@ -53,18 +54,22 @@ export interface HarnessHostOptions<Binding = unknown> {
   updates?: UpdateChecks;
 }
 
+type HostMethod<F extends (...args: never[]) => Lifecycle<unknown>> = (
+  ...args: Parameters<F>
+) => Promise<Effect.Success<ReturnType<F>>>;
+
 export interface RuntimeHarnessHost extends HarnessHost {
   /** Each live turn ends before its session.closed, independent of the active organization. */
   closeOrganization(organizationId: string): Promise<void>;
-  signIn: SignIns["start"];
+  signIn: HostMethod<SignIns["start"]>;
   readSignIn(input: Parameters<SignIns["read"]>[0]): Promise<ReturnType<SignIns["read"]>>;
   sendSignInInput(input: Parameters<SignIns["write"]>[0]): Promise<void>;
-  cancelSignIn: SignIns["cancel"];
-  signOut: SignIns["signOut"];
+  cancelSignIn: HostMethod<SignIns["cancel"]>;
+  signOut: HostMethod<SignIns["signOut"]>;
   /** Updates are refused while the harness has open or opening sessions. */
-  installHarness: Installs["start"];
+  installHarness: HostMethod<Installs["start"]>;
   readInstall(input: Parameters<Installs["read"]>[0]): Promise<ReturnType<Installs["read"]>>;
-  cancelInstall: Installs["cancel"];
+  cancelInstall: HostMethod<Installs["cancel"]>;
 }
 
 export type CloseReason = Extract<HarnessEventBody, { type: "session.closed" }>["reason"];
@@ -85,15 +90,16 @@ export interface SessionLifecycle {
   scope: Scope.Closeable;
   reason?: CloseReason;
   lease?: McpLease;
-  routes?: McpProxyLease[];
-  closed?: Promise<void>;
+  /** Revoked before disconnect, even if the adapter is still opening. */
+  credentials: Scope.Closeable;
+  closed?: Lifecycle<void>;
 }
 
 export interface OpeningSession {
   lifecycle: SessionLifecycle;
   organizationId: string;
   agentId: string;
-  promise: Promise<HarnessSessionRef>;
+  result: Lifecycle<HarnessSessionRef>;
 }
 
 export interface LiveSession extends SessionLifecycle {
@@ -101,7 +107,7 @@ export interface LiveSession extends SessionLifecycle {
   log: AcpDiagnosticLog;
   ref: HarnessSessionRef;
   agent: HarnessAgent;
-  adapter: NativeAdapter;
+  adapter: SessionAdapter;
   epoch: number;
   mcpServers: string;
   workspace?: string;

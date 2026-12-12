@@ -90,15 +90,17 @@ function changeState(
   );
 }
 
-async function tracked(root: string) {
-  const result = await listSkills({ cwd: root, scope: "project", agents: ["universal"] });
+const tracked = Effect.fnUntraced(function* (root: string) {
+  const result = yield* nativeCall(() =>
+    listSkills({ cwd: root, scope: "project", agents: ["universal"] }),
+  );
   return result.skills.filter((skill) => skill.source);
-}
+});
 
 export const scanSkillPackages = Effect.fn("harness.scanSkills")(function* (directory: string) {
   const root = yield* packageRoot(directory);
   return {
-    skills: (yield* nativeCall(() => tracked(root))).map((skill) => ({
+    skills: (yield* tracked(root)).map((skill) => ({
       name: skill.name,
       description: skill.description,
       source: skill.source!,
@@ -247,7 +249,7 @@ export const removeSkillPackage = Effect.fn("harness.removeSkill")(function* (
 ) {
   packageSkillNameSchema.parse(name);
   const root = yield* packageRoot(directory);
-  if (!(yield* nativeCall(() => tracked(root))).some((skill) => skill.name === name))
+  if (!(yield* tracked(root)).some((skill) => skill.name === name))
     throw new HarnessError("invalid-skill", "This is not a catalog skill.");
   const result = yield* nativeCall(() =>
     removeSkills([name], {
@@ -319,7 +321,7 @@ export const updateSkillPackages = Effect.fn("harness.updateSkills")(function* (
   const root = yield* packageRoot(directory);
   const state = yield* queued(root, readState(root));
   if (scheduled && !skillUpdateDue(state, now)) return;
-  const skills = yield* nativeCall(() => tracked(root));
+  const skills = yield* tracked(root);
   if (!skills.length) return;
   yield* changeState(root, (current) => ({ ...current, lastAttemptAt: now, error: null }));
   yield* Effect.gen(function* () {
@@ -345,8 +347,7 @@ export const updateSkillPackages = Effect.fn("harness.updateSkills")(function* (
       }
     }
     yield* runUpdate ? nativeCall(() => runUpdate(root)) : runSkillsUpdate(root);
-    for (const skill of yield* nativeCall(() => tracked(root)))
-      yield* activate(directory, harness, root, skill.name);
+    for (const skill of yield* tracked(root)) yield* activate(directory, harness, root, skill.name);
     yield* changeState(root, (current) => ({
       ...current,
       lastAttemptAt: now,

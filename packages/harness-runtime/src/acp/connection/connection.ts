@@ -1,9 +1,10 @@
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
-import { nativeCall, NativeLifecycleError, runLifecycle } from "../../native.ts";
+import { nativeCall, NativeLifecycleError } from "../../native.ts";
 import { launch, stopProcess } from "../../process/process.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
 import type {
+  DriverCall,
   AcpDriverConnection,
   AcpDriverHandlers,
   AcpTransport,
@@ -19,7 +20,7 @@ import {
   type AcpDiagnosticFields,
   type AcpDiagnosticLog,
 } from "./diagnostics.ts";
-import { Effect, Exit, Result, Scope } from "effect";
+import { Deferred, Effect, Exit, Result, Scope } from "effect";
 import { Readable, Writable } from "node:stream";
 
 export interface AcpProcess {
@@ -50,11 +51,7 @@ const registeredDrivers = new Map<AcpProtocolVersion, ProtocolDriver>([
 ]);
 const negotiatedVersions = new Map<string, AcpProtocolVersion>();
 
-function spawnAcp(
-  agent: AcpLaunch,
-  cwd: string,
-  log: ReturnType<typeof diagnosticLog>,
-): AcpProcess {
+function spawnAcp(agent: AcpLaunch, cwd: string, log: ReturnType<typeof diagnosticLog>) {
   const child = launch(agent.command, agent.args, cwd, agent.env);
   log("acp.process.started", { level: "info", pid: child.pid ?? null });
   let stderrBytesSeen = 0;
@@ -62,22 +59,22 @@ function spawnAcp(
     stderrBytesSeen += chunk.byteLength;
   });
   child.stderr.resume();
-  const exited = new Promise<Error>((resolve) => {
-    child.once("error", (error) =>
-      resolve(
-        new HarnessError("process-spawn", `Cannot start ${agent.harness} ACP.`, { cause: error }),
-      ),
-    );
-    child.once("exit", (code, signal) => {
-      log("acp.process.exit", {
-        level: "info",
-        exitCode: code,
-        signal,
-        pid: child.pid ?? null,
-        stderrBytesSeen,
-      });
-      resolve(new HarnessError("process-exit", `${agent.harness} ACP exited with code ${code}.`));
+  const exited = Deferred.makeUnsafe<Error>();
+  const resolve = (error: Error) => Deferred.doneUnsafe(exited, Effect.succeed(error));
+  child.once("error", (error) =>
+    resolve(
+      new HarnessError("process-spawn", `Cannot start ${agent.harness} ACP.`, { cause: error }),
+    ),
+  );
+  child.once("exit", (code, signal) => {
+    log("acp.process.exit", {
+      level: "info",
+      exitCode: code,
+      signal,
+      pid: child.pid ?? null,
+      stderrBytesSeen,
     });
+    resolve(new HarnessError("process-exit", `${agent.harness} ACP exited with code ${code}.`));
   });
   return {
     // SAFETY: piped Node stdout emits Buffer (a Uint8Array); Node and DOM stream types differ only in ambient declarations here.
@@ -85,8 +82,8 @@ function spawnAcp(
       output: Writable.toWeb(child.stdin),
       input: Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
     },
-    exited,
-    stop: () => Effect.runPromise(stopProcess(child)),
+    exited: Deferred.await(exited),
+    stop: () => stopProcess(child),
   };
 }
 
@@ -100,45 +97,48 @@ function enabledDrivers(deps: AcpConnectDeps) {
 const launchKey = (agent: AcpLaunch) => JSON.stringify([agent.command, agent.args, agent.version]);
 
 /** A driver may ignore cancellation. Stop waiting as well as signalling the SDK. */
-export function cancellableCall<A>(signal: AbortSignal, run: (signal: AbortSignal) => Promise<A>) {
+export function cancellableCall<A>(
+  signal: AbortSignal,
+  run: (signal: AbortSignal) => DriverCall<A>,
+) {
   const cancelled = Effect.callback<never, NativeLifecycleError>((resume) => {
     const abort = () => resume(Effect.fail(new NativeLifecycleError({ cause: signal.reason })));
     if (signal.aborted) return abort();
     signal.addEventListener("abort", abort, { once: true });
     return Effect.sync(() => signal.removeEventListener("abort", abort));
   });
-  return nativeCall((local) => {
-    signal.throwIfAborted();
-    return run(AbortSignal.any([local, signal]));
-  }).pipe(Effect.raceFirst(cancelled));
+  if (signal.aborted) return Effect.fail(new NativeLifecycleError({ cause: signal.reason }));
+  return Effect.scoped(
+    Effect.abortSignal.pipe(
+      Effect.flatMap((local) => run(AbortSignal.any([local, signal]))),
+      Effect.raceFirst(cancelled),
+    ),
+  );
 }
 
-export function cleanupCall(run: (signal: AbortSignal) => Promise<void>) {
-  return nativeCall(run).pipe(
+export function cleanupCall(run: (signal: AbortSignal) => DriverCall<void>) {
+  return Effect.abortSignal.pipe(
+    Effect.flatMap(run),
+    Effect.scoped,
     Effect.timeout(runtimeLimits.acp.closeTimeoutMs),
     Effect.ignore,
     Effect.interruptible,
   );
 }
 
-/** Transfer the scope to the Promise API only after setup succeeds. */
-export function openAcpResource<A>(
+/** The caller owns the successful connection; failed setup closes its scope here. */
+export const openAcpResource = Effect.fnUntraced(function* <A>(
   acquire: (
-    close: () => Promise<void>,
+    close: () => Effect.Effect<void>,
   ) => Effect.Effect<A, NativeLifecycleError | HarnessError, Scope.Scope>,
 ) {
-  return runLifecycle(
-    Effect.gen(function* () {
-      const scope = yield* Scope.make();
-      let closing: Promise<void> | undefined;
-      const close = () => (closing ??= runLifecycle(Scope.close(scope, Exit.void)));
-      return yield* acquire(close).pipe(
-        Scope.provide(scope),
-        Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
-      );
-    }),
+  const scope = yield* Scope.make();
+  const close = yield* Effect.cached(Scope.close(scope, Exit.void));
+  return yield* acquire(() => close).pipe(
+    Scope.provide(scope),
+    Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
   );
-}
+});
 
 export function connectAcp(
   agent: AcpLaunch,
@@ -181,7 +181,15 @@ export const acquireConnection = Effect.fnUntraced(function* (
   };
   const drivers = enabledDrivers(deps);
   const cache = deps.cache ?? negotiatedVersions;
-  const spawn = deps.spawn ?? ((agent, cwd) => spawnAcp(agent, cwd, log));
+  const spawn = () => {
+    if (!deps.spawn) return spawnAcp(agent, cwd, log);
+    const child = deps.spawn(agent, cwd);
+    return {
+      transport: child.transport,
+      exited: Effect.promise(() => child.exited),
+      stop: () => nativeCall(() => child.stop()),
+    };
+  };
   const highest = Math.max(...drivers.keys());
   const cached = cache.get(launchKey(agent));
   let version: number = cached && drivers.has(cached) ? cached : highest;
@@ -209,14 +217,14 @@ export const acquireConnection = Effect.fnUntraced(function* (
     let ready = false;
     const child = yield* Effect.acquireRelease(
       Effect.try({
-        try: () => spawn(agent, cwd),
+        try: spawn,
         catch: (cause) => {
           log("acp.connect.failed", { level: "error", ...diagnosticError(cause) });
           return new NativeLifecycleError({ cause });
         },
       }),
       (process) =>
-        nativeCall(() => process.stop()).pipe(
+        process.stop().pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
               log("acp.connect.close-failed", { level: "error", ...diagnosticError(error.cause) }),
@@ -232,12 +240,10 @@ export const acquireConnection = Effect.fnUntraced(function* (
     ).pipe(Scope.provide(attempt));
     const initialized = yield* Effect.result(
       cancellableCall(bounded, (signal) =>
-        driver.initialize(child.transport, observedHandlers, signal),
+        nativeCall(() => driver.initialize(child.transport, observedHandlers, signal)),
       ).pipe(
         Effect.raceFirst(
-          Effect.promise(() => child.exited).pipe(
-            Effect.flatMap((cause) => new NativeLifecycleError({ cause })),
-          ),
+          child.exited.pipe(Effect.flatMap((cause) => new NativeLifecycleError({ cause }))),
         ),
       ),
     );
@@ -275,7 +281,7 @@ export const acquireConnection = Effect.fnUntraced(function* (
         mcpAcp: connection.capabilities.mcp.acp,
         authStatus: connection.capabilities.authStatus,
       });
-      yield* Effect.promise(() => child.exited).pipe(
+      yield* child.exited.pipe(
         Effect.tap((error) =>
           Effect.sync(() => {
             log("acp.process.exited", { level: "error", ...diagnosticError(error) });

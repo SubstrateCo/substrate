@@ -7,15 +7,16 @@ import {
   type ToolServerIdentity,
 } from "@substrate/contracts/harness-runtime";
 
+import type { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { closeFailures, nativeCall, runLifecycle, type NativeLifecycleError } from "../native.ts";
+import { closeFailures, nativeCall, NativeLifecycleError } from "../native.ts";
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
-import { closeServer, listenOnLoopback } from "./loopback.ts";
+import { shutdown, listen } from "./loopback.ts";
 import { discoverTools, selectedOperation, toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { Effect } from "effect";
+import { Cause, Effect, Exit, FiberSet, Scope } from "effect";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -137,13 +138,13 @@ function toolError(code: string, message: string, hint: string): McpToolResult {
   };
 }
 
-async function fileResult(
+const fileResult = Effect.fnUntraced(function* (
   result: Extract<ToolCallResult, { success: true }>,
   folder: string,
   turnId: string,
-): Promise<McpToolResult | undefined> {
+): Effect.fn.Return<McpToolResult | undefined, HarnessError | NativeLifecycleError> {
   if (result.download)
-    return jsonResult(await saveDownload(folder, turnId, result.download, result.data));
+    return jsonResult(yield* saveDownload(folder, turnId, result.download, result.data));
   if (!result.image) return undefined;
   const { data, mimeType } = result.image;
   return {
@@ -153,16 +154,16 @@ async function fileResult(
       { type: "image", data, mimeType },
     ],
   };
-}
+});
 
-async function callTool<Binding>(
+function callTool<Binding>(
   lease: LeaseState<Binding>,
   provider: ToolProvider<Binding>,
   live: () => boolean,
   name: string,
   input: JsonObject,
   log: McpLog,
-): Promise<McpToolResult> {
+): Effect.Effect<McpToolResult> {
   const started = Date.now();
   const { organizationId, agentId, sessionId, folder, workingFolder } = lease.options;
   // Failures only: the owner's device keeps no record of calls that worked.
@@ -177,92 +178,96 @@ async function callTool<Binding>(
       agentId,
       sessionId,
     });
-  try {
-    return await runLifecycle(
-      Effect.gen(function* (): Effect.fn.Return<McpToolResult, NativeLifecycleError> {
-        if (!live()) throw new Error("Credential revoked or expired");
-        if (!lease.options.tools.includes(name)) throw new Error("Tool not offered on this lease");
-        const turn = lease.context;
-        const outputs = lease.outputs;
-        if (!turn)
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  code: "NO_TURN",
-                  message: "No turn is running for this session.",
-                  hint: provider.errorHint("NO_TURN"),
-                }),
-              },
-            ],
-          };
-        const result = yield* nativeCall(() =>
-          provider.call({
-            tool: name,
-            input,
-            organizationId,
-            agentId,
-            sessionId,
-            binding: turn.binding,
-            readFile: (path, maxBytes) => {
-              if (!live() || lease.context !== turn)
-                throw new Error("The file read belongs to an inactive turn.");
-              return readSessionFile(
-                workingFolder ? [workingFolder, folder] : [folder],
-                path,
-                maxBytes,
-              );
-            },
-          }),
-        );
-        if (!live()) throw new Error("Credential revoked or expired");
-        if (!result.success) {
-          // The code only: a message can carry workspace content.
-          failed("mcp.tool.rejected", "warn", { code: result.error.code });
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  ...result.error,
-                  hint: provider.errorHint(result.error.code),
-                }),
-              },
-            ],
-          };
-        }
-        const file = yield* nativeCall(() => fileResult(result, folder, turn.turnId));
-        if (file) return file;
-        const { data } = result;
-        const policy = provider.outputPolicy(name);
-        const sequence = (outputs.get(name) ?? 0) + 1;
-        if (policy === "offload") outputs.set(name, sequence);
-        const offloaded =
-          policy === "offload"
-            ? yield* nativeCall(() =>
-                offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields),
-              )
-            : undefined;
-        if (!offloaded) return jsonResult(data);
-        return {
-          structuredContent: data,
-          content: [{ type: "text", text: JSON.stringify(offloaded) }],
-        };
+  return Effect.gen(function* (): Effect.fn.Return<
+    McpToolResult,
+    NativeLifecycleError | HarnessError
+  > {
+    if (!live()) throw new Error("Credential revoked or expired");
+    if (!lease.options.tools.includes(name)) throw new Error("Tool not offered on this lease");
+    const turn = lease.context;
+    const outputs = lease.outputs;
+    if (!turn)
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              code: "NO_TURN",
+              message: "No turn is running for this session.",
+              hint: provider.errorHint("NO_TURN"),
+            }),
+          },
+        ],
+      };
+    const result = yield* nativeCall(() =>
+      provider.call({
+        tool: name,
+        input,
+        organizationId,
+        agentId,
+        sessionId,
+        binding: turn.binding,
+        readFile: (path, maxBytes) => {
+          if (!live() || lease.context !== turn)
+            throw new Error("The file read belongs to an inactive turn.");
+          return readSessionFile(
+            workingFolder ? [workingFolder, folder] : [folder],
+            path,
+            maxBytes,
+          );
+        },
       }),
     );
-  } catch (error) {
-    // The agent sees only "unavailable"; the cause is kept here for the owner.
-    failed("mcp.tool.failed", "error", {
-      error: (error instanceof Error ? error.message : String(error)).slice(0, errorMaxCharacters),
-    });
-    return unavailable;
-  }
+    if (!live()) throw new Error("Credential revoked or expired");
+    if (!result.success) {
+      // The code only: a message can carry workspace content.
+      failed("mcp.tool.rejected", "warn", { code: result.error.code });
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              ...result.error,
+              hint: provider.errorHint(result.error.code),
+            }),
+          },
+        ],
+      };
+    }
+    const file = yield* fileResult(result, folder, turn.turnId);
+    if (file) return file;
+    const { data } = result;
+    const policy = provider.outputPolicy(name);
+    const sequence = (outputs.get(name) ?? 0) + 1;
+    if (policy === "offload") outputs.set(name, sequence);
+    const offloaded =
+      policy === "offload"
+        ? yield* offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields)
+        : undefined;
+    if (!offloaded) return jsonResult(data);
+    return {
+      structuredContent: data,
+      content: [{ type: "text", text: JSON.stringify(offloaded) }],
+    };
+  }).pipe(
+    Effect.catchCause((cause) => {
+      const failure = Cause.squash(cause);
+      const error = failure instanceof NativeLifecycleError ? failure.cause : failure;
+      // The agent sees only "unavailable"; the cause is kept here for the owner.
+      failed("mcp.tool.failed", "error", {
+        error: (error instanceof Error ? error.message : String(error)).slice(
+          0,
+          errorMaxCharacters,
+        ),
+      });
+      return Effect.succeed(unavailable);
+    }),
+  );
 }
 
-export async function createStartupMcp<Binding>(
+export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
   provider: ToolProvider<Binding>,
   options: { leaseTtlMs?: number; log?: McpLog } = {},
 ) {
@@ -276,6 +281,8 @@ export async function createStartupMcp<Binding>(
   const valid = (lease: LeaseState<Binding>) =>
     lease.context !== undefined || lease.expires > Date.now();
   const active = new Set<McpServer>();
+  const calls = yield* Scope.make();
+  const runTool = yield* FiberSet.makeRuntimePromise().pipe(Scope.provide(calls));
   let authority = "";
   const server = createServer(async (request, response) => {
     const addressedToThisServer = request.headers.host === authority;
@@ -354,7 +361,9 @@ export async function createStartupMcp<Binding>(
   });
   server.requestTimeout = requestTimeoutMs;
   server.headersTimeout = headersTimeoutMs;
-  const port = await listenOnLoopback(server, 0, "MCP loopback listener failed");
+  const port = yield* listen(server, 0, "MCP loopback listener failed").pipe(
+    Effect.onError((cause) => Scope.close(calls, Exit.failCause(cause))),
+  );
   authority = `127.0.0.1:${port}`;
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
@@ -402,9 +411,9 @@ export async function createStartupMcp<Binding>(
                 return jsonResult(discoverTools(discovery.operations, input));
               if (name === discovery.execute) {
                 const selected = selectedOperation(discovery.operations, input);
-                return callTool(state, provider, live, selected.name, selected.input, log);
+                return runTool(callTool(state, provider, live, selected.name, selected.input, log));
               }
-              return callTool(state, provider, live, name, input, log);
+              return runTool(callTool(state, provider, live, name, input, log));
             } catch (error) {
               return toolError(
                 "INVALID_INPUT",
@@ -438,15 +447,14 @@ export async function createStartupMcp<Binding>(
         },
       };
     },
-    async close(): Promise<void> {
+    close: Effect.fnUntraced(function* () {
       leases.clear();
-      await runLifecycle(
-        Effect.gen(function* () {
-          const failures = yield* closeFailures([...active].map((entry) => () => entry.close()));
-          yield* nativeCall(() => closeServer(server));
-          if (failures.length) return yield* failures[0];
-        }),
+      yield* Scope.close(calls, Exit.void);
+      const failures = yield* closeFailures(
+        [...active].map((entry) => nativeCall(() => entry.close())),
       );
-    },
+      yield* shutdown(server);
+      if (failures.length) return yield* failures[0];
+    }),
   };
-}
+});

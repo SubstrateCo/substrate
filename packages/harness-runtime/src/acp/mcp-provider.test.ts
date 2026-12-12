@@ -1,13 +1,15 @@
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
 import { createStartupMcp, type McpLease } from "../mcp/mcp.ts";
+import { runLifecycle } from "../native.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
 import { testServer, testToolProvider, type TestBinding } from "../testing/tool-provider.ts";
-import { createAcpAdapter } from "./adapter.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "./api.ts";
 import type { AcpDiagnosticFields } from "./connection/diagnostics.ts";
+import { createAcpAdapter } from "./test-support.ts";
 import { v1Driver } from "./v1/driver.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,7 +28,7 @@ const listProjects = {
 };
 
 let folder: string;
-let host: Awaited<ReturnType<typeof createStartupMcp>>;
+let host: Effect.Success<ReturnType<typeof createStartupMcp>>;
 let calls: ReturnType<typeof testToolProvider>["calls"];
 let stallWorkspace: boolean;
 let workspaceCalled: PromiseWithResolvers<void>;
@@ -42,10 +44,10 @@ beforeEach(async () => {
     return { success: true, data: { items: [], nextCursor: null } };
   });
   calls = tools.calls;
-  host = await createStartupMcp(tools.provider);
+  host = await runLifecycle(createStartupMcp(tools.provider));
 });
 afterEach(async () => {
-  await host.close();
+  await runLifecycle(host.close());
   await rm(folder, { recursive: true, force: true });
 });
 
@@ -239,12 +241,14 @@ test("MCP-over-ACP discovery preserves preload metadata within the lease", async
 test("an image result reaches an MCP-over-ACP agent as an image block", async () => {
   const file = "bug";
   const data = Buffer.from("webp bytes").toString("base64");
-  const images = await createStartupMcp(
-    testToolProvider(async () => ({
-      success: true,
-      data: { file, content: { kind: "image", mimeType: "image/webp" } },
-      image: { data, mimeType: "image/webp" },
-    })).provider,
+  const images = await runLifecycle(
+    createStartupMcp(
+      testToolProvider(async () => ({
+        success: true,
+        data: { file, content: { kind: "image", mimeType: "image/webp" } },
+        image: { data, mimeType: "image/webp" },
+      })).provider,
+    ),
   );
   try {
     const lease = images.issue({
@@ -285,7 +289,7 @@ test("an image result reaches an MCP-over-ACP agent as an image block", async ()
     expect(result.result.content[1]).toEqual({ type: "image", data, mimeType: "image/webp" });
     await f.adapter.disconnect();
   } finally {
-    await images.close();
+    await runLifecycle(images.close());
   }
 });
 

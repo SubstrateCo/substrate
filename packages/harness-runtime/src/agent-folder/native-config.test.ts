@@ -2,6 +2,7 @@ import { marketplaceTemplate } from "@substrate/contracts/agents/marketplace";
 import type { HarnessConfiguration, ManagedSkill } from "@substrate/contracts/harness-runtime";
 
 import { createHarnessHost } from "../host.ts";
+import { runLifecycle } from "../native.ts";
 import { organizationDirectory, safePath } from "../paths.ts";
 import { saveNativeSkill, scanNativeSkills } from "./native-config.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -46,7 +47,7 @@ const config = (): HarnessConfiguration => ({
 describe("native skill files", () => {
   test("scanning a missing native folder is read-only", async () => {
     const directory = await organizationDirectory(root, "org-a");
-    expect(await scanNativeSkills(directory, "claude")).toEqual([]);
+    expect(await runLifecycle(scanNativeSkills(directory, "claude"))).toEqual([]);
     expect(await readdir(directory)).toEqual([]);
   });
 
@@ -57,11 +58,13 @@ describe("native skill files", () => {
       path,
       "---\nname: review\ndescription: >-\n  Review changes\n  carefully.\nallowed-tools: Read\n---\n\nOriginal body",
     );
-    const [skill] = await scanNativeSkills(directory, "claude");
+    const [skill] = await runLifecycle(scanNativeSkills(directory, "claude"));
     expect(skill.description).toBe("Review changes carefully.");
-    await saveNativeSkill(directory, "claude", { ...skill, content: "Updated body" });
+    await runLifecycle(saveNativeSkill(directory, "claude", { ...skill, content: "Updated body" }));
     expect(await readFile(path, "utf8")).toContain("allowed-tools: Read");
-    expect((await scanNativeSkills(directory, "claude"))[0].content).toBe("Updated body");
+    expect((await runLifecycle(scanNativeSkills(directory, "claude")))[0].content).toBe(
+      "Updated body",
+    );
   });
 });
 
@@ -110,12 +113,14 @@ test("rejects a junction that redirects managed writes outside the organization"
     process.platform === "win32" ? "junction" : "dir",
   );
   await rejects(
-    saveNativeSkill(directory, "claude", {
-      id: "escape",
-      name: "escape",
-      description: "",
-      content: "unsafe",
-    }),
+    runLifecycle(
+      saveNativeSkill(directory, "claude", {
+        id: "escape",
+        name: "escape",
+        description: "",
+        content: "unsafe",
+      }),
+    ),
     { code: "unsafe-path" },
   );
   expect(await readdir(other)).toEqual([]);

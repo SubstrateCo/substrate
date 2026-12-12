@@ -1,9 +1,11 @@
+import { runLifecycle } from "../../native.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
 import type { AcpDriverHandlers, ProtocolDriver } from "../driver.ts";
+import { connectAcp } from "../test-support.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { v2Driver } from "../v2/driver.ts";
-import { connectAcp, type AcpConnectDeps } from "./connection.ts";
+import type { AcpConnectDeps } from "./connection.ts";
 import type { AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -20,9 +22,11 @@ test("ACP session diagnostics include harness and model but not session content"
     log: (event, fields) => entries.push({ event, fields }),
   });
   try {
-    await live.connection.newSession(
-      { cwd: "C:/private-workspace", mcpServers: [] },
-      AbortSignal.timeout(5000),
+    await runLifecycle(
+      live.connection.newSession(
+        { cwd: "C:/private-workspace", mcpServers: [] },
+        AbortSignal.timeout(5000),
+      ),
     );
   } finally {
     await live.close();
@@ -65,9 +69,11 @@ test("diagnostics learn the native model and preserve auth failures before fallb
     log: (event, fields) => entries.push({ event, fields }),
   });
   try {
-    await live.connection.sessionOptions("C:/agent", AbortSignal.timeout(5000));
+    await runLifecycle(live.connection.sessionOptions("C:/agent", AbortSignal.timeout(5000)));
     await rejects(
-      live.connection.newSession({ cwd: "C:/agent", mcpServers: [] }, AbortSignal.timeout(5000)),
+      runLifecycle(
+        live.connection.newSession({ cwd: "C:/agent", mcpServers: [] }, AbortSignal.timeout(5000)),
+      ),
       { code: "native-auth-required" },
     );
   } finally {
@@ -320,11 +326,10 @@ test("a spawned stdio agent initializes, and its exit closes the connection", as
     cache: new Map<string, AcpProtocolVersion>(),
   });
   const connection = live.connection;
-  const opened = await connection.newSession(
-    { cwd: __dirname, mcpServers: [] },
-    AbortSignal.timeout(5000),
+  const opened = await runLifecycle(
+    connection.newSession({ cwd: __dirname, mcpServers: [] }, AbortSignal.timeout(5000)),
   );
-  await rejects(connection.prompt(opened.sessionId, "go"), {
+  await rejects(runLifecycle(connection.prompt(opened.sessionId, "go")), {
     code: "disconnected",
   });
   await connection.closed;

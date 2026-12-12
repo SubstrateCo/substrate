@@ -1,5 +1,5 @@
 import type { HarnessError } from "./errors.ts";
-import { Cause, Effect, Exit, Result, Schema } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 
 export class NativeLifecycleError extends Schema.TaggedError<
   NativeLifecycleError,
@@ -10,13 +10,19 @@ export function nativeCall<A>(run: (signal: AbortSignal) => PromiseLike<A>) {
   return Effect.tryPromise({ try: run, catch: (cause) => new NativeLifecycleError({ cause }) });
 }
 
-/** Attempt every close, even when another resource fails to close. */
-export function closeFailures<A>(tasks: Iterable<() => Promise<A>>) {
-  return Effect.forEach(tasks, (task) => Effect.result(nativeCall(task)), {
-    concurrency: "unbounded",
-  }).pipe(
-    Effect.map((results) =>
-      results.flatMap((result) => (Result.isFailure(result) ? [result.failure] : [])),
+export type Lifecycle<A> = Effect.Effect<A, NativeLifecycleError | HarnessError>;
+
+/** Attempt all releases, including those following a defective finalizer. */
+export function closeFailures(tasks: Iterable<Lifecycle<unknown>>) {
+  return Effect.forEach(tasks, (task) => Effect.exit(task), { concurrency: "unbounded" }).pipe(
+    Effect.map((exits) =>
+      exits.flatMap((exit) => {
+        if (Exit.isSuccess(exit)) return [];
+        const cause = Cause.squash(exit.cause);
+        return [
+          cause instanceof NativeLifecycleError ? cause : new NativeLifecycleError({ cause }),
+        ];
+      }),
     ),
   );
 }

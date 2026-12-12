@@ -1,5 +1,6 @@
 import type { ToolCall, ToolCallResult, ToolProvider } from "@substrate/contracts/harness-runtime";
 
+import { runLifecycle } from "../native.ts";
 import {
   testHint,
   testServer,
@@ -53,7 +54,7 @@ async function connected(
   discovery?: ToolProvider["discovery"],
 ) {
   const tools = testToolProvider(handle);
-  const host = await createStartupMcp({ ...tools.provider, discovery });
+  const host = await runLifecycle(createStartupMcp({ ...tools.provider, discovery }));
   const lease = host.issue(options);
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
@@ -68,7 +69,7 @@ async function connected(
     client,
     async close() {
       await client.close();
-      await host.close();
+      await runLifecycle(host.close());
     },
   };
 }
@@ -478,9 +479,11 @@ test("failed calls are logged with the tool, the cause and the session", async (
     if (call.tool === "list_projects") throw new Error("Workspace API answered HTTP 502.");
     return { success: false, error: { code: "NOT_FOUND", message: "Private record title." } };
   });
-  const host = await createStartupMcp(tools.provider, {
-    log: (event, fields) => entries.push({ event, fields }),
-  });
+  const host = await runLifecycle(
+    createStartupMcp(tools.provider, {
+      log: (event, fields) => entries.push({ event, fields }),
+    }),
+  );
   const lease = host.issue(leaseOptions());
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
@@ -519,7 +522,7 @@ test("failed calls are logged with the tool, the cause and the session", async (
     ]);
   } finally {
     await client.close();
-    await host.close();
+    await runLifecycle(host.close());
   }
 });
 
@@ -529,12 +532,14 @@ test("a failing logger does not replace rejected or unavailable tool results", a
     return { success: false, error: { code: "NOT_FOUND", message: "Missing record." } };
   });
   let logAttempts = 0;
-  const host = await createStartupMcp(tools.provider, {
-    log: () => {
-      logAttempts++;
-      throw new Error("logger offline");
-    },
-  });
+  const host = await runLifecycle(
+    createStartupMcp(tools.provider, {
+      log: () => {
+        logAttempts++;
+        throw new Error("logger offline");
+      },
+    }),
+  );
   const lease = host.issue(leaseOptions());
   try {
     lease.bind(turn);
@@ -551,7 +556,7 @@ test("a failing logger does not replace rejected or unavailable tool results", a
     expect(unavailable.content[0].text).not.toContain("logger offline");
     expect(logAttempts).toBe(2);
   } finally {
-    await host.close();
+    await runLifecycle(host.close());
   }
 });
 
@@ -601,7 +606,7 @@ test("a provider that throws makes the operation unavailable", async () => {
 });
 
 test("loopback MCP rejects revoked, browser and rebound requests", async () => {
-  const host = await createStartupMcp(testToolProvider().provider);
+  const host = await runLifecycle(createStartupMcp(testToolProvider().provider));
   const lease = host.issue(leaseOptions());
   try {
     const headers = { Authorization: `Bearer ${lease.token}` };
@@ -623,12 +628,14 @@ test("loopback MCP rejects revoked, browser and rebound requests", async () => {
     const revoked = await fetch(lease.url, { method: "POST", headers, body: "{}" });
     expect(revoked.status).toBe(401);
   } finally {
-    await host.close();
+    await runLifecycle(host.close());
   }
 });
 
 test("a lease never expires under a bound turn and expires only after it stays unbound", async () => {
-  const host = await createStartupMcp(testToolProvider().provider, { leaseTtlMs: 60_000 });
+  const host = await runLifecycle(
+    createStartupMcp(testToolProvider().provider, { leaseTtlMs: 60_000 }),
+  );
   const lease = host.issue(leaseOptions());
   const client = new Client({ name: "mcp-test", version: "1" });
   const start = Date.now();
@@ -652,12 +659,12 @@ test("a lease never expires under a bound turn and expires only after it stays u
   } finally {
     setSystemTime();
     await client.close();
-    await host.close();
+    await runLifecycle(host.close());
   }
 });
 
 test("MCP rejects malformed authorization without accepting bare tokens or crashing", async () => {
-  const host = await createStartupMcp(testToolProvider().provider);
+  const host = await runLifecycle(createStartupMcp(testToolProvider().provider));
   const lease = host.issue(leaseOptions());
   try {
     for (const authorization of [lease.token, `Bearer ${"é".repeat(64)}`, `Basic ${lease.token}`]) {
@@ -669,6 +676,6 @@ test("MCP rejects malformed authorization without accepting bare tokens or crash
       expect(response.status).toBe(401);
     }
   } finally {
-    await host.close();
+    await runLifecycle(host.close());
   }
 });

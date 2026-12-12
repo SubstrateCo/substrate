@@ -1,6 +1,8 @@
 import { runtimeLimits } from "../../limits.ts";
+import { NativeLifecycleError } from "../../native.ts";
 import { acpAuthStates, type AcpConfigOption } from "../api.ts";
-import type { AcpDriverConnection, AcpSessionOpened } from "../driver.ts";
+import type { AcpDriverConnection, AcpSessionOpened, DriverCall } from "../driver.ts";
+import { Cause, Effect } from "effect";
 import { z } from "zod";
 
 const { diagnosticCodeMaxCharacters: codeMaxCharacters } = runtimeLimits.acp;
@@ -47,61 +49,62 @@ export function diagnosticError(error: unknown) {
   return fields;
 }
 
-export async function logOperation<T>(
+export const logOperation = Effect.fnUntraced(function* <T>(
   log: ReturnType<typeof diagnosticLog>,
   operation: string,
-  run: () => Promise<T>,
+  run: () => DriverCall<T>,
   context: AcpDiagnosticFields = {},
-): Promise<T> {
+) {
   const started = Date.now();
   const fields = { ...context, operation, operationId: crypto.randomUUID() };
   log("acp.operation.started", { ...fields, level: "info" });
-  try {
-    const result = await run();
-    const completed = {
-      ...fields,
-      level: "info",
-      ms: Date.now() - started,
-    };
-    if (operation === "authStatus") {
-      const status = z.object({ state: authState }).safeParse(result);
-      if (status.success) {
-        log("acp.operation.completed", {
-          ...completed,
-          status: status.data.state,
-          level: status.data.state === "unauthenticated" ? "warn" : "info",
+  const result = yield* Effect.suspend(run).pipe(
+    Effect.onError((cause) =>
+      Effect.sync(() => {
+        const failure = Cause.squash(cause);
+        const error = failure instanceof NativeLifecycleError ? failure.cause : failure;
+        log("acp.operation.failed", {
+          level: "error",
+          ...fields,
+          ms: Date.now() - started,
+          ...diagnosticError(error),
         });
-        return result;
-      }
+      }),
+    ),
+  );
+  const completed = {
+    ...fields,
+    level: "info",
+    ms: Date.now() - started,
+  };
+  if (operation === "authStatus") {
+    const status = z.object({ state: authState }).safeParse(result);
+    if (status.success) {
+      log("acp.operation.completed", {
+        ...completed,
+        status: status.data.state,
+        level: status.data.state === "unauthenticated" ? "warn" : "info",
+      });
+      return result;
     }
-    log("acp.operation.completed", completed);
-    return result;
-  } catch (error) {
-    log("acp.operation.failed", {
-      level: "error",
-      ...fields,
-      ms: Date.now() - started,
-      ...diagnosticError(error),
-    });
-    throw error;
   }
-}
+  log("acp.operation.completed", completed);
+  return result;
+});
 
 export function observeConnection(
   connection: AcpDriverConnection,
   log: ReturnType<typeof diagnosticLog>,
   context: AcpDiagnosticFields,
 ): AcpDriverConnection {
-  const opened = async (run: () => Promise<AcpSessionOpened>) => {
-    const result = await run();
-    updateDiagnosticModel(context, result.configOptions);
-    return result;
-  };
-  const configured = async (run: () => Promise<AcpConfigOption[]>) => {
-    const result = await run();
-    updateDiagnosticModel(context, result);
-    return result;
-  };
+  const opened = (run: () => DriverCall<AcpSessionOpened>) =>
+    run().pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => updateDiagnosticModel(context, result.configOptions)),
+      ),
+    );
+  const configured = (run: () => DriverCall<AcpConfigOption[]>) =>
+    run().pipe(Effect.tap((result) => Effect.sync(() => updateDiagnosticModel(context, result))));
   return {
     ...connection,
     newSession: (...args) =>

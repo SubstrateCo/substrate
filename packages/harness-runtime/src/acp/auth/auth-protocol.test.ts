@@ -1,6 +1,7 @@
+import { runLifecycle } from "../../native.ts";
 import { startFakeAgent } from "../../testing/fake-agent.ts";
 import type { AcpAuthStatus, AcpProtocolVersion, AcpUrlRequest } from "../api.ts";
-import { connectAcp } from "../connection/connection.ts";
+import { connectAcp } from "../test-support.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { v2Driver } from "../v2/driver.ts";
 import { expect, test } from "bun:test";
@@ -42,7 +43,7 @@ for (const version of [1, 2] as const) {
       },
     );
     try {
-      await live.connection.authenticate("device", AbortSignal.timeout(5000));
+      await runLifecycle(live.connection.authenticate("device", AbortSignal.timeout(5000)));
       expect(requests).toEqual([expect.objectContaining(url)]);
       expect(completed).toEqual(["device"]);
       expect(updates).toEqual([{ state: "authenticated", accounts }]);

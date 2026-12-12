@@ -2,7 +2,7 @@ import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { launch, stopProcess, type NativeProcess } from "../../process/process.ts";
 import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 
 const { terminalTimeoutMs: loginTimeoutMs } = runtimeLimits.auth;
 
@@ -52,8 +52,8 @@ export function stripAnsi(text: string): string {
 
 export interface TerminalLogin {
   write(line: string): void;
-  cancel(): Promise<void>;
-  done: Promise<boolean>;
+  cancel(): Effect.Effect<void>;
+  done: Effect.Effect<boolean>;
 }
 
 export function startTerminalLogin(
@@ -89,23 +89,16 @@ export function startTerminalLogin(
   child.stdout.on("data", forward(0));
   child.stderr.on("data", forward(1));
   child.stdin.on("error", () => {});
-  const exited = Effect.callback<boolean>((resume) => {
-    const failed = () => resume(Effect.succeed(false));
-    const closed = (code: number | null) => resume(Effect.succeed(!cancelled && code === 0));
-    child.once("error", failed);
-    child.once("close", closed);
-    return Effect.sync(() => {
-      child.off("error", failed);
-      child.off("close", closed);
-    });
-  });
-  const done = Effect.runPromise(
-    exited.pipe(
-      Effect.timeoutOrElse({
-        duration: options.timeoutMs ?? loginTimeoutMs,
-        orElse: () => stopProcess(child).pipe(Effect.as(false)),
-      }),
-    ),
+  const exited = Deferred.makeUnsafe<boolean>();
+  child.once("error", () => Deferred.doneUnsafe(exited, Effect.succeed(false)));
+  child.once("close", (code) =>
+    Deferred.doneUnsafe(exited, Effect.succeed(!cancelled && code === 0)),
+  );
+  const done = Deferred.await(exited).pipe(
+    Effect.timeoutOrElse({
+      duration: options.timeoutMs ?? loginTimeoutMs,
+      orElse: () => stopProcess(child).pipe(Effect.as(false)),
+    }),
   );
   return {
     write(line) {
@@ -115,10 +108,10 @@ export function startTerminalLogin(
         throw new HarnessError("process-write", "The sign-in command is not reading input.");
       child.stdin.write(`${line}\n`);
     },
-    async cancel() {
+    cancel: Effect.fnUntraced(function* () {
       cancelled = true;
-      await Effect.runPromise(stopProcess(child));
-    },
+      yield* stopProcess(child);
+    }),
     done,
   };
 }

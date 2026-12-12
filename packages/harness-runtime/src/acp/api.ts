@@ -5,8 +5,10 @@ import type {
   HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 
-import type { AdapterContext, NativeAdapter } from "../adapters/types.ts";
+import type { AdapterContext } from "../adapters/types.ts";
+import type { Lifecycle } from "../native.ts";
 import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
+import type { Effect } from "effect";
 
 export type AcpProtocolVersion = 1 | 2;
 
@@ -92,12 +94,12 @@ export interface AcpPeer {
   readonly agentInfo?: { name: string; version: string };
   readonly capabilities: AcpPeerCapabilities;
   readonly authMethods: AcpAuthMethod[];
-  probeConfigOptions(cwd: string, signal: AbortSignal): Promise<AcpConfigOption[]>;
+  probeConfigOptions(cwd: string, signal: AbortSignal): Lifecycle<AcpConfigOption[]>;
   /** auth/status. Needs capabilities.authStatus. */
-  authStatus(signal: AbortSignal): Promise<AcpAuthStatus>;
-  authenticate(methodId: string, signal: AbortSignal): Promise<void>;
-  logout(signal: AbortSignal): Promise<void>;
-  close(): Promise<void>;
+  authStatus(signal: AbortSignal): Lifecycle<AcpAuthStatus>;
+  authenticate(methodId: string, signal: AbortSignal): Lifecycle<void>;
+  logout(signal: AbortSignal): Lifecycle<void>;
+  close(): Effect.Effect<void>;
 }
 
 export const acpAuthRequired = "native-auth-required" satisfies HarnessErrorCode;
@@ -121,5 +123,4 @@ export type OpenAcpPeer = (
     onUrl?: (request: AcpUrlRequest, signal: AbortSignal) => Promise<AcpUrlResponse>;
     onUrlComplete?: (elicitationId: string) => void;
   },
-) => Promise<AcpPeer>;
-export type ConnectAcpAdapter = (options: AcpConnectOptions) => Promise<NativeAdapter>;
+) => Lifecycle<AcpPeer>;

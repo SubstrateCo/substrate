@@ -1,3 +1,4 @@
+import { runLifecycle } from "../../native.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
 import {
   acpAuthRequired,
@@ -9,16 +10,22 @@ import type { ProtocolDriver } from "../driver.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { openAcpPeerWith } from "./peer.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 
 const launch: AcpLaunch = { harness: "claude", command: "fake", args: [], version: "1" };
 
 async function open(script: FakeAgentScript) {
   let agent: FakeAgent | undefined;
-  const peer = await openAcpPeerWith(
-    launch,
-    { cwd: "C:/agent", signal: AbortSignal.timeout(5000) },
-    { spawn: () => (agent = startFakeAgent(script)), cache: new Map<string, AcpProtocolVersion>() },
+  const peer = await runLifecycle(
+    openAcpPeerWith(
+      launch,
+      { cwd: "C:/agent", signal: AbortSignal.timeout(5000) },
+      {
+        spawn: () => (agent = startFakeAgent(script)),
+        cache: new Map<string, AcpProtocolVersion>(),
+      },
+    ),
   );
   const methods = () => agent!.record.calls.map((call) => call.method);
   return { peer, agent: agent!, methods };
@@ -95,7 +102,7 @@ test("the peer reports the agent's advertised capabilities and sign-in methods",
     { id: "login", name: "Log in", type: "terminal", args: ["--login"] },
     { id: "key", name: "API key", type: "agent" },
   ]);
-  await peer.close();
+  await runLifecycle(peer.close());
 });
 
 test("probeConfigOptions asks session/options when advertised", async () => {
@@ -103,9 +110,11 @@ test("probeConfigOptions asks session/options when advertised", async () => {
     agentCapabilities: { sessionCapabilities: { options: {} } },
     configOptions,
   });
-  expect(await peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))).toEqual(flattened);
+  expect(
+    await runLifecycle(peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))),
+  ).toEqual(flattened);
   expect(methods()).toEqual(["initialize", "session/options"]);
-  await peer.close();
+  await runLifecycle(peer.close());
 });
 
 test("probeConfigOptions otherwise opens, closes and deletes a throwaway session", async () => {
@@ -113,17 +122,19 @@ test("probeConfigOptions otherwise opens, closes and deletes a throwaway session
     agentCapabilities: { sessionCapabilities: { close: {}, delete: {} } },
     configOptions,
   });
-  expect(await peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))).toEqual(flattened);
+  expect(
+    await runLifecycle(peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))),
+  ).toEqual(flattened);
   expect(methods()).toEqual(["initialize", "session/new", "session/close", "session/delete"]);
-  await peer.close();
+  await runLifecycle(peer.close());
 });
 
 test("probing an agent that needs sign-in fails with the auth-required code", async () => {
   const { peer } = await open({ requireAuth: true });
-  await rejects(peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000)), {
+  await rejects(runLifecycle(peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))), {
     code: acpAuthRequired,
   });
-  await peer.close();
+  await runLifecycle(peer.close());
 });
 
 test("probe cleanup gets its own deadline when the discovery signal is cancelled", async () => {
@@ -141,30 +152,31 @@ test("probe cleanup gets its own deadline when the discovery signal is cancelled
         type: "ready",
         connection: {
           ...connection,
-          newSession: async (...setup) => {
-            const opened = await connection.newSession(...setup);
-            controller.abort();
-            return opened;
-          },
-          closeSession: async (id, signal) => {
+          newSession: (...setup) =>
+            connection
+              .newSession(...setup)
+              .pipe(Effect.tap(() => Effect.sync(() => controller.abort()))),
+          closeSession: (id, signal) => {
             signal.throwIfAborted();
-            await connection.closeSession(id, signal);
+            return connection.closeSession(id, signal);
           },
-          deleteSession: async (id, signal) => {
+          deleteSession: (id, signal) => {
             signal.throwIfAborted();
-            await connection.deleteSession(id, signal);
+            return connection.deleteSession(id, signal);
           },
         },
       };
     },
   };
-  const peer = await openAcpPeerWith(
-    launch,
-    { cwd: "C:/agent", signal: controller.signal },
-    { spawn: () => agent, drivers: [driver], cache: new Map<string, AcpProtocolVersion>() },
+  const peer = await runLifecycle(
+    openAcpPeerWith(
+      launch,
+      { cwd: "C:/agent", signal: controller.signal },
+      { spawn: () => agent, drivers: [driver], cache: new Map<string, AcpProtocolVersion>() },
+    ),
   );
   try {
-    await peer.probeConfigOptions("C:/agent", controller.signal);
+    await runLifecycle(peer.probeConfigOptions("C:/agent", controller.signal));
     expect(agent.record.calls.map((call) => call.method)).toEqual([
       "initialize",
       "session/new",
@@ -172,7 +184,7 @@ test("probe cleanup gets its own deadline when the discovery signal is cancelled
       "session/delete",
     ]);
   } finally {
-    await peer.close();
+    await runLifecycle(peer.close());
   }
 });
 
@@ -185,10 +197,10 @@ test("authStatus asks auth/status and reads unrecognized states as unknown", asy
     configOptions,
   });
   expect(peer.capabilities.authStatus).toBe(true);
-  expect(await peer.probeConfigOptions("C:/agent", signal)).toEqual(flattened);
-  expect(await peer.authStatus(signal)).toEqual({ state: "unauthenticated" });
-  await peer.authenticate("key", signal);
-  expect(await peer.authStatus(signal)).toEqual({ state: "authenticated" });
+  expect(await runLifecycle(peer.probeConfigOptions("C:/agent", signal))).toEqual(flattened);
+  expect(await runLifecycle(peer.authStatus(signal))).toEqual({ state: "unauthenticated" });
+  await runLifecycle(peer.authenticate("key", signal));
+  expect(await runLifecycle(peer.authStatus(signal))).toEqual({ state: "authenticated" });
   expect(methods()).toEqual([
     "initialize",
     "session/options",
@@ -196,18 +208,20 @@ test("authStatus asks auth/status and reads unrecognized states as unknown", asy
     "authenticate",
     "auth/status",
   ]);
-  await peer.close();
+  await runLifecycle(peer.close());
 
   const future = await open({ agentCapabilities: { auth: { status: {} } }, authState: "_vendor" });
-  expect(await future.peer.authStatus(signal)).toEqual({ state: "unknown" });
-  await future.peer.close();
+  expect(await runLifecycle(future.peer.authStatus(signal))).toEqual({ state: "unknown" });
+  await runLifecycle(future.peer.close());
 });
 
 test("authStatus needs the capability", async () => {
   const { peer, methods } = await open({});
-  await rejects(peer.authStatus(AbortSignal.timeout(5000)), { code: "unsupported-capability" });
+  await rejects(runLifecycle(peer.authStatus(AbortSignal.timeout(5000))), {
+    code: "unsupported-capability",
+  });
   expect(methods()).toEqual(["initialize"]);
-  await peer.close();
+  await runLifecycle(peer.close());
 });
 
 test("authenticate runs agent methods only, and logout needs the capability", async () => {
@@ -218,17 +232,17 @@ test("authenticate runs agent methods only, and logout needs the capability", as
     ],
   });
   const signal = AbortSignal.timeout(5000);
-  await peer.authenticate("key", signal);
+  await runLifecycle(peer.authenticate("key", signal));
   expect(agent.record.calls.at(-1)).toEqual({
     method: "authenticate",
     params: { methodId: "key" },
   });
-  await rejects(peer.authenticate("login", signal), {
+  await rejects(runLifecycle(peer.authenticate("login", signal)), {
     code: "unsupported-capability",
   });
-  await rejects(peer.authenticate("other", signal), {
+  await rejects(runLifecycle(peer.authenticate("other", signal)), {
     code: "invalid-command",
   });
-  await rejects(peer.logout(signal), { code: "unsupported-capability" });
-  await peer.close();
+  await rejects(runLifecycle(peer.logout(signal)), { code: "unsupported-capability" });
+  await runLifecycle(peer.close());
 });

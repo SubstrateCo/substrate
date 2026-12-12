@@ -8,6 +8,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { JsonValue } from "../json.ts";
+import type { NativeLifecycleError } from "../native.ts";
 import type {
   AcpAuthMethod,
   AcpAuthStatus,
@@ -19,6 +20,7 @@ import type {
 } from "./api.ts";
 import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
 import type { McpServerAdapter } from "@agentclientprotocol/sdk/experimental/mcp-server";
+import type { Effect } from "effect";
 
 export interface AcpTransport {
   output: WritableStream<Uint8Array>;
@@ -132,39 +134,41 @@ export interface AcpPromptResult {
  */
 export type AcpSteerOutcome = "injected" | "promptRequired" | (string & {});
 
+export type DriverCall<A> = Effect.Effect<A, NativeLifecycleError>;
+
 export interface AcpDriverConnection {
   readonly protocolVersion: AcpProtocolVersion;
   readonly agentInfo?: { name: string; version: string };
   readonly capabilities: AcpPeerCapabilities;
   readonly authMethods: AcpAuthMethod[];
   readonly closed: Promise<void>;
-  newSession(setup: AcpSessionSetup, signal: AbortSignal): Promise<AcpSessionOpened>;
+  newSession(setup: AcpSessionSetup, signal: AbortSignal): DriverCall<AcpSessionOpened>;
   loadSession(
     sessionId: string,
     setup: AcpSessionSetup,
     signal: AbortSignal,
-  ): Promise<AcpSessionOpened>;
+  ): DriverCall<AcpSessionOpened>;
   resumeSession(
     sessionId: string,
     setup: AcpSessionSetup,
     signal: AbortSignal,
-  ): Promise<AcpSessionOpened>;
-  closeSession(sessionId: string, signal: AbortSignal): Promise<void>;
-  deleteSession(sessionId: string, signal: AbortSignal): Promise<void>;
-  sessionOptions(cwd: string, signal: AbortSignal): Promise<AcpConfigOption[]>;
+  ): DriverCall<AcpSessionOpened>;
+  closeSession(sessionId: string, signal: AbortSignal): DriverCall<void>;
+  deleteSession(sessionId: string, signal: AbortSignal): DriverCall<void>;
+  sessionOptions(cwd: string, signal: AbortSignal): DriverCall<AcpConfigOption[]>;
   setConfigOption(
     sessionId: string,
     configId: string,
     value: AcpConfigValue,
     signal: AbortSignal,
-  ): Promise<AcpConfigOption[]>;
-  prompt(sessionId: string, text: string): Promise<AcpPromptResult>;
-  cancel(sessionId: string): Promise<void>;
-  steer(sessionId: string, text: string): Promise<AcpSteerOutcome>;
-  authenticate(methodId: string, signal: AbortSignal): Promise<void>;
-  logout(signal: AbortSignal): Promise<void>;
+  ): DriverCall<AcpConfigOption[]>;
+  prompt(sessionId: string, text: string): DriverCall<AcpPromptResult>;
+  cancel(sessionId: string): DriverCall<void>;
+  steer(sessionId: string, text: string): DriverCall<AcpSteerOutcome>;
+  authenticate(methodId: string, signal: AbortSignal): DriverCall<void>;
+  logout(signal: AbortSignal): DriverCall<void>;
   /** auth/status. Call only when capabilities.authStatus. */
-  authStatus(signal: AbortSignal): Promise<AcpAuthStatus>;
+  authStatus(signal: AbortSignal): DriverCall<AcpAuthStatus>;
   /**
    * MCP-over-ACP provider side (RFD mcp-over-acp, Draft). Registers a server that answers the
    * agent's `mcp/message` requests on this connection; the driver routes each request to the

@@ -15,7 +15,7 @@
  */
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
-import { nativeCall } from "../../native.ts";
+import { nativeCall, type NativeLifecycleError } from "../../native.ts";
 import {
   diagnosticError,
   diagnosticLog,
@@ -31,7 +31,7 @@ import {
   type IdleStateUpdate,
   type PromptResponse,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import { Deferred, Effect, FiberSet, Result, type Fiber } from "effect";
+import { Deferred, Effect, FiberSet, Result, Fiber } from "effect";
 import { z } from "zod";
 
 const { insertionGraceMs, quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
@@ -50,7 +50,7 @@ interface Submission {
 
 interface Turn {
   deadline(milliseconds: number, expire: () => void): Fiber.Fiber<void>;
-  run<A>(task: Effect.Effect<A>): Promise<A>;
+  run<A>(task: Effect.Effect<A>): Fiber.Fiber<A>;
   active: boolean;
   idle?: IdleStateUpdate;
   /** Last known active children, scoped to this turn. */
@@ -171,10 +171,6 @@ export class SessionTurns {
     if (match) this.settle(turn, match);
   }
 
-  prompt(send: SendPrompt): Promise<AcpPromptResult> {
-    return Effect.runPromise(this.runPrompt(send));
-  }
-
   runPrompt(send: SendPrompt) {
     return Effect.gen({ self: this }, function* () {
       if (this.turn)
@@ -184,7 +180,7 @@ export class SessionTurns {
       const tasks = yield* FiberSet.make();
       const fork = yield* FiberSet.runtime(tasks)();
       const turn: Turn = {
-        run: yield* FiberSet.runtimePromise(tasks)(),
+        run: fork,
         deadline: (milliseconds, expire) =>
           fork(Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(expire)))),
         active: this.state === "active",
@@ -218,26 +214,31 @@ export class SessionTurns {
     }).pipe(Effect.scoped);
   }
 
-  async steer(send: SendPrompt): Promise<AcpSteerOutcome> {
+  readonly steer = Effect.fnUntraced({ self: this }, function* (send: SendPrompt): Effect.fn.Return<
+    AcpSteerOutcome,
+    NativeLifecycleError
+  > {
     const turn = this.turn;
     if (!turn) return "promptRequired";
     const submission = this.submit(turn, true);
     // Idle requests withdrawal but the agent can still confirm insertion. Only
     // teardown interrupts the wait for that answer.
-    const outcome = await turn.run(
-      Effect.result(
-        nativeCall((signal) => send(AbortSignal.any([signal, submission.withdraw.signal]))),
+    const outcome = yield* Fiber.join(
+      turn.run(
+        Effect.result(
+          nativeCall((signal) => send(AbortSignal.any([signal, submission.withdraw.signal]))),
+        ),
       ),
     );
     if (Result.isFailure(outcome)) {
       const error = outcome.failure.cause;
       if (this.turn === turn) this.settle(turn, submission);
       if (errorCode.safeParse(error).data?.code === cancelledCode) return "promptRequired";
-      throw error;
+      return yield* outcome.failure;
     }
     if (this.turn === turn) this.ack(turn, submission, outcome.success);
     return "injected";
-  }
+  });
 
   /**
    * session/cancel stops foreground work only (CancelSessionNotification). If that work had
