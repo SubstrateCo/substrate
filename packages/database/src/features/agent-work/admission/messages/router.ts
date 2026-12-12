@@ -92,7 +92,7 @@ const replyTarget = Effect.fn("replyTarget")(function* (
         answers: { [question.id]: [text] },
       }),
     );
-    return { answered: request.userAgentId };
+    return { answered: request.userAgentId, actorId: target.actorId };
   }
   return { actorId: target.actorId };
 });
@@ -230,28 +230,32 @@ const admitSourceThreadComment = Effect.fn("admitSourceThreadComment")(function*
  * or in a thread. The loop rules of record events apply. Agents already receiving this message
  * through message admission do not also receive it through a subscription.
  */
-export const admitConversationMessage = Effect.fn("admitConversationMessage")(function* (
+type ConversationRoute =
+  | { kind: "observe" | "ambient" }
+  | { kind: "direct"; actors: ReadonlySet<string> }
+  | { kind: "fallback"; actor: string };
+
+export const admitConversationMessages = Effect.fn("admitConversationMessages")(function* (
   db: DatabaseExecutor,
-  message: Message,
+  messages: Message[],
   writer: EventWriter,
-  options: {
-    addressedAgents?: ReadonlySet<string>;
-    addressedOwner?: string;
-    directActors?: ReadonlySet<string>;
-    selectedActor?: string;
-  },
+  addressedAgents: ReadonlySet<string>,
+  route: ConversationRoute,
 ) {
-  const { addressedAgents, addressedOwner, selectedActor } = options;
-  const directActors = selectedActor ? new Set([selectedActor]) : options.directActors;
+  const message = messages[0]!;
   const matches = (yield* step(() => conversationCandidates(db, message.conversationId)))
-    .filter((subscription) => !selectedActor || subscription.agentActorEntityId === selectedActor)
-    // A follow must not turn an owner request for one agent into a broadcast.
-    .filter(
-      (subscription) =>
-        subscription.automaticSlot === null ||
-        subscription.ownerUserId !== addressedOwner ||
-        addressedAgents?.has(subscription.userAgentId),
-    )
+    .filter((subscription) => {
+      switch (route.kind) {
+        case "ambient":
+          return subscription.automaticSlot === null;
+        case "fallback":
+          return route.actor === subscription.agentActorEntityId;
+        case "direct":
+          return route.actors.has(subscription.agentActorEntityId);
+        case "observe":
+          return true;
+      }
+    })
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) &&
@@ -260,13 +264,11 @@ export const admitConversationMessage = Effect.fn("admitConversationMessage")(fu
     )
     .map((subscription) => ({
       subscription,
-      events: [
-        {
-          messageId: message.id,
-          conversationId: message.conversationId,
-          threadId: message.threadId,
-        },
-      ],
+      events: messages.map(({ id, conversationId, threadId }) => ({
+        messageId: id,
+        conversationId,
+        threadId,
+      })),
     }));
   if (!matches.length) return [];
   const hops = yield* eventAgentHopsEffect(db, writer, message.originTurnId);
@@ -282,7 +284,7 @@ export const admitConversationMessage = Effect.fn("admitConversationMessage")(fu
     hints.push(
       ...(yield* admitSubscriptionMatchesEffect(db, organizationId, group, undefined, hops, {
         addressedAgents,
-        directActors,
+        directActors: route.kind === "direct" ? route.actors : undefined,
         renewAutomatic: writer.kind === "human",
       })),
     );
@@ -306,6 +308,7 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   conversationKind: ConversationKind,
   subscribed: boolean,
   threadDiscussionOrganizationId?: string,
+  checkAddress = true,
 ) {
   const author = scope.actorEntityId
     ? ({ kind: "agent", actorEntityId: scope.actorEntityId } as const)
@@ -319,7 +322,7 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     message,
     conversationKind,
   };
-  const address = yield* threadAddressEffect(db, trigger);
+  const address = checkAddress ? yield* threadAddressEffect(db, trigger, true) : undefined;
   if (address?.kind === "direct") trigger.implicitActorId = address.agents[0]!.actorId;
   else if (address?.kind !== "human-only") trigger.addressing = address?.kind;
   const { items, hints, suppressFollows, pendingAddress } = yield* admitEffect(
@@ -381,17 +384,15 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
     const directActors =
       author.kind === "human" ? mentionedAgents(message.body) : new Set<string>();
-    if (reply?.actorId) directActors.add(reply.actorId);
-    const ownerRequest =
-      suppressFollows.size > 0 ||
-      items.some((item) => item.source === "owner_message") ||
-      directActors.size > 0;
+    if (trigger.implicitActorId) directActors.add(trigger.implicitActorId);
     hints.push(
-      ...(yield* admitConversationMessage(db, message, writer, {
-        addressedAgents: addressed,
-        addressedOwner: ownerRequest ? scope.userId : undefined,
-        directActors,
-      })),
+      ...(yield* admitConversationMessages(
+        db,
+        [message],
+        writer,
+        addressed,
+        directActors.size ? { kind: "direct", actors: directActors } : { kind: "observe" },
+      )),
     );
   }
   return hints;

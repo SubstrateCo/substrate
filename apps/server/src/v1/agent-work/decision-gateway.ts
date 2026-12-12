@@ -22,7 +22,15 @@ export const decideAddressee = Effect.fn("decideAddressee")(
     const candidates = packet.agents.map((_, index) => `agent_${index}`);
     const criteria = Object.fromEntries([
       ["none", "The sender is not addressing any candidate agent."],
-      ["uncertain", "The addressee is unclear or there are multiple addressees."],
+      ["uncertain", "The intended recipients are unclear or no choice covers the exact set."],
+      ...(packet.named
+        ? [
+            [
+              "multiple",
+              "The sender directly requests work from ALL and ONLY the agents in named. A reference to someone else's work is not a request to them.",
+            ],
+          ]
+        : []),
       ...candidates.map(
         (key, index) =>
           [key, `The sender clearly addresses only the agent at index ${index}.`] as const,
@@ -51,6 +59,8 @@ export const decideAddressee = Effect.fn("decideAddressee")(
     const index = candidates.indexOf(choice);
     const { usage } = result;
     if (choice === "none") return { target: "none", decision: "none", usage } as const;
+    if (choice === "multiple" && packet.named)
+      return { target: "multiple", decision: "multiple", usage } as const;
     if (index < 0) return { target: null, decision: "uncertain", usage } as const;
     return { target: index, decision: "selected", usage } as const;
   },

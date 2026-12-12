@@ -8,6 +8,7 @@ import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { claimTurns } from "./claims/claim";
+import { startTurn } from "./lifecycle/lifecycle";
 import { createHostRepository } from "./repository";
 import { expect, test } from "bun:test";
 
@@ -101,5 +102,15 @@ test("a subscription's firing changes its views", async () => {
   const later = new Date(Date.now() + 10 * 60_000);
   const claimed = await commit(f.db, (tx) => claimTurns(tx, x.identity, {}, later));
   expect(claimed.result).toHaveLength(1);
-  expect(scopes(claimed.hints)).toEqual(["host-attention"]);
+  expect(scopes(claimed.hints)).toEqual(["host"]);
+  const started = await commit(f.db, (tx) =>
+    startTurn(
+      tx,
+      x.identity,
+      claimed.result[0]!.turn.id,
+      { attempt: 1, droppedItemIds: [] },
+      later,
+    ),
+  );
+  expect(scopes(started.hints)).toEqual(["host-attention"]);
 });

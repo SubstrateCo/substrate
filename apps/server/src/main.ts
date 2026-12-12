@@ -131,7 +131,7 @@ const program = runServer(
           queueAgentWork: (userIds) => runSync(push.queueAgentWork(userIds)),
         },
         routines: { wake: () => runSync(routineScheduler.wake()) },
-        threadDecisions: { wake: () => runSync(threadDecisions.wake()) },
+        threadDecisions: { wake: () => runSync(threadDecisions.wake(Date.now() + 750)) },
       });
       const gateway = decisionModel(environment.decisionGateway);
       const threadDecisions = yield* createThreadDecisions({ db, model: gateway, publish }).pipe(

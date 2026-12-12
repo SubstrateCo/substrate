@@ -13,6 +13,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
+import { effectsFor } from "../../../../core/effects";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { entityActivity } from "../../../activity/schema";
@@ -388,9 +389,11 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     );
     const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
     const renew: string[] = [];
-    // The narrowest conversation watch owns the reply, including its destination and approval rules.
+    // Standing instructions precede observations. Within each tier use the narrowest watch.
     const seen = new Set<string>();
     const rank = ({ subscription }: SubscriptionMatch) => {
+      if (subscription.scope === "conversation" && subscription.standing)
+        return subscription.scopeThreadId ? -2 : -1;
       if (subscription.scope === "record" || subscription.scopeThreadId) return 0;
       return subscription.scope === "type" ? 2 : 1;
     };
@@ -427,18 +430,44 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
           event.threadId !== subscription.scopeThreadId
         )
           continue;
-        if (!subscription.standing && subscription.scope !== "responsible") {
-          const operation =
-            subscription.scope === "conversation"
-              ? JSON.stringify([actorEntityId, event.messageId])
-              : JSON.stringify([
-                  actorEntityId,
-                  event.activityId,
-                  event.messageId,
-                  subscription.instructions,
-                  subscription.destinationConversationId,
-                  subscription.destinationThreadId,
-                ]);
+        if (subscription.scope === "conversation" && event.messageId) {
+          const observation = JSON.stringify([actorEntityId, event.messageId]);
+          const operation = subscription.standing
+            ? JSON.stringify([
+                observation,
+                subscription.instructions,
+                subscription.destinationConversationId,
+                subscription.destinationThreadId,
+              ])
+            : observation;
+          if (seen.has(operation)) {
+            if (yield* step(() => claimSubscriptionEvent(db, subscription, event)))
+              effectsFor(db).track({
+                event: "agent_subscription_suppressed",
+                id: `${subscription.id}:${event.messageId}`,
+                timestamp: now,
+                userId: subscription.ownerUserId,
+                organizationId,
+                properties: {
+                  agent_id: subscription.userAgentId,
+                  subscription_id: subscription.id,
+                  source_message_id: event.messageId,
+                  reason: "overlapping_watch",
+                },
+              });
+            continue;
+          }
+          seen.add(observation);
+          seen.add(operation);
+        } else if (!subscription.standing && subscription.scope !== "responsible") {
+          const operation = JSON.stringify([
+            actorEntityId,
+            event.activityId,
+            event.messageId,
+            subscription.instructions,
+            subscription.destinationConversationId,
+            subscription.destinationThreadId,
+          ]);
           if (seen.has(operation)) {
             // A replay may arrive after the narrower watch is paused or removed.
             yield* step(() => claimSubscriptionEvent(db, subscription, event));

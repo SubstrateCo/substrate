@@ -104,7 +104,9 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
             : undefined,
           eq(actors.organizationId, trigger.organizationId),
           author.kind === "agent" ? ne(actors.entityId, author.actorEntityId) : undefined,
-          author.kind === "human" && !passive ? eq(userAgents.userId, author.userId) : undefined,
+          author.kind === "human" && !passive && !trigger.addressing
+            ? eq(userAgents.userId, author.userId)
+            : undefined,
         ),
       ),
   );

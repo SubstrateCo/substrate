@@ -236,6 +236,38 @@ describe("owner reply through the server queue and AI SDK", () => {
     ]);
   });
 
+  test("a request for two named agents reaches each once and reports the selected sources", async () => {
+    const { x, editor, send, deliveries, addEditor } = await thread();
+    await addEditor();
+    const message = await send("Planner and Editor, please review the outline together");
+    const events: AnalyticsEffect[] = [];
+    await Effect.runPromise(work(mockDecision("multiple"), events));
+    expect((await deliveries(message.id)).map((item) => item.userAgentId).sort()).toEqual(
+      [x.agent.agentId, editor.agentId].sort(),
+    );
+    expect(events.find((event) => event.event === "agent_gateway_decision")).toMatchObject({
+      properties: {
+        decision: "multiple",
+        source_message_ids: [message.id],
+        selected_actor_ids: [x.agent.actorId, editor.actorId].sort(),
+      },
+    });
+  });
+
+  test("a gateway outage cannot broadcast an ambiguous request to multiple follows", async () => {
+    const { x, editor, send, deliveries, addEditor, channel } = await thread();
+    await addEditor();
+    await send(`@[agent:${x.agent.actorId}] @[agent:${editor.actorId}] watch this`);
+    const message = await send("Can you review this?");
+    const model = mockDecision("agent_0", async () => {
+      throw new Error("offline");
+    });
+    await Effect.runPromise(work(model));
+    expect(await deliveries(message.id)).toEqual([]);
+    const owner = await ownerAgentWork(f.db, x.owner);
+    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([message.id]);
+  });
+
   test("a gateway outage leaves a teammate reply on its normal subscription delay", async () => {
     const { x, channel, root, send, deliveries } = await thread();
     await send(`@[agent:${x.agent.actorId}] Keep watching`);

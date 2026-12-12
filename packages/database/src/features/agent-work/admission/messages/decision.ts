@@ -6,16 +6,30 @@ import type { Database, DatabaseExecutor } from "../../../../core/executor";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import { runWorkflow, step } from "../../workflow";
 import { admitEffect, lockedWorkspaces, type MessageTrigger } from "../admission";
-import { addressedText, threadAddressEffect } from "./addressing";
-import { admitConversationMessage } from "./router";
-import { and, desc, eq, isNull, lte, or } from "drizzle-orm";
+import { addressedText, namesAgent, threadAddressEffect } from "./addressing";
+import { admitConversationMessages } from "./router";
+import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export type AddressPacket = {
   agents: string[];
+  named?: number[];
   context: { speaker: number | "sender" | "other"; text: string }[];
   reply: string;
 };
+
+type Selection = number | "multiple" | "none" | "unavailable" | null;
+
+// Keep older fragments pending until the newest decision commits, including during lease recovery.
+const laterFragment = sql`exists (
+  select 1 from ${messagingMessages} newer
+  where newer.thread_id = ${messagingMessages.threadId}
+    and newer.conversation_id = ${messagingMessages.conversationId}
+    and newer.author_actor_entity_id = ${messagingMessages.authorActorEntityId}
+    and newer.attention_due_at is not null
+    and (newer.created_at, newer.id) > (${messagingMessages.createdAt}, ${messagingMessages.id})
+    and newer.created_at <= ${messagingMessages.createdAt} + interval '2 seconds'
+)`;
 
 const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: string, now: Date) {
   const [row] = yield* step(() =>
@@ -39,7 +53,7 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
         ),
       ),
   );
-  if (!row?.userId || !row.message.threadId) return;
+  if (!row?.userId) return;
   const { message } = row;
   const trigger = {
     type: "message",
@@ -48,22 +62,22 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     organizationId: message.authorOrganizationId,
     conversationKind: row.kind,
   } satisfies MessageTrigger;
-  const unresolved = { trigger, owner: row.userId, packet: undefined, agents: undefined };
+  const unresolved = {
+    trigger,
+    owner: row.userId,
+    packet: undefined,
+    agents: undefined,
+    messages: [message],
+  };
   if (
     now.getTime() - message.createdAt.getTime() > 300_000 ||
     (yield* step(() => lockedWorkspaces(db, now)(trigger.organizationId)))
   )
     return unresolved;
-  const address = yield* threadAddressEffect(db, trigger);
-  if (address?.kind !== "decide") return unresolved;
-  const threadId = row.message.threadId;
+  const threadId = message.threadId ?? message.id;
   const history = yield* step(() =>
     db
-      .select({
-        actor: messagingMessages.authorActorEntityId,
-        text: messagingMessages.body,
-        id: messagingMessages.id,
-      })
+      .select()
       .from(messagingMessages)
       .where(
         and(
@@ -77,21 +91,46 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
   );
   // Never let a late decision answer over a newer reply.
   if (history[0]?.id !== message.id) return;
+  const messages = [message];
+  for (const prior of history.slice(1)) {
+    if (!prior.attentionDueAt || prior.editedAt || prior.threadId !== message.threadId) break;
+    if (
+      prior.authorActorEntityId !== message.authorActorEntityId ||
+      message.createdAt.getTime() - prior.createdAt.getTime() > 2_000
+    )
+      break;
+    messages.unshift(prior);
+  }
+  const reply = messages
+    .map((item) => addressedText(item.body))
+    .join("\n")
+    .trim();
+  if (!reply || (messages.length > 1 && reply.length > 1024)) return unresolved;
+  const address = yield* threadAddressEffect(db, {
+    ...trigger,
+    message: { ...message, body: reply },
+  });
+  if (address?.kind !== "decide") return unresolved;
+  const named = address.agents.flatMap((agent, index) =>
+    namesAgent(reply.slice(0, 1024), agent.name) ? [index] : [],
+  );
   const packet: AddressPacket = {
     agents: address.agents.map((agent) => agent.name),
     context: history
-      .slice(1)
+      .slice(messages.length)
       .reverse()
       .map((item) => {
-        const index = address.agents.findIndex((agent) => agent.actorId === item.actor);
-        const human = item.actor === message.authorActorEntityId ? "sender" : "other";
+        const index = address.agents.findIndex(
+          (agent) => agent.actorId === item.authorActorEntityId,
+        );
+        const human = item.authorActorEntityId === message.authorActorEntityId ? "sender" : "other";
         const speaker = index < 0 ? human : index;
-        return { speaker, text: item.text.slice(0, 512) };
+        return { speaker, text: item.body.slice(0, 512) };
       }),
-    reply: addressedText(message.body).slice(0, 1024),
+    reply: reply.slice(0, 1024),
   };
-  if (!packet.reply) return unresolved;
-  return { trigger, packet, agents: address.agents, owner: row.userId };
+  if (named.length > 1 && named.length <= 4) packet.named = named;
+  return { trigger, packet, agents: address.agents, owner: row.userId, messages };
 });
 
 /** Only the source message is pending. No executable work exists until revalidation. */
@@ -100,14 +139,21 @@ export async function claimThreadReply(db: Database, now = new Date()) {
   if (!claim) return;
   const { messageId, lease, before, analytics } = claim;
   const complete = (
-    selected: number | "none" | "unavailable" | null,
+    selected: Selection,
     finished = new Date(),
     overhead?: { tokens: number; elapsedMs: number },
   ) =>
     commit(db, (tx) =>
       runWorkflow(completeReply(tx, messageId, lease, before, selected, finished, overhead)),
     );
-  return { packet: before?.packet, complete, analytics, messageId };
+  return {
+    packet: before?.packet,
+    complete,
+    analytics,
+    messageId,
+    sourceIds: before?.messages.map((item) => item.id) ?? [messageId],
+    candidateIds: before?.agents?.map((agent) => agent.actorId) ?? [],
+  };
 }
 
 const claimReply = Effect.fn("claimReply")(function* (db: Database, now: Date) {
@@ -121,7 +167,7 @@ const claimReply = Effect.fn("claimReply")(function* (db: Database, now: Date) {
       })
       .from(messagingMessages)
       .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-      .where(lte(messagingMessages.attentionDueAt, now))
+      .where(and(lte(messagingMessages.attentionDueAt, now), sql`not ${laterFragment}`))
       .orderBy(messagingMessages.attentionDueAt)
       .limit(1),
   );
@@ -150,7 +196,7 @@ const completeReply = Effect.fn("completeReply")(function* (
   messageId: string,
   lease: Date,
   before: Effect.Success<ReturnType<typeof evidence>>,
-  selected: number | "none" | "unavailable" | null,
+  selected: Selection,
   finished: Date,
   overhead?: { tokens: number; elapsedMs: number },
 ) {
@@ -158,47 +204,87 @@ const completeReply = Effect.fn("completeReply")(function* (
   const [owned] = yield* step(() =>
     tx
       .update(messagingMessages)
-      .set({ attentionDueAt: null })
+      .set({
+        attentionDueAt: sql`case when ${laterFragment} then ${finished.toISOString()}::timestamptz else null end`,
+      })
       .where(and(eq(messagingMessages.id, messageId), eq(messagingMessages.attentionDueAt, lease)))
-      .returning({ id: messagingMessages.id }),
+      .returning({ due: messagingMessages.attentionDueAt }),
   );
-  if (!owned || !before) return "stale" as const;
+  if (!owned || owned.due || !before) return "stale" as const;
   const current = before.packet && (yield* evidence(tx, messageId, finished));
+  if (before.packet && !current) return "stale" as const;
   const sameThread =
     current?.trigger.message.conversationId === before.trigger.message.conversationId &&
     current.trigger.message.threadId === before.trigger.message.threadId;
   if (
     current?.packet &&
     sameThread &&
-    JSON.stringify([current.packet, current.agents]) ===
-      JSON.stringify([before.packet, before.agents])
+    JSON.stringify([current.packet, current.agents, current.messages.map((item) => item.id)]) ===
+      JSON.stringify([before.packet, before.agents, before.messages.map((item) => item.id)])
   ) {
-    const ambient = selected === "none" || selected === "unavailable";
-    const target = ambient || selected === null ? undefined : current.agents[selected];
-    if (ambient || (target && target.proactiveEnabled && target.ownerUserId !== current.owner)) {
-      const actorId = target?.actorId;
-      const message = current.trigger.message;
-      const passive = ambient ? yield* admitEffect(tx, [current.trigger], finished) : undefined;
-      for (const hint of passive?.hints ?? []) effectsFor(tx).hint(hint);
-      const hints = yield* admitConversationMessage(
-        tx,
-        message,
-        { actorEntityId: message.authorActorEntityId, kind: "human" },
-        actorId
-          ? { selectedActor: actorId }
-          : { addressedAgents: new Set(passive?.items.map((item) => item.userAgentId)) },
+    const { messages, agents, trigger, owner, packet } = current;
+    if (messages.length > 1)
+      yield* step(() =>
+        tx
+          .update(messagingMessages)
+          .set({ attentionDueAt: null })
+          .where(
+            inArray(
+              messagingMessages.id,
+              messages.slice(0, -1).map((item) => item.id),
+            ),
+          ),
       );
-      for (const hint of hints) effectsFor(tx).hint(hint);
-      if (hints.length || passive?.items.length) return "admitted" as const;
-      if (selected === "none" || actorId) return "quiet" as const;
-    } else if (target && target.proactiveEnabled && target.ownerUserId === current.owner) {
-      const { hints, items } = yield* admitEffect(
-        tx,
-        [{ ...current.trigger, implicitActorId: target.actorId, inferred: true, overhead }],
-        finished,
+    const targets = agents.filter((_, index) =>
+      selected === "multiple" ? packet.named?.includes(index) : index === selected,
+    );
+    const ambient = selected === "none";
+    const fallback =
+      selected === "unavailable" &&
+      agents.length === 1 &&
+      namesAgent(packet.reply, agents[0]!.name);
+    if (
+      ambient ||
+      fallback ||
+      (targets.length && targets.every((agent) => agent.proactiveEnabled))
+    ) {
+      const own = targets.filter((agent) => agent.ownerUserId === owner);
+      const others = new Set(
+        targets.filter((agent) => agent.ownerUserId !== owner).map((agent) => agent.actorId),
       );
+      const inputs = messages.flatMap((message, index) => {
+        if (ambient) return [{ ...trigger, message }];
+        return own.map((agent, recipient) => ({
+          ...trigger,
+          message,
+          implicitActorId: agent.actorId,
+          inferred: true,
+          overhead: !recipient && !index ? overhead : undefined,
+        }));
+      });
+      const { hints, items } = yield* admitEffect(tx, inputs, finished);
+      if (ambient || fallback || others.size) {
+        const addressedAgents = new Set(items.map((item) => item.userAgentId));
+        const writer = {
+          actorEntityId: trigger.message.authorActorEntityId,
+          kind: "human" as const,
+        };
+        const route = fallback
+          ? { kind: "fallback" as const, actor: agents[0]!.actorId }
+          : { kind: "ambient" as const };
+        hints.push(
+          ...(yield* admitConversationMessages(
+            tx,
+            messages,
+            writer,
+            addressedAgents,
+            others.size ? { kind: "direct", actors: others } : route,
+          )),
+        );
+      }
       for (const hint of hints) effectsFor(tx).hint(hint);
-      if (items.length) return "admitted" as const;
+      if (hints.length) return "admitted" as const;
+      if (ambient || others.size) return "quiet" as const;
     }
   }
   yield* step(() =>

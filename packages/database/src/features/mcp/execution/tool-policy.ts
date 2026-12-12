@@ -52,7 +52,8 @@ type PolicyTurn = Pick<
   | "addressed"
   | "watch"
   | "sourceThreads"
->;
+> &
+  Partial<Pick<ServerTurn, "destination">>;
 
 const reviewOnly = {
   type: "refuse",
@@ -103,8 +104,15 @@ export function decideToolCall(
     // A conversation watch can answer the report in its original thread.
     const to = reply?.to;
     const watched = turn.watch && to?.conversationId === turn.watch.conversationId;
-    if (watched && to.threadId && turn.sourceThreads?.includes(to.threadId))
+    if (watched && to.threadId && turn.sourceThreads?.includes(to.threadId)) {
+      // Naming the saved report destination explicitly must use the same approval policy.
+      if (
+        turn.destination?.conversationId === to.conversationId &&
+        turn.destination?.threadId === to.threadId
+      )
+        return { type: "report" };
       return { type: "execute" };
+    }
     if (redirected)
       return { type: "refuse", message: "Reports must use the saved destination and thread." };
     if (turn.sessionKind === "subscription" && turn.privateDestination && turn.needsReportApproval)

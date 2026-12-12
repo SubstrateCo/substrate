@@ -48,6 +48,13 @@ export function trackWorkAdmitted(db: DatabaseExecutor, item: ItemRow, now: Date
       agent_id: item.userAgentId,
       session_id: item.sessionId,
       work_item_id: item.id,
+      route:
+        item.sourceRef.source === "owner_message"
+          ? (item.sourceRef.reason ?? item.source)
+          : item.source,
+      scheduled_delay_ms: Math.max(0, item.availableAt.getTime() - now.getTime()),
+      subscription_id:
+        item.sourceRef.source === "subscription_event" ? item.sourceRef.subscriptionId : null,
       trigger_type: item.source,
       can_start_turn: triggerRegistry[item.source].canStartTurn,
       source_message_ids: messages,

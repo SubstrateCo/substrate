@@ -10,6 +10,20 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("a standing channel instruction handles a reply once despite an automatic follow", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
+  const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] check tasks`);
+  const channel = await x.subscribeTo(x.channel.id, {
+    standing: true,
+    instructions: "Report task counts.",
+  });
+  const reply = await x.post({ userId: "bob" }, "How many are ready?", root.id);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ subscriptionId: channel.id, messageIds: [reply.id] }),
+  ]);
+});
+
 test("an automatic thread follow handles a teammate reply once despite a separate channel watch", async () => {
   const x = await conversationSubscriptionFixture(f);
   await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);

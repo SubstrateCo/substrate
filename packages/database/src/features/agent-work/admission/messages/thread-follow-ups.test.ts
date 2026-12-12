@@ -96,6 +96,54 @@ test("quoted references do not override an explicit reply or suppress a decision
   expect(claim?.packet?.reply).toBe("Revise");
 });
 
+test("named members can be addressed before speaking without waking unrelated members", async () => {
+  const x = await agentWorkFixture(f);
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Research team" });
+  const editor = await ownedAgent(f, "alice", "Editor");
+  for (const agent of [x.agent, editor]) await x.alice.addAgent(channel.id, agent.agentId);
+  const root = await x.alice.sendMessage(channel.id, "Hey Research, find the candidates");
+  const first = await claimThreadReply(f.db);
+  expect(first?.packet?.agents).toEqual(["Research"]);
+  await first!.complete(0);
+  expect(await ownerMessages(root.id)).toMatchObject([{ userAgentId: x.agent.agentId }]);
+  await x.alice.sendMessage(channel.id, "Editorial note", root.id);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  await x.alice.sendMessage(channel.id, "Editor, please review", root.id);
+  expect((await claimThreadReply(f.db))?.packet?.agents).toEqual(["Editor"]);
+});
+
+test("a burst of fragments makes one decision and retains each source with one charge", async () => {
+  const x = await council();
+  const first = await x.send("Research, find the tasks");
+  const last = await x.send("Only overdue ones");
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.reply).toBe("Research, find the tasks\nOnly overdue ones");
+  await claim!.complete(claim!.packet!.agents.indexOf("Research"), new Date(), {
+    tokens: 10,
+    elapsedMs: 30,
+  });
+  const items = [...(await ownerMessages(first.id)), ...(await ownerMessages(last.id))];
+  expect(items.map((item) => item.userAgentId)).toEqual([x.agent.agentId, x.agent.agentId]);
+  expect(
+    items.filter(({ sourceRef }) => sourceRef.source === "owner_message" && sourceRef.overhead),
+  ).toHaveLength(1);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+});
+
+test("a fragment arriving during inference supersedes the lease but keeps the original request", async () => {
+  const x = await council();
+  const first = await x.send("Research, list the tasks");
+  const old = await claimThreadReply(f.db);
+  const next = await x.send("Group them by assignee");
+  expect((await old!.complete(0)).result).toBe("stale");
+  expect(await ownerMessages(first.id)).toEqual([]);
+  const current = await claimThreadReply(f.db);
+  expect(current?.sourceIds).toEqual([first.id, next.id]);
+  await current!.complete(current!.packet!.agents.indexOf("Research"));
+  expect(await ownerMessages(first.id)).toHaveLength(1);
+  expect(await ownerMessages(next.id)).toHaveLength(1);
+});
+
 test("a large thread counts authors outside the bounded evidence window", async () => {
   const x = await council(9);
   const reply = await x.send("Revise");

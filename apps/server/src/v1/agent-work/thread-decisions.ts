@@ -52,6 +52,13 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
         properties: {
           model: model.modelId,
           source_message_id: claim.messageId,
+          source_message_ids: claim.sourceIds,
+          candidate_actor_ids: claim.candidateIds,
+          selected_actor_ids: claim.candidateIds.filter((_, index) =>
+            result.target === "multiple"
+              ? claim.packet?.named?.includes(index)
+              : result.target === index,
+          ),
           disposition: committed.result,
           decision: result.decision,
           duration_ms: elapsedMs,

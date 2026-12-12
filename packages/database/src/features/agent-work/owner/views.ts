@@ -671,7 +671,7 @@ export async function conversationWork(
             .select({ id: sql`1` })
             .from(sql`${messagingMessages} newer`)
             .where(
-              sql`newer.thread_id=${messagingMessages.threadId} and newer.deleted_at is null and (newer.created_at,newer.id)>(${messagingMessages.createdAt},${messagingMessages.id})`,
+              sql`newer.thread_id=coalesce(${messagingMessages.threadId},${messagingMessages.id}) and newer.deleted_at is null and (newer.created_at,newer.id)>(${messagingMessages.createdAt},${messagingMessages.id})`,
             ),
         ),
       ),

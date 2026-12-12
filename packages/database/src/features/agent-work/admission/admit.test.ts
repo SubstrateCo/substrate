@@ -80,8 +80,12 @@ test("other people's and other agents' thread messages join the live thread turn
   const decision = await claimThreadReply(f.db);
   expect(decision?.messageId).toBe(after.id);
   await decision!.complete("none");
+  expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([]);
+  const directed = await x.bob.sendMessage(x.channel.id, "Research, follow up", x.root.id);
+  const selected = await claimThreadReply(f.db);
+  await selected!.complete(0);
   expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([
-    expect.objectContaining({ sourceRef: expect.objectContaining({ messageIds: [after.id] }) }),
+    expect.objectContaining({ sourceRef: expect.objectContaining({ messageIds: [directed.id] }) }),
   ]);
   const [followUp] = await x.claim({}, new Date(Date.now() + 70_000));
   expect(followUp!.session.destination).toEqual({

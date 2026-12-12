@@ -28,7 +28,7 @@ import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
 import { step, runWorkflow, WorkFailure } from "../../workflow";
-import { backgroundSlot, requestedInput } from "../claims/claim";
+import { backgroundSlot, chargeSubscriptionStart, requestedInput } from "../claims/claim";
 import {
   heldTurnCondition,
   holds,
@@ -213,7 +213,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
   }
   const defer = Effect.gen(function* () {
     if (neverStarted(turn)) {
-      yield* requeueTurnEffect(db, turn, now, now);
+      yield* requeueTurnEffect(db, turn, now, now, "start_policy");
       if (inputs.some((item) => item.held && item.source === "subscription_event"))
         yield* step(() => discardObservations(db, eq(agentWorkItems.sessionId, turn.sessionId)));
     } else {
@@ -244,7 +244,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
       return { status: status ?? (yield* step(() => statusOf(db, turn.id))) };
     }
   }
-  let routineRun = false;
+  let scheduledRun = false;
   if (turn.status === "assigned" && turn.attempt > 1) {
     // Owner retries clear interruption. Automatic retries are new model starts,
     // even when the interrupted turn originally contained a direct request.
@@ -292,7 +292,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
           break;
         case "started":
           status = reservation.status;
-          routineRun = !!tick;
+          scheduledRun = !!tick;
           break;
         case "expired":
           status = yield* step(() =>
@@ -317,6 +317,11 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
   if (sourceMessages?.length && (status === "running" || status === "waiting"))
     yield* step(() => recordTurnSources(db, turn, sourceMessages));
   if (turn.status === "assigned" && status === "running") {
+    const fired = inputs.find((item) => item.source === "subscription_event")?.sourceRef;
+    if (turn.attempt === 1 && fired?.source === "subscription_event") {
+      yield* chargeSubscriptionStart(db, turn, fired.subscriptionId, now);
+      scheduledRun = true;
+    }
     yield* chargeStartEffect(db, turn.sessionId, turn.attempt, inputs, session, turn.id);
     const queued = requested.length ? requested : inputs;
     hintPresence(db, [session]);
@@ -345,7 +350,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
       },
     });
   }
-  changed(db, turn, routineRun ? "host-attention" : "host");
+  changed(db, turn, scheduledRun ? "host-attention" : "host");
   return { status };
 });
 
@@ -515,7 +520,7 @@ const retryTurnLaterEffect = Effect.fn("AgentWork.retryTurnLater")(function* (
   const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
   const turn = yield* step(() => requireHeldTurn(db, identity, turnId, input.attempt, now));
   if (neverStarted(turn)) {
-    yield* requeueTurnEffect(db, turn, new Date(now.getTime() + input.delayMs), now);
+    yield* requeueTurnEffect(db, turn, new Date(now.getTime() + input.delayMs), now, "host_retry");
     changed(db, turn);
     return { result: "requeued" as const };
   }

@@ -15,6 +15,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { startTurn } from "../../agent-work/host/lifecycle/lifecycle";
 import { fireDueRoutines } from "../../agent-work/routines/scheduler";
+import { ensureThreadFollow } from "../../agent-work/subscriptions/automatic";
 import { executeOwnerInstruction } from "./execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -80,6 +81,24 @@ test("an agent-created Bugs watch can read, file and reply in the triggering thr
   expect(await posts()).toMatchObject([
     { conversationId: x.channel.id, threadId: root.id, body: "Filed" },
   ]);
+});
+
+test("explicitly targeting the same followed thread cannot bypass a pending approval", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
+  const root = await x.post({ userId: "alice" }, "Check tasks");
+  await x.run((tx) => ensureThreadFollow(tx, x.agentRef, x.channel.id, root.id, new Date()));
+  await x.post({ userId: "bob" }, "How many are ready?", root.id);
+  const { caller, turn, posts } = await start(x, new Date(Date.now() + 90_000));
+  const reply = (explicit: boolean) => {
+    const input = { requestId: crypto.randomUUID(), body: "Twelve" };
+    const to = { conversationId: x.channel.id, threadId: root.id };
+    return executeUserAgentTool(f.db, caller, "reply", explicit ? { ...input, to } : input, turn);
+  };
+  const pending = await reply(false);
+  expect(pending.result).toHaveProperty("pending");
+  expect((await reply(true)).result).toEqual(pending.result);
+  expect(await posts()).toEqual([]);
 });
 
 test("ordinary writes, reads and replies work with proactive assistance off", async () => {

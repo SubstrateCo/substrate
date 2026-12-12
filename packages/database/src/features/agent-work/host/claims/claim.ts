@@ -191,6 +191,30 @@ const deferSubscriptionItems = Effect.fn("deferSubscriptionItems")(function* (
   );
 });
 
+// Called in the same transaction as the first successful assigned → running transition.
+export const chargeSubscriptionStart = Effect.fn("chargeSubscriptionStart")(function* (
+  db: DatabaseExecutor,
+  turn: { userAgentId: string; sessionId: string },
+  subscriptionId: string,
+  now: Date,
+) {
+  const [subscription] = yield* step(() =>
+    db
+      .update(agentSubscriptions)
+      .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
+      .where(
+        and(
+          eq(agentSubscriptions.id, subscriptionId),
+          eq(agentSubscriptions.userAgentId, turn.userAgentId),
+        ),
+      )
+      .returning(),
+  );
+  const earliestStart =
+    subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
+  if (earliestStart) yield* deferSubscriptionItems(db, turn.sessionId, earliestStart);
+});
+
 const adoptHomeless = Effect.fn("adoptHomeless")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
@@ -250,7 +274,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       ),
   );
   const claimed: string[] = [];
-  let subscriptionFired = false;
   const done = () => ({
     claimed,
     deviceTurns: live.flatMap((turn) =>
@@ -506,32 +529,13 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       submitted,
     );
     yield* step(() => setSessionStatus(db, group.session.id, "work", now));
-    const fired = batch.find((item) => item.sourceRef.source === "subscription_event")?.sourceRef;
-    if (fired?.source === "subscription_event") {
-      subscriptionFired = true;
-      const [subscription] = yield* step(() =>
-        db
-          .update(agentSubscriptions)
-          .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
-          .where(
-            and(
-              eq(agentSubscriptions.id, fired.subscriptionId),
-              eq(agentSubscriptions.userAgentId, group.session.userAgentId),
-            ),
-          )
-          .returning(),
-      );
-      const earliestStart =
-        subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
-      if (earliestStart) yield* deferSubscriptionItems(db, group.session.id, earliestStart);
-    }
     claimed.push(turn.id);
   }
   if (claimed.length)
     effectsFor(db).hint({
       audience: realtimeKeys.user(identity.userId),
       domain: "agent-work",
-      scope: subscriptionFired ? "host-attention" : "host",
+      scope: "host",
       workOrganizationId: identity.organizationId,
     });
   return done();

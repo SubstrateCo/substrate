@@ -186,7 +186,9 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   }
   if (!existing && propose) {
     const action = proposalInput(input);
-    if (replyInput && !replyInput.to) {
+    if (proposeReport && replyInput?.to && replyInput.topLevel)
+      return yield* failWork(new ValidationError("Set to.threadId or topLevel, not both."));
+    if (replyInput && (!replyInput.to || proposeReport)) {
       const place = proposeReport ? live.destination : turnPlace(live);
       if (!place) return yield* failWork(new ValidationError("Choose a report destination first."));
       const threadId = replyInput.topLevel ? null : place.threadId;
