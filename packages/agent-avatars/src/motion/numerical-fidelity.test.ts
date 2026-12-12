@@ -41,6 +41,24 @@ const fixture = (body: ControllerInput["body"]): FrameInput => ({
   t: 0,
 });
 
+test("30 moving frames project both eyes and lighting within seven cosines per frame", () => {
+  const input = fixture("circle");
+  const cos = spyOn(Math, "cos");
+  try {
+    const frames = Array.from({ length: 30 }, (_, i) =>
+      buildFrame({ ...input, pose: { ...input.pose, yaw: i / 100, roll: i / 80 } }),
+    );
+    const calls = cos.mock.calls.length;
+    for (const side of [0, 1]) {
+      expect(new Set(frames.map((frame) => frame.eyes[side]!.d)).size).toBe(30);
+    }
+    expect(frames[0]!.light).not.toEqual(frames[29]!.light);
+    expect(calls).toBeLessThanOrEqual(210);
+  } finally {
+    cos.mockRestore();
+  }
+});
+
 test("body matrices match SVG pivot transforms without intermediate matrix products", () => {
   const input = fixture("circle");
   const compose = matrices.compose;

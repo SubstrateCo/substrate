@@ -66,7 +66,7 @@ export class FrameWriter {
         n.svg.appendChild(node);
         this.paths.push(node);
       }
-      this.writeParticle(node, frame.particles[i]!, prev?.particles.at(i));
+      this.writeParticle(i, frame.particles[i]!, prev?.particles.at(i));
     }
     for (let i = frame.particles.length; i < (prev?.particles.length ?? 0); i++)
       this.paths[i]!.setAttribute("opacity", "0");
@@ -92,8 +92,10 @@ export class FrameWriter {
   }
 
   private readonly paths: SVGPathElement[];
+  private transforms?: string[];
 
-  private writeParticle(node: SVGPathElement, particle: ParticleFrame, last?: ParticleFrame) {
+  private writeParticle(index: number, particle: ParticleFrame, last?: ParticleFrame) {
+    const node = this.paths[index]!;
     if (particle.kind !== last?.kind) {
       const style = PARTICLES[particle.kind];
       node.setAttribute("d", style.d);
@@ -102,10 +104,12 @@ export class FrameWriter {
     }
     if (particle.opacity !== last?.opacity) node.setAttribute("opacity", String(particle.opacity));
     const moved = particle.x !== last?.x || particle.y !== last.y;
-    if (moved || particle.rotate !== last.rotate || particle.scale !== last.scale)
-      node.setAttribute(
-        "transform",
-        `translate(${particle.x.toFixed(2)} ${particle.y.toFixed(2)}) rotate(${particle.rotate.toFixed(1)}) scale(${particle.scale.toFixed(2)})`,
-      );
+    if (moved || particle.rotate !== last.rotate || particle.scale !== last.scale) {
+      const transform = `translate(${particle.x.toFixed(2)} ${particle.y.toFixed(2)}) rotate(${particle.rotate.toFixed(1)}) scale(${particle.scale.toFixed(2)})`;
+      const transforms = (this.transforms ??= []);
+      if (transforms[index] === transform) return;
+      transforms[index] = transform;
+      node.setAttribute("transform", transform);
+    }
   }
 }
