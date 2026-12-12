@@ -286,6 +286,7 @@ async function initialize(
       const update = params.update;
       const session = sessions.get(params.sessionId);
       if (SessionUpdate.isStateUpdate(update)) session.turns.onState(update);
+      else if (SessionUpdate.isSubagentUpdate(update)) session.turns.onSubagent(update);
       else if (SessionUpdate.isUserMessage(update) || SessionUpdate.isUserMessageChunk(update))
         session.turns.onUserMessage(update.messageId);
       const reduced = session.updates.reduce(update);

@@ -16,6 +16,7 @@ export const runtimeLimits = {
     commandsWaitMs: 1_000,
     insertionGraceMs: 1_000,
     quietGraceMs: 2_000,
+    subagentWaitMs: 30 * 60_000,
     progressMaxCharacters: 300,
     diagnosticCodeMaxCharacters: 128,
   },

@@ -183,7 +183,7 @@ test("a stalled reconciliation releases the host cycle so a queued follow-up can
   try {
     await f.runtime.start();
     const first = await f.message({ body: "Hi" });
-    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(first.turnId);
     const reconcile = f.control.api.reconcile.bind(f.control.api);
     let stalled = true;
     const call = createServerCall({

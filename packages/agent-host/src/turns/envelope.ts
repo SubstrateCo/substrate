@@ -113,7 +113,7 @@ export function localTime(
 }
 
 export const unsentAnswerNudge =
-  "You ended the turn without calling reply, so your owner saw nothing. If you wrote an answer, send it now with the reply tool. Do not repeat work that is already done.";
+  "Your owner's request still needs an answer in this conversation. Collect any delegated subagent results and finish the request. Do not repeat completed work. If you have an answer, send it now with the reply tool without reply.to. If blocked, explain what is missing with reply. If you already replied here, do not send a duplicate.";
 
 const replyReminder =
   "Your owner reads only what you send with the reply tool. Plain text is not sent.";

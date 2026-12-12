@@ -52,6 +52,7 @@ const unknownFailureRetries = 6;
 const unknownFailureWindowMs = 30 * 60_000;
 const reportDelayMs = 2_000;
 const stopTimeoutMs = 20_000;
+const replyRecoveryMs = 10 * 60_000;
 
 function endedStatus(interruption: TurnInterruption | null) {
   return interruption === "stop" ? "cancelled" : "interrupted";
@@ -723,7 +724,7 @@ export function createTurnExecutor(
       threadId: place?.threadId ?? null,
       sourceMessages,
       outputs: [],
-      wroteText: false,
+      answeredInPlace: false,
       nudged: false,
       reflection: loaded.reflection
         ? {
@@ -934,21 +935,29 @@ export function createTurnExecutor(
     context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
   });
 
-  const nudgeUnsentAnswer = Effect.fnUntraced(function* (state: LiveTurn, result: TurnResult) {
-    if (!context.transportAvailable()) return false;
-    const unsent =
-      result.status === "completed" &&
+  function needsReply(state: LiveTurn) {
+    return (
       state.kind === "interactive" &&
-      state.wroteText &&
-      !state.nudged &&
       !state.handoff &&
       !state.stopping &&
       !state.released &&
-      state.outputs.length === 0 &&
-      state.items.some((item) => item.source === "owner_message");
-    if (!unsent) return false;
+      state.items.some((item) => item.source === "owner_message") &&
+      !state.answeredInPlace &&
+      !state.outputs.some((output) => output.kind === "request")
+    );
+  }
+
+  const expireReply = Effect.fnUntraced(function* (state: LiveTurn) {
+    if (live.get(state.turnId) !== state || !needsReply(state)) return;
+    yield* closeNative(state.sessionId);
+    yield* finish(state, { status: "failed", error: "Timed out waiting for the agent's reply." });
+  });
+
+  const nudgeUnsentAnswer = Effect.fnUntraced(function* (state: LiveTurn) {
+    if (state.nudged || !context.transportAvailable()) return false;
     state.nudged = true;
-    return yield* Effect.isSuccess(
+    context.log("Resuming an unanswered owner request.");
+    const started = yield* Effect.isSuccess(
       runtimeCall(() =>
         context.harness.execute({
           type: "turn",
@@ -962,6 +971,19 @@ export function createTurnExecutor(
         }),
       ),
     );
+    if (!started) return false;
+    deps.schedule(
+      Effect.sleep(replyRecoveryMs).pipe(
+        Effect.raceFirst(Deferred.await(state.ended)),
+        Effect.andThen(
+          Effect.sync(() => {
+            if (live.get(state.turnId) === state)
+              state.events.run(expireReply(state), "Could not end an unanswered agent turn.");
+          }),
+        ),
+      ),
+    );
+    return true;
   });
 
   const handle = Effect.fnUntraced(function* (
@@ -974,7 +996,6 @@ export function createTurnExecutor(
         return;
       case "text":
         if (event.text) {
-          state.wroteText = true;
           yield* append(state, [{ kind: "text", data: { text: event.text } }]);
         }
         return;
@@ -1051,7 +1072,18 @@ export function createTurnExecutor(
         ]);
         return;
       case "turn.completed":
-        if (yield* nudgeUnsentAnswer(state, event.result)) return;
+        if (event.result.status === "completed" && needsReply(state)) {
+          if (yield* nudgeUnsentAnswer(state)) return;
+          if (needsReply(state)) {
+            context.log("Agent ended without answering the owner.");
+            yield* finish(state, {
+              ...event.result,
+              status: "failed",
+              error: "The agent finished without sending a reply to your request.",
+            });
+            return;
+          }
+        }
         yield* finish(state, event.result);
         return;
       case "session.closed":

@@ -43,7 +43,7 @@ test.each([false, true])(
       type: "usage.updated",
       usage: { contextUsed: 95, contextWindow: 100 },
     });
-    await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(sent.turnId);
     expect(f.commands.filter((command) => command.type === "compact")).toEqual([]);
     expect(f.hostCalls("submitEpoch")).toEqual([]);
     expect(await f.store.nativeSessions.get(organizationId, sent.sessionId)).toMatchObject({
@@ -58,7 +58,7 @@ test.each([false, true])(
 test("overlapping ACP compactions keep the session held until every ID finishes", async () => {
   const f = await started();
   const sent = await f.message();
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   for (const compactionId of ["one", "two"])
     await f.nativeOutput(sent.sessionId, {
       type: "compaction",
@@ -90,7 +90,7 @@ test("overlapping ACP compactions keep the session held until every ID finishes"
 test("a closed native session clears an unfinished compaction hold", async () => {
   const f = await started();
   const sent = await f.message();
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   await f.nativeOutput(sent.sessionId, {
     type: "compaction",
     compactionId: "one",
@@ -104,6 +104,7 @@ test("a closed native session clears an unfinished compaction hold", async () =>
 test("a session-scoped terminal update cannot overtake a turn-scoped compaction start", async () => {
   const f = await started();
   const sent = await f.message();
+  await f.reply(sent.turnId);
   await Promise.all([
     f.emit(sent.turnId, { type: "compaction", compactionId: "one", status: "in_progress" }),
     f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } }),
@@ -127,7 +128,7 @@ test("missing context metrics do not replace the native session after two hundre
   const sent = await f.message();
   for (let i = 0; i < 199; i++)
     await f.store.nativeSessions.countTurn(organizationId, sent.sessionId, f.now());
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   expect(f.hostCalls("submitEpoch")).toEqual([]);
   expect(await f.store.nativeSessions.get(organizationId, sent.sessionId)).toMatchObject({
     epoch: 0,
@@ -141,7 +142,7 @@ test.each(["completed", "failed", "cancelled"])(
   async (status) => {
     const f = await started();
     const sent = await f.message();
-    await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(sent.turnId);
     await f.nativeOutput(sent.sessionId, {
       type: "compaction",
       compactionId: "compact-1",
@@ -441,7 +442,7 @@ test("a reset by the owner opens a fresh native session in a new epoch", async (
   const f = await started();
   const sent = await f.message();
   const first = f.turns()[0]!;
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   const fresh = opens(f)[0];
   expect(fresh).toMatchObject({ epoch: 0, requireResume: false });
   expect(fresh.nativeSessionId).toBeUndefined();
@@ -449,7 +450,7 @@ test("a reset by the owner opens a fresh native session in a new epoch", async (
   await f.message({ conversationId: sent.conversationId });
   const second = f.turns().at(-1)!;
   expect(opens(f).at(-1)).toMatchObject({ epoch: 0, nativeSessionId: "native-1" });
-  await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(second.turnId);
 
   f.control.reset(sent.sessionId);
   await f.message({ conversationId: sent.conversationId });
@@ -467,7 +468,7 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
   const f = await started();
   const sent = await f.message();
   const first = f.turns()[0]!;
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   await f.store.nativeSessions.requestRotation(organizationId, sent.sessionId, "policy", f.now());
   await f.control.api.submitEpoch(organizationId, {
     sessionId: sent.sessionId,
@@ -511,7 +512,7 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
     const sent = await f.message();
     const first = f.turns()[0]!;
     expect(opens(f).at(-1)).toMatchObject({ epoch: 0, workspace: before });
-    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(first.turnId);
 
     await f.store.workspaces.set(organizationId, agentId, after, 1);
     f.runtime.agentsChanged();
@@ -610,7 +611,7 @@ test("a settings check reads each agent's sessions once, however many it has", a
 test("a reconnect sync invalidates the harness before the next turn", async () => {
   const f = await started();
   const sent = await f.message();
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   const before = f.synchronizations.count;
   await f.runtime.sync({ agentsChanged: true });
   await f.message({ conversationId: sent.conversationId });
@@ -815,7 +816,7 @@ test("shutdown flushes held turn ends without claiming more work", async () => {
   const f = await started();
   const sent = await f.message();
   f.control.outage.host = true;
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   expect(f.status(sent.turnId)).toBe("running");
   f.control.outage.host = false;
   const reconciles = f.hostCalls("reconcile").length;
@@ -835,7 +836,7 @@ test("shutdown waits for a turn end already being reported after it left the liv
     await release.promise;
     return finish(...args);
   };
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   await entered.promise;
   expect(f.runtime.liveTurnIds()).toEqual([]);
   let stopped = false;
@@ -1086,7 +1087,7 @@ test("a turn end that the server cannot take during an outage is sent again", as
   const f = await started();
   const sent = await f.message();
   f.control.outage.host = true;
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   expect(f.status(sent.turnId)).toBe("running");
   f.control.outage.host = false;
   await f.tick();
@@ -1107,7 +1108,7 @@ test("automatic compaction crossing a turn boundary holds its session until ACP 
     type: "usage.updated",
     usage: { contextUsed: 90, contextWindow: 100 },
   });
-  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(sent.turnId);
   await f.hint();
   expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [sent.sessionId] });
   await f.nativeOutput(sent.sessionId, {

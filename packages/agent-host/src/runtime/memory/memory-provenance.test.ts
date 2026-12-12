@@ -113,7 +113,7 @@ test.each(["missing", "unknown-memory", "unknown-turn"] as const)(
     try {
       await f.runtime.start();
       const first = await f.message();
-      await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+      await f.completeWithReply(first.turnId);
       await f.advance(reflectionIdleMs);
       await f.tick();
       const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;

@@ -33,7 +33,7 @@ test("profile prefix is stable and notes and deltas arrive once", async () => {
     "## What you remember\n\nYour owner gave you these rules. They hold in every conversation until your owner changes them.\n\n- Use short answers.",
   );
   expect(f.turnCommand(first.turnId).input.text).toContain("(notes, expires");
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   await f.advance(1);
   const second = await f.message({ conversationId: first.conversationId });
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Memory changed:");
@@ -208,7 +208,7 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
   await f.advance(5 * 60_000);
   await f.tick();
   expect(f.hostCalls("submitReflect")).toHaveLength(0);
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   await f.advance(5 * 60_000);
   await f.tick();
   await f.settle();
@@ -549,7 +549,7 @@ test("scoped memory shares one item's entries but the next delivery sees memory 
 test("a failed review leaves the cursor and waits thirty minutes, including after restart", async () => {
   await f.runtime.start();
   const first = await f.message();
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   await f.advance(5 * 60_000);
   await f.tick();
   const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
@@ -569,7 +569,7 @@ test("a failed review leaves the cursor and waits thirty minutes, including afte
 test("an automatic retry cannot read or consume the next direct turn's memory delta", async () => {
   await f.runtime.start();
   const first = await f.message();
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   await f.advance(1);
   const added = await f.store.memories.apply(
     organizationId,
@@ -597,7 +597,7 @@ test("an automatic retry cannot read or consume the next direct turn's memory de
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Keep across attempts.");
   const attempts = await f.store.turnRuns.forTurn(organizationId, second.turnId);
   expect(attempts[1]?.memoryCursor).toBeNull();
-  await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(second.turnId);
   const third = await f.message({ conversationId: first.conversationId });
   expect(f.turnCommand(third.turnId).input.text).not.toContain("Keep across attempts.");
   expect(f.turnCommand(third.turnId).input.text).toContain("Changed &amp; &lt;new&gt;.");
@@ -646,7 +646,7 @@ test("removed IDs arrive once", async () => {
   );
   await f.runtime.start();
   const first = await f.message();
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   await f.advance(1);
   await f.store.memories.apply(
     organizationId,
@@ -657,7 +657,7 @@ test("removed IDs arrive once", async () => {
   );
   const second = await f.message({ conversationId: first.conversationId });
   expect(f.turnCommand(second.turnId).input.text).toContain(`- [${added.createdIds[1]}]`);
-  await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(second.turnId);
   const third = await f.message({ conversationId: first.conversationId });
   expect(f.turnCommand(third.turnId).input.text).not.toContain(`- [${added.createdIds[1]}]`);
 });
@@ -728,12 +728,12 @@ test("new work can request a review after the server declined the previous curso
   try {
     await f.runtime.start();
     const first = await f.message();
-    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(first.turnId);
     await f.advance(reflectionIdleMs);
     await f.tick();
     expect(submit).toHaveBeenCalledTimes(1);
     const second = await f.message();
-    await f.emit(second.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(second.turnId);
     await f.advance(reflectionIdleMs);
     await f.tick();
     expect(submit).toHaveBeenCalledTimes(2);
@@ -780,7 +780,7 @@ test("reflection skips covered and unchanged cursors, throttles checks, and load
     expect(eventReads).not.toHaveBeenCalled();
     expect(runReads).not.toHaveBeenCalled();
     const first = await f.message();
-    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(first.turnId);
     await f.advance(60_000);
     const syncs = f.hostCalls("reconcile").length;
     const runReadCount = runReads.mock.calls.length;
@@ -849,7 +849,7 @@ test("direct-conversation memories carry privacy markers and each local write no
       .success,
   ).toBe(true);
   expect(f.changes.slice(beforeForget)).toEqual([{ userAgentId: agentId }]);
-  await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(first.turnId);
   await f.advance(1);
   const next = await f.message();
   const opened = f.commands
@@ -857,7 +857,7 @@ test("direct-conversation memories carry privacy markers and each local write no
     .at(-1);
   expect(opened?.type === "open" && opened.prefix).toContain("- (private) Private profile.");
   expect(f.turnCommand(next.turnId).input.text).toContain("(private) Private notes.");
-  await f.emit(next.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(next.turnId);
   const session = f.control.session("subscription", subscriptionId);
   const turn = f.control.queueTurn({
     session,

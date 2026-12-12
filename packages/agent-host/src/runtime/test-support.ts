@@ -935,8 +935,41 @@ export async function runtimeFixture(
     return matching.at(-1)!;
   }
 
+  async function reply(turnId: string, to?: { conversationId: string; threadId: string | null }) {
+    const { session, items } = control.turns.get(turnId)!;
+    const place = to ?? session.destination ?? session.origin!;
+    const owner = items.findLast((item) => item.source === "owner_message")?.sourceRef;
+    await runtime.observeToolCall(
+      {
+        tool: "reply",
+        organizationId,
+        agentId: session.userAgentId,
+        turn: turnContextSchema.parse(turnCommand(turnId).context),
+        input: { requestId: crypto.randomUUID(), body: "Done", ...(to && { to }) },
+      },
+      {
+        success: true,
+        data: {
+          messageId: crypto.randomUUID(),
+          conversationId: place.conversationId,
+          threadId:
+            !to && session.kind === "dm" && owner?.source === "owner_message"
+              ? (owner.threadId ?? owner.messageId)
+              : place.threadId,
+          questionId: null,
+          createdAt: iso(now),
+        },
+      },
+    );
+  }
+
   return {
     store,
+    reply,
+    async completeWithReply(turnId: string) {
+      await reply(turnId);
+      await this.emit(turnId, { type: "turn.completed", result: { status: "completed" } });
+    },
     /** The local store statements an operation runs, BEGIN and COMMIT included. */
     async storeStatements<T>(operation: () => Promise<T>) {
       await settle();

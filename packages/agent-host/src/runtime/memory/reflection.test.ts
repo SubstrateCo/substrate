@@ -29,7 +29,7 @@ test.each(["missing", "rejected"] as const)(
     try {
       await f.runtime.start();
       const first = await f.message();
-      await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+      await f.completeWithReply(first.turnId);
       await f.advance(reflectionIdleMs);
       await f.tick();
       const review = keeper(f);
@@ -323,7 +323,7 @@ test("an attempt with only bookkeeping events still shows its input and is a val
       f.now(),
     );
     const first = await f.message();
-    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.completeWithReply(first.turnId);
     const input = await reviewInput(f);
     expect(occurrences(input, "ONLY_NOISE_ITEM")).toBe(1);
     const review = keeper(f);

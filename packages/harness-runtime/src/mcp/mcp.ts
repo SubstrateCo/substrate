@@ -381,12 +381,22 @@ export async function createStartupMcp<Binding>(
           },
           async call(name, input) {
             if (!live() || !discovery.publicTools.has(name)) return unavailable;
-            if (!state.context)
+            if (!state.context) {
+              log("mcp.tool.rejected", {
+                level: "warn",
+                code: "NO_TURN",
+                tool: name,
+                turnId: null,
+                sessionId: options.sessionId,
+                organizationId: options.organizationId,
+                agentId: options.agentId,
+              });
               return toolError(
                 "NO_TURN",
                 "No turn is running for this session.",
                 provider.errorHint("NO_TURN"),
               );
+            }
             try {
               if (name === discovery.search)
                 return jsonResult(discoverTools(discovery.operations, input));

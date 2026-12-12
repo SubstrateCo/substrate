@@ -9,11 +9,9 @@
  * submission inserted after the turn's idle starts more foreground work, and the turn waits
  * for that work's idle too.
  *
- * An idle ends foreground work only: it can list background subagents that still run
- * (prompt-lifecycle "Background work"; IdleStateUpdate.background, types.gen.d.ts:4035). The
- * turn stays open while a subagent is listed, so the follow-up work the agent starts when the
- * subagent finishes joins the turn. Once the list drops its last subagent, the turn waits
- * quietGraceMs for that follow-up before it ends. Other background work does not hold the turn.
+ * Idle ends foreground work only. Track active children from background snapshots and
+ * mirrored subagent_update states (types.gen.d.ts:4035, :5748). After the last child
+ * finishes, allow quietGraceMs for an automatic follow-up to join this turn.
  */
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
@@ -26,14 +24,15 @@ import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
 import { stopResultV2 } from "./events.ts";
 import {
   StateUpdate,
-  type BackgroundWork,
+  BackgroundWork,
+  type SubagentUpdate,
   type IdleStateUpdate,
   type PromptResponse,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { Deferred, Effect, Fiber } from "effect";
 import { z } from "zod";
 
-const { insertionGraceMs, quietGraceMs } = runtimeLimits.acp;
+const { insertionGraceMs, quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
 
 function deadline(milliseconds: number, expire: () => void) {
   return Effect.runFork(Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(expire))));
@@ -53,8 +52,9 @@ interface Submission {
 interface Turn {
   active: boolean;
   idle?: IdleStateUpdate;
-  /** Whether the latest idle lists a background subagent. */
-  subagents: boolean;
+  /** Last known active children, scoped to this turn. */
+  subagents: Set<string>;
+  childDeadline?: Fiber.Fiber<void>;
   /** Whether a subagent was listed during the turn: its end may start a follow-up. */
   heldForSubagents: boolean;
   /** Whether session/cancel was sent during the turn. */
@@ -79,6 +79,22 @@ export class SessionTurns {
     this.log = diagnosticLog(log);
   }
 
+  onSubagent({ sessionId, state }: SubagentUpdate) {
+    const turn = this.turn;
+    if (!turn || !state) return;
+    if (
+      StateUpdate.isRunning(state) ||
+      StateUpdate.isRequiresAction(state) ||
+      (StateUpdate.isIdle(state) && state.background?.length)
+    ) {
+      turn.subagents.add(sessionId);
+      turn.heldForSubagents = true;
+    } else if (StateUpdate.isIdle(state) && state.background?.length === 0) {
+      turn.subagents.delete(sessionId);
+    } else return;
+    if (turn.idle) this.finish(turn);
+  }
+
   onState(update: StateUpdate) {
     const turn = this.turn;
     if (StateUpdate.isRunning(update) || StateUpdate.isRequiresAction(update)) {
@@ -89,6 +105,7 @@ export class SessionTurns {
       });
       this.state = "active";
       if (turn) {
+        this.snapshot(turn, update.background);
         turn.active = true;
         turn.idle = undefined;
         if (turn.quiet) {
@@ -96,7 +113,9 @@ export class SessionTurns {
           turn.quiet.interruptUnsafe();
           turn.quiet = undefined;
         }
-        if (!turn.subagents) turn.heldForSubagents = false;
+        turn.childDeadline?.interruptUnsafe();
+        turn.childDeadline = undefined;
+        if (!turn.subagents.size) turn.heldForSubagents = false;
       }
       return;
     }
@@ -105,13 +124,12 @@ export class SessionTurns {
         level: "info",
         state: "idle",
         owned: !!turn,
-        subagents: listsSubagent(update.background),
+        subagents: update.background?.some(BackgroundWork.isSubagent) ?? "unknown",
         stopReason: update.stopReason ?? "unknown",
       });
       this.state = "idle";
       if (!turn) return;
-      turn.subagents = listsSubagent(update.background);
-      if (turn.subagents) turn.heldForSubagents = true;
+      this.snapshot(turn, update.background);
       if (!turn.active) {
         if (turn.idle) this.finish(turn);
         return;
@@ -125,7 +143,20 @@ export class SessionTurns {
     }
     // unknown and future states are not idle (prompt-lifecycle "Session states").
     this.state = "unknown";
+    if (turn && StateUpdate.isUnknown(update)) {
+      this.snapshot(turn, update.background);
+      if (turn.idle) this.finish(turn);
+    }
     this.log("acp.turn.state", { level: "warn", state: "unknown", owned: !!turn });
+  }
+
+  private snapshot(turn: Turn, background: BackgroundWork[] | null | undefined) {
+    // Only a concrete parent snapshot supersedes child reports. Omission is unknown.
+    if (!background) return;
+    turn.subagents = new Set(
+      background.filter(BackgroundWork.isSubagent).map((item) => item.sessionId),
+    );
+    if (turn.subagents.size) turn.heldForSubagents = true;
   }
 
   onUserMessage(messageId: string) {
@@ -144,7 +175,7 @@ export class SessionTurns {
     const done = Deferred.makeUnsafe<AcpPromptResult, Error>();
     const turn: Turn = {
       active: this.state === "active",
-      subagents: false,
+      subagents: new Set(),
       heldForSubagents: false,
       cancelled: false,
       submissions: [],
@@ -244,20 +275,29 @@ export class SessionTurns {
     // turn ends at the cancelled idle, or at once with the idle's own stop reason when the
     // cancel came after the foreground ended.
     if (turn.idle.stopReason !== "cancelled" && !turn.cancelled) {
-      if (turn.subagents) {
+      if (turn.subagents.size) {
+        turn.quiet?.interruptUnsafe();
+        turn.quiet = undefined;
         this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
+        turn.childDeadline ??= deadline(subagentWaitMs, () => {
+          this.log("acp.turn.wait-expired", { level: "warn", reason: "subagents" });
+          this.end(turn, new HarnessError("timeout", "Timed out waiting for subagents to finish."));
+        });
         return;
       }
+      turn.childDeadline?.interruptUnsafe();
+      turn.childDeadline = undefined;
       if (turn.heldForSubagents) {
-        turn.quiet?.interruptUnsafe();
+        if (turn.quiet) return;
         this.log("acp.turn.waiting", {
           level: "info",
           reason: "background-follow-up",
           deadlineMs: quietGraceMs,
         });
         turn.quiet = deadline(quietGraceMs, () => {
+          turn.quiet = undefined;
           this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
-          if (turn.submissions.some((entry) => !entry.settled)) return;
+          if (turn.subagents.size || turn.submissions.some((entry) => !entry.settled)) return;
           this.resolve(turn);
         });
         return;
@@ -288,13 +328,9 @@ export class SessionTurns {
   private clear(turn: Turn) {
     this.turn = undefined;
     this.inserted.clear();
+    turn.childDeadline?.interruptUnsafe();
     turn.quiet?.interruptUnsafe();
     for (const submission of turn.submissions) submission.timer?.interruptUnsafe();
     this.ended();
   }
-}
-
-/** A missing list means "not reported" (IdleStateUpdate.background): nothing holds the turn. */
-function listsSubagent(background: BackgroundWork[] | null | undefined) {
-  return (background ?? []).some((item) => item.type === "subagent");
 }

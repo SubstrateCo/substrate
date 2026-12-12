@@ -87,7 +87,7 @@ export interface LiveTurn {
   threadId: string | null;
   sourceMessages: TurnSourceMessage[];
   outputs: TurnOutput[];
-  wroteText: boolean;
+  answeredInPlace: boolean;
   nudged: boolean;
   reflection: {
     through: string;

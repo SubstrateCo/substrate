@@ -386,6 +386,18 @@ export function createAgentWorkRuntime(
           const state = executor.live.get(found.turnId);
           if (!state || state.attempt !== request.turn.attempt) return;
           const createdAt = new Date(context.now()).toISOString();
+          // For a DM the server picks the latest owner's thread at call time, including
+          // steered messages. The session origin alone does not identify that thread.
+          if (request.tool === "reply") {
+            const origin = state.session.origin ?? state.session.destination;
+            state.answeredInPlace ||= found.outputs.some(
+              (output) =>
+                output.kind === "message" &&
+                output.conversationId === origin?.conversationId &&
+                ((state.session.kind === "dm" && !request.input.to && !request.input.topLevel) ||
+                  (origin.threadId !== null && output.threadId === origin.threadId)),
+            );
+          }
           state.outputs.push(...found.outputs);
           yield* executor.append(
             state,
