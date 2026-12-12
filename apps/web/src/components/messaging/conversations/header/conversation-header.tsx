@@ -319,7 +319,7 @@ export function ConversationHeader({
   return (
     <PageHeader
       variant="pane"
-      className="max-md:pointer-coarse:[&_button[data-size^=icon]]:size-11"
+      className="max-md:pointer-coarse:[&_button[data-size^=icon]]:size-11 max-md:pointer-coarse:[&_[data-slot=button-group]_button[data-size^=icon]]:size-8"
       leading={<MobileBackButton label="Back to conversations" />}
       title={title}
       icon={
