@@ -259,6 +259,9 @@ function main() {
       },
     });
     mainWindow = window;
+    workspaceCache?.setHidden(startHidden && !smokeTest);
+    window.on("hide", () => workspaceCache?.setHidden(true));
+    window.on("show", () => workspaceCache?.setHidden(false));
     window.on("unresponsive", () => timing("window-unresponsive", { msSinceStart: sinceStart() }));
     window.on("responsive", () => timing("window-responsive", { msSinceStart: sinceStart() }));
     window.webContents.on("render-process-gone", () => void dictation?.cancel());
