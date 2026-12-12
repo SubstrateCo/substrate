@@ -48,7 +48,7 @@ function refreshAfterRead(client: QueryClient, organizationId: string, target: G
   return invalidateTargets(client, [
     ...domainTargets("notifications", organizationId),
     ...(target?.groupKey.startsWith("thread:")
-      ? domainTargets("messaging", organizationId, undefined, "read")
+      ? [{ queryKey: queryKeys.messageUnread(organizationId) }]
       : []),
   ]);
 }

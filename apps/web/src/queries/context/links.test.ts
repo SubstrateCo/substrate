@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { queryAt } from "../test-support";
@@ -60,6 +60,52 @@ test("a later lookup resolves a message that moved again instead of reusing its 
     expect(lookup).toHaveBeenCalledTimes(2);
   } finally {
     lookup.mockRestore();
+    client.clear();
+  }
+});
+
+test("100 arrivals retain at most six rolling context windows without rereading older links", async () => {
+  const client = new QueryClient();
+  const { requests, page } = fakeMessagePageServer();
+  const ids = Array.from({ length: 150 }, (_, i) => `m${i}`);
+  try {
+    for (let i = 0; i <= 100; i++) {
+      const window = ids.slice(i, i + 50);
+      const rows = await client.query(page("conversation", window));
+      expect(rows.map((row) => row.messageId)).toEqual(window);
+    }
+    const pages = client
+      .getQueryCache()
+      .findAll({ queryKey: queryKeys.messagePages("org", "conversation") });
+    const older = await client.query(page("conversation", ids.slice(12, 61)));
+    expect(older.map((row) => row.links[0]?.title)).toEqual(ids.slice(12, 61));
+    expect(requests.flat()).toEqual(ids);
+    expect(pages.length).toBeLessThanOrEqual(6);
+  } finally {
+    client.clear();
+  }
+});
+
+test("a shared thread window remains subscribed and refetches when its links change", async () => {
+  const client = new QueryClient();
+  let title = "First";
+  const { page } = fakeMessagePageServer((id) => pageRow(id, title));
+  const thread = page("conversation", ["b", "c"]);
+  await client.query(page("conversation", ["a", "b"]));
+  await client.query(thread);
+  const observer = new QueryObserver(client, { ...thread, staleTime: Infinity });
+  const stop = observer.subscribe(() => {});
+  try {
+    await client.query(page("conversation", ["c", "d"]));
+    await client.query(page("conversation", ["b", "c", "d", "e"]));
+    title = "Changed";
+    await client.invalidateQueries({ queryKey: thread.queryKey, exact: true });
+    expect(observer.getCurrentResult().data?.map((row) => row.links[0]?.title)).toEqual([
+      "Changed",
+      "Changed",
+    ]);
+  } finally {
+    stop();
     client.clear();
   }
 });

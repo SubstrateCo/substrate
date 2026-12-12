@@ -105,14 +105,17 @@ export function useOpeningUnread(
   conversationId: string,
   openThreadId?: string,
 ) {
-  const unread = useQuery(unreadCountsOptions(organizationId));
+  const unread = useQuery({
+    ...unreadCountsOptions(organizationId),
+    select: (rows) => rows.find((item) => item.conversationId === conversationId),
+  });
   const [opening, setOpening] = useState<{
     conversationId: string;
     messageId: string | null;
     replyThreadIds: string[];
     openedThreadIds: string[];
   }>();
-  const row = unread.data?.find((item) => item.conversationId === conversationId);
+  const row = unread.data;
   if (opening?.conversationId === conversationId) {
     if (openThreadId && !opening.openedThreadIds.includes(openThreadId))
       setOpening({ ...opening, openedThreadIds: [...opening.openedThreadIds, openThreadId] });

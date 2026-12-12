@@ -1,6 +1,13 @@
 import { contextMessagePageLimit } from "@substrate/contracts/context/input";
 
-import { keepPreviousData, queryOptions, replaceEqualDeep, skipToken } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  replaceEqualDeep,
+  skipToken,
+  type Query,
+  type QueryCache,
+} from "@tanstack/react-query";
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
@@ -24,6 +31,35 @@ export function messageContextIds(messages: readonly Pick<Message, "id" | "delet
   return ids;
 }
 
+// A rolling timeline creates a new key on each arrival. Drop an unused intermediate
+// window only when both neighbors together still hold the exact same row objects.
+function compactWindows(cache: QueryCache, pages: Query[]) {
+  let previous = settledRows(pages[0]!);
+  for (let index = 1; index < pages.length - 1; index++) {
+    const page = pages[index]!;
+    const rows = settledRows(page);
+    const following = settledRows(pages[index + 1]!);
+    if (!rows || !previous || !following) {
+      previous = rows;
+      continue;
+    }
+    if (!page.getObserversCount()) {
+      const covered = new Set([...previous, ...following]);
+      if (rows.every((row) => covered.has(row))) {
+        cache.remove(page);
+        continue;
+      }
+    }
+    previous = rows;
+  }
+}
+
+function settledRows(page: Query) {
+  const { status, fetchStatus, isInvalidated } = page.state;
+  if (status === "success" && fetchStatus === "idle" && !isInvalidated)
+    return messagePageCache.read(page);
+}
+
 export const messagePageOptions = (
   organizationId: string,
   conversationId: string,
@@ -41,11 +77,12 @@ export const messagePageOptions = (
         for (const row of current) previous.set(row.messageId, row);
       } else {
         const wanted = new Set<unknown>(messageIds);
-        const pages = client
-          .getQueryCache()
+        const cache = client.getQueryCache();
+        const pages = cache
           .findAll({
             queryKey: queryKeys.messagePages(organizationId, conversationId),
-            predicate: ({ queryKey: key }) =>
+            predicate: ({ queryKey: key, state }) =>
+              state.data !== undefined &&
               queryKeys.messagePageIds(key).some((id) => wanted.has(id)),
           })
           .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
@@ -57,6 +94,7 @@ export const messagePageOptions = (
               cached.set(row.messageId, row);
           }
         }
+        if (pages.length >= 3) compactWindows(cache, pages);
         for (const id of messageIds)
           if (!cached.has(id) && takeEmptyContext(client, id))
             cached.set(

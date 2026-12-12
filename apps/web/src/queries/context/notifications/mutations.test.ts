@@ -55,6 +55,13 @@ test("without realtime a thread read reconciles the message badge only for its w
   const key = queryKeys.messageUnread("org");
   const other = queryKeys.messageUnread("other");
   client.setQueryData(other, ["untouched"]);
+  const follow = vi.fn(async () => ({ following: true, explicit: true }));
+  const stopFollowing = new QueryObserver(client, {
+    queryKey: queryKeys.threadFollowing("org", "chat", "root"),
+    initialData: { following: true, explicit: true },
+    staleTime: Infinity,
+    queryFn: follow,
+  }).subscribe(() => {});
   let reads = 0;
   const load = async () => {
     reads++;
@@ -81,7 +88,9 @@ test("without realtime a thread read reconciles the message badge only for its w
     expect(reads).toBe(1);
     expect(client.getQueryData(key)).toEqual([]);
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+    expect(follow).not.toHaveBeenCalled();
   } finally {
+    stopFollowing();
     stop();
     client.clear();
   }
