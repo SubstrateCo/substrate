@@ -127,6 +127,7 @@ export async function mutateMessageAs(
         [{ kind: "mention", recipients: added.map((actorEntityId) => ({ actorEntityId })) }],
         {
           messageId,
+          threadId: updated.threadId,
           conversationId: conversation.id,
           conversationOrganizationId: conversation.organizationId,
           eventKey: `${messageId}:mention`,

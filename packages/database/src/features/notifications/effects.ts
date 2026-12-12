@@ -8,7 +8,7 @@ import { readableCondition } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { visibleConversations } from "../messaging/access";
 import { recordFollowers } from "../messaging/record-following";
-import { messagingConversations, messagingParticipants } from "../messaging/schema";
+import { messagingConversations, messagingMessages, messagingParticipants } from "../messaging/schema";
 import { notifications } from "./schema";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
@@ -18,6 +18,7 @@ type Target =
   | { entityId: string; eventKey: string }
   | {
       messageId: string;
+      threadId: string | null;
       conversationId: string;
       conversationOrganizationId: string;
       eventKey: string;
@@ -163,7 +164,10 @@ export async function notify(
                   )
                 : sql`false`,
             )
-          : sql`EXISTS (SELECT 1 FROM ${messagingConversations}
+          : sql`EXISTS (SELECT 1 FROM ${messagingMessages}
+            WHERE ${messagingMessages.id} = ${target.threadId ?? target.messageId}::uuid
+              AND ${messagingMessages.settledAt} IS NULL)
+            AND EXISTS (SELECT 1 FROM ${messagingConversations}
             LEFT JOIN ${messagingParticipants} ON ${messagingParticipants.conversationId} = ${messagingConversations.id}
               AND ${messagingParticipants.actorEntityId} = ${actors.entityId}
             WHERE ${messagingConversations.id} = ${target.conversationId}::uuid

@@ -145,6 +145,7 @@ test("message alerts reach cross-organization participants and skip people who c
       ],
       {
         messageId: sent.id,
+        threadId: sent.threadId,
         conversationId: conversation.id,
         conversationOrganizationId: f.orgA,
         eventKey,
