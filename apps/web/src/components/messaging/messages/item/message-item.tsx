@@ -464,7 +464,8 @@ function EditMessageComposer({
       value={{
         get: () => body,
         set: (_key, value) => setBody(value),
-        clear: () => {},
+        capture: () => ({ text: body, revision: 0 }),
+        clear: () => false,
         // The body is this component's state: a change gives a new context value, which renders
         // the composer, so it needs no subscription.
         subscribe: () => () => {},

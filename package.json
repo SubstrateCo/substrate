@@ -49,6 +49,8 @@
     "test": "bun --env-file=.env scripts/check-test-services.ts && bun run test:railway && turbo run test",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
     "test:desktop": "turbo run test --filter=@substrate/desktop",
+    "test:tear": "tear test",
+    "test:tear:cache": "tear test apps/desktop/src/session/desktop-session-authority.tear.ts apps/desktop/src/transport/cache-revocation.tear.ts apps/desktop/src/transport/workspace-cache.tear.ts apps/web/src/components/messaging/composer/draft-store.tear.ts apps/web/src/queries/workspace-cache.tear.ts packages/client-storage/src/workspace-cache/store.tear.ts",
     "test:railway": "bun test ./.railway",
     "typecheck:railway": "bun check --project .railway/tsconfig.json",
     "analytics:meetings": "bun --env-file=.env .railway/functions/meeting-usage.ts",
@@ -64,6 +66,7 @@
     "evals:compare": "bun tooling/agent-evals/src/compare.ts"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.3.1",
     "@effect/tsgo": "0.76.2",
     "@shadcn/lint": "^0.2.5",
     "@tanstack/eslint-plugin-query": "^5.107.1",

@@ -31,6 +31,7 @@ import { cn } from "cn";
 import { Send } from "lucide-react";
 
 const messageMaxLength = 20000;
+const emptyReferences: WorkspaceReference[] = [];
 
 const composerFormats = [
   { key: "b", prefix: "**", suffix: "**" },
@@ -114,9 +115,9 @@ export function Composer({
     draft.length <= messageMaxLength;
   const submit = () => {
     if (!canSend || pending || composing.current) return;
+    const sent = drafts.capture(draftKey);
     onSend(draft.trim(), () => {
-      drafts.clear(draftKey, draft);
-      requestFocus();
+      if (drafts.clear(draftKey, sent)) requestFocus();
     });
   };
   const insert = (prefix: string, suffix = "") => {
@@ -141,8 +142,11 @@ export function Composer({
   const [caret, setCaret] = useState(draft.length);
   const draftReferences = useContext(ComposerDraftReferences);
   if (!draftReferences) throw new Error("Composer requires ComposerDraftProvider");
-  const [resolvedReferences, setResolvedReferences] = useState(
-    () => draftReferences.get(draftKey) ?? [],
+  // Insertion and revocation update labels before notifying this draft's subscribers.
+  // A direct Map read can be cached by the React Compiler after the labels change.
+  const resolvedReferences = useSyncExternalStore(
+    (listener) => drafts.subscribe(draftKey, listener),
+    () => draftReferences.get(draftKey) ?? emptyReferences,
   );
   const anchor = useRef<HTMLDivElement>(null);
   const limitId = useId();
@@ -166,7 +170,6 @@ export function Composer({
       reference,
     ];
     draftReferences.set(draftKey, nextReferences);
-    setResolvedReferences(nextReferences);
     const nextCaret = activeReference.start + token.length + 1;
     requestFocus(nextCaret);
     setCaret(nextCaret);

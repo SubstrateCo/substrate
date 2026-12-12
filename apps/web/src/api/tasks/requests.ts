@@ -56,6 +56,19 @@ export const getTask = ({ data, signal }: ApiInput<z.input<typeof taskLocationRe
   readResult(api.tasks.task.$get({ query: data }, { init: { signal } }));
 export const getTaskLocation = ({ data, signal }: ApiInput<z.input<typeof taskLocationRequest>>) =>
   readResult(api.tasks["task-location"].$get({ query: data }, { init: { signal } }));
+export async function getTaskInspector({
+  data,
+  signal,
+}: ApiInput<{ organizationId: string; projectEntityId: string; taskEntityId: string }>) {
+  const read = await readResult(
+    api.tasks["task-inspector"].$get({ query: data }, { init: { signal } }),
+  );
+  return {
+    ...read,
+    tasks: read.tasks.map((task) => ({ ...task, projectEntityId: data.projectEntityId })),
+    links: read.links.map((link) => expandProjectLink(link, read.project)),
+  };
+}
 export const mutateTasks = ({ data, signal }: ApiInput<TasksWrite>) =>
   readResult(api.tasks.mutations.$post({ json: data }, { init: { signal } }));
 

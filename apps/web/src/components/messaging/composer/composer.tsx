@@ -1,12 +1,14 @@
-import { useContext } from "react";
+import { useContext, useRef, useState } from "react";
 
 import { usePrefetchReferences } from "../../context/references/reference-search";
+import { sendSavedDraft } from "./send-saved-draft";
 import { AttachFilesButton, ComposerDraftStrip } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import {
   composerDraftKey,
   ComposerSendRequests,
+  ComposerDraftPersistence,
 } from "@/components/messaging/composer/composer-draft-context";
 import { Composer as ComposerView } from "@/components/messaging/composer/composer-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -30,14 +32,19 @@ function DestinationComposer({ conversationId, threadId, label }: ComposerProps)
   const uploads = useAttachmentUploads();
   const prefetchReferences = usePrefetchReferences(conversationId);
   const requests = useContext(ComposerSendRequests);
-  if (!requests) throw new Error("Composer requires ComposerDraftProvider");
+  const persistDrafts = useContext(ComposerDraftPersistence);
+  if (!requests || !persistDrafts) throw new Error("Composer requires ComposerDraftProvider");
   const draftKey = composerDraftKey(organizationId, conversationId, threadId);
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftError, setDraftError] = useState<Error | null>(null);
+  const submitting = useRef(false);
+  const pending = send.isPending || savingDraft;
   return (
     <div className="shrink-0" onKeyDownCapture={prefetchReferences}>
       <FileDropZone
         label="Message attachments"
-        disabled={send.isPending}
+        disabled={pending}
         onFiles={uploads.add}
         className="relative z-10"
       >
@@ -54,29 +61,37 @@ function DestinationComposer({ conversationId, threadId, label }: ComposerProps)
           hasAttachments={uploads.items.length > 0}
           attachmentsReady={!uploads.items.length || uploads.ready}
           attachmentControls={
-            <AttachFilesButton iconOnly disabled={send.isPending} onFiles={uploads.add} />
+            <AttachFilesButton iconOnly disabled={pending} onFiles={uploads.add} />
           }
-          attachmentDrafts={<ComposerDraftStrip uploads={uploads} disabled={send.isPending} />}
+          attachmentDrafts={<ComposerDraftStrip uploads={uploads} disabled={pending} />}
           onPasteFiles={uploads.add}
-          pending={send.isPending}
-          error={send.error}
+          pending={pending}
+          error={draftError ?? send.error}
           onSend={(body, onSuccess) => {
-            const fingerprint = JSON.stringify([body, uploads.fileIds]);
-            let request = requests.get(draftKey);
-            if (!request || request.body !== fingerprint) {
-              request = { id: crypto.randomUUID(), body: fingerprint };
-              requests.set(draftKey, request);
-            }
-            const requestId = request.id;
+            if (submitting.current) return;
+            submitting.current = true;
+            setSavingDraft(true);
+            setDraftError(null);
             // Not `mutate` callbacks: they skip an unmounted composer, and switching conversations
             // while this sends must still clear the sent draft, which outlives this component.
-            void send
-              .mutateAsync({ body, attachmentFileIds: uploads.fileIds, requestId })
-              .then(() => {
-                if (requests.get(draftKey)?.id === requestId) requests.delete(draftKey);
-                onSuccess();
+            void sendSavedDraft({
+              draftKey,
+              body,
+              attachmentFileIds: uploads.fileIds,
+              requests,
+              persist: persistDrafts,
+              send: async (input) => {
+                await send.mutateAsync(input);
+              },
+              onSuccess,
+            })
+              .catch((error: Error) => {
+                setDraftError(error);
               })
-              .catch(() => {});
+              .finally(() => {
+                submitting.current = false;
+                setSavingDraft(false);
+              });
           }}
         />
       </FileDropZone>

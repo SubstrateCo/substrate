@@ -6,6 +6,7 @@ import type { ScreenNotificationsBridge } from "@substrate/contracts/desktop/scr
 import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/settings-ipc";
 import type { DesktopUpdatesAPI } from "@substrate/contracts/desktop/updates-ipc";
 import type { DesktopWindowAPI } from "@substrate/contracts/desktop/window-ipc";
+import type { WorkspaceCacheAPI } from "@substrate/contracts/desktop/workspace-cache-ipc";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 import type { InterfacesAPI } from "@substrate/contracts/interfaces/ipc";
 import type { RealtimeAPI } from "@substrate/contracts/realtime";
@@ -21,6 +22,7 @@ declare global {
     readonly substrateAgentWork?: AgentWorkAPI;
     readonly substrateWindow?: DesktopWindowAPI;
     readonly substrateDesktopSettings?: DesktopSettingsAPI;
+    readonly substrateWorkspaceCache?: WorkspaceCacheAPI;
     readonly substrateRealtime?: RealtimeAPI;
     readonly substrateUpdates?: DesktopUpdatesAPI;
     readonly substrateScreenNotifications?: ScreenNotificationsBridge;
@@ -35,6 +37,8 @@ export const dictationBridge = () => window.substrateDictation;
 export const agentWorkBridge = () => window.substrateAgentWork;
 export const windowBridge = () => window.substrateWindow;
 export const desktopSettingsBridge = () => window.substrateDesktopSettings;
+export const workspaceCacheBridge = () =>
+  "window" in globalThis ? window.substrateWorkspaceCache : undefined;
 export const realtimeBridge = () => window.substrateRealtime;
 export const updatesBridge = () => window.substrateUpdates;
 export const screenNotificationsBridge = () => window.substrateScreenNotifications;

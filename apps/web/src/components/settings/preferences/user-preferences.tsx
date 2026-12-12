@@ -10,6 +10,7 @@ import {
   setQuickReactions,
   useQuickReactionSlots,
 } from "@/components/messaging/composer/emoji/quick-reactions";
+import { WorkspaceCacheSettings } from "@/components/settings/cache/workspace-cache-settings";
 import { DesktopPreferences } from "@/components/settings/preferences/desktop-preferences";
 import { KeyboardShortcutsSettings } from "@/components/settings/preferences/keyboard-shortcuts-settings";
 import { ThemeControl } from "@/components/theme/theme-control";
@@ -24,7 +25,7 @@ const openingOptions = [
   { value: "latest", label: "Latest" },
 ] as const;
 
-export function UserPreferences() {
+export function UserPreferences({ organizationId }: { organizationId: string | null }) {
   const opening = usePreference(preferences.conversationOpening);
   const mobile = useMediaQuery("(max-width: 767px)");
   const quickReactions = useQuickReactionSlots();
@@ -134,6 +135,7 @@ export function UserPreferences() {
         <KeyboardShortcutsSettings />
         <DesktopPreferences />
         <DesktopUpdateSettings />
+        <WorkspaceCacheSettings organizationId={organizationId} />
       </div>
     </SettingsPanel>
   );

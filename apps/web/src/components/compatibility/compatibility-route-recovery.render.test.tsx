@@ -38,6 +38,7 @@ test.each(["incompatible", "offline"])(
       beforeLoad: createCompatibilityLoader(controller),
       pendingComponent: PageLoading,
       pendingMs: 0,
+      pendingMinMs: 0,
       errorComponent: () => <CompatibilityRouteRecovery controller={controller} />,
     });
     const child = createRoute({

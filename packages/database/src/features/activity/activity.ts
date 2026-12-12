@@ -178,8 +178,19 @@ export async function recordActivities(
     ctx.scope.turnId,
   );
   for (const hint of subscribed) ctx.effects.hint(hint);
+  const statusOnlyTasks = new Map<string, boolean>();
+  for (const row of rows)
+    if (row.entityType === "task")
+      statusOnlyTasks.set(
+        row.entityId,
+        statusOnlyTasks.get(row.entityId) !== false &&
+          row.action === "status_changed" &&
+          !row.changedFields.length,
+      );
   for (const row of rows) {
-    const named = aspects(row.entityId) ?? ["detail", "activity"];
+    const named: RecordAspect[] =
+      aspects(row.entityId) ??
+      (statusOnlyTasks.get(row.entityId) ? ["activity"] : ["detail", "activity"]);
     if (named.length)
       ctx.effects.hint(
         recordHint(
@@ -218,7 +229,15 @@ export async function recordActivities(
     else unplaced.push(task);
   }
   for (const [project, ids] of projects)
-    ctx.effects.hint(workHint(ctx.scope.organizationId, project, ids));
+    ctx.effects.hint(
+      workHint(
+        ctx.scope.organizationId,
+        project,
+        ids,
+        "tasks",
+        ids.every((id) => statusOnlyTasks.get(id)) ? ["status"] : undefined,
+      ),
+    );
   for (const hint of await workChangeHints(ctx.db, ctx.scope.organizationId, unplaced))
     ctx.effects.hint(hint);
   return written.map(({ id, action }) => ({ id, action }));

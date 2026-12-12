@@ -30,9 +30,10 @@ export function useTasksMutation(organizationId: string) {
 type ArchivedPage = Awaited<ReturnType<typeof getProjectArchived>>;
 type TaskData = Awaited<ReturnType<typeof getTask>>;
 type TaskUpdate = Extract<TasksWrite, { action: "updateTask" }>;
+type TaskSummaries = Pick<ProjectData, "tasks">;
 
 /** Patches the project's task item. Its description is in the task's own read. */
-function patchProjectTask(detail: ProjectData, input: TaskUpdate): ProjectData {
+function patchProjectTask<T extends TaskSummaries>(detail: T, input: TaskUpdate): T {
   const { title, status, priority, assigneeActorEntityId, dueDate, labelIds } = input;
   const fields = Object.fromEntries(
     Object.entries({ title, status, priority, assigneeActorEntityId, dueDate, labelIds }).filter(
@@ -61,6 +62,17 @@ function showTaskUpdate(client: QueryClient, input: TaskUpdate) {
     input[field] === undefined || item?.[field] === input[field];
   if (detail && item && !itemFields.every(shown))
     client.setQueryData(projectKey, patchProjectTask(detail, input));
+  for (const [key, inspector] of client.getQueriesData<TaskSummaries>({
+    queryKey: queryKeys.taskInspector(organizationId, projectEntityId),
+  })) {
+    const listed = inspector?.tasks.find((task) => task.entityId === taskEntityId);
+    if (
+      inspector &&
+      listed &&
+      itemFields.some((field) => input[field] !== undefined && listed[field] !== input[field])
+    )
+      client.setQueryData(key, patchProjectTask(inspector, input));
+  }
   const taskKey = queryKeys.task(organizationId, taskEntityId);
   const task = client.getQueryData<TaskData>(taskKey);
   if (description !== undefined && task && task.description !== description)
@@ -83,8 +95,17 @@ export function taskUpdateOptions(
   projectEntityId: string,
 ) {
   const key = queryKeys.project(organizationId, projectEntityId);
+  const inspectors = queryKeys.taskInspector(organizationId, projectEntityId);
   return mutationOptions({
-    meta: { optimistic: [key] },
+    meta: {
+      optimistic: [
+        key,
+        ...client
+          .getQueryCache()
+          .findAll({ queryKey: inspectors })
+          .map((query) => query.queryKey),
+      ],
+    },
     mutationFn: (input: Omit<TaskUpdate, "action" | "organizationId" | "projectEntityId">) =>
       mutateTasks({
         data: { ...input, action: "updateTask", organizationId, projectEntityId },
@@ -94,6 +115,7 @@ export function taskUpdateOptions(
       const { description } = input;
       await Promise.all([
         client.cancelQueries({ queryKey: key }),
+        client.cancelQueries({ queryKey: inspectors }),
         description === undefined ? undefined : client.cancelQueries({ queryKey: taskKey }),
       ]);
       const previous = client.getQueryData<ProjectData>(key);
@@ -107,15 +129,31 @@ export function taskUpdateOptions(
             projectEntityId,
           }),
         );
+      const previousInspectors = client
+        .getQueriesData<TaskSummaries>({ queryKey: inspectors })
+        .filter(([, detail]) => detail?.tasks.some((task) => task.entityId === input.taskEntityId));
+      for (const [inspectorKey, detail] of previousInspectors)
+        if (detail?.tasks.some((task) => task.entityId === input.taskEntityId))
+          client.setQueryData(
+            inspectorKey,
+            patchProjectTask(detail, {
+              ...input,
+              action: "updateTask",
+              organizationId,
+              projectEntityId,
+            }),
+          );
       let previousTask: TaskData | undefined;
       if (description !== undefined) {
         previousTask = client.getQueryData<TaskData>(taskKey);
         if (previousTask) client.setQueryData<TaskData>(taskKey, { ...previousTask, description });
       }
-      return { previous, previousTask };
+      return { previous, previousTask, previousInspectors };
     },
     onError: (_error, input, context) => {
       if (context?.previous) client.setQueryData(key, context.previous);
+      for (const [inspectorKey, detail] of context?.previousInspectors ?? [])
+        if (detail) client.setQueryData(inspectorKey, detail);
       if (context?.previousTask)
         client.setQueryData(
           queryKeys.task(organizationId, input.taskEntityId),

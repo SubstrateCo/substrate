@@ -3,7 +3,7 @@ import { captureScreenshot } from "../test-support/screenshots";
 import { detail, project, select, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
-test("task drafts and the inspector keep unsaved work, outside clicks close it, and a blocking link marks a task blocked", async ({
+test("task drafts and the inspector keep unsaved work, explicit close checks edits, and a blocking link marks a task blocked", async ({
   actors,
   client,
 }) => {
@@ -27,7 +27,7 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     await sender.page.getByRole("button", { name: "Edit task" }).click();
     await sender.page.getByLabel("Task title").fill("Unsaved task title");
     await sender.page
-      .getByRole("button", { name: /^Not started: Other task/ })
+      .getByRole("link", { name: /^Not started: Other task/ })
       .getByText("Other task", { exact: true })
       .click();
     await sender.page.getByRole("button", { name: "Keep editing" }).click();
@@ -48,7 +48,7 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     await expect(sender.page.getByLabel("Project name", { exact: true })).toHaveValue(second.name);
   });
 
-  await test.step("a click outside the task inspector closes it, but controls, drafts and background task changes keep it", async () => {
+  await test.step("outside clicks and background task changes keep the desktop inspector draft", async () => {
     const created = await project(actors.sender);
     const [first] = await Promise.all(
       ["Open task", "Other task"].map((title) =>
@@ -66,7 +66,7 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     const outside = user.page.getByRole("heading", { name: created.name, exact: true });
     await expect(inspector.getByRole("heading", { name: "Open task", exact: true })).toBeVisible();
     await user.page
-      .getByRole("button", { name: /^Not started: Other task/ })
+      .getByRole("link", { name: /^Not started: Other task/ })
       .getByText("Other task", { exact: true })
       .click();
     await expect(inspector.getByRole("heading", { name: "Other task", exact: true })).toBeVisible();
@@ -76,6 +76,8 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     const title = inspector.getByLabel("Task title", { exact: true });
     await title.fill("Unsaved other task");
     await outside.click();
+    await expect(title).toHaveValue("Unsaved other task");
+    await title.press("Escape");
     await user.page.getByRole("button", { name: "Keep editing" }).click();
     await expect(
       user.page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }),
@@ -84,11 +86,13 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     await expect(title).toBeFocused();
     await title.fill("Other task");
     await outside.click();
+    await expect(inspector).toBeVisible();
+    await inspector.getByRole("button", { name: "Close task" }).click();
     await expect(inspector).toHaveCount(0);
     await expect.poll(() => new URL(user.page.url()).searchParams.has("taskId")).toBe(false);
 
     await user.page
-      .getByRole("button", { name: /^Not started: Open task/ })
+      .getByRole("link", { name: /^Not started: Open task/ })
       .getByText("Open task", { exact: true })
       .click();
     await inspector.getByRole("button", { name: "Edit task", exact: true }).click();
@@ -104,7 +108,7 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     });
     await expectChange(user, since, "tasks");
     await expect(
-      user.page.getByRole("button", { name: /^Not started: Background task/ }),
+      user.page.getByRole("link", { name: /^Not started: Background task/ }),
     ).toBeVisible();
     await expect(editor).toHaveValue(draft);
   });
@@ -143,10 +147,10 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
       sender.page.getByRole("group", { name: "Scope: Blocked", exact: true }),
     ).toBeVisible();
     await expect(
-      sender.page.getByRole("button", { name: new RegExp(`^Not started: ${waiting}.*Blocked`) }),
+      sender.page.getByRole("link", { name: new RegExp(`^Not started: ${waiting}.*Blocked`) }),
     ).toBeVisible();
     await expect(
-      sender.page.getByRole("button", { name: new RegExp(`^Not started: ${blocker}`) }),
+      sender.page.getByRole("link", { name: new RegExp(`^Not started: ${blocker}`) }),
     ).toHaveCount(0);
   });
 });
@@ -240,7 +244,7 @@ test("project sharing needs confirmation and revocation removes cached private c
   await captureScreenshot(sender.page, "sharing-project-access");
   await sender.page.getByRole("button", { name: "Close", exact: true }).click();
   await member.page.getByRole("link", { name: created.name, exact: true }).click();
-  await member.page.getByRole("button", { name: new RegExp(`^Not started: ${title}`) }).click();
+  await member.page.getByRole("link", { name: new RegExp(`^Not started: ${title}`) }).click();
   await expect.poll(() => new URL(member.page.url()).searchParams.get("taskId")).toBe(task.id);
   await expect(
     member.page
@@ -253,7 +257,7 @@ test("project sharing needs confirmation and revocation removes cached private c
   const board = member.page.getByRole("region", { name: "Task board", exact: true });
   await expect(board.getByRole("button", { name: /^Change status/ })).toHaveCount(0);
   await expect(board.getByRole("button", { name: /^Add task/ })).toHaveCount(0);
-  await board.getByRole("button", { name: `Open ${title}`, exact: true }).click();
+  await board.getByRole("link", { name: `Open ${title}`, exact: true }).click();
   await expect(member.page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   const since = member.events.length;
   await sender.page.getByRole("button", { name: "Share", exact: true }).click();
@@ -267,6 +271,7 @@ test("project sharing needs confirmation and revocation removes cached private c
   ).toBeVisible();
   await expect(member.page.getByText(title, { exact: true })).toHaveCount(0);
   await expect(member.page.getByRole("link", { name: created.name, exact: true })).toHaveCount(0);
+  await member.page.getByRole("button", { name: "Search", exact: true }).click();
   await member.page.getByRole("combobox", { name: "Search workspace", exact: true }).fill(title);
   await expect(member.page.getByText(`No results for “${title}”`, { exact: true })).toBeVisible();
   await expect(member.page.getByRole("link", { name: `Task: ${title}`, exact: true })).toHaveCount(

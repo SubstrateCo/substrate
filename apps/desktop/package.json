@@ -54,6 +54,8 @@
     ],
     "afterPack": "./scripts/packaging/after-pack.mjs",
     "asarUnpack": [
+      "workspace-cache-worker.mjs",
+      "workspace-cache-migrations/**",
       "harness-worker-entry.mjs",
       "client-storage-migrations/**",
       "node_modules/**/*"

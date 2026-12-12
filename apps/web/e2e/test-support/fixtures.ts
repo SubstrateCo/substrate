@@ -6,7 +6,10 @@ import { realtimeMessage, type RealtimeEvent } from "@substrate/contracts/realti
 import type { ServiceResult } from "@substrate/contracts/result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
-import { provisionVerifiedAccount } from "../../../server/integration/test-support/auth";
+import {
+  provisionAuthRequest,
+  provisionVerifiedAccount,
+} from "../../../server/integration/test-support/auth";
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { protocolRequest } from "./protocol-request";
@@ -197,9 +200,11 @@ export const test = base.extend<
           }),
         );
         requests.push(request);
-        const signedIn = await request.post("/api/auth/sign-in/email", {
-          data: { email: actor.email, password: actor.password },
-        });
+        const signedIn = await provisionAuthRequest(() =>
+          request.post("/api/auth/sign-in/email", {
+            data: { email: actor.email, password: actor.password },
+          }),
+        );
         expect(signedIn.ok(), "The actor signs in to a new session").toBe(true);
         const activated = await request.post("/api/auth/organization/set-active", {
           data: { organizationId: actor.organizationId },
@@ -385,7 +390,7 @@ export async function post<T>(
   const response = await actor.request.post(`/api/v1/${path}`, {
     data: { organizationId: actor.organizationId, ...data },
   });
-  expect(response.ok(), `${path} fixture succeeds`).toBe(true);
+  expect(response.ok(), `${path} fixture succeeds (HTTP ${response.status()})`).toBe(true);
   const result: ServiceResult<T> = await response.json();
   if (!result.success) throw new Error(result.error.message);
   return result.data;

@@ -164,13 +164,13 @@ test("an invalidated context page is not reused", async () => {
   }
 });
 
-test("refreshing one context page reads no historical pages and keeps unchanged rows stable", async () => {
+test("opening and refreshing a context window reads zero unrelated rows and reuses overlapping IDs on open", async () => {
   const client = new QueryClient();
   let title = "Original";
   const { page, requests } = fakeMessagePageServer((id) => pageRow(id, id === "a" ? title : id));
   const current = page("conversation", ["a", "b"]);
   try {
-    const before = await client.query(current);
+    await client.query(page("conversation", ["older", "a"]));
     let reads = 0;
     for (let i = 0; i < 50; i++) {
       const id = `old-${i}`;
@@ -184,6 +184,9 @@ test("refreshing one context page reads no historical pages and keeps unchanged 
         },
       ]);
     }
+    const before = await client.query(current);
+    expect(requests).toEqual([["older", "a"], ["b"]]);
+    expect(before).toEqual([pageRow("a", title), pageRow("b")]);
     title = "Renamed";
     const after = await client.query({ ...current, staleTime: 0 });
     expect(requests.at(-1)).toEqual(["a", "b"]);

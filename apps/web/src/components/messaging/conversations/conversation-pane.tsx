@@ -65,7 +65,6 @@ import { messageThreadId } from "@/lib/messaging/message-navigation";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { messageLocationOptions } from "@/queries/context/links";
-import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
 import { useConversationTarget } from "@/queries/messaging/use-conversation-target";
@@ -157,10 +156,7 @@ export function ConversationPane({
     opening.ready && !messages.isPlaceholderData && (!messageId || !!target.data);
   const [latestVisibleIn, setLatestVisibleIn] = useState<string>();
   const canMarkRead =
-    positionReady &&
-    latestVisibleIn === conversation.id &&
-    !messages.error &&
-    !history.hasPrevious;
+    positionReady && latestVisibleIn === conversation.id && !messages.error && !history.hasPrevious;
   useConversationRead(
     organizationId,
     conversation.id,
@@ -170,7 +166,10 @@ export function ConversationPane({
   const unavailable = resource.status === "unavailable";
   const title = unavailable ? "Conversation unavailable" : conversationName(conversation);
   const agentMembers = conversation.members.filter((member) => member.type === "agent");
-  const members = useConversationMembers(organizationId, conversation);
+  const channel =
+    conversation.kind === "channel"
+      ? { organizationId, conversationId: conversation.id, count: conversation.memberCount }
+      : undefined;
   const memberRemoval = (member: HeaderMember) =>
     canRemoveMember(conversation, userId, member)
       ? {
@@ -189,25 +188,21 @@ export function ConversationPane({
       <UserPlus />
     </IconAction>
   );
-  const headerMembers = members ?? agentMembers;
+  const headerMembers = conversation.members;
+  const count = channel?.count ?? headerMembers.length;
   const canAddMembers = conversation.canManage || canManageOwnAgents(conversation);
   // Below md the conversation header keeps only the call and the More menu, so the name has room.
   const compact = !wide && !subject;
   const onLinkMessage = (id: string) => navigateConversation({ messageId: id });
   const menuItems = (
     <>
-      {compact &&
-        headerMembers.length > 0 &&
-        conversation.kind !== "dm" &&
-        conversation.kind !== "agent_dm" && (
-          <DropdownMenuItem onSelect={() => setPanel("members")}>
-            <Users />
-            Members{" "}
-            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {headerMembers.length}
-            </span>
-          </DropdownMenuItem>
-        )}
+      {compact && count > 0 && conversation.kind !== "dm" && conversation.kind !== "agent_dm" && (
+        <DropdownMenuItem onSelect={() => setPanel("members")}>
+          <Users />
+          Members{" "}
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>
+        </DropdownMenuItem>
+      )}
       {compact && canAddMembers && ["dm", "agent_dm"].includes(conversation.kind) && (
         <DropdownMenuItem onSelect={() => dialog.open({ kind: "addMembers" })}>
           <UserPlus />
@@ -233,6 +228,7 @@ export function ConversationPane({
         <ChannelMeetingAction organizationId={organizationId} conversation={conversation} />
       )}
       <MembersSheet
+        channel={channel}
         open={panel === "members"}
         onOpenChange={closePanel}
         members={headerMembers}
@@ -248,6 +244,7 @@ export function ConversationPane({
         }
       />
       <OrganizationsSheet
+        channel={channel}
         open={panel === "organizations"}
         onOpenChange={closePanel}
         organizations={conversation.organizations}
@@ -398,6 +395,7 @@ export function ConversationPane({
                 <>
                   <ConversationHeader
                     title={title}
+                    channel={channel}
                     visibility={conversation}
                     viewerId={userId}
                     members={headerMembers}

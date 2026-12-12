@@ -4,11 +4,14 @@ import { useTasksMutation } from "@/queries/tasks/mutations";
 import { toast } from "sonner";
 
 /** The name of the person or agent who archived a project or task, if the project lists them. */
-export function archivedByName(detail: ProjectDetail | undefined, actorEntityId?: string | null) {
+export function archivedByName(
+  detail: (Pick<ProjectDetail, "actors"> & Partial<Pick<ProjectDetail, "members">>) | undefined,
+  actorEntityId?: string | null,
+) {
   if (!detail || !actorEntityId) return undefined;
   return (
     detail.actors.find((actor) => actor.entityId === actorEntityId)?.name ??
-    detail.members.find((member) => member.actorEntityId === actorEntityId)?.name
+    detail.members?.find((member) => member.actorEntityId === actorEntityId)?.name
   );
 }
 

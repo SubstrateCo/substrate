@@ -1,11 +1,21 @@
 import { appOrigin } from "./environment.js";
 import { Mailpit } from "./mailpit.js";
-import { expect, type APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
 
 export interface TestAccount {
   name: string;
   email: string;
   password: string;
+}
+
+/** Account fixtures share the test server's local IP. Respect one auth rate-limit window. */
+export async function provisionAuthRequest(send: () => Promise<APIResponse>) {
+  const response = await send();
+  if (response.status() !== 429) return response;
+  const seconds = Number(response.headers()["retry-after"] ?? 10);
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > 15) return response;
+  await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
+  return send();
 }
 
 export async function provisionVerifiedAccount(
@@ -14,10 +24,12 @@ export async function provisionVerifiedAccount(
   account: TestAccount,
 ) {
   const origin = appOrigin;
-  const created = await page.request.post("/api/auth/sign-up/email", {
-    headers: { origin },
-    data: { ...account, callbackURL: "/login" },
-  });
+  const created = await provisionAuthRequest(() =>
+    page.request.post("/api/auth/sign-up/email", {
+      headers: { origin },
+      data: { ...account, callbackURL: "/login" },
+    }),
+  );
   expect(created.ok(), "The test account can sign up").toBe(true);
   const link = await mailpit.link(
     account.email,

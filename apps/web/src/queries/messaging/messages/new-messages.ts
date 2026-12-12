@@ -77,6 +77,12 @@ export async function refreshReplyCount(
   if (!threadId) return false;
   const pages = rootPages(client, location);
   if (!pages.some((query) => query.isActive())) return false;
+  const versions = new Map(
+    pages.map((query) => [
+      query,
+      { data: query.state.dataUpdateCount, error: query.state.errorUpdateCount },
+    ]),
+  );
   const finish = startHistoryPatch(pages);
   try {
     let count: number;
@@ -86,7 +92,25 @@ export async function refreshReplyCount(
       return false;
     }
     if (!shouldApply()) return false;
-    for (const query of rootPages(client, location, { below: count }))
+    const current = rootPages(client, location);
+    if (
+      current.some((query) => {
+        const version = versions.get(query);
+        return (
+          !version ||
+          client.getQueryCache().get(query.queryHash) !== query ||
+          query.state.dataUpdateCount !== version.data ||
+          query.state.errorUpdateCount !== version.error ||
+          query.state.status !== "success" ||
+          query.state.fetchStatus !== "idle" ||
+          query.state.isInvalidated
+        );
+      })
+    )
+      return false;
+    for (const query of current.filter((query) =>
+      messageHistoryCache.read(query)?.some((row) => row.id === threadId && row.replyCount < count),
+    ))
       client.setQueryData<Message[]>(query.queryKey, (rows) =>
         rows?.map((row) =>
           row.id === threadId && row.replyCount < count ? { ...row, replyCount: count } : row,

@@ -1,9 +1,15 @@
+import { hasSavedDrafts } from "../saved-drafts";
+
 type AskToDiscard = (names: readonly string[]) => Promise<boolean>;
 
 type Draft = { ask: AskToDiscard; name?: string; panel: boolean };
 
 const drafts = new Set<Draft>();
-type DraftSource = { entries: () => readonly (readonly [string, string])[] };
+type DraftSource = {
+  entries: () => readonly (readonly [string, string])[];
+  unsavedEntries?: () => readonly (readonly [string, string])[];
+  flush?: () => Promise<void>;
+};
 const sources = new Set<DraftSource>();
 let fallbackAsk: AskToDiscard | undefined;
 
@@ -26,7 +32,10 @@ export function messageDraftText() {
 }
 
 function hasUnsavedDrafts() {
-  return drafts.size > 0 || [...sources].some((source) => source.entries().length > 0);
+  return (
+    drafts.size > 0 ||
+    [...sources].some((source) => (source.unsavedEntries?.() ?? source.entries()).length > 0)
+  );
 }
 
 export function registerUnsavedDraft(ask: AskToDiscard, name?: string, panel = false) {
@@ -41,16 +50,24 @@ export function unsavedDraftNames() {
   return [
     ...new Set([
       ...[...drafts].flatMap((draft) => (draft.name ? [draft.name] : [])),
-      ...[...sources].flatMap((source) => source.entries().map(() => "Message draft")),
+      ...[...sources].flatMap((source) =>
+        (source.unsavedEntries?.() ?? source.entries()).map(() => "Message draft"),
+      ),
     ]),
   ];
 }
 
-export async function confirmDiscardDrafts() {
+export async function confirmDiscardDrafts(reason?: "sign-out") {
+  await Promise.all([...sources].map(async (source) => source.flush?.()));
   const first = [...drafts].at(0);
-  if (!hasUnsavedDrafts()) return true;
+  const purge =
+    reason === "sign-out" &&
+    ([...sources].some((source) => source.entries().length > 0) || (await hasSavedDrafts()));
+  if (!purge && !hasUnsavedDrafts()) return true;
   const ask = fallbackAsk ?? first?.ask;
-  return ask ? ask(unsavedDraftNames()) : false;
+  const names = unsavedDraftNames();
+  if (purge) names.push("Saved message drafts in all workspaces on this device");
+  return ask ? ask(names) : false;
 }
 
 export async function confirmDiscardPanelDrafts() {

@@ -12,10 +12,10 @@ test("a keystroke in one composer notifies that composer, not the thread compose
   expect(drafts.get("org:c1:channel")).toBe("Hello");
 
   drafts.set("org:c1:channel", "Hello");
-  drafts.clear("org:c1:channel", "Hel");
+  drafts.clear("org:c1:channel", { text: "Hel", revision: 3 });
   expect(drafts.get("org:c1:channel")).toBe("Hello");
   expect(notified).toHaveLength(5);
-  drafts.clear("org:c1:channel", "Hello");
+  drafts.clear("org:c1:channel", drafts.capture("org:c1:channel"));
   expect(drafts.get("org:c1:channel")).toBe("");
   expect(notified).toHaveLength(6);
 });
@@ -41,7 +41,7 @@ test("recovery includes conversation and thread drafts even with no mounted comp
     ["org:c1:channel", "Unsent message"],
     ["org:c2:t1", "Unsent reply"],
   ]);
-  drafts.clear("org:c1:channel", "Unsent message");
+  drafts.clear("org:c1:channel", drafts.capture("org:c1:channel"));
   expect(drafts.entries()).toEqual([["org:c2:t1", "Unsent reply"]]);
 });
 
@@ -50,7 +50,8 @@ test("a send completed after access was lost cannot clear a new draft written af
   const key = "org:c1:channel";
   const delivered = Promise.withResolvers<void>();
   drafts.set(key, "Sent before revocation");
-  const completed = delivered.promise.then(() => drafts.clear(key, "Sent before revocation"));
+  const sent = drafts.capture(key);
+  const completed = delivered.promise.then(() => drafts.clear(key, sent));
   drafts.keep(() => false);
   drafts.set(key, "New draft after access returns");
   drafts.set("org:c1:t1", "Independent thread draft");
@@ -58,4 +59,40 @@ test("a send completed after access was lost cannot clear a new draft written af
   await completed;
   expect(drafts.get(key)).toBe("New draft after access returns");
   expect(drafts.get("org:c1:t1")).toBe("Independent thread draft");
+});
+
+test("a late send cannot clear identical text written after revocation", () => {
+  const drafts = createDraftStore();
+  const key = "org:c1:channel";
+  drafts.set(key, "same text");
+  const sent = drafts.capture(key);
+  drafts.keep(() => false);
+  drafts.set(key, "same text");
+  expect(drafts.clear(key, sent)).toBe(false);
+  expect(drafts.get(key)).toBe("same text");
+  expect(drafts.clear(key, drafts.capture(key))).toBe(true);
+  expect(drafts.get(key)).toBe("");
+});
+
+test("editing away and back to the sent text does not erase the new draft", () => {
+  const drafts = createDraftStore();
+  const key = "org:c1:channel";
+  drafts.set(key, "a");
+  const sent = drafts.capture(key);
+  drafts.set(key, "b");
+  drafts.set(key, "a");
+  expect(drafts.clear(key, sent)).toBe(false);
+  expect(drafts.get(key)).toBe("a");
+});
+
+test("late recovery does not overwrite a new edit or revive an explicitly cleared draft", () => {
+  const drafts = createDraftStore();
+  drafts.set("edited", "new");
+  drafts.set("cleared", "");
+  drafts.restore("edited", "old");
+  drafts.restore("cleared", "old");
+  drafts.restore("untouched", "recovered");
+  expect(drafts.get("edited")).toBe("new");
+  expect(drafts.get("cleared")).toBe("");
+  expect(drafts.get("untouched")).toBe("recovered");
 });

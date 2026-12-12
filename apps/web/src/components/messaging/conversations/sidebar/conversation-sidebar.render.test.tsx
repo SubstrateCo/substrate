@@ -25,6 +25,9 @@ await mock.module("@tanstack/react-router", () => ({
   ...router,
   Link: ({ children }: { children: ReactNode }) => <a href="/messages">{children}</a>,
 }));
+await mock.module("@/components/workspace/workspace-scope-context", () => ({
+  useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
+}));
 const { ConversationSidebar } = await import("./conversation-sidebar");
 const { PageLayout } = await import("@/components/layout/page-layout");
 const Providers = await appProviders();

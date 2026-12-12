@@ -40,10 +40,26 @@ await writeFile(
   ].join("\n"),
 );
 await bundlePreload(`${desktop}/dist`);
+const cacheWorker = await Bun.build({
+  entrypoints: [fileURLToPath(new URL("../src/cache/workspace-cache-worker.ts", import.meta.url))],
+  outdir: `${desktop}/dist`,
+  naming: "workspace-cache-worker.mjs",
+  target: "node",
+  format: "esm",
+});
+if (!cacheWorker.success)
+  throw new AggregateError(cacheWorker.logs, "Desktop workspace cache worker build failed.");
 await bundleHarnessWorker(`${desktop}/dist`);
 const harnessDependencies = await stageHarnessProductionAssets(`${desktop}/dist`);
 const { name, version, description, author } = manifest;
 await Promise.all([
+  cp(
+    fileURLToPath(
+      new URL("../../../packages/client-storage/workspace-cache-migrations/", import.meta.url),
+    ),
+    `${desktop}/dist/workspace-cache-migrations`,
+    { recursive: true },
+  ),
   cp(`${desktop}/assets`, `${desktop}/dist/assets`, { recursive: true }),
   cp(`${web}/dist`, `${desktop}/dist/renderer`, { recursive: true }),
   cp(`${desktop}/src/shell/offline.html`, `${desktop}/dist/offline.html`),
