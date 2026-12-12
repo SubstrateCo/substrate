@@ -2,6 +2,7 @@ import {
   mutationOptions,
   MutationObserver,
   queryOptions,
+  replaceEqualDeep,
   skipToken,
   useQuery,
   useQueryClient,
@@ -90,7 +91,8 @@ function unreadPatch(
       client.setQueryData<UnreadRows>(query.queryKey, (current) => {
         if (!current) return current;
         const index = current.findIndex((row) => row.conversationId === conversationId);
-        if (index < 0) return next ? [...current, next] : current;
+        if (index < 0) return next ? [...current, next] : undefined;
+        if (next && replaceEqualDeep(current[index], next) === current[index]) return undefined;
         return next ? current.with(index, next) : current.toSpliced(index, 1);
       });
       return true;

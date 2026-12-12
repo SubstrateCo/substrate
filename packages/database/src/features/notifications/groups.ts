@@ -224,20 +224,22 @@ export function createNotificationGroups(
         conversationId: string | null;
         messageId: string | null;
       }>(sql`
-        WITH eligible AS (${eligible(db, ctx, scope)}), updated AS (
+        WITH eligible AS (
+          SELECT id, created_at, read_at FROM (${eligible(db, ctx, scope)}) visible
+          WHERE group_key = ${groupKey}
+        ), updated AS (
           UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}
           WHERE ${notifications.id} IN (
-            SELECT id FROM eligible WHERE group_key = ${groupKey}
-              AND ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
+            SELECT id FROM eligible WHERE ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
               AND (created_at, id) <= (${at}::timestamptz, ${id}::uuid)
-          ) RETURNING ${notifications.id}, ${notifications.messageId}
+          ) RETURNING ${notifications.messageId}
         ), newest AS (
           SELECT ${messagingMessages.conversationId} AS conversation_id, ${messagingMessages.id} AS id
           FROM ${messagingMessages}
           WHERE ${messagingMessages.id} IN (SELECT message_id FROM updated)
           ORDER BY ${messagingMessages.createdAt} DESC, ${messagingMessages.id} DESC LIMIT 1
         )
-        SELECT EXISTS (SELECT 1 FROM eligible WHERE group_key = ${groupKey}) AS allowed,
+        SELECT EXISTS (SELECT 1 FROM eligible) AS allowed,
           EXISTS (SELECT 1 FROM updated) AS changed,
           (SELECT conversation_id FROM newest) AS "conversationId",
           (SELECT id FROM newest) AS "messageId"

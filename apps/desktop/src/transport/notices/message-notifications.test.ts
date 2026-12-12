@@ -275,6 +275,36 @@ test("a conversation alert closes once its notices are read or leave the feed, a
   expect(state.opened.map(messageOf)).toEqual(["unread"]);
 });
 
+test("a periodic refresh visits each unchanged feed entry once without replaying history", async () => {
+  const rows = Array.from({ length: 50 }, (_, index) => notice(String(index)));
+  const { state, notifications } = harness(rows);
+  await notifications.connect("org");
+  let visits = 0;
+  for (const [index, row] of rows.entries()) {
+    Object.defineProperty(state.rows, index, {
+      get() {
+        visits++;
+        return row;
+      },
+    });
+  }
+  await notifications.reconcile();
+  expect(state.shown).toHaveLength(0);
+  expect(visits).toBe(rows.length);
+});
+
+test("a read and an arrival in one refresh count only the remaining message", async () => {
+  const { state, notifications, open } = harness([]);
+  await notifications.connect("org");
+  state.rows = [notice("one")];
+  await notifications.reconcile();
+  state.rows = [notice("two"), notice("one", { readAt: "2026-01-01T00:00:03.000Z" })];
+  await notifications.reconcile();
+  expect(open().map((entry) => entry.alert.title)).toEqual(["New message"]);
+  await open()[0]!.click();
+  expect(state.opened.map(messageOf)).toEqual(["two"]);
+});
+
 test("new notices in one conversation replace its alert with a count", async () => {
   const { state, notifications, open } = harness([]);
   await notifications.connect("org");
@@ -289,6 +319,8 @@ test("new notices in one conversation replace its alert with a count", async () 
   ];
   await notifications.reconcile();
   expect(open()).toHaveLength(1);
+  await open()[0]!.click();
+  expect(state.opened.map(messageOf)).toEqual(["one"]);
 });
 
 test.each([2, 4])(

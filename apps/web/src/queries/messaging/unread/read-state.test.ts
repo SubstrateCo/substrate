@@ -144,6 +144,34 @@ test("an unread row response makes no write after shouldApply becomes false", as
   }
 });
 
+test("a repeated unread result neither writes the list nor wakes the pane", async () => {
+  const client = new QueryClient();
+  client.setQueryData(unread, [unreadRow("conversation", 1)]);
+  const notify = vi.fn();
+  const stop = watchPaneUnread(client, "org", "conversation")(notify);
+  try {
+    const before = client.getQueryState(unread)!.dataUpdateCount;
+    for (const conversationId of ["conversation", "already-read"]) {
+      expect(
+        await patchConversationUnread(
+          client,
+          { organizationId: "org", conversationId },
+          {
+            load: async () =>
+              conversationId === "conversation" ? [unreadRow(conversationId, 1)] : [],
+          },
+        ),
+      ).toBe(true);
+    }
+    expect(client.getQueryData(unread)).toEqual([unreadRow("conversation", 1)]);
+    expect(client.getQueryState(unread)!.dataUpdateCount - before).toBe(0);
+    expect(notify).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
 test("a newer unread patch wins without making the older response request fallback", async () => {
   const client = new QueryClient();
   const older = Promise.withResolvers<UnreadRow[]>();

@@ -9,6 +9,7 @@ import {
   skipToken,
   type InfiniteData,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
@@ -72,12 +73,6 @@ export type NotificationEvent = Awaited<
 >["items"][number];
 export type GroupRead = { groupKey: string; through: string } | null;
 
-function atOrBefore(cursor: string, through: string) {
-  const event = notificationPosition(cursor);
-  const cutoff = notificationPosition(through);
-  return event.at < cutoff.at || (event.at === cutoff.at && event.id <= cutoff.id);
-}
-
 export function markNotificationGroupsRead(
   client: QueryClient,
   organizationId: string,
@@ -86,49 +81,73 @@ export function markNotificationGroupsRead(
 ) {
   const readAt = read ? new Date().toISOString() : null;
   const timestamp = (previous: string | null) => (read ? (previous ?? readAt) : null);
+  let cutoff: ReturnType<typeof notificationPosition> | undefined;
+  function included(cursor: string) {
+    if (!target || cursor === target.through) return true;
+    cutoff ??= notificationPosition(target.through);
+    const event = notificationPosition(cursor);
+    return event.at < cutoff.at || (event.at === cutoff.at && event.id <= cutoff.id);
+  }
+  const undo: (() => void)[] = [];
+  function write<T>(key: QueryKey, previous: T, next: T) {
+    const cache = client.getQueryCache();
+    const { queryHash } = client.defaultQueryOptions({ queryKey: key });
+    const query = cache.get(queryHash);
+    if (!query) return;
+    const version = query.state.dataUpdateCount + 1;
+    client.setQueryData(key, next);
+    // A failed toggle must not recreate a cleared feed or undo a newer response.
+    undo.push(() => {
+      if (cache.get(queryHash) === query && query.state.dataUpdateCount === version)
+        client.setQueryData(key, previous);
+    });
+  }
   type GroupPage = Awaited<ReturnType<typeof getNotificationGroups>>;
   type Groups = InfiniteData<GroupPage>;
-  const markPage = (page: GroupPage, excludeChanged: boolean) => ({
-    ...page,
-    items: page.items
-      .map((item) => {
-        if (
-          target &&
-          (item.groupKey !== target.groupKey || !atOrBefore(item.newestCursor, target.through))
-        )
-          return item;
-        return { ...item, unreadCount: read ? 0 : item.count, readAt: timestamp(item.readAt) };
-      })
-      .filter((item) => !excludeChanged || (read ? item.unreadCount > 0 : item.unreadCount === 0)),
-  });
   const lists = queryKeys.notificationGroupLists(organizationId);
-  for (const [key] of client.getQueriesData<Groups>({ queryKey: lists })) {
+  for (const [key, feed] of client.getQueriesData<Groups>({ queryKey: lists })) {
+    if (!feed) continue;
     const excludeChanged = key[lists.length] === (read ? "unread" : "read");
-    client.setQueryData<Groups>(
-      key,
-      (feed) =>
-        feed && {
-          ...feed,
-          pages: feed.pages.map((page) => markPage(page, excludeChanged)),
-        },
-    );
+    const pages = feed.pages.map((page) => {
+      let items: NotificationGroup[] | undefined;
+      for (let i = page.items.length - 1; i >= 0; i--) {
+        const item = page.items[i]!;
+        if (target && item.groupKey !== target.groupKey) continue;
+        const unreadCount = read ? 0 : item.count;
+        const at = timestamp(item.readAt);
+        if (!excludeChanged && item.unreadCount === unreadCount && at === item.readAt) continue;
+        if (!included(item.newestCursor)) continue;
+        items ??= page.items.slice();
+        if (excludeChanged) items.splice(i, 1);
+        else items[i] = { ...item, unreadCount, readAt: at };
+      }
+      return items ? { ...page, items } : page;
+    });
+    if (pages.some((page, i) => page !== feed.pages[i])) write(key, feed, { ...feed, pages });
   }
   type Events = InfiniteData<Awaited<ReturnType<typeof getNotificationGroupEvents>>>;
-  client.setQueriesData<Events>(
-    { queryKey: queryKeys.notificationEvents(organizationId, target?.groupKey) },
-    (feed) =>
-      feed && {
-        ...feed,
-        pages: feed.pages.map((page) => ({
-          ...page,
-          items: page.items.map((item) =>
-            !target || atOrBefore(item.eventCursor, target.through)
-              ? { ...item, readAt: timestamp(item.readAt) }
-              : item,
-          ),
-        })),
-      },
-  );
-  if (!read || target === null)
-    client.setQueryData(notificationUnreadOptions(organizationId).queryKey, { unread: !read });
+  const events = queryKeys.notificationEvents(organizationId, target?.groupKey);
+  for (const [key, feed] of client.getQueriesData<Events>({ queryKey: events })) {
+    if (!feed) continue;
+    const pages = feed.pages.map((page) => {
+      let items: NotificationEvent[] | undefined;
+      for (const [i, item] of page.items.entries()) {
+        const at = timestamp(item.readAt);
+        if (at === item.readAt || !included(item.eventCursor)) continue;
+        items ??= page.items.slice();
+        items[i] = { ...item, readAt: at };
+      }
+      return items ? { ...page, items } : page;
+    });
+    if (pages.some((page, i) => page !== feed.pages[i])) write(key, feed, { ...feed, pages });
+  }
+  if (!read || target === null) {
+    const key = notificationUnreadOptions(organizationId).queryKey;
+    const previous = client.getQueryData(key);
+    if (!previous) client.setQueryData(key, { unread: !read });
+    else if (previous.unread !== !read) write(key, previous, { unread: !read });
+  }
+  return () => {
+    for (const restore of undo) restore();
+  };
 }

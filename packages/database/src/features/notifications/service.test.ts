@@ -16,6 +16,7 @@ import {
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
+import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { listActivity } from "../activity/activity";
@@ -211,6 +212,43 @@ test("marking a thread group read reads the thread through its newest marked rep
     unreadCount: before!.unreadCount - 1,
     firstUnreadMessageId: before!.firstUnreadMessageId,
   });
+});
+
+test("marking a single group read keeps unrelated alerts out of the shared eligibility set", async () => {
+  const { alice, project } = await setup();
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Selected" });
+  const other = await alice.tasks.create({ projectEntityId: project.entityId, title: "Other" });
+  await f.db.delete(notifications);
+  await f.db.insert(notifications).values(
+    Array.from({ length: 101 }, (_, i) => ({
+      organizationId: f.orgA,
+      recipientActorEntityId: f.alice,
+      entityId: i ? other.entityId : task.entityId,
+      kind: "assignment" as const,
+      eventKey: `notice-${i}`,
+    })),
+  );
+  const group = (await feed("alice").groups({ filter: "all", limit: 2 })).items.find(
+    (item) => item.entityId === task.entityId,
+  )!;
+  const recorded = recordQueries();
+  await createFeedService(recorded.db, { userId: "alice", organizationId: f.orgA }).markGroupRead({
+    groupKey: group.groupKey,
+    through: group.newestCursor,
+  });
+  const remaining = await feed("alice").groups({ filter: "unread", limit: 2 });
+  expect(remaining.items.map((item) => [item.entityId, item.unreadCount])).toEqual([
+    [other.entityId, 100],
+  ]);
+  // Repeat the now-idempotent update to measure both consumers of the eligible rows.
+  const index = recorded.queries.findIndex((query) => query.includes('UPDATE "notifications"'));
+  const plan = await explainAnalyze(recorded.queries[index]!, recorded.parameters[index]!);
+  expect(
+    rowsVisited(
+      plan,
+      (node) => node["Node Type"] === "CTE Scan" && !!node.Alias?.startsWith("eligible"),
+    ),
+  ).toBeLessThanOrEqual(2);
 });
 
 test("work groups use entity identity, page tied timestamps after a deleted anchor, and check current access", async () => {

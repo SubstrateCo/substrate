@@ -102,44 +102,17 @@ export function createMessageNotifications(
         baseline(id, epoch, rows);
         return;
       }
-      const unread = new Set(rows.flatMap((row) => (row.readAt ? [] : [row.id])));
-      const arrivals = [...rows]
-        .reverse()
-        .filter((row) => !seen.has(row.id) && row.createdAt >= newest)
-        .filter((row) => row.alert && !row.readAt && noticeTarget(row, id));
-      const saturated = alerts.saturated();
-      const burst = new Set(arrivals.map(groupOf)).size > 1 || (arrivals.length > 0 && saturated);
-      if (burst) {
-        const ids = new Set(arrivals.map((row) => row.id));
-        for (const [key, group] of groups) {
-          for (const groupId of group.ids) if (unread.has(groupId)) ids.add(groupId);
-          if (key !== "summary") {
-            group.dismiss();
-            groups.delete(key);
-          }
-        }
-        summary(id, epoch, ids, rows);
-      } else {
-        const batches = new Map<string, { row: MessageNotice; ids: Set<string> }>();
-        for (const row of arrivals) {
-          const key = groups.has("summary") ? "summary" : groupOf(row);
-          const ids = batches.get(key)?.ids ?? new Set(groups.get(key)?.ids ?? []);
-          batches.set(key, { row, ids: ids.add(row.id) });
-        }
-        for (const [key, { row, ids }] of batches) {
-          if (key === "summary") {
-            summary(id, epoch, ids, rows);
-            continue;
-          }
-          const target = noticeTarget(row, id)!;
-          alerts.display(key, ids, preview(rows, ids), async () => {
-            if (!current(epoch)) return;
-            await feed.refresh(async (signal) => {
-              const latest = await options.read(id, signal);
-              if (current(epoch) && latest.some((item) => item.id === row.id)) options.open(target);
-            });
-          });
-        }
+      const unread = new Set<string>();
+      const arrivals: MessageNotice[] = [];
+      const nextSeen = new Set<string>();
+      let latestAt = newest;
+      for (const row of rows) {
+        nextSeen.add(row.id);
+        if (row.createdAt > latestAt) latestAt = row.createdAt;
+        if (row.readAt) continue;
+        unread.add(row.id);
+        if (seen.has(row.id) || row.createdAt < newest) continue;
+        if (row.alert && noticeTarget(row, id)) arrivals.push(row);
       }
       for (const [key, group] of groups) {
         for (const groupId of group.ids) if (!unread.has(groupId)) group.ids.delete(groupId);
@@ -147,8 +120,41 @@ export function createMessageNotifications(
         group.dismiss();
         groups.delete(key);
       }
-      newest = rows.reduce((at, row) => (row.createdAt > at ? row.createdAt : at), newest);
-      seen = new Set(rows.map((row) => row.id));
+      // The feed is newest first. A non-burst batch has only one destination.
+      const row = arrivals.at(0);
+      const burst =
+        row && (alerts.saturated() || arrivals.some((item) => groupOf(item) !== groupOf(row)));
+      if (burst) {
+        const ids = new Set(arrivals.map((row) => row.id));
+        for (const [key, group] of groups) {
+          for (const groupId of group.ids) ids.add(groupId);
+          if (key !== "summary") {
+            group.dismiss();
+            groups.delete(key);
+          }
+        }
+        summary(id, epoch, ids, rows);
+      } else if (row) {
+        const key = groups.has("summary") ? "summary" : groupOf(row);
+        const ids = new Set(groups.get(key)?.ids);
+        for (const item of arrivals) ids.add(item.id);
+        if (key === "summary") {
+          summary(id, epoch, ids, rows);
+        } else {
+          alerts.display(key, ids, preview(rows, ids), async () => {
+            if (!current(epoch)) return;
+            await feed.refresh(async (signal) => {
+              const latest = await options.read(id, signal);
+              if (!current(epoch)) return;
+              const remaining = latest.find((item) => ids.has(item.id) && !item.readAt);
+              const target = remaining && noticeTarget(remaining, id);
+              if (target) options.open(target);
+            });
+          });
+        }
+      }
+      newest = latestAt;
+      seen = nextSeen;
     });
   }
   return { connect, disconnect, receive, reconcile };

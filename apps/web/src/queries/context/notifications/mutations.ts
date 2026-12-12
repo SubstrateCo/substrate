@@ -27,10 +27,13 @@ export function readNotificationsOptions(
         : api.markAllRead({ data: { organizationId } }),
     onMutate: async (target) => {
       await client.cancelQueries({ queryKey: queryKeys.notifications(organizationId) });
-      markNotificationGroupsRead(client, organizationId, target);
+      return markNotificationGroupsRead(client, organizationId, target);
     },
-    onSuccess: () => refreshAfterRead(client, organizationId),
-    onError: () => invalidateTargets(client, domainTargets("notifications", organizationId)),
+    onSuccess: (_result, target) => refreshAfterRead(client, organizationId, target),
+    onError: (_error, _target, rollback) => {
+      rollback?.();
+      return invalidateTargets(client, domainTargets("notifications", organizationId));
+    },
   });
 }
 
@@ -39,9 +42,15 @@ export function readNotificationsOptions(
  * attention on every device, this one included while realtime is live; a read that changed
  * nothing left them as they were. Without live realtime the reader refreshes them itself.
  */
-function refreshAfterRead(client: QueryClient, organizationId: string) {
+function refreshAfterRead(client: QueryClient, organizationId: string, target: GroupRead) {
   if (realtimeHealth.isLive(organizationId)) return;
-  return invalidateTargets(client, domainTargets("notifications", organizationId));
+  // Only reading a thread group can also advance its message read position.
+  return invalidateTargets(client, [
+    ...domainTargets("notifications", organizationId),
+    ...(target?.groupKey.startsWith("thread:")
+      ? domainTargets("messaging", organizationId, undefined, "read")
+      : []),
+  ]);
 }
 
 export function useReadNotifications(organizationId: string) {
@@ -79,17 +88,13 @@ export function setNotificationReadOptions(client: QueryClient, organizationId: 
     onMutate: async (target) => {
       const notifications = queryKeys.notifications(organizationId);
       await client.cancelQueries({ queryKey: notifications });
-      const snapshot = client.getQueriesData({ queryKey: notifications });
-      markNotificationGroupsRead(client, organizationId, target, target.read);
-      return { snapshot };
+      return markNotificationGroupsRead(client, organizationId, target, target.read);
     },
-    onError: (_error, _target, context) => {
-      for (const [key, data] of context?.snapshot ?? []) client.setQueryData(key, data);
-    },
-    onSettled: (_result, error) =>
+    onError: (_error, _target, rollback) => rollback?.(),
+    onSettled: (_result, error, target) =>
       error
         ? invalidateTargets(client, domainTargets("notifications", organizationId))
-        : refreshAfterRead(client, organizationId),
+        : refreshAfterRead(client, organizationId, target.read ? target : null),
   });
 }
 

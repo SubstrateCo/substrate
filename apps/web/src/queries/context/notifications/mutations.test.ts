@@ -50,6 +50,43 @@ test("a committed group read asks the server for the dot again instead of waitin
   }
 });
 
+test("without realtime a thread read reconciles the message badge only for its workspace", async () => {
+  const client = new QueryClient();
+  const key = queryKeys.messageUnread("org");
+  const other = queryKeys.messageUnread("other");
+  client.setQueryData(other, ["untouched"]);
+  let reads = 0;
+  const load = async () => {
+    reads++;
+    return [];
+  };
+  const stop = new QueryObserver(client, {
+    queryKey: key,
+    initialData: ["thread"],
+    staleTime: Infinity,
+    queryFn: load,
+  }).subscribe(() => {});
+  try {
+    const mutation = new MutationObserver(
+      client,
+      readNotificationsOptions(client, "org", {
+        markGroupRead: async () => null,
+        markAllRead: async () => null,
+      }),
+    );
+    const through = JSON.stringify({ at: "2026-11-10T10:00:00.000001Z", id: crypto.randomUUID() });
+    await mutation.mutate({ groupKey: `entity:${crypto.randomUUID()}`, through });
+    expect(reads).toBe(0);
+    await mutation.mutate({ groupKey: `thread:${crypto.randomUUID()}`, through });
+    expect(reads).toBe(1);
+    expect(client.getQueryData(key)).toEqual([]);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
 test("mark all reconciles the unread dot with notifications arriving during the request", async () => {
   const client = new QueryClient();
   const dot = new QueryObserver(client, {
