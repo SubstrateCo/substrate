@@ -4,14 +4,14 @@ import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 import { navigationTarget } from "../navigation.ts";
 import { trustedSender } from "../trusted-sender.ts";
 import { createScreenCaptureIntent } from "./intent.ts";
-import { createScreenCaptureSelection } from "./selection.ts";
+import { createScreenCaptureSelection, stageCaptureSources } from "./selection.ts";
 import {
   desktopCapturer,
   ipcMain,
   systemPreferences,
   type BrowserWindow,
-  type DesktopCapturerSource,
   type Session,
+  type Video,
   type WebFrameMain,
 } from "electron";
 
@@ -22,7 +22,7 @@ export function configureScreenCapture(
 ) {
   const appContents = () =>
     getWindows().flatMap((window) => (window && !window.isDestroyed() ? [window.webContents] : []));
-  const selection = createScreenCaptureSelection<WebFrameMain, DesktopCapturerSource>();
+  const selection = createScreenCaptureSelection<WebFrameMain, Video>();
   const intent = createScreenCaptureIntent<WebFrameMain>();
   const failures = new WeakMap<WebFrameMain, mediaIPC.ScreenCaptureFailure>();
   let choosing = false;
@@ -106,10 +106,7 @@ export function configureScreenCapture(
       if (mainFrame && !inPlace) selection.cancel();
     };
     const cancel = () => selection.cancel();
-    const complete = (
-      source: DesktopCapturerSource | undefined,
-      failure?: mediaIPC.ScreenCaptureFailure,
-    ) => {
+    const complete = (source: Video | undefined, failure?: mediaIPC.ScreenCaptureFailure) => {
       if (settled) return;
       settled = true;
       choosing = false;
@@ -124,7 +121,7 @@ export function configureScreenCapture(
       }
     };
     const timeout = setTimeout(() => selection.cancel("timed-out"), 60_000);
-    const available: DesktopCapturerSource[] = [];
+    const available: Video[] = [];
     const requestId = selection.begin(frame, available, current, complete);
     if (!requestId) {
       choosing = false;
@@ -156,15 +153,9 @@ export function configureScreenCapture(
           );
           return;
         }
-        available.push(...sources);
         const payload: mediaIPC.ScreenCaptureRequest = {
           requestId,
-          sources: sources.map((source) => ({
-            id: source.id,
-            kind: source.id.startsWith("screen:") ? "screen" : "window",
-            name: source.name,
-            thumbnail: source.thumbnail.toDataURL(),
-          })),
+          sources: stageCaptureSources(available, sources),
           systemAudio: false,
         };
         frame.send(mediaIPC.screenCaptureRequestChannel, payload);

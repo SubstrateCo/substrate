@@ -50,7 +50,8 @@ test("query, scope and ID filters narrow stored memory without dropping the priv
 
 test("an oversized Unicode entry continues across bounded pages without losing text", () => {
   const original = {
-    ...entry(1, "\u{10ffff}".repeat(1000)),
+    // Control characters expand to six bytes in JSON. Put astral text at the page boundary.
+    ...entry(1, "\u0001".repeat(1930) + "\u{10ffff}".repeat(35)),
     scope: { kind: "subscription" as const, id: crypto.randomUUID() },
   };
   let cursor: string | undefined;

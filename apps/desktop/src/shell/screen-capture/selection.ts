@@ -1,6 +1,26 @@
-import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
+import type {
+  ScreenCaptureFailure,
+  ScreenCaptureRequest,
+} from "@substrate/contracts/desktop/media-ipc";
 
+import type { Video } from "electron";
 import { randomUUID } from "node:crypto";
+
+export function stageCaptureSources(
+  available: Video[],
+  sources: readonly (Video & { thumbnail: { toDataURL(): string } })[],
+): ScreenCaptureRequest["sources"] {
+  return sources.map(({ id, name, thumbnail }) => {
+    // Electron needs only the video identity after the preview is sent to the picker.
+    available.push({ id, name });
+    return {
+      id,
+      kind: id.startsWith("screen:") ? "screen" : "window",
+      name,
+      thumbnail: thumbnail.toDataURL(),
+    };
+  });
+}
 
 export function createScreenCaptureSelection<Frame, Source extends { id: string }>() {
   let pending:

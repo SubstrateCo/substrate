@@ -1,4 +1,7 @@
-import { profileAngle } from "./bodies.ts";
+import { PROFILE_SAMPLES, profileAngle } from "./bodies.ts";
+
+const dx = Array.from({ length: PROFILE_SAMPLES }, (_, i) => Math.cos(profileAngle(i)));
+const dy = Array.from({ length: PROFILE_SAMPLES }, (_, i) => Math.sin(profileAngle(i)));
 
 export function fmt(value: number): number {
   return Math.round(value * 100) / 100;
@@ -23,26 +26,37 @@ export function fmtText(value: number): string {
 
 export function radialPath(radii: readonly number[], radius: number): string {
   const count = radii.length;
-  const xs = Array.from<number>({ length: count });
-  const ys = Array.from<number>({ length: count });
+  // Slide a four-point window around the closed curve instead of storing two coordinate arrays.
+  const last = count - 1;
+  const first = (radii[0] ?? 0) * radius;
+  const second = count > 1 ? (radii[1] ?? 0) * radius : first;
+  let prevX = (radii[last] ?? 0) * radius * (dx[last] ?? 1);
+  let prevY = (radii[last] ?? 0) * radius * (dy[last] ?? 0);
+  let x = first;
+  let y = 0;
+  let nextX = count > 1 ? second * dx[1]! : first;
+  let nextY = count > 1 ? second * dy[1]! : 0;
+  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+  const parts = new Array<string>(count + 2);
+  parts[0] = `M${fmtText(x)} 0`;
   for (let i = 0; i < count; i++) {
-    const a = profileAngle(i);
-    const r = (radii[i] ?? 0) * radius;
-    xs[i] = r * Math.cos(a);
-    ys[i] = r * Math.sin(a);
+    const j = (i + 2) % count;
+    const r = (radii[j] ?? 0) * radius;
+    const afterX = r * (dx[j] ?? 1);
+    const afterY = r * (dy[j] ?? 0);
+    const c1x = x + (nextX - prevX) / 6;
+    const c1y = y + (nextY - prevY) / 6;
+    const c2x = nextX - (afterX - x) / 6;
+    const c2y = nextY - (afterY - y) / 6;
+    parts[i + 1] =
+      `C${fmtText(c1x)} ${fmtText(c1y)} ${fmtText(c2x)} ${fmtText(c2y)} ${fmtText(nextX)} ${fmtText(nextY)}`;
+    prevX = x;
+    prevY = y;
+    x = nextX;
+    y = nextY;
+    nextX = afterX;
+    nextY = afterY;
   }
-  const x = (i: number) => xs[(i + count) % count] ?? 0;
-  const y = (i: number) => ys[(i + count) % count] ?? 0;
-  const parts = [`M${fmt(x(0))} ${fmt(y(0))}`];
-  for (let i = 0; i < count; i++) {
-    const c1x = x(i) + (x(i + 1) - x(i - 1)) / 6;
-    const c1y = y(i) + (y(i + 1) - y(i - 1)) / 6;
-    const c2x = x(i + 1) - (x(i + 2) - x(i)) / 6;
-    const c2y = y(i + 1) - (y(i + 2) - y(i)) / 6;
-    parts.push(
-      `C${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(x(i + 1))} ${fmt(y(i + 1))}`,
-    );
-  }
-  parts.push("Z");
+  parts[count + 1] = "Z";
   return parts.join("");
 }

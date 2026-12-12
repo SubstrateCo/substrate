@@ -38,18 +38,21 @@ export function requireHomedHere(catalog: AgentCatalog, agentId: string) {
   return agent;
 }
 
+export function homedAgents(catalog: AgentCatalog) {
+  const home = new Set<string>();
+  for (const entry of catalog.runSettings) {
+    if (entry.homeDevice?.current) home.add(entry.agentId);
+  }
+  return catalog.agents.filter((agent) => home.has(agent.id));
+}
+
 /** The agents homed on this desktop, by the organization each one works in. */
 export function homedAgentsByOrganization(catalog: AgentCatalog) {
-  const home = new Set(
-    catalog.runSettings.filter((entry) => entry.homeDevice?.current).map((entry) => entry.agentId),
-  );
   const organizations = new Map<string, AgentCatalog["agents"]>();
-  for (const agent of catalog.agents) {
-    if (!home.has(agent.id)) continue;
-    organizations.set(agent.organizationId, [
-      ...(organizations.get(agent.organizationId) ?? []),
-      agent,
-    ]);
+  for (const agent of homedAgents(catalog)) {
+    const group = organizations.get(agent.organizationId);
+    if (group) group.push(agent);
+    else organizations.set(agent.organizationId, [agent]);
   }
   return organizations;
 }

@@ -52,6 +52,7 @@ import { createMcpApiProxy } from "../mcp/mcp-api-proxy.ts";
 import { HarnessWorkerError, type HarnessWorker } from "../worker/protocol.ts";
 import {
   AgentNotHomedHere,
+  homedAgents,
   homedAgentsByOrganization,
   prepareLocalInput,
   requireHomedHere,
@@ -447,15 +448,8 @@ export function createHarnessController(options: {
   async function dueForUpdates(target: HarnessWorker, catalog: AgentCatalog) {
     const now = Date.now();
     const due: AgentCatalog["agents"] = [];
-    for (const agent of catalog.agents) {
-      if (
-        !agent.enabled ||
-        !catalog.runSettings.some(
-          (setting) => setting.agentId === agent.id && setting.homeDevice?.current,
-        ) ||
-        (nextSkillScan.get(agent.id) ?? 0) > now
-      )
-        continue;
+    for (const agent of homedAgents(catalog)) {
+      if (!agent.enabled || (nextSkillScan.get(agent.id) ?? 0) > now) continue;
       const packages = await target
         .request("scanSkillPackages", {
           organizationId: agent.organizationId,

@@ -178,6 +178,7 @@ port.on(
           log = (event, fields) => write(event, { ...diagnosticContext.getStore(), ...fields });
           const initialized = await createHarnessHost({
             accountDirectory: data.value,
+            resumeConfigurations: data.resume,
             log,
             onAuthChange: (harness) => port.postMessage({ authChanged: harness }),
             onStatusChange: (harness) => port.postMessage({ statusChanged: harness }),
@@ -190,7 +191,7 @@ port.on(
           host = initialized;
           initialized.subscribe((event) => port.postMessage({ event }));
           // Populate CLI snapshots before a renderer opens agent creation. No ACP peers yet.
-          void initialized.inspect();
+          if (!data.resume) void initialized.inspect();
           return undefined;
         }
         if (!host) throw new HarnessWorkerError("not-initialized");

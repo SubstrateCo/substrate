@@ -41,6 +41,7 @@ export function updateInstallMode(platform: NodeJS.Platform, packaged: boolean):
 
 export function createDesktopUpdater(options: {
   engine: UpdateEngine | undefined;
+  cacheReady?: Promise<void>;
   install: UpdateInstall;
   appVersion: string;
   releasePage: (version: string) => string;
@@ -125,6 +126,7 @@ export function createDesktopUpdater(options: {
     const previous = state;
     if (manual) set({ status: "checking" });
     try {
+      if (options.cacheReady) await options.cacheReady;
       const result = await engine.checkForUpdates();
       result?.downloadPromise?.catch(() => {});
       if (state.status === "checking") set(previous);

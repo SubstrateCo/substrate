@@ -5,6 +5,7 @@ import type { DiagnosticLog } from "../app/diagnostic-log.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime/events.ts";
 import { createInstallPreparation } from "./install-preparation.ts";
+import { removeInstalledDownload } from "./installer-cache.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
 import { createDesktopUpdater, updateInstallMode } from "./updater.ts";
 import {
@@ -18,6 +19,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 function readReleaseRepository() {
   try {
@@ -79,7 +81,18 @@ export function setupDesktopUpdates(options: {
       for (const preparation of preparations.values()) preparation.cancel();
     }
   }
+  const local = process.env.LOCALAPPDATA;
+  const cacheReady =
+    install === "automatic" &&
+    process.platform === "win32" &&
+    process.argv.includes("--updated") &&
+    local
+      ? removeInstalledDownload(join(local, "@substratedesktop-updater")).catch(() => {
+          // A missing or locked installer must not prevent the next update.
+        })
+      : undefined;
   const updater = createDesktopUpdater({
+    cacheReady,
     // The getter constructs the platform updater, so only touch it when updates can run.
     engine: install === "unavailable" ? undefined : electronUpdater.autoUpdater,
     install,

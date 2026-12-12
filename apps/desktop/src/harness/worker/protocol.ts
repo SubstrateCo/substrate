@@ -1,12 +1,12 @@
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
-import type { HarnessErrorCode } from "@substrate/contracts/harness-runtime";
+import type { HarnessConfiguration, HarnessErrorCode } from "@substrate/contracts/harness-runtime";
 import type { RuntimeHarnessHost } from "@substrate/harness-runtime";
 
 type HostMethods = Omit<RuntimeHarnessHost, "subscribe">;
 type HarnessWorkerMethod = Exclude<keyof HostMethods, "dispose">;
 
 export type HarnessWorkerCall =
-  | { method: "initialize"; value: string }
+  | { method: "initialize"; value: string; resume?: HarnessConfiguration[] }
   | {
       [Method in keyof HostMethods]: { method: Method } & (Parameters<
         HostMethods[Method]

@@ -35,8 +35,8 @@ export type IconFetch = (
   init: { signal: AbortSignal; redirect: RequestRedirect },
 ) => Promise<Response>;
 
-const dataUri = (mimeType: string, bytes: Uint8Array) =>
-  `data:${mimeType};base64,${Buffer.from(bytes).toString("base64")}`;
+const dataUri = (mimeType: string, bytes: Buffer) =>
+  `data:${mimeType};base64,${bytes.toString("base64")}`;
 
 /**
  * The icon as a small data URI, so the renderer never loads images from a server. Only HTTPS
@@ -51,8 +51,9 @@ export async function iconDataUri(icon: Icon, send: IconFetch = fetch, origin?: 
   const inline = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(icon.src);
   if (inline) {
     const mimeType = imageTypes.get(inline[1]!.toLowerCase());
+    if (!mimeType || inline[2]!.length > 4 * Math.ceil(maxIconBytes / 3)) return undefined;
     const bytes = Buffer.from(inline[2]!, "base64");
-    return mimeType && bytes.length <= maxIconBytes ? dataUri(mimeType, bytes) : undefined;
+    return bytes.length <= maxIconBytes ? dataUri(mimeType, bytes) : undefined;
   }
   if (!URL.canParse(icon.src)) return undefined;
   const url = new URL(icon.src);
@@ -62,11 +63,25 @@ export async function iconDataUri(icon: Icon, send: IconFetch = fetch, origin?: 
     signal: AbortSignal.timeout(fetchTimeoutMs),
     redirect: "error",
   }).catch(() => undefined);
-  if (!response?.ok) return undefined;
+  if (!response?.body) return undefined;
   const declared = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   const mimeType = declared && imageTypes.get(declared);
   const length = Number(response.headers.get("content-length") ?? 0);
-  if (!mimeType || length > maxIconBytes) return undefined;
-  const bytes = new Uint8Array(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
-  return bytes.length && bytes.length <= maxIconBytes ? dataUri(mimeType, bytes) : undefined;
+  if (!response.ok || !mimeType || length > maxIconBytes) {
+    await response.body.cancel().catch(() => {});
+    return undefined;
+  }
+  // Content-Length can be absent or describe compressed bytes. Early return cancels the stream.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
+      if (size > maxIconBytes) return undefined;
+      if (chunk.byteLength) chunks.push(chunk);
+    }
+  } catch {
+    return undefined;
+  }
+  return size ? dataUri(mimeType, Buffer.concat(chunks, size)) : undefined;
 }

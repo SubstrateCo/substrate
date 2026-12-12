@@ -19,9 +19,9 @@ import {
   useLiveRefs,
   type AgentAvatarHandle,
 } from "../render/hooks.ts";
-import { FRAGMENT_SLOTS, LAYERS } from "../render/paint.ts";
+import { LAYERS } from "../render/paint.ts";
 import { acquirePageSignals, pageSignals } from "../runtime/page-signals.ts";
-import { avatarStride, subscribeFrames, type FrameTask } from "../runtime/ticker.ts";
+import { subscribeFrames, webFrameSchedule, type FrameTask } from "../runtime/ticker.ts";
 import { observeVisibility } from "../runtime/visibility.ts";
 import { collectNodes, FrameWriter } from "./frame-writer.ts";
 import { readLook, type LookOptions, type LookTarget } from "./look.ts";
@@ -154,15 +154,14 @@ function AgentAvatarView(props: AgentAvatarProps) {
     };
 
     const task: FrameTask = {
-      phase: hashSeed(initial.seed) % 2,
-      every: (running) => avatarStride(options().size, running),
+      due: webFrameSchedule(hashSeed(initial.seed), () => options().size),
       read: () => {
         env.look = readLook(svg, options());
       },
       write: (now) => render(now, false),
     };
 
-    let visible = true;
+    let visible = false;
     let unsubscribe: (() => void) | null = null;
     const refresh = () => {
       const running = visible && options().live;
@@ -175,13 +174,10 @@ function AgentAvatarView(props: AgentAvatarProps) {
     };
     refreshRef.current = refresh;
 
-    render(performance.now(), !(initial.input.body === "lumen" && initial.live));
     const unobserve = observeVisibility(svg, (isVisible) => {
       visible = isVisible;
       refresh();
     });
-    refresh();
-
     return () => {
       unobserve();
       unsubscribe?.();
@@ -235,7 +231,6 @@ function AgentAvatarView(props: AgentAvatarProps) {
         style={{ display: "block", overflow: "visible", width: size, height: size }}
       >
         <g data-part="group">
-          <FragmentSlots layer="back" />
           <path data-part="body" fill={palette.from} />
           <path
             data-part="outline"
@@ -246,7 +241,6 @@ function AgentAvatarView(props: AgentAvatarProps) {
           {[0, 1].map((i) => (
             <path key={`eye-${i}`} data-part="eye" strokeLinecap="round" strokeLinejoin="round" />
           ))}
-          <FragmentSlots layer="front" />
         </g>
         {[0, 1, 2].map((i) => (
           <path
@@ -264,11 +258,3 @@ function AgentAvatarView(props: AgentAvatarProps) {
 }
 
 export const AgentAvatar = memo(AgentAvatarView);
-
-function FragmentSlots({ layer }: { layer: string }) {
-  return FRAGMENT_SLOTS.map((i) => (
-    <g key={i} data-part={`fragment-${layer}`} opacity={0}>
-      <path data-part="fragment-body" />
-    </g>
-  ));
-}

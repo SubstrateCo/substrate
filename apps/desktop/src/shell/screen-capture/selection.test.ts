@@ -1,7 +1,8 @@
 import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
 
-import { createScreenCaptureSelection } from "./selection.ts";
+import { createScreenCaptureSelection, stageCaptureSources } from "./selection.ts";
 import { describe, expect, test } from "bun:test";
+import type { Video } from "electron";
 
 function fixture() {
   const selection = createScreenCaptureSelection<object, { id: string }>();
@@ -23,6 +24,23 @@ function fixture() {
 }
 
 describe("screen source selection", () => {
+  test("the picker gets every preview but the pending grant retains zero native thumbnails", () => {
+    const available: Video[] = [];
+    const sources = Array.from({ length: 30 }, (_, index) => ({
+      id: index ? `window:${index}` : "screen:0",
+      name: `Source ${index}`,
+      thumbnail: { toDataURL: () => `preview:${index}` },
+    }));
+    const previews = stageCaptureSources(available, sources);
+    expect(previews.map((entry) => entry.thumbnail)).toEqual(
+      sources.map((_, index) => `preview:${index}`),
+    );
+    expect(previews[0]?.kind).toBe("screen");
+    expect(previews[29]?.kind).toBe("window");
+    expect(available.filter((entry) => "thumbnail" in entry)).toHaveLength(0);
+    expect(available).toEqual(sources.map(({ id, name }) => ({ id, name })));
+  });
+
   test("waits for explicit source selection and grants only the chosen source once", () => {
     const f = fixture();
     expect(f.result).toEqual([]);

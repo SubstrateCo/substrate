@@ -9,7 +9,7 @@ import type { ForkOptions } from "electron";
 import { rejects } from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
-type Sent = { id: number; method: string; value?: unknown };
+type Sent = { id: number; method: string; value?: unknown; resume?: unknown };
 
 class FakeChild extends EventEmitter {
   readonly sent: Sent[] = [];
@@ -125,6 +125,105 @@ function closed(events: HarnessEvent[]) {
       ? [[entry.sessionId, entry.reason, entry.turnId, entry.generation]]
       : [],
   );
+}
+
+test("one synced worker drops to zero when idle and concurrent reads share one restored process", async () => {
+  const children = [new FakeChild(), new FakeChild()];
+  let forks = 0;
+  const worker = createHarnessProcess(
+    { fork: () => children[forks++]! },
+    "entry",
+    "account",
+    () => {},
+    async () => ({ success: true, data: {} }),
+    async () => ({ success: true, data: {} }),
+    { idleMs: 20 },
+  );
+  const first = children[0]!;
+  const second = children[1]!;
+  const configuration = {
+    organizationId: "org-1",
+    agents: [
+      {
+        id: "agent-1",
+        harness: "codex" as const,
+        enabled: true,
+        instructions: "",
+        managedSkills: [],
+        tools: null,
+      },
+    ],
+  };
+  try {
+    first.answer("initialize");
+    const sent = first.posted("configure");
+    const configured = worker.request("configure", configuration);
+    await sent;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(first.sent.some((entry) => entry.method === "dispose")).toBe(false);
+    first.answer("configure");
+    await configured;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(first.sent.at(-1)?.method).toBe("dispose");
+    first.answer("dispose");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(first.killed).toBe(true);
+    await worker.request("closeOrganization", "org-1");
+    expect(forks).toBe(1);
+    const reads = Promise.all([worker.request("inspect"), worker.request("inspect")]);
+    expect(forks).toBe(2);
+    expect(second.sent[0]?.resume).toEqual([configuration]);
+    second.answer("initialize");
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const entry of second.sent.filter((m) => m.method === "inspect"))
+      second.emit("message", { id: entry.id, result: [] });
+    expect(await reads).toEqual([[], []]);
+    const opening = second.posted("execute");
+    const opened = worker.request("execute", open("session"));
+    await opening;
+    second.answer("execute", {});
+    await opened;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(second.sent.at(-1)?.method).toBe("execute");
+    second.emit("message", { event: event("session", { type: "session.closed", reason: "idle" }) });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(second.sent.at(-1)?.method).toBe("dispose");
+  } finally {
+    worker.dispose();
+    for (const child of children) child.kill();
+  }
+  await rejects(worker.request("inspect"), { code: "worker-stopped" });
+});
+
+for (const method of ["signIn", "installHarness"] as const) {
+  test(`${method} retains the worker after the initial response for subsequent job reads`, async () => {
+    const child = new FakeChild();
+    const worker = createHarnessProcess(
+      { fork: () => child },
+      "entry",
+      "account",
+      () => {},
+      async () => ({ success: true, data: {} }),
+      async () => ({ success: true, data: {} }),
+      { idleMs: 20 },
+    );
+    try {
+      child.answer("initialize");
+      const sent = child.posted(method);
+      const started =
+        method === "signIn"
+          ? worker.request(method, { harness: "claude", methodId: "login" })
+          : worker.request(method, { harness: "claude", action: "update" });
+      await sent;
+      child.answer(method, { status: "running" });
+      await started;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(child.sent.at(-1)?.method).toBe(method);
+    } finally {
+      worker.dispose();
+      child.kill();
+    }
+  });
 }
 
 test("a failed workspace call gives the worker its cause for the diagnostic log", async () => {

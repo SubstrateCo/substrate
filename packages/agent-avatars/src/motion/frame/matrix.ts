@@ -2,6 +2,30 @@ export type Matrix = [a: number, b: number, c: number, d: number, e: number, f: 
 
 export const transformValue = (value: number) => Math.round(value * 10000) / 10000;
 
+/** Translate, rotate and scale about the floor. Keep SVG's pivot addition order for rounding. */
+export function bodyMatrix(
+  x: number,
+  y: number,
+  degrees: number,
+  pivot: number,
+  sx: number,
+  sy: number,
+): Matrix {
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const c = -sin * sy;
+  const d = cos * sy;
+  return [
+    transformValue(cos * sx),
+    transformValue(sin === 0 ? 0 : sin * sx),
+    transformValue(c === 0 ? 0 : c),
+    transformValue(d),
+    transformValue(c * -pivot + (-sin * pivot + x)),
+    transformValue(d * -pivot + (cos * pivot + y)),
+  ];
+}
+
 function multiply(l: Matrix, r: Matrix): Matrix {
   const [a, b, c, d, e, f] = l;
   const [ra, rb, rc, rd, re, rf] = r;

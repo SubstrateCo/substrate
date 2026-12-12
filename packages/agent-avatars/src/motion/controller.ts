@@ -78,9 +78,11 @@ const POKE_WINDOW_MS = 2500;
 const STROKE_FLIPS = 4;
 const STROKE_WINDOW_MS = 1200;
 const MORPH_DELAY_MS = 330;
+const restingPaths = new Map<AvatarBody, string>();
 const MOTION_BLEND_MS = 400;
 const MOTION_ENTRY_MS = 80;
 const MOTION_KEYS = [...POSE_KEYS, "openL", "openR"] as const;
+const REST_DELTA: PoseDelta = {};
 const motionRest = (key: (typeof MOTION_KEYS)[number]) =>
   key === "openL" || key === "openR" ? 1 : 0;
 const angular = (key: (typeof MOTION_KEYS)[number]) =>
@@ -141,8 +143,8 @@ export class AvatarController {
   private particleStart = 0;
   private sleep: SleepPhase = "awake";
   private motion: ActiveMotion | null = null;
-  private displayedDelta: PoseDelta = {};
-  private displayedVelocity: PoseDelta = {};
+  private displayedDelta: PoseDelta = REST_DELTA;
+  private displayedVelocity: PoseDelta | null = null;
   private displayedAt: number | null = null;
   private reaction: Reaction | null = null;
   private pokes: number[] = [];
@@ -150,7 +152,12 @@ export class AvatarController {
   private stroke = { lastX: 0, direction: 0, flips: new Array<number>() };
   private readonly blinking: Blinking;
   private eyeSwap: EyeSwap;
-  private morph: { from: readonly number[]; to: AvatarBody; progress: Spring; startAt: number };
+  private morph: {
+    from: readonly number[] | null;
+    to: AvatarBody;
+    progress: Spring;
+    startAt: number;
+  };
   private nextAmbient: number;
   private readonly space: SpaceMotion;
   private readonly spaceStrength = new Spring(1, { stiffness: 60, damping: 18 });
@@ -161,24 +168,21 @@ export class AvatarController {
   private pausedAt: number | null = null;
   private rendered: Frame | null = null;
   private semanticDirty = false;
-  private readonly lumen: LumenMotion;
+  private lumen: LumenMotion | null = null;
   private character: BodyCharacter;
   private bodyClock = 0;
   private readonly tempo: Spring;
   private drawnOutline = { clock: Number.NaN, flex: Number.NaN };
 
   constructor(
-    seed: number,
+    private readonly seed: number,
     input: ControllerInput,
     now: number,
-    lumenRandom: () => number = Math.random,
+    private readonly lumenRandom: () => number = Math.random,
   ) {
     this.input = input;
     this.noise = createNoise(seed % 997);
-    this.lumen = new LumenMotion(
-      seededRandom(hashSeed(`${seed}:lumen`))() * Math.PI * 2,
-      lumenRandom,
-    );
+    if (input.body === "lumen") this.lumen = this.createLumen();
     this.random = seededRandom(seed);
     this.attention = new Attention(seededRandom(hashSeed(`${seed}:attention`)));
     this.breathing = new Breathing(seededRandom(hashSeed(`${seed}:breathing`)), now);
@@ -204,7 +208,14 @@ export class AvatarController {
     this.nextAmbient = now + ambientDelay(input.mood, this.random, this.character.ambient) * 1000;
     this.eyeSwap = { current: "open", next: null, start: now, duration: 110, from: 1, value: 1 };
     const progress = new Spring(1, { stiffness: 300, damping: 35 });
-    this.morph = { from: bodyRadii(input.body, 0), to: input.body, progress, startAt: now };
+    this.morph = { from: null, to: input.body, progress, startAt: now };
+  }
+
+  private createLumen(): LumenMotion {
+    return new LumenMotion(
+      seededRandom(hashSeed(`${this.seed}:lumen`))() * Math.PI * 2,
+      this.lumenRandom,
+    );
   }
 
   get currentMood(): Mood {
@@ -238,7 +249,8 @@ export class AvatarController {
     this.semanticDirty ||= appearanceChanged || behaviorChanged;
     if (this.pausedAt !== null && input.mood !== this.input.mood) this.reaction = null;
     if (input.body !== this.morph.to) {
-      this.lumen.enter();
+      this.lumen = input.body === "lumen" ? this.createLumen() : null;
+      this.lumen?.enter();
       this.morph.from = this.currentRadii(now / 1000);
       this.morph.to = input.body;
       this.morph.progress.settle(0);
@@ -264,7 +276,7 @@ export class AvatarController {
   private playRequested(name: Motion, now: number, params: MotionParams): void {
     this.attention.interact(now);
     if (this.input.body === "lumen" && (name === "orbit" || name === "peek")) {
-      this.lumen.play(now);
+      this.lumen?.play(now);
       return;
     }
     this.startMotion(name, now, params, true);
@@ -284,13 +296,13 @@ export class AvatarController {
     const fresh = MOTION_KEYS.every(
       (key) =>
         Math.abs((this.displayedDelta[key] ?? motionRest(key)) - motionRest(key)) < 1e-6 &&
-        (age > 50 || Math.abs(this.displayedVelocity[key] ?? 0) < 1e-6),
+        (age > 50 || Math.abs(this.displayedVelocity?.[key] ?? 0) < 1e-6),
     );
     const residual: PoseDelta = {};
     const velocity: PoseDelta = {};
     for (const key of MOTION_KEYS) {
       const rest = motionRest(key);
-      const outgoingVelocity = age <= 50 ? (this.displayedVelocity[key] ?? 0) : 0;
+      const outgoingVelocity = age <= 50 ? (this.displayedVelocity?.[key] ?? 0) : 0;
       const outgoing =
         (this.displayedDelta[key] ?? rest) + (outgoingVelocity * Math.min(age, 50)) / 1000;
       let difference = outgoing - (incoming[key] ?? rest);
@@ -335,12 +347,16 @@ export class AvatarController {
   private recordMotion(delta: PoseDelta, now: number): void {
     if (this.displayedAt !== null && now > this.displayedAt) {
       const elapsed = (now - this.displayedAt) / 1000;
-      for (const key of MOTION_KEYS) {
-        const rest = motionRest(key);
-        let difference = (delta[key] ?? rest) - (this.displayedDelta[key] ?? rest);
-        if (angular(key)) difference = shortAngle(difference);
-        this.displayedVelocity[key] =
-          elapsed <= 0.05 ? motionVelocity(key, difference, elapsed) : 0;
+      if (elapsed > 0.05 || (delta === REST_DELTA && this.displayedDelta === REST_DELTA)) {
+        this.displayedVelocity = null;
+      } else {
+        const velocity = (this.displayedVelocity ??= {});
+        for (const key of MOTION_KEYS) {
+          const rest = motionRest(key);
+          let difference = (delta[key] ?? rest) - (this.displayedDelta[key] ?? rest);
+          if (angular(key)) difference = shortAngle(difference);
+          velocity[key] = motionVelocity(key, difference, elapsed);
+        }
       }
     }
     this.displayedDelta = delta;
@@ -395,14 +411,17 @@ export class AvatarController {
     this.reaction = { mood: petted ? "love" : "happy", start: now, until: now + 2400 };
   }
 
-  private currentRadii(t: number, flex = 0): number[] {
+  private currentRadii(t: number, flex = 0): readonly number[] {
+    const { from, progress } = this.morph;
+    if (from && progress.value === 0) return from;
     const rest = bodyRadii(this.morph.to, t + this.blobOffset);
     const to = CHARACTERS[this.morph.to].outline?.(rest, { clock: this.bodyClock, flex }) ?? rest;
-    const p = this.morph.progress.value;
-    const out = Array.from<number>({ length: PROFILE_SAMPLES });
+    if (!from || progress.value === 1) return to;
+    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+    const out = new Array<number>(PROFILE_SAMPLES);
     for (let i = 0; i < PROFILE_SAMPLES; i++) {
-      const a = this.morph.from[i] ?? 0;
-      out[i] = a + ((to[i] ?? a) - a) * p;
+      const a = from[i] ?? 0;
+      out[i] = a + ((to[i] ?? a) - a) * progress.value;
     }
     return out;
   }
@@ -423,8 +442,19 @@ export class AvatarController {
       (drawn.clock !== this.bodyClock || drawn.flex !== outlineFlex);
     const changing = !settled || this.morph.to === "blob" || moved;
     if (this.cachedBody === null || changing) {
-      this.cachedBody = radialPath(this.currentRadii(t, outlineFlex), BODY_RADIUS);
-      this.drawnOutline = { clock: this.bodyClock, flex: outlineFlex };
+      const body = this.morph.to;
+      if (settled) this.morph.from = null;
+      const resting =
+        settled &&
+        body !== "blob" &&
+        (!this.character.outline || (!this.bodyClock && !outlineFlex));
+      this.cachedBody = resting ? (restingPaths.get(body) ?? null) : null;
+      if (this.cachedBody === null) {
+        this.cachedBody = radialPath(this.currentRadii(t, outlineFlex), BODY_RADIUS);
+        if (resting) restingPaths.set(body, this.cachedBody);
+      }
+      drawn.clock = this.bodyClock;
+      drawn.flex = outlineFlex;
     }
     return this.cachedBody;
   }
@@ -542,7 +572,7 @@ export class AvatarController {
       this.timeOffset = wallNow - this.pausedAt;
       this.lastFrame = this.pausedAt;
       this.pausedAt = null;
-      this.displayedVelocity = {};
+      this.displayedVelocity = null;
       this.displayedAt = null;
     }
     const now = this.animationTime(wallNow);
@@ -587,7 +617,7 @@ export class AvatarController {
   still(wallNow: number, env: Environment): Frame {
     if (this.pausedAt === null) {
       this.pausedAt = this.lastFrame ?? this.animationTime(wallNow);
-      this.displayedVelocity = {};
+      this.displayedVelocity = null;
       this.displayedAt = null;
       if (this.rendered && !this.semanticDirty) return this.rendered;
     }
@@ -602,8 +632,8 @@ export class AvatarController {
     this.morph.progress.settle(1);
     this.cachedBody = null;
     this.motion = null;
-    this.displayedDelta = {};
-    this.displayedVelocity = {};
+    this.displayedDelta = REST_DELTA;
+    this.displayedVelocity = null;
     this.displayedAt = null;
     this.blinking.reset(now);
     this.eyeSwap = {
@@ -629,7 +659,7 @@ export class AvatarController {
     let openL = 1;
     let openR = 1;
     let kind = target.eyeKind;
-    let displayed: PoseDelta = {};
+    let displayed = REST_DELTA;
     if (this.motion) {
       const spec = this.motion.spec;
       const p = (now - this.motion.start) / 1000 / spec.duration;
@@ -682,9 +712,7 @@ export class AvatarController {
     return buildFrame({
       body: this.bodyPath(t, pose.flex),
       fragments:
-        this.morph.to === "lumen"
-          ? this.lumen.sample(now, this.input.ambient, live, this.morph.progress.value === 1)
-          : [],
+        this.lumen?.sample(now, this.input.ambient, live, this.morph.progress.value === 1) ?? [],
       details: bodyDetails(this.morph.to),
       detailVisibility: Math.max(0, Math.min(1, (this.morph.progress.value - 0.65) / 0.35)),
       geometry,

@@ -12,7 +12,7 @@ import {
 import { fmt } from "../../geometry/path.ts";
 import type { LumenFragment } from "../lumen/lumen.ts";
 import type { EyeKind, ParticleKind, Pose } from "../pose.ts";
-import { compose, rotation, scaling, translation, transformValue, type Matrix } from "./matrix.ts";
+import { bodyMatrix, transformValue, type Matrix } from "./matrix.ts";
 
 export const VIEW_BOX = "-50 -50 100 100";
 export const BODY_RADIUS = 33;
@@ -316,14 +316,12 @@ export function buildFrame(input: FrameInput): Frame {
   const sy = transformValue(pose.squashY * pose.scale * depth);
   const roll = pose.roll;
   const centerY = baseY - pose.hop;
-  const transform = `translate(${fmt(pose.x)} ${fmt(centerY)}) rotate(${fmt((roll * 180) / Math.PI)}) translate(0 ${fmt(pivot)}) scale(${sx} ${sy}) translate(0 ${fmt(-pivot)})`;
-  const matrix = compose(
-    translation(fmt(pose.x), fmt(centerY)),
-    rotation(fmt((roll * 180) / Math.PI)),
-    translation(0, fmt(pivot)),
-    scaling(sx, sy),
-    translation(0, fmt(-pivot)),
-  );
+  const tx = fmt(pose.x);
+  const ty = fmt(centerY);
+  const degrees = fmt((roll * 180) / Math.PI);
+  const floor = fmt(pivot);
+  const transform = `translate(${tx} ${ty}) rotate(${degrees}) translate(0 ${floor}) scale(${sx} ${sy}) translate(0 ${-floor})`;
+  const matrix = bodyMatrix(tx, ty, degrees, floor, sx, sy);
 
   const faceScale = geometry.faceScale ?? 1;
   const ax = R * geometry.extentX * 0.96 * faceScale;

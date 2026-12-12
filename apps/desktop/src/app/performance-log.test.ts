@@ -1,0 +1,69 @@
+import { createPerformanceSampler, startPerformanceLog } from "./performance-log.ts";
+import { expect, test, vi } from "bun:test";
+import type { ProcessMetric } from "electron";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+function metric(seconds: number, creationTime = 1): ProcessMetric {
+  return {
+    pid: 42,
+    creationTime,
+    type: "Utility",
+    name: "Substrate Harness",
+    cpu: { cumulativeCPUUsage: seconds, idleWakeupsPerSecond: 0, percentCPUUsage: 0 },
+    memory: { workingSetSize: 500, peakWorkingSetSize: 700, privateBytes: 800 },
+  };
+}
+
+test("CPU uses elapsed time and discards the baseline when a worker exits or its PID is reused", () => {
+  const sample = createPerformanceSampler();
+  expect(sample([metric(10)], 1000).processes[0]?.corePercent).toBeNull();
+  expect(sample([metric(13)], 3000)).toMatchObject({
+    intervalMs: 2000,
+    processes: [
+      { role: "harness", pid: 42, corePercent: 150, workingSetKiB: 500, privateCommitKiB: 800 },
+    ],
+  });
+  expect(sample([metric(14, 2)], 4000).processes[0]?.corePercent).toBeNull();
+  sample([], 5000);
+  expect(sample([metric(16, 2)], 6000).processes[0]?.corePercent).toBeNull();
+});
+
+test("one scheduled sample and a simultaneous tray request share a write and rotate local history", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "substrate-perf-"));
+  const path = join(directory, "performance.jsonl");
+  vi.useFakeTimers();
+  const metrics = vi.fn(() => [{ ...metric(1), name: "private title" }]);
+  const log = startPerformanceLog({
+    path,
+    metrics,
+    version: "1.2.3",
+    startedAt: Date.now(),
+    workspace: () => "tray",
+    meetingWindowOpen: () => false,
+  });
+  try {
+    await writeFile(`${path}.1`, "older");
+    await writeFile(path, "x".repeat(4 * 1024 * 1024));
+    vi.advanceTimersByTime(9999);
+    expect(metrics).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    await log.capture();
+    expect(metrics).toHaveBeenCalledTimes(1);
+    expect((await readFile(`${path}.1`)).length).toBe(4 * 1024 * 1024);
+    const line = await readFile(path, "utf8");
+    expect(line).not.toContain("private title");
+    expect(JSON.parse(line)).toMatchObject({ workspaceAtSample: "tray", version: "1.2.3" });
+    vi.advanceTimersByTime(60_000);
+    await log.capture();
+    expect((await readFile(path, "utf8")).trim().split("\n")).toHaveLength(2);
+    log.stop();
+    vi.advanceTimersByTime(120_000);
+    expect(metrics).toHaveBeenCalledTimes(2);
+  } finally {
+    log.stop();
+    vi.useRealTimers();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

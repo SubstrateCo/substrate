@@ -32,6 +32,7 @@ function setup(
   prepareInstall?: () => Promise<void>,
   power?: UpdatePower,
   prepareWindows: () => Promise<void> = async () => {},
+  cacheReady?: Promise<void>,
 ) {
   const engine = new FakeEngine();
   const changes: DesktopUpdateStatus[] = [];
@@ -41,6 +42,7 @@ function setup(
   const errors: { message: string; error: Error }[] = [];
   const updater = createDesktopUpdater({
     engine,
+    cacheReady,
     install,
     appVersion: "0.1.0",
     releasePage: (version) => `https://github.com/acme/releases/releases/tag/v${version}`,
@@ -79,6 +81,28 @@ describe("updateInstallMode", () => {
 });
 
 describe("Windows updates", () => {
+  test("startup and manual download checks wait for the previous installer cleanup", async () => {
+    const cleanup = Promise.withResolvers<void>();
+    const { engine, updater } = setup(
+      "automatic",
+      undefined,
+      undefined,
+      undefined,
+      cleanup.promise,
+    );
+    updater.start();
+    try {
+      const check = updater.checkForUpdates();
+      expect(engine.checks).toBe(0);
+      cleanup.resolve();
+      await check;
+      expect(engine.checks).toBe(1);
+    } finally {
+      cleanup.resolve();
+      updater.stop();
+    }
+  });
+
   test("draft consent completes before restart progress blocks the renderer", async () => {
     const consent = Promise.withResolvers<void>();
     const { engine, updater, steps, changes } = setup(

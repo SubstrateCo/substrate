@@ -1,8 +1,6 @@
-import { countTokens } from "gpt-tokenizer/encoding/o200k_base";
-
-/** A fixed reference encoding, not a claim about any provider's billed tokens. */
+/** Estimate one reference token per three UTF-8 bytes, independent of the model. */
 export const memoryContextTokens = 4000;
-export const memoryTokens = (text: string) => countTokens(text, { disallowedSpecial: new Set() });
+export const memoryTokens = (text: string) => Math.ceil(Buffer.byteLength(text) / 3);
 
 function escaped(text: string) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -12,7 +10,7 @@ export class MemoryBudgetError extends Error {}
 
 /** One delivery, including its frozen profile. Reserve space for framing and one overflow notice. */
 export class MemoryBudget {
-  private used = 128;
+  private used = 256;
   private omitted = 0;
 
   constructor(prefix = "") {
@@ -31,8 +29,9 @@ export class MemoryBudget {
   }
 
   include(text: string) {
-    if (!this.fits(text)) return false;
-    this.require(text);
+    const cost = memoryTokens(escaped(text));
+    if (this.used + cost > memoryContextTokens) return false;
+    this.used += cost;
     return true;
   }
 
