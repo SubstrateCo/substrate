@@ -5,7 +5,8 @@ import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 import type { CalendarFeedEvent } from "../../transport/calendar-feed.ts";
 import type { ReminderStore } from "../reminder-store.ts";
 import type { ScreenNotificationCenter } from "../screen-notification-center.ts";
-import { systemClock, type CancelTimer, type Clock } from "../timers.ts";
+import { schedule, systemClock, type CancelTimer, type Clock } from "../timers.ts";
+import { createNotificationFeed } from "../work.ts";
 import { joinableConferenceURL } from "./conference-url.ts";
 
 const minute = 60_000;
@@ -73,6 +74,7 @@ export function createMeetingReminders(options: {
   read(
     organizationId: string,
     range: { from: Date; until: Date },
+    signal: AbortSignal,
   ): Promise<CalendarFeedEvent[] | null>;
   sessionKey(): string;
   center: Pick<ScreenNotificationCenter, "post" | "update" | "retract" | "register">;
@@ -83,26 +85,17 @@ export function createMeetingReminders(options: {
 }) {
   const clock = options.clock ?? systemClock;
   const { center, store } = options;
-  let generation = 0;
+  let feed = createNotificationFeed();
   let organizationId: string | null = null;
   let sessionKey = "";
   let meetings = new Map<string, Meeting>();
   const shown = new Map<string, string>();
   const seen = new Set<string>();
   const createdAt = new Map<string, number>();
-  let work = Promise.resolve();
   let due: CancelTimer | undefined;
-  let pulse: CancelTimer | undefined;
   let poll: CancelTimer | undefined;
   let hint: CancelTimer | undefined;
   let live = false;
-
-  const current = (epoch: number) => generation === epoch && options.sessionKey() === sessionKey;
-
-  function stopTimers() {
-    for (const cancel of [due, pulse, poll, hint]) cancel?.();
-    due = pulse = poll = hint = undefined;
-  }
 
   function retractAll() {
     for (const id of shown.keys()) center.retract(id);
@@ -110,9 +103,10 @@ export function createMeetingReminders(options: {
   }
 
   function disconnect() {
-    generation++;
+    feed.close();
+    feed = createNotificationFeed();
     organizationId = null;
-    stopTimers();
+    due = poll = hint = undefined;
     retractAll();
     meetings = new Map<string, Meeting>();
     seen.clear();
@@ -197,12 +191,12 @@ export function createMeetingReminders(options: {
       later(item.expiresAt);
       if (snoozed !== null) later(snoozed);
     }
-    if (next !== Infinity) due = clock.setTimeout(evaluate, next - now);
+    if (next !== Infinity) due = schedule(feed.scope, clock, next - now, evaluate);
   }
 
   function beat() {
     evaluate();
-    pulse = clock.setTimeout(beat, heartbeat);
+    if (organizationId) schedule(feed.scope, clock, heartbeat, beat);
   }
 
   /**
@@ -211,7 +205,12 @@ export function createMeetingReminders(options: {
    */
   function schedulePoll() {
     poll?.();
-    poll = clock.setTimeout(() => void refresh(), live ? windowRefresh : calendarSyncIntervalMs);
+    poll = schedule(
+      feed.scope,
+      clock,
+      live ? windowRefresh : calendarSyncIntervalMs,
+      () => void refresh(),
+    );
   }
 
   function apply(events: CalendarFeedEvent[] | null) {
@@ -231,24 +230,26 @@ export function createMeetingReminders(options: {
     evaluate();
     const id = organizationId;
     if (!id) return Promise.resolve();
-    const epoch = generation;
-    work = work
-      .then(async () => {
-        if (!current(epoch)) return;
-        schedulePoll();
-        if (!store.settings().enabled) {
-          apply(null);
-          return;
-        }
-        const now = clock.now();
-        const events = await options.read(id, {
+    const owner = feed;
+    const current = () => owner === feed && options.sessionKey() === sessionKey;
+    return owner.refresh(async (signal) => {
+      if (!current()) return;
+      schedulePoll();
+      if (!store.settings().enabled) {
+        apply(null);
+        return;
+      }
+      const now = clock.now();
+      const events = await options.read(
+        id,
+        {
           from: new Date(now - pastWindow),
           until: new Date(now + futureWindow),
-        });
-        if (current(epoch)) apply(events);
-      })
-      .catch(() => {});
-    return work;
+        },
+        signal,
+      );
+      if (current()) apply(events);
+    });
   }
 
   function connect(id: string | null): Promise<void> {
@@ -289,15 +290,19 @@ export function createMeetingReminders(options: {
     if (event.domain === "access" || event.domain === "session") return refresh();
     if (changesFeed(event)) {
       hint?.();
-      hint = clock.setTimeout(() => {
+      hint = schedule(feed.scope, clock, hintDebounce, () => {
         hint = undefined;
         void refresh();
-      }, hintDebounce);
+      });
     }
     return Promise.resolve();
   }
 
   const target = (notification: MeetingNotification) => {
+    if (options.sessionKey() !== sessionKey) {
+      disconnect();
+      return;
+    }
     const item = meetings.get(notification.id);
     return item && organizationId && shown.has(item.id) ? item : undefined;
   };

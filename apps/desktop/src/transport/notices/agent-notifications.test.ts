@@ -154,6 +154,18 @@ test("a workspace switch keeps the session; sign-out and another account clear i
   expect(state.shown).toHaveLength(2);
 });
 
+test("forbidden clears open agent notices and invalidates their clicks even before the cookie changes", async () => {
+  const { state, notifications, open } = harness([]);
+  await notifications.reconcile();
+  state.rows = [item("request:a")];
+  await notifications.reconcile();
+  const click = open()[0]!.click;
+  await notifications.receive({ type: "status", status: "forbidden" });
+  await click();
+  expect(open()).toEqual([]);
+  expect(state.opened).toEqual([]);
+});
+
 test("agent-work hints share one debounced read; other hints do not read", async () => {
   jest.useFakeTimers();
   try {

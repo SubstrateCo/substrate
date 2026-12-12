@@ -12,12 +12,22 @@ export function registerMeetingAlert(options: {
   fetchAPI(url: string, init: RequestInit): Promise<Response>;
   organization(): Promise<string>;
 }) {
+  let detach: (() => void) | undefined;
   const alert = createIncomingCallAlert({
-    async read(input) {
+    onClear() {
+      detach?.();
+      detach = undefined;
+    },
+    async read(input, signal) {
       if ((await options.organization()) !== input.organizationId) return null;
+      signal.throwIfAborted();
       const url = new URL("/api/v1/meetings/rings/inbox", options.backend);
       url.searchParams.set("organizationId", input.organizationId);
-      const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+      const response = await options.fetchAPI(url.href, {
+        method: "GET",
+        redirect: "error",
+        signal,
+      });
       if (!response.ok) return null;
       return incomingCallFromInbox(ringInbox.parse(await response.json()), input.ringId);
     },
@@ -52,11 +62,8 @@ export function registerMeetingAlert(options: {
       };
     },
   });
-  let detach: (() => void) | undefined;
   const dispatch = handleBridge(channel, methods, {
     async setIncoming(input) {
-      detach?.();
-      detach = undefined;
       const active = await alert.set(input);
       const window = options.getWindow();
       if (!active || !input) return;
@@ -86,9 +93,5 @@ export function registerMeetingAlert(options: {
       throw new Error("Call alerts unavailable.");
     return dispatch(method, value);
   });
-  return () => {
-    detach?.();
-    detach = undefined;
-    alert.clear();
-  };
+  return alert.clear;
 }

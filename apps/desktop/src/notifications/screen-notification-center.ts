@@ -6,7 +6,8 @@ import {
   type ScreenNotificationKind,
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
-import { systemClock, type CancelTimer, type Clock } from "./timers.ts";
+import { schedule, systemClock, type CancelTimer, type Clock } from "./timers.ts";
+import { Effect, Exit, Scope } from "effect";
 
 export interface ScreenNotificationSink {
   emit(event: ScreenNotificationEvent): void;
@@ -32,6 +33,7 @@ export function createScreenNotificationCenter(options: {
   let visible = new Map<string, ScreenNotification>();
   const registry = new Map<ScreenNotificationKind, ScreenNotificationHandlers>();
   let expiry: CancelTimer | undefined;
+  let scope = Scope.makeUnsafe();
 
   function render() {
     const now = clock.now();
@@ -53,7 +55,7 @@ export function createScreenNotificationCenter(options: {
     expiry = undefined;
     if (!cards.size) return;
     const soonest = Math.min(...[...cards.values()].map((card) => Date.parse(card.expiresAt)));
-    expiry = clock.setTimeout(render, soonest - now);
+    expiry = schedule(scope, clock, soonest - now, render);
   }
 
   function upsert(value: ScreenNotification, keepCreatedAt: boolean) {
@@ -67,6 +69,13 @@ export function createScreenNotificationCenter(options: {
   }
 
   return {
+    clear() {
+      Effect.runFork(Scope.close(scope, Exit.void));
+      scope = Scope.makeUnsafe();
+      expiry = undefined;
+      cards.clear();
+      render();
+    },
     register<K extends ScreenNotificationKind>(
       kind: K,
       handlers: ScreenNotificationHandlers<Extract<ScreenNotification, { kind: K }>>,

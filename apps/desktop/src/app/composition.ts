@@ -132,17 +132,18 @@ export function composeDesktop(options: {
   };
   const notifications = createMessageNotifications({
     ...alerts,
-    read: (organizationId) => readNotificationFeed(options, organizationId),
+    read: (organizationId, signal) => readNotificationFeed(options, organizationId, signal),
   });
   const agentNotifications = createAgentNotifications({
     ...alerts,
-    read: () => readAgentAlerts(options),
+    read: (signal) => readAgentAlerts(options, signal),
   });
   const screen = options.screenNotifications;
   const meetingReminders =
     screen &&
     createMeetingReminders({
-      read: (organizationId, range) => readCalendarFeed(options, organizationId, range),
+      read: (organizationId, range, signal) =>
+        readCalendarFeed(options, organizationId, range, signal),
       sessionKey: () => sessionTokenCookie(options.getCookie()),
       center: screen.center,
       store: screen.store,
@@ -204,6 +205,8 @@ export function composeDesktop(options: {
       authority.invalidate();
     },
     disconnectRealtime: () => {
+      agentNotifications.reset();
+      alertPreferences.restart();
       realtime.disconnect();
       meetingReminders?.disconnect();
       screen?.deactivate();

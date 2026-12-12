@@ -53,6 +53,7 @@ const unreadLimit = 100;
 export async function readNotificationFeed(
   options: FeedOptions,
   organizationId: string,
+  signal?: AbortSignal,
 ): Promise<MessageNotice[]> {
   const rows: MessageNotice[] = [];
   let after: string | null = null;
@@ -62,7 +63,8 @@ export async function readNotificationFeed(
     url.searchParams.set("filter", "unread");
     url.searchParams.set("limit", String(pageSize));
     if (after) url.searchParams.set("after", after);
-    const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+    signal?.throwIfAborted();
+    const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error", signal });
     if (!response.ok) throw new Error("Notifications unavailable.");
     const page = feed.parse(await response.json()).data;
     for (const { source, ...row } of page.items)
@@ -75,9 +77,12 @@ export async function readNotificationFeed(
 const agentAlerts = z.object({ success: z.literal(true), data: z.array(agentAlert) });
 
 /** The account's agent Needs you items and routines awaiting approval, in every workspace. */
-export async function readAgentAlerts(options: FeedOptions): Promise<AgentAlert[]> {
+export async function readAgentAlerts(
+  options: FeedOptions,
+  signal?: AbortSignal,
+): Promise<AgentAlert[]> {
   const url = new URL("/api/v1/attention/agent-alerts", options.backend);
-  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error", signal });
   if (!response.ok) throw new Error("Agent alerts unavailable.");
   return agentAlerts.parse(await response.json()).data;
 }

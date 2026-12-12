@@ -1,4 +1,4 @@
-import { createLifecycle, settleWithin } from "./lifecycle.ts";
+import { createLifecycle, drainShutdown, settleWithin } from "./lifecycle.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
@@ -43,6 +43,45 @@ test("shutdown still disposes the worker if session close fails", async () => {
   });
   await rejects(lifecycle.shutdown(), /closed/);
   expect(disposed).toBe(true);
+});
+
+test("a failed realtime disconnect cannot skip worker disposal", async () => {
+  let disposed = false;
+  const lifecycle = createLifecycle({
+    stopAgentWork: () => {},
+    closeSessions: () => {},
+    disconnectRealtime() {
+      throw new Error("disconnect failed");
+    },
+    disposeWorker() {
+      disposed = true;
+    },
+  });
+  await rejects(lifecycle.shutdown(), /disconnect failed/);
+  expect(disposed).toBe(true);
+});
+
+test("a failed cleanup cannot let quit race ahead of the remaining services", async () => {
+  const gate = Promise.withResolvers<void>();
+  const reported = Promise.withResolvers<void>();
+  let settled = false;
+  const shutdown = drainShutdown(
+    [
+      () => {
+        throw new Error("dictation failed");
+      },
+      () => gate.promise,
+    ],
+    () => reported.resolve(),
+  ).then(() => {
+    settled = true;
+  });
+  await reported.promise;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(settled).toBe(false);
+  gate.resolve();
+  await shutdown;
+  expect(settled).toBe(true);
 });
 
 test("a quit stops waiting for a shutdown that does not finish by the deadline", async () => {

@@ -31,12 +31,13 @@ export async function readCalendarFeed(
   },
   organizationId: string,
   range: { from: Date; until: Date },
+  signal?: AbortSignal,
 ) {
   const url = new URL("/api/v1/calendar/events", options.backend);
   url.searchParams.set("organizationId", organizationId);
   url.searchParams.set("from", range.from.toISOString());
   url.searchParams.set("until", range.until.toISOString());
-  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error", signal });
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error("Calendar unavailable.");
   return feed.parse(await response.json()).data;

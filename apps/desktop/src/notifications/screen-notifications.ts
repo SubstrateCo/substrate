@@ -41,7 +41,10 @@ export function setupScreenNotifications(options: {
   return {
     center,
     store,
-    deactivate: () => overlay.destroy(),
+    deactivate() {
+      center.clear();
+      overlay.destroy();
+    },
   };
 }
 export type ScreenNotifications = ReturnType<typeof setupScreenNotifications>;

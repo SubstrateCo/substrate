@@ -272,6 +272,40 @@ test("a transient disconnect keeps cards; a new session or organization clears t
   expect(cards()).toEqual([]);
 });
 
+test("a reminder cannot open the previous session's meeting before the next heartbeat", async () => {
+  const { reminders, center, state, opened, cards } = setup([event({ startsAt: at(1) })]);
+  await reminders.connect("org");
+  expect(cards()).toHaveLength(1);
+  state.cookie = "session=two";
+  await center.act(id(at(1)), "join");
+  expect(opened).toEqual([]);
+  expect(cards()).toEqual([]);
+});
+
+test("a blocked calendar cannot delay reminders in the replacement workspace", async () => {
+  const { clock, store, center, cards } = setup();
+  const blocked = Promise.withResolvers<CalendarFeedEvent[]>();
+  const reminders = createMeetingReminders({
+    clock,
+    store,
+    center,
+    sessionKey: () => "account",
+    read: async (org) => (org === "old" ? blocked.promise : [event({ startsAt: at(1) })]),
+    openEvent: () => {},
+    openExternal: () => {},
+  });
+  const old = reminders.connect("old");
+  await Bun.sleep(0);
+  const replacement = reminders.connect("new");
+  await Bun.sleep(0);
+  const beforeRelease = cards();
+  blocked.resolve([]);
+  await Promise.all([old, replacement]);
+  expect(beforeRelease).toEqual([[id(at(1)), "upcoming"]]);
+  expect(cards()).toEqual(beforeRelease);
+  reminders.disconnect();
+});
+
 test("an unavailable calendar retracts cards quietly", async () => {
   const { clock, reminders, cards, state } = setup();
   await reminders.connect("org");

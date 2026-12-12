@@ -1,5 +1,7 @@
 import { meetingRingStates } from "@substrate/contracts/meetings";
 
+import { runNotification } from "../work.ts";
+import { Effect, Exit, Scope } from "effect";
 import { z } from "zod";
 
 export type IncomingCall = {
@@ -41,21 +43,26 @@ export function incomingCallFromInbox(
 }
 
 export function createIncomingCallAlert(options: {
-  read(input: { organizationId: string; ringId: string }): Promise<IncomingCall | null>;
+  read(
+    input: { organizationId: string; ringId: string },
+    signal: AbortSignal,
+  ): Promise<IncomingCall | null>;
   show(call: IncomingCall): () => void;
+  onClear?(): void;
   now?: () => number;
 }) {
-  let revision = 0;
+  let scope: Scope.Closeable | undefined;
   let call: IncomingCall | null = null;
   let dismiss: (() => void) | undefined;
-  let expiry: ReturnType<typeof setTimeout> | undefined;
   const now = options.now ?? Date.now;
   function clear() {
-    revision++;
+    const previous = scope;
+    scope = undefined;
+    if (previous) Effect.runFork(Scope.close(previous, Exit.void));
+    options.onClear?.();
     call = null;
     dismiss?.();
     dismiss = undefined;
-    clearTimeout(expiry);
   }
   return {
     clear,
@@ -65,11 +72,18 @@ export function createIncomingCallAlert(options: {
     async set(input: { organizationId: string; ringId: string } | null) {
       clear();
       if (!input) return;
-      const request = revision;
-      const next = await options.read(input);
-      if (request !== revision || !next || next.expiresAt <= now()) return;
+      const owner = (scope = Scope.makeUnsafe());
+      const next = await runNotification(
+        owner,
+        Effect.promise((signal) => options.read(input, signal)),
+      );
+      if (scope !== owner || !next || next.expiresAt <= now()) return;
       call = next;
-      expiry = setTimeout(clear, next.expiresAt - now());
+      Effect.runSync(
+        Effect.forkIn(Effect.delay(Effect.sync(clear), next.expiresAt - now()), owner, {
+          startImmediately: true,
+        }),
+      );
       return true;
     },
   };

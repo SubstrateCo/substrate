@@ -4,8 +4,10 @@ import {
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
 import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
+import { schedule, systemClock, type CancelTimer } from "../../notifications/timers.ts";
 import { emitToRenderer } from "../../transport/realtime/events.ts";
 import { overlayBounds } from "./bounds.ts";
+import { Effect, Exit, Scope } from "effect";
 import {
   BrowserWindow,
   powerMonitor,
@@ -27,9 +29,10 @@ export function createOverlayWindow(options: {
   let window: BrowserWindow | undefined;
   let wanted = false;
   let rendererReady = false;
-  let readyTimer: ReturnType<typeof setTimeout> | undefined;
-  let hideTimer: ReturnType<typeof setTimeout> | undefined;
-  let recreateTimer: ReturnType<typeof setTimeout> | undefined;
+  let scope = Scope.makeUnsafe();
+  let readyTimer: CancelTimer | undefined;
+  let hideTimer: CancelTimer | undefined;
+  let recreateTimer: CancelTimer | undefined;
   const live = () => (window && !window.isDestroyed() ? window : undefined);
 
   let interactive = false;
@@ -124,12 +127,14 @@ export function createOverlayWindow(options: {
       rendererReady = false;
       loaded = false;
       if (created.isVisible()) created.hide();
-      clearTimeout(readyTimer);
-      readyTimer = setTimeout(() => fail("Renderer readiness timed out"), rendererReadyTimeoutMs);
+      readyTimer?.();
+      readyTimer = schedule(scope, systemClock, rendererReadyTimeoutMs, () =>
+        fail("Renderer readiness timed out"),
+      );
     }
     created.on("closed", () => {
       if (window !== created) return;
-      clearTimeout(readyTimer);
+      readyTimer?.();
       readyTimer = undefined;
       rendererReady = false;
       window = undefined;
@@ -155,7 +160,7 @@ export function createOverlayWindow(options: {
   }
 
   function show() {
-    clearTimeout(hideTimer);
+    hideTimer?.();
     hideTimer = undefined;
     wanted = true;
     if (!live()) create();
@@ -166,26 +171,26 @@ export function createOverlayWindow(options: {
   // 100 MB) running. show() creates a new one, which calls ready() and replays the cards.
   function hide() {
     wanted = false;
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => {
+    hideTimer?.();
+    hideTimer = schedule(scope, systemClock, overlayHideDelayMs, () => {
       hideTimer = undefined;
       if (wanted) return;
       live()?.destroy();
       window = undefined;
-    }, overlayHideDelayMs);
+    });
   }
 
   // Transparent windows can turn black after display or lock changes. Replace the window; the new
   // overlay calls ready() and replays the cards.
   function recreate() {
     if (!window) return;
-    clearTimeout(recreateTimer);
-    recreateTimer = setTimeout(() => {
+    recreateTimer?.();
+    recreateTimer = schedule(scope, systemClock, displayChangeDebounceMs, () => {
       recreateTimer = undefined;
       if (!window) return;
       live()?.destroy();
       create();
-    }, displayChangeDebounceMs);
+    });
   }
 
   screen.on("display-metrics-changed", recreate);
@@ -195,9 +200,9 @@ export function createOverlayWindow(options: {
 
   return {
     destroy() {
-      clearTimeout(hideTimer);
-      clearTimeout(recreateTimer);
-      hideTimer = recreateTimer = undefined;
+      Effect.runFork(Scope.close(scope, Exit.void));
+      scope = Scope.makeUnsafe();
+      readyTimer = hideTimer = recreateTimer = undefined;
       wanted = false;
       live()?.destroy();
       window = undefined;
@@ -206,7 +211,7 @@ export function createOverlayWindow(options: {
     ready() {
       const target = live();
       if (!target) return;
-      clearTimeout(readyTimer);
+      readyTimer?.();
       readyTimer = undefined;
       rendererReady = true;
       options.diagnostic("overlay-ready", { url: target.webContents.getURL() });

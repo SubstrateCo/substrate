@@ -4,6 +4,9 @@ import type {
   NotificationFlashMode,
 } from "@substrate/contracts/notifications/preferences";
 
+import { createNotificationFeed, runNotification } from "../../notifications/work.ts";
+import { Effect } from "effect";
+
 export type AlertPreferences = Pick<AccountNotificationPreferences, "preview" | "sound" | "flash">;
 export interface NativeAlert {
   title: string;
@@ -39,12 +42,14 @@ export function nativeAlerts(options: {
   let preferences = defaultPreferences;
   let shownAt: number[] = [];
   let soundAt = -Infinity;
+  let preferenceRevision = 0;
   return {
     open,
     preview: () => preferences.preview,
     async refreshPreferences(current: () => boolean) {
+      const revision = ++preferenceRevision;
       const read = await options.readPreferences().catch(() => null);
-      if (read && current()) preferences = read;
+      if (read && revision === preferenceRevision && current()) preferences = read;
     },
     display(
       key: string,
@@ -72,6 +77,8 @@ export function nativeAlerts(options: {
       return shownAt.length >= burstLimit;
     },
     closeAll() {
+      preferenceRevision++;
+      preferences = defaultPreferences;
       for (const alert of open.values()) alert.dismiss();
       open.clear();
       shownAt = [];
@@ -79,30 +86,17 @@ export function nativeAlerts(options: {
   };
 }
 
-/** Runs `run` one second after the first call of a burst; every call resolves after that run. */
-export function batched(run: () => Promise<void>) {
-  let pending: {
-    timer: ReturnType<typeof setTimeout>;
-    done: () => void;
-    promise: Promise<void>;
-  } | null = null;
+/** One session owns the burst delay and its feed reads. Hints share the first hint's deadline. */
+export function createAlertFeed(run: () => Promise<void>) {
+  const feed = createNotificationFeed();
+  let pending: Promise<void> | undefined;
+  const batch = Effect.gen(function* () {
+    yield* Effect.sleep(1_000);
+    pending = undefined;
+    yield* Effect.promise(run);
+  });
   return {
-    schedule() {
-      if (!pending) {
-        const { promise, resolve } = Promise.withResolvers<void>();
-        const timer = setTimeout(() => {
-          pending = null;
-          void run().then(resolve);
-        }, 1_000);
-        pending = { timer, done: resolve, promise };
-      }
-      return pending.promise;
-    },
-    cancel() {
-      if (!pending) return;
-      clearTimeout(pending.timer);
-      pending.done();
-      pending = null;
-    },
+    ...feed,
+    schedule: () => (pending ??= runNotification(feed.scope, batch)),
   };
 }

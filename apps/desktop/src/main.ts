@@ -15,7 +15,7 @@ import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
-import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
+import { drainShutdown, quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { startPerformanceLog } from "./app/performance-log.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { clearingHttpCache } from "./auth/http-cache.ts";
@@ -163,8 +163,11 @@ function main() {
   async function stopSession() {
     if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
     attentionSession?.clear();
-    await dictation?.cancel();
-    await services?.shutdown();
+    try {
+      await dictation?.cancel();
+    } finally {
+      await services?.shutdown();
+    }
   }
   const { authClient, handleAuthLink, initializeSession } = createDesktopAuthClient(
     backend,
@@ -359,17 +362,21 @@ function main() {
       if (process.platform !== "darwin") app.quit();
     });
     let shutdownComplete = false;
-    async function finishShutdown() {
+    let finishing: Promise<void> | undefined;
+    function finishShutdown() {
+      return (finishing ??= drainAndQuit());
+    }
+    async function drainAndQuit() {
       mainWindow?.hide();
+      attentionSession?.suspend();
       tray?.destroy();
       tray = undefined;
       const began = Date.now();
       timing("shutdown-started", { reason: updating ? "update" : "quit" });
-      const shutdown = Promise.all([
-        dictation?.cancel(),
-        services?.shutdown(),
-        workspaceCache?.close(),
-      ]).catch(console.error);
+      const shutdown = drainShutdown(
+        [() => dictation?.cancel(), () => services?.shutdown(), () => workspaceCache?.close()],
+        console.error,
+      );
       const result = await settleWithin(shutdown, quitShutdownDeadlineMs);
       if (result === "timed-out") console.warn("Shutdown did not finish in time. Quitting.");
       timing("shutdown-finished", { ms: Date.now() - began, timedOut: result === "timed-out" });
@@ -386,7 +393,7 @@ function main() {
       quitting = true;
       if (shutdownComplete || !services) return;
       event.preventDefault();
-      void finishShutdown().finally(() => app.quit());
+      if (!finishing) void finishShutdown().finally(() => app.quit());
     });
     void app
       .whenReady()
@@ -399,8 +406,8 @@ function main() {
         attentionSession = createAttentionSession({
           apply: attentionBadge.set,
           token: () => sessionTokenCookie(authClient.getCookie()),
-          readIdentity: async () => {
-            const session = await authClient.getSession();
+          readIdentity: async (signal) => {
+            const session = await authClient.getSession({ fetchOptions: { signal } });
             const user = session.data?.user;
             return user ? { userId: user.id, verified: user.emailVerified } : null;
           },
