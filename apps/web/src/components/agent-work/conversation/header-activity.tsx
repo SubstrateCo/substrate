@@ -25,7 +25,13 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
   return useContext(AgentWorkHeaderContext)?.(threadId);
 }
 
-export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAgentActivity[] }) {
+export function HeaderActivity({
+  agents: entries,
+  surface = "surface",
+}: {
+  agents: readonly HeaderAgentActivity[];
+  surface?: "surface" | "rail";
+}) {
   const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
@@ -87,7 +93,7 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
           actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
         }))}
         size="sm"
-        surface="rail"
+        surface={surface}
       />
       <span className="whitespace-nowrap tabular-nums">
         {agents.length} {agents.length === 1 ? "agent" : "agents"}
