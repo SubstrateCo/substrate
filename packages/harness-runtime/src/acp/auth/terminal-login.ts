@@ -89,21 +89,24 @@ export function startTerminalLogin(
   child.stdout.on("data", forward(0));
   child.stderr.on("data", forward(1));
   child.stdin.on("error", () => {});
-  const done = new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      cancelled = true;
-      void Effect.runPromise(stopProcess(child));
-    }, options.timeoutMs ?? loginTimeoutMs);
-    timer.unref();
-    child.once("error", () => {
-      clearTimeout(timer);
-      resolve(false);
-    });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      resolve(!cancelled && code === 0);
+  const exited = Effect.callback<boolean>((resume) => {
+    const failed = () => resume(Effect.succeed(false));
+    const closed = (code: number | null) => resume(Effect.succeed(!cancelled && code === 0));
+    child.once("error", failed);
+    child.once("close", closed);
+    return Effect.sync(() => {
+      child.off("error", failed);
+      child.off("close", closed);
     });
   });
+  const done = Effect.runPromise(
+    exited.pipe(
+      Effect.timeoutOrElse({
+        duration: options.timeoutMs ?? loginTimeoutMs,
+        orElse: () => stopProcess(child).pipe(Effect.as(false)),
+      }),
+    ),
+  );
   return {
     write(line) {
       if (/[\r\n\0]/.test(line))

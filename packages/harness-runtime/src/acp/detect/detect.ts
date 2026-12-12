@@ -1,6 +1,7 @@
 import type { HarnessKind, HarnessMissingCode } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../../errors.ts";
+import { nativeCall, runLifecycle, type NativeLifecycleError } from "../../native.ts";
 import { binaryVersion, findCommands, isWindowsNative } from "../../process/process.ts";
 import { searchPath } from "../../process/shell-path.ts";
 import type { AcpLaunch } from "../api.ts";
@@ -140,22 +141,20 @@ async function locateCli(
   return missing;
 }
 
-async function detectCli(
+const detectCli = Effect.fnUntraced(function* (
   entry: AcpManifestEntry,
   path: string,
   environment: DetectEnvironment,
-  signal?: AbortSignal,
-): Promise<DetectedCli | Missing> {
+): Effect.fn.Return<DetectedCli | Missing, NativeLifecycleError> {
   const name = entry.locate.cli;
-  const located = await locateCli(name, path, environment);
+  const located = yield* nativeCall(() => locateCli(name, path, environment));
   if ("reason" in located) return located;
   const { command } = located;
-  let version: string | undefined;
-  try {
-    version = parseVersion(await Effect.runPromise(binaryVersion(command), { signal }));
-  } catch {
+  const output = yield* binaryVersion(command).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  if (output === undefined) {
     return { code: "broken", reason: `${name} --version failed.` };
   }
+  const version = parseVersion(output);
   if (!version) return { code: "broken", reason: `${name} reported no version.` };
   if (entry.minVersion && compareVersions(version, entry.minVersion) < 0)
     return {
@@ -164,7 +163,7 @@ async function detectCli(
       cli: { command, version },
     };
   return { command, version };
-}
+});
 
 async function adapterScript(
   locate: AcpManifestEntry["locate"] & { kind: "adapter" },
@@ -183,44 +182,49 @@ export async function inspectAgent(
   environment: DetectEnvironment = defaultEnvironment(),
   signal?: AbortSignal,
 ): Promise<AgentDetection> {
-  signal?.throwIfAborted();
-  const entry: AcpManifestEntry = acpManifest[harness];
-  const path = await environment.searchPath();
-  signal?.throwIfAborted();
-  const cli = await detectCli(entry, path, environment, signal);
-  if ("reason" in cli) return { harness, ...cli };
-  const { locate } = entry;
-  if (locate.kind === "native")
-    return {
-      harness,
-      cli,
-      launch: {
+  return runLifecycle(
+    Effect.gen(function* (): Effect.fn.Return<AgentDetection, NativeLifecycleError> {
+      signal?.throwIfAborted();
+      const entry: AcpManifestEntry = acpManifest[harness];
+      const path = yield* nativeCall(() => environment.searchPath());
+      signal?.throwIfAborted();
+      const cli = yield* detectCli(entry, path, environment);
+      if ("reason" in cli) return { harness, ...cli };
+      const { locate } = entry;
+      if (locate.kind === "native")
+        return {
+          harness,
+          cli,
+          launch: {
+            harness,
+            command: cli.command,
+            args: [...locate.args],
+            env: { PATH: path },
+            version: cli.version,
+          },
+        };
+      const script = yield* nativeCall(() => adapterScript(locate, environment));
+      if (!script)
+        return {
+          harness,
+          code: "adapter-missing",
+          reason: `The bundled ${locate.package} adapter is missing.`,
+          cli,
+        };
+      return {
         harness,
-        command: cli.command,
-        args: [...locate.args],
-        env: { PATH: path },
-        version: cli.version,
-      },
-    };
-  const script = await adapterScript(locate, environment);
-  if (!script)
-    return {
-      harness,
-      code: "adapter-missing",
-      reason: `The bundled ${locate.package} adapter is missing.`,
-      cli,
-    };
-  return {
-    harness,
-    cli,
-    launch: {
-      harness,
-      command: environment.execPath,
-      args: [script],
-      env: { PATH: path, ELECTRON_RUN_AS_NODE: "1", [locate.cliEnv]: cli.command },
-      version: cli.version,
-    },
-  };
+        cli,
+        launch: {
+          harness,
+          command: environment.execPath,
+          args: [script],
+          env: { PATH: path, ELECTRON_RUN_AS_NODE: "1", [locate.cliEnv]: cli.command },
+          version: cli.version,
+        },
+      };
+    }),
+    signal,
+  );
 }
 
 export async function requireAgent(harness: HarnessKind): Promise<AcpLaunch> {

@@ -6,9 +6,12 @@ import { requireAgent } from "./acp/detect/detect.ts";
 import { acpManifest } from "./acp/detect/manifest.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
+import { writeAtomic } from "./agent-folder/atomic-write.ts";
 import { prefixFilePath } from "./agent-folder/prefix-files.ts";
-import { safePath } from "./paths.ts";
-import { writeFile, rename, unlink, utimes } from "node:fs/promises";
+import { nativeCall, runLifecycle } from "./native.ts";
+import { managedPath } from "./paths.ts";
+import { Effect } from "effect";
+import { utimes } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface HarnessDefinition {
@@ -48,7 +51,7 @@ export const harnessDefinitions = {
   },
 } satisfies Record<HarnessKind, HarnessDefinition>;
 
-export async function prepareHarnessEnvironment(
+const environment = Effect.fnUntraced(function* (
   harness: HarnessKind,
   folder: string,
   prefix: string,
@@ -56,26 +59,25 @@ export async function prepareHarnessEnvironment(
   const definition: HarnessDefinition = harnessDefinitions[harness];
   let prefixFile: string | undefined;
   if (definition.prefixChannel === "instructions") {
-    prefixFile = await safePath(folder, prefixFilePath(prefix), false, true);
+    const file = yield* managedPath(folder, prefixFilePath(prefix), false, true);
+    prefixFile = file;
     const now = new Date();
-    const reused = await utimes(prefixFile, now, now).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-        return false;
-      },
+    const reused = yield* nativeCall(() =>
+      utimes(file, now, now).then(
+        () => true,
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+          return false;
+        },
+      ),
     );
-    if (!reused) {
-      const temporary = `${prefixFile}.${crypto.randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, prefix, { mode: 0o600 });
-        await rename(temporary, prefixFile);
-      } finally {
-        await unlink(temporary).catch(() => {});
-      }
-    }
+    if (!reused) yield* writeAtomic(file, prefix);
   }
   return definition.managedEnvironment?.(folder, prefixFile);
+});
+
+export function prepareHarnessEnvironment(...args: Parameters<typeof environment>) {
+  return runLifecycle(environment(...args));
 }
 
 export async function connectHarness(
@@ -85,19 +87,26 @@ export async function connectHarness(
   resumeId?: string,
   log?: AcpDiagnosticLog,
 ): Promise<NativeAdapter> {
-  const launch = await requireAgent(harness);
-  const definition: HarnessDefinition = harnessDefinitions[harness];
-  return connectAcpAdapter({
-    log: context.log ?? log,
-    launch,
-    prefixChannel: definition.prefixChannel,
-    prefix,
-    resumeId,
-    context,
-    launchEnvironment: await prepareHarnessEnvironment(
-      harness,
-      context.managedDirectory || context.directory,
-      prefix,
-    ),
-  });
+  return runLifecycle(
+    Effect.gen(function* () {
+      const launch = yield* nativeCall(() => requireAgent(harness));
+      const definition: HarnessDefinition = harnessDefinitions[harness];
+      const launchEnvironment = yield* environment(
+        harness,
+        context.managedDirectory || context.directory,
+        prefix,
+      );
+      return yield* nativeCall(() =>
+        connectAcpAdapter({
+          log: context.log ?? log,
+          launch,
+          prefixChannel: definition.prefixChannel,
+          prefix,
+          resumeId,
+          context,
+          launchEnvironment,
+        }),
+      );
+    }),
+  );
 }

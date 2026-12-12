@@ -14,11 +14,12 @@ import {
 import { isMissingSession } from "../acp/requests/request-errors.ts";
 import type { HostTools } from "../adapters/tool-label.ts";
 import type { AdapterContext, EventScope, NativeAdapter } from "../adapters/types.ts";
-import { writeAgentFiles } from "../agent-folder/config.ts";
+import { prepareAgentFiles } from "../agent-folder/config.ts";
 import { prefixFilePath } from "../agent-folder/prefix-files.ts";
 import { HarnessError } from "../errors.ts";
 import type { McpLease, McpLeaseOptions } from "../mcp/mcp.ts";
 import type { SessionServers } from "../mcp/session-servers.ts";
+import { nativeCall, NativeLifecycleError } from "../native.ts";
 import { agentDirectory, keeperDirectory, workspaceDirectory } from "../paths.ts";
 import { harnessDefinitions, type HarnessDefinition } from "../registry.ts";
 import type {
@@ -28,6 +29,7 @@ import type {
   LiveSession,
   SessionLifecycle,
 } from "./types.ts";
+import { Cause, Effect, Result } from "effect";
 
 interface OpenSessionOptions {
   accountDirectory: string;
@@ -52,21 +54,26 @@ export function releaseSessionResources(lifecycle: SessionLifecycle) {
 }
 
 /** Prepares an agent's folder and native connection; the session controller owns admission. */
-export async function openNativeSession(
+export const openNativeSession = Effect.fn("harness.openSession")(function* (
   command: Extract<HarnessCommand, { type: "open" }>,
   agent: HarnessAgent,
   lifecycle: SessionLifecycle,
   options: OpenSessionOptions,
-): Promise<LiveSession> {
+) {
   const keeper = folderKind(command.folder) === "keeper";
   const folder = keeper
-    ? await keeperDirectory(options.accountDirectory, command.organizationId, agent.id)
-    : await agentDirectory(options.accountDirectory, command.organizationId, agent.id);
+    ? yield* nativeCall(() =>
+        keeperDirectory(options.accountDirectory, command.organizationId, agent.id),
+      )
+    : yield* nativeCall(() =>
+        agentDirectory(options.accountDirectory, command.organizationId, agent.id),
+      );
   const definition: HarnessDefinition = harnessDefinitions[agent.harness];
-  const workspace = command.workspace
-    ? await workspaceDirectory(options.accountDirectory, command.workspace)
+  const path = command.workspace;
+  const workspace = path
+    ? yield* nativeCall(() => workspaceDirectory(options.accountDirectory, path))
     : undefined;
-  await writeAgentFiles(
+  yield* prepareAgentFiles(
     folder,
     keeper ? { ...agent, instructions: "", managedSkills: [] } : agent,
     {
@@ -90,7 +97,8 @@ export async function openNativeSession(
       })
     : undefined;
   lifecycle.lease = lease;
-  lifecycle.routes = [];
+  const routes: NonNullable<SessionLifecycle["routes"]> = [];
+  lifecycle.routes = routes;
   let live: LiveSession | undefined;
   const scope = { sessionId: command.sessionId, organizationId: command.organizationId };
   const diagnostics: AcpDiagnosticFields = {
@@ -102,9 +110,9 @@ export async function openNativeSession(
   };
   const log = diagnosticLog(options.log, diagnostics);
   log("harness.session.opening", { level: "info", resume: !!command.nativeSessionId });
-  try {
-    const mcpServers = await options.servers.resolve(command, lifecycle.routes, (body) =>
-      options.emit(scope, body),
+  return yield* Effect.gen(function* () {
+    const mcpServers = yield* nativeCall(() =>
+      options.servers.resolve(command, routes, (body) => options.emit(scope, body)),
     );
     if (lifecycle.state === "closing") releaseSessionResources(lifecycle);
     const context: AdapterContext = {
@@ -124,22 +132,27 @@ export async function openNativeSession(
     };
     let adapter: NativeAdapter;
     let resumed = Boolean(command.nativeSessionId);
-    try {
-      adapter = await options.connect(agent.harness, context, prefix, command.nativeSessionId);
-    } catch (error) {
-      if (!command.nativeSessionId) throw error;
+    const connection = yield* Effect.result(
+      nativeCall(() => options.connect(agent.harness, context, prefix, command.nativeSessionId)),
+    );
+    if (Result.isSuccess(connection)) adapter = connection.success;
+    else {
+      const error = connection.failure.cause;
+      if (!command.nativeSessionId) return yield* connection.failure;
       log("harness.session.resume-failed", {
         level: "warn",
         ...diagnosticError(error),
         nativeSessionId: command.nativeSessionId,
       });
       if (command.requireResume)
-        throw new HarnessError("resume-failed", "The native session could not be resumed.", {
-          cause: error,
-        });
-      if (!isMissingSession(error, command.nativeSessionId)) throw error;
+        return yield* Effect.fail(
+          new HarnessError("resume-failed", "The native session could not be resumed.", {
+            cause: error,
+          }),
+        );
+      if (!isMissingSession(error, command.nativeSessionId)) return yield* connection.failure;
       log("harness.session.resume-fallback", { level: "warn", reason: "session-not-found" });
-      adapter = await options.connect(agent.harness, context, prefix);
+      adapter = yield* nativeCall(() => options.connect(agent.harness, context, prefix));
       resumed = false;
     }
     const ref: HarnessSessionRef = {
@@ -167,9 +180,16 @@ export async function openNativeSession(
       prefixFile: prefixFilePath(prefix),
     });
     return live;
-  } catch (error) {
-    log("harness.session.open-failed", { level: "error", ...diagnosticError(error) });
-    releaseSessionResources(lifecycle);
-    throw error;
-  }
-}
+  }).pipe(
+    Effect.onError((cause) =>
+      Effect.sync(() => {
+        const error = Cause.squash(cause);
+        log("harness.session.open-failed", {
+          level: "error",
+          ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+        });
+        releaseSessionResources(lifecycle);
+      }),
+    ),
+  );
+});

@@ -1,8 +1,10 @@
 import { HarnessError, unsupported } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
+import { nativeCall, runLifecycle } from "../../native.ts";
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
 import type { AcpDriverHandlers } from "../driver.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
+import { Effect } from "effect";
 
 const { closeTimeoutMs: cleanupTimeoutMs } = runtimeLimits.acp;
 
@@ -40,19 +42,23 @@ export async function openAcpPeerWith(
     authMethods: connection.authMethods,
     probeConfigOptions: async (cwd, signal) => {
       if (capabilities.sessionOptions) return connection.sessionOptions(cwd, signal);
-      const opened = await connection.newSession({ cwd, mcpServers: [] }, signal);
-      try {
-        return opened.configOptions;
-      } finally {
-        if (capabilities.close)
-          await connection
-            .closeSession(opened.sessionId, AbortSignal.timeout(cleanupTimeoutMs))
-            .catch(() => {});
-        if (capabilities.delete)
-          await connection
-            .deleteSession(opened.sessionId, AbortSignal.timeout(cleanupTimeoutMs))
-            .catch(() => {});
-      }
+      return runLifecycle(
+        Effect.acquireUseRelease(
+          nativeCall(() => connection.newSession({ cwd, mcpServers: [] }, signal)),
+          (opened) => Effect.succeed(opened.configOptions),
+          ({ sessionId }) =>
+            Effect.gen(function* () {
+              if (capabilities.close)
+                yield* nativeCall(() =>
+                  connection.closeSession(sessionId, AbortSignal.timeout(cleanupTimeoutMs)),
+                ).pipe(Effect.ignore);
+              if (capabilities.delete)
+                yield* nativeCall(() =>
+                  connection.deleteSession(sessionId, AbortSignal.timeout(cleanupTimeoutMs)),
+                ).pipe(Effect.ignore);
+            }),
+        ),
+      );
     },
     authenticate: async (methodId, signal) => {
       const method = connection.authMethods.find((entry) => entry.id === methodId);

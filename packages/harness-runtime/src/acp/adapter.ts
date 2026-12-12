@@ -10,6 +10,7 @@ import type { AdapterContext, NativeAdapter, TurnOptions } from "../adapters/typ
 import { HarnessError, unsupported } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
+import { nativeCall, runLifecycle } from "../native.ts";
 import type { AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
 import { adapterCapabilities } from "./capabilities.ts";
 import { AcpClient } from "./client.ts";
@@ -27,7 +28,7 @@ import type {
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
 import { AcpTranscript } from "./transcript.ts";
-import { setTimeout } from "node:timers/promises";
+import { Effect } from "effect";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
   commandsWaitMs?: number;
@@ -234,35 +235,39 @@ class AcpAdapter {
     // dispose waits for active requests to settle, and an agent such as Claude Code holds a
     // subscriptions/listen stream open until the server closes. Close the server alongside it
     // so the stream ends, and bound both so teardown never blocks the session's close.
-    const deadline = new AbortController();
-    const cleanup = Promise.allSettled([tools.server.close(), tools.registration.dispose()]).then(
-      (results) => {
-        for (const [index, result] of results.entries()) {
-          const fields = { resource: index === 0 ? "mcp-server" : "mcp-registration" };
-          if (result.status === "rejected")
+    const close = (resource: string, run: () => Promise<void>) =>
+      nativeCall(run).pipe(
+        Effect.match({
+          onFailure: (error) =>
             this.client.log("acp.cleanup.failed", {
-              ...fields,
+              resource,
               level: "warn",
-              ...diagnosticError(result.reason),
-            });
-          else this.client.log("acp.cleanup.completed", { ...fields, level: "info" });
-        }
-      },
+              ...diagnosticError(error.cause),
+            }),
+          onSuccess: () => this.client.log("acp.cleanup.completed", { resource, level: "info" }),
+        }),
+      );
+    await Effect.runPromise(
+      Effect.all(
+        [
+          close("mcp-server", () => tools.server.close()),
+          close("mcp-registration", () => tools.registration.dispose()),
+        ],
+        { concurrency: "unbounded", discard: true },
+      ).pipe(
+        Effect.timeoutOrElse({
+          duration: closeTimeoutMs,
+          orElse: () =>
+            Effect.sync(() =>
+              this.client.log("acp.cleanup.timeout", {
+                level: "warn",
+                resource: "mcp",
+                deadlineMs: closeTimeoutMs,
+              }),
+            ),
+        }),
+      ),
     );
-    try {
-      await Promise.race([
-        cleanup,
-        setTimeout(closeTimeoutMs, undefined, { signal: deadline.signal }).then(() =>
-          this.client.log("acp.cleanup.timeout", {
-            level: "warn",
-            resource: "mcp",
-            deadlineMs: closeTimeoutMs,
-          }),
-        ),
-      ]);
-    } finally {
-      deadline.abort();
-    }
   }
 
   private lost() {
@@ -404,27 +409,35 @@ export async function createAcpAdapter(
 ): Promise<NativeAdapter> {
   const session = new AcpAdapter(options.context);
   const setupSignal = AbortSignal.timeout(deps.setupTimeoutMs ?? setupTimeoutMs);
-  try {
-    await session.client.connect(
-      options.launchEnvironment
-        ? { ...options.launch, env: { ...options.launch.env, ...options.launchEnvironment } }
-        : options.launch,
-      options.context.directory,
-      session.handlers,
-      setupSignal,
-      { log: options.log, model: options.context.model, ...deps },
-    );
-  } catch (error) {
-    if (setupSignal.aborted)
-      throw new HarnessError("process-timeout", "ACP initialize timed out.", { cause: error });
-    throw error;
-  }
-  try {
-    await session.setup(options, deps);
-  } catch (error) {
-    await session.releaseTools();
-    await session.client.close();
-    throw error;
-  }
-  return session.adapter();
+  return runLifecycle(
+    Effect.gen(function* () {
+      yield* nativeCall(() =>
+        session.client.connect(
+          options.launchEnvironment
+            ? { ...options.launch, env: { ...options.launch.env, ...options.launchEnvironment } }
+            : options.launch,
+          options.context.directory,
+          session.handlers,
+          setupSignal,
+          { log: options.log, model: options.context.model, ...deps },
+        ),
+      ).pipe(
+        Effect.mapError((error) =>
+          setupSignal.aborted
+            ? new HarnessError("process-timeout", "ACP initialize timed out.", {
+                cause: error.cause,
+              })
+            : error,
+        ),
+      );
+      yield* nativeCall(() => session.setup(options, deps)).pipe(
+        Effect.onError(() =>
+          Effect.promise(() => session.releaseTools()).pipe(
+            Effect.ensuring(Effect.promise(() => session.client.close())),
+          ),
+        ),
+      );
+      return session.adapter();
+    }),
+  );
 }

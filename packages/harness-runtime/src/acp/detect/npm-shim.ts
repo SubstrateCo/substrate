@@ -1,3 +1,5 @@
+import { nativeCall } from "../../native.ts";
+import { Effect } from "effect";
 import { open } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -54,20 +56,19 @@ function npmNativeCandidates(cli: string, arch: string): string[][] {
 }
 
 /** True for a Windows PE image. The claude-code placeholder is a script named claude.exe. */
-async function isPortableExecutable(file: string): Promise<boolean> {
-  try {
-    const handle = await open(file, "r");
-    try {
-      const header = Buffer.alloc(2);
-      const { bytesRead } = await handle.read(header, 0, 2, 0);
-      return bytesRead === 2 && header.toString("latin1") === "MZ";
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    return false;
-  }
-}
+const isPortableExecutable = Effect.fnUntraced(
+  function* (file: string) {
+    const handle = yield* Effect.acquireRelease(
+      nativeCall(() => open(file, "r")),
+      (handle) => Effect.promise(() => handle.close()),
+    );
+    const header = Buffer.alloc(2);
+    const { bytesRead } = yield* nativeCall(() => handle.read(header, 0, 2, 0));
+    return bytesRead === 2 && header.toString("latin1") === "MZ";
+  },
+  Effect.scoped,
+  Effect.catchCause(() => Effect.succeed(false)),
+);
 
 /**
  * The native executable behind an npm launcher shim (.cmd, .bat or .ps1). shell:false cannot
@@ -78,9 +79,13 @@ export async function followNpmShim(
   shim: string,
   arch: string = process.arch,
 ): Promise<string | undefined> {
-  for (const segments of npmNativeCandidates(cli, arch)) {
-    const candidate = join(dirname(shim), ...segments);
-    if (await isPortableExecutable(candidate)) return candidate;
-  }
-  return undefined;
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      for (const segments of npmNativeCandidates(cli, arch)) {
+        const candidate = join(dirname(shim), ...segments);
+        if (yield* isPortableExecutable(candidate)) return candidate;
+      }
+      return undefined;
+    }),
+  );
 }

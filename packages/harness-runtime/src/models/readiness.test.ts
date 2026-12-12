@@ -83,7 +83,7 @@ test("cold readiness publishes one harness without waiting for a slow sibling or
   } finally {
     release.resolve(undefined);
     slow.resolve(missing("codex"));
-    f.state.dispose();
+    await f.state.dispose();
   }
 });
 
@@ -101,7 +101,7 @@ test("concurrent consumers and a warm revisit share one detection and one native
     await f.state.models("claude", "other-agent-folder");
     expect(f.probes).toEqual(["claude:account", "claude:other-agent-folder"]);
   } finally {
-    f.state.dispose();
+    await f.state.dispose();
   }
 });
 
@@ -131,7 +131,7 @@ test("explicit refresh discards in-flight models and a late old result cannot be
     expect(f.probes).toEqual(["claude:account", "claude:account"]);
   } finally {
     old.resolve(ready("claude"));
-    f.state.dispose();
+    await f.state.dispose();
   }
 });
 
@@ -144,7 +144,7 @@ test("expired models recheck detection and authentication while fresh models spe
     expect(f.detections).toEqual(["claude", "claude"]);
     expect(f.probes).toEqual(["claude:account", "claude:account"]);
   } finally {
-    f.state.dispose();
+    await f.state.dispose();
   }
 });
 
@@ -164,7 +164,7 @@ test("an auth change discards every directory's catalog without repeating fresh 
     expect(f.detections).toEqual(["claude"]);
     expect(f.probes).toHaveLength(4);
   } finally {
-    f.state.dispose();
+    await f.state.dispose();
   }
 });
 
@@ -182,7 +182,7 @@ test("disposing readiness aborts native discovery and prevents late status hints
   const pending = f.state.models("claude", "account");
   const signal = await started.promise;
   const changes = f.changes.length;
-  f.state.dispose();
+  await f.state.dispose();
   expect(signal.aborted).toBe(true);
   release.resolve(ready("claude"));
   latest.resolve("3.1.0");
@@ -218,7 +218,7 @@ test("an updater drains warm native probes and no consumer can restart them whil
     release.resolve(ready("claude"));
     await stopping;
     await models;
-    f.state.dispose();
+    await f.state.dispose();
   }
   expect(drained).toBe(true);
 });

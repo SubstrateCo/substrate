@@ -5,7 +5,9 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import { runtimeLimits } from "../limits.ts";
+import { nativeCall } from "../native.ts";
 import { closeServer, listenOnLoopback } from "./loopback.ts";
+import { Effect } from "effect";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable, Transform } from "node:stream";
@@ -163,40 +165,47 @@ export async function createMcpProxy(
     }
     const aborted = new AbortController();
     response.on("close", () => aborted.abort());
-    let upstream: Response | undefined;
-    for (const refresh of [false, true]) {
-      const secret = await credentialsFor(route, refresh).catch(() => undefined);
-      if (!secret) {
-        response.writeHead(502).end();
-        return;
-      }
-      if (secret.status === "sign-in-required") {
+    const upstream = await Effect.runPromise(
+      Effect.gen(function* () {
+        for (const refresh of [false, true]) {
+          const secret = yield* nativeCall(() => credentialsFor(route, refresh)).pipe(
+            Effect.catch(() => Effect.succeed(undefined)),
+          );
+          if (aborted.signal.aborted) return;
+          if (!secret) {
+            response.writeHead(502).end();
+            return;
+          }
+          if (secret.status === "sign-in-required") {
+            signInRequired(response, route, body);
+            return;
+          }
+          const headers = new Headers();
+          for (const name of forwardedRequestHeaders)
+            for (const value of request.headersDistinct[name] ?? []) headers.append(name, value);
+          for (const [name, value] of Object.entries(route.headers)) headers.set(name, value);
+          for (const [name, value] of Object.entries(secret.headers)) headers.set(name, value);
+          const result = yield* nativeCall(() =>
+            send(target, {
+              method: request.method,
+              headers,
+              body: body?.length ? new Uint8Array(body) : undefined,
+              signal: aborted.signal,
+              redirect: "manual",
+            }),
+          ).pipe(Effect.catch(() => Effect.succeed(undefined)));
+          if (!result) {
+            if (!response.headersSent) response.writeHead(502).end();
+            return;
+          }
+          if (result.status !== 401) return result;
+          const stream = result.body;
+          if (stream) yield* nativeCall(() => stream.cancel()).pipe(Effect.ignore);
+        }
         signInRequired(response, route, body);
-        return;
-      }
-      const headers = new Headers();
-      for (const name of forwardedRequestHeaders)
-        for (const value of request.headersDistinct[name] ?? []) headers.append(name, value);
-      for (const [name, value] of Object.entries(route.headers)) headers.set(name, value);
-      for (const [name, value] of Object.entries(secret.headers)) headers.set(name, value);
-      upstream = await send(target, {
-        method: request.method,
-        headers,
-        body: body?.length ? new Uint8Array(body) : undefined,
-        signal: aborted.signal,
-        redirect: "manual",
-      }).catch(() => undefined);
-      if (!upstream) {
-        if (!response.headersSent) response.writeHead(502).end();
-        return;
-      }
-      if (upstream.status !== 401) break;
-      await upstream.body?.cancel().catch(() => {});
-    }
-    if (!upstream || upstream.status === 401) {
-      signInRequired(response, route, body);
-      return;
-    }
+      }),
+    );
+    if (!upstream) return;
     const headers: Record<string, string> = {};
     for (const name of forwardedResponseHeaders) {
       const value = upstream.headers.get(name);

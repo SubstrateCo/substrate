@@ -80,6 +80,18 @@ const terminalMethod: AcpAuthMethod = {
 };
 
 describe("native sign-in", () => {
+  test("dispose closes a peer even when authentication ignores cancellation", async () => {
+    const peer = fakePeer([agentMethod]);
+    const signIns = createSignIns({
+      cwd: ".",
+      requireAgent: async () => launch,
+      openPeer: peer.openPeer,
+    });
+    await signIns.start({ harness: "claude", methodId: "oauth" });
+    await signIns.dispose();
+    expect(peer.calls).toEqual(["authenticate:oauth", "close"]);
+  });
+
   test.each(["http://example.com", "javascript:alert(1)", "https://user:secret@example.com"])(
     "URL login refuses unsafe verification URL %s",
     async (url) => {

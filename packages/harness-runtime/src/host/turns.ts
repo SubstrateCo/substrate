@@ -7,7 +7,8 @@ import type {
 import { diagnosticError, diagnosticLog } from "../acp/connection/diagnostics.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { hostDelay, NativeLifecycleError, runLifecycle } from "./lifecycle.ts";
+import { NativeLifecycleError, runLifecycle } from "../native.ts";
+import { hostDelay } from "./lifecycle.ts";
 import { nativeSessionMachine, transitionSession } from "./session-machine.ts";
 import type { EmitHostEvent, HostClock, LiveSession, LiveTurn } from "./types.ts";
 import { Deferred, Effect } from "effect";

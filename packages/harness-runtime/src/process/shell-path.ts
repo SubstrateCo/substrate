@@ -1,4 +1,6 @@
 import { runtimeLimits } from "../limits.ts";
+import { nativeCall, runLifecycle } from "../native.ts";
+import { Effect } from "effect";
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
 import { posix, win32 } from "node:path";
@@ -108,12 +110,18 @@ async function registryPath(probe: ShellPathProbe): Promise<string[]> {
     "System32",
     "reg.exe",
   );
-  const values = await Promise.all(
-    registryPathKeys.map(async (key) => {
-      const output = await probe.run(reg, ["query", key, "/v", "Path"], registryProbeTimeoutMs);
-      const path = output === undefined ? undefined : parseRegistryPath(output);
-      return path ? expandWindowsVariables(path, probe.env) : undefined;
-    }),
+  const values = await runLifecycle(
+    Effect.forEach(
+      registryPathKeys,
+      (key) =>
+        nativeCall(() => probe.run(reg, ["query", key, "/v", "Path"], registryProbeTimeoutMs)).pipe(
+          Effect.map((output) => {
+            const path = output === undefined ? undefined : parseRegistryPath(output);
+            return path ? expandWindowsVariables(path, probe.env) : undefined;
+          }),
+        ),
+      { concurrency: "unbounded" },
+    ),
   );
   return values.filter((value) => value !== undefined);
 }

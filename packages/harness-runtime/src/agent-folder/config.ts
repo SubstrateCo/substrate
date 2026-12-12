@@ -6,32 +6,37 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
-import { organizationDirectory, readOptional, safeId, safePath } from "../paths.ts";
+import { nativeCall, runLifecycle } from "../native.ts";
+import { organizationDirectory, readOptional, safeId, managedPath } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
-import { readFile, unlink, writeFile, rename } from "node:fs/promises";
+import { writeAtomic } from "./atomic-write.ts";
+import { Effect } from "effect";
+import { readFile, unlink, writeFile } from "node:fs/promises";
 
 function skillFile(skill: HarnessSkill, managed = true) {
   return `---\nname: ${skill.name}\ndescription: ${JSON.stringify(skill.description)}\n${managed ? "substrateManaged: true\n" : ""}---\n\n${skill.content}`;
 }
 
-async function writeManagedSkills(agentRoot: string, agent: HarnessAgent): Promise<void> {
+const writeManagedSkills = Effect.fnUntraced(function* (agentRoot: string, agent: HarnessAgent) {
   for (const { installed, ...skill } of agent.managedSkills) {
     const path = `${harnessDefinitions[agent.harness].skills}/${skill.id}/SKILL.md`;
-    const target = await safePath(agentRoot, path, false, true);
-    const previous = await readFile(target, "utf8").catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-      return undefined;
-    });
+    const target = yield* managedPath(agentRoot, path, false, true);
+    const previous = yield* nativeCall(() =>
+      readFile(target, "utf8").catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return undefined;
+      }),
+    );
     const owned =
       previous?.startsWith("---\n") &&
       (previous.split("\n---\n", 1)[0]?.includes("\nsubstrateManaged: true") ||
         previous === skillFile(skill, false));
     if (installed) {
       if ((previous === undefined || owned) && previous !== skillFile(skill))
-        await writeFile(target, skillFile(skill), { mode: 0o600 });
-    } else if (owned) await unlink(target);
+        yield* nativeCall(() => writeFile(target, skillFile(skill), { mode: 0o600 }));
+    } else if (owned) yield* nativeCall(() => unlink(target));
   }
-}
+});
 
 /**
  * Owns only the managed block. A file without markers predates managed blocks and is replaced
@@ -53,7 +58,7 @@ function mergeInstructions(previous: string | undefined, managed: string): strin
  * Seeds the instructions file when it is missing. replaceInstructions also rewrites the managed
  * block of an existing file.
  */
-export async function writeAgentFiles(
+export const prepareAgentFiles = Effect.fn("harness.prepareAgentFiles")(function* (
   folder: string,
   agent: HarnessAgent,
   options: {
@@ -61,47 +66,51 @@ export async function writeAgentFiles(
     managedPrefix?: string;
     resetInstructions?: boolean;
   } = {},
-): Promise<void> {
+) {
   const { replaceInstructions = false, managedPrefix } = options;
   const content = `${agent.instructions}\n`;
-  const target = await safePath(
+  const target = yield* managedPath(
     folder,
     harnessDefinitions[agent.harness].instructions,
     false,
     true,
   );
-  const previous = await readOptional(target);
+  const previous = yield* nativeCall(() => readOptional(target));
   if (previous === undefined || replaceInstructions) {
     const next = mergeInstructions(
       options.resetInstructions ? undefined : previous,
       managedPrefix ? `${managedPrefix}\n${content}` : content,
     );
-    if (next !== previous) {
-      const temporary = `${target}.${crypto.randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, next, { mode: 0o600 });
-        await rename(temporary, target);
-      } finally {
-        await unlink(temporary).catch(() => {});
-      }
-    }
+    if (next !== previous) yield* writeAtomic(target, next);
   }
-  await writeManagedSkills(folder, agent);
+  yield* writeManagedSkills(folder, agent);
+});
+
+export function writeAgentFiles(...args: Parameters<typeof prepareAgentFiles>) {
+  return runLifecycle(prepareAgentFiles(...args));
 }
 
 export async function materialize(
   accountDirectory: string,
   config: HarnessConfiguration,
 ): Promise<string> {
-  const directory = await organizationDirectory(accountDirectory, config.organizationId);
-  const ids = new Set<string>();
-  for (const agent of config.agents) {
-    safeId(agent.id);
-    if (ids.has(agent.id))
-      throw new HarnessError("duplicate-id", `Duplicate agent ID: ${agent.id}`);
-    ids.add(agent.id);
-    if (agent.enabled)
-      await writeAgentFiles(await safePath(directory, safeId(agent.id), true), agent);
-  }
-  return directory;
+  return runLifecycle(
+    Effect.gen(function* () {
+      const directory = yield* nativeCall(() =>
+        organizationDirectory(accountDirectory, config.organizationId),
+      );
+      const ids = new Set<string>();
+      for (const agent of config.agents) {
+        safeId(agent.id);
+        if (ids.has(agent.id))
+          throw new HarnessError("duplicate-id", `Duplicate agent ID: ${agent.id}`);
+        ids.add(agent.id);
+        if (agent.enabled) {
+          const folder = yield* managedPath(directory, safeId(agent.id), true);
+          yield* prepareAgentFiles(folder, agent);
+        }
+      }
+      return directory;
+    }),
+  );
 }

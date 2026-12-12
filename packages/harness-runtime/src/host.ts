@@ -19,8 +19,10 @@ import { createInstalls } from "./install/jobs.ts";
 import { createUpdateChecks } from "./install/updates.ts";
 import { discoverModels } from "./models/discover.ts";
 import { createHarnessReadiness } from "./models/readiness.ts";
+import { closeFailures, nativeCall, runLifecycle } from "./native.ts";
 import { resetSearchPath, searchPath } from "./process/shell-path.ts";
 import { createSignIns } from "./sign-in.ts";
+import { Effect } from "effect";
 import { mkdir, realpath } from "node:fs/promises";
 
 const systemClock: HostClock = {
@@ -109,19 +111,25 @@ export async function createHarnessHost<Binding = unknown>(
     ...files.methods,
     async listModels(scope) {
       assertOpen();
-      return readiness.models(
-        scope.harness,
-        scope.agentId
-          ? await files.directory({ ...scope, agentId: scope.agentId })
-          : accountDirectory,
+      return runLifecycle(
+        Effect.gen(function* () {
+          const directory = scope.agentId
+            ? yield* files.directory({ ...scope, agentId: scope.agentId })
+            : accountDirectory;
+          return yield* nativeCall(() => readiness.models(scope.harness, directory));
+        }),
       );
     },
-    async configure(input) {
-      assertOpen();
-      const configuration = harnessConfigurationSchema.parse(input);
-      await materialize(accountDirectory, configuration);
-      configurations.set(configuration.organizationId, configuration);
-      await sessions.configure(configuration);
+    configure(input) {
+      return runLifecycle(
+        Effect.gen(function* () {
+          assertOpen();
+          const configuration = harnessConfigurationSchema.parse(input);
+          yield* nativeCall(() => materialize(accountDirectory, configuration));
+          configurations.set(configuration.organizationId, configuration);
+          yield* nativeCall(() => sessions.configure(configuration));
+        }),
+      );
     },
     async inspect(input) {
       assertOpen();
@@ -151,11 +159,11 @@ export async function createHarnessHost<Binding = unknown>(
       assertOpen();
       if (!harnessKinds.includes(input.harness))
         throw new HarnessError("invalid-harness", "Unknown harness.");
-      try {
-        await signIns.signOut(input);
-      } finally {
-        authChanged(input.harness);
-      }
+      return runLifecycle(
+        nativeCall(() => signIns.signOut(input)).pipe(
+          Effect.ensuring(Effect.sync(() => authChanged(input.harness))),
+        ),
+      );
     },
     async installHarness(input) {
       assertOpen();
@@ -182,22 +190,19 @@ export async function createHarnessHost<Binding = unknown>(
     },
     dispose() {
       if (disposal) return disposal;
-      const completion = Promise.withResolvers<void>();
-      disposal = completion.promise;
       disposed = true;
-      modelDiscovery.abort();
-      readiness.dispose();
-      const cleanup = Promise.allSettled([
-        sessions.dispose(),
-        signIns.dispose(),
-        installs.dispose(),
-      ])
-        .then((results) => {
-          const failure = results.find((result) => result.status === "rejected");
-          if (failure?.status === "rejected") throw failure.reason;
-        })
-        .finally(() => events.clear());
-      void cleanup.then(completion.resolve, completion.reject);
+      disposal = runLifecycle(
+        Effect.gen(function* () {
+          modelDiscovery.abort();
+          const failures = yield* closeFailures([
+            () => readiness.dispose(),
+            () => sessions.dispose(),
+            () => signIns.dispose(),
+            () => installs.dispose(),
+          ]);
+          if (failures.length) return yield* failures[0];
+        }).pipe(Effect.ensuring(Effect.sync(() => events.clear()))),
+      );
       return disposal;
     },
   };

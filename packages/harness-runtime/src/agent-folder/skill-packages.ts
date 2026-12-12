@@ -9,12 +9,15 @@ import {
 
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { safePath } from "../paths.ts";
+import { nativeCall, NativeLifecycleError } from "../native.ts";
+import { managedPath, readOptional } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
+import { writeAtomic } from "./atomic-write.ts";
 import { skillUpdateDue } from "./skill-updates.ts";
+import { Cause, Effect, Semaphore } from "effect";
 import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { cp, lstat, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, lstat, readFile, readdir, rename, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -38,58 +41,53 @@ const defaults: SkillPackages["updates"] = {
   error: null,
 };
 /** Vercel owns this directory and its lock. Native agent files are copies, never links. */
-async function packageRoot(directory: string) {
-  return safePath(directory, ".substrate-skills", true);
+function packageRoot(directory: string) {
+  return managedPath(directory, ".substrate-skills", true);
 }
 
-async function readState(root: string) {
-  const path = await safePath(root, "updates.json");
-  const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-    return undefined;
+const readState = Effect.fnUntraced(function* (root: string) {
+  const path = yield* managedPath(root, "updates.json");
+  const text = yield* nativeCall(() => readOptional(path));
+  return yield* Effect.try({
+    try: () => (text ? skillPackageStateSchema.parse(JSON.parse(text)) : { ...defaults }),
+    catch: (cause) => new NativeLifecycleError({ cause }),
   });
-  return text ? skillPackageStateSchema.parse(JSON.parse(text)) : { ...defaults };
-}
-
-async function writeState(root: string, state: SkillPackages["updates"]) {
-  const temporary = await safePath(root, `updates.${randomUUID()}.tmp.json`);
-  const target = await safePath(root, "updates.json");
-  try {
-    await writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
-    await rename(temporary, target);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-}
+});
 
 /**
  * Reads and writes of updates.json, one at a time per package root. Windows fails a rename
  * onto a file that another rename or an open is using. Only this process uses the file.
  */
-const stateQueues = new Map<string, Promise<void>>();
+const stateQueues = new Map<string, { lock: Semaphore.Semaphore; users: number }>();
 
-function queued<T>(root: string, task: () => Promise<T>): Promise<T> {
-  const next = (stateQueues.get(root) ?? Promise.resolve()).then(task);
-  const tail = next.then(
-    () => {},
-    () => {},
+const queued = Effect.fnUntraced(function* <T, E>(root: string, task: Effect.Effect<T, E>) {
+  const queue = stateQueues.get(root) ?? { lock: Semaphore.makeUnsafe(1), users: 0 };
+  stateQueues.set(root, queue);
+  queue.users++;
+  return yield* queue.lock.withPermit(task).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        if (--queue.users === 0) stateQueues.delete(root);
+      }),
+    ),
   );
-  stateQueues.set(root, tail);
-  void tail.then(() => {
-    if (stateQueues.get(root) === tail) stateQueues.delete(root);
-  });
-  return next;
-}
+});
 
 function changeState(
   root: string,
   change: (state: SkillPackages["updates"]) => SkillPackages["updates"],
   fallback?: SkillPackages["updates"],
 ) {
-  return queued(root, async () => {
-    const current = fallback ? await readState(root).catch(() => fallback) : await readState(root);
-    await writeState(root, change(current));
-  });
+  return queued(
+    root,
+    Effect.gen(function* () {
+      const current = yield* fallback
+        ? readState(root).pipe(Effect.catch(() => Effect.succeed(fallback)))
+        : readState(root);
+      const target = yield* managedPath(root, "updates.json");
+      yield* writeAtomic(target, JSON.stringify(change(current)));
+    }),
+  );
 }
 
 async function tracked(root: string) {
@@ -97,46 +95,53 @@ async function tracked(root: string) {
   return result.skills.filter((skill) => skill.source);
 }
 
-export async function scanSkillPackages(directory: string): Promise<SkillPackages> {
-  const root = await packageRoot(directory);
+export const scanSkillPackages = Effect.fn("harness.scanSkills")(function* (directory: string) {
+  const root = yield* packageRoot(directory);
   return {
-    skills: (await tracked(root)).map((skill) => ({
+    skills: (yield* nativeCall(() => tracked(root))).map((skill) => ({
       name: skill.name,
       description: skill.description,
       source: skill.source!,
     })),
-    updates: await queued(root, () => readState(root)),
+    updates: yield* queued(root, readState(root)),
   };
-}
+});
 
-export async function previewSkillSource(directory: string, input: string) {
+export const previewSkillSource = Effect.fn("harness.previewSkill")(function* (
+  directory: string,
+  input: string,
+) {
   const source = skillRepositorySchema.parse(input);
-  const resolved = await resolveSource(`https://github.com/${source}`, {
-    cwd: await packageRoot(directory),
-    signal: AbortSignal.timeout(previewTimeoutMs),
-  });
-  try {
-    return {
-      source,
-      skills: resolved.skills
-        .filter(
-          (skill) =>
-            packageSkillNameSchema.safeParse(skill.name).success && !skill.duplicates?.length,
-        )
-        .map(({ name, description }) => ({ name, description })),
-    };
-  } finally {
-    await resolved.dispose();
-  }
-}
+  const cwd = yield* packageRoot(directory);
+  const resolved = yield* Effect.acquireRelease(
+    nativeCall(() =>
+      resolveSource(`https://github.com/${source}`, {
+        cwd,
+        signal: AbortSignal.timeout(previewTimeoutMs),
+      }),
+    ),
+    (resolved) => Effect.promise(() => resolved.dispose()),
+  );
+  return {
+    source,
+    skills: resolved.skills
+      .filter(
+        (skill) =>
+          packageSkillNameSchema.safeParse(skill.name).success && !skill.duplicates?.length,
+      )
+      .map(({ name, description }) => ({ name, description })),
+  };
+}, Effect.scoped);
 
 /** Validate after updates too: the CLI's update path has no symlinks:'reject' option. */
-async function validateTree(root: string) {
+const validateTree = Effect.fnUntraced(function* (root: string) {
   let count = 0;
   let bytes = 0;
   const digest = createHash("sha256");
-  async function walk(path: string): Promise<void> {
-    const entries = (await readdir(path, { withFileTypes: true })).sort((a, b) =>
+  const walk = Effect.fnUntraced(function* (
+    path: string,
+  ): Effect.fn.Return<void, NativeLifecycleError> {
+    const entries = (yield* nativeCall(() => readdir(path, { withFileTypes: true }))).sort((a, b) =>
       a.name.localeCompare(b.name),
     );
     for (const entry of entries) {
@@ -150,47 +155,55 @@ async function validateTree(root: string) {
       const file = join(path, entry.name);
       if (++count > skillMaxEntries)
         throw new HarnessError("invalid-skill", "Skill has too many files.");
-      if (entry.isDirectory()) await walk(file);
+      if (entry.isDirectory()) yield* walk(file);
       else if (entry.isFile()) {
-        bytes += (await lstat(file)).size;
+        bytes += (yield* nativeCall(() => lstat(file))).size;
         if (bytes > skillMaxBytes) throw new HarnessError("invalid-skill", "Skill is too large.");
         digest
           .update(relative(root, file).replaceAll("\\", "/"))
           .update("\0")
-          .update(await readFile(file))
+          .update(yield* nativeCall(() => readFile(file)))
           .update("\0");
       } else throw new HarnessError("invalid-skill", "Skill contains an unsupported file.");
     }
-  }
-  await walk(root);
-  return digest.digest("hex");
-}
-
-async function activate(directory: string, harness: HarnessKind, root: string, name: string) {
-  packageSkillNameSchema.parse(name);
-  const source = await safePath(root, `.agents/skills/${name}`);
-  await validateTree(source);
-  const base = await safePath(directory, harnessDefinitions[harness].skills, true);
-  const target = await safePath(base, name);
-  const pending = await safePath(root, `pending-${name}`);
-  const backup = await safePath(root, `previous-${name}`);
-  await rm(pending, { recursive: true, force: true });
-  await cp(source, pending, { recursive: true, dereference: false });
-  await rm(backup, { recursive: true, force: true });
-  const exists = await lstat(target).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-    return undefined;
   });
-  if (exists) await rename(target, backup);
-  try {
-    await rename(pending, target);
-  } catch (error) {
-    if (exists) await rename(backup, target);
-    throw error;
-  }
-}
+  yield* walk(root);
+  return digest.digest("hex");
+});
 
-export async function installSkillPackage(
+const activate = Effect.fn("harness.activateSkill")(function* (
+  directory: string,
+  harness: HarnessKind,
+  root: string,
+  name: string,
+) {
+  packageSkillNameSchema.parse(name);
+  const source = yield* managedPath(root, `.agents/skills/${name}`);
+  yield* validateTree(source);
+  const base = yield* managedPath(directory, harnessDefinitions[harness].skills, true);
+  const target = yield* managedPath(base, name);
+  const pending = yield* managedPath(root, `pending-${name}`);
+  const backup = yield* managedPath(root, `previous-${name}`);
+  yield* nativeCall(() => rm(pending, { recursive: true, force: true }));
+  yield* nativeCall(() => cp(source, pending, { recursive: true, dereference: false }));
+  yield* nativeCall(() => rm(backup, { recursive: true, force: true }));
+  const exists = yield* nativeCall(() =>
+    lstat(target).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    }),
+  );
+  yield* Effect.uninterruptible(
+    Effect.gen(function* () {
+      if (exists) yield* nativeCall(() => rename(target, backup));
+      yield* nativeCall(() => rename(pending, target)).pipe(
+        Effect.onError(() => (exists ? Effect.promise(() => rename(backup, target)) : Effect.void)),
+      );
+    }),
+  );
+});
+
+export const installSkillPackage = Effect.fn("harness.installSkill")(function* (
   directory: string,
   harness: HarnessKind,
   source: string,
@@ -198,134 +211,169 @@ export async function installSkillPackage(
 ) {
   skillRepositorySchema.parse(source);
   packageSkillNameSchema.parse(name);
-  const target = await safePath(directory, `${harnessDefinitions[harness].skills}/${name}`);
+  const target = yield* managedPath(directory, `${harnessDefinitions[harness].skills}/${name}`);
   if (
-    await lstat(target).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-      return undefined;
-    })
+    yield* nativeCall(() =>
+      lstat(target).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return undefined;
+      }),
+    )
   )
     throw new HarnessError("invalid-skill", "A skill with this name is already installed.");
-  const root = await packageRoot(directory);
-  const result = await installSkills(`https://github.com/${source}`, {
-    cwd: root,
-    skills: [name],
-    agents: ["universal"],
-    scope: "project",
-    mode: "copy",
-    telemetry: false,
-    duplicates: "error",
-    symlinks: "reject",
-    signal: AbortSignal.timeout(installTimeoutMs),
-  });
+  const root = yield* packageRoot(directory);
+  const result = yield* nativeCall(() =>
+    installSkills(`https://github.com/${source}`, {
+      cwd: root,
+      skills: [name],
+      agents: ["universal"],
+      scope: "project",
+      mode: "copy",
+      telemetry: false,
+      duplicates: "error",
+      symlinks: "reject",
+      signal: AbortSignal.timeout(installTimeoutMs),
+    }),
+  );
   if (result.failed.length || result.installed.length !== 1)
     throw new HarnessError("invalid-skill", "Could not install this skill.");
-  await activate(directory, harness, root, name);
-}
+  yield* activate(directory, harness, root, name);
+});
 
-export async function removeSkillPackage(directory: string, harness: HarnessKind, name: string) {
+export const removeSkillPackage = Effect.fn("harness.removeSkill")(function* (
+  directory: string,
+  harness: HarnessKind,
+  name: string,
+) {
   packageSkillNameSchema.parse(name);
-  const root = await packageRoot(directory);
-  if (!(await tracked(root)).some((skill) => skill.name === name))
+  const root = yield* packageRoot(directory);
+  if (!(yield* nativeCall(() => tracked(root))).some((skill) => skill.name === name))
     throw new HarnessError("invalid-skill", "This is not a catalog skill.");
-  const result = await removeSkills([name], {
-    // Remove every target in this isolated package directory. Universal readers share one copy.
-    cwd: root,
-    scope: "project",
-    telemetry: false,
-  });
+  const result = yield* nativeCall(() =>
+    removeSkills([name], {
+      // Remove every target in this isolated package directory. Universal readers share one copy.
+      cwd: root,
+      scope: "project",
+      telemetry: false,
+    }),
+  );
   if (result.failed.length) throw new HarnessError("invalid-skill", "Could not remove this skill.");
-  await rm(await safePath(directory, `${harnessDefinitions[harness].skills}/${name}`), {
-    recursive: true,
-    force: true,
-  });
-}
+  const target = yield* managedPath(directory, `${harnessDefinitions[harness].skills}/${name}`);
+  yield* nativeCall(() =>
+    rm(target, {
+      recursive: true,
+      force: true,
+    }),
+  );
+});
 
-export async function setSkillUpdateFrequency(directory: string, frequency: SkillUpdateFrequency) {
-  const root = await packageRoot(directory);
-  await changeState(root, (state) => ({ ...state, frequency }));
-}
+export const setSkillUpdateFrequency = Effect.fnUntraced(function* (
+  directory: string,
+  frequency: SkillUpdateFrequency,
+) {
+  const root = yield* packageRoot(directory);
+  yield* changeState(root, (state) => ({ ...state, frequency }));
+});
 
-async function runSkillsUpdate(root: string) {
-  try {
-    await exec("git", ["--version"], { timeout: gitProbeTimeoutMs, windowsHide: true });
-  } catch {
-    throw new HarnessError(
-      "binary-not-found",
-      "Skill updates need Git on this desktop. Install Git, then try again.",
-    );
-  }
+const runSkillsUpdate = Effect.fn("harness.runSkillsUpdate")(function* (root: string) {
+  yield* nativeCall((signal) =>
+    exec("git", ["--version"], { signal, timeout: gitProbeTimeoutMs, windowsHide: true }),
+  ).pipe(
+    Effect.mapError(
+      () =>
+        new HarnessError(
+          "binary-not-found",
+          "Skill updates need Git on this desktop. Install Git, then try again.",
+        ),
+    ),
+  );
   // Ship the package and run its public CLI with our Node runtime; no npx or system Node.
   const cli = fileURLToPath(import.meta.resolve("skills/bin/cli.mjs"));
-  await exec(process.execPath, [cli, "update", "--project", "--yes"], {
-    cwd: root,
-    timeout: updateTimeoutMs,
-    maxBuffer: updateOutputMaxBytes,
-    windowsHide: true,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: "1",
-      DISABLE_TELEMETRY: "1",
-      DO_NOT_TRACK: "1",
-      // Codex is a universal target (.agents/skills); override ambient agent detection.
-      AI_AGENT: "codex",
-      CI: "1",
-    },
-  });
-}
+  yield* nativeCall((signal) =>
+    exec(process.execPath, [cli, "update", "--project", "--yes"], {
+      signal,
+      cwd: root,
+      timeout: updateTimeoutMs,
+      maxBuffer: updateOutputMaxBytes,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+        DISABLE_TELEMETRY: "1",
+        DO_NOT_TRACK: "1",
+        // Codex is a universal target (.agents/skills); override ambient agent detection.
+        AI_AGENT: "codex",
+        CI: "1",
+      },
+    }),
+  );
+});
 
-export async function updateSkillPackages(
+export const updateSkillPackages = Effect.fn("harness.updateSkills")(function* (
   directory: string,
   harness: HarnessKind,
   scheduled: boolean,
   now = Date.now(),
-  runUpdate = runSkillsUpdate,
+  runUpdate?: (root: string) => Promise<void>,
 ) {
-  const root = await packageRoot(directory);
-  const state = await queued(root, () => readState(root));
+  const root = yield* packageRoot(directory);
+  const state = yield* queued(root, readState(root));
   if (scheduled && !skillUpdateDue(state, now)) return;
-  const skills = await tracked(root);
+  const skills = yield* nativeCall(() => tracked(root));
   if (!skills.length) return;
-  await changeState(root, (current) => ({ ...current, lastAttemptAt: now, error: null }));
-  try {
+  yield* changeState(root, (current) => ({ ...current, lastAttemptAt: now, error: null }));
+  yield* Effect.gen(function* () {
     for (const skill of skills) {
       const name = packageSkillNameSchema.parse(skill.name);
-      const native = await safePath(directory, `${harnessDefinitions[harness].skills}/${name}`);
-      const original = await safePath(root, `.agents/skills/${name}`);
+      const native = yield* managedPath(directory, `${harnessDefinitions[harness].skills}/${name}`);
+      const original = yield* managedPath(root, `.agents/skills/${name}`);
       if (
-        await lstat(native).catch((error: NodeJS.ErrnoException) => {
-          if (error.code !== "ENOENT") throw error;
-          return undefined;
-        })
+        yield* nativeCall(() =>
+          lstat(native).catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== "ENOENT") throw error;
+            return undefined;
+          }),
+        )
       ) {
-        if ((await validateTree(native)) !== (await validateTree(original)))
-          throw new HarnessError(
-            "invalid-skill",
-            "A catalog skill has local edits. Restore its files before updating.",
+        if ((yield* validateTree(native)) !== (yield* validateTree(original)))
+          return yield* Effect.fail(
+            new HarnessError(
+              "invalid-skill",
+              "A catalog skill has local edits. Restore its files before updating.",
+            ),
           );
       }
     }
-    await runUpdate(root);
-    for (const skill of await tracked(root)) await activate(directory, harness, root, skill.name);
-    await changeState(root, (current) => ({
+    yield* runUpdate ? nativeCall(() => runUpdate(root)) : runSkillsUpdate(root);
+    for (const skill of yield* nativeCall(() => tracked(root)))
+      yield* activate(directory, harness, root, skill.name);
+    yield* changeState(root, (current) => ({
       ...current,
       lastAttemptAt: now,
       lastSuccessAt: now,
       error: null,
     }));
-  } catch (error) {
-    await changeState(
-      root,
-      (current) => ({
-        ...current,
-        lastAttemptAt: now,
-        error:
-          error instanceof HarnessError
-            ? error.message
-            : "Could not update skills. Check your connection and try again.",
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        const failure = Cause.squash(cause);
+        const error = failure instanceof NativeLifecycleError ? failure.cause : failure;
+        yield* changeState(
+          root,
+          (current) => ({
+            ...current,
+            lastAttemptAt: now,
+            error:
+              error instanceof HarnessError
+                ? error.message
+                : "Could not update skills. Check your connection and try again.",
+          }),
+          state,
+        );
+        return yield* Effect.fail(
+          new HarnessError("process-exit", "Could not update catalog skills."),
+        );
       }),
-      state,
-    );
-    throw new HarnessError("process-exit", "Could not update catalog skills.");
-  }
-}
+    ),
+  );
+});

@@ -30,9 +30,14 @@ import {
   type IdleStateUpdate,
   type PromptResponse,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
+import { Deferred, Effect, Fiber } from "effect";
 import { z } from "zod";
 
 const { insertionGraceMs, quietGraceMs } = runtimeLimits.acp;
+
+function deadline(milliseconds: number, expire: () => void) {
+  return Effect.runFork(Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(expire))));
+}
 const cancelledCode = -32800;
 const errorCode = z.object({ code: z.number() });
 
@@ -42,7 +47,7 @@ interface Submission {
   settled: boolean;
   messageId?: string;
   withdraw: AbortController;
-  timer?: ReturnType<typeof setTimeout>;
+  timer?: Fiber.Fiber<void>;
 }
 
 interface Turn {
@@ -54,10 +59,9 @@ interface Turn {
   heldForSubagents: boolean;
   /** Whether session/cancel was sent during the turn. */
   cancelled: boolean;
-  quiet?: ReturnType<typeof setTimeout>;
+  quiet?: Fiber.Fiber<void>;
   submissions: Submission[];
-  resolve(result: AcpPromptResult): void;
-  reject(error: Error): void;
+  done: Deferred.Deferred<AcpPromptResult, Error>;
 }
 
 export type SendPrompt = (signal?: AbortSignal) => Promise<PromptResponse>;
@@ -89,7 +93,7 @@ export class SessionTurns {
         turn.idle = undefined;
         if (turn.quiet) {
           this.log("acp.turn.wait-cancelled", { level: "info", reason: "background-follow-up" });
-          clearTimeout(turn.quiet);
+          turn.quiet.interruptUnsafe();
           turn.quiet = undefined;
         }
         if (!turn.subagents) turn.heldForSubagents = false;
@@ -137,15 +141,14 @@ export class SessionTurns {
 
   async prompt(send: SendPrompt): Promise<AcpPromptResult> {
     if (this.turn) throw new HarnessError("turn-active", "A turn is already running.");
-    const done = Promise.withResolvers<AcpPromptResult>();
+    const done = Deferred.makeUnsafe<AcpPromptResult, Error>();
     const turn: Turn = {
       active: this.state === "active",
       subagents: false,
       heldForSubagents: false,
       cancelled: false,
       submissions: [],
-      resolve: done.resolve,
-      reject: done.reject,
+      done,
     };
     this.turn = turn;
     this.log("acp.turn.started", { level: "info" });
@@ -154,7 +157,7 @@ export class SessionTurns {
       (response) => this.ack(turn, submission, response),
       (error) => this.end(turn, error),
     );
-    return done.promise;
+    return Effect.runPromise(Deferred.await(done));
   }
 
   async steer(send: SendPrompt): Promise<AcpSteerOutcome> {
@@ -217,16 +220,16 @@ export class SessionTurns {
       reason: "insertion",
       deadlineMs: insertionGraceMs,
     });
-    submission.timer = setTimeout(() => {
+    submission.timer = deadline(insertionGraceMs, () => {
       this.log("acp.turn.wait-expired", { level: "warn", reason: "insertion" });
       this.settle(turn, submission);
-    }, insertionGraceMs);
+    });
   }
 
   private settle(turn: Turn, submission: Submission) {
     if (submission.settled) return;
     submission.settled = true;
-    clearTimeout(submission.timer);
+    submission.timer?.interruptUnsafe();
     this.finish(turn);
   }
 
@@ -246,17 +249,17 @@ export class SessionTurns {
         return;
       }
       if (turn.heldForSubagents) {
-        clearTimeout(turn.quiet);
+        turn.quiet?.interruptUnsafe();
         this.log("acp.turn.waiting", {
           level: "info",
           reason: "background-follow-up",
           deadlineMs: quietGraceMs,
         });
-        turn.quiet = setTimeout(() => {
+        turn.quiet = deadline(quietGraceMs, () => {
           this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
           if (turn.submissions.some((entry) => !entry.settled)) return;
           this.resolve(turn);
-        }, quietGraceMs);
+        });
         return;
       }
     }
@@ -272,21 +275,21 @@ export class SessionTurns {
     }
     this.clear(turn);
     this.log("acp.turn.ended", { level: "info", stopReason: result.stopReason });
-    turn.resolve(result);
+    Deferred.doneUnsafe(turn.done, Effect.succeed(result));
   }
 
   private end(turn: Turn, error: Error) {
     if (this.turn !== turn) return;
     this.clear(turn);
     this.log("acp.turn.failed", { level: "error", ...diagnosticError(error) });
-    turn.reject(error);
+    Deferred.doneUnsafe(turn.done, Effect.fail(error));
   }
 
   private clear(turn: Turn) {
     this.turn = undefined;
     this.inserted.clear();
-    clearTimeout(turn.quiet);
-    for (const submission of turn.submissions) clearTimeout(submission.timer);
+    turn.quiet?.interruptUnsafe();
+    for (const submission of turn.submissions) submission.timer?.interruptUnsafe();
     this.ended();
   }
 }
