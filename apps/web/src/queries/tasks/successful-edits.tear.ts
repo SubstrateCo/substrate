@@ -8,7 +8,7 @@ import { domainTargets } from "../targets";
 import { taskUpdateOptions } from "./mutations";
 import { choice, expect, host, test, type Choice } from "@anomaly/tear/mbt";
 
-type Action = { op: "edit" } | { op: "ack"; description: string };
+type Action = { op: "edit"; rejected?: boolean } | { op: "ack"; description: string };
 const key = queryKeys.task("org", "task");
 
 function open() {
@@ -38,23 +38,28 @@ function open() {
   async function act(action: Action) {
     if (action.op === "edit") {
       const description = `edit-${++sequence}`;
-      const committed = Promise.withResolvers<void>();
+      const received = Promise.withResolvers<void>();
+      const rejection = new Error("Edit rejected");
       const response = Promise.withResolvers<void>();
       const update = new MutationObserver(client, {
         ...taskUpdateOptions(client, "org", "project"),
         mutationFn: async (input) => {
-          server = input.description!;
-          committed.resolve();
+          if (!action.rejected) server = input.description!;
+          received.resolve();
           await response.promise;
+          if (action.rejected) throw rejection;
           return { id: "task" };
         },
       });
-      const done = update.mutate({ taskEntityId: "task", description });
-      await Promise.race([committed.promise, done]);
+      const done = update.mutate({ taskEntityId: "task", description }).catch((error) => {
+        if (error !== rejection) throw error;
+      });
+      await Promise.race([received.promise, done]);
       pending.set(description, async () => {
         response.resolve();
         await done;
       });
+      if (action.rejected) return null;
       // Each commit's hint reaches the writer before its HTTP response.
       await refresh(
         domainTargets("tasks", "org", undefined, undefined, {
@@ -95,7 +100,7 @@ const renderer = host({
   close: (app: ReturnType<typeof open>) => app.close(),
 });
 
-// Keep up to two successful requests open across steps, with independent response order.
+// Delay replies independently, including rejections between successful edits of the same field.
 export default test<Action, Record<string, never>, { renderer: typeof renderer }>({
   id: "task-successful-edits",
   maxSteps: 10,
@@ -104,7 +109,8 @@ export default test<Action, Record<string, never>, { renderer: typeof renderer }
   choices(w): Choice<Action>[] {
     const { pending } = w.snapshots.renderer;
     const actions = pending.map((description) => choice<Action>({ op: "ack", description }));
-    if (pending.length < 2) actions.push(choice<Action>({ op: "edit" }));
+    if (pending.length < 3)
+      actions.push(choice<Action>({ op: "edit" }), choice<Action>({ op: "edit", rejected: true }));
     return actions;
   },
   act(w, action) {

@@ -7,6 +7,32 @@ import { expect, test } from "bun:test";
 const projectKey = queryKeys.project("org", "project");
 const taskKey = queryKeys.task("org", "task");
 
+test("a rejected edit cannot restore task data cleared while the request was pending", async () => {
+  const client = new QueryClient();
+  const inspector = queryKeys.taskInspector("org", "project", "task");
+  const detail = { tasks: [{ entityId: "task", title: "Old" }], links: [] };
+  client.setQueryData(projectKey, detail);
+  client.setQueryData(inspector, detail);
+  client.setQueryData(taskKey, { description: "Old" });
+  const update = new MutationObserver(client, {
+    ...taskUpdateOptions(client, "org", "project"),
+    mutationFn: async () => {
+      client.removeQueries({ queryKey: queryKeys.tasks("org") });
+      throw new Error("Rejected");
+    },
+  });
+  try {
+    const result = await update
+      .mutate({ taskEntityId: "task", title: "Edit", description: "Edit" })
+      .catch((error: Error) => error.message);
+    expect(result).toBe("Rejected");
+    for (const key of [projectKey, inspector, taskKey])
+      expect(client.getQueryData(key)).toBeUndefined();
+  } finally {
+    client.clear();
+  }
+});
+
 test("changing project task labels invalidates its activity without refreshing unrelated activity or backlinks", async () => {
   const client = new QueryClient();
   const activity = queryKeys.activity("org", "project");
