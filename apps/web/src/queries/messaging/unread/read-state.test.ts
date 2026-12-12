@@ -11,8 +11,10 @@ import {
   patchConversationUnread,
   unreadCountsOptions,
   viewConversation,
+  watchPaneUnread,
   type ConversationReader,
 } from "./read-state";
+import { viewingClock } from "./test-support";
 import type { unreadCounts } from "@/api/messaging/read-state";
 import { expect, test, vi } from "bun:test";
 
@@ -257,7 +259,7 @@ test("an offline first read fails instead of waiting to resume when connectivity
   }
 });
 
-function paneReads(fail: (call: number) => boolean = () => false) {
+async function paneReads(fail: (call: number) => boolean = () => false) {
   const reader: ConversationReader = {};
   const sent: {
     messageId: string;
@@ -266,7 +268,7 @@ function paneReads(fail: (call: number) => boolean = () => false) {
     renewal: boolean;
     at: number;
   }[] = [];
-  const start = Date.now();
+  const time = await viewingClock();
   let stop: (() => void) | undefined;
   let onUnread: (() => void) | undefined;
   const show = (messageId: string, key = "org:conversation:") => {
@@ -275,10 +277,11 @@ function paneReads(fail: (call: number) => boolean = () => false) {
       reader,
       key,
       async (viewing, first = false, renewal = false) => {
-        sent.push({ messageId, viewing, first, renewal, at: Date.now() - start });
+        sent.push({ messageId, viewing, first, renewal, at: time.clock.currentTimeMillisUnsafe() });
         if (fail(sent.length)) throw new Error("Unavailable");
       },
       {
+        clock: time.clock,
         isForeground: () => true,
         listen: () => () => {},
         watchUnread: (unread) => {
@@ -290,17 +293,16 @@ function paneReads(fail: (call: number) => boolean = () => false) {
       },
     );
   };
-  return { sent, show, stop: () => stop?.(), unreadArrives: () => onUnread?.() };
+  return { ...time, sent, show, stop: () => stop?.(), unreadArrives: () => onUnread?.() };
 }
 
 test("switching to another timeline ends the old lease and reads the new timeline", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
+  await using pane = await paneReads();
   try {
     pane.show("first");
-    await advanceTimersAsync(5_000, 1_000);
+    await pane.advance(5_000);
     pane.show("reply", "org:conversation:thread");
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(
       pane.sent
         .filter(({ messageId }) => messageId === "first")
@@ -314,35 +316,28 @@ test("switching to another timeline ends the old lease and reads the new timelin
     ]);
   } finally {
     pane.stop();
-    await advanceTimersAsync(0);
-    vi.useRealTimers();
+    await pane.advance(0);
   }
 });
 
 test("closing a pane ends its lease and cancels future renewals", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
-  try {
-    pane.show("first");
-    await advanceTimersAsync(5_000, 1_000);
-    pane.stop();
-    await advanceTimersAsync(60_000, 1_000);
-    expect(pane.sent.map(({ viewing }) => viewing)).toEqual([true, false]);
-  } finally {
-    vi.useRealTimers();
-  }
+  await using pane = await paneReads();
+  pane.show("first");
+  await pane.advance(5_000);
+  pane.stop();
+  await pane.advance(60_000);
+  expect(pane.sent.map(({ viewing }) => viewing)).toEqual([true, false]);
 });
 
 test("a message that arrives under a fresh viewing lease sends no read; the next renewal carries it", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
+  await using pane = await paneReads();
   try {
     pane.show("first");
-    await advanceTimersAsync(5_000, 1_000);
+    await pane.advance(5_000);
     pane.show("second");
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([["first", true]]);
-    await advanceTimersAsync(25_000, 1_000);
+    await pane.advance(25_000);
     expect(pane.sent.map(({ messageId, viewing, at }) => [messageId, viewing, at])).toEqual([
       ["first", true, 0],
       ["second", true, 30_000],
@@ -350,20 +345,18 @@ test("a message that arrives under a fresh viewing lease sends no read; the next
     expect(pane.sent[1]!.renewal).toBe(true);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("a message still unread under a lease that another device ended is read at once", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
+  await using pane = await paneReads();
   try {
     pane.show("first");
-    await advanceTimersAsync(5_000, 1_000);
+    await pane.advance(5_000);
     pane.show("second");
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     pane.unreadArrives();
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
       ["first", true],
       ["second", true],
@@ -371,38 +364,31 @@ test("a message still unread under a lease that another device ended is read at 
     expect(pane.sent[1]!.at).toBeLessThan(6_000);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("only the periodic lease renewal of a read already sent says it is a renewal", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
-  try {
-    pane.show("first");
-    await advanceTimersAsync(60_000, 1_000);
-    pane.stop();
-    await advanceTimersAsync(0);
-    expect(pane.sent.map(({ viewing, first, renewal }) => [viewing, first, renewal])).toEqual([
-      [true, true, false],
-      [true, false, true],
-      [true, false, true],
-      [false, false, false],
-    ]);
-  } finally {
-    vi.useRealTimers();
-  }
+  await using pane = await paneReads();
+  pane.show("first");
+  await pane.advance(60_000);
+  pane.stop();
+  await pane.advance(0);
+  expect(pane.sent.map(({ viewing, first, renewal }) => [viewing, first, renewal])).toEqual([
+    [true, true, false],
+    [true, false, true],
+    [true, false, true],
+    [false, false, false],
+  ]);
 });
 
 test("a message read after its lease failed to renew is sent at once", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads((call) => call === 2);
+  await using pane = await paneReads((call) => call === 2);
   try {
     pane.show("first");
-    await advanceTimersAsync(30_000, 1_000);
-    await advanceTimersAsync(5_000, 1_000);
+    await pane.advance(30_000);
+    await pane.advance(5_000);
     pane.show("late");
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
       ["first", true],
       ["first", false],
@@ -410,7 +396,6 @@ test("a message read after its lease failed to renew is sent at once", async () 
     ]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
@@ -421,12 +406,69 @@ test("a read that changes nothing refreshes nothing", () =>
     [unread, notifications, ...unrelated],
   ));
 
+for (const threadId of [undefined, "thread"]) {
+  test(`an unread update before the visible ${threadId ?? "timeline"} message still marks it read`, async () => {
+    const client = new QueryClient();
+    const reader: ConversationReader = {};
+    const sent: string[] = [];
+    const show = (id: string) =>
+      viewConversation(
+        reader,
+        threadId ?? "timeline",
+        async (_, first) => {
+          if (first) sent.push(id);
+        },
+        {
+          isForeground: () => true,
+          listen: () => () => {},
+          watchUnread: watchPaneUnread(client, "org", "conversation", threadId),
+          connection: {
+            isLive: () => true,
+            isOpen: () => true,
+            watchLive: () => () => {},
+            hold: () => {},
+          },
+        },
+      );
+    let stop = show("initial");
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const row = unreadRow("conversation", 1);
+      const elsewhere = [
+        {
+          ...row,
+          firstUnreadMessageId: threadId ? "other" : null,
+          unreadReplyThreadIds: ["other-thread"],
+        },
+      ];
+      client.setQueryData(unread, [
+        {
+          ...row,
+          firstUnreadMessageId: threadId ? null : "new",
+          unreadReplyThreadIds: threadId ? [threadId] : [],
+        },
+      ]);
+      stop();
+      stop = show("new");
+      expect(sent).toEqual(["initial", "new"]);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      client.setQueryData(unread, elsewhere);
+      stop();
+      stop = show("already-read");
+      expect(sent).toEqual(["initial", "new"]);
+    } finally {
+      stop();
+      client.clear();
+    }
+  });
+}
+
 /** A pane whose realtime connection holds its lease while `live`. */
-function livePane() {
+async function livePane(fail: (call: number) => boolean = () => false) {
   const reader: ConversationReader = {};
   const sent: { messageId: string; viewing: boolean; first: boolean; at: number }[] = [];
   const holds: boolean[] = [];
-  const start = Date.now();
+  const time = await viewingClock();
   const state = { live: true, foreground: true, open: true };
   let liveChanged: (() => void) | undefined;
   let sync: (() => void) | undefined;
@@ -438,9 +480,11 @@ function livePane() {
       reader,
       "org:conversation:",
       async (viewing, first = false) => {
-        sent.push({ messageId, viewing, first, at: Date.now() - start });
+        sent.push({ messageId, viewing, first, at: time.clock.currentTimeMillisUnsafe() });
+        if (fail(sent.length)) throw new Error("Unavailable");
       },
       {
+        clock: time.clock,
         isForeground: () => state.foreground,
         listen: (changed) => {
           sync = changed;
@@ -465,6 +509,7 @@ function livePane() {
     );
   };
   return {
+    ...time,
     sent,
     holds,
     show,
@@ -487,54 +532,98 @@ function livePane() {
   };
 }
 
-test("while realtime is live, a focused pane sends one read and nothing for a quiet minute", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+test("a live socket cannot carry a failed first read over to the next message", async () => {
+  await using pane = await livePane((call) => call === 1);
   try {
     pane.show("first");
-    await advanceTimersAsync(60_000, 1_000);
-    pane.stop();
-    await advanceTimersAsync(0);
-    expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
-    expect(pane.holds).toEqual([true, false]);
+    await pane.advance(0);
+    pane.show("second");
+    await pane.advance(30_000);
+    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
+      ["first", true],
+      ["second", true],
+    ]);
   } finally {
-    vi.useRealTimers();
+    pane.stop();
   }
 });
 
-test("while realtime is live, messages arriving after the first 30 s still send no read", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+test("a failed unread correction retries through the cache mutation even on a live socket", async () => {
+  await using pane = await livePane((call) => call === 2);
   try {
     pane.show("first");
-    await advanceTimersAsync(40_000, 1_000);
+    await pane.advance(0);
     pane.show("second");
-    await advanceTimersAsync(50_000, 1_000);
+    pane.unreadArrives();
+    await pane.advance(60_000);
+    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
+      ["first", true],
+      ["second", true],
+      ["second", true],
+    ]);
+  } finally {
+    pane.stop();
+  }
+});
+
+test("while realtime is live, a focused pane sends one read and nothing for a quiet minute", async () => {
+  await using pane = await livePane();
+  pane.show("first");
+  await pane.advance(60_000);
+  pane.stop();
+  await pane.advance(0);
+  expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
+  expect(pane.holds).toEqual([true, false]);
+});
+
+test("while realtime is live, messages arriving after the first 30 s still send no read", async () => {
+  await using pane = await livePane();
+  try {
+    pane.show("first");
+    await pane.advance(40_000);
+    pane.show("second");
+    await pane.advance(50_000);
     pane.show("third");
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId }) => messageId)).toEqual(["first"]);
     pane.unreadArrives();
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
       ["first", true],
       ["third", true],
     ]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
+  }
+});
+
+test("a failed refocus read is retried only while the pane is visible", async () => {
+  await using pane = await livePane((call) => call === 2);
+  try {
+    pane.show("first");
+    await pane.advance(0);
+    pane.setForeground(false);
+    pane.setForeground(true);
+    await pane.advance(0);
+    pane.setForeground(false);
+    await pane.advance(30_000);
+    expect(pane.sent).toHaveLength(2);
+    pane.setForeground(true);
+    expect(pane.sent[2]).toMatchObject({ first: true, viewing: true });
+  } finally {
+    pane.stop();
   }
 });
 
 test("blur lets the connection go at once without a request; focus reads and holds again", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+  await using pane = await livePane();
   try {
     pane.show("first");
-    await advanceTimersAsync(1_000, 1_000);
+    await pane.advance(1_000);
     pane.setForeground(false);
     expect(pane.holds).toEqual([true, false]);
     pane.setForeground(true);
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([
       [true, true],
       [true, false],
@@ -542,40 +631,32 @@ test("blur lets the connection go at once without a request; focus reads and hol
     expect(pane.holds).toEqual([true, false, true]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("when the connection drops the pane renews at once and every 30 s, and once when it returns", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+  await using pane = await livePane();
   try {
     pane.show("first");
-    await advanceTimersAsync(10_000, 1_000);
+    await pane.advance(10_000);
     pane.setLive(false);
-    await advanceTimersAsync(60_000, 1_000);
+    await pane.advance(60_000);
     pane.setLive(true);
-    await advanceTimersAsync(60_000, 1_000);
+    await pane.advance(60_000);
     expect(pane.sent.map(({ at }) => Math.round(at / 1000))).toEqual([0, 10, 30, 60, 70]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("signing out sends no read: neither a renewal as the socket ends nor one to end the lease", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
-  try {
-    pane.show("first");
-    await advanceTimersAsync(10_000, 1_000);
-    pane.close();
-    await advanceTimersAsync(40_000, 1_000);
-    pane.stop();
-    await advanceTimersAsync(0);
-    expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
-    expect(pane.holds).toEqual([true, false]);
-  } finally {
-    vi.useRealTimers();
-  }
+  await using pane = await livePane();
+  pane.show("first");
+  await pane.advance(10_000);
+  pane.close();
+  await pane.advance(40_000);
+  pane.stop();
+  await pane.advance(0);
+  expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
+  expect(pane.holds).toEqual([true, false]);
 });

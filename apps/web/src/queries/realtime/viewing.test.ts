@@ -1,10 +1,11 @@
 import { realtimeViewLimit, type RealtimeView } from "@substrate/contracts/realtime";
-import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
+import { createReadQueue } from "../messaging/unread/read-queue";
 import { viewingConnection } from "../messaging/unread/read-state";
+import { viewingClock } from "../messaging/unread/test-support";
 import { createRealtimeHealth } from "./health";
 import { createRealtimeViewing } from "./viewing";
-import { expect, test, vi } from "bun:test";
+import { expect, test } from "bun:test";
 
 const a = "00000000-0000-4000-8000-00000000000a";
 const b = "00000000-0000-4000-8000-00000000000b";
@@ -48,7 +49,7 @@ test("a pane's hold and release wait for its reads, and live needs a bound conne
   tracked.update({ socket: "connected", health: "fresh" });
   const viewing = createRealtimeViewing();
   const sent: RealtimeView[][] = [];
-  const queue = { current: Promise.resolve<unknown>(undefined) };
+  const queue = createReadQueue(() => health.isOpen("org"));
   const connection = viewingConnection("org", "org:a:", { conversationId: a }, queue, {
     health,
     viewing,
@@ -57,13 +58,13 @@ test("a pane's hold and release wait for its reads, and live needs a bound conne
   viewing.bind("org", (views) => sent.push(views));
   expect(connection.isLive()).toBe(true);
   const read = Promise.withResolvers<void>();
-  queue.current = read.promise;
-  connection.hold(true);
-  connection.hold(false);
+  const reading = queue("read", () => read.promise);
+  const held = connection.hold(true);
+  const released = connection.hold(false);
   await Promise.resolve();
   expect(sent).toEqual([[]]);
   read.resolve();
-  await queue.current;
+  await Promise.all([reading, held, released]);
   expect(sent).toEqual([[], [{ conversationId: a }], []]);
   let changes = 0;
   const unwatch = connection.watchLive(() => changes++);
@@ -74,45 +75,74 @@ test("a pane's hold and release wait for its reads, and live needs a bound conne
   expect(changes).toBe(1);
 });
 
+test("sign-out drops queued reads and holds but a failed read cannot block release", async () => {
+  let open = true;
+  const queue = createReadQueue(() => open);
+  const read = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const first = queue("read", () => {
+    started.resolve();
+    return read.promise;
+  });
+  await started.promise;
+  const later = queue("read", () => {
+    calls.push("read");
+  });
+  const held = queue("hold", () => {
+    calls.push("hold");
+  });
+  const released = queue("release", () => {
+    calls.push("release");
+  });
+  open = false;
+  read.reject(new Error("offline"));
+  const results = await Promise.allSettled([first, later, held, released]);
+  expect(results.map((result) => result.status)).toEqual([
+    "rejected",
+    "rejected",
+    "fulfilled",
+    "fulfilled",
+  ]);
+  expect(calls).toEqual(["release"]);
+});
+
 test("a lost connection is reported after 5 s while the workspace stays open, never after it closes", async () => {
-  vi.useFakeTimers();
-  try {
-    const health = createRealtimeHealth();
-    const viewing = createRealtimeViewing();
-    viewing.bind("org", () => {});
-    const queue = { current: Promise.resolve<unknown>(undefined) };
-    const connection = viewingConnection("org", "org:a:", { conversationId: a }, queue, {
-      health,
-      viewing,
-    });
-    let reported = 0;
-    const connect = () => {
-      const tracked = health.open("org");
-      tracked.update({ socket: "connected", health: "fresh" });
-      return tracked;
-    };
-    let tracked = connect();
-    const unwatch = connection.watchLive(() => reported++);
-    tracked.update({ socket: "disconnected" });
-    await advanceTimersAsync(4_000, 1_000);
-    expect(reported).toBe(0);
-    await advanceTimersAsync(1_000, 1_000);
-    expect(reported).toBe(1);
+  await using time = await viewingClock();
+  const health = createRealtimeHealth();
+  const viewing = createRealtimeViewing();
+  viewing.bind("org", () => {});
+  const queue = createReadQueue(() => health.isOpen("org"));
+  const connection = viewingConnection("org", "org:a:", { conversationId: a }, queue, {
+    clock: time.clock,
+    health,
+    viewing,
+  });
+  let reported = 0;
+  const connect = () => {
+    const tracked = health.open("org");
     tracked.update({ socket: "connected", health: "fresh" });
-    expect(reported).toBe(2);
-    tracked.update({ socket: "disconnected" });
-    tracked.close();
-    await advanceTimersAsync(10_000, 1_000);
-    expect(reported).toBe(2);
-    expect(connection.isOpen()).toBe(false);
-    tracked = connect();
-    expect(reported).toBe(3);
-    tracked.update({ socket: "forbidden" });
-    await advanceTimersAsync(10_000, 1_000);
-    expect(reported).toBe(3);
-    expect(connection.isOpen()).toBe(false);
-    unwatch();
-  } finally {
-    vi.useRealTimers();
-  }
+    return tracked;
+  };
+  let tracked = connect();
+  const unwatch = connection.watchLive(() => reported++);
+  tracked.update({ socket: "disconnected" });
+  await time.advance(4_000);
+  expect(reported).toBe(0);
+  await time.advance(1_000);
+  expect(reported).toBe(1);
+  tracked.update({ socket: "connected", health: "fresh" });
+  expect(reported).toBe(2);
+  tracked.update({ socket: "disconnected" });
+  tracked.close();
+  await time.advance(10_000);
+  expect(reported).toBe(2);
+  expect(connection.isOpen()).toBe(false);
+  tracked = connect();
+  expect(reported).toBe(3);
+  tracked.update({ socket: "forbidden" });
+  await time.advance(10_000);
+  expect(reported).toBe(3);
+  expect(connection.isOpen()).toBe(false);
+  unwatch();
 });

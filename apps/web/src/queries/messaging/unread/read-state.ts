@@ -8,8 +8,9 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { createReadQueue } from "./read-queue";
 import { markConversationRead, unreadCounts } from "@/api/messaging/read-state";
 import { queryKeys } from "@/queries/keys";
 import { startRowPatch } from "@/queries/messaging/row-patch";
@@ -17,6 +18,7 @@ import { unreadRepliesByThread } from "@/queries/messaging/unread/unread-replies
 import { realtimeHealth } from "@/queries/realtime/health";
 import { realtimeViewing } from "@/queries/realtime/viewing";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
+import { Clock, Effect, Exit, Fiber, Schedule, Scope } from "effect";
 
 export const unreadCountsOptions = (organizationId: string | null | undefined) =>
   queryOptions({
@@ -248,7 +250,7 @@ export function viewConversation(
     isForeground = foreground,
     listen = listenForeground,
     watchUnread = () => () => {},
-    now = Date.now,
+    clock = Effect.runSync(Clock.Clock),
     connection = {
       isLive: () => false,
       isOpen: () => true,
@@ -260,7 +262,7 @@ export function viewConversation(
     listen?: (sync: () => void) => () => void;
     /** Calls `unread` when the unread row shows this pane's timeline or thread unread. */
     watchUnread?: (unread: () => void) => () => void;
-    now?: () => number;
+    clock?: Clock.Clock;
     /** The realtime connection, which holds the lease while it is live. */
     connection?: {
       isLive: () => boolean;
@@ -273,33 +275,49 @@ export function viewConversation(
     };
   } = {},
 ) {
-  const lease = (viewing: boolean, first = false, renewal = false) => {
-    if (!viewing) reader.lease = undefined;
-    const sent = send(viewing, first, renewal);
-    void sent.then(
-      () => {
-        reader.lease = viewing ? { key, at: now() } : undefined;
-      },
-      () => {},
-    );
-    return sent;
-  };
+  const scope = Scope.makeUnsafe();
+  const fork = Effect.forkIn(scope, { startImmediately: true });
   let holding = false;
   if (reader.handover?.key === key) {
     reader.handover.keep();
     holding = true;
   }
-  const age = reader.lease?.key === key ? now() - reader.lease.at : Infinity;
-  const fresh = holding && (connection.isLive() || age < leaseRenewal);
+  const age =
+    reader.lease?.key === key ? clock.currentTimeMillisUnsafe() - reader.lease.at : Infinity;
+  const fresh = holding && reader.lease?.key === key && (connection.isLive() || age < leaseRenewal);
   let read = fresh;
   let skipped = fresh;
+  // The socket can maintain a confirmed lease, but cannot establish one on its own.
+  const lease = (first = false, renewal = false) => {
+    if (!connection.isOpen()) return;
+    if (first) {
+      skipped = false;
+      read = true;
+      reader.lease = undefined;
+    }
+    const request = Effect.tryPromise({
+      try: () => send(true, first, renewal),
+      catch: (cause) => ({ _tag: "ConversationReadFailed" as const, cause, renewal }),
+    }).pipe(
+      Effect.match({
+        onSuccess: () => {
+          if (holding) reader.lease = { key, at: clock.currentTimeMillisUnsafe() };
+        },
+        onFailure: (failure) => {
+          if (!failure.renewal) read = false;
+        },
+      }),
+    );
+    Effect.runSync(fork(request));
+  };
   /**
    * Ends the lease: the connection lets go, and without a live one, a read says so. A closed
    * workspace sends nothing: its socket's close ended the lease, and its session may be gone.
    */
   const release = () => {
+    if (reader.lease?.key === key) reader.lease = undefined;
     connection.hold(false);
-    if (!connection.isLive() && connection.isOpen()) void lease(false).catch(() => {});
+    if (!connection.isLive() && connection.isOpen()) void send(false).catch(() => {});
   };
   const sync = () => {
     if (!isForeground()) {
@@ -307,45 +325,41 @@ export function viewConversation(
       holding = false;
       return;
     }
-    if (!read) {
-      read = true;
-      lease(true, true).catch(() => {
-        read = false;
-      });
-    } else if (!holding) void lease(true).catch(() => {});
+    if (!connection.isOpen()) return;
+    if (!read || !holding) lease(!read || skipped);
+    if (holding) return;
     holding = true;
     connection.hold(true);
   };
   sync();
   const tick = () => {
-    if (!holding || !isForeground()) return sync();
-    if (connection.isLive() || !connection.isOpen()) return;
-    void lease(true, false, read).catch(() => {});
+    if (!holding || !isForeground() || !read) return sync();
+    if (!connection.isLive()) lease(false, true);
   };
-  const unwatchLive = connection.watchLive(() => {
-    if (holding && isForeground() && connection.isOpen())
-      void lease(true, false, read).catch(() => {});
-  });
-  let renew: ReturnType<typeof setInterval> | undefined;
-  const first = setTimeout(
-    () => {
-      tick();
-      renew = setInterval(tick, leaseRenewal);
-    },
-    fresh ? leaseRenewal - age : leaseRenewal,
+  const cleanup = (stop: () => void) =>
+    Effect.runSync(Scope.addFinalizer(scope, Effect.sync(stop)));
+  cleanup(
+    connection.watchLive(() => {
+      if (holding && isForeground()) lease(!read, read);
+    }),
   );
-  const unlisten = listen(sync);
-  const unwatch = watchUnread(() => {
-    if (!skipped || !holding || !isForeground()) return;
-    skipped = false;
-    void lease(true, true).catch(() => {});
-  });
+  cleanup(listen(sync));
+  cleanup(
+    watchUnread(() => {
+      if (skipped && holding && isForeground()) lease(true);
+    }),
+  );
+  Effect.runSync(
+    fork(
+      Effect.sync(tick).pipe(
+        Effect.repeat(Schedule.spaced(leaseRenewal)),
+        Effect.delay(fresh && age < leaseRenewal ? leaseRenewal - age : leaseRenewal),
+        Effect.provideService(Clock.Clock, clock),
+      ),
+    ),
+  );
   return () => {
-    clearTimeout(first);
-    clearInterval(renew);
-    unlisten();
-    unwatch();
-    unwatchLive();
+    Effect.runFork(Scope.close(scope, Exit.void));
     if (!holding) return;
     let kept = false;
     reader.handover = { key, keep: () => (kept = true) };
@@ -367,8 +381,8 @@ export function viewingConnection(
   organizationId: string,
   key: string,
   view: { conversationId: string; threadId?: string },
-  queue: { current: Promise<unknown> },
-  { health = realtimeHealth, viewing = realtimeViewing } = {},
+  queue: ReturnType<typeof createReadQueue>,
+  { health = realtimeHealth, viewing = realtimeViewing, clock = Effect.runSync(Clock.Clock) } = {},
 ) {
   const isLive = () => health.isLive(organizationId) && viewing.isBound(organizationId);
   const held = { organizationId, conversationId: view.conversationId };
@@ -383,28 +397,59 @@ export function viewingConnection(
      */
     watchLive(changed: () => void) {
       let live = isLive();
-      let dropped: ReturnType<typeof setTimeout> | undefined;
+      let dropped: Fiber.Fiber<void> | undefined;
+      const cancelDrop = () => {
+        if (dropped) Effect.runFork(Fiber.interrupt(dropped));
+        dropped = undefined;
+      };
       const unsubscribe = health.subscribe(() => {
         if (isLive() === live) return;
         live = !live;
-        clearTimeout(dropped);
+        cancelDrop();
         if (live) return changed();
-        dropped = setTimeout(() => {
-          if (!isLive() && health.isOpen(organizationId)) changed();
-        }, liveDropMs);
+        dropped = Effect.runFork(
+          Effect.gen(function* () {
+            yield* Effect.sleep(liveDropMs);
+            if (!isLive() && health.isOpen(organizationId)) changed();
+          }).pipe(Effect.provideService(Clock.Clock, clock)),
+        );
       });
       return () => {
-        clearTimeout(dropped);
+        cancelDrop();
         unsubscribe();
       };
     },
     hold(hold: boolean) {
-      queue.current = queue.current.then(() =>
+      return queue(hold ? "hold" : "release", () =>
         hold
           ? viewing.hold(key, view.threadId ? { ...held, threadId: view.threadId } : held)
           : viewing.release(key),
       );
     },
+  };
+}
+
+export function watchPaneUnread(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+  threadId?: string,
+) {
+  return (unread: () => void) => {
+    const check = (rows?: UnreadRows) => {
+      const row = rows?.find((item) => item.conversationId === conversationId);
+      const here = threadId
+        ? row?.unreadReplyThreadIds.includes(threadId)
+        : !!row?.firstUnreadMessageId;
+      if (here) unread();
+    };
+    // The unread update can arrive before the pane renders the new message.
+    check(unreadQuery(client, organizationId)?.state.data);
+    return client.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      const query = unreadQuery(client, organizationId);
+      if (event.query === query) check(query.state.data);
+    });
   };
 }
 
@@ -415,38 +460,27 @@ export function useConversationRead(
   threadId?: string,
 ) {
   const client = useQueryClient();
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queue = useMemo(
+    () => createReadQueue(() => realtimeHealth.isOpen(organizationId)),
+    [organizationId],
+  );
   const reader = useRef<ConversationReader>({});
   useEffect(() => {
     if (!messageId) return;
     const key = `${organizationId}:${conversationId}:${threadId ?? ""}`;
     const send = (viewing: boolean, first = false, renewal = false) => {
       const data = { conversationId, threadId, messageId, viewing, ...(renewal && { renewal }) };
-      const sent = queue.current.then(() =>
+      return queue("read", () =>
         first
           ? new MutationObserver(client, conversationReadOptions(client, organizationId)).mutate(
               data,
             )
           : markConversationRead({ data: { ...data, organizationId } }),
       );
-      queue.current = sent.catch(() => {});
-      return sent.then(() => {});
     };
-    const watchUnread = (unread: () => void) =>
-      client.getQueryCache().subscribe((event) => {
-        if (event.type !== "updated" || event.action.type !== "success") return;
-        if (event.query !== unreadQuery(client, organizationId)) return;
-        // SAFETY: the query found by the unread key holds the unread rows.
-        const rows = event.query.state.data as UnreadRows | undefined;
-        const row = rows?.find((item) => item.conversationId === conversationId);
-        const here = threadId
-          ? row?.unreadReplyThreadIds.includes(threadId)
-          : !!row?.firstUnreadMessageId;
-        if (here) unread();
-      });
     return viewConversation(reader.current, key, send, {
-      watchUnread,
+      watchUnread: watchPaneUnread(client, organizationId, conversationId, threadId),
       connection: viewingConnection(organizationId, key, { conversationId, threadId }, queue),
     });
-  }, [client, organizationId, conversationId, threadId, messageId]);
+  }, [client, organizationId, conversationId, threadId, messageId, queue]);
 }
