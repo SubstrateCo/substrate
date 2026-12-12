@@ -47,6 +47,7 @@
     "format:files": "oxfmt --write",
     "typecheck": "bun run typecheck:railway && turbo run typecheck",
     "test": "bun --env-file=.env scripts/check-test-services.ts && bun run test:railway && turbo run test",
+    "test:tear": "tear test packages/agent-avatars/src/motion/lifecycle.tear.ts apps/web/src/queries/realtime/refresh/work-queue.tear.ts apps/desktop/src/notifications/screen-notification-center.tear.ts",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
     "test:desktop": "turbo run test --filter=@substrate/desktop",
     "test:railway": "bun test ./.railway",
@@ -64,6 +65,7 @@
     "evals:compare": "bun tooling/agent-evals/src/compare.ts"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.3.1",
     "@effect/tsgo": "0.76.2",
     "@shadcn/lint": "^0.2.5",
     "@tanstack/eslint-plugin-query": "^5.107.1",
