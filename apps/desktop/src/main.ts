@@ -513,7 +513,7 @@ function main() {
             : undefined,
           emit: (channel, value) => emitToRenderer(mainWindow, channel, value, rendererURL),
           showNotification: ({ title, body, silent, flash }, onClick) => {
-            if (!Notification.isSupported() || mainWindow?.isFocused()) return () => {};
+            if (!Notification.isSupported() || mainWindow?.isFocused()) return undefined;
             const notification = new Notification({ title, body, silent });
             notification.on("click", () => {
               void onClick().catch(() => {});

@@ -276,16 +276,6 @@ function AgentAvatarView(props: AgentAvatarProps) {
             <path key={`eye-${i}`} data-part="eye" strokeLinecap="round" strokeLinejoin="round" />
           ))}
         </g>
-        {[0, 1, 2].map((i) => (
-          <path
-            key={`particle-${i}`}
-            data-part="particle"
-            opacity={0}
-            strokeWidth={LAYERS.particleStrokeWidth}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
       </svg>
     </span>
   );

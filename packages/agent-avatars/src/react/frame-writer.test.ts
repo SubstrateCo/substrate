@@ -9,12 +9,12 @@ test("unchanged frames make zero outline style writes; changes clear outlines an
   try {
     const path = () => document.createElementNS("http://www.w3.org/2000/svg", "path");
     const body = path();
-    const particle = path();
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     const writer = new FrameWriter({
       group: document.createElementNS("http://www.w3.org/2000/svg", "g"),
       body,
       eyes: [path(), path()],
-      particles: [particle, path(), path()],
+      svg,
     });
     const strokes: string[] = [];
     Object.defineProperty(body, "style", {
@@ -42,6 +42,7 @@ test("unchanged frames make zero outline style writes; changes clear outlines an
     const frame = controller.still(0, { lastActivity: 0, look: null });
     const palette = resolvePalette(DEFAULT_CONFIG);
     writer.write(frame, palette, "red");
+    const particle = svg.firstElementChild!;
     expect(body.getAttribute("d")).toBe(frame.body);
     expect(particle.getAttribute("d")).toBeTruthy();
     for (let i = 0; i < 30; i++) writer.write(frame, palette, "red");

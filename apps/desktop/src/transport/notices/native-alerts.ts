@@ -19,7 +19,7 @@ export interface NativeAlert {
 export interface NotifierOptions {
   readPreferences(): Promise<AlertPreferences>;
   sessionKey(): string;
-  show(alert: NativeAlert, onClick: () => Promise<void>): () => void;
+  show(alert: NativeAlert, onClick: () => Promise<void>): (() => void) | undefined;
   open(target: NoticeTarget): void;
   now?: () => number;
 }
@@ -35,7 +35,7 @@ const soundWindow = 10_000;
  */
 export function nativeAlerts(options: {
   readPreferences(): Promise<AlertPreferences>;
-  show(alert: NativeAlert, onClick: () => Promise<void>): () => void;
+  show: NotifierOptions["show"];
   now: () => number;
 }) {
   const open = new Map<string, { dismiss: () => void; ids: Set<string> }>();
@@ -63,11 +63,16 @@ export function nativeAlerts(options: {
       // in a quiet window plays one; an update to an open alert stays silent.
       const quiet = !replaced && options.now() - soundAt >= soundWindow;
       const silent = !preferences.sound || !quiet;
-      if (!silent) soundAt = options.now();
       const dismiss = options.show(
         { ...text, silent, flash: replaced ? "never" : preferences.flash },
         click,
       );
+      // Focused windows suppress alerts. They have nothing to retract or rate-limit.
+      if (!dismiss) {
+        open.delete(key);
+        return;
+      }
+      if (!silent) soundAt = options.now();
       open.set(key, { dismiss, ids });
       shownAt.push(options.now());
     },

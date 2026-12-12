@@ -159,6 +159,9 @@ export function createMeetingReminders(options: {
     }
     const { enabled, leadMinutes } = store.settings();
     if (!enabled) {
+      poll?.();
+      poll = undefined;
+      meetings.clear();
       retractAll();
       return;
     }
@@ -191,12 +194,9 @@ export function createMeetingReminders(options: {
       later(item.expiresAt);
       if (snoozed !== null) later(snoozed);
     }
-    if (next !== Infinity) due = schedule(feed.scope, clock, next - now, evaluate);
-  }
-
-  function beat() {
-    evaluate();
-    if (organizationId) schedule(feed.scope, clock, heartbeat, beat);
+    // Only a pending meeting needs a heartbeat for clock and session changes.
+    if (next !== Infinity)
+      due = schedule(feed.scope, clock, Math.min(heartbeat, next - now), evaluate);
   }
 
   /**
@@ -234,11 +234,8 @@ export function createMeetingReminders(options: {
     const current = () => owner === feed && options.sessionKey() === sessionKey;
     return owner.refresh(async (signal) => {
       if (!current()) return;
+      if (!store.settings().enabled) return;
       schedulePoll();
-      if (!store.settings().enabled) {
-        apply(null);
-        return;
-      }
       const now = clock.now();
       const events = await options.read(
         id,
@@ -259,7 +256,6 @@ export function createMeetingReminders(options: {
       organizationId = id;
       sessionKey = key;
       if (!id) return Promise.resolve();
-      beat();
     }
     return refresh();
   }
@@ -278,8 +274,9 @@ export function createMeetingReminders(options: {
     if (event.type === "status") {
       const wasLive = live;
       if (event.status !== "connected") live = false;
+      const lostRealtime = wasLive && !live;
       if (event.status === "forbidden") disconnect();
-      else if (wasLive && !live && organizationId) schedulePoll();
+      else if (lostRealtime && organizationId && store.settings().enabled) schedulePoll();
       return Promise.resolve();
     }
     if (event.type === "ready") {

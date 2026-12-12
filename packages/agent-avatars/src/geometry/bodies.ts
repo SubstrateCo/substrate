@@ -277,57 +277,60 @@ function coreFace(profile: BodyGeometry, eyeScale?: number): BodyGeometry {
   };
 }
 
-const BODY_PROFILES: Record<AvatarBody, BodyGeometry> = {
-  circle: geometry(
-    ANGLES.map(() => 1),
-    -0.04,
-  ),
-  squircle: geometry(superellipse(4.2), -0.04),
-  pill: geometry(radialFromOutline(capsule(1, 0.7)), 0),
-  blob: geometry(blobRadii(0), -0.03),
-  drop: geometry(soften(radialFromOutline(teardrop()), 3), 0.24),
-  hexagon: geometry(radialFromOutline(roundedPolygon(6, 1, 0.22, 0)), 0),
-  prism: geometry(radialFromOutline(roundedPolygon(3, 1, 0.3, -Math.PI / 2)), 0.15),
-  heart: coreFace(geometry(radialFromOutline(heart()), -0.04), 0.96),
-  snowflake: coreFace(geometry(radialFromOutline(snowflake()), 0)),
-  crystal: coreFace(
+const profiles: Partial<Record<AvatarBody, BodyGeometry>> = {};
+const buildProfile: Record<AvatarBody, () => BodyGeometry> = {
+  circle: () =>
     geometry(
-      radialFromOutline([
-        [0, -1],
-        [0.65, -0.38],
-        [0.68, 0.42],
-        [0, 1],
-        [-0.68, 0.42],
-        [-0.65, -0.38],
-      ]),
-      0,
+      ANGLES.map(() => 1),
+      -0.04,
     ),
-  ),
-  cloud: geometry(soften(cloud(), 1), 0.04),
-  star: coreFace(geometry(soften(radialFromOutline(star(5, 0.58)), 2), 0.04), 0.88),
-  clover: coreFace(geometry(circleUnion(lobes(4, 0.55, 0.45, Math.PI / 4)), 0), 0.92),
-  shield: geometry(soften(radialFromOutline(shield()), 1), -0.12),
-  flower: coreFace(geometry(circleUnion(lobes(8, 0.66, 0.27, -Math.PI / 2)), 0), 0.92),
-  egg: geometry(radialFromOutline(egg()), 0.1),
-  diamond: coreFace(geometry(radialFromOutline(roundedPolygon(4, 1, 0.2, 0)), 0), 0.92),
-  gear: coreFace(geometry(gear(8, 0.8), 0), 0.92),
-  ghost: coreFace(geometry(radialFromOutline(ghost()), -0.12), 0.96),
-  lumen: {
+  squircle: () => geometry(superellipse(4.2), -0.04),
+  pill: () => geometry(radialFromOutline(capsule(1, 0.7)), 0),
+  blob: () => geometry(blobRadii(0), -0.03),
+  drop: () => geometry(soften(radialFromOutline(teardrop()), 3), 0.24),
+  hexagon: () => geometry(radialFromOutline(roundedPolygon(6, 1, 0.22, 0)), 0),
+  prism: () => geometry(radialFromOutline(roundedPolygon(3, 1, 0.3, -Math.PI / 2)), 0.15),
+  heart: () => coreFace(geometry(radialFromOutline(heart()), -0.04), 0.96),
+  snowflake: () => coreFace(geometry(radialFromOutline(snowflake()), 0)),
+  crystal: () =>
+    coreFace(
+      geometry(
+        radialFromOutline([
+          [0, -1],
+          [0.65, -0.38],
+          [0.68, 0.42],
+          [0, 1],
+          [-0.68, 0.42],
+          [-0.65, -0.38],
+        ]),
+        0,
+      ),
+    ),
+  cloud: () => geometry(soften(cloud(), 1), 0.04),
+  star: () => coreFace(geometry(soften(radialFromOutline(star(5, 0.58)), 2), 0.04), 0.88),
+  clover: () => coreFace(geometry(circleUnion(lobes(4, 0.55, 0.45, Math.PI / 4)), 0), 0.92),
+  shield: () => geometry(soften(radialFromOutline(shield()), 1), -0.12),
+  flower: () => coreFace(geometry(circleUnion(lobes(8, 0.66, 0.27, -Math.PI / 2)), 0), 0.92),
+  egg: () => geometry(radialFromOutline(egg()), 0.1),
+  diamond: () => coreFace(geometry(radialFromOutline(roundedPolygon(4, 1, 0.2, 0)), 0), 0.92),
+  gear: () => coreFace(geometry(gear(8, 0.8), 0), 0.92),
+  ghost: () => coreFace(geometry(radialFromOutline(ghost()), -0.12), 0.96),
+  lumen: () => ({
     ...geometry(
       ANGLES.map(() => 1),
       -0.04,
     ),
     radii: ANGLES.map(() => LUMEN_FACE_SCALE),
     faceScale: LUMEN_FACE_SCALE,
-  },
+  }),
 };
 
 export function bodyGeometry(body: AvatarBody): BodyGeometry {
-  return BODY_PROFILES[body];
+  return (profiles[body] ??= buildProfile[body]());
 }
 
 export function bodyRadii(body: AvatarBody, t: number): readonly number[] {
-  return body === "blob" ? blobRadii(t) : BODY_PROFILES[body].radii;
+  return body === "blob" ? blobRadii(t) : bodyGeometry(body).radii;
 }
 
 export function profileAngle(index: number): number {

@@ -1,12 +1,12 @@
 import type { Palette } from "../config/resolve.ts";
 import type { EyeFrame, Frame, ParticleFrame } from "../motion/frame/frame.ts";
-import { PARTICLES } from "../render/paint.ts";
+import { LAYERS, PARTICLES } from "../render/paint.ts";
 
 interface AvatarNodes {
   group: SVGGElement;
   body: SVGPathElement;
   eyes: SVGPathElement[];
-  particles: SVGPathElement[];
+  svg: SVGSVGElement;
 }
 
 type ElementType<T extends Element> = abstract new () => T;
@@ -28,7 +28,7 @@ export function collectNodes(svg: SVGSVGElement): AvatarNodes {
     group: one(svg, "group", SVGGElement),
     body: one(svg, "body", SVGPathElement),
     eyes: all(svg, "eye", SVGPathElement),
-    particles: all(svg, "particle", SVGPathElement),
+    svg,
   };
 }
 
@@ -40,6 +40,9 @@ export class FrameWriter {
 
   constructor(nodes: AvatarNodes) {
     this.nodes = nodes;
+    // A remounted controller can take over an SVG that already displayed particles.
+    this.paths = all(nodes.svg, "particle", SVGPathElement);
+    for (const path of this.paths) path.setAttribute("opacity", "0");
   }
 
   write(frame: Frame, palette: Palette, outline: string | null): void {
@@ -52,13 +55,21 @@ export class FrameWriter {
     for (let i = 0; i < frame.eyes.length; i++) {
       this.writeEye(n.eyes[i]!, frame.eyes[i]!, prev?.eyes[i], palette);
     }
-    const count = Math.max(frame.particles.length, prev?.particles.length ?? 0);
-    for (let i = 0; i < count; i++) {
-      const particle = frame.particles.at(i);
-      const last = prev?.particles.at(i);
-      if (particle) this.writeParticle(n.particles[i]!, particle, last);
-      else if (last) n.particles[i]!.setAttribute("opacity", "0");
+    for (let i = 0; i < frame.particles.length; i++) {
+      let node = this.paths.at(i);
+      if (!node) {
+        node = n.svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path");
+        node.setAttribute("data-part", "particle");
+        node.setAttribute("stroke-width", String(LAYERS.particleStrokeWidth));
+        node.setAttribute("stroke-linecap", "round");
+        node.setAttribute("stroke-linejoin", "round");
+        n.svg.appendChild(node);
+        this.paths.push(node);
+      }
+      this.writeParticle(node, frame.particles[i]!, prev?.particles.at(i));
     }
+    for (let i = frame.particles.length; i < (prev?.particles.length ?? 0); i++)
+      this.paths[i]!.setAttribute("opacity", "0");
     this.previous = frame;
     this.palette = palette;
     this.outline = outline;
@@ -79,6 +90,8 @@ export class FrameWriter {
     if (eye.strokeWidth !== last?.strokeWidth)
       node.setAttribute("stroke-width", String(eye.strokeWidth));
   }
+
+  private readonly paths: SVGPathElement[];
 
   private writeParticle(node: SVGPathElement, particle: ParticleFrame, last?: ParticleFrame) {
     if (particle.kind !== last?.kind) {

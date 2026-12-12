@@ -46,7 +46,15 @@ function harness(
 ) {
   const shown: { alert: NativeAlert; click: () => Promise<void>; open: boolean }[] = [];
   const opened: NoticeTarget[] = [];
-  const state = { rows: initial, preferences, cookie: "account", shown, opened, reads: 0 };
+  const state = {
+    rows: initial,
+    preferences,
+    cookie: "account",
+    shown,
+    opened,
+    reads: 0,
+    focused: false,
+  };
   const notifications = createMessageNotifications({
     read: async () => {
       state.reads++;
@@ -55,6 +63,7 @@ function harness(
     readPreferences: async () => state.preferences,
     sessionKey: () => state.cookie,
     show: (alert, click) => {
+      if (state.focused) return undefined;
       const entry = { alert, click, open: true };
       state.shown.push(entry);
       return () => {
@@ -84,6 +93,31 @@ test("native alerts skip history, deduplicate hints, and recheck access before o
     await state.shown[0]!.click();
     expect(state.opened).toEqual([]);
   } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("suppressed alerts cause no read-hint fetch and do not silence the first background alert", async () => {
+  jest.useFakeTimers();
+  const { state, notifications, open } = harness([]);
+  try {
+    await notifications.connect("org");
+    state.focused = true;
+    state.rows = [notice("one")];
+    await receiveBatched(notifications);
+    const before = state.reads;
+    const read = notifications.receive({ ...change, scope: "read" });
+    jest.advanceTimersByTime(1000);
+    await read;
+    expect(state.reads - before).toBe(0);
+    state.focused = false;
+    state.rows = [notice("two"), ...state.rows];
+    await receiveBatched(notifications);
+    expect(open().map((item) => item.alert)).toMatchObject([
+      { title: "New message", silent: false, flash: "idle" },
+    ]);
+  } finally {
+    notifications.disconnect();
     jest.useRealTimers();
   }
 });
