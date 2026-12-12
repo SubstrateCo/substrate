@@ -6,8 +6,9 @@ import { MutationObserver, onlineManager, QueryClient, QueryObserver } from "@ta
 import { queryKeys } from "../../keys";
 import { taskUpdateOptions } from "../../tasks/mutations";
 import { testRealtimeCache } from "../test-support";
+import { createOptimisticHolds } from "./optimistic-holds";
 import type { mutateTasks } from "@/api/tasks/requests";
-import { afterEach, beforeEach, expect, vi, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -15,6 +16,45 @@ afterEach(() => vi.useRealTimers());
 type Written = Awaited<ReturnType<typeof mutateTasks>>;
 
 const projectKey = queryKeys.project("org", "project");
+
+test("one cache event checks 500 held refreshes against at most one mutation snapshot", async () => {
+  const client = new QueryClient();
+  const cache = client.getMutationCache();
+  const holds = createOptimisticHolds(client);
+  const commit = Promise.withResolvers<void>();
+  const write = new MutationObserver(client, {
+    meta: { optimistic: [projectKey] },
+    mutationFn: () => commit.promise,
+  }).mutate();
+  await advanceTimersAsync(0);
+  const [holding] = holds.holders().values();
+  const snapshots = spyOn(cache, "getAll");
+  try {
+    let released = 0;
+    const waits = Array.from({ length: 500 }, () =>
+      holds.released(holding!).then(() => {
+        released++;
+      }),
+    );
+    const registrationReads = snapshots.mock.calls.length;
+    snapshots.mockClear();
+    cache.build(client, {});
+    await Promise.resolve();
+    expect(released).toBe(0);
+    const eventReads = snapshots.mock.calls.length;
+    cache.remove(holding![0]!);
+    await Promise.all(waits);
+    expect(released).toBe(waits.length);
+    expect(eventReads).toBeLessThanOrEqual(1);
+    expect(registrationReads).toBeLessThanOrEqual(1);
+  } finally {
+    snapshots.mockRestore();
+    holds.releaseAll();
+    commit.resolve();
+    await write;
+    client.clear();
+  }
+});
 
 const project = (title: string) => ({ tasks: [{ entityId: "task", title }], links: [] });
 
