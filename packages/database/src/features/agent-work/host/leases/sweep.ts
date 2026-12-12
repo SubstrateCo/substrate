@@ -6,27 +6,36 @@ import { desktopDevices } from "../../../../core/devices/schema";
 import { commit, type Committed } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentTurns } from "../../turns/turns.schema";
+import { step, runWorkflow, type WorkFailure } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { expiredLease, sweepExpiredLeases, turnAgent } from "./lease";
 import { leaseGraceMs } from "./lease-time";
 import { and, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { Effect, DateTime } from "effect";
 
 /**
  * Ends the live turns of hosts that went away, for every owner. Trusted: the server's periodic
  * worker runs it. Returns how many turns ended, and the hints to publish after commit.
  */
-export async function sweepAgentLeases(
+const sweepAgentLeasesEffect = Effect.fn("AgentWork.sweepAgentLeases")(function* (
   db: DatabaseExecutor,
-  now = new Date(),
-): Promise<Committed<number>> {
-  const [any] = await db
-    .select({ id: agentTurns.id })
-    .from(agentTurns)
-    .innerJoin(userAgents, turnAgent)
-    .where(expiredLease(now))
-    .limit(1);
+  at?: Date,
+): Effect.fn.Return<Committed<number>, WorkFailure> {
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const [any] = yield* step(() =>
+    db
+      .select({ id: agentTurns.id })
+      .from(agentTurns)
+      .innerJoin(userAgents, turnAgent)
+      .where(expiredLease(now))
+      .limit(1),
+  );
   if (!any) return { result: 0, hints: [] };
-  return commit(db, (tx) => sweepExpiredLeases(tx, now));
+  return yield* step(() => commit(db, (tx) => sweepExpiredLeases(tx, now)));
+});
+
+export function sweepAgentLeases(...args: Parameters<typeof sweepAgentLeasesEffect>) {
+  return runWorkflow(sweepAgentLeasesEffect(...args));
 }
 
 /**

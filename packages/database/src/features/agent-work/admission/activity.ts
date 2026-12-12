@@ -7,6 +7,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
+import { runWorkflow, step } from "../workflow";
 import { exhausted } from "./goal-budget";
 import { currentTaskScope } from "./task-scope";
 import {
@@ -21,6 +22,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
+import { Effect } from "effect";
 
 function optionalWatch() {
   return and(
@@ -31,7 +33,10 @@ function optionalWatch() {
 }
 
 /** Discard only unsent observations. Never erase an obligation or ambiguous delivery. */
-export async function discardObservations(db: DatabaseExecutor, where: SQL | undefined) {
+const discardObservationsEffect = Effect.fn("discardObservationsEffect")(function* (
+  db: DatabaseExecutor,
+  where: SQL | undefined,
+) {
   const rows = db
     .select({ id: agentWorkItems.id })
     .from(agentWorkItems)
@@ -44,7 +49,13 @@ export async function discardObservations(db: DatabaseExecutor, where: SQL | und
       ),
     )
     .where(and(where, eq(agentWorkItems.source, "subscription_event"), optionalWatch()));
-  await invalidateUnstarted(db, inArray(agentWorkItems.id, rows), "observation_suppressed");
+  yield* step(() =>
+    invalidateUnstarted(db, inArray(agentWorkItems.id, rows), "observation_suppressed"),
+  );
+});
+
+export function discardObservations(...args: Parameters<typeof discardObservationsEffect>) {
+  return runWorkflow(discardObservationsEffect(...args));
 }
 
 /** Timers and recoveries must not outlive the source that authorized the session. */

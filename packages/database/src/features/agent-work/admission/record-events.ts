@@ -10,8 +10,10 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { entityActivity } from "../../activity/schema";
-import { admit, type AdmissionAgent } from "./admission";
+import { runWorkflow } from "../workflow";
+import { admitEffect, type AdmissionAgent } from "./admission";
 import { getTableName, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { z } from "zod";
 
 /** The activity actions that can make an agent responsible: creation and each type's change. */
@@ -78,7 +80,7 @@ type RecordedEvent = {
  * the record's creation, or its type's responsible change. `decideAdmission` decides who wakes;
  * the activity writer calls this in the transaction that records the change.
  */
-export async function admitResponsibleChanges(
+const admitResponsibleChangesEffect = Effect.fn("admitResponsibleChangesEffect")(function* (
   ctx: RepositoryContext,
   events: readonly RecordedEvent[],
 ) {
@@ -105,7 +107,11 @@ export async function admitResponsibleChanges(
     ];
   });
   if (!triggers.length) return [];
-  const { items, hints } = await admit(ctx.db, triggers);
+  const { items, hints } = yield* admitEffect(ctx.db, triggers);
   for (const hint of hints) ctx.effects.hint(hint);
   return items;
+});
+
+export function admitResponsibleChanges(...args: Parameters<typeof admitResponsibleChangesEffect>) {
+  return runWorkflow(admitResponsibleChangesEffect(...args));
 }

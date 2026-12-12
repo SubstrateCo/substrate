@@ -9,10 +9,12 @@ import { entityActivity } from "../../../activity/schema";
 import { visibleConversationIds } from "../../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import type { ItemRow } from "../../queue/items";
+import { runWorkflow, step } from "../../workflow";
 import { pairKey, readablePairs } from "../access";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { Effect } from "effect";
 
 type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 
@@ -145,21 +147,30 @@ function eventBody(subscription: SubscriptionRow, ref: EventRef, lines: string[]
  * The text of each subscription_event item, built when the host reads it: the subscription, its
  * instructions and one line per event the owner can read now. Record titles and values are left out.
  */
-export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemRow[]) {
+export function subscriptionEventBodies(db: DatabaseExecutor, items: ItemRow[]) {
+  return runWorkflow(subscriptionEventBodiesEffect(db, items));
+}
+
+export const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")(function* (
+  db: DatabaseExecutor,
+  items: ItemRow[],
+) {
   const bodies = new Map<string, string>();
   const refs = items.flatMap((item) =>
     item.sourceRef.source === "subscription_event" ? [{ item, ref: item.sourceRef }] : [],
   );
   if (!refs.length) return bodies;
-  const rows = await db
-    .select()
-    .from(agentSubscriptions)
-    .where(
-      inArray(
-        agentSubscriptions.id,
-        refs.map(({ ref }) => ref.subscriptionId),
+  const rows = yield* step(() =>
+    db
+      .select()
+      .from(agentSubscriptions)
+      .where(
+        inArray(
+          agentSubscriptions.id,
+          refs.map(({ ref }) => ref.subscriptionId),
+        ),
       ),
-    );
+  );
   const groups = new Map<
     string,
     { item: ItemRow; ref: EventRef; subscription: SubscriptionRow }[]
@@ -179,12 +190,12 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
   }
   for (const group of groups.values()) {
     const subscription = group[0]!.subscription;
-    const activities = await activityRows(db, subscription, [
-      ...new Set(group.flatMap(({ ref }) => ref.activityIds)),
-    ]);
-    const messages = await messageRows(db, subscription, [
-      ...new Set(group.flatMap(({ ref }) => ref.messageIds)),
-    ]);
+    const activities = yield* step(() =>
+      activityRows(db, subscription, [...new Set(group.flatMap(({ ref }) => ref.activityIds))]),
+    );
+    const messages = yield* step(() =>
+      messageRows(db, subscription, [...new Set(group.flatMap(({ ref }) => ref.messageIds))]),
+    );
     const pairs = group.flatMap(({ ref, subscription }) =>
       [
         ...activities.filter((row) => ref.activityIds.includes(row.id)),
@@ -195,7 +206,7 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
           : [{ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }],
       ),
     );
-    const readable = await readablePairs(db, subscription.organizationId, pairs);
+    const readable = yield* step(() => readablePairs(db, subscription.organizationId, pairs));
     for (const { item, ref, subscription } of group) {
       const visible = (row: { entityId: string | null }) =>
         row.entityId === null ||
@@ -236,4 +247,4 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
     }
   }
   return bodies;
-}
+});

@@ -15,18 +15,19 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { deliverable, discardObservations, liveParent } from "../../admission/activity";
 import { reserveAutomaticStart } from "../../admission/device-budget";
-import { chargeStart, exhausted } from "../../admission/goal-budget";
+import { chargeStartEffect, exhausted } from "../../admission/goal-budget";
 import { currentTaskScope } from "../../admission/task-scope";
 import { turnAnalytics } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
-import { setItemStatus } from "../../queue/items";
+import { setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { reserveRoutineRun } from "../../routines/limits";
-import { currentWeeklyBody } from "../../subscriptions/review/review";
+import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
+import { step, runWorkflow, WorkFailure } from "../../workflow";
 import { backgroundSlot, requestedInput } from "../claims/claim";
 import {
   heldTurnCondition,
@@ -37,10 +38,66 @@ import {
   type TurnRow,
 } from "../held-turn";
 import { leaseUntil } from "../leases/lease-time";
-import { finishTurn, noLease } from "./finish";
-import { neverStarted, recoverTurn, requeueTurn } from "./recovery";
-import { settleUncertainTurn } from "./uncertain";
+import { finishTurnEffect, noLease } from "./finish";
+import { neverStarted, recoverTurnEffect, requeueTurnEffect } from "./recovery";
+import { settleUncertainTurnEffect } from "./uncertain";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { Effect, DateTime, Schema } from "effect";
+
+class ConcurrentStart extends Schema.TaggedError<
+  ConcurrentStart,
+  { readonly brand: unique symbol }
+>()("ConcurrentStart", {}) {}
+class ExpiredTick extends Schema.TaggedError<ExpiredTick, { readonly brand: unique symbol }>()(
+  "ExpiredTick",
+  {
+    itemId: Schema.String,
+  },
+) {}
+
+// Roll back the device reservation and turn transition together on either conflict.
+// Handle only these two outcomes; a database failure must abort the outer transaction.
+function reserveStart(
+  db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
+  turn: TurnRow,
+  now: Date,
+  run: (tx: DatabaseExecutor) => Promise<TurnRow["status"] | null>,
+  tick?: Pick<typeof agentWorkItems.$inferSelect, "id" | "sourceRef">,
+) {
+  return Effect.tryPromise({
+    try: () =>
+      db.transaction(async (tx) => {
+        if (!(await reserveAutomaticStart(tx, identity.deviceId, now)))
+          return { kind: "defer" } as const;
+        const status = await run(tx);
+        if (!status) throw new ConcurrentStart();
+        const ref = tick?.sourceRef;
+        if (tick && ref?.source === "routine") {
+          const reserved = await reserveRoutineRun(
+            tx,
+            ref.routineId,
+            turn.userAgentId,
+            ref.revision,
+            ref.scheduledAt,
+            now,
+          );
+          if (!reserved) throw new ExpiredTick({ itemId: tick.id });
+        }
+        return { kind: "started", status } as const;
+      }),
+    catch: (cause) =>
+      cause instanceof ConcurrentStart || cause instanceof ExpiredTick
+        ? cause
+        : new WorkFailure({ cause }),
+  }).pipe(
+    Effect.uninterruptible,
+    Effect.catchTags({
+      ConcurrentStart: () => Effect.succeed({ kind: "lost" } as const),
+      ExpiredTick: ({ itemId }) => Effect.succeed({ kind: "expired", itemId } as const),
+    }),
+  );
+}
 
 /**
  * Hints a change the home host made on its own turn. `host-attention` when it can change what
@@ -90,28 +147,27 @@ async function fire(
   return updated?.status ?? null;
 }
 
-export async function startTurn(
+const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
   input: HostCommandBody<HostStartInput>,
-  now = new Date(),
+  at?: Date,
 ) {
-  const { turn, session } = await requireHeldTurnWithSession(
-    db,
-    identity,
-    turnId,
-    input.attempt,
-    now,
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const { turn, session } = yield* step(() =>
+    requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
   if (input.droppedItemIds.length) {
-    const owned = await db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(eq(agentWorkItems.turnId, turn.id), inArray(agentWorkItems.id, input.droppedItemIds)),
-      );
-    await setItemStatus(
+    const owned = yield* step(() =>
+      db
+        .select({ id: agentWorkItems.id })
+        .from(agentWorkItems)
+        .where(
+          and(eq(agentWorkItems.turnId, turn.id), inArray(agentWorkItems.id, input.droppedItemIds)),
+        ),
+    );
+    yield* setItemStatusEffect(
       db,
       owned.map((item) => item.id),
       "drop",
@@ -121,18 +177,20 @@ export async function startTurn(
   let status: TurnRow["status"] | null = turn.status;
   const inputs =
     turn.status === "assigned"
-      ? await db
-          .select({
-            id: agentWorkItems.id,
-            source: agentWorkItems.source,
-            sourceRef: agentWorkItems.sourceRef,
-            body: agentWorkItems.body,
-            createdAt: agentWorkItems.createdAt,
-            availableAt: agentWorkItems.availableAt,
-            held: sql<boolean>`not ${deliverable(db, identity.deviceId, "start")}`,
-          })
-          .from(agentWorkItems)
-          .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted")))
+      ? yield* step(() =>
+          db
+            .select({
+              id: agentWorkItems.id,
+              source: agentWorkItems.source,
+              sourceRef: agentWorkItems.sourceRef,
+              body: agentWorkItems.body,
+              createdAt: agentWorkItems.createdAt,
+              availableAt: agentWorkItems.availableAt,
+              held: sql<boolean>`not ${deliverable(db, identity.deviceId, "start")}`,
+            })
+            .from(agentWorkItems)
+            .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted"))),
+        )
       : [];
   const requested = inputs.filter(requestedInput);
   const automatic = turn.attempt > 1 ? turn.interruption === "app" : !requested.length;
@@ -140,7 +198,7 @@ export async function startTurn(
   for (const item of inputs) {
     const ref = item.sourceRef;
     if (item.held || ref.source !== "subscription_review" || ref.reason !== "weekly") continue;
-    const body = await currentWeeklyBody(
+    const body = yield* currentWeeklyBodyEffect(
       db,
       turn,
       session?.originConversationId ?? null,
@@ -151,13 +209,13 @@ export async function startTurn(
     // The host already has the claimed text. Make it claim fresh evidence before starting.
     if (body === null || body !== item.body) staleReview = true;
   }
-  const defer = async () => {
+  const defer = Effect.gen(function* () {
     if (neverStarted(turn)) {
-      await requeueTurn(db, turn, now, now);
+      yield* requeueTurnEffect(db, turn, now, now);
       if (inputs.some((item) => item.held && item.source === "subscription_event"))
-        await discardObservations(db, eq(agentWorkItems.sessionId, turn.sessionId));
+        yield* step(() => discardObservations(db, eq(agentWorkItems.sessionId, turn.sessionId)));
     } else {
-      await finishTurn(
+      yield* finishTurnEffect(
         db,
         turn,
         {
@@ -171,33 +229,37 @@ export async function startTurn(
       );
     }
     changed(db, turn);
-    return { status: await statusOf(db, turn.id) };
-  };
+    return { status: yield* step(() => statusOf(db, turn.id)) };
+  });
   if (turn.status === "assigned" && turn.attempt === 1) {
-    if (staleReview || inputs.some((item) => item.held)) return defer();
+    if (staleReview || inputs.some((item) => item.held)) return yield* defer;
     if (!inputs.length) {
-      status = await fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease });
-      await setSessionStatus(db, turn.sessionId, "rest", now);
+      status = yield* step(() =>
+        fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease }),
+      );
+      yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
       changed(db, turn);
-      return { status: status ?? (await statusOf(db, turn.id)) };
+      return { status: status ?? (yield* step(() => statusOf(db, turn.id))) };
     }
   }
   let routineRun = false;
   if (turn.status === "assigned" && turn.attempt > 1) {
     // Owner retries clear interruption. Automatic retries are new model starts,
     // even when the interrupted turn originally contained a direct request.
-    const [policy] = await db
-      .select({
-        enabled: userAgents.enabled,
-        activity: userAgents.activity,
-        paused: desktopDevices.backgroundPaused,
-        scope: currentTaskScope(sql`${turn.sessionId}::uuid`),
-        parent: liveParent(sql`${turn.sessionId}::uuid`),
-        spent: exhausted(sql`${turn.sessionId}::uuid`),
-      })
-      .from(userAgents)
-      .innerJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
-      .where(and(eq(userAgents.id, turn.userAgentId), eq(desktopDevices.id, identity.deviceId)));
+    const [policy] = yield* step(() =>
+      db
+        .select({
+          enabled: userAgents.enabled,
+          activity: userAgents.activity,
+          paused: desktopDevices.backgroundPaused,
+          scope: currentTaskScope(sql`${turn.sessionId}::uuid`),
+          parent: liveParent(sql`${turn.sessionId}::uuid`),
+          spent: exhausted(sql`${turn.sessionId}::uuid`),
+        })
+        .from(userAgents)
+        .innerJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
+        .where(and(eq(userAgents.id, turn.userAgentId), eq(desktopDevices.id, identity.deviceId))),
+    );
     const maintenance =
       inputs.length > 0 &&
       inputs.every(
@@ -212,10 +274,10 @@ export async function startTurn(
         (policy?.activity === "request" && !maintenance) ||
         inputs.some((item) => item.held));
     const allowed = policy?.enabled && policy.scope && policy.parent;
-    if (!allowed || held || staleReview) return defer();
+    if (!allowed || held || staleReview) return yield* defer;
     // A requested turn can occupy the last slot. Its unattended retry must
     // release that slot and re-enter the queue for background capacity.
-    if (automatic && (policy.spent || !backgroundSlot(turn.deviceSlot))) return defer();
+    if (automatic && (policy.spent || !backgroundSlot(turn.deviceSlot))) return yield* defer;
   }
   if (turn.status === "assigned") {
     const run = (tx: DatabaseExecutor) =>
@@ -230,53 +292,45 @@ export async function startTurn(
         leaseExpiresAt: leaseUntil(now),
       });
     if (automatic) {
-      // Keep the device → turn write order of pause and heartbeat. Roll the
-      // reservation back to the savepoint if another caller started this attempt.
-      const lost = new Error("Concurrent turn start");
-      const stale = new Error("Routine occurrence expired");
       const tick = turn.startedAt ? undefined : inputs.find((item) => item.source === "routine");
-      try {
-        status = await db.transaction(async (tx) => {
-          if (!(await reserveAutomaticStart(tx, identity.deviceId, now))) return null;
-          const started = await run(tx);
-          if (!started) throw lost;
-          const ref = tick?.sourceRef;
-          if (ref?.source === "routine") {
-            const reserved = await reserveRoutineRun(
-              tx,
-              ref.routineId,
-              turn.userAgentId,
-              ref.revision,
-              ref.scheduledAt,
-              now,
-            );
-            if (!reserved) throw stale;
-          }
-          return started;
-        });
-        if (!status) return defer();
-        routineRun = !!tick;
-      } catch (error) {
-        if (error === stale && tick) {
-          status = await fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease });
+      const reservation = yield* reserveStart(db, identity, turn, now, run, tick);
+      switch (reservation.kind) {
+        case "defer":
+          return yield* defer;
+        case "lost":
+          status = null;
+          break;
+        case "started":
+          status = reservation.status;
+          routineRun = !!tick;
+          break;
+        case "expired":
+          status = yield* step(() =>
+            fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease }),
+          );
           if (status) {
-            await setItemStatus(db, [tick.id], "drop", { reason: "routine_ended" });
-            await setSessionStatus(db, turn.sessionId, "rest", now);
+            yield* setItemStatusEffect(db, [reservation.itemId], "drop", {
+              reason: "routine_ended",
+            });
+            yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
           }
-        } else if (error === lost) status = null;
-        else throw error;
+          break;
       }
-    } else status = await run(db);
+    } else status = yield* step(() => run(db));
     if (!status)
-      return { status: (await requireHeldTurn(db, identity, turn.id, turn.attempt, now)).status };
+      return {
+        status: (yield* step(() => requireHeldTurn(db, identity, turn.id, turn.attempt, now)))
+          .status,
+      };
   }
-  if (input.sourceMessages?.length && (status === "running" || status === "waiting"))
-    await recordTurnSources(db, turn, input.sourceMessages);
+  const { sourceMessages } = input;
+  if (sourceMessages?.length && (status === "running" || status === "waiting"))
+    yield* step(() => recordTurnSources(db, turn, sourceMessages));
   if (turn.status === "assigned" && status === "running") {
-    await chargeStart(db, turn.sessionId, turn.attempt, inputs, session, turn.id);
+    yield* chargeStartEffect(db, turn.sessionId, turn.attempt, inputs, session, turn.id);
     const queued = requested.length ? requested : inputs;
     hintPresence(db, [session]);
-    const common = await turnAnalytics(db, turn);
+    const common = yield* step(() => turnAnalytics(db, turn));
     effectsFor(db).track({
       ...common,
       event: "agent_turn_started",
@@ -303,65 +357,85 @@ export async function startTurn(
   }
   changed(db, turn, routineRun ? "host-attention" : "host");
   return { status };
+});
+
+export function startTurn(...args: Parameters<typeof startTurnEffect>) {
+  return runWorkflow(startTurnEffect(...args));
 }
 
-async function consumeEvidence(db: DatabaseExecutor, turn: TurnRow, ids: string[], now: Date) {
+const consumeEvidence = Effect.fnUntraced(function* (
+  db: DatabaseExecutor,
+  turn: TurnRow,
+  ids: string[],
+  now: Date,
+) {
   if (!ids.length) return;
-  await db
-    .update(agentWorkItems)
-    .set({ status: inboxItemMachine.events.consume.to, reason: null })
-    .where(
-      and(
-        inArray(agentWorkItems.id, ids),
-        eq(agentWorkItems.turnId, turn.id),
-        inStates(agentWorkItems.status, inboxItemMachine.from("consume")),
+  yield* step(() =>
+    db
+      .update(agentWorkItems)
+      .set({ status: inboxItemMachine.events.consume.to, reason: null })
+      .where(
+        and(
+          inArray(agentWorkItems.id, ids),
+          eq(agentWorkItems.turnId, turn.id),
+          inStates(agentWorkItems.status, inboxItemMachine.from("consume")),
+        ),
       ),
-    );
-  await settleUncertainTurn(db, turn.id, now);
-}
+  );
+  yield* settleUncertainTurnEffect(db, turn.id, now);
+});
 
-export async function receiveInline(
+export const receiveInlineEffect = Effect.fn("AgentWork.receiveInline")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
   requestIds: string[] = [],
 ) {
   if (!requestIds.length) return;
-  const waiting = await db
-    .select({ id: agentWorkItems.id, sourceRef: agentWorkItems.sourceRef })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.sessionId, turn.sessionId),
-        eq(agentWorkItems.source, "approval_result"),
-        inStates(agentWorkItems.status, inboxItemMachine.from("receiveInline")),
+  const waiting = yield* step(() =>
+    db
+      .select({ id: agentWorkItems.id, sourceRef: agentWorkItems.sourceRef })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.sessionId, turn.sessionId),
+          eq(agentWorkItems.source, "approval_result"),
+          inStates(agentWorkItems.status, inboxItemMachine.from("receiveInline")),
+        ),
       ),
-    );
+  );
   const decided = new Set(requestIds);
   const ids = waiting.flatMap((item) =>
     item.sourceRef.source === "approval_result" && decided.has(item.sourceRef.requestId)
       ? [item.id]
       : [],
   );
-  await setItemStatus(db, ids, "receiveInline", { turnId: turn.id, held: false, reason: null });
-}
+  yield* setItemStatusEffect(db, ids, "receiveInline", {
+    turnId: turn.id,
+    held: false,
+    reason: null,
+  });
+});
 
-export async function progressTurn(
+const progressTurnEffect = Effect.fn("AgentWork.progressTurn")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
   input: HostCommandBody<HostProgressInput>,
-  now = new Date(),
+  at?: Date,
 ) {
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
   const values: Partial<typeof agentTurns.$inferInsert> = { leaseExpiresAt: leaseUntil(now) };
   if (input.activity !== undefined) values.activity = input.activity;
   if (input.usage) values.usage = input.usage;
   if (input.wrappedUp) values.autoContinue = false;
   if (!input.state && !input.sourceMessages && !input.consumedItemIds.length) {
-    const [updated] = await db
-      .update(agentTurns)
-      .set(values)
-      .where(heldTurnCondition(db, identity, turnId, input.attempt, now))
-      .returning({ status: agentTurns.status, replaced: sql<string | null>`old.activity` });
+    const [updated] = yield* step(() =>
+      db
+        .update(agentTurns)
+        .set(values)
+        .where(heldTurnCondition(db, identity, turnId, input.attempt, now))
+        .returning({ status: agentTurns.status, replaced: sql<string | null>`old.activity` }),
+    );
     if (updated) {
       if (input.activity !== undefined && input.activity !== updated.replaced)
         effectsFor(db).hint({
@@ -373,25 +447,30 @@ export async function progressTurn(
       return { status: updated.status };
     }
   }
-  const turn = await requireDeviceTurn(db, identity, turnId);
+  const turn = yield* step(() => requireDeviceTurn(db, identity, turnId));
   if (!holds(turn, identity.deviceId, input.attempt, now)) {
-    if (turn.attempt === input.attempt) await consumeEvidence(db, turn, input.consumedItemIds, now);
+    if (turn.attempt === input.attempt)
+      yield* consumeEvidence(db, turn, input.consumedItemIds, now);
     return { status: turn.status };
   }
   let flipped = false;
-  if (input.state === "waiting") flipped = (await fire(db, identity, turn, now, "wait")) !== null;
+  if (input.state === "waiting")
+    flipped = (yield* step(() => fire(db, identity, turn, now, "wait"))) !== null;
   if (input.state === "running" && turn.status === "waiting")
-    flipped = (await fire(db, identity, turn, now, "run")) !== null;
-  const [updated] = await db
-    .update(agentTurns)
-    .set(values)
-    .where(heldTurnCondition(db, identity, turn.id, turn.attempt, now))
-    .returning({ status: agentTurns.status });
-  if (!updated) return { status: await statusOf(db, turn.id) };
+    flipped = (yield* step(() => fire(db, identity, turn, now, "run"))) !== null;
+  const [updated] = yield* step(() =>
+    db
+      .update(agentTurns)
+      .set(values)
+      .where(heldTurnCondition(db, identity, turn.id, turn.attempt, now))
+      .returning({ status: agentTurns.status }),
+  );
+  if (!updated) return { status: yield* step(() => statusOf(db, turn.id)) };
+  const { sourceMessages } = input;
   const sourced =
-    !!input.sourceMessages && (await recordTurnSources(db, turn, input.sourceMessages));
-  await consumeEvidence(db, turn, input.consumedItemIds, now);
-  if (flipped) await hintTurnPresence(db, [turn]);
+    !!sourceMessages && (yield* step(() => recordTurnSources(db, turn, sourceMessages)));
+  yield* consumeEvidence(db, turn, input.consumedItemIds, now);
+  if (flipped) yield* step(() => hintTurnPresence(db, [turn]));
   if (input.state) changed(db, turn);
   else if (sourced || (input.activity !== undefined && input.activity !== turn.activity))
     effectsFor(db).hint({
@@ -401,63 +480,79 @@ export async function progressTurn(
       workOrganizationId: turn.organizationId,
     });
   return { status: updated.status };
+});
+
+export function progressTurn(...args: Parameters<typeof progressTurnEffect>) {
+  return runWorkflow(progressTurnEffect(...args));
 }
 
-export async function finishHeldTurn(
+const finishHeldTurnEffect = Effect.fn("AgentWork.finishHeldTurn")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
   input: HostCommandBody<HostFinishInput>,
-  now = new Date(),
+  at?: Date,
 ) {
-  const { turn, session } = await requireHeldTurnWithSession(
-    db,
-    identity,
-    turnId,
-    input.attempt,
-    now,
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const { turn, session } = yield* step(() =>
+    requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
-  await receiveInline(db, turn, input.decidedRequestIds);
-  const result = await finishTurn(db, turn, input, identity.deviceId, now, { session });
+  yield* receiveInlineEffect(db, turn, input.decidedRequestIds);
+  const result = yield* finishTurnEffect(db, turn, input, identity.deviceId, now, { session });
   if (result && isPresent(turn.status)) hintPresence(db, [session]);
   changed(db, turn, "host-attention");
   if (!result)
-    return { status: await statusOf(db, turn.id), consumed: [], requeued: [], uncertain: [] };
+    return {
+      status: yield* step(() => statusOf(db, turn.id)),
+      consumed: [],
+      requeued: [],
+      uncertain: [],
+    };
   return result;
+});
+
+export function finishHeldTurn(...args: Parameters<typeof finishHeldTurnEffect>) {
+  return runWorkflow(finishHeldTurnEffect(...args));
 }
 
-export async function retryTurnLater(
+const retryTurnLaterEffect = Effect.fn("AgentWork.retryTurnLater")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
   input: { attempt: number; delayMs: number },
-  now = new Date(),
+  at?: Date,
 ) {
-  const turn = await requireHeldTurn(db, identity, turnId, input.attempt, now);
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const turn = yield* step(() => requireHeldTurn(db, identity, turnId, input.attempt, now));
   if (neverStarted(turn)) {
-    await requeueTurn(db, turn, new Date(now.getTime() + input.delayMs), now);
+    yield* requeueTurnEffect(db, turn, new Date(now.getTime() + input.delayMs), now);
     changed(db, turn);
     return { result: "requeued" as const };
   }
   return { result: "kept" as const };
+});
+
+export function retryTurnLater(...args: Parameters<typeof retryTurnLaterEffect>) {
+  return runWorkflow(retryTurnLaterEffect(...args));
 }
 
-export async function recoverHeldTurn(
+const recoverHeldTurnEffect = Effect.fn("AgentWork.recoverHeldTurn")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
   input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
-  now = new Date(),
+  at?: Date,
 ) {
-  const { turn, session } = await requireHeldTurnWithSession(
-    db,
-    identity,
-    turnId,
-    input.attempt,
-    now,
+  const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
+  const { turn, session } = yield* step(() =>
+    requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
-  const decision = await recoverTurn(db, turn, input, identity.deviceId, now);
+  const decision = yield* recoverTurnEffect(db, turn, input, identity.deviceId, now);
   if (isPresent(turn.status)) hintPresence(db, [session]);
   changed(db, turn, "host-attention");
   return decision;
+});
+
+export function recoverHeldTurn(...args: Parameters<typeof recoverHeldTurnEffect>) {
+  return runWorkflow(recoverHeldTurnEffect(...args));
 }

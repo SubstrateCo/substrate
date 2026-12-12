@@ -5,6 +5,7 @@ import { commit } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { runWorkflow, failWork } from "../../agent-work/workflow";
 import type { FileContentReader } from "../files";
 import {
   executeAgentToolInTransaction,
@@ -12,7 +13,8 @@ import {
   usesOptionalApps,
 } from "./tool-execution";
 import { decideToolCall } from "./tool-policy";
-import { requireTurnPlaces, resolveAgentCall, type AgentCaller } from "./turn";
+import { requireTurnPlaces, resolveAgentCallEffect, type AgentCaller } from "./turn";
+import { Effect } from "effect";
 
 /** The owner of an agent, calling for it from a desktop. */
 type AgentOwner = Extract<AgentCaller, { userAgentId: string }>;
@@ -23,13 +25,17 @@ export async function authorizeAgentFileUpload(
   owner: AgentOwner,
   turn: TurnContext,
 ) {
-  await db.transaction(async (tx) => {
-    const call = await resolveAgentCall(tx, owner, turn);
-    const live = call.live();
-    const rule = decideToolCall(live, "upload_file");
-    if (rule.type === "refuse") throw new ValidationError(rule.message);
-    await requireTurnPlaces(tx, call.identity, live);
-  });
+  await db.transaction((tx) =>
+    runWorkflow(
+      Effect.gen(function* () {
+        const call = yield* resolveAgentCallEffect(tx, owner, turn);
+        const live = call.live();
+        const rule = decideToolCall(live, "upload_file");
+        if (rule.type === "refuse") return yield* failWork(new ValidationError(rule.message));
+        yield* requireTurnPlaces(tx, call.identity, live);
+      }),
+    ),
+  );
 }
 
 export async function executeAgentTool<K extends ServerToolName>(
@@ -41,7 +47,9 @@ export async function executeAgentTool<K extends ServerToolName>(
   reader: FileContentReader,
 ) {
   const input = parseAgentToolInput(tool, raw);
-  return commit(db, (tx) => executeAgentToolInTransaction(tx, caller, tool, input, turn, reader));
+  return commit(db, (tx) =>
+    runWorkflow(executeAgentToolInTransaction(tx, caller, tool, input, turn, reader)),
+  );
 }
 
 /** A human session submitting one exact operation, not a desktop host
@@ -63,7 +71,9 @@ export async function executeOwnerInstruction<K extends ServerToolName>(
     throw new AccessDeniedError();
   const input = parseAgentToolInput(tool, raw);
   return commit(db, (tx) =>
-    executeAgentToolInTransaction(tx, caller, tool, input, turn, reader, { tool, input }),
+    runWorkflow(
+      executeAgentToolInTransaction(tx, caller, tool, input, turn, reader, { tool, input }),
+    ),
   );
 }
 
@@ -80,15 +90,21 @@ export async function executeUserAgentTool<K extends ServerToolName>(
   reader: FileContentReader,
   _readOnly?: DatabaseExecutor,
 ) {
-  return commit(db, async (tx) => {
-    const call = await resolveAgentCall(tx, owner, turn, { apps: usesOptionalApps(tool) });
-    return executeAgentToolInTransaction(
-      tx,
-      call,
-      tool,
-      parseAgentToolInput(tool, raw),
-      turn,
-      reader,
-    );
-  });
+  return commit(db, (tx) =>
+    runWorkflow(
+      Effect.gen(function* () {
+        const call = yield* resolveAgentCallEffect(tx, owner, turn, {
+          apps: usesOptionalApps(tool),
+        });
+        return yield* executeAgentToolInTransaction(
+          tx,
+          call,
+          tool,
+          parseAgentToolInput(tool, raw),
+          turn,
+          reader,
+        );
+      }),
+    ),
+  );
 }

@@ -8,8 +8,10 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../../../messaging/schema";
+import { runWorkflow, step } from "../../workflow";
 import type { MessageTrigger } from "../admission";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 /** A reference in quoted history or a code example is not an instruction. */
 export function addressedText(body: string) {
@@ -46,7 +48,14 @@ export type RoutedMessage = MessageTrigger & { addressing?: "blocked" | "decide"
 
 const maxCandidates = 32;
 
-export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigger) {
+export function threadAddress(db: DatabaseExecutor, trigger: MessageTrigger) {
+  return runWorkflow(threadAddressEffect(db, trigger));
+}
+
+export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
+  db: DatabaseExecutor,
+  trigger: MessageTrigger,
+) {
   const { message, author, organizationId, conversationKind } = trigger;
   if (conversationKind !== "channel" && conversationKind !== "group") return;
   if (message.replyToMessageId) return;
@@ -54,32 +63,32 @@ export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigge
     return;
   // Count all authors before eligibility checks. A departed participant must never
   // turn a shared conversation into a direct instruction to the last agent left.
-  const authors = await db
-    .selectDistinct({
-      id: actors.entityId,
-      userId: actors.userId,
-      owner: userAgents.userId,
-      organizationId: actors.organizationId,
-      hasAgentMember: sql<boolean>`exists (
+  const threadId = message.threadId;
+  const authors = yield* step(() =>
+    db
+      .selectDistinct({
+        id: actors.entityId,
+        userId: actors.userId,
+        owner: userAgents.userId,
+        organizationId: actors.organizationId,
+        hasAgentMember: sql<boolean>`exists (
         select 1 from ${messagingParticipants} p join ${actors} member on member.entity_id=p.actor_entity_id
         where p.conversation_id=${message.conversationId} and member.type='agent'
       )`,
-    })
-    .from(messagingMessages)
-    .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-    .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .where(
-      and(
-        eq(messagingMessages.conversationId, message.conversationId),
-        sql`(${messagingMessages.createdAt}, ${messagingMessages.id}) <=
+      })
+      .from(messagingMessages)
+      .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+      .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      .where(
+        and(
+          eq(messagingMessages.conversationId, message.conversationId),
+          sql`(${messagingMessages.createdAt}, ${messagingMessages.id}) <=
           (select current_reply.created_at, current_reply.id from ${messagingMessages} current_reply
            where current_reply.id = ${message.id})`,
-        or(
-          eq(messagingMessages.id, message.threadId),
-          eq(messagingMessages.threadId, message.threadId),
+          or(eq(messagingMessages.id, threadId), eq(messagingMessages.threadId, threadId)),
         ),
       ),
-    );
+  );
   if (!authors[0]?.hasAgentMember && !authors.some((row) => row.owner))
     return { kind: "human-only" as const, agents: [] };
   if (
@@ -93,30 +102,32 @@ export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigge
   if (!ids.length) return;
   // Do not truncate the candidate list or let an oversized decision fall through to follows.
   if (ids.length > maxCandidates) return { kind: "blocked" as const, agents: [] };
-  const eligible = await db
-    .select({
-      actorId: actors.entityId,
-      homeDeviceId: userAgents.homeDeviceId,
-      name: userAgents.name,
-    })
-    .from(messagingParticipants)
-    .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .innerJoin(
-      messagingConversations,
-      eq(messagingConversations.id, messagingParticipants.conversationId),
-    )
-    .where(
-      and(
-        liveAgentMember(message.conversationId),
-        inArray(actors.entityId, ids),
-        eq(userAgents.userId, author.userId),
-        eq(userAgents.enabled, true),
-        isNull(userAgents.deletedAt),
-        visibleConversations(db, { organizationId, userId: author.userId }),
-      ),
-    )
-    .orderBy(actors.entityId);
+  const eligible = yield* step(() =>
+    db
+      .select({
+        actorId: actors.entityId,
+        homeDeviceId: userAgents.homeDeviceId,
+        name: userAgents.name,
+      })
+      .from(messagingParticipants)
+      .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
+      .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      .innerJoin(
+        messagingConversations,
+        eq(messagingConversations.id, messagingParticipants.conversationId),
+      )
+      .where(
+        and(
+          liveAgentMember(message.conversationId),
+          inArray(actors.entityId, ids),
+          eq(userAgents.userId, author.userId),
+          eq(userAgents.enabled, true),
+          isNull(userAgents.deletedAt),
+          visibleConversations(db, { organizationId, userId: author.userId }),
+        ),
+      )
+      .orderBy(actors.entityId),
+  );
   if (
     eligible.length !== ids.length ||
     (ids.length > 1 && eligible.some((agent) => !agent.homeDeviceId))
@@ -126,4 +137,4 @@ export async function threadAddress(db: DatabaseExecutor, trigger: MessageTrigge
     kind: eligible.length === 1 ? ("direct" as const) : ("decide" as const),
     agents: eligible,
   };
-}
+});

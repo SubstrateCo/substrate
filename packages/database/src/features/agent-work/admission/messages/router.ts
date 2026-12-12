@@ -14,51 +14,64 @@ import { answerableBy, ownedRequests } from "../../requests/request-views";
 import { agentRequests } from "../../requests/requests.schema";
 import { conversationPairKey, visibleConversationPairs } from "../../subscriptions/access";
 import {
-  admitSubscriptionMatches,
+  admitSubscriptionMatchesEffect,
   candidates,
   conversationCandidates,
-  eventAgentHops,
+  eventAgentHopsEffect,
   groupMatches,
   subscriptionCovers,
   writerHeard,
   type EventWriter,
 } from "../../subscriptions/events/match";
-import { admit } from "../admission";
-import { addressedText, mentionedAgents, threadAddress, type RoutedMessage } from "./addressing";
+import { runWorkflow, step } from "../../workflow";
+import { admitEffect } from "../admission";
+import {
+  addressedText,
+  mentionedAgents,
+  threadAddressEffect,
+  type RoutedMessage,
+} from "./addressing";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { Clock, Effect } from "effect";
 
 type Message = typeof messagingMessages.$inferSelect;
 
-async function replyTarget(db: DatabaseExecutor, scope: SessionIdentity, message: Message) {
+const replyTarget = Effect.fn("replyTarget")(function* (
+  db: DatabaseExecutor,
+  scope: SessionIdentity,
+  message: Message,
+) {
   const id = message.replyToMessageId;
   if (!id || scope.actorEntityId) return;
-  const [target, other] = await db
-    .select({ actorId: messagingMessages.authorActorEntityId, request: agentRequests })
-    .from(messagingMessages)
-    .innerJoin(
-      actors,
-      and(eq(actors.entityId, messagingMessages.authorActorEntityId), eq(actors.type, "agent")),
-    )
-    .leftJoin(
-      agentRequests,
-      and(
-        eq(agentRequests.anchorMessageId, messagingMessages.id),
-        eq(agentRequests.conversationId, message.conversationId),
-        eq(agentRequests.agentActorEntityId, messagingMessages.authorActorEntityId),
-        ownedRequests(scope),
-        eq(agentRequests.mode, "async"),
-        eq(agentRequests.kind, "question"),
-        answerableBy("answer"),
-      ),
-    )
-    .where(
-      and(
-        eq(messagingMessages.id, id),
-        eq(messagingMessages.conversationId, message.conversationId),
-        isNull(messagingMessages.deletedAt),
-      ),
-    )
-    .limit(2);
+  const [target, other] = yield* step(() =>
+    db
+      .select({ actorId: messagingMessages.authorActorEntityId, request: agentRequests })
+      .from(messagingMessages)
+      .innerJoin(
+        actors,
+        and(eq(actors.entityId, messagingMessages.authorActorEntityId), eq(actors.type, "agent")),
+      )
+      .leftJoin(
+        agentRequests,
+        and(
+          eq(agentRequests.anchorMessageId, messagingMessages.id),
+          eq(agentRequests.conversationId, message.conversationId),
+          eq(agentRequests.agentActorEntityId, messagingMessages.authorActorEntityId),
+          ownedRequests(scope),
+          eq(agentRequests.mode, "async"),
+          eq(agentRequests.kind, "question"),
+          answerableBy("answer"),
+        ),
+      )
+      .where(
+        and(
+          eq(messagingMessages.id, id),
+          eq(messagingMessages.conversationId, message.conversationId),
+          isNull(messagingMessages.deletedAt),
+        ),
+      )
+      .limit(2),
+  );
   if (!target) return;
   const mentioned = mentionedAgents(message.body);
   if (mentioned.size && (mentioned.size !== 1 || !mentioned.has(target.actorId))) return;
@@ -73,50 +86,54 @@ async function replyTarget(db: DatabaseExecutor, scope: SessionIdentity, message
     .trim();
   if (!text || !request || !question) return { actorId: target.actorId };
   if (question.allowCustom || question.options.some((option) => option.label === text)) {
-    await respondToRequestInTransaction(db, scope, request.id, {
-      type: "questions",
-      answers: { [question.id]: [text] },
-    });
+    yield* step(() =>
+      respondToRequestInTransaction(db, scope, request.id, {
+        type: "questions",
+        answers: { [question.id]: [text] },
+      }),
+    );
     return { answered: request.userAgentId };
   }
   return { actorId: target.actorId };
-}
+});
 
 /**
  * A message in a record's discussion reaches the agents subscribed to that record's comments,
  * under the rules of record events. Agents already receiving this message through message
  * admission do not also receive it through a subscription.
  */
-async function admitComment(
+const admitComment = Effect.fn("admitComment")(function* (
   db: DatabaseExecutor,
   organizationId: string,
   message: Message,
   writer: EventWriter,
   addressedAgents: ReadonlySet<string>,
 ) {
-  const [record] = await db
-    .select({
-      entityId: entities.entityId,
-      entityType: sql<EntityType>`${entities.entityType}`,
-      accessEntityId: entities.accessEntityId,
-      responsibleActorEntityId: entities.responsibleActorEntityId,
-    })
-    .from(messagingConversations)
-    .innerJoin(
-      entities,
-      and(
-        eq(entities.organizationId, messagingConversations.organizationId),
-        eq(entities.entityId, messagingConversations.subjectEntityId),
+  const [record] = yield* step(() =>
+    db
+      .select({
+        entityId: entities.entityId,
+        entityType: sql<EntityType>`${entities.entityType}`,
+        accessEntityId: entities.accessEntityId,
+        responsibleActorEntityId: entities.responsibleActorEntityId,
+      })
+      .from(messagingConversations)
+      .innerJoin(
+        entities,
+        and(
+          eq(entities.organizationId, messagingConversations.organizationId),
+          eq(entities.entityId, messagingConversations.subjectEntityId),
+        ),
+      )
+      .where(
+        and(
+          eq(messagingConversations.id, message.conversationId),
+          eq(messagingConversations.organizationId, organizationId),
+        ),
       ),
-    )
-    .where(
-      and(
-        eq(messagingConversations.id, message.conversationId),
-        eq(messagingConversations.organizationId, organizationId),
-      ),
-    );
+  );
   if (!record) return [];
-  const matches = (await candidates(db, organizationId, [record]))
+  const matches = (yield* step(() => candidates(db, organizationId, [record])))
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) &&
@@ -129,55 +146,60 @@ async function admitComment(
       events: [{ messageId: message.id, entityId: record.entityId, entityType: record.entityType }],
     }));
   if (!matches.length) return [];
-  const hops = await eventAgentHops(db, writer, message.originTurnId);
-  return admitSubscriptionMatches(db, organizationId, matches, undefined, hops);
-}
+  const hops = yield* eventAgentHopsEffect(db, writer, message.originTurnId);
+  return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, undefined, hops);
+});
 
 /** Channel replies also count as comments on tasks bound to that exact root. */
-async function admitSourceThreadComment(
+const admitSourceThreadComment = Effect.fn("admitSourceThreadComment")(function* (
   db: DatabaseExecutor,
   organizationId: string,
   message: Message,
   writer: EventWriter,
   addressedAgents: ReadonlySet<string>,
 ) {
-  if (!message.threadId) return [];
-  const records = await db
-    .select({
-      entityId: entities.entityId,
-      entityType: sql<EntityType>`${entities.entityType}`,
-      accessEntityId: entities.accessEntityId,
-      responsibleActorEntityId: entities.responsibleActorEntityId,
-    })
-    .from(messageEntityReferences)
-    .innerJoin(entities, eq(entities.entityId, messageEntityReferences.entityId))
-    .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
-    .where(
-      and(
-        eq(messageEntityReferences.organizationId, organizationId),
-        eq(messageEntityReferences.conversationId, message.conversationId),
-        eq(messageEntityReferences.messageId, message.threadId),
-        eq(messageEntityReferences.purpose, "discussion"),
-        isNull(messagingMessages.deletedAt),
-        isNull(messagingMessages.threadId),
+  const threadId = message.threadId;
+  if (!threadId) return [];
+  const records = yield* step(() =>
+    db
+      .select({
+        entityId: entities.entityId,
+        entityType: sql<EntityType>`${entities.entityType}`,
+        accessEntityId: entities.accessEntityId,
+        responsibleActorEntityId: entities.responsibleActorEntityId,
+      })
+      .from(messageEntityReferences)
+      .innerJoin(entities, eq(entities.entityId, messageEntityReferences.entityId))
+      .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
+      .where(
+        and(
+          eq(messageEntityReferences.organizationId, organizationId),
+          eq(messageEntityReferences.conversationId, message.conversationId),
+          eq(messageEntityReferences.messageId, threadId),
+          eq(messageEntityReferences.purpose, "discussion"),
+          isNull(messagingMessages.deletedAt),
+          isNull(messagingMessages.threadId),
+        ),
       ),
-    );
+  );
   if (!records.length) return [];
-  const subscriptions = (await candidates(db, organizationId, records)).filter(
+  const subscriptions = (yield* step(() => candidates(db, organizationId, records))).filter(
     (subscription) =>
       writerHeard(subscription, writer) &&
       (subscription.standing || !addressedAgents.has(subscription.userAgentId)) &&
       groupMatches(subscription, "comments"),
   );
   if (!subscriptions.length) return [];
-  const visible = await visibleConversationPairs(
-    db,
-    organizationId,
-    subscriptions.map((subscription) => ({
-      actorEntityId: subscription.agentActorEntityId,
-      ownerUserId: subscription.ownerUserId,
-      conversationId: message.conversationId,
-    })),
+  const visible = yield* step(() =>
+    visibleConversationPairs(
+      db,
+      organizationId,
+      subscriptions.map((subscription) => ({
+        actorEntityId: subscription.agentActorEntityId,
+        ownerUserId: subscription.ownerUserId,
+        conversationId: message.conversationId,
+      })),
+    ),
   );
   const matches = subscriptions.flatMap((subscription) => {
     if (
@@ -199,28 +221,23 @@ async function admitSourceThreadComment(
     return events.length ? [{ subscription, events }] : [];
   });
   if (!matches.length) return [];
-  return admitSubscriptionMatches(
-    db,
-    organizationId,
-    matches,
-    undefined,
-    await eventAgentHops(db, writer, message.originTurnId),
-  );
-}
+  const hops = yield* eventAgentHopsEffect(db, writer, message.originTurnId);
+  return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, undefined, hops);
+});
 
 /**
  * A message in a channel or group reaches the agents subscribed to that conversation, top-level
  * or in a thread. The loop rules of record events apply. Agents already receiving this message
  * through message admission do not also receive it through a subscription.
  */
-async function admitConversationMessage(
+const admitConversationMessage = Effect.fn("admitConversationMessage")(function* (
   db: DatabaseExecutor,
   message: Message,
   writer: EventWriter,
   addressedAgents: ReadonlySet<string>,
   addressedOwner?: string,
 ) {
-  const matches = (await conversationCandidates(db, message.conversationId))
+  const matches = (yield* step(() => conversationCandidates(db, message.conversationId)))
     // A follow must not turn an owner request for one agent into a broadcast.
     .filter(
       (subscription) =>
@@ -245,7 +262,7 @@ async function admitConversationMessage(
       ],
     }));
   if (!matches.length) return [];
-  const hops = await eventAgentHops(db, writer, message.originTurnId);
+  const hops = yield* eventAgentHopsEffect(db, writer, message.originTurnId);
   const groups = new Map<string, typeof matches>();
   for (const match of matches) {
     const organizationId = match.subscription.organizationId;
@@ -256,30 +273,36 @@ async function admitConversationMessage(
   const hints: RealtimeHint[] = [];
   for (const [organizationId, group] of groups)
     hints.push(
-      ...(await admitSubscriptionMatches(db, organizationId, group, undefined, hops, {
+      ...(yield* admitSubscriptionMatchesEffect(db, organizationId, group, undefined, hops, {
         addressedAgents,
         renewAutomatic: writer.kind === "human",
       })),
     );
   return hints;
-}
+});
 
 /**
  * `subscribed` is whether an active subscription hears the conversation, read with the
  * conversation by `conversationSubscribed`. False: no subscription is looked for.
  */
-export async function routeMessage(
+export function routeMessage(
+  ...args: Parameters<typeof routeMessageEffect>
+): Promise<RealtimeHint[]> {
+  return runWorkflow(routeMessageEffect(...args));
+}
+
+const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   db: DatabaseExecutor,
   scope: SessionIdentity,
   message: Message,
   conversationKind: ConversationKind,
   subscribed: boolean,
   threadDiscussionOrganizationId?: string,
-): Promise<RealtimeHint[]> {
+) {
   const author = scope.actorEntityId
     ? ({ kind: "agent", actorEntityId: scope.actorEntityId } as const)
     : ({ kind: "human", userId: scope.userId } as const);
-  const reply = await replyTarget(db, scope, message);
+  const reply = yield* replyTarget(db, scope, message);
   const trigger: RoutedMessage = {
     type: "message",
     implicitActorId: reply?.actorId,
@@ -288,28 +311,33 @@ export async function routeMessage(
     message,
     conversationKind,
   };
-  const address = await threadAddress(db, trigger);
+  const address = yield* threadAddressEffect(db, trigger);
   if (address?.kind === "direct") trigger.implicitActorId = address.agents[0]!.actorId;
   else if (address?.kind !== "human-only") trigger.addressing = address?.kind;
-  const { items, hints, suppressFollows, pendingAddress } = await admit(
+  const { items, hints, suppressFollows, pendingAddress } = yield* admitEffect(
     db,
     reply?.answered || address?.kind === "human-only" ? [] : [trigger],
   );
   if (reply?.answered) suppressFollows.add(reply.answered);
   if (pendingAddress) {
-    await db
-      .update(messagingMessages)
-      .set({ attentionDueAt: new Date() })
-      .where(and(eq(messagingMessages.id, message.id), isNull(messagingMessages.attentionDueAt)));
+    const due = yield* Clock.currentTimeMillis;
+    yield* step(() =>
+      db
+        .update(messagingMessages)
+        .set({ attentionDueAt: new Date(due) })
+        .where(and(eq(messagingMessages.id, message.id), isNull(messagingMessages.attentionDueAt))),
+    );
     effectsFor(db).threadDecisionDue();
     return hints;
   }
   if (trigger.addressing) {
     // No eligible candidate (including when every participant has left or was disabled).
-    await db
-      .update(messagingMessages)
-      .set({ needsMention: true })
-      .where(eq(messagingMessages.id, message.id));
+    yield* step(() =>
+      db
+        .update(messagingMessages)
+        .set({ needsMention: true })
+        .where(eq(messagingMessages.id, message.id)),
+    );
     hints.push({
       audience: realtimeKeys.user(scope.userId),
       domain: "agent-work",
@@ -321,10 +349,10 @@ export async function routeMessage(
   const addressed = new Set(items.map((item) => item.userAgentId));
   for (const id of suppressFollows) addressed.add(id);
   if (conversationKind === "discussion")
-    hints.push(...(await admitComment(db, scope.organizationId, message, writer, addressed)));
+    hints.push(...(yield* admitComment(db, scope.organizationId, message, writer, addressed)));
   if (conversationKind === "channel" && threadDiscussionOrganizationId)
     hints.push(
-      ...(await admitSourceThreadComment(
+      ...(yield* admitSourceThreadComment(
         db,
         threadDiscussionOrganizationId,
         message,
@@ -339,7 +367,7 @@ export async function routeMessage(
       (author.kind === "human" &&
         (reply?.actorId !== undefined || mentionedAgents(message.body).size > 0));
     hints.push(
-      ...(await admitConversationMessage(
+      ...(yield* admitConversationMessage(
         db,
         message,
         writer,
@@ -349,4 +377,4 @@ export async function routeMessage(
     );
   }
   return hints;
-}
+});

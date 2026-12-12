@@ -7,18 +7,21 @@ import {
 import { interruptionNote, type RecoveryDecision } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { chargeUsage } from "../../admission/goal-budget";
+import { ConflictError } from "../../../../errors";
+import { chargeUsageEffect } from "../../admission/goal-budget";
 import { trackTurnFinished } from "../../analytics";
 import { inStates } from "../../machine-sql";
-import { setItemStatus } from "../../queue/items";
+import { setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
+import { step, runWorkflow, failWork, type WorkFailure } from "../../workflow";
 import type { TurnRow } from "../held-turn";
 import { leaseUntil } from "../leases/lease-time";
-import { finishTurn, noLease, type FinishTurnInput } from "./finish";
+import { finishTurnEffect, noLease, type FinishTurnInput } from "./finish";
 import { and, eq, or } from "drizzle-orm";
+import { Effect } from "effect";
 
 /** How often a turn whose host died continues by itself before it needs the owner. */
 export const maxAutoRecoveries = 3;
@@ -26,41 +29,49 @@ export const maxAutoRecoveries = 3;
 export const neverStarted = (turn: TurnRow) =>
   turn.status === "assigned" && turn.startedAt === null && turn.attempt === 1;
 
-export async function requeueTurn(
+export const requeueTurnEffect = Effect.fn("AgentWork.requeueTurn")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
   availableAt: Date,
   now: Date,
 ) {
-  const cancelled = await db
-    .update(agentTurns)
-    .set({ status: turnMachine.events.cancel.to, finishedAt: now, ...noLease })
-    .where(
-      and(
-        eq(agentTurns.id, turn.id),
-        eq(agentTurns.status, "assigned"),
-        inStates(agentTurns.status, turnMachine.from("cancel")),
-      ),
-    )
-    .returning({ id: agentTurns.id });
+  const cancelled = yield* step(() =>
+    db
+      .update(agentTurns)
+      .set({ status: turnMachine.events.cancel.to, finishedAt: now, ...noLease })
+      .where(
+        and(
+          eq(agentTurns.id, turn.id),
+          eq(agentTurns.status, "assigned"),
+          inStates(agentTurns.status, turnMachine.from("cancel")),
+        ),
+      )
+      .returning({ id: agentTurns.id }),
+  );
   if (!cancelled.length) return false;
-  await db
-    .update(agentWorkItems)
-    .set({
-      status: inboxItemMachine.events.unclaim.to,
-      turnId: null,
-      availableAt,
-      deadlineAt: availableAt,
-    })
-    .where(
-      and(
-        eq(agentWorkItems.turnId, turn.id),
-        inStates(agentWorkItems.status, inboxItemMachine.from("unclaim")),
-        eq(agentWorkItems.steered, false),
+  yield* step(() =>
+    db
+      .update(agentWorkItems)
+      .set({
+        status: inboxItemMachine.events.unclaim.to,
+        turnId: null,
+        availableAt,
+        deadlineAt: availableAt,
+      })
+      .where(
+        and(
+          eq(agentWorkItems.turnId, turn.id),
+          inStates(agentWorkItems.status, inboxItemMachine.from("unclaim")),
+          eq(agentWorkItems.steered, false),
+        ),
       ),
-    );
-  await setSessionStatus(db, turn.sessionId, "rest", now);
+  );
+  yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
   return true;
+});
+
+export function requeueTurn(...args: Parameters<typeof requeueTurnEffect>) {
+  return runWorkflow(requeueTurnEffect(...args));
 }
 
 async function isMemoryReview(db: DatabaseExecutor, turn: TurnRow) {
@@ -71,14 +82,14 @@ async function isMemoryReview(db: DatabaseExecutor, turn: TurnRow) {
   return session?.kind === "memory";
 }
 
-export async function endLostTurn(
+export const endLostTurnEffect = Effect.fn("AgentWork.endLostTurn")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
   interruption: TurnInterruption,
   now: Date,
-): Promise<RecoveryDecision> {
-  if (await isMemoryReview(db, turn)) {
-    await finishTurn(
+): Effect.fn.Return<RecoveryDecision, WorkFailure> {
+  if (yield* step(() => isMemoryReview(db, turn))) {
+    yield* finishTurnEffect(
       db,
       turn,
       { status: "failed", error: "Memory review host stopped.", interruption },
@@ -88,7 +99,7 @@ export async function endLostTurn(
     return { action: "interrupted" };
   }
   if (neverStarted(turn)) {
-    await requeueTurn(db, turn, now, now);
+    yield* requeueTurnEffect(db, turn, now, now);
     return { action: "requeued" };
   }
   const stopped = turn.status === "stopping" && turn.interruption === "stop";
@@ -99,21 +110,21 @@ export async function endLostTurn(
   };
   const note = interruptionNote(input.interruption ?? null);
   if (action === "interrupted" && note && !turn.handoff) input.resume = note;
-  const result = await finishTurn(db, turn, input, null, now);
+  const result = yield* finishTurnEffect(db, turn, input, null, now);
   if (result?.status === "needs_attention")
     return { action: "needs_attention", reason: "uncertain_input" };
   return { action };
-}
+});
 
-export async function recoverTurn(
+export const recoverTurnEffect = Effect.fn("AgentWork.recoverTurn")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
   evidence: { unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   deviceId: string,
   now: Date,
-): Promise<RecoveryDecision> {
-  if (await isMemoryReview(db, turn)) {
-    const ended = await finishTurn(
+): Effect.fn.Return<RecoveryDecision, WorkFailure> {
+  if (yield* step(() => isMemoryReview(db, turn))) {
+    const ended = yield* finishTurnEffect(
       db,
       turn,
       { status: "failed", error: "Memory review interrupted.", interruption: "app" },
@@ -125,7 +136,7 @@ export async function recoverTurn(
       : { action: "interrupted" };
   }
   if (neverStarted(turn)) {
-    await requeueTurn(db, turn, now, now);
+    yield* requeueTurnEffect(db, turn, now, now);
     return { action: "requeued" };
   }
   if (turn.status === "stopping" || turn.handoff) {
@@ -134,89 +145,97 @@ export async function recoverTurn(
     const input: FinishTurnInput = { status: action };
     const note = interruptionNote(turn.interruption);
     if (action === "interrupted" && note && !turn.handoff) input.resume = note;
-    const result = await finishTurn(db, turn, input, deviceId, now);
+    const result = yield* finishTurnEffect(db, turn, input, deviceId, now);
     if (result?.status === "needs_attention")
       return { action: "needs_attention", reason: "uncertain_input" };
     return { action };
   }
-  const unconfirmed = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.turnId, turn.id),
-        or(
-          and(eq(agentWorkItems.status, "submitted"), eq(agentWorkItems.steered, true)),
-          eq(agentWorkItems.status, "uncertain"),
+  const unconfirmed = yield* step(() =>
+    db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.turnId, turn.id),
+          or(
+            and(eq(agentWorkItems.status, "submitted"), eq(agentWorkItems.steered, true)),
+            eq(agentWorkItems.status, "uncertain"),
+          ),
         ),
       ),
-    );
+  );
   let reason: TurnAttentionReason | null = null;
   if (turn.recoveries >= maxAutoRecoveries || !turn.autoContinue) reason = "interrupted_again";
   else if (evidence.unfinishedTool && !evidence.unfinishedToolReplayable)
     reason = "unfinished_tool";
   else if (unconfirmed.length) reason = "uncertain_input";
-  await setItemStatus(
-    db,
-    unconfirmed.map((item) => item.id),
-    "interrupt",
-    { reason: "interrupted" },
-  );
+  const stale = () => failWork(new ConflictError("This device no longer runs this turn."));
   if (reason) {
-    const changed = await db
-      .update(agentTurns)
-      .set({
-        status: turnMachine.events.needAttention.to,
-        attentionReason: reason,
-        interruption: "app",
-        ...noLease,
-      })
-      .where(
-        and(
-          eq(agentTurns.id, turn.id),
-          inStates(agentTurns.status, turnMachine.from("needAttention")),
-        ),
-      )
-      .returning({ id: agentTurns.id });
-    if (changed.length) {
-      await chargeUsage(db, turn, now, turn.usage);
-      await trackTurnFinished(
+    const changed = yield* step(() =>
+      db
+        .update(agentTurns)
+        .set({
+          status: turnMachine.events.needAttention.to,
+          attentionReason: reason,
+          interruption: "app",
+          ...noLease,
+        })
+        .where(
+          and(
+            eq(agentTurns.id, turn.id),
+            eq(agentTurns.attempt, turn.attempt),
+            eq(agentTurns.leaseDeviceId, deviceId),
+            eq(agentTurns.status, turn.status),
+            inStates(agentTurns.status, turnMachine.from("needAttention")),
+          ),
+        )
+        .returning({ id: agentTurns.id }),
+    );
+    if (!changed.length) return yield* stale();
+    yield* setItemStatusEffect(
+      db,
+      unconfirmed.map((item) => item.id),
+      "interrupt",
+      { reason: "interrupted" },
+    );
+    yield* chargeUsageEffect(db, turn, now, turn.usage);
+    yield* step(() =>
+      trackTurnFinished(
         db,
         turn,
         { status: "needs_attention", attentionReason: reason, interruption: "app" },
         now,
-      );
-      await setSessionStatus(db, turn.sessionId, "rest", now);
-    }
+      ),
+    );
+    yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
     return { action: "needs_attention", reason };
   }
-  const continued = await db
-    .update(agentTurns)
-    .set({
-      status: turnMachine.events.continue.to,
-      attempt: turn.attempt + 1,
-      generation: turn.generation + 1,
-      recoveries: turn.recoveries + 1,
-      interruption: "app",
-      leaseExpiresAt: leaseUntil(now),
-    })
-    .where(
-      and(
-        eq(agentTurns.id, turn.id),
-        eq(agentTurns.attempt, turn.attempt),
-        inStates(agentTurns.status, turnMachine.from("continue")),
-      ),
-    )
-    .returning({ id: agentTurns.id });
-  if (continued.length) {
-    await chargeUsage(db, turn, now, turn.usage);
-    await trackTurnFinished(
-      db,
-      turn,
-      { status: "interrupted", interruption: "app" },
-      now,
-      turn.usage,
-    );
-  }
+  const continued = yield* step(() =>
+    db
+      .update(agentTurns)
+      .set({
+        status: turnMachine.events.continue.to,
+        attempt: turn.attempt + 1,
+        generation: turn.generation + 1,
+        recoveries: turn.recoveries + 1,
+        interruption: "app",
+        leaseExpiresAt: leaseUntil(now),
+      })
+      .where(
+        and(
+          eq(agentTurns.id, turn.id),
+          eq(agentTurns.attempt, turn.attempt),
+          eq(agentTurns.leaseDeviceId, deviceId),
+          eq(agentTurns.status, turn.status),
+          inStates(agentTurns.status, turnMachine.from("continue")),
+        ),
+      )
+      .returning({ id: agentTurns.id }),
+  );
+  if (!continued.length) return yield* stale();
+  yield* chargeUsageEffect(db, turn, now, turn.usage);
+  yield* step(() =>
+    trackTurnFinished(db, turn, { status: "interrupted", interruption: "app" }, now, turn.usage),
+  );
   return { action: "continue" };
-}
+});

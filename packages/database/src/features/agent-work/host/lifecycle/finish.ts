@@ -10,21 +10,23 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { messagingMessages } from "../../../messaging/schema";
-import { admit } from "../../admission/admission";
-import { chargeUsage } from "../../admission/goal-budget";
+import { admitEffect } from "../../admission/admission";
+import { chargeUsageEffect } from "../../admission/goal-budget";
 import { currentTaskScope } from "../../admission/task-scope";
 import { trackTurnFinished } from "../../analytics";
 import { inStates } from "../../machine-sql";
-import { claimableStatuses, setItemStatus } from "../../queue/items";
+import { claimableStatuses, setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
-import { wakeHistory } from "../../queue/wakes";
+import { wakeHistoryEffect } from "../../queue/wakes";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentRequests } from "../../requests/requests.schema";
-import { dropContinuations } from "../../turns/stop";
+import { dropContinuationsEffect } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
+import { step, runWorkflow, type WorkFailure } from "../../workflow";
 import { liveStatuses, type TurnRow } from "../held-turn";
 import { and, desc, eq, inArray, ne, isNotNull, or, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 export interface FinishTurnInput {
   status: HostFinishInput["status"];
@@ -50,8 +52,13 @@ export const noLease = { leaseDeviceId: null, leaseExpiresAt: null };
 
 /** A model finish is not a task receipt. A scheduled check or an open request
  * already represents a wait and must remain able to resume the session. */
-async function unfinishedWork(db: DatabaseExecutor, turn: TurnRow, task: boolean, now: Date) {
-  if (!task && (await wakeHistory(db, turn.id, turn.sessionId)).length < 2) return;
+const unfinishedWork = Effect.fnUntraced(function* (
+  db: DatabaseExecutor,
+  turn: TurnRow,
+  task: boolean,
+  now: Date,
+) {
+  if (!task && (yield* wakeHistoryEffect(db, turn.id, turn.sessionId)).length < 2) return;
   const receipt = task
     ? sql`false`
     : sql`exists (
@@ -61,9 +68,10 @@ async function unfinishedWork(db: DatabaseExecutor, turn: TurnRow, task: boolean
     select 1 from ${entities} e where e.origin_turn_id=${turn.id}
       and e.organization_id=${turn.organizationId} and e.deleted_at is null
   )`;
-  const [wait] = await db
-    .select({
-      pending: sql<boolean>`${receipt} or exists (
+  const [wait] = yield* step(() =>
+    db
+      .select({
+        pending: sql<boolean>`${receipt} or exists (
         select 1 from ${agentWorkItems} i where i.session_id=${turn.sessionId}
           and i.goal_turn_id=${turn.goalTurnId ?? turn.id}
           and i.status in ('pending','confirmed_unconsumed') and i.source<>'thread_context'
@@ -71,18 +79,19 @@ async function unfinishedWork(db: DatabaseExecutor, turn: TurnRow, task: boolean
         select 1 from ${agentRequests} r where r.turn_id=${turn.id} and r.status='pending'
           and (r.expires_at is null or r.expires_at>${now.toISOString()}::timestamptz)
       )`,
-    })
-    .from(agentTurns)
-    .where(
-      and(eq(agentTurns.id, turn.id), task ? currentTaskScope(agentTurns.sessionId) : undefined),
-    );
+      })
+      .from(agentTurns)
+      .where(
+        and(eq(agentTurns.id, turn.id), task ? currentTaskScope(agentTurns.sessionId) : undefined),
+      ),
+  );
   if (!wait || wait.pending) return;
   return task
     ? "The task is still open. Check the task and retry to continue."
     : "The last follow-up check ran without a result. Check the source and retry to continue.";
-}
+});
 
-export async function finishTurn(
+export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
   input: FinishTurnInput,
@@ -90,37 +99,43 @@ export async function finishTurn(
   now: Date,
   /** The turn's session, when the caller read it with the turn. */
   known?: { session: SessionRow | null },
-): Promise<HostFinishResult | undefined> {
+): Effect.fn.Return<HostFinishResult | undefined, WorkFailure> {
   if (!liveStatuses.includes(turn.status)) return undefined;
   const session =
     known?.session ??
-    (await db.select().from(agentSessions).where(eq(agentSessions.id, turn.sessionId)))[0];
+    (yield* step(() =>
+      db.select().from(agentSessions).where(eq(agentSessions.id, turn.sessionId)),
+    ))[0];
   const memory = session?.kind === "memory";
   if (memory) {
     input = { ...input, resume: undefined };
-    await db
-      .update(agentTurns)
-      .set({ status: turnMachine.events.settleFailed.to })
-      .where(
-        and(
-          eq(agentTurns.sessionId, turn.sessionId),
-          ne(agentTurns.id, turn.id),
-          inStates(agentTurns.status, turnMachine.from("settleFailed")),
-        ),
-      );
-    if (input.status === "failed" || input.status === "needs_attention") {
-      const previous = await db
-        .select({ status: agentTurns.status })
-        .from(agentTurns)
+    yield* step(() =>
+      db
+        .update(agentTurns)
+        .set({ status: turnMachine.events.settleFailed.to })
         .where(
           and(
             eq(agentTurns.sessionId, turn.sessionId),
             ne(agentTurns.id, turn.id),
-            isNotNull(agentTurns.finishedAt),
+            inStates(agentTurns.status, turnMachine.from("settleFailed")),
           ),
-        )
-        .orderBy(desc(agentTurns.finishedAt), desc(agentTurns.id))
-        .limit(2);
+        ),
+    );
+    if (input.status === "failed" || input.status === "needs_attention") {
+      const previous = yield* step(() =>
+        db
+          .select({ status: agentTurns.status })
+          .from(agentTurns)
+          .where(
+            and(
+              eq(agentTurns.sessionId, turn.sessionId),
+              ne(agentTurns.id, turn.id),
+              isNotNull(agentTurns.finishedAt),
+            ),
+          )
+          .orderBy(desc(agentTurns.finishedAt), desc(agentTurns.id))
+          .limit(2),
+      );
       const attention = previous.length === 2 && previous.every((row) => row.status === "failed");
       input = {
         ...input,
@@ -129,21 +144,23 @@ export async function finishTurn(
       };
     }
   }
-  const items = await db
-    .select()
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.turnId, turn.id),
-        or(
-          eq(agentWorkItems.status, "submitted"),
-          and(
-            eq(agentWorkItems.status, "consumed"),
-            inArray(agentWorkItems.source, ["self_wake", "recovery"]),
+  const items = yield* step(() =>
+    db
+      .select()
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.turnId, turn.id),
+          or(
+            eq(agentWorkItems.status, "submitted"),
+            and(
+              eq(agentWorkItems.status, "consumed"),
+              inArray(agentWorkItems.source, ["self_wake", "recovery"]),
+            ),
           ),
         ),
       ),
-    );
+  );
   if (turn.interruption === "stop" || input.interruption === "stop")
     input = { ...input, interruption: "stop", status: "cancelled", resume: undefined };
   const task = session?.kind === "task";
@@ -152,7 +169,7 @@ export async function finishTurn(
     !turn.handoff &&
     (task || items.some((item) => item.source === "self_wake" || item.source === "recovery"))
   ) {
-    const error = await unfinishedWork(db, turn, task, now);
+    const error = yield* unfinishedWork(db, turn, task, now);
     if (error)
       input = {
         ...input,
@@ -183,81 +200,93 @@ export async function finishTurn(
   }
   const event = settle.uncertain.length && !keep ? "needAttention" : finishEvents[input.status];
   const status = turnMachine.events[event].to;
-  const ended = await db
-    .update(agentTurns)
-    .set({
-      status,
-      outcome: input.outcome ?? null,
-      error: input.error ?? null,
-      attentionReason:
-        settle.uncertain.length && !keep ? "uncertain_input" : (input.attentionReason ?? null),
-      interruption: input.interruption ?? turn.interruption,
-      usage: input.usage ?? turn.usage,
-      finishedAt: now,
-      ...noLease,
-    })
-    .where(
-      and(
-        eq(agentTurns.id, turn.id),
-        eq(agentTurns.attempt, turn.attempt),
-        turn.interruption !== "stop"
-          ? sql`${agentTurns.interruption} is distinct from 'stop'`
-          : undefined,
-        inStates(agentTurns.status, turnMachine.from(event)),
-      ),
-    )
-    .returning({ interruption: agentTurns.interruption });
-  if (!ended.length) {
-    if (turn.interruption === "stop") return undefined;
-    // Stop may have won after the host validated its lease. Settle the same
-    // attempt's receipts under the server's interruption, never its resume note.
-    const [stopped] = await db
-      .select()
-      .from(agentTurns)
+  const ended = yield* step(() =>
+    db
+      .update(agentTurns)
+      .set({
+        status,
+        outcome: input.outcome ?? null,
+        error: input.error ?? null,
+        attentionReason:
+          settle.uncertain.length && !keep ? "uncertain_input" : (input.attentionReason ?? null),
+        interruption: input.interruption ?? turn.interruption,
+        usage: input.usage ?? turn.usage,
+        finishedAt: now,
+        ...noLease,
+      })
       .where(
         and(
           eq(agentTurns.id, turn.id),
           eq(agentTurns.attempt, turn.attempt),
-          eq(agentTurns.status, "stopping"),
-          eq(agentTurns.interruption, "stop"),
+          turn.interruption !== "stop"
+            ? sql`${agentTurns.interruption} is distinct from 'stop'`
+            : undefined,
+          inStates(agentTurns.status, turnMachine.from(event)),
         ),
-      );
+      )
+      .returning({ interruption: agentTurns.interruption }),
+  );
+  if (!ended.length) {
+    if (turn.interruption === "stop") return undefined;
+    // Stop may have won after the host validated its lease. Settle the same
+    // attempt's receipts under the server's interruption, never its resume note.
+    const [stopped] = yield* step(() =>
+      db
+        .select()
+        .from(agentTurns)
+        .where(
+          and(
+            eq(agentTurns.id, turn.id),
+            eq(agentTurns.attempt, turn.attempt),
+            eq(agentTurns.status, "stopping"),
+            eq(agentTurns.interruption, "stop"),
+          ),
+        ),
+    );
     if (!stopped) return undefined;
-    return finishTurn(db, stopped, input, deviceId, now, { session: session ?? null });
+    return yield* finishTurnEffect(db, stopped, input, deviceId, now, { session: session ?? null });
   }
   const cancelled = ended[0]!.interruption === "stop" || input.status === "cancelled";
-  if (cancelled) await dropContinuations(db, [turn]);
-  await trackTurnFinished(
-    db,
-    turn,
-    {
-      status,
-      outcome: input.outcome,
-      attentionReason: settle.uncertain.length && !keep ? "uncertain_input" : input.attentionReason,
-      interruption: ended[0]!.interruption,
-    },
-    now,
-    input.usage ?? null,
+  if (cancelled) yield* dropContinuationsEffect(db, [turn]);
+  yield* step(() =>
+    trackTurnFinished(
+      db,
+      turn,
+      {
+        status,
+        outcome: input.outcome,
+        attentionReason:
+          settle.uncertain.length && !keep ? "uncertain_input" : input.attentionReason,
+        interruption: ended[0]!.interruption,
+      },
+      now,
+      input.usage ?? null,
+    ),
   );
-  await setItemStatus(db, settle.consumed, "consume");
-  const passive = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.turnId, turn.id),
-        eq(agentWorkItems.source, "thread_context"),
-        inArray(agentWorkItems.status, claimableStatuses),
+  yield* setItemStatusEffect(db, settle.consumed, "consume");
+  const passive = yield* step(() =>
+    db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.turnId, turn.id),
+          eq(agentWorkItems.source, "thread_context"),
+          inArray(agentWorkItems.status, claimableStatuses),
+        ),
       ),
-    );
-  await setItemStatus(db, [...passive.map((item) => item.id), ...passiveQueued], "drop", {
+  );
+  yield* setItemStatusEffect(db, [...passive.map((item) => item.id), ...passiveQueued], "drop", {
     reason: "turn_finished",
   });
-  await setItemStatus(db, settle.requeued, "requeue", { steered: false, turnId: null });
-  await setItemStatus(db, settle.uncertain, "unconfirm", { reason: "no_consumption_evidence" });
-  if (input.resume && !cancelled) {
+  yield* setItemStatusEffect(db, settle.requeued, "requeue", { steered: false, turnId: null });
+  yield* setItemStatusEffect(db, settle.uncertain, "unconfirm", {
+    reason: "no_consumption_evidence",
+  });
+  const { resume } = input;
+  if (resume && !cancelled) {
     if (session)
-      await admit(
+      yield* admitEffect(
         db,
         [
           {
@@ -266,13 +295,17 @@ export async function finishTurn(
             deviceId,
             session,
             turn: { id: turn.id, attempt: turn.attempt },
-            body: input.resume,
+            body: resume,
           },
         ],
         now,
       );
   }
-  await chargeUsage(db, turn, now, input.usage ?? turn.usage);
-  await setSessionStatus(db, turn.sessionId, "rest", now);
+  yield* chargeUsageEffect(db, turn, now, input.usage ?? turn.usage);
+  yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
   return { status, ...settle };
+});
+
+export function finishTurn(...args: Parameters<typeof finishTurnEffect>) {
+  return runWorkflow(finishTurnEffect(...args));
 }

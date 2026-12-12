@@ -14,12 +14,14 @@ import { claimableStatuses } from "../../queue/items";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
+import { runWorkflow, step } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { expiredLease, turnAgent } from "../leases/lease";
-import { steerTurnsWithChanges } from "../steering/steer";
+import { steerTurnsWithChangesEffect } from "../steering/steer";
 import { hostTurnsWhere } from "../views";
-import { claimableItem, claimTurnIds, homelessWithWork } from "./claim";
+import { claimableItem, claimTurnIdsEffect, homelessWithWork } from "./claim";
 import { and, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 function leasedToDevice(identity: ResolvedDeviceIdentity) {
   return and(
@@ -67,23 +69,25 @@ function nextAvailableMs(db: DatabaseExecutor, identity: ResolvedDeviceIdentity,
 const isoOrNull = (ms: number | null | undefined) =>
   ms === null || ms === undefined ? null : new Date(ms).toISOString();
 
-async function nextAvailableAt(
+const nextAvailableAt = Effect.fn("nextAvailableAt")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   now = new Date(),
 ) {
-  const [row] = await db.execute<{ next: number | null }>(
-    sql`SELECT ${nextAvailableMs(db, identity, now)} AS "next"`,
+  const [row] = yield* step(() =>
+    db.execute<{ next: number | null }>(
+      sql`SELECT ${nextAvailableMs(db, identity, now)} AS "next"`,
+    ),
   );
   return isoOrNull(row?.next);
-}
+});
 
 /**
  * Whether a reconciliation that reports no turns has anything to do: work to claim or adopt, an
  * expired lease of the owner to sweep, or a live turn leased to the device. Also when the next
  * queued item becomes available. One read-only statement.
  */
-export async function probeHost(
+const probeHostEffect = Effect.fn("probeHost")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   now = new Date(),
@@ -103,21 +107,32 @@ export async function probeHost(
     .innerJoin(userAgents, turnAgent)
     .where(and(expiredLease(now), eq(agentTurns.ownerUserId, identity.userId)));
   const leased = db.select({ id: agentTurns.id }).from(agentTurns).where(leasedToDevice(identity));
-  const [row] = await db.execute<{ work: boolean; next: number | null }>(
-    sql`SELECT (${exists(claimable)} OR ${exists(homeless)} OR ${exists(expired)} OR ${exists(leased)}) AS "work", ${nextAvailableMs(db, identity, now)} AS "next"`,
+  const [row] = yield* step(() =>
+    db.execute<{ work: boolean; next: number | null }>(
+      sql`SELECT (${exists(claimable)} OR ${exists(homeless)} OR ${exists(expired)} OR ${exists(leased)}) AS "work", ${nextAvailableMs(db, identity, now)} AS "next"`,
+    ),
   );
   return { work: Boolean(row?.work), nextAvailableAt: isoOrNull(row?.next) };
+});
+
+export function probeHost(...args: Parameters<typeof probeHostEffect>) {
+  return runWorkflow(probeHostEffect(...args));
 }
 
 /** One transaction chooses new work and input for the device's current attempts. */
-export async function reconcileHost(
+const reconcileHostEffect = Effect.fn("reconcileHost")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   input: HostCommandBody<HostReconcileInput>,
   now = new Date(),
-): Promise<HostReconcileResult> {
-  const known = await claimTurnIds(db, identity, { busySessionIds: input.busySessionIds }, now);
-  const live = await syncTurns(db, identity);
+) {
+  const known = yield* claimTurnIdsEffect(
+    db,
+    identity,
+    { busySessionIds: input.busySessionIds },
+    now,
+  );
+  const live = yield* step(() => syncTurns(db, identity));
   const reported = new Map(input.turns.map((turn) => [turn.turnId, turn]));
   const steered = live.flatMap(({ turn }) => {
     const facts = reported.get(turn.id);
@@ -127,7 +142,7 @@ export async function reconcileHost(
   const inputs: HostReconcileResult["inputs"] = [];
   let changed = false;
   const results = steered.length
-    ? await steerTurnsWithChanges(db, identity, steered, now, known)
+    ? yield* steerTurnsWithChangesEffect(db, identity, steered, now, known)
     : [];
   for (const [index, { changed: turnChanged, ...result }] of results.entries()) {
     const { turnId, input: facts } = steered[index]!;
@@ -136,8 +151,14 @@ export async function reconcileHost(
       inputs.push({ turnId, attempt: facts.attempt, ...result });
   }
   return {
-    turns: changed ? await syncTurns(db, identity) : live,
+    turns: changed ? yield* step(() => syncTurns(db, identity)) : live,
     inputs,
-    nextAvailableAt: live.length ? null : await nextAvailableAt(db, identity, now),
+    nextAvailableAt: live.length ? null : yield* nextAvailableAt(db, identity, now),
   };
+});
+
+export function reconcileHost(
+  ...args: Parameters<typeof reconcileHostEffect>
+): Promise<HostReconcileResult> {
+  return runWorkflow(reconcileHostEffect(...args));
 }

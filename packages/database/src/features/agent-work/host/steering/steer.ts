@@ -15,17 +15,18 @@ import { goalLimits } from "../../admission/goal-budget";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
-  setItemStatus,
+  setItemStatusEffect,
   steerableSources,
   type ItemRow,
 } from "../../queue/items";
 import type { SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { stopTurns } from "../../turns/stop";
+import { stopTurnsWorkflow } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
+import { runWorkflow, step, failWork } from "../../workflow";
 import { deviceTurnCap, itemsWithSessions } from "../claims/claim";
-import { availableAgentSlotsOf, availableSlots } from "../claims/execution-slots";
+import { availableAgentSlotsOfEffect, availableSlots } from "../claims/execution-slots";
 import {
   heldTurnCondition,
   liveStatuses,
@@ -33,9 +34,10 @@ import {
   requireHeldTurns,
   type TurnRow,
 } from "../held-turn";
-import { settleUncertainTurn } from "../lifecycle/uncertain";
+import { settleUncertainTurnEffect } from "../lifecycle/uncertain";
 import { hostItems } from "../views";
 import { and, eq, exists, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 /**
  * How long owner work waits behind an unattended turn before the server interrupts
@@ -73,15 +75,20 @@ function joins(
   );
 }
 
-export async function steerTurn(
+const steerTurnEffect = Effect.fn("steerTurn")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
   input: SteerInput,
   now = new Date(),
 ) {
-  const { items, waiting } = await steerTurnWithChanges(db, identity, turnId, input, now);
+  const [result] = yield* steerTurnsWithChangesEffect(db, identity, [{ turnId, input }], now);
+  const { items, waiting } = result!;
   return { items, waiting };
+});
+
+export function steerTurn(...args: Parameters<typeof steerTurnEffect>) {
+  return runWorkflow(steerTurnEffect(...args));
 }
 
 function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
@@ -89,17 +96,6 @@ function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
     .select({ sessionId: agentTurns.sessionId })
     .from(agentTurns)
     .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses)));
-}
-
-async function steerTurnWithChanges(
-  db: DatabaseExecutor,
-  identity: ResolvedDeviceIdentity,
-  turnId: string,
-  input: SteerInput,
-  now = new Date(),
-) {
-  const [result] = await steerTurnsWithChanges(db, identity, [{ turnId, input }], now);
-  return result!;
 }
 
 /**
@@ -130,7 +126,7 @@ function knownAgentSlots(
  * Steering one turn only submits items of its own session, so another turn's reads stay valid;
  * every write is still guarded by the item's status.
  */
-export async function steerTurnsWithChanges(
+export const steerTurnsWithChangesEffect = Effect.fn("steerTurnsWithChanges")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   reported: { turnId: string; input: SteerInput }[],
@@ -145,34 +141,39 @@ export async function steerTurnsWithChanges(
   },
 ) {
   if (!reported.length) return [];
-  const turns = await requireHeldTurns(
-    db,
-    identity,
-    reported.map(({ turnId, input }) => ({ turnId, attempt: input.attempt })),
-    now,
+  const turns = yield* step(() =>
+    requireHeldTurns(
+      db,
+      identity,
+      reported.map(({ turnId, input }) => ({ turnId, attempt: input.attempt })),
+      now,
+    ),
   );
   const agentIds = [...new Set(turns.map((turn) => turn.userAgentId))];
-  const agentRows = await itemsWithSessions(db)
-    .where(
-      and(
-        inArray(agentWorkItems.userAgentId, agentIds),
-        eq(agentWorkItems.organizationId, identity.organizationId),
-        inArray(agentWorkItems.source, steerableSources),
-        deliverable(db, identity.deviceId, "start"),
-        inArray(agentWorkItems.status, claimableStatuses),
-        lte(agentWorkItems.availableAt, now),
-      ),
-    )
-    .orderBy(agentWorkItems.availableAt, agentWorkItems.id);
-  const deviceTurns = known?.deviceTurns ?? (await steeringDeviceTurns(db, identity.deviceId));
+  const agentRows = yield* step(() =>
+    itemsWithSessions(db)
+      .where(
+        and(
+          inArray(agentWorkItems.userAgentId, agentIds),
+          eq(agentWorkItems.organizationId, identity.organizationId),
+          inArray(agentWorkItems.source, steerableSources),
+          deliverable(db, identity.deviceId, "start"),
+          inArray(agentWorkItems.status, claimableStatuses),
+          lte(agentWorkItems.availableAt, now),
+        ),
+      )
+      .orderBy(agentWorkItems.availableAt, agentWorkItems.id),
+  );
+  const deviceTurns =
+    known?.deviceTurns ?? (yield* step(() => steeringDeviceTurns(db, identity.deviceId)));
   const deviceFull = deviceTurns.length >= deviceTurnCap;
   let slots: Map<string, number[]> | undefined;
   if (deviceFull) slots = undefined;
   else if (known) slots = knownAgentSlots(agentRows, known.ownerTurns);
-  else slots = await availableAgentSlotsOf(db, agentIds);
+  else slots = yield* availableAgentSlotsOfEffect(db, agentIds);
   const rotating = new Set(
-    (
-      await db
+    (yield* step(() =>
+      db
         .selectDistinct({ sessionId: agentWorkItems.sessionId })
         .from(agentWorkItems)
         .where(
@@ -185,8 +186,8 @@ export async function steerTurnsWithChanges(
             deliverable(db, identity.deviceId),
             inArray(agentWorkItems.status, claimableStatuses),
           ),
-        )
-    ).map((row) => row.sessionId),
+        ),
+    )).map((row) => row.sessionId),
   );
   const results = [];
   for (const [index, turn] of turns.entries()) {
@@ -194,7 +195,7 @@ export async function steerTurnsWithChanges(
     const rows = agentRows.filter(({ item }) => item.userAgentId === turn.userAgentId);
     const atCapacity = deviceFull || !slots?.get(turn.userAgentId)?.length;
     results.push(
-      await steerHeldTurn(db, identity, turn, input, now, {
+      yield* steerHeldTurn(db, identity, turn, input, now, {
         rows,
         deviceTurns,
         atCapacity,
@@ -203,9 +204,9 @@ export async function steerTurnsWithChanges(
     );
   }
   return results;
-}
+});
 
-async function steerHeldTurn(
+const steerHeldTurn = Effect.fn("steerHeldTurn")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turn: TurnRow,
@@ -240,38 +241,40 @@ async function steerHeldTurn(
     }
   }
   const submitted = eligible.length
-    ? await db
-        .update(agentWorkItems)
-        .set({
-          status: inboxItemMachine.events.submit.to,
-          steered: true,
-          held: false,
-          turnId: turn.id,
-        })
-        .where(
-          and(
-            inArray(agentWorkItems.id, eligible),
-            deliverable(db, identity.deviceId, "start"),
-            exists(
-              db
-                .select({ id: agentTurns.id })
-                .from(agentTurns)
-                .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-                .where(
-                  and(
-                    heldTurnCondition(db, identity, turn.id, input.attempt, now),
-                    ne(agentTurns.status, "stopping"),
-                    eq(agentTurns.handoff, false),
-                    eq(agentSessions.resetGeneration, agentTurns.resetGeneration),
-                    eq(agentSessions.id, agentWorkItems.sessionId),
+    ? yield* step(() =>
+        db
+          .update(agentWorkItems)
+          .set({
+            status: inboxItemMachine.events.submit.to,
+            steered: true,
+            held: false,
+            turnId: turn.id,
+          })
+          .where(
+            and(
+              inArray(agentWorkItems.id, eligible),
+              deliverable(db, identity.deviceId, "start"),
+              exists(
+                db
+                  .select({ id: agentTurns.id })
+                  .from(agentTurns)
+                  .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+                  .where(
+                    and(
+                      heldTurnCondition(db, identity, turn.id, input.attempt, now),
+                      ne(agentTurns.status, "stopping"),
+                      eq(agentTurns.handoff, false),
+                      eq(agentSessions.resetGeneration, agentTurns.resetGeneration),
+                      eq(agentSessions.id, agentWorkItems.sessionId),
+                    ),
                   ),
-                ),
+              ),
+              eq(agentWorkItems.status, "pending"),
+              inStates(agentWorkItems.status, inboxItemMachine.from("submit")),
             ),
-            eq(agentWorkItems.status, "pending"),
-            inStates(agentWorkItems.status, inboxItemMachine.from("submit")),
-          ),
-        )
-        .returning()
+          )
+          .returning(),
+      )
     : [];
   const steered = new Map(submitted.map((item) => [item.id, item]));
   const decisions = submitted.flatMap(({ id, sourceRef }) =>
@@ -282,42 +285,48 @@ async function steerHeldTurn(
   if (decisions.length) {
     const tokens = decisions.reduce((sum, item) => sum + item.tokens, 0);
     const elapsed = decisions.reduce((sum, item) => sum + item.elapsedMs, 0);
-    const [charged] = await db
-      .update(agentTurns)
-      .set({
-        goalTokens: sql`${agentTurns.goalTokens}+${tokens}`,
-        goalElapsedMs: sql`${agentTurns.goalElapsedMs}+${elapsed}`,
-      })
-      .where(
-        and(
-          eq(agentTurns.id, turn.goalTurnId ?? turn.id),
-          lt(agentTurns.goalTokens, goalLimits.tokens - tokens),
-          lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs - elapsed),
-        ),
-      )
-      .returning({ id: agentTurns.id });
-    const ids = decisions.map(({ id }) => id);
-    // Consume the charge with submission so an undelivered retry cannot pay twice.
-    if (charged)
-      await db
-        .update(agentWorkItems)
-        .set({ sourceRef: sql`${agentWorkItems.sourceRef} - 'overhead'` })
-        .where(inArray(agentWorkItems.id, ids));
-    else {
-      await db
-        .update(agentWorkItems)
+    const [charged] = yield* step(() =>
+      db
+        .update(agentTurns)
         .set({
-          status: inboxItemMachine.events.revertSteer.to,
-          steered: false,
-          turnId: null,
-          held: true,
+          goalTokens: sql`${agentTurns.goalTokens}+${tokens}`,
+          goalElapsedMs: sql`${agentTurns.goalElapsedMs}+${elapsed}`,
         })
         .where(
           and(
-            inArray(agentWorkItems.id, ids),
-            inStates(agentWorkItems.status, inboxItemMachine.from("revertSteer")),
+            eq(agentTurns.id, turn.goalTurnId ?? turn.id),
+            lt(agentTurns.goalTokens, goalLimits.tokens - tokens),
+            lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs - elapsed),
           ),
-        );
+        )
+        .returning({ id: agentTurns.id }),
+    );
+    const ids = decisions.map(({ id }) => id);
+    // Consume the charge with submission so an undelivered retry cannot pay twice.
+    if (charged)
+      yield* step(() =>
+        db
+          .update(agentWorkItems)
+          .set({ sourceRef: sql`${agentWorkItems.sourceRef} - 'overhead'` })
+          .where(inArray(agentWorkItems.id, ids)),
+      );
+    else {
+      yield* step(() =>
+        db
+          .update(agentWorkItems)
+          .set({
+            status: inboxItemMachine.events.revertSteer.to,
+            steered: false,
+            turnId: null,
+            held: true,
+          })
+          .where(
+            and(
+              inArray(agentWorkItems.id, ids),
+              inStates(agentWorkItems.status, inboxItemMachine.from("revertSteer")),
+            ),
+          ),
+      );
       for (const id of ids) {
         ownerWaiting.push(steered.get(id)!);
         steered.delete(id);
@@ -328,15 +337,17 @@ async function steerHeldTurn(
     turn.kind === "unattended" &&
     !turn.handoff &&
     ownerWaiting.some((item) => now.getTime() - item.availableAt.getTime() >= ownerPreemptGraceMs);
-  const stopped = preempts ? await stopTurns(db, eq(agentTurns.id, turn.id), "owner") : [];
-  await setItemStatus(db, passive, "drop", { reason: "not_steerable" });
+  const stopped = preempts ? yield* stopTurnsWorkflow(db, eq(agentTurns.id, turn.id), "owner") : [];
+  yield* setItemStatusEffect(db, passive, "drop", { reason: "not_steerable" });
   if (hold.length)
-    await db
-      .update(agentWorkItems)
-      .set({ held: true })
-      .where(
-        and(inArray(agentWorkItems.id, hold), inArray(agentWorkItems.status, claimableStatuses)),
-      );
+    yield* step(() =>
+      db
+        .update(agentWorkItems)
+        .set({ held: true })
+        .where(
+          and(inArray(agentWorkItems.id, hold), inArray(agentWorkItems.status, claimableStatuses)),
+        ),
+    );
   if (steered.size || hold.length)
     effectsFor(db).hint({
       audience: realtimeKeys.user(turn.ownerUserId),
@@ -349,53 +360,57 @@ async function steerHeldTurn(
     return item ? [item] : [];
   });
   return {
-    items: await hostItems(db, items),
+    items: yield* step(() => hostItems(db, items)),
     waiting: ownerWaiting.length > 0,
     changed: steered.size > 0 || stopped.length > 0,
   };
-}
+});
 
 export type SteerResult = Extract<InputReceipt, { kind: "item" }>["result"];
 
-export async function reportSteer(
+export const reportSteerEffect = Effect.fn("reportSteer")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   itemId: string,
   input: { turnId: string; attempt: number; result: SteerResult },
   now = new Date(),
-): Promise<{ status: InboxStatus | null }> {
-  const turn = await requireDeviceTurn(db, identity, input.turnId);
+) {
+  const turn = yield* step(() => requireDeviceTurn(db, identity, input.turnId));
   if (turn.attempt !== input.attempt) return { status: null };
   const mine = and(
     eq(agentWorkItems.id, itemId),
     eq(agentWorkItems.turnId, turn.id),
     eq(agentWorkItems.steered, true),
   );
-  const [item] = await db.select().from(agentWorkItems).where(mine);
-  if (!item) throw new AccessDeniedError();
+  const [item] = yield* step(() => db.select().from(agentWorkItems).where(mine));
+  if (!item) return yield* failWork(new AccessDeniedError());
   if (input.result === "undelivered") {
-    await db
-      .update(agentWorkItems)
-      .set({
-        status: inboxItemMachine.events.revertSteer.to,
-        steered: false,
-        turnId: null,
-        reason: null,
-      })
-      .where(and(mine, inStates(agentWorkItems.status, inboxItemMachine.from("revertSteer"))));
-    await settleUncertainTurn(db, turn.id, now);
+    yield* step(() =>
+      db
+        .update(agentWorkItems)
+        .set({
+          status: inboxItemMachine.events.revertSteer.to,
+          steered: false,
+          turnId: null,
+          reason: null,
+        })
+        .where(and(mine, inStates(agentWorkItems.status, inboxItemMachine.from("revertSteer")))),
+    );
+    yield* settleUncertainTurnEffect(db, turn.id, now);
   } else if (input.result === "uncertain")
-    await db
-      .update(agentWorkItems)
-      .set({
-        status: inboxItemMachine.events.unconfirm.to,
-        held: false,
-        reason: "steer_unconfirmed",
-      })
-      .where(and(mine, inStates(agentWorkItems.status, inboxItemMachine.from("unconfirm"))));
+    yield* step(() =>
+      db
+        .update(agentWorkItems)
+        .set({
+          status: inboxItemMachine.events.unconfirm.to,
+          held: false,
+          reason: "steer_unconfirmed",
+        })
+        .where(and(mine, inStates(agentWorkItems.status, inboxItemMachine.from("unconfirm")))),
+    );
   else if (input.result === "inaccessible") {
-    await setItemStatus(db, [item.id], "drop", { reason: "source_inaccessible" });
-    await settleUncertainTurn(db, turn.id, now);
+    yield* setItemStatusEffect(db, [item.id], "drop", { reason: "source_inaccessible" });
+    yield* settleUncertainTurnEffect(db, turn.id, now);
   }
   if (input.result !== "delivered")
     effectsFor(db).hint({
@@ -403,9 +418,17 @@ export async function reportSteer(
       domain: "agent-work",
       workOrganizationId: turn.organizationId,
     });
-  const [current] = await db
-    .select({ status: agentWorkItems.status })
-    .from(agentWorkItems)
-    .where(eq(agentWorkItems.id, itemId));
+  const [current] = yield* step(() =>
+    db
+      .select({ status: agentWorkItems.status })
+      .from(agentWorkItems)
+      .where(eq(agentWorkItems.id, itemId)),
+  );
   return { status: current?.status ?? null };
+});
+
+export function reportSteer(
+  ...args: Parameters<typeof reportSteerEffect>
+): Promise<{ status: InboxStatus | null }> {
+  return runWorkflow(reportSteerEffect(...args));
 }

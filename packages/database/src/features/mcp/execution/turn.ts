@@ -28,12 +28,14 @@ import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { agentRoutines } from "../../agent-work/routines/routines.schema";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
+import { runWorkflow, step, failWork } from "../../agent-work/workflow";
 import {
   messagingConversations,
   messagingMessages,
   messagingParticipants,
 } from "../../messaging/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 export interface ServerTurn {
   review?: "weekly" | "setup" | null;
@@ -180,90 +182,95 @@ const enabledOptionalApps = sql<OptionalAppId[]>`ARRAY(
  * first with AccessDeniedError; `live()` then checks the turn. With `apps`, the same read gives
  * the organization's enabled optional apps; otherwise `enabledApps` is null.
  */
-export async function resolveAgentCall(
+export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(function* (
   db: DatabaseExecutor,
   caller: AgentCaller,
   context: TurnContext,
   options: { apps?: boolean } = {},
 ) {
   const { installationId } = caller;
-  const [row] = await db
-    .select({
-      ...agentWorkspace.selection,
-      turn: agentTurns,
-      session: agentSessions,
-      unexpired: sql<boolean>`${agentTurns.leaseExpiresAt} > clock_timestamp()`,
-      review: sql<
-        "setup" | "weekly" | null
-      >`( ${automaticAncestors(agentTurns.id, agentSessions.id)}
+  const [row] = yield* step(() =>
+    db
+      .select({
+        ...agentWorkspace.selection,
+        turn: agentTurns,
+        session: agentSessions,
+        unexpired: sql<boolean>`${agentTurns.leaseExpiresAt} > clock_timestamp()`,
+        review: sql<
+          "setup" | "weekly" | null
+        >`( ${automaticAncestors(agentTurns.id, agentSessions.id)}
         select max(i.source_ref->>'reason') from ancestors a join ${agentWorkItems} i on i.turn_id=a.id
         where i.session_id=${agentSessions.id} and i.source='subscription_review'
         and i.status in ('submitted','consumed','uncertain') and not i.held)`,
-      addressed: sql<boolean>`exists (select 1 from ${agentWorkItems}
+        addressed: sql<boolean>`exists (select 1 from ${agentWorkItems}
         where ${activeInput} and ${agentWorkItems.source}='owner_message')`,
-      watchRecord: agentSubscriptions.scopeEntityId,
-      watchConversation: agentSubscriptions.scopeConversationId,
-      watchThread: agentSubscriptions.scopeThreadId,
-      taskAllowed: currentTaskScope(agentTurns.sessionId),
-      sourceCurrent: sql<boolean>`${liveParent(agentTurns.sessionId)}
+        watchRecord: agentSubscriptions.scopeEntityId,
+        watchConversation: agentSubscriptions.scopeConversationId,
+        watchThread: agentSubscriptions.scopeThreadId,
+        taskAllowed: currentTaskScope(agentTurns.sessionId),
+        sourceCurrent: sql<boolean>`${liveParent(agentTurns.sessionId)}
         and ${activeLineage(agentTurns.id, agentTurns.sessionId)}
         and not ${upstreamHeld(agentTurns)}`,
-      needsReportApproval: sql<boolean>`case ${agentSessions.kind}
+        needsReportApproval: sql<boolean>`case ${agentSessions.kind}
         when 'routine' then exists (select 1 from ${agentRoutines} r
           where 'routine:' || r.id=${agentSessions.key} and r.revision=${agentSessions.sourceRevision} and not r.allow_report)
         when 'subscription' then exists (select 1 from ${agentSubscriptions} s
           where 'subscription:' || s.id=${agentSessions.key} and s.revision=${agentSessions.sourceRevision} and not s.allow_report)
         else false end`,
-      privateDestination,
-      autonomy: userAgents.autonomy,
-      homeDeviceId: userAgents.homeDeviceId,
-      callerDeviceId: desktopDevices.id,
-      dmThreadAsked,
-      enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
-    })
-    .from(user)
-    .innerJoin(member, agentWorkspace.member)
-    .innerJoin(
-      actors,
-      agentWorkspace.actors(
-        caller.actorEntityId === undefined
-          ? eq(actors.userAgentId, caller.userAgentId)
-          : eq(actors.entityId, caller.actorEntityId),
-      ),
-    )
-    .innerJoin(userAgents, agentWorkspace.userAgents)
-    .innerJoin(entities, agentWorkspace.entities)
-    .leftJoin(
-      agentTurns,
-      and(
-        eq(agentTurns.id, context.turnId),
-        eq(agentTurns.organizationId, member.organizationId),
-        eq(agentTurns.ownerUserId, user.id),
-        eq(agentTurns.agentActorEntityId, actors.entityId),
-        eq(agentTurns.userAgentId, userAgents.id),
-      ),
-    )
-    .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .leftJoin(
-      agentSubscriptions,
-      and(
-        eq(agentSubscriptions.userAgentId, agentTurns.userAgentId),
-        eq(agentSubscriptions.organizationId, agentTurns.organizationId),
-        eq(agentSubscriptions.revision, agentSessions.sourceRevision),
-        sql`${agentSessions.key}='subscription:' || ${agentSubscriptions.id}`,
-      ),
-    )
-    .leftJoin(
-      desktopDevices,
-      installationId
-        ? and(eq(desktopDevices.userId, user.id), eq(desktopDevices.installationId, installationId))
-        : sql`false`,
-    )
-    .where(agentWorkspace.where(caller));
-  if (!row) throw new AccessDeniedError();
+        privateDestination,
+        autonomy: userAgents.autonomy,
+        homeDeviceId: userAgents.homeDeviceId,
+        callerDeviceId: desktopDevices.id,
+        dmThreadAsked,
+        enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
+      })
+      .from(user)
+      .innerJoin(member, agentWorkspace.member)
+      .innerJoin(
+        actors,
+        agentWorkspace.actors(
+          caller.actorEntityId === undefined
+            ? eq(actors.userAgentId, caller.userAgentId)
+            : eq(actors.entityId, caller.actorEntityId),
+        ),
+      )
+      .innerJoin(userAgents, agentWorkspace.userAgents)
+      .innerJoin(entities, agentWorkspace.entities)
+      .leftJoin(
+        agentTurns,
+        and(
+          eq(agentTurns.id, context.turnId),
+          eq(agentTurns.organizationId, member.organizationId),
+          eq(agentTurns.ownerUserId, user.id),
+          eq(agentTurns.agentActorEntityId, actors.entityId),
+          eq(agentTurns.userAgentId, userAgents.id),
+        ),
+      )
+      .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .leftJoin(
+        agentSubscriptions,
+        and(
+          eq(agentSubscriptions.userAgentId, agentTurns.userAgentId),
+          eq(agentSubscriptions.organizationId, agentTurns.organizationId),
+          eq(agentSubscriptions.revision, agentSessions.sourceRevision),
+          sql`${agentSessions.key}='subscription:' || ${agentSubscriptions.id}`,
+        ),
+      )
+      .leftJoin(
+        desktopDevices,
+        installationId
+          ? and(
+              eq(desktopDevices.userId, user.id),
+              eq(desktopDevices.installationId, installationId),
+            )
+          : sql`false`,
+      )
+      .where(agentWorkspace.where(caller)),
+  );
+  if (!row) return yield* failWork(new AccessDeniedError());
   const workspace = resolvedAgentWorkspace(db, caller, row);
   if (row.session?.kind === "subscription")
-    await requireWatchAccess(db, caller, row.session, context.turnId);
+    yield* requireWatchAccess(db, caller, row.session, context.turnId);
   return {
     ...workspace,
     /** The caller's identity as the agent's actor. */
@@ -275,45 +282,53 @@ export async function resolveAgentCall(
     enabledApps: row.enabledApps,
     live: () => liveTurnOf(row, context),
   };
+});
+
+export function resolveAgentCall(...args: Parameters<typeof resolveAgentCallEffect>) {
+  return runWorkflow(resolveAgentCallEffect(...args));
 }
 
 export type AgentCall = Awaited<ReturnType<typeof resolveAgentCall>>;
 
-export async function requireTurnPlaces(
+export const requireTurnPlaces = Effect.fn("requireTurnPlaces")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   turn: ServerTurn,
 ) {
-  if (turn.origin) await requirePlace(db, identity, turn.origin);
-  if (turn.destination) await requirePlace(db, identity, turn.destination);
-}
+  const { origin, destination } = turn;
+  if (origin) yield* step(() => requirePlace(db, identity, origin));
+  if (destination) yield* step(() => requirePlace(db, identity, destination));
+});
 
 // The result DM can remain readable after the watch or its matched evidence is lost.
 // A retry or timer still acts on the original batch.
-async function requireWatchAccess(
+const requireWatchAccess = Effect.fn("requireWatchAccess")(function* (
   db: DatabaseExecutor,
   owner: SessionIdentity,
   session: typeof agentSessions.$inferSelect,
   turnId: string,
 ) {
-  const inputs = await db
-    .select({ sessionId: agentWorkItems.sessionId, sourceRef: agentWorkItems.sourceRef })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.sessionId, session.id),
-        eq(agentWorkItems.source, "subscription_event"),
-        inArray(agentWorkItems.status, ["submitted", "consumed", "uncertain"]),
-        sql`${agentWorkItems.turnId} in (
+  const inputs = yield* step(() =>
+    db
+      .select({ sessionId: agentWorkItems.sessionId, sourceRef: agentWorkItems.sourceRef })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.sessionId, session.id),
+          eq(agentWorkItems.source, "subscription_event"),
+          inArray(agentWorkItems.status, ["submitted", "consumed", "uncertain"]),
+          sql`${agentWorkItems.turnId} in (
           ${automaticAncestors(sql`${turnId}`, sql`${session.id}`)}
           select id from ancestors
         )`,
+        ),
       ),
-    );
+  );
   const { organizationId, userId } = owner;
-  const visible = await sourceFacts(db, { organizationId, userId }, [session], inputs);
-  if (!visible(session) || !inputs.every(visible.canRead)) throw new AccessDeniedError();
-}
+  const visible = yield* step(() => sourceFacts(db, { organizationId, userId }, [session], inputs));
+  if (!visible(session) || !inputs.every(visible.canRead))
+    return yield* failWork(new AccessDeniedError());
+});
 
 /**
  * Where a reply posts: the turn's thread, or the thread reply.to names. It posts at the top level

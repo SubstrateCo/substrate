@@ -43,7 +43,9 @@ import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentTurnSourceMessages, agentTurns } from "../turns/turns.schema";
+import { step, failWork, type WorkFailure } from "../workflow";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { z } from "zod";
 
 type Agent = Parameters<typeof serverToolHandlers>[2];
@@ -80,63 +82,66 @@ function namedUuids(input: ActionInput) {
   return new Set([...canonicalJson(input).matchAll(quotedUuid)].map(([, id]) => id!.toLowerCase()));
 }
 
-async function readableVersion(ctx: RepositoryContext, entityId: string) {
-  return (await ctx.requireAccess(entityId, "view")).entity;
-}
-
-async function namedTargets(
+const namedTargets = Effect.fn("namedTargets")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   ids: Set<string>,
   recordTargetIds: ReadonlySet<string>,
-): Promise<ProposalTargetBasis> {
+): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const basis: ProposalTargetBasis = { entities: {}, conversations: {} };
   let rest = [...ids];
   if (!rest.length) return basis;
-  const named = await ctx.db
-    .select({
-      entityId: entities.entityId,
-      organizationId: entities.organizationId,
-      entityType: entities.entityType,
-    })
-    .from(entities)
-    .where(inArray(entities.entityId, rest));
+  const named = yield* step(() =>
+    ctx.db
+      .select({
+        entityId: entities.entityId,
+        organizationId: entities.organizationId,
+        entityType: entities.entityType,
+      })
+      .from(entities)
+      .where(inArray(entities.entityId, rest)),
+  );
   const records = named.filter(
     (entity) => entity.entityType !== "channel" || recordTargetIds.has(entity.entityId),
   );
   for (const entity of records) {
-    if (entity.organizationId !== ctx.scope.organizationId) throw new AccessDeniedError();
-    if (entity.entityType === "actor") await ctx.requireActiveActor(entity.entityId);
-    else
-      basis.entities[entity.entityId] = (
-        await readableVersion(ctx, entity.entityId)
-      ).updatedAt.toISOString();
+    if (entity.organizationId !== ctx.scope.organizationId)
+      return yield* failWork(new AccessDeniedError());
+    if (entity.entityType === "actor") yield* step(() => ctx.requireActiveActor(entity.entityId));
+    else {
+      const access = yield* step(() => ctx.requireAccess(entity.entityId, "view"));
+      basis.entities[entity.entityId] = access.entity.updatedAt.toISOString();
+    }
   }
   rest = rest.filter((id) => !records.some((entity) => entity.entityId === id));
   if (!rest.length) return basis;
-  const conversations = await ctx.db
-    .select({
-      id: messagingConversations.id,
-      kind: messagingConversations.kind,
-      private: messagingConversations.private,
-      version: messagingConversations.version,
-    })
-    .from(messagingConversations)
-    .where(inArray(messagingConversations.id, rest));
+  const conversations = yield* step(() =>
+    ctx.db
+      .select({
+        id: messagingConversations.id,
+        kind: messagingConversations.kind,
+        private: messagingConversations.private,
+        version: messagingConversations.version,
+      })
+      .from(messagingConversations)
+      .where(inArray(messagingConversations.id, rest)),
+  );
   for (const { id, ...audience } of conversations) {
-    await requirePlace(ctx.db, identity, { conversationId: id });
+    yield* step(() => requirePlace(ctx.db, identity, { conversationId: id }));
     basis.conversations[id] = audience;
   }
   rest = rest.filter((id) => !conversations.some((conversation) => conversation.id === id));
   if (!rest.length) return basis;
-  const messages = await ctx.db
-    .select({ id: messagingMessages.id })
-    .from(messagingMessages)
-    .where(inArray(messagingMessages.id, rest));
+  const messages = yield* step(() =>
+    ctx.db
+      .select({ id: messagingMessages.id })
+      .from(messagingMessages)
+      .where(inArray(messagingMessages.id, rest)),
+  );
   for (const { id } of messages) {
-    const { conversation, message } = await requireMessage(ctx.db, identity, id);
+    const { conversation, message } = yield* step(() => requireMessage(ctx.db, identity, id));
     if (conversation.organizationId !== identity.organizationId || message.deletedAt)
-      throw new AccessDeniedError();
+      return yield* failWork(new AccessDeniedError());
     (basis.messages ??= {})[id] = message.threadId;
     (basis.messageConversations ??= {})[id] = conversation.id;
     (basis.messageEdits ??= {})[id] = message.editedAt?.toISOString() ?? null;
@@ -147,33 +152,44 @@ async function namedTargets(
     };
   }
   return basis;
-}
+});
 
 /** The access each record type needs before its deletion can wait for the owner. */
-async function requireDeletable(ctx: RepositoryContext, recordId: string) {
-  const { entity } = await ctx.requireAccess(recordId, "view");
-  if (entity.entityType === "task") await ctx.requireAccess(recordId, "edit", { type: "task" });
+const requireDeletable = Effect.fn("requireDeletable")(function* (
+  ctx: RepositoryContext,
+  recordId: string,
+) {
+  const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
+  if (entity.entityType === "task")
+    yield* step(() => ctx.requireAccess(recordId, "edit", { type: "task" }));
   else if (entity.entityType === "project") {
-    const project = await projectRepository(ctx).get(recordId);
-    await ctx.requireAccess(recordId, "owner", { type: "project" });
-    if (!project.archivedAt) throw new ValidationError("Archive the project first.");
+    const project = yield* step(() => projectRepository(ctx).get(recordId));
+    yield* step(() => ctx.requireAccess(recordId, "owner", { type: "project" }));
+    if (!project.archivedAt)
+      return yield* failWork(new ValidationError("Archive the project first."));
   } else if (entity.entityType === "contact_interaction") {
-    const { interaction } = await requireInteraction(ctx, recordId);
+    const { interaction } = yield* step(() => requireInteraction(ctx, recordId));
     const author = interaction.createdByActorEntityId;
-    if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
+    if (!(yield* step(() => deletableAuthors(ctx, [author]))).has(author))
+      return yield* failWork(new AccessDeniedError());
   } else if (entity.entityType === "file" || entity.entityType === "file_folder") {
-    await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
-    if (entity.entityType === "file_folder" && (await folderSubtreeIds(ctx, recordId)).length > 1)
-      throw new ValidationError("Move or delete this folder's contents first.");
+    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
+    if (
+      entity.entityType === "file_folder" &&
+      (yield* step(() => folderSubtreeIds(ctx, recordId))).length > 1
+    )
+      return yield* failWork(new ValidationError("Move or delete this folder's contents first."));
   } else if (entity.entityType === "table" || entity.entityType === "interface") {
-    await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
+    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
   } else
-    throw new ValidationError(
-      `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
+    return yield* failWork(
+      new ValidationError(
+        `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
+      ),
     );
-}
+});
 
-async function precheck(
+const precheck = Effect.fn("precheck")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   tool: ServerToolName,
@@ -184,50 +200,57 @@ async function precheck(
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });
     for (const recordId of batch.recordIds) {
-      const { entity } = await ctx.requireAccess(recordId, "view");
+      const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
       if (entity.entityType !== batch.recordType)
-        throw new ValidationError(`Every record ID must be a ${batch.recordType}.`);
-      await requireDeletable(ctx, recordId);
+        return yield* failWork(
+          new ValidationError(`Every record ID must be a ${batch.recordType}.`),
+        );
+      yield* requireDeletable(ctx, recordId);
     }
   }
   const definition: ToolDefinition = mcpTools[tool];
-  if (definition.approval === "owner") await requireProposalTargets(ctx, identity, tool, parsed);
+  if (definition.approval === "owner") yield* requireProposalTargets(ctx, identity, tool, parsed);
   if (tool === "reply") {
     const reply = mcpTools.reply.input.parse({ ...input, requestId });
-    if (!reply.to) throw new ValidationError("Reply to the turn's own place without approval.");
+    if (!reply.to)
+      return yield* failWork(
+        new ValidationError("Reply to the turn's own place without approval."),
+      );
     if (reply.attachments?.length || !reply.body.trim())
-      throw new ValidationError("Propose a text message without attachments.");
+      return yield* failWork(new ValidationError("Propose a text message without attachments."));
     if (reply.ask)
-      throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
+      return yield* failWork(
+        new ValidationError("Background work cannot ask your owner. Reply without ask."),
+      );
     messageReferences(reply.body);
-    await requirePlace(ctx.db, identity, reply.to);
+    const destination = reply.to;
+    yield* step(() => requirePlace(ctx.db, identity, destination));
   } else if (tool === "remove_message_attachments") {
     const value = mcpTools.remove_message_attachments.input.parse({ ...input, requestId });
-    await checkAttachmentRemoval(ctx, identity, value.attachments);
+    yield* step(() => checkAttachmentRemoval(ctx, identity, value.attachments));
   } else if (tool === "move_messages") {
-    await checkMessageMove(
-      ctx,
-      identity,
-      mcpTools.move_messages.input.parse({ ...input, requestId }),
+    yield* step(() =>
+      checkMessageMove(ctx, identity, mcpTools.move_messages.input.parse({ ...input, requestId })),
     );
   } else if (tool === "delete_table_rows") {
     const value = mcpTools.delete_table_rows.input.parse({ ...input, requestId });
     for (const mutation of value.mutations)
-      await tablesRepository(ctx).getRow(value.tableId, mutation.rowId);
+      yield* step(() => tablesRepository(ctx).getRow(value.tableId, mutation.rowId));
   }
-}
-export async function checkProposalAccess(
+});
+export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   action: ProposalAction,
   sessionKey: string,
   turnId: string,
-): Promise<ProposalTargetBasis> {
+): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const tool = proposableTool(action.tool);
-  if (!tool) throw new ValidationError("This tool cannot wait for approval.");
-  if (Object.hasOwn(action.input, "requestId")) throw new ValidationError("Invalid proposal.");
-  await requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp));
-  await precheck(ctx, identity, tool, action.input);
+  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
+  if (Object.hasOwn(action.input, "requestId"))
+    return yield* failWork(new ValidationError("Invalid proposal."));
+  yield* step(() => requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp)));
+  yield* precheck(ctx, identity, tool, action.input);
   const definition: ToolDefinition = mcpTools[tool];
   const recordTargetIds = new Set(
     (definition.targets ?? []).flatMap((target) =>
@@ -237,26 +260,29 @@ export async function checkProposalAccess(
   const ids = namedUuids(action.input);
   const session = parseSessionKey(sessionKey);
   if (session?.kind === "task") ids.add(session.id);
-  const [source] = await ctx.db
-    .select({ id: agentTurnSourceMessages.messageId })
-    .from(agentTurnSourceMessages)
-    .where(
-      and(
-        eq(agentTurnSourceMessages.turnId, turnId),
-        eq(agentTurnSourceMessages.organizationId, identity.organizationId),
-      ),
-    )
-    .orderBy(desc(agentTurnSourceMessages.messageId))
-    .limit(1);
+  const [source] = yield* step(() =>
+    ctx.db
+      .select({ id: agentTurnSourceMessages.messageId })
+      .from(agentTurnSourceMessages)
+      .where(
+        and(
+          eq(agentTurnSourceMessages.turnId, turnId),
+          eq(agentTurnSourceMessages.organizationId, identity.organizationId),
+        ),
+      )
+      .orderBy(desc(agentTurnSourceMessages.messageId))
+      .limit(1),
+  );
   if (source) ids.add(source.id);
-  const basis = await namedTargets(ctx, identity, ids, recordTargetIds);
+  const basis = yield* namedTargets(ctx, identity, ids, recordTargetIds);
   if (source) basis.sourceMessageId = source.id;
   return basis;
-}
+});
 
-async function bindTarget(write: Promise<unknown[]>) {
-  if (!(await write).length) throw new ConflictError(staleProposalError);
-}
+const bindTarget = Effect.fn("bindTarget")(function* (write: Promise<unknown[]>) {
+  if (!(yield* step(() => write)).length)
+    return yield* failWork(new ConflictError(staleProposalError));
+});
 
 function bindWork(ctx: RepositoryContext, entityId: string, updatedAt: string) {
   return bindTarget(
@@ -326,55 +352,60 @@ function bindMessage(
   );
 }
 
-async function bindTargets(ctx: RepositoryContext, basis: ProposalTargetBasis) {
-  for (const [id, version] of Object.entries(basis.entities)) await bindWork(ctx, id, version);
+const bindTargets = Effect.fn("bindTargets")(function* (
+  ctx: RepositoryContext,
+  basis: ProposalTargetBasis,
+) {
+  for (const [id, version] of Object.entries(basis.entities)) yield* bindWork(ctx, id, version);
   for (const [id, audience] of Object.entries(basis.conversations))
-    await bindConversation(ctx, id, audience);
+    yield* bindConversation(ctx, id, audience);
   for (const [id, threadId] of Object.entries(basis.messages ?? {}))
-    await bindMessage(
+    yield* bindMessage(
       ctx,
       id,
       threadId,
       basis.messageConversations?.[id],
       basis.messageEdits?.[id],
     );
-}
+});
 
 const deletedResult = z.object({ deleted: z.literal(true) });
 
 /** The record of a receipt. A deleted record that is gone takes the tool's declared type. */
-async function recordReceipt(
+const recordReceipt = Effect.fn("recordReceipt")(function* (
   ctx: RepositoryContext,
   entityId: string,
   declared: EntityType | readonly EntityType[] | undefined,
   deleted: boolean,
-): Promise<Receipt | undefined> {
-  const [record] = await ctx.db
-    .select({ entityType: entities.entityType })
-    .from(entities)
-    .where(
-      and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
-    );
+): Effect.fn.Return<Receipt | undefined, WorkFailure> {
+  const [record] = yield* step(() =>
+    ctx.db
+      .select({ entityType: entities.entityType })
+      .from(entities)
+      .where(
+        and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
+      ),
+  );
   const types = declared === undefined ? [] : [declared].flat();
   const entityType = record?.entityType ?? (deleted && types.length === 1 ? types[0] : undefined);
   if (!entityType) return undefined;
   return deleted
     ? { kind: "record", entityType, entityId, deleted: true }
     : { kind: "record", entityType, entityId };
-}
+});
 
 /**
  * Names what an approved call did: the message it published, the record it created, or the
  * first record its input names, which it changed or deleted.
  */
-async function receiptFor(
+const receiptFor = Effect.fn("receiptFor")(function* (
   ctx: RepositoryContext,
   tool: ServerToolName,
   input: ActionInput,
   output: z.output<ReturnType<typeof z.json>>,
   /** The type of the record the call names, read before a deletion removes it. */
   namedType?: EntityType,
-): Promise<Receipt> {
+): Effect.fn.Return<Receipt, WorkFailure> {
   const definition: ToolDefinition = mcpTools[tool];
   const message = definition.publishes?.find((entry) => entry.kind === "message");
   if (tool === "delete_records") return { kind: "done", tool };
@@ -406,32 +437,38 @@ async function receiptFor(
   const { creates } = definition;
   const created = creates && fieldValues(output, creates.field)[0];
   if (creates && created)
-    return (await recordReceipt(ctx, created, creates.type, false)) ?? { kind: "done", tool };
+    return (yield* recordReceipt(ctx, created, creates.type, false)) ?? { kind: "done", tool };
   const target = definition.targets?.find((entry) => "type" in entry);
   const named = target && fieldValues(input, target.field)[0];
   if (!target || !named) return { kind: "done", tool };
   const deleted = deletedResult.safeParse(output).success;
   return (
-    (await recordReceipt(ctx, named, namedType ?? target.type, deleted)) ?? { kind: "done", tool }
+    (yield* recordReceipt(ctx, named, namedType ?? target.type, deleted)) ?? { kind: "done", tool }
   );
-}
+});
 
 /** The type of the first record a call's input names, while it still exists. */
-async function namedRecordType(ctx: RepositoryContext, tool: ServerToolName, input: ActionInput) {
+const namedRecordType = Effect.fn("namedRecordType")(function* (
+  ctx: RepositoryContext,
+  tool: ServerToolName,
+  input: ActionInput,
+) {
   const definition: ToolDefinition = mcpTools[tool];
   const target = definition.targets?.find((entry) => "type" in entry);
   const named = target && fieldValues(input, target.field)[0];
   if (!named) return undefined;
-  const [record] = await ctx.db
-    .select({ entityType: entities.entityType })
-    .from(entities)
-    .where(
-      and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, named)),
-    );
+  const [record] = yield* step(() =>
+    ctx.db
+      .select({ entityType: entities.entityType })
+      .from(entities)
+      .where(
+        and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, named)),
+      ),
+  );
   return record?.entityType;
-}
+});
 
-export async function runProposalAction(
+export const runProposalAction = Effect.fn("runProposalAction")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: Agent,
@@ -439,40 +476,42 @@ export async function runProposalAction(
 ) {
   const { action } = proposal;
   const proposed = proposalTargetBasis.safeParse(proposal.targetBasis);
-  if (!proposed.success) throw new ConflictError(staleProposalError);
-  const [source] = await ctx.db
-    .select({
-      revision: agentSessions.sourceRevision,
-      key: agentSessions.key,
-      origin: agentSessions.originConversationId,
-      destination: agentSessions.destinationConversationId,
-    })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
-    .where(
-      and(
-        eq(agentTurns.id, proposal.turnId),
-        eq(agentTurns.organizationId, identity.organizationId),
-        eq(agentTurns.ownerUserId, identity.userId),
-        eq(agentTurns.agentActorEntityId, agent.entityId),
-        eq(agentTurns.resetGeneration, agentSessions.resetGeneration),
-        isNull(agentTurns.interruption),
-        eq(userAgents.enabled, true),
-        liveParent(sql`${agentTurns.sessionId}`),
-        currentTaskScope(agentTurns.sessionId),
+  if (!proposed.success) return yield* failWork(new ConflictError(staleProposalError));
+  const [source] = yield* step(() =>
+    ctx.db
+      .select({
+        revision: agentSessions.sourceRevision,
+        key: agentSessions.key,
+        origin: agentSessions.originConversationId,
+        destination: agentSessions.destinationConversationId,
+      })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+      .where(
+        and(
+          eq(agentTurns.id, proposal.turnId),
+          eq(agentTurns.organizationId, identity.organizationId),
+          eq(agentTurns.ownerUserId, identity.userId),
+          eq(agentTurns.agentActorEntityId, agent.entityId),
+          eq(agentTurns.resetGeneration, agentSessions.resetGeneration),
+          isNull(agentTurns.interruption),
+          eq(userAgents.enabled, true),
+          liveParent(sql`${agentTurns.sessionId}`),
+          currentTaskScope(agentTurns.sessionId),
+        ),
       ),
-    );
-  if (!source) throw new ConflictError(staleProposalError);
+  );
+  if (!source) return yield* failWork(new ConflictError(staleProposalError));
   for (const conversationId of new Set([source.origin, source.destination]))
-    if (conversationId) await requirePlace(ctx.db, identity, { conversationId });
-  const current = await checkProposalAccess(ctx, identity, action, source.key, proposal.turnId);
+    if (conversationId) yield* step(() => requirePlace(ctx.db, identity, { conversationId }));
+  const current = yield* checkProposalAccess(ctx, identity, action, source.key, proposal.turnId);
   if (source.revision !== null) current.sourceRevision = source.revision;
   if (canonicalJson(proposed.data) !== canonicalJson(current))
-    throw new ConflictError(staleProposalError);
-  await bindTargets(ctx, proposed.data);
+    return yield* failWork(new ConflictError(staleProposalError));
+  yield* bindTargets(ctx, proposed.data);
   const tool = proposableTool(action.tool);
-  if (!tool) throw new ValidationError("This tool cannot wait for approval.");
+  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
   const noFileContent = async () => {
     throw new Error("Proposal actions cannot read stored file content.");
   };
@@ -485,12 +524,12 @@ export async function runProposalAction(
   );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.
   const handler = handlers[tool] as (input: McpInput<ServerToolName>) => Promise<object>;
-  const namedType = await namedRecordType(ctx, tool, action.input);
-  const result = await handler(parseInput(tool, action.input, proposal.id));
+  const namedType = yield* namedRecordType(ctx, tool, action.input);
+  const result = yield* step(() => handler(parseInput(tool, action.input, proposal.id)));
   const output = z
     .json()
     .parse(
       JSON.parse(JSON.stringify(mcpTools[tool].output.parse(JSON.parse(JSON.stringify(result))))),
     );
-  return { receipt: await receiptFor(ctx, tool, action.input, output, namedType), output };
-}
+  return { receipt: yield* receiptFor(ctx, tool, action.input, output, namedType), output };
+});

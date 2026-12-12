@@ -8,12 +8,14 @@ import { entityReaders } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { tasks } from "../../tasks/tasks.schema";
 import { inStates } from "../machine-sql";
-import { claimableStatuses, setItemStatus } from "../queue/items";
+import { claimableStatuses, setItemStatusEffect } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { stopTurns } from "../turns/stop";
+import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
+import { runWorkflow, step } from "../workflow";
 import { and, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
+import { Effect } from "effect";
 
 export const hasTaskWork = sql<boolean>`entity_activity.entity_type = 'task' and exists (
   select 1 from ${agentSessions} s where s.organization_id=entity_activity.organization_id and s.kind='task'
@@ -25,7 +27,7 @@ export const hasTaskWork = sql<boolean>`entity_activity.entity_type = 'task' and
 
 /** Recheck pending assignments when a blocker changes, even when the agent does
  * not watch the blocker. A reassignment must not revive old inputs if undone. */
-export async function taskWorkChanged(
+const taskWorkChangedEffect = Effect.fn("taskWorkChangedEffect")(function* (
   ctx: RepositoryContext,
   events: readonly { hasTaskWork: boolean; entityId: string; action: string }[],
 ) {
@@ -39,31 +41,33 @@ export async function taskWorkChanged(
   );
   if (!ids.length) return;
   const organizationId = ctx.scope.organizationId;
-  const relevant = await ctx.db
-    .select({
-      id: agentSessions.id,
-      owner: agentSessions.ownerUserId,
-      completed: sql<boolean>`${tasks.status}='completed'`,
-      revoked: sql<boolean>`(${entities.responsibleActorEntityId} is distinct from ${agentSessions.agentActorEntityId}
+  const relevant = yield* step(() =>
+    ctx.db
+      .select({
+        id: agentSessions.id,
+        owner: agentSessions.ownerUserId,
+        completed: sql<boolean>`${tasks.status}='completed'`,
+        revoked: sql<boolean>`(${entities.responsibleActorEntityId} is distinct from ${agentSessions.agentActorEntityId}
       or ${entities.deletedAt} is not null or ${entities.archivedAt} is not null or ${tasks.status} in ('completed','canceled'))`,
-    })
-    .from(agentSessions)
-    .innerJoin(
-      tasks,
-      and(
-        eq(tasks.organizationId, agentSessions.organizationId),
-        sql`${agentSessions.key} = 'task:' || ${tasks.entityId}`,
-      ),
-    )
-    .innerJoin(entities, eq(entities.entityId, tasks.entityId))
-    .where(
-      and(
-        eq(agentSessions.organizationId, organizationId),
-        eq(agentSessions.kind, "task"),
-        sql`(${inArray(tasks.entityId, ids)} or ${tasks.entityId} in (select ${entityLinks.targetEntityId} from ${entityLinks} where ${entityLinks.organizationId}=${organizationId}
+      })
+      .from(agentSessions)
+      .innerJoin(
+        tasks,
+        and(
+          eq(tasks.organizationId, agentSessions.organizationId),
+          sql`${agentSessions.key} = 'task:' || ${tasks.entityId}`,
+        ),
+      )
+      .innerJoin(entities, eq(entities.entityId, tasks.entityId))
+      .where(
+        and(
+          eq(agentSessions.organizationId, organizationId),
+          eq(agentSessions.kind, "task"),
+          sql`(${inArray(tasks.entityId, ids)} or ${tasks.entityId} in (select ${entityLinks.targetEntityId} from ${entityLinks} where ${entityLinks.organizationId}=${organizationId}
         and ${entityLinks.relationType}='blocks' and ${inArray(entityLinks.sourceEntityId, ids)}))`,
+        ),
       ),
-    );
+  );
   for (const session of relevant)
     ctx.effects.hint({
       audience: realtimeKeys.user(session.owner),
@@ -72,17 +76,19 @@ export async function taskWorkChanged(
     });
   const revoked = relevant.flatMap((session) => (session.revoked ? [session.id] : []));
   if (!revoked.length) return;
-  await stopTurns(ctx.db, inArray(agentTurns.sessionId, revoked), "stop");
-  await ctx.db
-    .update(agentWorkItems)
-    .set({ status: inboxItemMachine.events.drop.to, reason: "task_ended" })
-    .where(
-      and(
-        inArray(agentWorkItems.sessionId, revoked),
-        inArray(agentWorkItems.status, claimableStatuses),
-        inStates(agentWorkItems.status, inboxItemMachine.from("drop")),
+  yield* stopTurnsWorkflow(ctx.db, inArray(agentTurns.sessionId, revoked), "stop");
+  yield* step(() =>
+    ctx.db
+      .update(agentWorkItems)
+      .set({ status: inboxItemMachine.events.drop.to, reason: "task_ended" })
+      .where(
+        and(
+          inArray(agentWorkItems.sessionId, revoked),
+          inArray(agentWorkItems.status, claimableStatuses),
+          inStates(agentWorkItems.status, inboxItemMachine.from("drop")),
+        ),
       ),
-    );
+  );
   // A resolved wait must not block a later assignment. Leave ambiguous receipts
   // for reconciliation, even when the task itself is done.
   for (const completed of [true, false]) {
@@ -91,43 +97,51 @@ export async function taskWorkChanged(
       .map((s) => s.id);
     if (!sessions.length) continue;
     const event = completed ? "settleCompleted" : "settleCancelled";
-    const settled = await ctx.db
-      .update(agentTurns)
-      .set({
-        status: turnMachine.events[event].to,
-        attentionReason: null,
-        error: null,
-        finishedAt: new Date(),
-      })
-      .where(
-        and(
-          inArray(agentTurns.sessionId, sessions),
-          inStates(agentTurns.status, turnMachine.from(event)),
-          sql`${agentTurns.attentionReason} not in ('unfinished_tool','uncertain_input')`,
-          sql`not exists (select 1 from ${agentWorkItems} i where i.turn_id=${agentTurns.id} and i.status='uncertain')`,
-        ),
-      )
-      .returning({ id: agentTurns.id });
-    if (!settled.length) continue;
-    const held = await ctx.db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          inArray(
-            agentWorkItems.turnId,
-            settled.map((row) => row.id),
+    const settled = yield* step(() =>
+      ctx.db
+        .update(agentTurns)
+        .set({
+          status: turnMachine.events[event].to,
+          attentionReason: null,
+          error: null,
+          finishedAt: new Date(),
+        })
+        .where(
+          and(
+            inArray(agentTurns.sessionId, sessions),
+            inStates(agentTurns.status, turnMachine.from(event)),
+            sql`${agentTurns.attentionReason} not in ('unfinished_tool','uncertain_input')`,
+            sql`not exists (select 1 from ${agentWorkItems} i where i.turn_id=${agentTurns.id} and i.status='uncertain')`,
           ),
-          eq(agentWorkItems.status, "submitted"),
+        )
+        .returning({ id: agentTurns.id }),
+    );
+    if (!settled.length) continue;
+    const held = yield* step(() =>
+      ctx.db
+        .select({ id: agentWorkItems.id })
+        .from(agentWorkItems)
+        .where(
+          and(
+            inArray(
+              agentWorkItems.turnId,
+              settled.map((row) => row.id),
+            ),
+            eq(agentWorkItems.status, "submitted"),
+          ),
         ),
-      );
-    await setItemStatus(
+    );
+    yield* setItemStatusEffect(
       ctx.db,
       held.map((row) => row.id),
       completed ? "consume" : "dismiss",
       { reason: "task_ended" },
     );
   }
+});
+
+export function taskWorkChanged(...args: Parameters<typeof taskWorkChangedEffect>) {
+  return runWorkflow(taskWorkChangedEffect(...args));
 }
 
 /** A task session loses authority on reassignment, completion, removal or loss of project access. */

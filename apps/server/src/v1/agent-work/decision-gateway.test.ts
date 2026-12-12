@@ -281,11 +281,7 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(await deliveries(reply.id)).toEqual(delivered);
   });
 
-  test("a stalled decision is aborted at eight seconds and cannot be replayed after lease expiry", async () => {
-    const { x, channel, send, deliveries, addEditor } = await thread();
-    await addEditor();
-    const reply = await send("Please finish");
-    await using clock = await effectClock(Date.now());
+  function stalledDecision() {
     const started = Promise.withResolvers<AbortSignal>();
     const model = new Experimental_DecisionMockModelV4({
       doDecide: ({ abortSignal }) =>
@@ -294,9 +290,36 @@ describe("owner reply through the server queue and AI SDK", () => {
           abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason), { once: true });
         }),
     });
+    return { model, started: started.promise };
+  }
+
+  test("shutdown aborts inference and leaves the reply recoverable only after lease expiry", async () => {
+    const { send, deliveries, addEditor } = await thread();
+    await addEditor();
+    const reply = await send("Please finish");
+    const start = Date.now();
+    await using clock = await effectClock(start);
+    const { model, started } = stalledDecision();
+    await clock.run(
+      createThreadDecisions({ db: f.db, model, publish: async (committed) => committed.result }),
+    );
+    const signal = await started;
+    await clock.stop();
+    expect(signal.aborted).toBe(true);
+    expect(await deliveries(reply.id)).toEqual([]);
+    expect(await claimThreadReply(f.db, new Date(start + 29_999))).toBeUndefined();
+    expect((await claimThreadReply(f.db, new Date(start + 30_000)))?.messageId).toBe(reply.id);
+  });
+
+  test("a stalled decision is aborted at eight seconds and cannot be replayed after lease expiry", async () => {
+    const { x, channel, send, deliveries, addEditor } = await thread();
+    await addEditor();
+    const reply = await send("Please finish");
+    await using clock = await effectClock(Date.now());
+    const { model, started } = stalledDecision();
     const events: AnalyticsEffect[] = [];
     const pending = clock.run(work(model, events));
-    const signal = await started.promise;
+    const signal = await started;
     await clock.advance(7999);
     expect(signal.aborted).toBe(false);
     await clock.advance(1);

@@ -1,8 +1,11 @@
+import { ConflictError } from "../../../../errors";
 import { agentTurns, agentWorkItems } from "../../../../schema";
 import { hostWork } from "../../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
-import { maxAutoRecoveries } from "./recovery";
+import { rejection } from "../../../../testing/rejection";
+import { runWorkflow } from "../../workflow";
+import { maxAutoRecoveries, recoverTurnEffect } from "./recovery";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -61,6 +64,26 @@ test("recovery charges the interrupted attempt once and starts a fresh usage sam
   expect(await x.turnRow(id)).toMatchObject({ goalTokens: 321, goalStarts: 2, usage: null });
   await x.recover(2);
   expect((await x.turnRow(id)).goalTokens).toBe(321);
+});
+
+test("late recovery evidence from an old attempt cannot interrupt its replacement", async () => {
+  const x = await claimed();
+  const id = x.turn.turn.id;
+  const old = await x.turnRow(id);
+  await x.recover(1);
+  await x.host.start(id, { attempt: 2, droppedItemIds: [] });
+  // Another request had already read attempt one before the first recovery committed.
+  const late = x.run((tx) =>
+    runWorkflow(
+      recoverTurnEffect(tx, old, { unfinishedTool: true }, x.identity.deviceId, new Date()),
+    ),
+  );
+  expect(await rejection(late)).toBeInstanceOf(ConflictError);
+  expect(await x.turnRow(id)).toMatchObject({
+    status: "running",
+    attempt: 2,
+    attentionReason: null,
+  });
 });
 
 test("a turn continues when its only unfinished calls are Substrate tool calls", async () => {

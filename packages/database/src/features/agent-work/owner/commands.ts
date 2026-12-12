@@ -18,21 +18,26 @@ import {
   violatedConstraint,
 } from "../../../errors";
 import { homeDeviceOf } from "../device/home";
-import { availableAgentSlots, availableDeviceSlots } from "../host/claims/execution-slots";
+import {
+  availableAgentSlotsEffect,
+  availableDeviceSlotsEffect,
+} from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { leaseUntil } from "../host/leases/lease-time";
-import { settleUncertainTurn } from "../host/lifecycle/uncertain";
+import { settleUncertainTurnEffect } from "../host/lifecycle/uncertain";
 import { inStates } from "../machine-sql";
-import { claimableStatuses, setItemStatus } from "../queue/items";
+import { claimableStatuses, setItemStatusEffect } from "../queue/items";
 import { setSessionStatus } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { cancelWake } from "../queue/wakes";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { visibleAmong } from "../status/status";
-import { stopTurns } from "../turns/stop";
+import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
+import { failWork, runWorkflow, step, WorkFailure } from "../workflow";
 import { ownedBy } from "./views";
 import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { Effect } from "effect";
 
 const busy = "The agent is busy. Try again when it finishes.";
 
@@ -44,62 +49,103 @@ function changed(db: DatabaseExecutor, identity: SessionIdentity) {
   });
 }
 
-async function ownedTurn(db: DatabaseExecutor, identity: SessionIdentity, turnId: string) {
-  const [turn] = await db
-    .select()
-    .from(agentTurns)
-    .where(and(eq(agentTurns.id, turnId), ownedBy(agentTurns, identity)));
-  if (!turn) throw new AccessDeniedError();
+const ownedTurn = Effect.fn("ownedTurn")(function* (
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  turnId: string,
+) {
+  const [turn] = yield* step(() =>
+    db
+      .select()
+      .from(agentTurns)
+      .where(and(eq(agentTurns.id, turnId), ownedBy(agentTurns, identity))),
+  );
+  if (!turn) return yield* failWork(new AccessDeniedError());
   return turn;
+});
+
+const attentionTurn = Effect.fn("attentionTurn")(function* (
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  turnId: string,
+) {
+  const turn = yield* ownedTurn(db, identity, turnId);
+  if (turn.status !== "needs_attention")
+    return yield* failWork(new ConflictError("This work does not need you."));
+  return turn;
+});
+
+export function ownedItem(...args: Parameters<typeof ownedItemEffect>) {
+  return runWorkflow(ownedItemEffect(...args));
 }
 
-async function attentionTurn(db: DatabaseExecutor, identity: SessionIdentity, turnId: string) {
-  const turn = await ownedTurn(db, identity, turnId);
-  if (turn.status !== "needs_attention") throw new ConflictError("This work does not need you.");
-  return turn;
-}
-
-export async function ownedItem(db: DatabaseExecutor, identity: SessionIdentity, itemId: string) {
-  const [item] = await db
-    .select()
-    .from(agentWorkItems)
-    .where(and(eq(agentWorkItems.id, itemId), ownedBy(agentWorkItems, identity)));
-  if (!item) throw new AccessDeniedError();
+const ownedItemEffect = Effect.fn("ownedItem")(function* (
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  itemId: string,
+) {
+  const [item] = yield* step(() =>
+    db
+      .select()
+      .from(agentWorkItems)
+      .where(and(eq(agentWorkItems.id, itemId), ownedBy(agentWorkItems, identity))),
+  );
+  if (!item) return yield* failWork(new AccessDeniedError());
   return item;
+});
+
+export function stopTurn(...args: Parameters<typeof stopTurnEffect>) {
+  return runWorkflow(stopTurnEffect(...args));
 }
 
-export async function stopTurn(db: DatabaseExecutor, identity: SessionIdentity, turnId: string) {
-  const turn = await ownedTurn(db, identity, turnId);
-  if (!liveTurnStatuses.includes(turn.status)) throw new ConflictError("This turn has ended.");
-  await stopTurns(db, eq(agentTurns.id, turn.id), "stop");
+const stopTurnEffect = Effect.fn("stopTurn")(function* (
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  turnId: string,
+) {
+  const turn = yield* ownedTurn(db, identity, turnId);
+  if (!liveTurnStatuses.includes(turn.status))
+    return yield* failWork(new ConflictError("This turn has ended."));
+  yield* stopTurnsWorkflow(db, eq(agentTurns.id, turn.id), "stop");
   changed(db, identity);
-}
+});
 
-async function rerun(db: DatabaseExecutor, turn: TurnRow, now: Date, resetGeneration?: number) {
-  const [agent] = await db
-    .select({ enabled: userAgents.enabled })
-    .from(userAgents)
-    .where(eq(userAgents.id, turn.userAgentId));
-  if (!agent?.enabled) throw new ValidationError("Turn the agent on first.");
-  const home = await homeDeviceOf(db, turn.userAgentId);
-  if (!home) throw new ValidationError("Choose a desktop to run this agent first.");
-  const [live] = await db
-    .select({ id: agentTurns.id })
-    .from(agentTurns)
-    .where(
-      and(
-        eq(agentTurns.sessionId, turn.sessionId),
-        inArray(agentTurns.status, liveStatuses),
-        ne(agentTurns.id, turn.id),
-      ),
-    )
-    .limit(1);
-  if (live) throw new ConflictError(busy);
-  const [executionSlot] = await availableAgentSlots(db, turn.userAgentId);
+const rerun = Effect.fn("rerun")(function* (
+  db: DatabaseExecutor,
+  turn: TurnRow,
+  now: Date,
+  resetGeneration?: number,
+) {
+  const [agent] = yield* step(() =>
+    db
+      .select({ enabled: userAgents.enabled })
+      .from(userAgents)
+      .where(eq(userAgents.id, turn.userAgentId)),
+  );
+  if (!agent?.enabled) return yield* failWork(new ValidationError("Turn the agent on first."));
+  const home = yield* step(() => homeDeviceOf(db, turn.userAgentId));
+  if (!home)
+    return yield* failWork(new ValidationError("Choose a desktop to run this agent first."));
+  const [live] = yield* step(() =>
+    db
+      .select({ id: agentTurns.id })
+      .from(agentTurns)
+      .where(
+        and(
+          eq(agentTurns.sessionId, turn.sessionId),
+          inArray(agentTurns.status, liveStatuses),
+          ne(agentTurns.id, turn.id),
+        ),
+      )
+      .limit(1),
+  );
+  if (live) return yield* failWork(new ConflictError(busy));
+  const [executionSlot] = yield* availableAgentSlotsEffect(db, turn.userAgentId);
   if (executionSlot === undefined)
-    throw new ConflictError("The agent is at its concurrency limit.");
-  const [deviceSlot] = await availableDeviceSlots(db, home);
-  if (deviceSlot === undefined) throw new ConflictError("The desktop is at its concurrency limit.");
+    return yield* failWork(new ConflictError("The agent is at its concurrency limit."));
+  const [deviceSlot] = yield* availableDeviceSlotsEffect(db, home);
+  if (deviceSlot === undefined)
+    return yield* failWork(new ConflictError("The desktop is at its concurrency limit."));
   const values: Partial<typeof agentTurns.$inferInsert> = {
     status: turnMachine.events.retry.to,
     interruption: null,
@@ -114,31 +160,35 @@ async function rerun(db: DatabaseExecutor, turn: TurnRow, now: Date, resetGenera
     leaseExpiresAt: leaseUntil(now),
   };
   if (resetGeneration !== undefined) values.resetGeneration = resetGeneration;
-  const retried = await db
-    .update(agentTurns)
-    .set(values)
-    .where(
-      and(
-        eq(agentTurns.id, turn.id),
-        eq(agentTurns.attempt, turn.attempt),
-        inStates(agentTurns.status, turnMachine.from("retry")),
-      ),
-    )
-    .returning({ id: agentTurns.id })
-    .catch((error: Error) => {
+  const retried = yield* step(() =>
+    db
+      .update(agentTurns)
+      .set(values)
+      .where(
+        and(
+          eq(agentTurns.id, turn.id),
+          eq(agentTurns.attempt, turn.attempt),
+          inStates(agentTurns.status, turnMachine.from("retry")),
+        ),
+      )
+      .returning({ id: agentTurns.id }),
+  ).pipe(
+    Effect.mapError((error) => {
       if (
+        error.cause instanceof Error &&
         [
           "agent_turns_live_session_unique",
           "agent_turns_live_agent_slot_unique",
           "agent_turns_live_device_slot_unique",
-        ].includes(violatedConstraint(error) ?? "")
+        ].includes(violatedConstraint(error.cause) ?? "")
       )
-        throw new ConflictError(busy);
-      throw error;
-    });
-  if (!retried.length) throw new ConflictError("This work does not need you.");
-  await setSessionStatus(db, turn.sessionId, "work", now);
-}
+        return new WorkFailure({ cause: new ConflictError(busy) });
+      return error;
+    }),
+  );
+  if (!retried.length) return yield* failWork(new ConflictError("This work does not need you."));
+  yield* step(() => setSessionStatus(db, turn.sessionId, "work", now));
+});
 
 /** Queues uncertain items to run again now, detached from their turn. */
 function resendItems(db: DatabaseExecutor, target: SQL, now: Date) {
@@ -157,65 +207,79 @@ function resendItems(db: DatabaseExecutor, target: SQL, now: Date) {
     .returning({ id: agentWorkItems.id });
 }
 
-export async function retryTurn(
-  db: DatabaseExecutor,
-  identity: SessionIdentity,
-  turnId: string,
-  now = new Date(),
-) {
-  const turn = await attentionTurn(db, identity, turnId);
-  const kept = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.turnId, turn.id),
-        eq(agentWorkItems.status, "submitted"),
-        eq(agentWorkItems.steered, false),
-      ),
-    )
-    .limit(1);
-  if (turn.attentionReason === "uncertain_input" && !kept.length) {
-    await resendItems(db, eq(agentWorkItems.turnId, turn.id), now);
-    await settleUncertainTurn(db, turn.id, now);
-  } else await rerun(db, turn, now);
-  changed(db, identity);
+export function retryTurn(...args: Parameters<typeof retryTurnEffect>) {
+  return runWorkflow(retryTurnEffect(...args));
 }
 
-export async function dismissTurn(
+const retryTurnEffect = Effect.fn("retryTurn")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   turnId: string,
   now = new Date(),
 ) {
-  const turn = await attentionTurn(db, identity, turnId);
-  const dismissed = await db
-    .update(agentTurns)
-    .set({ status: turnMachine.events.dismiss.to, finishedAt: now })
-    .where(
-      and(eq(agentTurns.id, turn.id), inStates(agentTurns.status, turnMachine.from("dismiss"))),
-    )
-    .returning({ id: agentTurns.id });
-  if (!dismissed.length) throw new ConflictError("This work does not need you.");
-  const items = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.turnId, turn.id),
-        inArray(agentWorkItems.status, ["submitted", "uncertain"]),
+  const turn = yield* attentionTurn(db, identity, turnId);
+  const kept = yield* step(() =>
+    db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.turnId, turn.id),
+          eq(agentWorkItems.status, "submitted"),
+          eq(agentWorkItems.steered, false),
+        ),
+      )
+      .limit(1),
+  );
+  if (turn.attentionReason === "uncertain_input" && !kept.length) {
+    yield* step(() => resendItems(db, eq(agentWorkItems.turnId, turn.id), now));
+    yield* settleUncertainTurnEffect(db, turn.id, now);
+  } else yield* rerun(db, turn, now);
+  changed(db, identity);
+});
+
+export function dismissTurn(...args: Parameters<typeof dismissTurnEffect>) {
+  return runWorkflow(dismissTurnEffect(...args));
+}
+
+const dismissTurnEffect = Effect.fn("dismissTurn")(function* (
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  turnId: string,
+  now = new Date(),
+) {
+  const turn = yield* attentionTurn(db, identity, turnId);
+  const dismissed = yield* step(() =>
+    db
+      .update(agentTurns)
+      .set({ status: turnMachine.events.dismiss.to, finishedAt: now })
+      .where(
+        and(eq(agentTurns.id, turn.id), inStates(agentTurns.status, turnMachine.from("dismiss"))),
+      )
+      .returning({ id: agentTurns.id }),
+  );
+  if (!dismissed.length) return yield* failWork(new ConflictError("This work does not need you."));
+  const items = yield* step(() =>
+    db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.turnId, turn.id),
+          inArray(agentWorkItems.status, ["submitted", "uncertain"]),
+        ),
       ),
-    );
-  await setItemStatus(
+  );
+  yield* setItemStatusEffect(
     db,
     items.map((item) => item.id),
     "dismiss",
     { reason: "dismissed" },
   );
   changed(db, identity);
-}
+});
 
-async function resetSessions(
+function resetSessions(
   db: DatabaseExecutor,
   ids: string[],
   reason: AgentSessionResetReason,
@@ -232,113 +296,146 @@ async function resetSessions(
     .returning({ id: agentSessions.id, resetGeneration: agentSessions.resetGeneration });
 }
 
-export async function startFresh(
+export function startFresh(...args: Parameters<typeof startFreshEffect>) {
+  return runWorkflow(startFreshEffect(...args));
+}
+
+const startFreshEffect = Effect.fn("startFresh")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   turnId: string,
   now = new Date(),
 ) {
-  const turn = await attentionTurn(db, identity, turnId);
-  const [session] = await resetSessions(db, [turn.sessionId], "start_fresh", now);
-  await rerun(db, turn, now, session!.resetGeneration);
+  const turn = yield* attentionTurn(db, identity, turnId);
+  const [session] = yield* step(() => resetSessions(db, [turn.sessionId], "start_fresh", now));
+  yield* rerun(db, turn, now, session!.resetGeneration);
   changed(db, identity);
+});
+
+export function sendNow(...args: Parameters<typeof sendNowEffect>) {
+  return runWorkflow(sendNowEffect(...args));
 }
 
-export async function sendNow(
+const sendNowEffect = Effect.fn("sendNow")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   itemId: string,
   now = new Date(),
 ) {
-  const item = await ownedItem(db, identity, itemId);
+  const item = yield* ownedItemEffect(db, identity, itemId);
   if (!triggerRegistry[item.source].canStartTurn)
-    throw new ValidationError("Context updates cannot interrupt work.");
+    return yield* failWork(new ValidationError("Context updates cannot interrupt work."));
   const deadlineAt = item.deadlineAt > now ? item.deadlineAt : now;
-  const [moved] = await db
-    .update(agentWorkItems)
-    .set({ held: false, availableAt: now, deadlineAt })
-    .where(and(eq(agentWorkItems.id, item.id), inArray(agentWorkItems.status, claimableStatuses)))
-    .returning({ id: agentWorkItems.id });
-  if (!moved) throw new ConflictError("This item no longer waits.");
-  const [session] = await db
-    .select()
-    .from(agentSessions)
-    .where(eq(agentSessions.id, item.sessionId));
-  const [stopped] = await stopTurns(
+  const [moved] = yield* step(() =>
+    db
+      .update(agentWorkItems)
+      .set({ held: false, availableAt: now, deadlineAt })
+      .where(and(eq(agentWorkItems.id, item.id), inArray(agentWorkItems.status, claimableStatuses)))
+      .returning({ id: agentWorkItems.id }),
+  );
+  if (!moved) return yield* failWork(new ConflictError("This item no longer waits."));
+  const [session] = yield* step(() =>
+    db.select().from(agentSessions).where(eq(agentSessions.id, item.sessionId)),
+  );
+  const [stopped] = yield* stopTurnsWorkflow(
     db,
     and(eq(agentTurns.sessionId, session!.id), inArray(agentTurns.status, liveStatuses)),
     "owner",
   );
   changed(db, identity);
   return stopped?.id ?? null;
+});
+
+export function resendItem(...args: Parameters<typeof resendItemEffect>) {
+  return runWorkflow(resendItemEffect(...args));
 }
 
-export async function resendItem(
+const resendItemEffect = Effect.fn("resendItem")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   itemId: string,
   now = new Date(),
 ) {
-  const item = await ownedItem(db, identity, itemId);
-  const [resent] = await resendItems(db, eq(agentWorkItems.id, item.id), now);
-  if (!resent) throw new ConflictError("This item is not uncertain.");
-  if (item.turnId) await settleUncertainTurn(db, item.turnId, now);
+  const item = yield* ownedItemEffect(db, identity, itemId);
+  const [resent] = yield* step(() => resendItems(db, eq(agentWorkItems.id, item.id), now));
+  if (!resent) return yield* failWork(new ConflictError("This item is not uncertain."));
+  if (item.turnId) yield* settleUncertainTurnEffect(db, item.turnId, now);
   changed(db, identity);
+});
+
+export function discardItem(...args: Parameters<typeof discardItemEffect>) {
+  return runWorkflow(discardItemEffect(...args));
 }
 
-export async function discardItem(
+const discardItemEffect = Effect.fn("discardItem")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   itemId: string,
   now = new Date(),
 ) {
-  const item = await ownedItem(db, identity, itemId);
-  const discarded = await setItemStatus(db, [item.id], "discard", {
+  const item = yield* ownedItemEffect(db, identity, itemId);
+  const discarded = yield* setItemStatusEffect(db, [item.id], "discard", {
     reason: "discarded",
     held: false,
   });
   if (!discarded.length)
-    throw new ConflictError("This item no longer waits. Refresh to see its current work.");
-  if (item.turnId) await settleUncertainTurn(db, item.turnId, now);
+    return yield* failWork(
+      new ConflictError("This item no longer waits. Refresh to see its current work."),
+    );
+  if (item.turnId) yield* settleUncertainTurnEffect(db, item.turnId, now);
   changed(db, identity);
-}
+});
 
 /** The owner cancels a wake their agent set for itself, before it runs. */
-export async function cancelWakeItem(
+export function cancelWakeItem(...args: Parameters<typeof cancelWakeItemEffect>) {
+  return runWorkflow(cancelWakeItemEffect(...args));
+}
+
+const cancelWakeItemEffect = Effect.fn("cancelWakeItem")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   itemId: string,
 ) {
-  const item = await ownedItem(db, identity, itemId);
-  if (!(await cancelWake(db, eq(agentWorkItems.id, item.id))))
-    throw new ConflictError("This wake no longer waits.");
+  const item = yield* ownedItemEffect(db, identity, itemId);
+  const cancelled = yield* step(() => cancelWake(db, eq(agentWorkItems.id, item.id)));
+  if (!cancelled) return yield* failWork(new ConflictError("This wake no longer waits."));
   changed(db, identity);
+});
+
+export function newTopic(...args: Parameters<typeof newTopicEffect>) {
+  return runWorkflow(newTopicEffect(...args));
 }
 
-export async function newTopic(
+const newTopicEffect = Effect.fn("newTopic")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   conversationId: string,
   now = new Date(),
 ) {
-  if (!(await visibleAmong(db, identity, [conversationId])).size) throw new AccessDeniedError();
-  const sessions = await db
-    .select({ id: agentSessions.id })
-    .from(agentSessions)
-    .where(
-      and(
-        ownedBy(agentSessions, identity),
-        eq(agentSessions.kind, "dm"),
-        eq(agentSessions.originConversationId, conversationId),
+  const visible = yield* step(() => visibleAmong(db, identity, [conversationId]));
+  if (!visible.size) return yield* failWork(new AccessDeniedError());
+  const sessions = yield* step(() =>
+    db
+      .select({ id: agentSessions.id })
+      .from(agentSessions)
+      .where(
+        and(
+          ownedBy(agentSessions, identity),
+          eq(agentSessions.kind, "dm"),
+          eq(agentSessions.originConversationId, conversationId),
+        ),
       ),
-    );
-  if (!sessions.length) throw new ValidationError("No agent works in this conversation.");
-  const reset = await resetSessions(
-    db,
-    sessions.map((session) => session.id),
-    "new_topic",
-    now,
+  );
+  if (!sessions.length)
+    return yield* failWork(new ValidationError("No agent works in this conversation."));
+  const reset = yield* step(() =>
+    resetSessions(
+      db,
+      sessions.map((session) => session.id),
+      "new_topic",
+      now,
+    ),
   );
   changed(db, identity);
   return reset.map((session) => session.id);
-}
+});

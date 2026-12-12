@@ -275,7 +275,7 @@
       "id": "D4",
       "tag": "vendor",
       "layer": ["database-client", "database-core", "database"],
-      "forbidImports": ["/^3p:(?!drizzle-orm$|postgres$|zod$|libphonenumber-js$)/"],
+      "forbidImports": ["/^3p:(?!drizzle-orm$|postgres$|zod$|libphonenumber-js$|effect$)/"],
       "allowTypeOnly": true,
       "message": "database imports non-persistence {target}",
       "fix": "Call the SDK from a service or adapter"
@@ -425,16 +425,6 @@
       "rule": "D4",
       "files": ["packages/database/src/features/agent-work/routines/schedule.ts"],
       "reason": "croner only computes cron occurrences in memory, with no I/O. Routine saves and the scheduler write next_fire_at in the transaction that computes it."
-    },
-    {
-      "rule": "D4",
-      "files": ["packages/database/src/features/calendar/sync-repository.ts"],
-      "reason": "The calendar persistence pilot uses Effect for typed failures, the execution clock and write interruption boundaries. It delegates only to existing PostgreSQL operations, not provider SDKs."
-    },
-    {
-      "rule": "D4",
-      "files": ["packages/database/src/features/notifications/push/delivery-repository.ts"],
-      "reason": "The push persistence boundary uses Effect for typed failures, retry timestamps and write settlement. Provider transport and delivery orchestration stay in the server."
     }
   ]
 }

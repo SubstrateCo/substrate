@@ -5,22 +5,24 @@ import { recordTypes } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { createAsyncRequest } from "../../agent-work/requests/async-requests";
+import { createAsyncRequestEffect } from "../../agent-work/requests/async-requests";
 import { checkProposalAccess } from "../../agent-work/requests/proposals";
+import { runWorkflow, step } from "../../agent-work/workflow";
 import { turnPlace, type ServerTurn } from "./turn";
+import { Effect } from "effect";
 
 /** What a tool call that waits for the owner returns to the agent. */
 export const approvalPendingMessage =
   "This call waits for your owner's approval. Do not retry it or work around it. Your owner approves or declines exactly this call, and the result arrives as a new item in a later turn.";
 
-export async function proposeToolCall(
+export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; userAgentId: string },
   turn: ServerTurn,
   action: { tool: ServerToolName; input: ProposalAction["input"] },
 ) {
-  const targetBasis = await checkProposalAccess(
+  const targetBasis = yield* checkProposalAccess(
     ctx,
     identity,
     action,
@@ -45,7 +47,8 @@ export async function proposeToolCall(
     summary = `Remove ${attachments.length} message attachment${attachments.length === 1 ? "" : "s"}`;
   }
   const place = turnPlace(turn);
-  const proposalId = await createAsyncRequest(ctx.db, {
+  const actionHash = yield* step(() => proposalActionHash(action));
+  const proposalId = yield* createAsyncRequestEffect(ctx.db, {
     organizationId: identity.organizationId,
     userAgentId: agent.userAgentId,
     ownerUserId: identity.userId,
@@ -61,7 +64,7 @@ export async function proposeToolCall(
       kind: "proposal",
       summary,
       action,
-      actionHash: await proposalActionHash(action),
+      actionHash,
       targetBasis,
     },
   });
@@ -74,4 +77,8 @@ export async function proposeToolCall(
     workOrganizationId: identity.organizationId,
   });
   return proposalId;
+});
+
+export function proposeToolCall(...args: Parameters<typeof proposeToolCallEffect>) {
+  return runWorkflow(proposeToolCallEffect(...args));
 }

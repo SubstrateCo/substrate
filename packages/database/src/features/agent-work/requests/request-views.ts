@@ -22,8 +22,10 @@ import { inStates } from "../machine-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { toRequestView } from "../views";
+import { runWorkflow, step, type WorkFailure } from "../workflow";
 import { agentRequests } from "./requests.schema";
 import { and, desc, eq, gt, or, sql, type SQL } from "drizzle-orm";
+import { Effect } from "effect";
 
 export function ownedRequests(identity: SessionIdentity) {
   return and(
@@ -38,12 +40,12 @@ export function ownedRequests(identity: SessionIdentity) {
  * that the selected requests name. With `visibleConversationId`, there are no rows unless the owner
  * can see that conversation.
  */
-export async function requestViews(
+const requestViewsEffect = Effect.fn("requestViewsEffect")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
   where: SQL | undefined,
   { visibleConversationId }: { visibleConversationId?: string } = {},
-): Promise<AgentRequestView[]> {
+): Effect.fn.Return<AgentRequestView[], WorkFailure> {
   const selected = and(ownedRequests(identity), where);
   const targets = sql`jsonb_object_keys(${agentRequests.targetBasis}->'conversations')`;
   // An OR of hashed subqueries: Postgres filters by it before it runs the costly visibility check.
@@ -59,13 +61,14 @@ export async function requestViews(
       .where(and(named, visibleConversations(db, identity))),
   );
   const visibleIds = sql`(SELECT ${visible.id} FROM ${visible})`;
-  const rows = await db
-    .with(visible)
-    .select({
-      request: agentRequests,
-      agent: { actorId: actors.entityId, name: userAgents.name },
-      // Use the visible place's title without loading a second membership list for unnamed chats.
-      conversationName: sql<string | null>`CASE WHEN ${messagingConversations.id} IS NOT NULL THEN
+  const rows = yield* step(() =>
+    db
+      .with(visible)
+      .select({
+        request: agentRequests,
+        agent: { actorId: actors.entityId, name: userAgents.name },
+        // Use the visible place's title without loading a second membership list for unnamed chats.
+        conversationName: sql<string | null>`CASE WHEN ${messagingConversations.id} IS NOT NULL THEN
         coalesce(${conversationName()}, (SELECT title FROM ${entities}
           WHERE entity_id=${messagingConversations.subjectEntityId}
             AND organization_id=${messagingConversations.organizationId}),
@@ -77,59 +80,60 @@ export async function requestViews(
             ) THEN ${userAgents.name}
             ELSE 'Direct conversation' END)
         END`,
-      targetVisible: sql<boolean>`NOT EXISTS (
+        targetVisible: sql<boolean>`NOT EXISTS (
         SELECT 1 FROM ${targets} AS target(id) WHERE NOT target.id IN (SELECT ${visible.id}::text FROM ${visible})
       ) AND NOT EXISTS (
         SELECT 1 FROM jsonb_object_keys(${agentRequests.targetBasis}->'entities') AS resource(id)
         WHERE NOT EXISTS (SELECT 1 FROM ${actors} reader WHERE reader.user_id=${identity.userId}
           AND reader.entity_id IN (${entityReaders(identity.organizationId, sql`resource.id::uuid`)}))
       )`,
-      usage: agentTurns.usage,
-      source: sql<InboxSourceRef | null>`CASE WHEN ${agentRequests.kind}='proposal' THEN (
+        usage: agentTurns.usage,
+        source: sql<InboxSourceRef | null>`CASE WHEN ${agentRequests.kind}='proposal' THEN (
         SELECT source_ref FROM ${agentWorkItems}
         WHERE turn_id=${agentRequests.turnId} AND created_at <= ${agentRequests.createdAt}
           AND status NOT IN ('dropped','expired','superseded') AND source <> 'thread_context'
         ORDER BY created_at DESC, id DESC LIMIT 1) END`,
-      evidence: sql<string | null>`(SELECT left(body, 240) FROM ${messagingMessages} m
+        evidence: sql<string | null>`(SELECT left(body, 240) FROM ${messagingMessages} m
         WHERE m.id=(${agentRequests.targetBasis}->>'sourceMessageId')::uuid
           AND m.conversation_id IN ${visibleIds}
           AND m.conversation_id::text=${agentRequests.targetBasis}->'messageConversations'->>m.id::text
           AND m.deleted_at IS NULL AND date_trunc('milliseconds', m.edited_at) IS NOT DISTINCT FROM
             (${agentRequests.targetBasis}->'messageEdits'->>m.id::text)::timestamptz)`,
-    })
-    .from(agentRequests)
-    .innerJoin(
-      actors,
-      and(
-        eq(actors.entityId, agentRequests.agentActorEntityId),
-        eq(actors.organizationId, agentRequests.organizationId),
-      ),
-    )
-    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .leftJoin(
-      agentTurns,
-      and(
-        eq(agentRequests.kind, "proposal"),
-        eq(agentTurns.id, agentRequests.turnId),
-        eq(agentTurns.userAgentId, agentRequests.userAgentId),
-        eq(agentTurns.organizationId, agentRequests.organizationId),
-      ),
-    )
-    .leftJoin(
-      messagingConversations,
-      and(
-        eq(messagingConversations.id, agentRequests.conversationId),
-        sql`${messagingConversations.id} IN ${visibleIds}`,
-      ),
-    )
-    .where(
-      and(
-        selected,
-        visibleConversationId ? sql`${visibleConversationId}::uuid IN ${visibleIds}` : undefined,
-      ),
-    )
-    .orderBy(desc(agentRequests.createdAt), desc(agentRequests.id))
-    .limit(100);
+      })
+      .from(agentRequests)
+      .innerJoin(
+        actors,
+        and(
+          eq(actors.entityId, agentRequests.agentActorEntityId),
+          eq(actors.organizationId, agentRequests.organizationId),
+        ),
+      )
+      .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      .leftJoin(
+        agentTurns,
+        and(
+          eq(agentRequests.kind, "proposal"),
+          eq(agentTurns.id, agentRequests.turnId),
+          eq(agentTurns.userAgentId, agentRequests.userAgentId),
+          eq(agentTurns.organizationId, agentRequests.organizationId),
+        ),
+      )
+      .leftJoin(
+        messagingConversations,
+        and(
+          eq(messagingConversations.id, agentRequests.conversationId),
+          sql`${messagingConversations.id} IN ${visibleIds}`,
+        ),
+      )
+      .where(
+        and(
+          selected,
+          visibleConversationId ? sql`${visibleConversationId}::uuid IN ${visibleIds}` : undefined,
+        ),
+      )
+      .orderBy(desc(agentRequests.createdAt), desc(agentRequests.id))
+      .limit(100),
+  );
   return rows.map((row) => {
     const view = toRequestView(row);
     const basis = row.request.targetBasis;
@@ -149,6 +153,10 @@ export async function requestViews(
     }
     return view;
   });
+});
+
+export function requestViews(...args: Parameters<typeof requestViewsEffect>) {
+  return runWorkflow(requestViewsEffect(...args));
 }
 
 export const answerableBy = (event: "answer" | "decline" | "approve") =>
