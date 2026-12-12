@@ -102,6 +102,7 @@ async function rerun(db: DatabaseExecutor, turn: TurnRow, now: Date, resetGenera
   if (deviceSlot === undefined) throw new ConflictError("The desktop is at its concurrency limit.");
   const values: Partial<typeof agentTurns.$inferInsert> = {
     status: turnMachine.events.retry.to,
+    interruption: null,
     executionSlot,
     deviceSlot,
     attempt: turn.attempt + 1,

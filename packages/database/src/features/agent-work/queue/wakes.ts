@@ -52,11 +52,24 @@ export async function setWake(
     .where(pendingWake(session.userAgentId));
   if (pending.length >= maxPendingWakes) throw new ValidationError(tooMany);
   const [startedByWake] = await db
-    .select({ id: agentWorkItems.id })
+    .select({
+      due: agentWorkItems.availableAt,
+      scheduled: agentWorkItems.createdAt,
+      chained: sql<boolean>`exists (
+      select 1 from ${agentWorkItems} parent
+      where parent.turn_id = (agent_work_items.source_ref->>'setInTurnId')::uuid
+        and parent.source='self_wake' and parent.user_agent_id=${session.userAgentId}
+    )`.as("chained"),
+    })
     .from(agentWorkItems)
     .where(and(eq(agentWorkItems.turnId, turnId), eq(agentWorkItems.source, "self_wake")))
+    .orderBy(sql`chained desc`)
     .limit(1);
   if (startedByWake) {
+    if (startedByWake.chained)
+      throw new ValidationError(
+        "This follow-up has already run. Ask your owner for a routine to repeat it.",
+      );
     const [already] = await db
       .select({ id: agentWorkItems.id })
       .from(agentWorkItems)
@@ -69,6 +82,11 @@ export async function setWake(
       )
       .limit(1);
     if (already) throw new ValidationError(oneMore);
+    const previousDelay = startedByWake.due.getTime() - startedByWake.scheduled.getTime();
+    if (delay < previousDelay * 2)
+      throw new ValidationError(
+        "Space a follow-up check at least twice as far apart as the previous check. Use a subscription if you can wait for an event.",
+      );
   }
   const { items, hints } = await admit(
     db,

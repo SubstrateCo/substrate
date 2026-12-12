@@ -11,10 +11,8 @@ export {
 export {
   agentTriggerKinds,
   agentTriggerPrecedence,
-  agentTriggers,
   saveAgentTriggersInput,
   type AgentTriggerKind,
-  type AgentTriggerSetting,
   type SaveAgentTriggersInput,
 } from "./triggers.ts";
 export type {

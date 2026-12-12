@@ -14,8 +14,9 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
+import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { requirePlace } from "../place";
-import { dropPendingSessionItems } from "../queue/items";
+import { itemsInSession } from "../queue/items";
 import type { AgentOwner } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { limitedNextFire } from "./limits";
@@ -26,6 +27,7 @@ import { and, desc, eq } from "drizzle-orm";
 export type RoutineRow = typeof agentRoutines.$inferSelect;
 
 const revisedFields = [
+  "allowReport",
   "name",
   "prompt",
   "cron",
@@ -53,6 +55,7 @@ export function routineView(row: RoutineRow): AgentRoutineView {
     },
     catchUp: "latest",
     enabled: row.enabled,
+    allowReport: row.allowReport,
     expiresAt: iso(row.expiresAt),
     maxRuns: row.maxRuns,
     runsStarted: row.runsStarted,
@@ -139,6 +142,7 @@ export interface NewRoutine {
   cron: string;
   timezone: string;
   enabled: boolean;
+  allowReport?: boolean;
   destination: TurnPlace | null;
   expiresAt?: string | null;
   maxRuns?: number | null;
@@ -186,6 +190,7 @@ export async function createRoutine(
       cron: input.cron,
       timezone: input.timezone,
       enabled: input.enabled,
+      allowReport: author === "owner" && input.allowReport === true,
       ...limits,
       approvedRevision: author === "owner" ? 1 : null,
       destinationConversationId: destination.conversationId,
@@ -207,6 +212,10 @@ export async function updateRoutine(
   now = new Date(),
 ) {
   const { destination: place, expiresAt, ...rest } = changes;
+  if (author !== "owner" && changes.allowReport !== undefined)
+    throw new ValidationError("Only the owner can authorize a scheduled report.");
+  if (author === "agent" && !routine.enabled && changes.enabled)
+    throw new ValidationError("Only your owner can resume a paused routine.");
   checkLimits(
     {
       ...rest,
@@ -229,12 +238,13 @@ export async function updateRoutine(
     (expiresAt !== undefined && iso(values.expiresAt ?? null) !== iso(routine.expiresAt)) ||
     revisedFields.some((field) => values[field] !== undefined && values[field] !== routine[field]);
   const revision = revised ? routine.revision + 1 : routine.revision;
+  if (revised && changes.allowReport === undefined) values.allowReport = false;
   const [row] = await db
     .update(agentRoutines)
     .set({
       ...values,
       revision,
-      approvedRevision: author === "owner" ? revision : routine.approvedRevision,
+      approvedRevision: author === "owner" && revised ? revision : routine.approvedRevision,
       nextFireAt: limitedNextFire(
         nextOccurrence(cron, timezone, now),
         { ...routine, ...values },
@@ -245,6 +255,12 @@ export async function updateRoutine(
     .where(and(eq(agentRoutines.id, routine.id), eq(agentRoutines.revision, routine.revision)))
     .returning();
   if (!row) throw new ConflictError("The routine changed. Try again.");
+  if (revised)
+    await invalidateUnstarted(
+      db,
+      itemsInSession(db, { userAgentId: row.userAgentId, key: sessionKeys.routine(row.id) }),
+      "routine_changed",
+    );
   await db
     .update(agentSessions)
     .set({
@@ -263,9 +279,9 @@ export async function updateRoutine(
 }
 
 export async function deleteRoutine(db: DatabaseExecutor, routine: RoutineRow) {
-  await dropPendingSessionItems(
+  await invalidateUnstarted(
     db,
-    { userAgentId: routine.userAgentId, key: sessionKeys.routine(routine.id) },
+    itemsInSession(db, { userAgentId: routine.userAgentId, key: sessionKeys.routine(routine.id) }),
     "routine_deleted",
   );
   await db.delete(agentRoutines).where(eq(agentRoutines.id, routine.id));

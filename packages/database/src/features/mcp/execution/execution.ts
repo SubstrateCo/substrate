@@ -69,6 +69,11 @@ export async function executeUserAgentTool<K extends ServerToolName>(
     // Each statement sees its own snapshot under READ COMMITTED, as it would inside BEGIN.
     const call = await resolveAgentCall(readOnly, owner, turn, { apps: usesOptionalApps(tool) });
     const input = parseAgentToolInput(tool, raw);
+    // Even read tools spend the shared allowance on background turns.
+    if (call.live().kind === "unattended")
+      return commit(db, (tx) =>
+        executeAgentToolInTransaction(tx, owner, tool, input, turn, reader),
+      );
     const result = await executeAgentToolInTransaction(readOnly, call, tool, input, turn, reader);
     const hints: Committed<typeof result>["hints"] = [];
     return { result, hints };

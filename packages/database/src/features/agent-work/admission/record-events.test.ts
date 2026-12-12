@@ -1,30 +1,100 @@
 import { AccessDeniedError } from "../../../errors";
 import { agentWorkItems } from "../../../schema";
-import { agentWorkFixture } from "../../../testing/agent-work/agent-work";
+import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { startTurn } from "../host/lifecycle/lifecycle";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("rejected agent assignments create no records or agent work", async () => {
+test("a first assignment creates its private result destination and keeps comments in that task", async () => {
+  const agent = await ownedAgent(f);
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Delivery" });
+  const task = await alice.tasks.create({
+    title: "Plan",
+    projectEntityId: project.entityId,
+    assigneeActorEntityId: agent.actorId,
+  });
+  const discussion = await alice.tasks.ensureDiscussion(task.entityId);
+  const comment = await f.messaging("alice").sendMessage(discussion, "The deadline moved.");
+  const rows = await f.db.select().from(agentWorkItems);
+  const assignment = rows.find((row) => row.source === "record_event");
+  expect(assignment).toBeDefined();
+  expect(rows.filter((row) => row.source === "subscription_event")).toEqual([
+    expect.objectContaining({
+      sessionId: assignment!.sessionId,
+      sourceRef: expect.objectContaining({ messageIds: [comment.id] }),
+    }),
+  ]);
+  await alice.tasks.update(task.entityId, { assigneeActorEntityId: null });
+  await alice.tasks.update(task.entityId, { assigneeActorEntityId: agent.actorId });
+  const pending = await f.db
+    .select()
+    .from(agentWorkItems)
+    .where(eq(agentWorkItems.status, "pending"));
+  expect(pending.map((row) => row.source)).toEqual(["record_event"]);
+  expect(pending[0]!.id).not.toBe(assignment!.id);
+});
+
+test("both blockers must clear before claim; reassignment before start revokes the task", async () => {
+  const x = await hostFixture(f);
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Release" });
+  const create = (title: string) =>
+    alice.tasks.create({ projectEntityId: project.entityId, title });
+  const first = await create("Draft");
+  const second = await create("Check");
+  const release = await create("Ship");
+  for (const blocker of [first, second])
+    await alice.tasks.addLink(release.entityId, "blocked_by", blocker.entityId);
+  await alice.tasks.update(release.entityId, { assigneeActorEntityId: x.agent.actorId });
+  await alice.tasks.update(first.entityId, { status: "completed" });
+  expect(await x.claim()).toEqual([]);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const activity = await owner.agentActivity(x.agent.agentId);
+  expect(activity.queue[0]?.waitReason).toBe("task_held");
+  await alice.tasks.update(second.entityId, { status: "completed" });
+  const claimed = await x.claim();
+  expect(claimed.map((row) => row.session.key)).toEqual([`task:${release.entityId}`]);
+  await alice.tasks.update(release.entityId, { assigneeActorEntityId: f.alice });
+  const result = await x.run((tx) =>
+    startTurn(tx, x.identity, claimed[0]!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  expect(result.status).not.toBe("running");
+  expect((await x.claim()).filter((row) => row.session.kind === "task")).toEqual([]);
+});
+
+test("only the human owner can assign their agent and create one direct task wake", async () => {
   const x = await agentWorkFixture(f);
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
-  for (const actorId of [f.alice, x.agent.actorId]) {
-    expect(
-      await rejection(
-        f.forActor(actorId).tasks.create({
-          projectEntityId: project.entityId,
-          title: "Ship",
-          assigneeActorEntityId: x.agent.actorId,
-        }),
-      ),
-    ).toBeInstanceOf(AccessDeniedError);
-  }
+  expect(
+    await rejection(
+      f.forActor(x.agent.actorId).tasks.create({
+        projectEntityId: project.entityId,
+        title: "Ship",
+        assigneeActorEntityId: x.agent.actorId,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
   expect((await alice.projects.getDetail(project.entityId)).tasks).toEqual([]);
   expect(
     await f.db.select().from(agentWorkItems).where(eq(agentWorkItems.source, "record_event")),
   ).toEqual([]);
+  const task = await alice.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Ship",
+    assigneeActorEntityId: x.agent.actorId,
+  });
+  expect(await f.db.select().from(agentWorkItems)).toEqual([
+    expect.objectContaining({
+      userAgentId: x.agent.agentId,
+      sourceRef: expect.objectContaining({ source: "record_event", entityId: task.entityId }),
+    }),
+  ]);
 });

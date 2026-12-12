@@ -5,7 +5,7 @@ import type {
   AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
-import { hiddenConversation, wakeReason } from "@substrate/contracts/agent-work";
+import { hiddenConversation, parseSessionKey, wakeReason } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
@@ -16,6 +16,7 @@ import { RequestCard } from "../../requests/request-card";
 import { InboxReceipt } from "../../turns/turn-work";
 import { useStopTurn } from "../../turns/use-stop-turn";
 import { WorkStatusTag } from "../../work-ui";
+import { SourceControls } from "./source-controls";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -34,7 +35,7 @@ import {
   workSubject,
   type WorkEntry,
 } from "@/lib/agent-work/work-console";
-import { agentLink, messageLink } from "@/lib/navigation/record-links";
+import { agentLink, messageLink, taskLink } from "@/lib/navigation/record-links";
 import { useAttentionAction, useCancelWake } from "@/queries/agent-work/mutations";
 import { ArrowRight, ArrowUpRight, FileText, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -142,6 +143,20 @@ function WorkSources({
 }) {
   if (session?.placeVisible === false)
     return <p className="text-sm text-muted-foreground">{hiddenConversation}</p>;
+  const source = session?.key && parseSessionKey(session.key);
+  if (source) {
+    if (source.kind === "task")
+      return (
+        <Link
+          {...taskLink(organizationId, source.id)}
+          className="text-sm text-primary hover:underline"
+        >
+          View task
+        </Link>
+      );
+    if (source.kind === "routine" || source.kind === "subscription")
+      return <SourceControls agentId={session.userAgentId} kind={source.kind} id={source.id} />;
+  }
   if (sources.length)
     return sources.map((source, index) => {
       const label = sources.length > 1 ? `Source message ${index + 1}` : "Open source message";
@@ -234,7 +249,9 @@ export function WorkDetail({
       ) ?? [],
     ),
   ];
-  const settings = queue && ["no_desktop", "agent_off"].includes(queue.waitReason);
+  const settings =
+    queue &&
+    ["no_desktop", "agent_off", "background_paused", "activity_held"].includes(queue.waitReason);
   let resultNote = "No published results yet";
   if (turn?.finishedAt) resultNote = "No published results";
   if (turn?.outcome === "silent") resultNote = "Checked · nothing to report";
@@ -383,8 +400,11 @@ export function WorkDetail({
             </RecordSection>
           )}
           {reasons.length > 0 && (
-            <RecordSection title="Why this work started">
+            <RecordSection title={queue ? "Why this work is queued" : "Why this work started"}>
               <p className="text-sm">{reasons.join(" · ")}</p>
+              {status?.device && (
+                <p className="text-sm text-muted-foreground">Home desktop: {status.device.name}</p>
+              )}
             </RecordSection>
           )}
           <RecordSection title="From" count={links.length > 1 ? links.length : undefined}>

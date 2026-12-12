@@ -22,6 +22,7 @@ const fallbacks: Record<AgentWorkSessionView["kind"], string> = {
   routine: "Scheduled work",
   subscription: "Subscribed record events",
   memory: "Memory review",
+  task: "Task assignment",
 };
 
 export function workSubject(text: string | null | undefined, session?: AgentWorkSessionView) {
@@ -72,6 +73,11 @@ export function queueEntry(queue: AgentQueuedWorkView, session?: AgentWorkSessio
 }
 
 export const queueReasons: Record<AgentQueueWaitReason, string> = {
+  budget_held: "Automatic work reached its limit. Review the work before starting a new goal.",
+  task_held: "Waiting for the task to be available. Check its blockers, assignment and access.",
+  background_paused: "Background activity is paused on this computer. Resume it in agent settings.",
+  activity_held: "On request holds this work. Choose Assigned work or Proactive to resume.",
+  source_held: "Waiting for the original task, schedule or subscription to be eligible again.",
   agent_off: "Agent is turned off",
   no_desktop: "No desktop assigned",
   desktop_offline: "Home desktop is offline",

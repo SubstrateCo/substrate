@@ -1,4 +1,5 @@
 import { inboxItemMachine, turnMachine } from "@substrate/contracts/agent-work";
+import { interruptionNote } from "@substrate/contracts/agent-work/control";
 import type {
   HostCommandBody,
   HostFinishInput,
@@ -7,9 +8,14 @@ import type {
 } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { desktopDevices } from "../../../../core/devices/schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
+import { deliverable, discardObservations, liveParent } from "../../admission/activity";
+import { chargeStart, exhausted } from "../../admission/goal-budget";
+import { currentTaskScope } from "../../admission/task-scope";
 import { turnAnalytics } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
@@ -103,17 +109,28 @@ export async function startTurn(
     );
   }
   let status: TurnRow["status"] | null = turn.status;
-  let read: Pick<ItemRow, "id" | "source" | "sourceRef">[] | undefined;
+  let read:
+    | (Pick<ItemRow, "id" | "source" | "sourceRef" | "availableAt"> & { held: boolean })[]
+    | undefined;
   const submitted = async () =>
     (read ??= await db
       .select({
         id: agentWorkItems.id,
         source: agentWorkItems.source,
         sourceRef: agentWorkItems.sourceRef,
+        availableAt: agentWorkItems.availableAt,
+        held: sql<boolean>`not ${deliverable(db, identity.deviceId, "start")}`,
       })
       .from(agentWorkItems)
       .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted"))));
   if (turn.status === "assigned" && turn.attempt === 1) {
+    if ((await submitted()).some((item) => item.held) && neverStarted(turn)) {
+      await requeueTurn(db, turn, now, now);
+      if ((await submitted()).some((item) => item.held && item.source === "subscription_event"))
+        await discardObservations(db, eq(agentWorkItems.sessionId, turn.sessionId));
+      changed(db, turn);
+      return { status: await statusOf(db, turn.id) };
+    }
     if (!(await submitted()).length) {
       status = await fire(db, turn, "cancel", { finishedAt: now, ...noLease });
       await setSessionStatus(db, turn.sessionId, "rest", now);
@@ -122,6 +139,49 @@ export async function startTurn(
     }
   }
   let routineRun = false;
+  if (turn.status === "assigned" && turn.attempt > 1) {
+    // Owner retries clear interruption. Automatic retries are new model starts,
+    // even when the interrupted turn originally contained a direct request.
+    const automatic = turn.interruption === "app";
+    const [policy] = await db
+      .select({
+        enabled: userAgents.enabled,
+        activity: userAgents.activity,
+        paused: desktopDevices.backgroundPaused,
+        scope: currentTaskScope(sql`${turn.sessionId}::uuid`),
+        parent: liveParent(sql`${turn.sessionId}::uuid`),
+        spent: exhausted(sql`${turn.sessionId}::uuid`),
+      })
+      .from(userAgents)
+      .innerJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
+      .where(and(eq(userAgents.id, turn.userAgentId), eq(desktopDevices.id, identity.deviceId)));
+    const inputs = await submitted();
+    const maintenance =
+      inputs.length > 0 &&
+      inputs.every((item) => item.source === "subscription_review" || item.source === "reflect");
+    const held =
+      automatic &&
+      (policy?.paused ||
+        (policy?.activity === "request" && !maintenance) ||
+        inputs.some((item) => item.held));
+    const allowed = policy?.enabled && policy.scope && policy.parent;
+    if (!allowed || held || (automatic && policy.spent)) {
+      await finishTurn(
+        db,
+        turn,
+        {
+          status: "interrupted",
+          interruption: "app",
+          resume: interruptionNote("app") ?? undefined,
+        },
+        identity.deviceId,
+        now,
+        { session },
+      );
+      changed(db, turn);
+      return { status: await statusOf(db, turn.id) };
+    }
+  }
   if (turn.status === "assigned") {
     status = await fire(db, turn, "run", {
       startedAt: turn.startedAt ?? now,
@@ -156,6 +216,15 @@ export async function startTurn(
   if (input.sourceMessages?.length && (started === "running" || started === "waiting"))
     await recordTurnSources(db, turn, input.sourceMessages);
   if (turn.status === "assigned" && status === "running") {
+    const inputs = await submitted();
+    await chargeStart(db, turn.sessionId, turn.attempt, inputs, session);
+    const requested = inputs.filter(
+      ({ sourceRef: ref }) =>
+        ["owner_message", "answer", "approval_result", "record_event"].includes(ref.source) ||
+        (ref.source === "subscription_review" && ref.reason === "setup"),
+    );
+    const automatic = turn.attempt > 1 ? turn.interruption === "app" : !requested.length;
+    const queued = requested.length ? requested : inputs;
     hintPresence(db, [session]);
     const common = await turnAnalytics(db, turn);
     effectsFor(db).track({
@@ -164,7 +233,16 @@ export async function startTurn(
       timestamp: now,
       properties: {
         ...common.properties,
-        trigger_types: [...new Set((await submitted()).map((item) => item.source))],
+        trigger_types: [...new Set(inputs.map((item) => item.source))],
+        device_id: identity.deviceId,
+        automatic,
+        queue_wait_ms:
+          turn.attempt === 1 && queued.length
+            ? Math.max(
+                0,
+                now.getTime() - Math.min(...queued.map((item) => item.availableAt.getTime())),
+              )
+            : null,
       },
     });
   }

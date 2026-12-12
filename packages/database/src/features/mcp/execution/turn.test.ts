@@ -2,7 +2,7 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import { createDatabase } from "../../../client";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { AccessDeniedError, ConflictError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
 import { agentTurns, messagingMessages, userAgents } from "../../../schema";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
@@ -71,19 +71,24 @@ test("the server turn decides the session, places, mode and handoff, not the hos
   const channel = await x.alice.createConversation({ kind: "channel", name: "general" });
   const root = await x.alice.sendMessage(channel.id, "Reports here");
   const question = await x.alice.sendMessage(x.dm.id, "Please help");
-  const routine = routineTurn({ conversationId: channel.id, threadId: root.id });
+  const routine = {
+    ...routineTurn({ conversationId: channel.id, threadId: root.id }),
+    approvedReport: true,
+  };
   const sent = await x.call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
   expect(sent.conversationId).toBe(channel.id);
-  const elsewhere = await x.call(
-    "reply",
-    {
-      requestId: crypto.randomUUID(),
-      body: "Elsewhere",
-      to: { conversationId: x.dm.id, threadId: question.id },
-    },
-    routine,
+  const elsewhere = await rejection(
+    x.call(
+      "reply",
+      {
+        requestId: crypto.randomUUID(),
+        body: "Elsewhere",
+        to: { conversationId: x.dm.id, threadId: question.id },
+      },
+      routine,
+    ),
   );
-  expect(elsewhere.conversationId).toBe(x.dm.id);
+  expect(elsewhere).toBeInstanceOf(ValidationError);
 });
 
 test("an owner's agent call resolves its agent, workspace and turn in one read", async () => {

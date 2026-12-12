@@ -5,8 +5,10 @@ import type {
 } from "@substrate/contracts/agent-work/control";
 
 import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { desktopDevices } from "../../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
+import { attentionHold } from "../../admission/activity";
 import { claimableStatuses } from "../../queue/items";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
@@ -36,28 +38,21 @@ export function syncTurns(db: DatabaseExecutor, identity: ResolvedDeviceIdentity
  * device runs or would adopt becomes available. A timer set for it never fires before the item is.
  */
 function nextAvailableMs(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, now: Date) {
-  const agents = db
-    .select({ id: userAgents.id })
-    .from(userAgents)
-    .where(
-      and(
-        eq(userAgents.userId, identity.userId),
-        eq(userAgents.organizationId, identity.organizationId),
-        isNull(userAgents.deletedAt),
-        or(
-          and(eq(userAgents.homeDeviceId, identity.deviceId), eq(userAgents.enabled, true)),
-          isNull(userAgents.homeDeviceId),
-        ),
-      ),
-    );
   const next = db
     .select({ at: min(agentWorkItems.availableAt) })
     .from(agentWorkItems)
+    .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
+    .innerJoin(desktopDevices, eq(desktopDevices.id, identity.deviceId))
     .where(
       and(
         eq(agentWorkItems.organizationId, identity.organizationId),
         eq(agentWorkItems.ownerUserId, identity.userId),
-        inArray(agentWorkItems.userAgentId, agents),
+        eq(userAgents.userId, identity.userId),
+        eq(userAgents.organizationId, identity.organizationId),
+        isNull(userAgents.deletedAt),
+        eq(userAgents.enabled, true),
+        or(eq(userAgents.homeDeviceId, identity.deviceId), isNull(userAgents.homeDeviceId)),
+        sql`(${attentionHold(db, "claim")}) is null`,
         inArray(agentWorkItems.status, claimableStatuses),
         gt(agentWorkItems.availableAt, now),
       ),

@@ -11,6 +11,27 @@ import { asc, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("a targeted owner answer in a shared thread settles only its anchored question", async () => {
+  const { alice, bob, call } = await agentWorkFixture(f);
+  const channel = await alice.createConversation({
+    kind: "channel",
+    name: "Planning",
+    emails: ["bob@example.com"],
+  });
+  const root = await alice.sendMessage(channel.id, "Release");
+  const question = await call(
+    "reply",
+    { requestId: crypto.randomUUID(), body: "Ship?", ask: { question: "Ship?" } },
+    threadTurn(channel.id, root.id),
+  );
+  await bob.sendMessage(channel.id, "More context", root.id);
+  await alice.sendMessage(channel.id, "Yes", root.id, crypto.randomUUID(), [], question.messageId);
+  const entries = await wakes();
+  expect(entries.map((entry) => entry.sourceRef)).toEqual([
+    expect.objectContaining({ source: "answer", requestId: question.questionId }),
+  ]);
+});
+
 const wakes = () =>
   f.db
     .select({
@@ -85,6 +106,9 @@ test("only the owner's own messages start work; agent messages never do", async 
     root.id,
   );
   await alice.sendMessage(channel.id, "no mention");
+  await alice.sendMessage(channel.id, `> ${mention} old request\nThis is quoted history.`);
+  await alice.sendMessage(channel.id, `Example syntax: \`${mention}\``);
+  await alice.sendMessage(channel.id, `\`\`\`\n${mention}\n\`\`\``);
   expect(await wakes()).toEqual([]);
 
   const asked = await alice.sendMessage(channel.id, `${mention} draft the brief`);
@@ -103,7 +127,7 @@ test("only the owner's own messages start work; agent messages never do", async 
   ]);
 });
 
-test("thread participation never wakes an agent without an owner mention", async () => {
+test("thread membership alone is quiet; the sole participating agent receives owner replies", async () => {
   const { agent, alice, call } = await agentWorkFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
   await alice.addAgent(channel.id, agent.agentId);
@@ -119,7 +143,7 @@ test("thread participation never wakes an agent without an owner mention", async
   const followUp = await alice.sendMessage(channel.id, "and also this", root.id);
   expect(await wakes()).toEqual([
     expect.objectContaining({
-      sourceRef: expect.objectContaining({ source: "thread_context", messageIds: [followUp.id] }),
+      sourceRef: expect.objectContaining({ source: "owner_message", messageId: followUp.id }),
     }),
   ]);
   const later = await alice.sendMessage(
@@ -141,6 +165,6 @@ test("thread participation never wakes an agent without an owner mention", async
 
   await alice.sendMessage(channel.id, "one more", root.id);
   expect((await wakes()).filter((item) => item.sourceRef.source === "owner_message")).toHaveLength(
-    1,
+    3,
   );
 });

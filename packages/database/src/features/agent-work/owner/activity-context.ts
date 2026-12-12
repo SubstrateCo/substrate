@@ -26,7 +26,7 @@ export function queueBlocker({
   enabled: boolean;
   device: AgentStatusView["device"];
   session: SessionRow;
-  items: ItemRow[];
+  items: (ItemRow & { attentionHold?: AgentQueueWaitReason | null })[];
   live: TurnRow | undefined;
   attention: TurnRow | undefined;
   occupied: number;
@@ -41,6 +41,10 @@ export function queueBlocker({
   if (!enabled) return blocked("agent_off");
   if (session.status === "closed") return blocked("session_closed");
   if (!device) return blocked("no_desktop");
+  if (items.length && items.every((item) => item.attentionHold)) {
+    const reason = items[0]!.attentionHold!;
+    return blocked(reason === "source_held" && session.kind === "task" ? "task_held" : reason);
+  }
   if (!device.online) return blocked("desktop_offline");
   if (items.every((item) => item.availableAt.getTime() > now.getTime() + ownerBatchWindowMs))
     return blocked("scheduled");

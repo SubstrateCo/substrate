@@ -2,13 +2,14 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentSubscriptions } from "../../../schema";
+import { agentSubscriptions, userAgents } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -263,6 +264,10 @@ test("a subscription created from a DM replies in its explicit destination threa
     destination,
   });
   expect(created).toMatchObject({ destination });
+  await f.db
+    .update(agentSubscriptions)
+    .set({ standing: true, allowReport: true })
+    .where(eq(agentSubscriptions.id, created.subscriptionId));
   await x.host.finish(x.main.turnId, {
     attempt: 1,
     status: "completed",
@@ -277,6 +282,16 @@ test("a subscription created from a DM replies in its explicit destination threa
   await f.messaging("alice").sendMessage(channel.id, "Cmd+Q removes the panel.", root.id);
   const [claimed] = await x.claim({}, new Date(Date.now() + 10 * 60_000));
   await x.host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  expect(
+    await rejection(
+      x.call(
+        "reply",
+        { requestId: crypto.randomUUID(), body: "Shared report", to: { conversationId: x.dm.id } },
+        { turnId: claimed!.turn.id, attempt: 1 },
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  await f.db.update(userAgents).set({ autonomy: "act" }).where(eq(userAgents.id, x.agent.agentId));
   const sent = await x.call(
     "reply",
     { requestId: crypto.randomUUID(), body: "The answer supports the overlay diagnosis." },

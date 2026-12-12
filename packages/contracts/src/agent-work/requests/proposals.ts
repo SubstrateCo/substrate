@@ -31,6 +31,7 @@ const version = utcTimestamp;
  * sent to views.
  */
 export const proposalTargetBasis = z.strictObject({
+  sourceRevision: z.number().int().positive().optional(),
   entities: z.record(id, version),
   conversations: z.record(
     id,

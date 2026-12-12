@@ -233,6 +233,36 @@ export function SubscriptionEditor({
         />
         {fieldError("instructions")}
       </Field>
+      {draft.standing && (
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor={fieldId("allowReport")}>
+              Allow one report to the selected destination per batch
+            </FieldLabel>
+          </FieldContent>
+          <Switch
+            id={fieldId("allowReport")}
+            checked={draft.allowReport ?? false}
+            onCheckedChange={(value) => form.setFieldValue("allowReport", value)}
+          />
+        </Field>
+      )}
+      {draft.standing !== undefined && (
+        <Field orientation="horizontal" className="items-center">
+          <FieldContent>
+            <FieldLabel htmlFor={fieldId("standing")}>Standing instruction</FieldLabel>
+            <FieldDescription>
+              Run these instructions on matching events at Assigned work or Proactive. Leave off to
+              watch only at Proactive.
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id={fieldId("standing")}
+            checked={draft.standing ?? false}
+            onCheckedChange={(value) => form.setFieldValue("standing", value)}
+          />
+        </Field>
+      )}
       <Field orientation="horizontal" className="items-center">
         <FieldContent>
           <FieldLabel htmlFor={fieldId("include-agents")}>

@@ -8,6 +8,7 @@ export function createCommittedPublisher(dependencies: {
   sharingMail: { trigger: () => void };
   push: { trigger: () => void; queueAgentWork: (userIds: string[]) => void };
   routines: { wake: () => void };
+  threadDecisions?: { wake: () => void };
   analytics: Pick<Analytics, "track">;
 }) {
   return async <T>(committed: Committed<T>): Promise<T> => {
@@ -16,6 +17,7 @@ export function createCommittedPublisher(dependencies: {
     if (committed.mail?.includes("sharing")) dependencies.sharingMail.trigger();
     if (committed.push) dependencies.push.trigger();
     if (committed.routines) dependencies.routines.wake();
+    if (committed.attentionDue) dependencies.threadDecisions?.wake();
     // Turn progress never changes what needs the owner, so activity hints queue nothing.
     const owners = new Set(
       committed.hints.flatMap((hint) =>

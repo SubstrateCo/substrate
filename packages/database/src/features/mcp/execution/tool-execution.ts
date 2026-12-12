@@ -25,6 +25,7 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
+import { chargeTool } from "../../agent-work/admission/goal-budget";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { loadConversation, requireMessage } from "../../messaging/access";
@@ -123,8 +124,11 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     : undefined;
   // Records this call creates name the turn that created them.
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
-  const decision = decideToolCall(live, tool);
+  const replyInput = tool === "reply" ? mcpTools.reply.input.parse(input) : undefined;
+  const decision = decideToolCall(live, tool, !!(replyInput?.to || replyInput?.topLevel));
   if (decision.type === "refuse") throw new ValidationError(decision.message);
+  if (decision.type === "report" && (replyInput?.ask || replyInput?.attachments?.length))
+    throw new ValidationError("Send only the text report, without a question or attachments.");
   if (live.sessionKind === "memory" || !definition.readOnly) {
     await requireTurnPlaces(tx, identity, live);
   }
@@ -140,13 +144,26 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const existing = key ? await claimToolCall(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
-  if (!existing && decision.type === "propose") {
+  const proposeReport = decision.type === "report" && live.needsReportApproval;
+  const propose = decision.type === "propose" || !!proposeReport;
+  if (!existing && (live.kind === "unattended" || decision.type === "report"))
+    await chargeTool(tx, live.sessionId, propose, decision.type === "report" && !propose);
+  if (!existing && propose) {
+    const action = proposalInput(input);
+    if (proposeReport) {
+      const place = live.destination;
+      if (!place) throw new ValidationError("Choose a report destination first.");
+      action.to = place.threadId
+        ? { conversationId: place.conversationId, threadId: place.threadId }
+        : { conversationId: place.conversationId };
+      action.topLevel = !place.threadId;
+    }
     const proposalId = await proposeToolCall(
       ctx,
       identity,
       { entityId: agent.entityId, userAgentId },
       live,
-      { tool, input: proposalInput(input) },
+      { tool, input: action },
     );
     if (key) await saveRequestResult(tx, key, { approvalPending: proposalId });
     return { tool, pending: { requestId: proposalId } };

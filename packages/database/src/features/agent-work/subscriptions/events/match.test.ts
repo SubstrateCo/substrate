@@ -266,6 +266,26 @@ test("a record whose app is off, or a disabled agent, matches nothing", async ()
   expect(await x.items()).toHaveLength(1);
 });
 
+test("overlapping watches deliver the same instruction once and preserve a distinct goal", async () => {
+  const x = await subscriptionFixture(f);
+  const instructions = "Summarize the change.";
+  await x.subscribe({ scope: "container", recordId: x.task.entityId, instructions });
+  const narrow = await x.subscribe({ scope: "record", recordId: x.task.entityId, instructions });
+  const other = await x.subscribe({
+    scope: "type",
+    recordTypes: ["task"],
+    instructions: "Check the deadline.",
+  });
+  await x.alice.tasks.update(x.task.entityId, { title: "New title" });
+  expect(
+    (await x.items())
+      .flatMap(({ sourceRef }) =>
+        sourceRef.source === "subscription_event" ? [sourceRef.subscriptionId] : [],
+      )
+      .sort(),
+  ).toEqual([narrow.id, other.id].sort());
+});
+
 test("a container subscription hears only the event groups it chose, and a paused one nothing", async () => {
   const x = await subscriptionFixture(f);
   await shareWithBob(x);

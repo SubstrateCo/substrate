@@ -89,6 +89,11 @@ export interface AgentWorkItemView {
 }
 
 export type AgentQueueWaitReason =
+  | "background_paused"
+  | "activity_held"
+  | "source_held"
+  | "task_held"
+  | "budget_held"
   | "agent_off"
   | "no_desktop"
   | "desktop_offline"
@@ -141,6 +146,7 @@ export interface AgentPresenceView {
 
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */
 export interface AgentConversationWorkView {
+  needsMentionMessageIds?: string[];
   conversationId: string;
   /** Sessions that come from or post to this conversation. */
   sessions: AgentWorkSessionView[];

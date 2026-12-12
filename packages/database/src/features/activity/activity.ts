@@ -20,6 +20,7 @@ import { member } from "../../core/organizations/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
+import { hasTaskWork, taskWorkChanged } from "../agent-work/admission/task-scope";
 import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/events/match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
 import { visibleConversations } from "../messaging/access";
@@ -137,6 +138,7 @@ export async function recordActivities(
     .values(rows)
     .returning({
       id: entityActivity.id,
+      hasTaskWork,
       entityId: entityActivity.entityId,
       entityType: entityActivity.entityType,
       action: entityActivity.action,
@@ -178,6 +180,7 @@ export async function recordActivities(
     ctx.scope.turnId,
   );
   for (const hint of subscribed) ctx.effects.hint(hint);
+  await taskWorkChanged(ctx, written);
   for (const row of rows) {
     const named = aspects(row.entityId) ?? ["detail", "activity"];
     if (named.length)

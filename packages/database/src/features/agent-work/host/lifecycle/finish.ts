@@ -9,6 +9,7 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { admit } from "../../admission/admission";
+import { usageCharge } from "../../admission/goal-budget";
 import { trackTurnFinished } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { claimableStatuses, setItemStatus } from "../../queue/items";
@@ -156,7 +157,7 @@ export async function finishTurn(
   });
   await setItemStatus(db, settle.requeued, "requeue", { steered: false, turnId: null });
   await setItemStatus(db, settle.uncertain, "unconfirm", { reason: "no_consumption_evidence" });
-  if (input.resume) {
+  if (input.resume && turn.interruption !== "stop" && input.status !== "cancelled") {
     if (session)
       await admit(
         db,
@@ -173,6 +174,12 @@ export async function finishTurn(
         now,
       );
   }
-  await setSessionStatus(db, turn.sessionId, "rest", now);
+  await setSessionStatus(
+    db,
+    turn.sessionId,
+    "rest",
+    now,
+    usageCharge(turn.startedAt, now, input.usage ?? turn.usage),
+  );
   return { status, ...settle };
 }

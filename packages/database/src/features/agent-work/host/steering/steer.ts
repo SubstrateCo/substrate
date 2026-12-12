@@ -10,6 +10,7 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { AccessDeniedError } from "../../../../errors";
+import { deliverable } from "../../admission/activity";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
@@ -147,6 +148,7 @@ export async function steerTurnsWithChanges(
         inArray(agentWorkItems.userAgentId, agentIds),
         eq(agentWorkItems.organizationId, identity.organizationId),
         inArray(agentWorkItems.source, steerableSources),
+        deliverable(db, identity.deviceId),
         inArray(agentWorkItems.status, claimableStatuses),
         lte(agentWorkItems.availableAt, now),
       ),

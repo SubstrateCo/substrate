@@ -1,6 +1,5 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import {
-  agentTriggerKinds,
   type SaveAgentTriggersInput,
   type AgentCatalog,
   type AgentConfiguration,
@@ -19,12 +18,12 @@ import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
+import { discardObservations } from "../agent-work/admission/activity";
 import { endMovedLeases } from "../agent-work/host/leases/lease";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
-import { userAgentTriggers } from "./triggers.schema";
-import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
 
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
@@ -123,7 +122,12 @@ export function createAgentRepository(
       const rows = await db
         .select({
           agent: userAgents,
-          device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
+          device: {
+            id: desktopDevices.id,
+            name: desktopDevices.name,
+            online: deviceOnline,
+            backgroundPaused: desktopDevices.backgroundPaused,
+          },
         })
         .from(userAgents)
         .leftJoin(
@@ -134,25 +138,14 @@ export function createAgentRepository(
           ),
         )
         .where(and(eq(userAgents.userId, userId), organization, isNull(userAgents.deletedAt)));
-      const ids = rows.map((row) => row.agent.id);
-      const overrides = ids.length
-        ? await db
-            .select()
-            .from(userAgentTriggers)
-            .where(inArray(userAgentTriggers.userAgentId, ids))
-        : [];
       const current = await currentDevice();
       return {
         agents: rows.map((row) => configuration(row.agent)),
         runSettings: rows.map(({ agent, device }) => ({
           agentId: agent.id,
           homeDevice: device?.id ? { ...device, current: device.id === current?.id } : null,
-          triggers: agentTriggerKinds.map((kind) => {
-            const row = overrides.find(
-              (override) => override.userAgentId === agent.id && override.kind === kind,
-            );
-            return { kind, enabled: row?.enabled ?? true };
-          }),
+          activity: agent.activity,
+          autonomy: agent.autonomy,
         })),
       };
     },
@@ -237,24 +230,36 @@ export function createAgentRepository(
       return null;
     },
     async saveTriggers(input: SaveAgentTriggersInput): Promise<null> {
-      return db.transaction(async (tx) => {
-        const [agent] = await tx
-          .select({ id: userAgents.id })
-          .from(userAgents)
-          .where(ownAgent(input.agentId));
-        if (!agent) throw new AccessDeniedError();
-        const triggers = [...new Map(input.triggers.map((trigger) => [trigger.kind, trigger]))];
-        if (triggers.length)
-          await tx
-            .insert(userAgentTriggers)
-            .values(triggers.map(([, trigger]) => ({ userAgentId: agent.id, ...trigger })))
-            .onConflictDoUpdate({
-              target: [userAgentTriggers.userAgentId, userAgentTriggers.kind],
-              set: { enabled: sql`excluded.enabled`, updatedAt: new Date() },
-            });
-        if (triggers.length) await changed(tx, false);
+      if ("autonomy" in input) return updateOwnAgent(input.agentId, { autonomy: input.autonomy });
+      if ("activity" in input) {
+        await updateOwnAgent(input.agentId, { activity: input.activity });
+        if (input.activity !== "proactive") await discardObservations(db, ownAgent(input.agentId));
         return null;
-      });
+      }
+      const [device] = await db
+        .update(desktopDevices)
+        .set({ backgroundPaused: input.backgroundPaused })
+        .where(
+          and(
+            eq(desktopDevices.id, input.deviceId),
+            eq(desktopDevices.userId, userId),
+            exists(
+              db
+                .select({ id: userAgents.id })
+                .from(userAgents)
+                .where(and(ownAgent(input.agentId), eq(userAgents.homeDeviceId, input.deviceId))),
+            ),
+          ),
+        )
+        .returning({ id: desktopDevices.id });
+      if (!device) throw new AccessDeniedError();
+      if (input.backgroundPaused)
+        await discardObservations(
+          db,
+          and(eq(userAgents.userId, userId), eq(userAgents.homeDeviceId, device.id)),
+        );
+      await changed(db, false);
+      return null;
     },
     async setAvatar(id: string, avatar: AgentAvatarCode): Promise<AgentConfiguration> {
       const [row] = await db

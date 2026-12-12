@@ -15,6 +15,7 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
+import { deliverable } from "../../admission/activity";
 import { claimableStatuses, setItemStatus, startingSources, type ItemRow } from "../../queue/items";
 import { folderKey, setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
@@ -127,6 +128,7 @@ export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIden
     inArray(agentWorkItems.userAgentId, homedEnabledAgents(db, identity)),
     inArray(agentWorkItems.status, claimableStatuses),
     inArray(agentWorkItems.source, startingSources),
+    deliverable(db, identity.deviceId),
     lte(agentWorkItems.availableAt, now),
     ne(agentSessions.status, "closed"),
     activeChannel(agentSessions.originConversationId),
@@ -309,7 +311,7 @@ export async function claimTurnIds(
     const folder = folderKey(group.session);
     if (busy.has(group.session.id)) continue;
     const rotation = group.items.find((item) => item.source === "epoch");
-    const thread = group.items[0]?.sourceRef;
+    const thread = group.items.find((item) => item.source === "subscription_event")?.sourceRef;
     const subscription =
       thread?.source === "subscription_event" && subscriptions.get(thread.subscriptionId);
     if (
@@ -324,13 +326,15 @@ export async function claimTurnIds(
         "drop",
         { reason: "subscription_ended" },
       );
-      continue;
+      group.items = group.items.filter((item) => item.source !== "subscription_event");
+      if (!group.items.length) continue;
     }
     const earliestStart =
       subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
     if (!rotation && earliestStart && earliestStart > now) {
       await deferSubscriptionItems(db, group.session.id, earliestStart);
-      continue;
+      group.items = group.items.filter((item) => item.source !== "subscription_event");
+      if (!group.items.length) continue;
     }
     let batch = group.items.slice(0, limit);
     if (rotation) batch = [rotation];
@@ -384,6 +388,15 @@ export async function claimTurnIds(
         other.leaseDeviceId === identity.deviceId ? [{ slot: other.deviceSlot }] : [],
       ),
       cap,
+    ).filter(
+      (slot) =>
+        interactive ||
+        cap === 1 ||
+        slot < cap - 1 ||
+        batch.some(
+          (item) =>
+            item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "setup",
+        ),
     );
     for (const executionSlot of agentSlots) {
       for (const deviceSlot of deviceSlots) {

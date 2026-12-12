@@ -5,6 +5,15 @@ import { expect, test } from "bun:test";
 const interactive = { handoff: false, kind: "interactive", sessionKind: "dm" } as const;
 const unattended = { ...interactive, kind: "unattended" } as const;
 
+test("independent subscription work obeys current autonomy without relaxing mandatory approvals", () => {
+  const watch = { ...unattended, sessionKind: "subscription" } as const;
+  expect(decideToolCall({ ...watch, autonomy: "suggest" }, "get_record").type).toBe("refuse");
+  expect(decideToolCall({ ...watch, autonomy: "prepare" }, "get_record").type).toBe("execute");
+  expect(decideToolCall({ ...watch, autonomy: "prepare" }, "create_task").type).toBe("propose");
+  expect(decideToolCall({ ...watch, autonomy: "act" }, "create_task").type).toBe("execute");
+  expect(decideToolCall({ ...watch, autonomy: "act" }, "delete_records").type).toBe("propose");
+});
+
 test("a handoff refuses writes but permits reads", () => {
   const turn = { ...interactive, handoff: true };
   for (const tool of ["reply", "create_task", "delete_records"] as const)

@@ -29,6 +29,7 @@ export const agentRoutines = pgTable(
     timezone: text("timezone").notNull(),
     revision: integer("revision").notNull().default(1),
     approvedRevision: integer("approved_revision"),
+    allowReport: boolean("allow_report").notNull().default(false),
     destinationConversationId: uuid("destination_conversation_id").notNull(),
     destinationThreadId: uuid("destination_thread_id"),
     enabled: boolean("enabled").notNull().default(true),

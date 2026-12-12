@@ -1,9 +1,10 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentSessions } from "../../../schema";
+import { agentSessions, userAgents, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
@@ -51,6 +52,59 @@ test("the owner's routine is approved as saved and posts to the owner's DM with 
   expect(await x.repository.listRoutines(x.agent.agentId)).toEqual([result]);
 });
 
+for (const permission of ["approved", "ask", "revoked"]) {
+  test(`Suggest enforces the scheduled report permission: ${permission}`, async () => {
+    const allowReport = permission === "approved";
+    const x = await routines();
+    await f.db
+      .update(userAgents)
+      .set({ autonomy: "suggest" })
+      .where(eq(userAgents.id, x.agent.agentId));
+    const { result } = await x.repository.createRoutine(x.agent.agentId, { ...daily, allowReport });
+    const due = new Date(Date.parse(result.nextFireAt!) + 1000);
+    await x.run((tx) => fireDueRoutines(tx, due));
+    const [claim] = await x.claim({}, due);
+    const turnId = claim!.turn.id;
+    await x.run((tx) => startTurn(tx, x.identity, turnId, { attempt: 1, droppedItemIds: [] }, due));
+    const send = (requestId: string, topLevel = false) =>
+      executeAgentTool(
+        f.db,
+        { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+        "reply",
+        { requestId, body: "Daily digest", topLevel },
+        { turnId, attempt: 1 },
+      );
+    expect(await rejection(send(crypto.randomUUID(), true))).toBeInstanceOf(ValidationError);
+    const id = crypto.randomUUID();
+    const first = await send(id);
+    expect((await send(id)).result).toEqual(first.result);
+    if (allowReport) {
+      expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(ValidationError);
+    }
+    const posts = await f.db
+      .select()
+      .from(messagingMessages)
+      .where(eq(messagingMessages.originTurnId, turnId));
+    expect(posts.map((row) => row.conversationId)).toEqual(allowReport ? [x.dm.id] : []);
+    if (!allowReport) {
+      if (!("pending" in first.result)) throw new Error("Missing send proposal");
+      if (permission === "revoked") {
+        await x.repository.updateRoutine(result.id, { prompt: "Check only the queue." });
+        expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(AccessDeniedError);
+      }
+      const approval = await x.repository.approveProposal(first.result.pending.requestId);
+      expect(approval.result.outcome.status).toBe(permission === "revoked" ? "failed" : "executed");
+      const sent = await f.db
+        .select()
+        .from(messagingMessages)
+        .where(eq(messagingMessages.originTurnId, turnId));
+      expect(sent.map((row) => [row.body, row.conversationId])).toEqual(
+        permission === "revoked" ? [] : [["Daily digest", x.dm.id]],
+      );
+    }
+  });
+}
+
 test("a routine the agent creates or revises waits for the owner; pausing keeps the approval", async () => {
   const x = await routines();
   const created = await x.agentCreate();
@@ -66,6 +120,19 @@ test("a routine the agent creates or revises waits for the owner; pausing keeps 
   expect(revised).toMatchObject({ revision: 2, approvedRevision: 1 });
   const { result } = await x.repository.updateRoutine(created.id, { cron: "0 10 * * *" });
   expect(result).toMatchObject({ revision: 3, approvedRevision: 3 });
+});
+
+test("pausing an unapproved routine neither approves it nor lets the agent restart it", async () => {
+  const x = await routines();
+  const created = await x.agentCreate();
+  const { result } = await x.repository.updateRoutine(created.id, { enabled: false });
+  expect(result.approvedRevision).toBeNull();
+  const paused = await x.row(created.id);
+  expect(
+    await rejection(x.run((tx) => updateRoutine(tx, paused, { enabled: true }, "agent"))),
+  ).toBeInstanceOf(ValidationError);
+  const resumed = await x.repository.updateRoutine(created.id, { enabled: true });
+  expect(resumed.result.approvedRevision).toBeNull();
 });
 
 test("approval names a revision; a routine that changed since is a conflict", async () => {
@@ -96,12 +163,12 @@ test("a routine checks its schedule and destination, and is its owner's only", a
   expect(await rejection(bob.deleteRoutine(created.id))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("a new destination moves the routine's session, and deleting drops its queued run", async () => {
+test("a new destination invalidates the old run, and deletion drops the next queued run", async () => {
   const x = await routines();
   const { result: routine } = await x.repository.createRoutine(x.agent.agentId, daily);
   await x.run((tx) => fireDueRoutines(tx, new Date(Date.parse(routine.nextFireAt!) + 1000)));
   const channel = await x.alice.createConversation({ kind: "channel", name: "general" });
-  await x.repository.updateRoutine(routine.id, {
+  const { result: updated } = await x.repository.updateRoutine(routine.id, {
     destination: { conversationId: channel.id, threadId: null },
   });
   const [session] = await f.db
@@ -112,8 +179,11 @@ test("a new destination moves the routine's session, and deleting drops its queu
     destinationConversationId: channel.id,
     destinationThreadId: null,
   });
+  expect((await x.items()).map((item) => item.reason)).toEqual(["routine_changed"]);
+  await x.run((tx) => fireDueRoutines(tx, new Date(Date.parse(updated.nextFireAt!) + 1000)));
   await x.repository.deleteRoutine(routine.id);
   expect((await x.items()).map((item) => [item.source, item.status, item.reason])).toEqual([
+    ["routine", "dropped", "routine_changed"],
     ["routine", "dropped", "routine_deleted"],
   ]);
   expect(await x.repository.listRoutines(x.agent.agentId)).toEqual([]);
@@ -148,6 +218,18 @@ test("an expired routine never catches up, including at its exact cutoff", async
   expect(created.nextFireAt).toBeNull();
   expect(await x.run((tx) => fireDueRoutines(tx, new Date(expiresAt)))).toBe(0);
   expect(await x.run((tx) => fireDueRoutines(tx, new Date("2026-12-03T10:00:00Z")))).toBe(0);
+});
+
+test("pausing a routine holds its due occurrence until the owner resumes it", async () => {
+  const x = await routines();
+  const { result } = await x.repository.createRoutine(x.agent.agentId, daily);
+  const due = new Date(Date.parse(result.nextFireAt!) + 1000);
+  await x.run((tx) => fireDueRoutines(tx, due));
+  await x.repository.updateRoutine(result.id, { enabled: false });
+  expect(await x.claim({}, due)).toEqual([]);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+  await x.repository.updateRoutine(result.id, { enabled: true });
+  expect(await x.claim({}, due)).toHaveLength(1);
 });
 
 test("a queued routine cannot start at its deadline", async () => {

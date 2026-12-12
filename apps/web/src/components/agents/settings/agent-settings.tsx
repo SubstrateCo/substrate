@@ -1,6 +1,5 @@
 import {
   agentOptionalAppIds,
-  agentTriggers,
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
@@ -120,13 +119,8 @@ function PageLoading({ page }: { page: AgentSettingsPage }) {
     case "running":
       return (
         <TriggersGroup>
-          {Object.entries(agentTriggers).map(([kind, meta]) => (
-            <SettingsRow
-              key={kind}
-              label={meta.title}
-              description={meta.description}
-              control={<Skeleton className="h-5 w-9" />}
-            />
+          {["Activity", "Autonomy"].map((label) => (
+            <SettingsRow key={label} label={label} control={<Skeleton className="h-5 w-9" />} />
           ))}
         </TriggersGroup>
       );
@@ -364,6 +358,28 @@ export function AgentSettings({
         </div>
         <PageBody width={page === "routines" ? "full" : "reading"}>
           <SettingsPanel title={agentSettingsPageLabels[page]} description={pageDescriptions[page]}>
+            {(page === "routines" || page === "subscriptions") && runSettings && (
+              <div className="text-sm text-muted-foreground">
+                {runSettings.homeDevice?.backgroundPaused && (
+                  <p>
+                    Background activity is paused on {runSettings.homeDevice.name}. Resume it in
+                    Running.
+                  </p>
+                )}
+                {runSettings.activity === "request" && (
+                  <p>
+                    On request holds automatic work. Choose Assigned work or Proactive in Running to
+                    start it.
+                  </p>
+                )}
+                {page === "subscriptions" && runSettings.activity !== "proactive" && (
+                  <p>
+                    Observation-only watches require Proactive. Changing a watch does not change
+                    Activity.
+                  </p>
+                )}
+              </div>
+            )}
             {pageBody()}
           </SettingsPanel>
         </PageBody>

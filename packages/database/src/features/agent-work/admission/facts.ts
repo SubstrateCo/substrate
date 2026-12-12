@@ -1,15 +1,14 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import { liveTurnStatuses, parseSessionKey, sessionKeys } from "@substrate/contracts/agent-work";
-import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { messageReferences } from "../../../core/text/references";
-import { userAgentTriggers } from "../../agents/triggers.schema";
 import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
+import { createMessagingService } from "../../messaging/service";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
@@ -20,11 +19,34 @@ import type {
   RequestTrigger,
   ThreadTurnFacts,
 } from "./admission";
+import { threadAddress } from "./messages/addressing";
 import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 const passiveThread = (trigger: MessageTrigger) =>
   trigger.message.threadId !== null && !isDirectConversation(trigger.conversationKind);
+
+/** A reference in quoted history or a code example is not an instruction. */
+function addressedText(body: string) {
+  let fence: string | undefined;
+  return body
+    .split("\n")
+    .flatMap((line) => {
+      const text = line.trimStart();
+      const marker = /^(`{3,}|~{3,})/.exec(text)?.[0];
+      if (fence) {
+        if (text.startsWith(fence) && text.slice(fence.length).trim() === "") fence = undefined;
+        return [];
+      }
+      if (marker) {
+        fence = marker;
+        return [];
+      }
+      if (text.startsWith(">")) return [];
+      return [line.replace(/`[^`\n]*`/g, " ")];
+    })
+    .join("\n");
+}
 
 async function threadTurns(db: DatabaseExecutor, rootId: string, userAgentIds: string[]) {
   const rows = await db
@@ -69,10 +91,7 @@ export async function messageInputs(
       organizationId: actors.organizationId,
       userAgentId: userAgents.id,
       ownerUserId: userAgents.userId,
-      disabled: sql<AgentTriggerKind[]>`coalesce((
-        select array_agg(${userAgentTriggers.kind}) from ${userAgentTriggers}
-        where ${userAgentTriggers.userAgentId} = ${userAgents.id} and not ${userAgentTriggers.enabled}
-      ), '{}')`,
+      activity: userAgents.activity,
     })
     .from(messagingParticipants)
     .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
@@ -80,6 +99,7 @@ export async function messageInputs(
     .where(
       and(
         liveAgentMember(message.conversationId),
+        trigger.implicitActorId ? eq(actors.entityId, trigger.implicitActorId) : undefined,
         trigger.conversationKind === "discussion"
           ? exists(
               db
@@ -102,6 +122,13 @@ export async function messageInputs(
       ),
     );
   if (!rows.length) return [];
+  const address =
+    passive &&
+    !trigger.implicitActorId &&
+    author.kind === "human" &&
+    rows.some((row) => row.ownerUserId === author.userId)
+      ? await threadAddress(db, trigger)
+      : undefined;
   const turns =
     passive && message.threadId
       ? await threadTurns(
@@ -111,17 +138,26 @@ export async function messageInputs(
         )
       : new Map<string, ThreadTurnFacts>();
   const mentioned = new Set(
-    messageReferences(message.body)
+    messageReferences(addressedText(message.body))
       .filter((reference) => reference.kind === "agent")
       .map((reference) => reference.id),
   );
-  return rows.map(({ disabled, ...agent }) => ({
+  return rows.map(({ activity, ...agent }) => ({
     type: "message",
     trigger,
     facts: {
       agent,
-      mentioned: mentioned.has(agent.actorId),
-      disabled,
+      mentioned:
+        mentioned.has(agent.actorId) ||
+        trigger.implicitActorId === agent.actorId ||
+        (address?.kind === "direct" && address.agents[0]?.actorId === agent.actorId),
+      addressing:
+        (address?.kind === "decide" || address?.kind === "blocked") &&
+        author.kind === "human" &&
+        agent.ownerUserId === author.userId
+          ? address.kind
+          : undefined,
+      disabled: activity === "request" ? ["thread_reply"] : [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },
   }));
@@ -134,7 +170,14 @@ export async function recordInputs(
 ): Promise<Extract<AdmissionInput, { type: "record" }>[]> {
   const { changedBy, responsible: agent } = trigger;
   const byOwner = changedBy.kind === "human" && changedBy.userId === agent.ownerUserId;
-  const conversationId = byOwner ? await ownerDirectMessage(db, agent) : null;
+  let conversationId = byOwner ? await ownerDirectMessage(db, agent) : null;
+  if (byOwner && !conversationId && trigger.entity.type === "task") {
+    const dm = await createMessagingService(db, {
+      userId: agent.ownerUserId,
+      organizationId: agent.organizationId,
+    }).createConversation({ kind: "agent_dm", agentIds: [agent.userAgentId] });
+    conversationId = dm.id;
+  }
   const place = conversationId ? { conversationId, threadId: null } : null;
   return [{ type: "record", trigger, facts: { agent, place } }];
 }

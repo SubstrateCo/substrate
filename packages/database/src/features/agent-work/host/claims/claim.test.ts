@@ -1,19 +1,152 @@
 import { inboxLaneAgingMs, sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../../../core/devices/repository";
-import { agentTurns, userAgents } from "../../../../schema";
+import { agentTurns, userAgents, desktopDevices } from "../../../../schema";
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
+import { goalLimits } from "../../admission/goal-budget";
+import { finishHeldTurn, recoverHeldTurn, startTurn } from "../lifecycle/lifecycle";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("a timer shares the original token budget and cannot piggyback on a fresh owner request", async () => {
+  const x = await hostFixture(f);
+  await x.alice.sendMessage(x.dm.id, "Investigate");
+  const [first] = await x.claim();
+  const id = first!.turn.id;
+  await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
+  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  await x.item(session, { source: "self_wake", setInTurnId: id });
+  await x.run((tx) =>
+    finishHeldTurn(tx, x.identity, id, {
+      attempt: 1,
+      status: "completed",
+      outcome: "silent",
+      error: null,
+      attentionReason: null,
+      interruption: null,
+      usage: { totalTokens: goalLimits.tokens },
+      consumedItemIds: [],
+      stillQueuedItemIds: [],
+    }),
+  );
+  expect(await x.claim()).toEqual([]);
+  await x.alice.sendMessage(x.dm.id, "New goal");
+  const fresh = await x.claim();
+  expect(fresh.flatMap((turn) => turn.items.map((item) => item.source))).toEqual(["owner_message"]);
+  const next = fresh[0]!.turn.id;
+  await x.run((tx) => startTurn(tx, x.identity, next, { attempt: 1, droppedItemIds: [] }));
+  await x.run((tx) =>
+    finishHeldTurn(tx, x.identity, next, {
+      attempt: 1,
+      status: "completed",
+      outcome: "silent",
+      error: null,
+      attentionReason: null,
+      interruption: null,
+      usage: null,
+      consumedItemIds: [],
+      stillQueuedItemIds: [],
+    }),
+  );
+  expect(await x.claim()).toEqual([]);
+});
 
 const routineRef = () => ({
   source: "routine" as const,
   routineId: crypto.randomUUID(),
   revision: 1,
   scheduledAt: new Date().toISOString(),
+});
+
+test("automatic recovery of a direct turn waits during pause and resumes once", async () => {
+  const x = await hostFixture(f);
+  await x.alice.sendMessage(x.dm.id, "Start");
+  const [claimed] = await x.claim();
+  const id = claimed!.turn.id;
+  const start = (attempt: number) =>
+    x.run((tx) => startTurn(tx, x.identity, id, { attempt, droppedItemIds: [] }));
+  await start(1);
+  await x.run((tx) => recoverHeldTurn(tx, x.identity, id, { attempt: 1, unfinishedTool: false }));
+  const pause = (backgroundPaused: boolean) =>
+    f.db
+      .update(desktopDevices)
+      .set({ backgroundPaused })
+      .where(eq(desktopDevices.id, x.identity.deviceId));
+  await pause(true);
+  expect((await start(2)).status).toBe("interrupted");
+  expect(await x.claim()).toEqual([]);
+  await pause(false);
+  expect((await x.claim()).flatMap((row) => row.items.map((item) => item.source))).toEqual([
+    "recovery",
+  ]);
+  expect(await x.claim()).toEqual([]);
+});
+
+test("weekly review stays eligible at On request, setup alone can join a paused owner request", async () => {
+  const x = await hostFixture(f);
+  const dm = await x.session({
+    kind: "dm",
+    key: sessionKeys.dm(x.dm.id),
+    origin: { conversationId: x.dm.id, threadId: null },
+  });
+  await f.db
+    .update(userAgents)
+    .set({ activity: "request", autonomy: "suggest" })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await f.db
+    .update(desktopDevices)
+    .set({ backgroundPaused: true })
+    .where(eq(desktopDevices.id, x.identity.deviceId));
+  for (const reason of ["weekly", "setup"] as const)
+    await x.item(dm, { source: "subscription_review", reason, period: reason });
+  await x.alice.sendMessage(x.dm.id, "Now");
+  const [claimed] = await x.claim();
+  expect(
+    claimed!.items
+      .map((item) =>
+        item.sourceRef.source === "subscription_review" ? item.sourceRef.reason : item.source,
+      )
+      .sort(),
+  ).toEqual(["owner_message", "setup"]);
+  expect(
+    (await x.items()).filter((item) => item.status === "pending").map((item) => item.sourceRef),
+  ).toEqual([expect.objectContaining({ reason: "weekly" })]);
+});
+
+test("on request keeps upkeep autonomous, while a device pause holds even a claimed review", async () => {
+  const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ activity: "request", autonomy: "suggest" })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const routine = await x.session({
+    kind: "routine",
+    key: sessionKeys.routine(crypto.randomUUID()),
+  });
+  await x.item(routine, routineRef());
+  const memory = await x.session({ kind: "memory", key: sessionKeys.memory(x.agent.agentId) });
+  await x.item(memory, { source: "reflect", through: "1" });
+  const claimed = await x.claim();
+  expect(claimed.map((row) => row.session.kind)).toEqual(["memory"]);
+  const pause = (backgroundPaused: boolean) =>
+    f.db
+      .update(desktopDevices)
+      .set({ backgroundPaused })
+      .where(eq(desktopDevices.id, x.identity.deviceId));
+  await pause(true);
+  const start = await x.run((tx) =>
+    startTurn(tx, x.identity, claimed[0]!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  expect(start.status).not.toBe("running");
+  await x.alice.sendMessage(x.dm.id, "Run now");
+  expect((await x.claim()).flatMap((row) => row.items.map((item) => item.source))).toEqual([
+    "owner_message",
+  ]);
+  await pause(false);
+  expect((await x.claim()).map((row) => row.session.kind)).toEqual(["memory"]);
 });
 
 test("a claim batches the session's owner messages into one interactive turn leased by the device", async () => {
@@ -74,7 +207,7 @@ test("independent sessions share the agent folder and run concurrently", async (
   expect((await x.claim()).map((turn) => turn.session.key)).toEqual([first!.session.key]);
 });
 
-test("a device runs at most three live turns, and only its own homed, enabled agents", async () => {
+test("background work leaves a third device slot available for a direct request", async () => {
   const x = await hostFixture(f);
   const agents = [x.agent, ...(await Promise.all(["B", "C", "D"].map((name) => x.sibling(name))))];
   for (const agent of agents) {
@@ -94,9 +227,11 @@ test("a device runs at most three live turns, and only its own homed, enabled ag
     .update(userAgents)
     .set({ enabled: false })
     .where(eq(userAgents.id, agents[3]!.agentId));
-  expect(await x.claim()).toHaveLength(3);
+  expect(await x.claim()).toHaveLength(2);
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, agents[3]!.agentId));
   expect(await x.claim()).toEqual([]);
+  await x.alice.sendMessage(x.dm.id, "Direct request");
+  expect((await x.claim()).map((row) => row.turn.kind)).toEqual(["interactive"]);
 });
 
 test("the per-agent limit bounds parallel sessions and lowering it drains current turns", async () => {

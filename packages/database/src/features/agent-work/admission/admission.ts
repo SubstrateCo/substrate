@@ -38,7 +38,7 @@ import { ensureThreadFollow } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
 import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 const passiveWindowMs = 10 * 60_000;
@@ -46,12 +46,15 @@ const passiveBatchBudget = 20;
 
 export type MessageTrigger = {
   type: "message";
+  /** Resolved by server-side thread addressing, never supplied by the sender. */
+  implicitActorId?: string;
   organizationId: string;
   author: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
   message: {
     id: string;
     conversationId: string;
     threadId: string | null;
+    replyToMessageId?: string | null;
     body: string;
     createdAt: Date;
   };
@@ -119,6 +122,8 @@ export type RecordTrigger = {
 /** Record events or discussion messages that matched one of the agent's subscriptions. */
 export type SubscriptionTrigger = {
   type: "subscription";
+  responsibleTaskId?: string;
+  observationSuppressed?: boolean;
   subscription: AgentRef & {
     id: string;
     scope: SubscriptionScope;
@@ -178,6 +183,7 @@ export type ThreadTurnFacts = {
 };
 
 export type MessageFacts = {
+  addressing?: "blocked" | "decide";
   agent: AdmissionAgent;
   mentioned: boolean;
   disabled: readonly AgentTriggerKind[];
@@ -210,6 +216,8 @@ export type AdmissionInput = { locked?: boolean } & (
 );
 
 type AdmissionDenial =
+  | "pending_address"
+  | "blocked_address"
   | "own_message"
   | "own_change"
   | "agent_author"
@@ -282,6 +290,11 @@ function threadContext(
 }
 
 function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionDecision {
+  if (facts.addressing)
+    return {
+      type: "deny",
+      reason: facts.addressing === "decide" ? "pending_address" : "blocked_address",
+    };
   const { author, message, conversationKind } = trigger;
   if (author.kind === "agent" && author.actorEntityId === facts.agent.actorId)
     return { type: "deny", reason: "own_message" };
@@ -346,7 +359,15 @@ function decideRecord(
     type: "admit",
     source: "record_event",
     sourceRef: { source: "record_event", entityId: entity.id, activityId: trigger.activityId },
-    session: { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
+    session:
+      entity.type === "task"
+        ? {
+            key: sessionKeys.task(entity.id),
+            kind: "task",
+            origin: facts.place,
+            destination: facts.place,
+          }
+        : { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
     dedupeKey: wakeDedupeKeys.recordEvent(entity.id, trigger.activityId),
     body: `Your owner made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
   };
@@ -373,6 +394,7 @@ function decideRequest(trigger: RequestTrigger, place: TurnPlace | null): Admiss
  */
 function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
   const { subscription } = trigger;
+  if (trigger.observationSuppressed) return { type: "deny", reason: "not_triggered" };
   if (subscription.status !== "active") return { type: "deny", reason: "not_active" };
   const first = trigger.activityIds[0] ?? trigger.messageIds[0];
   if (!first) return { type: "deny", reason: "not_triggered" };
@@ -393,11 +415,18 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
     type: "admit",
     source: "subscription_event",
     sourceRef,
-    session: {
-      key: sessionKeys.subscription(subscription.id),
-      kind: "subscription",
-      destination: subscription.destination,
-    },
+    session: trigger.responsibleTaskId
+      ? {
+          key: sessionKeys.task(trigger.responsibleTaskId),
+          kind: "task",
+          origin: subscription.destination,
+          destination: subscription.destination,
+        }
+      : {
+          key: sessionKeys.subscription(subscription.id),
+          kind: "subscription",
+          destination: subscription.destination,
+        },
     dedupeKey: wakeDedupeKeys.subscriptionEvent(subscription.id, first),
     body: null,
     batch: {
@@ -616,14 +645,17 @@ async function inputsFor(
 }
 
 async function supersedeOlderTicks(db: DatabaseExecutor, item: ItemRow) {
-  if (item.source !== "routine") return;
+  const weekly =
+    item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "weekly";
+  if (item.source !== "routine" && !weekly) return;
   const older = await db
     .select({ id: agentWorkItems.id })
     .from(agentWorkItems)
     .where(
       and(
         eq(agentWorkItems.sessionId, item.sessionId),
-        eq(agentWorkItems.source, "routine"),
+        eq(agentWorkItems.source, item.source),
+        weekly ? sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'` : undefined,
         eq(agentWorkItems.status, "pending"),
         ne(agentWorkItems.id, item.id),
       ),
@@ -636,7 +668,7 @@ async function supersedeOlderTicks(db: DatabaseExecutor, item: ItemRow) {
 }
 
 /** Whether a workspace is locked, read once per workspace and admission. */
-function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
+export function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
   const known = new Map<string, Promise<boolean>>();
   return (organizationId: string) => {
     let locked = known.get(organizationId);
@@ -657,7 +689,14 @@ export async function admit(
   db: DatabaseExecutor,
   triggers: AdmissionTrigger[],
   now = new Date(),
-): Promise<{ items: ItemRow[]; hints: RealtimeHint[] }> {
+): Promise<{
+  items: ItemRow[];
+  hints: RealtimeHint[];
+  suppressFollows: Set<string>;
+  pendingAddress: boolean;
+}> {
+  const suppressFollows = new Set<string>();
+  let pendingAddress = false;
   const items: ItemRow[] = [];
   const locked = lockedWorkspaces(db, now);
   for (const trigger of triggers)
@@ -666,7 +705,12 @@ export async function admit(
         ...input,
         locked: await locked(agent.organizationId),
       });
-      if (decision.type !== "admit") continue;
+      if (decision.type !== "admit") {
+        if (decision.reason === "pending_address") pendingAddress = true;
+        if (decision.reason === "pending_address" || decision.reason === "blocked_address")
+          suppressFollows.add(agent.userAgentId);
+        continue;
+      }
       const session = await ensureSession(db, agent, decision.session, now);
       const item = await enqueue(
         db,
@@ -702,6 +746,8 @@ export async function admit(
     }
   return {
     items,
+    suppressFollows,
+    pendingAddress,
     hints: items.map((item) => ({
       audience: realtimeKeys.user(item.ownerUserId),
       domain: "agent-work",

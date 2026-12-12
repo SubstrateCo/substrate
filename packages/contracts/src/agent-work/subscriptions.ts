@@ -153,6 +153,8 @@ export interface SubscriptionView {
   groups: EventGroup[];
   changedFields: ActivityField[];
   includeAgents: boolean;
+  standing?: boolean;
+  allowReport?: boolean;
   status: SubscriptionStatus;
   pauseReason: SubscriptionPauseReason | null;
   createdBy: SubscriptionCreator;
@@ -242,6 +244,8 @@ export const ownerCreateSubscriptionInput = z
     events: groups.optional(),
     changedFields: changedFields.optional(),
     includeAgents: z.boolean().optional(),
+    standing: z.boolean().optional(),
+    allowReport: z.boolean().optional(),
     instructions,
   })
   .superRefine(checkTarget);
@@ -255,6 +259,8 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
       instructions,
       paused: z.boolean(),
       includeAgents: z.boolean(),
+      standing: z.boolean(),
+      allowReport: z.boolean(),
       threadId: id.nullable(),
     })
     .partial()

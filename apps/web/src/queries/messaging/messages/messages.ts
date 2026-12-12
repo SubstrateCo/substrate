@@ -52,10 +52,12 @@ export function sendMessageMutationOptions(
     mutationFn: async ({
       body,
       attachmentFileIds,
+      replyToMessageId,
       requestId,
     }: {
       body: string;
       attachmentFileIds: string[];
+      replyToMessageId?: string;
       requestId: string;
     }) => {
       return sendMessage({
@@ -66,6 +68,7 @@ export function sendMessageMutationOptions(
           body,
           requestId,
           attachmentFileIds,
+          replyToMessageId,
         },
       });
     },

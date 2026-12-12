@@ -20,6 +20,7 @@ import {
 import { isOptionalApp } from "@substrate/contracts/apps";
 import type { EntityType } from "@substrate/contracts/records";
 
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { deletableAuthors, requireInteraction } from "../../../core/contacts/access";
 import { entities } from "../../../core/entities/schema";
@@ -40,7 +41,11 @@ import {
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
+import { liveParent } from "../admission/activity";
+import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
+import { agentSessions } from "../queue/sessions.schema";
+import { agentTurns } from "../turns/turns.schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -420,6 +425,23 @@ export async function runProposalAction(
   const { action } = proposal;
   const current = await checkProposalAccess(ctx, identity, action);
   const proposed = proposalTargetBasis.safeParse(proposal.targetBasis);
+  if (proposed.success && proposed.data.sourceRevision !== undefined) {
+    const [source] = await ctx.db
+      .select({ revision: agentSessions.sourceRevision })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+      .where(
+        and(
+          eq(agentTurns.id, proposal.turnId),
+          eq(userAgents.enabled, true),
+          liveParent(sql`${agentTurns.sessionId}`),
+          currentTaskScope(agentTurns.sessionId),
+        ),
+      );
+    if (!source?.revision) throw new ConflictError(staleProposalError);
+    current.sourceRevision = source.revision;
+  }
   if (!proposed.success || canonicalJson(proposed.data) !== canonicalJson(current))
     throw new ConflictError(staleProposalError);
   await bindTargets(ctx, proposed.data);

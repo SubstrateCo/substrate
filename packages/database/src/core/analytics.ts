@@ -66,7 +66,12 @@ export interface AnalyticsEventProperties {
     source_message_ids: string[];
     initiated_by_user_id: string | null;
   };
-  agent_turn_started: TurnAnalyticsProperties & { trigger_types: InboxSource[] };
+  agent_turn_started: TurnAnalyticsProperties & {
+    trigger_types: InboxSource[];
+    device_id: string;
+    automatic: boolean;
+    queue_wait_ms: number | null;
+  };
   agent_turn_finished: TurnAnalyticsProperties & {
     status: TurnStatus;
     outcome: TurnOutcome | null;

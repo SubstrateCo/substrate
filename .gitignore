@@ -6,6 +6,7 @@ prototypes/
 prototype/
 coverage/
 /docs/*
+!/docs/agent-attention.md
 .tanstack/
 .runtime/
 playwright-report/

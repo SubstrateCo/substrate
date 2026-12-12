@@ -13,7 +13,13 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { useSendMessage } from "@/queries/messaging/messages/messages";
 
-type ComposerProps = { conversationId: string; threadId?: string; label: string };
+type ComposerProps = {
+  conversationId: string;
+  threadId?: string;
+  label: string;
+  replyToMessageId?: string;
+  onReplySent?: (id: string) => void;
+};
 
 export function Composer(props: ComposerProps) {
   const { organizationId } = useWorkspaceScope();
@@ -25,7 +31,13 @@ export function Composer(props: ComposerProps) {
   );
 }
 
-function DestinationComposer({ conversationId, threadId, label }: ComposerProps) {
+function DestinationComposer({
+  conversationId,
+  threadId,
+  label,
+  replyToMessageId,
+  onReplySent,
+}: ComposerProps) {
   const { organizationId } = useWorkspaceScope();
   const uploads = useAttachmentUploads();
   const prefetchReferences = usePrefetchReferences(conversationId);
@@ -61,7 +73,7 @@ function DestinationComposer({ conversationId, threadId, label }: ComposerProps)
           pending={send.isPending}
           error={send.error}
           onSend={(body, onSuccess) => {
-            const fingerprint = JSON.stringify([body, uploads.fileIds]);
+            const fingerprint = JSON.stringify([body, uploads.fileIds, replyToMessageId]);
             let request = requests.get(draftKey);
             if (!request || request.body !== fingerprint) {
               request = { id: crypto.randomUUID(), body: fingerprint };
@@ -71,9 +83,15 @@ function DestinationComposer({ conversationId, threadId, label }: ComposerProps)
             // Not `mutate` callbacks: they skip an unmounted composer, and switching conversations
             // while this sends must still clear the sent draft, which outlives this component.
             void send
-              .mutateAsync({ body, attachmentFileIds: uploads.fileIds, requestId })
+              .mutateAsync({
+                body,
+                attachmentFileIds: uploads.fileIds,
+                requestId,
+                replyToMessageId,
+              })
               .then(() => {
                 if (requests.get(draftKey)?.id === requestId) requests.delete(draftKey);
+                if (replyToMessageId) onReplySent?.(replyToMessageId);
                 onSuccess();
               })
               .catch(() => {});

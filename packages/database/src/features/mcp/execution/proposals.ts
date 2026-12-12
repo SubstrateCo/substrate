@@ -21,6 +21,7 @@ export async function proposeToolCall(
   action: { tool: ServerToolName; input: ProposalAction["input"] },
 ) {
   const targetBasis = await checkProposalAccess(ctx, identity, action);
+  if (turn.sourceRevision != null) targetBasis.sourceRevision = turn.sourceRevision;
   let summary: string = mcpTools[action.tool].title;
   if (action.tool === "delete_records") {
     const { recordType, recordIds } = mcpTools.delete_records.input.parse({

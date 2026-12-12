@@ -2,11 +2,16 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 
+import { effectsFor } from "../../../../core/effects";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
+import { messageReferences } from "../../../../core/text/references";
 import { messageEntityReferences } from "../../../context/schema";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
+import { respondToRequestInTransaction } from "../../requests/decisions";
+import { answerableBy, ownedRequests } from "../../requests/request-views";
+import { agentRequests } from "../../requests/requests.schema";
 import { conversationPairKey, visibleConversationPairs } from "../../subscriptions/access";
 import {
   admitSubscriptionMatches,
@@ -18,10 +23,61 @@ import {
   writerHeard,
   type EventWriter,
 } from "../../subscriptions/events/match";
-import { admit } from "../admission";
+import { admit, type MessageTrigger } from "../admission";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 type Message = typeof messagingMessages.$inferSelect;
+
+async function replyTarget(db: DatabaseExecutor, scope: SessionIdentity, message: Message) {
+  const id = message.replyToMessageId;
+  if (
+    !id ||
+    scope.actorEntityId ||
+    messageReferences(message.body).some((ref) => ref.kind === "agent")
+  )
+    return;
+  const [target] = await db
+    .select({ actorId: messagingMessages.authorActorEntityId, request: agentRequests })
+    .from(messagingMessages)
+    .leftJoin(
+      agentRequests,
+      and(
+        eq(agentRequests.anchorMessageId, messagingMessages.id),
+        eq(agentRequests.agentActorEntityId, messagingMessages.authorActorEntityId),
+        ownedRequests(scope),
+        eq(agentRequests.mode, "async"),
+        eq(agentRequests.kind, "question"),
+        answerableBy("answer"),
+      ),
+    )
+    .where(
+      and(
+        eq(messagingMessages.id, id),
+        eq(messagingMessages.conversationId, message.conversationId),
+        isNull(messagingMessages.deletedAt),
+      ),
+    );
+  const request = target?.request;
+  const payload = request?.payload;
+  const question =
+    payload?.type === "questions" && payload.questions.length === 1
+      ? payload.questions[0]
+      : undefined;
+  const text = message.body.trim();
+  if (!text) return { actorId: target?.actorId };
+  if (
+    request &&
+    question &&
+    (question.allowCustom || question.options.some((option) => option.label === text))
+  ) {
+    await respondToRequestInTransaction(db, scope, request.id, {
+      type: "questions",
+      answers: { [question.id]: [text] },
+    });
+    return { answered: request.userAgentId };
+  }
+  return { actorId: target?.actorId };
+}
 
 /**
  * A message in a record's discussion reaches the agents subscribed to that record's comments,
@@ -67,7 +123,7 @@ async function admitComment(
     )
     .map((subscription) => ({
       subscription,
-      events: [{ messageId: message.id, entityId: record.entityId }],
+      events: [{ messageId: message.id, entityId: record.entityId, entityType: record.entityType }],
     }));
   if (!matches.length) return [];
   const hops = await eventAgentHops(db, writer, message.originTurnId);
@@ -132,7 +188,11 @@ async function admitSourceThreadComment(
       return [];
     const events = records
       .filter((record) => subscriptionCovers(subscription, record))
-      .map((record) => ({ messageId: message.id, entityId: record.entityId }));
+      .map((record) => ({
+        messageId: message.id,
+        entityId: record.entityId,
+        entityType: record.entityType,
+      }));
     return events.length ? [{ subscription, events }] : [];
   });
   if (!matches.length) return [];
@@ -155,8 +215,16 @@ async function admitConversationMessage(
   message: Message,
   writer: EventWriter,
   addressedAgents: ReadonlySet<string>,
+  addressedOwner?: string,
 ) {
   const matches = (await conversationCandidates(db, message.conversationId))
+    // A follow must not turn an owner request for one agent into a broadcast.
+    .filter(
+      (subscription) =>
+        subscription.automaticSlot === null ||
+        subscription.ownerUserId !== addressedOwner ||
+        addressedAgents.has(subscription.userAgentId),
+    )
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) &&
@@ -208,17 +276,30 @@ export async function routeMessage(
   const author = scope.actorEntityId
     ? ({ kind: "agent", actorEntityId: scope.actorEntityId } as const)
     : ({ kind: "human", userId: scope.userId } as const);
-  const { items, hints } = await admit(db, [
-    {
-      type: "message",
-      organizationId: scope.organizationId,
-      author,
-      message,
-      conversationKind,
-    },
-  ]);
+  const reply = await replyTarget(db, scope, message);
+  const trigger: MessageTrigger = {
+    type: "message",
+    implicitActorId: reply?.actorId,
+    organizationId: scope.organizationId,
+    author,
+    message,
+    conversationKind,
+  };
+  const { items, hints, suppressFollows, pendingAddress } = await admit(
+    db,
+    reply?.answered ? [] : [trigger],
+  );
+  if (reply?.answered) suppressFollows.add(reply.answered);
+  if (pendingAddress) {
+    await db
+      .update(messagingMessages)
+      .set({ attentionDueAt: new Date() })
+      .where(and(eq(messagingMessages.id, message.id), isNull(messagingMessages.attentionDueAt)));
+    effectsFor(db).threadDecisionDue();
+  }
   const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
   const addressed = new Set(items.map((item) => item.userAgentId));
+  for (const id of suppressFollows) addressed.add(id);
   if (conversationKind === "discussion")
     hints.push(...(await admitComment(db, scope.organizationId, message, writer, addressed)));
   if (conversationKind === "channel" && threadDiscussionOrganizationId)
@@ -231,7 +312,18 @@ export async function routeMessage(
         addressed,
       )),
     );
-  if (subscribed && (conversationKind === "channel" || conversationKind === "group"))
-    hints.push(...(await admitConversationMessage(db, message, writer, addressed)));
+  if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
+    const ownerRequest =
+      suppressFollows.size > 0 || items.some((item) => item.source === "owner_message");
+    hints.push(
+      ...(await admitConversationMessage(
+        db,
+        message,
+        writer,
+        addressed,
+        ownerRequest ? scope.userId : undefined,
+      )),
+    );
+  }
   return hints;
 }

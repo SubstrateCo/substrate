@@ -37,6 +37,27 @@ export async function stopTurns(
       ...getTableColumns(agentTurns),
       previous: sql<TurnStatus>`old.status`,
     });
+  if (interruption === "stop" && stopped.length) {
+    const wakes = await db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.source, "self_wake"),
+          eq(agentWorkItems.status, "pending"),
+          inArray(
+            sql`${agentWorkItems.sourceRef}->>'setInTurnId'`,
+            stopped.map((turn) => turn.id),
+          ),
+        ),
+      );
+    await setItemStatus(
+      db,
+      wakes.map((wake) => wake.id),
+      "drop",
+      { reason: "turn_stopped" },
+    );
+  }
   for (const turn of stopped)
     effectsFor(db).hint({
       audience: realtimeKeys.user(turn.ownerUserId),

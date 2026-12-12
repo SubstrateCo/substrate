@@ -229,7 +229,8 @@ test("host start and progress return the turn status from their writes", async (
     conversationId: x.dm.id,
   };
   expect(started.result.hints).toContainEqual(presence);
-  expect(started.statements).toBe(7);
+  // Includes one guarded lifecycle charge for the goal's model start.
+  expect(started.statements).toBe(8);
   const report = (input: { activity?: string; state?: TurnProgressState }) =>
     measureDatabaseWork(() => host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input }));
   const reading = await report({ activity: "Reading" });
@@ -322,7 +323,12 @@ test("owner views check each conversation's visibility and read turn sources onc
   const spec = threadTurn(x.dm.id, root.id);
   const sent = await x.call("reply", { requestId: crypto.randomUUID(), body: "Done" }, spec);
   const probes = (queries: string[]) =>
-    queries.filter((query) => query.startsWith('select "id" from "messaging_conversations"'));
+    queries.filter(
+      (query) =>
+        query.startsWith('select "id" from "messaging_conversations"') ||
+        (query.startsWith("select to_json(array") &&
+          query.includes('from "messaging_conversations"')),
+    );
   const sourceReads = (queries: string[]) =>
     queries.filter((query) => query.includes('from "agent_turn_source_messages"'));
   const recorded = recordQueries();

@@ -25,6 +25,26 @@ import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("equivalent proposals reuse a pending decision and respect a decline until the target changes", async () => {
+  const { dm, owner, propose } = await agentWorkFixture(f);
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Delivery" });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Old title" });
+  const turn = dmTurn(dm.id, "unattended");
+  const ask = () =>
+    propose(
+      "update_task",
+      { requestId: crypto.randomUUID(), taskId: task.entityId, changes: { status: "completed" } },
+      turn,
+    );
+  const first = await ask();
+  expect(await ask()).toBe(first);
+  await (await ownerAgentWork(f.db, owner)).declineProposal(first);
+  expect(await rejection(ask())).toBeInstanceOf(ValidationError);
+  await alice.tasks.update(task.entityId, { title: "New evidence" });
+  expect(await ask()).not.toBe(first);
+});
+
 const approval = {
   type: "approval" as const,
   title: "Allow Bash?",
@@ -393,7 +413,7 @@ test("approval checks access again and records a failure; decline runs nothing",
   expect(
     await f.db.select().from(tasks).where(eq(tasks.projectEntityId, project.entityId)),
   ).toEqual([]);
-  expect(await wakesFor(create)).toEqual([{ source: "approval_result", sessionKey: turn.key }]);
+  expect(await wakesFor(create)).toEqual([]);
   const bobWork = await ownerAgentWork(f.db, { userId: "bob", organizationId: f.orgA });
   expect(await rejection(bobWork.approveProposal(post))).toBeInstanceOf(AccessDeniedError);
 });

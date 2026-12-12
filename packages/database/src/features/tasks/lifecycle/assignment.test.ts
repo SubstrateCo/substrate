@@ -1,5 +1,6 @@
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
+import { user } from "../../../core/authentication/schema";
 import { entities } from "../../../core/entities/schema";
 import { member } from "../../../core/organizations/schema";
 import { entityGrants } from "../../../core/permissions/schema";
@@ -33,7 +34,8 @@ test("assignee validation checks the candidate's project access in one statement
   );
 });
 
-test("agents cannot be assigned by anyone, while existing assignments keep their access checks", async () => {
+test("only an agent's owner can assign it, and existing assignments keep their access checks", async () => {
+  await f.db.update(user).set({ emailVerified: true }).where(eq(user.id, "bob"));
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   await alice.permissions.grant({
@@ -61,19 +63,12 @@ test("agents cannot be assigned by anyone, while existing assignments keep their
     await rejection(alice.tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId })),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
-    await rejection(
-      f.forActor(f.bob).tasks.create({
-        projectEntityId: project.entityId,
-        title: "Denied",
-        assigneeActorEntityId: agent.entityId,
-      }),
-    ),
-  ).toBeInstanceOf(AccessDeniedError);
-  expect(
-    await rejection(
-      f.forActor(f.bob).tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId }),
-    ),
-  ).toBeInstanceOf(AccessDeniedError);
+    await f.forActor(f.bob).tasks.create({
+      projectEntityId: project.entityId,
+      title: "Assigned by owner",
+      assigneeActorEntityId: agent.entityId,
+    }),
+  ).toMatchObject({ assigneeActorEntityId: agent.entityId });
   expect(
     await rejection(
       f.forActor(agent.entityId).tasks.update(task.entityId, {
@@ -81,10 +76,7 @@ test("agents cannot be assigned by anyone, while existing assignments keep their
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  await f.db
-    .update(entities)
-    .set({ responsibleActorEntityId: agent.entityId })
-    .where(eq(entities.entityId, task.entityId));
+  await f.forActor(f.bob).tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId });
   expect(
     await alice.tasks.update(task.entityId, {
       assigneeActorEntityId: agent.entityId,

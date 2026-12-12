@@ -129,7 +129,10 @@ test("a background reply posts at once, in place or elsewhere", async () => {
   const inPlace = await call("reply", { requestId: crypto.randomUUID(), body: "Done" }, background);
   expect(inPlace).toMatchObject({ conversationId: dm.id, threadId: question.id });
 
-  const routine = routineTurn({ conversationId: channel.id, threadId: root.id });
+  const routine = {
+    ...routineTurn({ conversationId: channel.id, threadId: root.id }),
+    approvedReport: true,
+  };
   const sent = await call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
   expect(sent).toMatchObject({ conversationId: channel.id, threadId: root.id });
 

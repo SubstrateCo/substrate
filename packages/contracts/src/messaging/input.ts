@@ -52,6 +52,7 @@ export const messageInput = messageListInput
   .extend({
     body: z.string().trim().max(messagingLimits.body),
     attachmentFileIds: attachmentFileIds.optional(),
+    replyToMessageId: id.optional(),
     requestId: z.uuid().optional(),
     /** Reject a staged send if the browser has since signed in to a different account. */
     expectedUserId: z.string().min(1).max(200).optional(),

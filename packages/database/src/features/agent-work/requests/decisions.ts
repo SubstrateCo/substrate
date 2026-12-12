@@ -117,7 +117,7 @@ export async function declineProposalInTransaction(
     outcome,
     resolvedAt: now,
   });
-  await admit(tx, [{ type: "request", source: "approval_result", request: resolved }]);
+  // A decline settles the request. It is not a request to try another action.
   effectsFor(tx).hint({
     audience: realtimeKeys.user(identity.userId),
     domain: "agent-work",

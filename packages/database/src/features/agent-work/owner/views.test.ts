@@ -25,6 +25,30 @@ import { z } from "zod";
 
 const f = setupDatabase();
 
+test("activity explains the same device and agent holds that prevent delivery", async () => {
+  const x = await views();
+  const routineId = crypto.randomUUID();
+  const session = await x.session({ kind: "routine", key: sessionKeys.routine(routineId) });
+  await x.item(session, {
+    source: "routine",
+    routineId,
+    revision: 1,
+    scheduledAt: new Date().toISOString(),
+  });
+  const reason = async () => (await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason;
+  await f.db
+    .update(userAgents)
+    .set({ activity: "request" })
+    .where(eq(userAgents.id, x.agent.agentId));
+  expect(await reason()).toBe("activity_held");
+  await f.db
+    .update(desktopDevices)
+    .set({ backgroundPaused: true })
+    .where(eq(desktopDevices.id, x.identity.deviceId));
+  expect(await reason()).toBe("background_paused");
+  expect(await x.claim()).toEqual([]);
+});
+
 test("activity exposes the full pending batch before a desktop claims it and explains offline work", async () => {
   const x = await views();
   const first = await x.alice.sendMessage(x.dm.id, "Summarize customer feedback");

@@ -221,6 +221,7 @@ export async function sendMessageAs(
     /** The agent turn that published this reply. Agents only. */
     originTurnId?: string;
     attachmentFileIds?: string[];
+    replyToMessageId?: string;
     attachmentSources?: FileSource[];
     /**
      * No message holds the request ID yet, as a tool call's claimed ledger row proves, so the
@@ -302,7 +303,10 @@ export async function sendMessageAs(
     const attachments = await messageAttachmentMetadata(tx, [existing.id]);
     const sameAttachments =
       JSON.stringify(attachments.map((item) => item.fileId)) === JSON.stringify(fileIds);
-    const sameContent = existing.body === body && sameAttachments;
+    const sameContent =
+      existing.body === body &&
+      sameAttachments &&
+      existing.replyToMessageId === (message.replyToMessageId ?? null);
     if (
       existing.conversationId !== conversationId ||
       !sameContent ||
@@ -337,6 +341,21 @@ export async function sendMessageAs(
   }
   if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
   await requireDiscussionPost(ctx, conversation, true);
+  if (message.replyToMessageId) {
+    if (!threadId) throw new ValidationError("Select a thread before replying to a message.");
+    const [target] = await tx
+      .select({ threadId: messagingMessages.threadId })
+      .from(messagingMessages)
+      .where(
+        and(
+          eq(messagingMessages.id, message.replyToMessageId),
+          eq(messagingMessages.conversationId, conversationId),
+          isNull(messagingMessages.deletedAt),
+        ),
+      );
+    if (!target || (target.threadId ?? message.replyToMessageId) !== threadId)
+      throw new ValidationError("Choose a visible message in this thread.");
+  }
   let joined = false;
   const self = { ...actor, organizationId: scope.organizationId };
   if (actor.type === "agent") {
@@ -351,6 +370,7 @@ export async function sendMessageAs(
       authorOrganizationId: scope.organizationId,
       body,
       threadId,
+      replyToMessageId: message.replyToMessageId,
       requestId,
       originTurnId,
     })
@@ -660,6 +680,7 @@ export function messageOperations(
       threadId?: string,
       requestId?: string,
       attachmentFileIds?: string[],
+      replyToMessageId?: string,
     ) {
       return db.transaction(async (tx) => {
         const { context, ...author } = await authenticate(tx);
@@ -669,6 +690,7 @@ export function messageOperations(
           threadId,
           requestId,
           attachmentFileIds,
+          replyToMessageId,
         });
       });
     },

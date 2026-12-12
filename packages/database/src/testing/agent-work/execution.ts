@@ -117,7 +117,7 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
 
   const homeInstallation: string = crypto.randomUUID();
   const turn = {
-    key: sessionKeys.routine(crypto.randomUUID()),
+    key: sessionKeys.dm(crypto.randomUUID()),
     origin: null,
     kind: "interactive",
     installationId: homeInstallation,

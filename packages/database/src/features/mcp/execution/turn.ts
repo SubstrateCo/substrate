@@ -18,14 +18,22 @@ import { member } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { agentWorkspace, resolvedAgentWorkspace } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { liveParent } from "../../agent-work/admission/activity";
+import { currentTaskScope } from "../../agent-work/admission/task-scope";
 import { requirePlace } from "../../agent-work/place";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
+import { agentRoutines } from "../../agent-work/routines/routines.schema";
+import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
-import { messagingMessages } from "../../messaging/schema";
+import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 
 export interface ServerTurn {
+  sourceRevision?: number | null;
+  needsReportApproval?: boolean;
+  privateDestination?: boolean;
+  autonomy?: typeof userAgents.$inferSelect.autonomy;
   turnId: string;
   attempt: number;
   userAgentId: string;
@@ -44,6 +52,11 @@ const place = (conversationId: string | null, threadId: string | null) =>
 const turnEnded = "This turn has ended. Its calls no longer run.";
 
 interface TurnRow {
+  needsReportApproval: boolean;
+  sourceCurrent: boolean;
+  privateDestination: boolean;
+  autonomy: typeof userAgents.$inferSelect.autonomy;
+  taskAllowed: boolean;
   turn: typeof agentTurns.$inferSelect | null;
   session: typeof agentSessions.$inferSelect | null;
   homeDeviceId: string | null;
@@ -57,6 +70,7 @@ interface TurnRow {
  */
 function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn {
   if (!row?.callerDeviceId || !row.turn || !row.session) throw new AccessDeniedError();
+  if (!row.taskAllowed || !row.sourceCurrent) throw new AccessDeniedError();
   const { turn, session } = row;
   if (turn.leaseDeviceId !== row.callerDeviceId || row.homeDeviceId !== row.callerDeviceId) {
     if (!liveTurnStatuses.includes(turn.status)) throw new ConflictError(turnEnded);
@@ -67,6 +81,10 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
   const origin = place(session.originConversationId, session.originThreadId);
   return {
     turnId: turn.id,
+    sourceRevision: session.sourceRevision,
+    autonomy: row.autonomy,
+    privateDestination: row.privateDestination,
+    needsReportApproval: row.needsReportApproval,
     attempt: turn.attempt,
     userAgentId: turn.userAgentId,
     sessionId: session.id,
@@ -139,6 +157,18 @@ export async function resolveAgentCall(
       ...agentWorkspace.selection,
       turn: agentTurns,
       session: agentSessions,
+      taskAllowed: currentTaskScope(agentTurns.sessionId),
+      sourceCurrent: sql<boolean>`${agentSessions.sourceRevision} is null or ${liveParent(sql`${agentTurns.sessionId}`)}`,
+      needsReportApproval: sql<boolean>`case ${agentSessions.kind}
+        when 'routine' then exists (select 1 from ${agentRoutines} r
+          where 'routine:' || r.id=${agentSessions.key} and r.revision=${agentSessions.sourceRevision} and not r.allow_report)
+        when 'subscription' then exists (select 1 from ${agentSubscriptions} s
+          where 'subscription:' || s.id=${agentSessions.key} and s.revision=${agentSessions.sourceRevision} and not s.allow_report)
+        else false end`,
+      privateDestination: sql<boolean>`exists (select 1 from ${messagingConversations}
+        where ${messagingConversations.id} = ${agentSessions.destinationConversationId}
+        and ${messagingConversations.kind} = 'agent_dm')`,
+      autonomy: userAgents.autonomy,
       homeDeviceId: userAgents.homeDeviceId,
       callerDeviceId: desktopDevices.id,
       dmThreadAsked,

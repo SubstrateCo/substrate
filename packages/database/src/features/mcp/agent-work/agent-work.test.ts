@@ -115,11 +115,31 @@ test("at most ten wakes wait per agent, and a turn that a wake started sets one 
   const [woken] = await x.claim({}, new Date(Date.parse(first.at) + 1_000));
   await x.host.start(woken!.turn.id, { attempt: 1, droppedItemIds: [] });
   const context = { turnId: woken!.turn.id, attempt: 1 };
+  expect((await rejection(set(context, 5))).message).toContain("twice as far apart");
   const next = await set(context, 30);
   await x.call("cancel_wake", { wakeId: next.wakeId }, context);
   const chained = await rejection(set(context, 45));
   expect(chained).toBeInstanceOf(ValidationError);
   expect(chained.message).toContain("one more wake");
+});
+
+test("a follow-up wake cannot restart the timer chain", async () => {
+  const x = await liveAgent();
+  let id = x.main.claimed.turn.id;
+  const schedule = (afterMinutes = 5) =>
+    x.call(
+      "wake_me",
+      { requestId: crypto.randomUUID(), afterMinutes, note: "Check progress." },
+      { turnId: id, attempt: 1 },
+    );
+  for (let i = 0; i < 2; i++) {
+    const wake = await schedule(i === 0 ? 5 : 15);
+    await x.host.finish(id, finished);
+    const [next] = await x.claim({}, new Date(Date.parse(wake.at) + 1000));
+    id = next!.turn.id;
+    await x.host.start(id, { attempt: 1, droppedItemIds: [] });
+  }
+  expect((await rejection(schedule())).message).toContain("follow-up has already run");
 });
 
 test("the agent and its owner cancel a waiting wake; another person cannot", async () => {

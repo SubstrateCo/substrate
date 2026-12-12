@@ -15,10 +15,13 @@ import { deviceOnline } from "../../../core/devices/repository";
 import { desktopDevices } from "../../../core/devices/schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { entityReaders } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { messagingMessages } from "../../messaging/schema";
+import { visibleConversations } from "../../messaging/access";
+import { messagingMessages, messagingConversations } from "../../messaging/schema";
+import { attentionHold } from "../admission/activity";
 import type { TurnRow } from "../host/held-turn";
 import { conversationPresence } from "../presence/presence";
 import { openStatuses, ownerBatchWindowMs, type ItemRow } from "../queue/items";
@@ -31,7 +34,21 @@ import { visibleAmong } from "../status/status";
 import { turnRequestAnchors, turnSourceMessages } from "../turns/turn-sources";
 import { agentTurns } from "../turns/turns.schema";
 import { activitySubjects, queueBlocker } from "./activity-context";
-import { and, asc, desc, eq, exists, gte, inArray, isNull, not, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  gte,
+  inArray,
+  isNull,
+  not,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 
 export const activityPageSize = 30;
 const conversationTurnLimit = 50;
@@ -67,8 +84,29 @@ export async function sessionVisibility(
     sessions.map(placeConversation),
     known,
   );
+  // Access to the private result DM alone does not grant access to the task.
+  const taskSessions = sessions.flatMap((session) => (session.kind === "task" ? [session.id] : []));
+  const visibleTasks = new Set<string>();
+  if (taskSessions.length) {
+    const readable = await db
+      .select({ id: agentSessions.id })
+      .from(agentSessions)
+      .innerJoin(
+        actors,
+        and(eq(actors.organizationId, identity.organizationId), eq(actors.userId, identity.userId)),
+      )
+      .where(
+        and(
+          inArray(agentSessions.id, taskSessions),
+          ownedBy(agentSessions, identity),
+          sql`${actors.entityId} in (${entityReaders(identity.organizationId, sql`split_part(${agentSessions.key},':',2)::uuid`)})`,
+        ),
+      );
+    for (const row of readable) visibleTasks.add(row.id);
+  }
   return Object.assign(
     (session: SessionRow) => {
+      if (session.kind === "task" && !visibleTasks.has(session.id)) return false;
       const conversationId = placeConversation(session);
       return conversationId === null || visible.has(conversationId);
     },
@@ -390,8 +428,10 @@ export async function agentActivity(
           )
           .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id)),
         db
-          .select()
+          .select({ ...getTableColumns(agentWorkItems), attentionHold: attentionHold(db, "start") })
           .from(agentWorkItems)
+          .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
+          .leftJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
           .where(
             and(
               ownedBy(agentWorkItems, identity),
@@ -460,7 +500,7 @@ export async function agentActivity(
     visible,
     sources,
   );
-  const groups = new Map<string, ItemRow[]>();
+  const groups = new Map<string, typeof queued>();
   for (const item of queued) {
     if (item.source === "thread_context") continue;
     const items = groups.get(item.sessionId) ?? [];
@@ -526,8 +566,37 @@ export async function conversationWork(
   conversationId: string,
 ): Promise<AgentConversationWorkView> {
   const { db } = ctx;
-  const opened = await visibleAmong(db, identity, [conversationId]);
-  if (!opened.size) throw new AccessDeniedError();
+  const prompts = db
+    .select({ id: messagingMessages.id })
+    .from(messagingMessages)
+    .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+    .where(
+      and(
+        eq(messagingMessages.conversationId, conversationId),
+        eq(actors.userId, identity.userId),
+        eq(messagingMessages.authorOrganizationId, identity.organizationId),
+        eq(messagingMessages.needsMention, true),
+        isNull(messagingMessages.deletedAt),
+        isNull(messagingMessages.editedAt),
+        notExists(
+          db
+            .select({ id: sql`1` })
+            .from(sql`${messagingMessages} newer`)
+            .where(
+              sql`newer.thread_id=${messagingMessages.threadId} and newer.deleted_at is null and (newer.created_at,newer.id)>(${messagingMessages.createdAt},${messagingMessages.id})`,
+            ),
+        ),
+      ),
+    )
+    .orderBy(desc(messagingMessages.createdAt))
+    .limit(20);
+  const [conversation] = await db
+    .select({ needsMentionMessageIds: sql<string[]>`to_json(array${prompts})` })
+    .from(messagingConversations)
+    .where(and(eq(messagingConversations.id, conversationId), visibleConversations(db, identity)));
+  if (!conversation) throw new AccessDeniedError();
+  const { needsMentionMessageIds } = conversation;
+  const opened = new Set([conversationId]);
   const rows = await db
     .select()
     .from(agentSessions)
@@ -547,6 +616,7 @@ export async function conversationWork(
   if (!ids.length)
     return {
       conversationId,
+      needsMentionMessageIds,
       sessions: [],
       turns: [],
       items: [],
@@ -590,6 +660,7 @@ export async function conversationWork(
   const visible = await sessionVisibility(db, identity, rows, opened);
   return {
     conversationId,
+    needsMentionMessageIds,
     sessions: rows.map((session) => sessionView(session, visible(session))),
     turns: await turnViews(ctx, identity, turns, sessions, visible),
     items: items.map((item) => itemView(item, visible(sessions.get(item.sessionId)!))),

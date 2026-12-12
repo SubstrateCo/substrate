@@ -1,0 +1,1 @@
+ALTER TABLE "messaging_messages" ADD COLUMN "needs_mention" boolean DEFAULT false NOT NULL;

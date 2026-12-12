@@ -9,6 +9,8 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { ActorType, EntityType } from "@substrate/contracts/records";
 
 import { actors } from "../../../../core/actors/schema";
+import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { desktopDevices } from "../../../../core/devices/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { entityActivity } from "../../../activity/schema";
@@ -22,7 +24,7 @@ import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { claimSubscriptionMessage } from "./message-receipts";
-import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
+import { and, eq, getTableName, getTableColumns, inArray, or, sql } from "drizzle-orm";
 
 /** The record an event is about, with what decides which subscriptions cover it. */
 export type EventTarget = {
@@ -127,18 +129,26 @@ export function conversationSubscribed() {
   )`;
 }
 
+function subscriptionsWithActivity(db: DatabaseExecutor) {
+  return db
+    .select({
+      ...getTableColumns(agentSubscriptions),
+      observationSuppressed: sql<boolean>`${userAgents.activity} <> 'proactive' or coalesce(${desktopDevices.backgroundPaused}, false)`,
+    })
+    .from(agentSubscriptions)
+    .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
+    .leftJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId));
+}
+
 /** Active subscriptions to the conversation. One indexed query, run only when one exists. */
 export function conversationCandidates(db: DatabaseExecutor, conversationId: string) {
-  return db
-    .select()
-    .from(agentSubscriptions)
-    .where(
-      and(
-        eq(agentSubscriptions.scopeConversationId, conversationId),
-        eq(agentSubscriptions.status, "active"),
-        unexpiredSubscription(),
-      ),
-    );
+  return subscriptionsWithActivity(db).where(
+    and(
+      eq(agentSubscriptions.scopeConversationId, conversationId),
+      eq(agentSubscriptions.status, "active"),
+      unexpiredSubscription(),
+    ),
+  );
 }
 
 /** Active subscriptions that may cover the targets. One query; it finds nothing in most writes. */
@@ -154,31 +164,28 @@ export async function candidates(
   const responsible = [
     ...new Set(targets.flatMap((target) => target.responsibleActorEntityId ?? [])),
   ];
-  return db
-    .select()
-    .from(agentSubscriptions)
-    .where(
-      and(
-        eq(agentSubscriptions.organizationId, organizationId),
-        eq(agentSubscriptions.status, "active"),
-        or(
-          inArray(agentSubscriptions.scopeEntityId, ids),
-          and(
-            eq(agentSubscriptions.scope, "type"),
-            sql`${agentSubscriptions.entityTypes} ?| ARRAY[${sql.join(
-              types.map((type) => sql`${type}`),
-              sql`, `,
-            )}]::text[]`,
-          ),
-          responsible.length
-            ? and(
-                eq(agentSubscriptions.scope, "responsible"),
-                inArray(agentSubscriptions.agentActorEntityId, responsible),
-              )
-            : undefined,
+  return subscriptionsWithActivity(db).where(
+    and(
+      eq(agentSubscriptions.organizationId, organizationId),
+      eq(agentSubscriptions.status, "active"),
+      or(
+        inArray(agentSubscriptions.scopeEntityId, ids),
+        and(
+          eq(agentSubscriptions.scope, "type"),
+          sql`${agentSubscriptions.entityTypes} ?| ARRAY[${sql.join(
+            types.map((type) => sql`${type}`),
+            sql`, `,
+          )}]::text[]`,
         ),
+        responsible.length
+          ? and(
+              eq(agentSubscriptions.scope, "responsible"),
+              inArray(agentSubscriptions.agentActorEntityId, responsible),
+            )
+          : undefined,
       ),
-    );
+    ),
+  );
 }
 
 /**
@@ -243,13 +250,18 @@ export async function eventAgentHops(
 }
 
 /** What a matched event is about: a record, or a channel or group conversation. */
-type MatchedEvent = { activityId?: string; messageId?: string; threadId?: string | null } & (
+type MatchedEvent = {
+  activityId?: string;
+  messageId?: string;
+  threadId?: string | null;
+  entityType?: EntityType;
+} & (
   | { entityId: string; conversationId?: undefined }
   | { conversationId: string; entityId?: undefined }
 );
 
 export type SubscriptionMatch = {
-  subscription: SubscriptionRow;
+  subscription: SubscriptionRow & { observationSuppressed?: boolean };
   /** The matched events and messages, each with the record or conversation it is about. */
   events: MatchedEvent[];
 };
@@ -295,7 +307,13 @@ export async function admitSubscriptionMatches(
   );
   const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
   const renew: string[] = [];
-  for (const { subscription, events } of matches) {
+  // Prefer the narrowest matching watch for the same event, instruction and audience.
+  const seen = new Set<string>();
+  const rank = ({ subscription }: SubscriptionMatch) => {
+    if (subscription.scope === "record" || subscription.scopeThreadId) return 0;
+    return subscription.scope === "type" ? 2 : 1;
+  };
+  for (const { subscription, events } of matches.toSorted((a, b) => rank(a) - rank(b))) {
     const actorEntityId = subscription.agentActorEntityId;
     const visible = events.filter((event) =>
       event.entityId === undefined
@@ -309,16 +327,30 @@ export async function admitSubscriptionMatches(
     if (options.addressedAgents?.has(subscription.userAgentId)) continue;
     const groups = new Map<string, MatchedEvent[]>();
     for (const event of visible) {
+      if (subscription.scope !== "responsible" && subscription.automaticSlot === null) {
+        const operation = JSON.stringify([
+          actorEntityId,
+          event.activityId,
+          event.messageId,
+          subscription.standing,
+          subscription.instructions,
+          subscription.destinationConversationId,
+          subscription.destinationThreadId,
+        ]);
+        if (seen.has(operation)) continue;
+        seen.add(operation);
+      }
       if (
         subscription.scope === "conversation" &&
         event.messageId &&
         !(await claimSubscriptionMessage(db, subscription, event.messageId))
       )
         continue;
-      const key =
-        subscription.scope === "conversation" && event.messageId
-          ? (event.threadId ?? event.messageId)
-          : "";
+      let key = "";
+      if (subscription.scope === "responsible" && event.entityType === "task" && event.entityId)
+        key = event.entityId;
+      if (subscription.scope === "conversation" && event.messageId)
+        key = event.threadId ?? event.messageId;
       const group = groups.get(key) ?? [];
       group.push(event);
       groups.set(key, group);
@@ -326,6 +358,11 @@ export async function admitSubscriptionMatches(
     for (const [threadId, events] of groups) {
       const trigger: SubscriptionTrigger = {
         type: "subscription",
+        observationSuppressed:
+          subscription.automaticSlot === null &&
+          subscription.scope !== "responsible" &&
+          !subscription.standing &&
+          subscription.observationSuppressed,
         subscription: {
           ...subscription,
           destination: {
@@ -337,7 +374,8 @@ export async function admitSubscriptionMatches(
         messageIds: events.flatMap((event) => event.messageId ?? []),
         agentHops,
       };
-      if (threadId)
+      if (threadId && subscription.scope === "responsible") trigger.responsibleTaskId = threadId;
+      else if (threadId)
         trigger.thread = {
           id: threadId,
           root: events.some((event) => event.messageId === threadId),
@@ -367,7 +405,10 @@ export async function admitSubscriptionMatches(
               eventsMatched: sql`${agentSubscriptions.eventsMatched} + ${count}`,
               lastEventAt: now,
             }
-          : { eventsSkipped: sql`${agentSubscriptions.eventsSkipped} + ${count}` },
+          : {
+              eventsSkipped: sql`${agentSubscriptions.eventsSkipped} + ${count}`,
+              lastEventAt: trigger.observationSuppressed ? now : undefined,
+            },
       )
       .where(eq(agentSubscriptions.id, trigger.subscription.id));
   }
@@ -394,7 +435,7 @@ export async function matchActivities(
     (event) => responsibleAgent.safeParse(event.responsibleAgent).success,
   );
   if (!assigned && !events.some((event) => event.subscribed)) return [];
-  const found = await candidates(db, organizationId, events);
+  const found: SubscriptionMatch["subscription"][] = await candidates(db, organizationId, events);
   found.push(...(await ensureAssigned(db, organizationId, events, found)));
   if (!found.length) return [];
   const writer = await writerOf(db, organizationId, writerActorEntityId);
@@ -414,7 +455,11 @@ export async function matchActivities(
     if (hits.length)
       matches.push({
         subscription,
-        events: hits.map((event) => ({ activityId: event.id, entityId: event.entityId })),
+        events: hits.map((event) => ({
+          activityId: event.id,
+          entityId: event.entityId,
+          entityType: event.entityType,
+        })),
       });
   }
   if (!matches.length) return [];

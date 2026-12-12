@@ -128,6 +128,8 @@ export async function subscriptionViews(
       createdBy: row.createdBy,
       expiresAt: iso(row.expiresAt),
       instructions: row.instructions,
+      standing: row.standing,
+      allowReport: row.allowReport,
       destination: {
         conversationId: row.destinationConversationId,
         threadId: row.destinationThreadId,
@@ -201,6 +203,8 @@ export async function ownerCreateSubscription(
       changedFields: input.changedFields,
       includeAgents: input.includeAgents,
       instructions: input.instructions,
+      standing: input.standing,
+      allowReport: input.allowReport,
     },
     "owner",
   );
@@ -222,6 +226,8 @@ export async function ownerUpdateSubscription(
       groups: changes.events,
       changedFields: changes.changedFields,
       instructions: changes.instructions,
+      standing: changes.standing,
+      allowReport: changes.allowReport,
       paused: changes.paused,
       includeAgents: changes.includeAgents,
       threadId: changes.threadId,

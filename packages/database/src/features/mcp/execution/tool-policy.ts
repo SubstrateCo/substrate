@@ -39,17 +39,48 @@ function approvalNeeded(tool: ServerToolName) {
 
 export type ToolDecision =
   | { type: "execute" }
+  | { type: "report" }
   | { type: "propose" }
   | { type: "refuse"; message: string };
 
 /** Resolve mode and approval before executing or replaying a call. */
 export function decideToolCall(
-  turn: Pick<ServerTurn, "handoff" | "kind" | "sessionKind">,
+  turn: Pick<ServerTurn, "handoff" | "kind" | "sessionKind" | "autonomy" | "privateDestination">,
   tool: ServerToolName,
+  redirected = false,
 ): ToolDecision {
   if (turn.sessionKind === "memory" || !mcpTools[tool].readOnly) {
     const blocked = writeGate(turn, tool);
     if (blocked) return { type: "refuse", message: blocked };
+  }
+  const automation = turn.sessionKind === "routine" || turn.sessionKind === "subscription";
+  if (automation && tool === "reply") {
+    if (redirected)
+      return { type: "refuse", message: "Reports must use the saved destination and thread." };
+    if (turn.sessionKind === "subscription" && turn.privateDestination) return { type: "execute" };
+    return { type: "report" };
+  }
+  if (
+    (automation || turn.sessionKind === "task") &&
+    turn.kind === "unattended" &&
+    turn.autonomy !== "act"
+  ) {
+    const definition: ToolDefinition = mcpTools[tool];
+    if (definition.readOnly && turn.autonomy === "suggest" && turn.sessionKind !== "routine")
+      return {
+        type: "refuse",
+        message: "Suggest uses only the supplied evidence. Ask your owner before investigating.",
+      };
+    if (!definition.readOnly && !definition.ownWork) {
+      if (tool === "reply" && turn.privateDestination && !redirected) return { type: "execute" };
+      if (tool === "upload_file" || tool === "reply")
+        return {
+          type: "refuse",
+          message:
+            "Shared publication requires an owner instruction. Prepare a private suggestion instead.",
+        };
+      return { type: "propose" };
+    }
   }
   return approvalNeeded(tool) ? { type: "propose" } : { type: "execute" };
 }

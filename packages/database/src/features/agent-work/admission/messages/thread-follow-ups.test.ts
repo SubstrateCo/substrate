@@ -1,13 +1,55 @@
-import { agentSessions, agentWorkItems } from "../../../../schema";
+import { agentSessions, agentWorkItems, userAgents } from "../../../../schema";
 import { agentWorkFixture } from "../../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
-import { createAgentRepository } from "../../../agents/repository";
 import { createMessagingService } from "../../../messaging/service";
+import { claimThreadReply } from "./decision";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("two agent authors: one decision for the reply, no early work, no stale or duplicate delivery", async () => {
+  const x = await agentWorkFixture(f);
+  const second = await ownedAgent(f, "alice", "Editor");
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Draft" });
+  const root = await x.alice.sendMessage(channel.id, "Draft");
+  for (const agent of [x.agent, second]) {
+    await x.alice.addAgent(channel.id, agent.agentId);
+    await createMessagingService(f.db, {
+      ...x.agentIdentity,
+      actorEntityId: agent.actorId,
+    }).sendMessage(channel.id, "Ready", root.id);
+  }
+  const reply = await x.alice.sendMessage(channel.id, "Edit it", root.id);
+  expect(await messageWakes(reply.id)).toEqual([]);
+  const claims = await Promise.all([claimThreadReply(f.db), claimThreadReply(f.db)]);
+  expect(claims.filter(Boolean)).toHaveLength(1);
+  const decision = claims.find(Boolean)!;
+  await decision.complete(decision.packet!.agents.indexOf("Editor"));
+  await decision.complete(0);
+  expect((await messageWakes(reply.id)).map((item) => item.userAgentId)).toEqual([second.agentId]);
+  const moved = await x.alice.sendMessage(channel.id, "Edit the last line", root.id);
+  const oldHome = await claimThreadReply(f.db);
+  expect(oldHome?.packet?.reply).toBe("Edit the last line");
+  await f.db
+    .update(userAgents)
+    .set({ homeDeviceId: null })
+    .where(eq(userAgents.id, second.agentId));
+  await oldHome!.complete(oldHome!.packet!.agents.indexOf("Editor"));
+  expect(await messageWakes(moved.id)).toEqual([]);
+  await f.db
+    .update(userAgents)
+    .set({ homeDeviceId: second.device.id })
+    .where(eq(userAgents.id, second.agentId));
+  const stale = await x.alice.sendMessage(channel.id, "Edit again", root.id);
+  const pending = await claimThreadReply(f.db);
+  expect(pending?.packet?.reply).toBe("Edit again");
+  await x.bob.sendMessage(channel.id, "I can help", root.id);
+  await pending!.complete(0);
+  expect(await messageWakes(stale.id)).toEqual([]);
+});
 const messageWakes = async (id: string) =>
   (await f.db.select().from(agentWorkItems)).filter(
     (item) => "messageId" in item.sourceRef && item.sourceRef.messageId === id,
@@ -49,7 +91,7 @@ test("a general owner follow-up wakes nobody; a mention wakes only the named age
   expect(await messageWakes(agentReply.id)).toEqual([]);
 });
 
-test("a published reply does not make later owner thread messages wake the agent", async () => {
+test("a sole agent receives one owner follow-up without a session or explicit mention", async () => {
   const x = await agentWorkFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "Council" });
   await x.alice.addAgent(channel.id, x.agent.agentId);
@@ -61,13 +103,12 @@ test("a published reply does not make later owner thread messages wake the agent
   );
   await f.db.delete(agentSessions);
   const followUp = await x.alice.sendMessage(channel.id, "And investors?", root.id);
-  expect(await messageWakes(followUp.id)).toEqual([]);
-  await createAgentRepository(f.db, "alice").saveTriggers({
-    agentId: x.agent.agentId,
-    triggers: [{ kind: "thread_reply", enabled: false }],
-  });
-  const disabled = await x.alice.sendMessage(channel.id, "Another follow-up", root.id);
-  expect(await messageWakes(disabled.id)).toEqual([]);
+  expect((await messageWakes(followUp.id)).map((item) => item.userAgentId)).toEqual([
+    x.agent.agentId,
+  ]);
+  await x.bob.sendMessage(channel.id, "I have a question", root.id);
+  const shared = await x.alice.sendMessage(channel.id, "Go ahead", root.id);
+  expect(await messageWakes(shared.id)).toEqual([]);
 });
 
 test("another person's mention or follow-up never starts the owner's agent, even in a joined thread", async () => {

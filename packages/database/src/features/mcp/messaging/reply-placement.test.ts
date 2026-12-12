@@ -115,20 +115,18 @@ test("each routine run posts a new top-level message, in a channel or the direct
   const x = await mcpFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "Reports" });
   for (const conversationId of [channel.id, x.dm.id]) {
-    const firstRun = routineTurn({ conversationId, threadId: null });
+    const firstRun = { ...routineTurn({ conversationId, threadId: null }), approvedReport: true };
     const report = await x.call(
       "reply",
       { requestId: crypto.randomUUID(), body: "Monday" },
       firstRun,
     );
     expect(report).toMatchObject({ conversationId, threadId: null });
-    // Later replies of the same run go under its report.
-    const more = await x.call(
-      "reply",
-      { requestId: crypto.randomUUID(), body: "Detail" },
-      firstRun,
+    // A new request ID cannot spend the same report permission twice.
+    const more = await rejection(
+      x.call("reply", { requestId: crypto.randomUUID(), body: "Detail" }, firstRun),
     );
-    expect(more).toMatchObject({ conversationId, threadId: report.messageId });
+    expect(more).toBeInstanceOf(ValidationError);
     // The next run of the same routine session is a new turn, with a new top-level report.
     const nextRun = { ...firstRun };
     const next = await x.call(
@@ -139,7 +137,6 @@ test("each routine run posts a new top-level message, in a channel or the direct
     expect(next).toMatchObject({ conversationId, threadId: null });
     expect(await places(conversationId)).toEqual([
       ["Monday", null],
-      ["Detail", report.messageId],
       ["Tuesday", null],
     ]);
   }
