@@ -13,7 +13,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 
 import type { DataRow, TableActor } from "../types";
 import { ActorCellEditor } from "./actor-cell-editor";
-import { cellText, notSetText } from "./cell-value";
+import { actorNames, cellText, notSetText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
@@ -34,7 +34,8 @@ import { toast } from "sonner";
 
 const helper = createAppColumnHelper<DataRow>();
 type GridEditing = {
-  columns: TableColumn[];
+  columns: ReadonlyMap<string, TableColumn>;
+  names: ReadonlyMap<string, string>;
   actors: TableActor[];
   schemaVersion: number;
   editable: boolean;
@@ -48,13 +49,14 @@ function useGrid() {
 }
 function TypedValueCell({ row, column }: { row: { original: DataRow }; column: { id: string } }) {
   const grid = useGrid();
-  const definition = grid.columns.find((definition) => definition.id === column.id);
+  const definition = grid.columns.get(column.id);
   if (!definition) return null;
   return (
     <EditableCell
       column={definition}
       row={row.original}
       actors={grid.actors}
+      names={grid.names}
       schemaVersion={grid.schemaVersion}
       editable={grid.editable}
       onSave={grid.onSave}
@@ -122,8 +124,10 @@ export function TableGrid({
     () => gridColumns(columns, primaryColumnId),
     [columns, primaryColumnId],
   );
+  const byId = useMemo(() => new Map(columns.map((column) => [column.id, column])), [columns]);
+  const names = useMemo(() => actorNames(actors), [actors]);
   return (
-    <GridContext value={{ columns, actors, schemaVersion, editable, onSave }}>
+    <GridContext value={{ columns: byId, names, actors, schemaVersion, editable, onSave }}>
       <AppTable
         name="table rows"
         columns={definitions}
@@ -202,6 +206,7 @@ function EditableCell({
   column,
   row,
   actors,
+  names,
   schemaVersion,
   editable,
   onSave,
@@ -209,6 +214,7 @@ function EditableCell({
   column: TableColumn;
   row: DataRow;
   actors: TableActor[];
+  names: ReadonlyMap<string, string>;
   schemaVersion: number;
   editable: boolean;
   onSave: SaveCell;
@@ -228,7 +234,7 @@ function EditableCell({
     },
     onSuccess: () => setDraft(null),
   });
-  const text = cellText(column, value, actors);
+  const text = cellText(column, value, names);
   const empty =
     column.type === "text" || column.type === "url"
       ? !Object.hasOwn(row.values, column.id)

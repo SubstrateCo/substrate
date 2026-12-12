@@ -12,13 +12,14 @@ test("a numeric grid formats 500 cells without constructing per-cell number sche
     decimals: 0,
   });
   const schemas = spyOn(z, "number");
+  const names = new Map<string, string>();
   try {
-    const labels = Array.from({ length: 500 }, (_, i) => cellText(column, i, []));
+    const labels = Array.from({ length: 500 }, (_, i) => cellText(column, i, names));
     expect(labels).toEqual(Array.from({ length: 500 }, (_, i) => i.toLocaleString()));
     expect(schemas).not.toHaveBeenCalled();
   } finally {
     schemas.mockRestore();
   }
-  expect(cellText(column, "2", [])).toBe("Invalid number");
-  expect(cellText(column, undefined, [])).toBe("Not set");
+  expect(cellText(column, "2", names)).toBe("Invalid number");
+  expect(cellText(column, undefined, names)).toBe("Not set");
 });

@@ -3,7 +3,7 @@ import type { TableColumn } from "@substrate/contracts/tables/input";
 
 import type { ReactNode } from "react";
 
-import type { DataRow } from "../types";
+import type { DataRow, TableActor } from "../types";
 import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
@@ -27,6 +27,84 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TableGrid } = await import("./table-grid");
 
+function mount(column: TableColumn, rows: DataRow[], actors: TableActor[] = []) {
+  const save = mock(async () => {});
+  const client = new QueryClient();
+  const ui = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TableGrid
+          columns={[column]}
+          primaryColumnId={column.id}
+          rows={rows}
+          actors={actors}
+          schemaVersion={3}
+          editable
+          onSave={save}
+          onOpen={() => {}}
+          onDelete={() => {}}
+          loading={false}
+          fetching={false}
+          error={null}
+          onRetry={() => {}}
+          pagination={{
+            mode: "server",
+            pageIndex: 0,
+            pageSize: 100,
+            hasNextPage: false,
+            onPageChange: () => {},
+          }}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return { ui, client, save };
+}
+
+test("a page of assignees reads the workspace directory at most once", () => {
+  const column: TableColumn = {
+    id: crypto.randomUUID(),
+    name: "Owners",
+    type: "actor",
+    multiple: true,
+  };
+  let reads = 0;
+  const actors: TableActor[] = Array.from({ length: 500 }, (_, i) => {
+    const id = crypto.randomUUID();
+    return {
+      get entityId() {
+        reads++;
+        return id;
+      },
+      name: `Person ${i}`,
+      email: `p${i}@example.test`,
+      image: null,
+      type: "human",
+    };
+  });
+  const owners = [...actors.slice(-5).map((actor) => actor.entityId), crypto.randomUUID()];
+  const rows = Array.from({ length: 100 }, (_, i) => ({
+    entityId: `row-${i}`,
+    tableEntityId: "table",
+    title: "Row",
+    version: 1,
+    values: { [column.id]: owners },
+  }));
+  reads = 0;
+  const { ui, client } = mount(column, rows, actors);
+  try {
+    expect(
+      ui.getAllByText(
+        "Person 495, Person 496, Person 497, Person 498, Person 499, Unavailable assignee",
+      ),
+    ).toHaveLength(rows.length);
+    expect(reads).toBeLessThanOrEqual(actors.length);
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
+
 test("literal Not set text stays visible and saves as text instead of an empty cell", async () => {
   const column: TableColumn = {
     id: crypto.randomUUID(),
@@ -41,36 +119,7 @@ test("literal Not set text stays visible and saves as text instead of an empty c
     version: 1,
     values: value ? { [column.id]: value } : {},
   }));
-  const save = mock(async () => {});
-  const client = new QueryClient();
-  const ui = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <TableGrid
-          columns={[column]}
-          primaryColumnId={column.id}
-          rows={rows}
-          actors={[]}
-          schemaVersion={3}
-          editable
-          onSave={save}
-          onOpen={() => {}}
-          onDelete={() => {}}
-          loading={false}
-          fetching={false}
-          error={null}
-          onRetry={() => {}}
-          pagination={{
-            mode: "server",
-            pageIndex: 0,
-            pageSize: 10,
-            hasNextPage: false,
-            onPageChange: () => {},
-          }}
-        />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
+  const { ui, client, save } = mount(column, rows);
   try {
     const cells = ui.getAllByRole("button", { name: "Edit Name: Not set" });
     expect(cells.map((cell) => cell.textContent.trim())).toEqual(["", "Not set"]);

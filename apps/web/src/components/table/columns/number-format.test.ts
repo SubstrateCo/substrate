@@ -17,7 +17,8 @@ test("a page of number cells builds one formatter, not one per cell per render",
     currency: "EUR",
     decimals: 2,
   };
-  const render = () => Array.from({ length: 50 }, (_, row) => cellText(column, row * 10.5, []));
+  const names = new Map<string, string>();
+  const render = () => Array.from({ length: 50 }, (_, row) => cellText(column, row * 10.5, names));
   const first = render();
   render();
   expect(first[3]).toBe(

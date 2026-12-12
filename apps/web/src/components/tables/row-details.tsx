@@ -4,7 +4,9 @@ import { cellReferences } from "@substrate/contracts/tables/input";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { cellText } from "./grid/cell-value";
+import { useMemo } from "react";
+
+import { actorNames, cellText } from "./grid/cell-value";
 import { RecordTags } from "./grid/record-cell";
 import type { TableDetail } from "./types";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
@@ -38,6 +40,7 @@ export function RowDetailsContent({
   const row = useQuery(tableRowQueryOptions(organizationId, rowId));
   const state = resourceState(row);
   const data = state.data;
+  const names = useMemo(() => actorNames(detail.actors), [detail.actors]);
   const sectionsPending = useRecordSectionsPending(organizationId, rowId, false);
   if (data && sectionsPending) return <RecordDetailLoading label="row" />;
   return (
@@ -77,7 +80,7 @@ export function RowDetailsContent({
                   {column.type === "record" ? (
                     <RecordTags references={cellReferences(data.values[column.id])} linked />
                   ) : (
-                    <span>{cellText(column, data.values[column.id], detail.actors)}</span>
+                    <span>{cellText(column, data.values[column.id], names)}</span>
                   )}
                 </Property>
               ))}

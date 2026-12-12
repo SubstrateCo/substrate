@@ -23,20 +23,24 @@ export function referenceLabel(reference: RecordReference) {
   return reference.title ?? `${recordTypes[reference.entityType].label} you can't open`;
 }
 
+export function actorNames(actors: readonly TableActor[]) {
+  return new Map(actors.map((actor) => [actor.entityId, actor.name]));
+}
+
 export function cellText(
   column: TableColumn,
   value: ReadCellValue | undefined,
-  actors: TableActor[],
+  names: ReadonlyMap<string, string>,
 ): string {
   if (column.type === "record")
     return cellReferences(value).map(referenceLabel).join(", ") || notSetText;
-  return storedCellText(column, writtenCellValue(value), actors);
+  return storedCellText(column, writtenCellValue(value), names);
 }
 
 function storedCellText(
   column: Exclude<TableColumn, { type: "record" }>,
   value: CellValue | undefined,
-  actors: TableActor[],
+  names: ReadonlyMap<string, string>,
 ): string {
   if (value === undefined) return notSetText;
   switch (column.type) {
@@ -52,12 +56,7 @@ function storedCellText(
     }
     case "actor":
       return Array.isArray(value)
-        ? value
-            .map((id) => {
-              const actor = actors.find((actor) => actor.entityId === id);
-              return actor?.name ?? "Unavailable assignee";
-            })
-            .join(", ") || notSetText
+        ? value.map((id) => names.get(id) ?? "Unavailable assignee").join(", ") || notSetText
         : notSetText;
 
     case "select":
