@@ -86,6 +86,143 @@ function service(probes: ProbeTarget[] = [], result: ProbeResult = connected, fe
   });
 }
 
+const custom = {
+  name: "Docs",
+  transport: "http",
+  url: "https://docs.example/mcp",
+  auth: { type: "none" },
+};
+
+test("Connect follows the HTTP challenge and leaves OAuth sign-in to the owner", async () => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const { origin, pathname } = new URL(request.url);
+      if (pathname === "/auth/resource")
+        return Response.json({
+          resource: `${origin}/mcp`,
+          authorization_servers: ["https://accounts.example"],
+        });
+      if (pathname !== "/mcp") return new Response(null, { status: 404 });
+      return new Response(null, {
+        status: 401,
+        headers: {
+          "WWW-Authenticate": `Bearer resource_metadata="${origin}/auth/resource", scope="docs.read"`,
+        },
+      });
+    },
+  });
+  const mcp = createMcpConnectionService({
+    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+    store: async () => store.mcpConnections,
+    cipher,
+    openBrowser: () => {
+      throw new Error("Unexpected sign-in");
+    },
+  });
+  const connection = { ...custom, url: new URL("/mcp", server.url).href };
+  try {
+    expect(await mcp.save({ connection, discoverAuth: true, agentId: "agent-1" })).toMatchObject({
+      signInRequired: true,
+    });
+    expect(await mcp.list()).toMatchObject([
+      {
+        connection: { auth: { type: "oauth", scopes: ["docs.read"] } },
+        signIn: "signed-out",
+        agentIds: ["agent-1"],
+      },
+    ]);
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("a bare Bearer challenge uses OAuth when the well-known resource identifies its issuer", async () => {
+  const mcp = service(
+    [],
+    {
+      test: { status: "sign-in-required", message: "Unauthorized" },
+      challenge: { scheme: "bearer" },
+      icons: [],
+    },
+    async (url) =>
+      String(url) === "https://docs.example/.well-known/oauth-protected-resource/mcp"
+        ? Response.json({ resource: custom.url, authorization_servers: ["https://auth.example"] })
+        : new Response(null, { status: 404 }),
+  );
+  expect(await mcp.save({ connection: custom, discoverAuth: true })).toMatchObject({
+    signInRequired: true,
+  });
+});
+
+test("a known endpoint can request its API key without asking the owner to name the header", async () => {
+  const connection = { ...custom, url: "https://mcp.exa.ai/mcp" };
+  const mcp = service(
+    [],
+    {
+      test: { status: "sign-in-required", message: "Unauthorized" },
+      challenge: {},
+      icons: [],
+    },
+    async () => new Response(null, { status: 404 }),
+  );
+  expect(await mcp.save({ connection, discoverAuth: true })).toEqual({
+    credentialsRequired: "catalog",
+  });
+  const probes: ProbeTarget[] = [];
+  const verified = service(probes);
+  await verified.save({
+    connection: { ...connection, secretHeaders: ["x-api-key"] },
+    discoverAuth: true,
+    secrets: { "x-api-key": "private-key" },
+  });
+  expect(probes).toEqual([
+    { transport: "http", url: connection.url, headers: { "x-api-key": "private-key" } },
+  ]);
+  expect(JSON.stringify(await verified.list())).not.toContain("private-key");
+});
+
+for (const scheme of ["basic", "bearer"] as const) {
+  test(`Connect asks for ${scheme} credentials and rejects invalid values before saving`, async () => {
+    const mcp = service(
+      [],
+      {
+        test: { status: "sign-in-required", message: "Unauthorized" },
+        challenge: { scheme },
+        icons: [],
+      },
+      async () => new Response(null, { status: 404 }),
+    );
+    expect(await mcp.save({ connection: custom, discoverAuth: true })).toEqual({
+      credentialsRequired: scheme,
+    });
+    await rejects(
+      mcp.save({
+        connection: { ...custom, secretHeaders: ["Authorization"] },
+        secrets: { Authorization: `${scheme} invalid` },
+        discoverAuth: true,
+      }),
+      /rejected/,
+    );
+    expect(await mcp.list()).toEqual([]);
+  });
+}
+
+test("an unrecognized challenge leaves setup open for manual credentials without adding the server", async () => {
+  const mcp = service(
+    [],
+    {
+      test: { status: "sign-in-required", message: "Unauthorized" },
+      challenge: {},
+      icons: [],
+    },
+    async () => new Response(null, { status: 404 }),
+  );
+  await rejects(mcp.save({ connection: custom, discoverAuth: true }), /Advanced settings/);
+  expect(await mcp.list()).toEqual([]);
+});
+
 async function heldRefresh() {
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -304,7 +441,7 @@ test("changing the OAuth client during a refresh does not restore the old client
 
 test("secret values are stored sealed, listed by name only, and given only to the worker", async () => {
   const mcp = service();
-  const { id } = await mcp.save({
+  const saved = await mcp.save({
     connection: {
       name: "GitHub",
       transport: "http",
@@ -315,7 +452,7 @@ test("secret values are stored sealed, listed by name only, and given only to th
     secrets: { Authorization: "Bearer ghp_example" },
     agentId: "agent-1",
   });
-  expect(id).toBe("github");
+  expect(saved).toMatchObject({ id: "github" });
   const sealed = await store.mcpConnections.secrets("org-1", "github");
   expect(JSON.stringify(sealed)).not.toContain("ghp_example");
   const [listed] = await mcp.list();
@@ -339,7 +476,7 @@ test("a new connection gets a free ID from its name, and only home agents can us
   const mcp = service();
   const stdio = { name: "Files", transport: "stdio", command: "files-mcp" } as const;
   await mcp.save({ connection: stdio });
-  expect((await mcp.save({ connection: stdio })).id).toBe("files-2");
+  expect(await mcp.save({ connection: stdio })).toMatchObject({ id: "files-2" });
   await rejects(mcp.save({ connection: stdio, agentId: "agent-2" }), { name: "AgentNotHomedHere" });
   await rejects(mcp.setAgent({ agentId: "agent-2", connectionId: "files", enabled: true }));
   await mcp.setAgent({ agentId: "agent-1", connectionId: "files", enabled: true });

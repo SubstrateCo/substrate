@@ -28,6 +28,7 @@ import {
   needsSignIn,
   usesOAuth,
 } from "./connection-labels";
+import type { CredentialChallenge } from "./server-credentials";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -74,9 +75,14 @@ import { toast } from "sonner";
 
 type McpDialog =
   | { kind: "add" }
-  | { kind: "edit"; view?: McpConnectionView }
+  | {
+      kind: "edit";
+      view?: McpConnectionView;
+      challenge?: CredentialChallenge;
+    }
   | { kind: "test"; view: McpConnectionView }
   | { kind: "signIn" }
+  | { kind: "prompt"; id: string; name: string }
   | { kind: "delete"; view: McpConnectionView };
 
 /** The agent's MCP page: the desktop's connections, which this agent uses, and their dialogs. */
@@ -373,8 +379,9 @@ export function McpConnections({
                   mutations.save.mutate(
                     { ...input, agentId },
                     {
-                      onSuccess: ({ id }) => {
-                        if (signIn) return startSignIn(id, name);
+                      onSuccess: (saved) => {
+                        if ("credentialsRequired" in saved) return;
+                        if (signIn) return startSignIn(saved.id, name);
                         toast.success(`${name} added.`);
                         closeDialog();
                       },
@@ -394,30 +401,62 @@ export function McpConnections({
       {dialog?.kind === "edit" && (
         <McpConnectionEditor
           view={dialog.view}
+          challenge={dialog.challenge}
+          onBack={() => {
+            mutations.save.reset();
+            open({ kind: "edit", view: dialog.view });
+          }}
           existingIds={views.map((view) => view.connection.id)}
           pending={mutations.save.isPending}
           error={mutations.save.error}
           onClose={closeDialog}
           onRestoreFocus={restoreFocus}
-          onSave={({ connection, secrets }) => {
+          onSave={({ connection, secrets, discoverAuth }) => {
             const editing = !!dialog.view;
             mutations.save.mutate(
               editing
-                ? { connection, secrets }
-                : { connection: { ...connection, id: undefined }, secrets, agentId },
+                ? { connection, secrets, discoverAuth }
+                : { connection: { ...connection, id: undefined }, secrets, agentId, discoverAuth },
               {
-                onSuccess: ({ id }) => {
+                onSuccess: (saved) => {
+                  if ("credentialsRequired" in saved) {
+                    open({
+                      ...dialog,
+                      challenge: { scheme: saved.credentialsRequired, connection },
+                    });
+                    return;
+                  }
+                  const { id, signInRequired } = saved;
+                  if (
+                    signInRequired ||
+                    (usesOAuth(connection) && dialog.view?.signIn !== "signed-in")
+                  ) {
+                    mutations.save.reset();
+                    open({ kind: "prompt", id, name: connection.name });
+                    return;
+                  }
                   toast.success(
                     editing ? `${connection.name} saved.` : `${connection.name} added.`,
                   );
-                  if (editing || !usesOAuth(connection)) return closeDialog();
-                  mutations.save.reset();
-                  open({ kind: "signIn" });
-                  startSignIn(id, connection.name);
+                  closeDialog();
                 },
               },
             );
           }}
+        />
+      )}
+      {dialog?.kind === "prompt" && (
+        <ConfirmDialog
+          title={`Sign in to ${dialog.name}`}
+          description="This server requires browser sign-in before your agent can use it."
+          cancelLabel="Later"
+          confirmLabel="Sign in"
+          onConfirm={() => {
+            open({ kind: "signIn" });
+            startSignIn(dialog.id, dialog.name);
+          }}
+          onClose={closeDialog}
+          onRestoreFocus={restoreFocus}
         />
       )}
       {dialog?.kind === "test" && (
@@ -425,6 +464,7 @@ export function McpConnections({
           view={dialog.view}
           controller={controller}
           onSignIn={() => signInTo(dialog.view)}
+          onEdit={() => open({ kind: "edit", view: dialog.view })}
           onClose={closeDialog}
           onRestoreFocus={restoreFocus}
         />

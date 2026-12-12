@@ -13,6 +13,7 @@ type WithOptionalId<T> = T extends { id: string } ? Omit<T, "id"> & { id?: strin
 export type McpConnectionSaveInput = WithOptionalId<McpConnectionInput>;
 
 export interface McpConnectionSave {
+  discoverAuth?: boolean;
   connection: McpConnectionSaveInput;
   /** Changed secret values only. A missing name keeps the stored value. */
   secrets?: McpSecretValues;
@@ -22,7 +23,7 @@ export interface McpConnectionSave {
 
 export interface McpConnectionsController {
   list(): Promise<McpConnectionView[]>;
-  save(input: McpConnectionSave): Promise<{ id: string }>;
+  save(input: McpConnectionSave): ReturnType<HarnessAPI["mcp"]["save"]>;
   delete(id: string): Promise<void>;
   setAgent(input: { agentId: string; connectionId: string; enabled: boolean }): Promise<void>;
   test(id: string): Promise<McpConnectionTest>;

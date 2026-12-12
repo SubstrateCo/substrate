@@ -2,7 +2,7 @@ import type { McpConnectionTest, McpConnectionView } from "@substrate/contracts/
 
 import { useQuery } from "@tanstack/react-query";
 
-import { mcpErrorMessage } from "./connection-labels";
+import { mcpErrorMessage, usesOAuth } from "./connection-labels";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
@@ -130,12 +130,14 @@ export function McpTestDialog({
   view,
   controller,
   onSignIn,
+  onEdit,
   onClose,
   onRestoreFocus,
 }: {
   view: McpConnectionView;
   controller: McpConnectionsController | undefined;
   onSignIn: () => void;
+  onEdit: () => void;
   onClose: () => void;
   onRestoreFocus?: () => void;
 }) {
@@ -146,9 +148,12 @@ export function McpTestDialog({
   const name = view.connection.name;
   const result = test.data;
   const pending = test.isFetching;
+  const credentialsAction = usesOAuth(view.connection)
+    ? { confirmLabel: "Sign in", onConfirm: onSignIn }
+    : { confirmLabel: "Edit connection", onConfirm: onEdit };
   const action =
     !pending && result?.status === "sign-in-required"
-      ? { confirmLabel: "Sign in", onConfirm: onSignIn }
+      ? credentialsAction
       : { confirmLabel: "Test again", onConfirm: () => void test.refetch() };
   let body = (
     <FormMessage error={mcpErrorMessage(test.error, "We couldn't run the test. Try again.")} />

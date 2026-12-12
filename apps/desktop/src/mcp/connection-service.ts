@@ -2,6 +2,7 @@ import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import { oauthStateKey } from "@substrate/client-storage/agent-work";
 import type { AgentCatalog } from "@substrate/contracts/agents";
 import {
+  catalogTokenForUrl,
   harnessIdSchema,
   mcpCatalog,
   mcpCatalogEntry,
@@ -18,6 +19,7 @@ import {
 import type { rendererMcpSchemas } from "@substrate/contracts/harness/ipc";
 
 import { requireHomedHere } from "../harness/controller/local-configuration.ts";
+import { discoverAuth } from "./auth-discovery.ts";
 import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
 import { createConnectionWork } from "./connection-work.ts";
 import {
@@ -265,15 +267,24 @@ export function createMcpConnectionService(options: {
         },
         icons: [],
       };
-    if (result.test.status === "connected") {
-      const icon = pickIcon(result.icons);
-      // A local command can reach any host itself; a remote server names icons on its own origin.
-      const origin = connection.transport === "stdio" ? undefined : new URL(connection.url).origin;
-      const uri = icon && (await iconDataUri(icon, options.fetchIcon, origin, signal));
-      signal.throwIfAborted();
-      await store.setIcon(organizationId, connection.id, uri ?? null);
-    }
+    if (result.test.status === "connected")
+      await saveIcon(store, organizationId, connection, result, signal);
     return result;
+  }
+
+  async function saveIcon(
+    store: ConnectionStore,
+    organizationId: string,
+    connection: McpConnection,
+    result: ProbeResult,
+    signal: AbortSignal,
+  ) {
+    const icon = pickIcon(result.icons);
+    // A local command can reach any host itself; a remote server names icons on its own origin.
+    const origin = connection.transport === "stdio" ? undefined : new URL(connection.url).origin;
+    const uri = icon && (await iconDataUri(icon, options.fetchIcon, origin, signal));
+    signal.throwIfAborted();
+    await store.setIcon(organizationId, connection.id, uri ?? null);
   }
 
   /** Best effort, and bounded: an icon never holds up a save or a sign-in for long. */
@@ -334,14 +345,73 @@ export function createMcpConnectionService(options: {
     async save(input: Input<"save">) {
       const { organizationId, catalog, store, owner } = await scope();
       if (input.agentId) requireHomedHere(await catalog(), input.agentId);
+      const changes: Record<string, string | null> = {};
+      for (const [name, value] of Object.entries(input.secrets ?? {}))
+        changes[name] = value === null ? null : options.cipher.encrypt(value);
+      let checked: ProbeResult | undefined;
+      let auth = input.connection.auth;
+      if (input.discoverAuth) {
+        const draft = mcpConnectionSchema.parse({
+          ...input.connection,
+          id: input.connection.id ?? "preview",
+        });
+        if (draft.transport === "stdio" || draft.auth.type !== "none")
+          throw new McpConnectionError(
+            "Automatic detection requires a remote server without OAuth configured.",
+          );
+        const token = catalogTokenForUrl(draft.url);
+        const [header] = draft.secretHeaders;
+        const credential = header && input.secrets?.[header];
+        const verifying =
+          header && credential && (header === "Authorization" || header === token?.header);
+        if (
+          draft.secretHeaders.length > 1 ||
+          (header && !verifying) ||
+          Object.keys(draft.headers).length
+        )
+          throw new McpConnectionError("Use automatic detection without custom headers.");
+        const probe = options.probe ?? (await import("./connection-probe.ts")).probeConnection;
+        checked = await probe(
+          {
+            transport: draft.transport,
+            url: draft.url,
+            headers: header && credential ? { [header]: credential } : {},
+          },
+          owner.signal,
+        );
+        if (checked.test.status === "failed")
+          throw new McpConnectionError(
+            "Could not connect. Check the URL or use Advanced settings to configure access.",
+          );
+        if (checked.test.status === "sign-in-required") {
+          if (verifying)
+            throw new McpConnectionError(
+              "The server rejected those credentials. Check them and try again.",
+            );
+          const detected = await discoverAuth(
+            draft.url,
+            checked.challenge,
+            owner.signal,
+            options.fetch,
+          );
+          if (!detected)
+            throw new McpConnectionError(
+              "This server requires credentials. Open Advanced settings to add a header or choose OAuth.",
+            );
+          if (detected.credentialsRequired)
+            return { credentialsRequired: detected.credentialsRequired };
+          auth = { type: "oauth", scopes: detected.scopes };
+          changes[oauthStateKey] = options.cipher.encrypt(
+            JSON.stringify({ discovery: detected.discovery }),
+          );
+        }
+        owner.signal.throwIfAborted();
+      }
       const existing = await store.list(organizationId);
       const id =
         input.connection.id ??
         connectionId(input.connection.name, new Set(existing.map((entry) => entry.connection.id)));
-      const connection = mcpConnectionSchema.parse({ ...input.connection, id });
-      const changes: Record<string, string | null> = {};
-      for (const [name, value] of Object.entries(input.secrets ?? {}))
-        changes[name] = value === null ? null : options.cipher.encrypt(value);
+      const connection = mcpConnectionSchema.parse({ ...input.connection, id, auth });
       await owner.locked(`${organizationId}/${id}`, async () => {
         const before = (await store.get(organizationId, id))?.connection;
         const oauth = remoteOAuth(connection);
@@ -351,14 +421,24 @@ export function createMcpConnectionService(options: {
           previous &&
           (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
         )
-          changes[oauthStateKey] = null;
+          changes[oauthStateKey] ??= null;
         const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
         await store.save(organizationId, connection, now(), changes, moved);
         if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
         if (before && target(before) !== target(connection))
           await store.setIcon(organizationId, id, null);
       });
-      if (connection.transport !== "stdio") await refreshIcon(store, organizationId, id, owner);
+      if (checked?.test.status === "sign-in-required") return { id, signInRequired: true };
+      if (checked)
+        await saveIcon(
+          store,
+          organizationId,
+          connection,
+          checked,
+          AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
+        ).catch(() => undefined);
+      else if (connection.transport !== "stdio")
+        await refreshIcon(store, organizationId, id, owner);
       return { id };
     },
     async delete({ id }: Input<"delete">) {

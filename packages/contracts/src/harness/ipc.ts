@@ -99,6 +99,7 @@ export const rendererMcpSchemas = {
   save: z.strictObject({
     connection: z.looseObject({ id: connectionId.optional(), name: z.string() }),
     secrets: mcpSecretValuesSchema.optional(),
+    discoverAuth: z.boolean().optional(),
     /** Also give the new connection to this agent. */
     agentId: id.optional(),
   }),
@@ -147,7 +148,13 @@ export const methods = {
   deleteSkill: { input: rendererLocalSchemas.deleteSkill },
   resetDefaults: { input: rendererLocalSchemas.resetDefaults },
   "mcp.list": { input: rendererMcpSchemas.list, output: z.array(mcpConnectionViewSchema) },
-  "mcp.save": { input: rendererMcpSchemas.save, output: z.object({ id: connectionId }) },
+  "mcp.save": {
+    input: rendererMcpSchemas.save,
+    output: z.union([
+      z.object({ id: connectionId, signInRequired: z.boolean().optional() }),
+      z.object({ credentialsRequired: z.enum(["basic", "bearer", "catalog"]) }),
+    ]),
+  },
   "mcp.delete": { input: rendererMcpSchemas.delete },
   "mcp.setAgent": { input: rendererMcpSchemas.setAgent },
   "mcp.test": { input: rendererMcpSchemas.test, output: mcpConnectionTestSchema },

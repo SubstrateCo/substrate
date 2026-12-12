@@ -12,11 +12,13 @@ import { useId } from "react";
 
 import { mcpErrorMessage } from "./connection-labels";
 import { RedirectUri, TextField } from "./form-fields";
+import { ServerCredentials, type CredentialChallenge } from "./server-credentials";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +35,7 @@ import {
   type McpConnectionDraftErrors,
   type McpValueRow,
 } from "@/lib/agents/mcp/connection-draft";
-import { Plus, X } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 
 const transports = [
   { value: "stdio", label: "Local command" },
@@ -42,6 +44,7 @@ const transports = [
 ] as const;
 
 const authOptions = [
+  { value: "auto", label: "Automatic" },
   { value: "none", label: "None" },
   { value: "oauth", label: "OAuth" },
 ] as const;
@@ -194,6 +197,8 @@ function ValueRows({
 /** Adds a custom server, or edits any saved connection. */
 export function McpConnectionEditor({
   view,
+  challenge,
+  onBack,
   existingIds,
   pending,
   error,
@@ -202,11 +207,17 @@ export function McpConnectionEditor({
   onRestoreFocus,
 }: {
   view?: McpConnectionView;
+  challenge?: CredentialChallenge;
+  onBack: () => void;
   existingIds: readonly string[];
   pending: boolean;
   error?: Error | null;
   onClose: () => void;
-  onSave: (input: { connection: McpConnection; secrets: McpSecretValues }) => void;
+  onSave: (input: {
+    connection: McpConnection;
+    secrets: McpSecretValues;
+    discoverAuth: boolean;
+  }) => void;
   onRestoreFocus?: () => void;
 }) {
   const id = useId();
@@ -220,7 +231,14 @@ export function McpConnectionEditor({
     },
     onSubmit: ({ value }) => {
       const result = connectionFromDraft(value.draft, options);
-      if (result.connection) onSave(result);
+      if (result.connection)
+        onSave({
+          ...result,
+          discoverAuth:
+            value.draft.transport !== "stdio" &&
+            value.draft.auth === "auto" &&
+            !value.draft.headers.length,
+        });
     },
   });
   const draft = useSelector(form.store, (state) => state.values.draft);
@@ -238,15 +256,38 @@ export function McpConnectionEditor({
     onChange: (value: string) => update({ [key]: value }),
   });
   const name = view?.connection.name;
+  const addLabel = draft.transport === "stdio" ? "Add" : "Connect";
   const port = Number(draft.callbackPort.trim());
   const portValid = Number.isInteger(port) && port >= 1024 && port <= 65535;
   const hasClient = !!draft.clientId.trim();
   let secretPlaceholder = "Optional";
   if (keepsSavedClientSecret(draft)) secretPlaceholder = "Saved. Leave blank to keep.";
+  if (challenge && challenge.connection.transport !== "stdio") {
+    const connection = challenge.connection;
+    return (
+      <ServerCredentials
+        scheme={challenge.scheme}
+        url={connection.url}
+        name={connection.name}
+        pending={pending}
+        error={error}
+        onClose={onClose}
+        onRestoreFocus={onRestoreFocus}
+        onBack={onBack}
+        onSubmit={(header, value) =>
+          onSave({
+            connection: { ...connection, secretHeaders: [header] },
+            secrets: { [header]: value },
+            discoverAuth: true,
+          })
+        }
+      />
+    );
+  }
   return (
     <FormDialog
       title={name ? `Edit ${name}` : "Add a custom server"}
-      saveLabel={view ? "Save" : "Add"}
+      saveLabel={view ? "Save" : addLabel}
       size="lg"
       description="Any MCP server that runs on this desktop or on the web. Substrate keeps it on this desktop. Secrets stay in this desktop's vault and never leave it."
       pending={pending}
@@ -290,75 +331,104 @@ export function McpConnectionEditor({
         <TextField
           {...text("url")}
           label="URL"
+          description={
+            draft.auth === "auto" && !draft.headers.length
+              ? "Substrate checks whether you need to sign in."
+              : undefined
+          }
           placeholder="https://mcp.example.com/mcp"
           type="url"
           required
           maxLength={4000}
         />
       )}
-      <ValueRows field={draft.transport === "stdio" ? "environment" : "headers"} {...rows} />
-      {draft.transport !== "stdio" && (
-        <>
-          <FieldSet className="min-w-0">
-            <FieldLegend variant="label">Authentication</FieldLegend>
-            <div className="w-fit">
-              <SegmentedControl
-                aria-label="Authentication"
-                value={draft.auth}
-                options={authOptions}
-                onValueChange={(auth) => update({ auth })}
-              />
-            </div>
-          </FieldSet>
-          {draft.auth === "oauth" && (
-            <div className="min-w-0 rounded-lg border p-4">
+      {draft.transport === "stdio" ? (
+        <ValueRows field="environment" {...rows} />
+      ) : (
+        <Collapsible defaultOpen={draft.auth !== "auto" || !!draft.headers.length}>
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="ghost" size="sm" className="group">
+              <ChevronRight className="group-data-[state=open]:rotate-90" /> Advanced settings
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="grid gap-4">
+              <ValueRows field="headers" {...rows} />
               <FieldSet className="min-w-0">
-                <FieldLegend variant="label">OAuth settings</FieldLegend>
-                <p className="text-sm text-muted-foreground">
-                  Most servers need none of these. Substrate registers itself when you sign in. Fill
-                  these in only if the provider asks for your own OAuth app.
-                </p>
-                <TextField
-                  {...text("clientId", "client-id")}
-                  label="Client ID"
-                  placeholder="Optional"
-                  maxLength={500}
-                />
-                {hasClient && (
-                  <TextField
-                    {...text("clientSecret", "client-secret")}
-                    label="Client secret"
-                    type="password"
-                    placeholder={secretPlaceholder}
-                    maxLength={20000}
+                <FieldLegend variant="label">Authentication</FieldLegend>
+                <div className="w-fit">
+                  <SegmentedControl
+                    aria-label="Authentication"
+                    value={draft.auth}
+                    options={authOptions}
+                    onValueChange={(auth) => update({ auth })}
                   />
-                )}
-                <TextField
-                  {...text("scopes")}
-                  label="Scopes"
-                  description="Separate scopes with spaces. Leave blank to use the server's default."
-                  placeholder="Optional"
-                  maxLength={5000}
-                />
-                <TextField
-                  {...text("callbackPort", "port")}
-                  label="Callback port"
-                  description="Use a fixed port when the provider must match the redirect URI exactly."
-                  placeholder={hasClient ? String(mcpOAuthCallbackPort) : "Any free port"}
-                  inputMode="numeric"
-                  maxLength={5}
-                />
-                {hasClient && (
-                  <RedirectUri
-                    id={`${id}-redirect`}
-                    uri={mcpOAuthRedirectUri(portValid ? port : undefined)}
-                    description="Add this redirect URI to your OAuth app."
-                  />
+                </div>
+                {draft.auth === "auto" && !!draft.headers.length && (
+                  <FieldDescription>
+                    Custom headers replace automatic sign-in detection.
+                  </FieldDescription>
                 )}
               </FieldSet>
+              {draft.auth === "oauth" && (
+                <Collapsible defaultOpen={hasClient || !!draft.scopes || !!draft.callbackPort}>
+                  <CollapsibleTrigger asChild>
+                    <Button type="button" variant="ghost" size="sm" className="group">
+                      <ChevronRight className="group-data-[state=open]:rotate-90" /> Custom OAuth
+                      app (optional)
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <FieldSet className="min-w-0">
+                      <FieldLegend variant="label">OAuth settings</FieldLegend>
+                      <p className="text-sm text-muted-foreground">
+                        Most servers need none of these. Substrate registers itself when you sign
+                        in. Fill these in only if the provider asks for your own OAuth app.
+                      </p>
+                      <TextField
+                        {...text("clientId", "client-id")}
+                        label="Client ID"
+                        placeholder="Optional"
+                        maxLength={500}
+                      />
+                      {hasClient && (
+                        <TextField
+                          {...text("clientSecret", "client-secret")}
+                          label="Client secret"
+                          type="password"
+                          placeholder={secretPlaceholder}
+                          maxLength={20000}
+                        />
+                      )}
+                      <TextField
+                        {...text("scopes")}
+                        label="Scopes"
+                        description="Separate scopes with spaces. Leave blank to use the server's default."
+                        placeholder="Optional"
+                        maxLength={5000}
+                      />
+                      <TextField
+                        {...text("callbackPort", "port")}
+                        label="Callback port"
+                        description="Use a fixed port when the provider must match the redirect URI exactly."
+                        placeholder={hasClient ? String(mcpOAuthCallbackPort) : "Any free port"}
+                        inputMode="numeric"
+                        maxLength={5}
+                      />
+                      {hasClient && (
+                        <RedirectUri
+                          id={`${id}-redirect`}
+                          uri={mcpOAuthRedirectUri(portValid ? port : undefined)}
+                          description="Add this redirect URI to your OAuth app."
+                        />
+                      )}
+                    </FieldSet>
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
             </div>
-          )}
-        </>
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </FormDialog>
   );

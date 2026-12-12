@@ -16,6 +16,7 @@ import { describe, expect, test } from "bun:test";
 const stdio = (overrides: Partial<McpConnectionDraft> = {}): McpConnectionDraft => ({
   ...draftFromConnection(),
   name: "Linear",
+  transport: "stdio",
   command: "npx",
   args: ["-y", "linear-mcp", ""].map((value) => newArgRow(value)),
   ...overrides,

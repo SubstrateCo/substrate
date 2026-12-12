@@ -1,5 +1,6 @@
 import type { McpConnectionTest, McpTransport } from "@substrate/contracts/harness-runtime";
 
+import { extractWWWAuthenticateParams } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import {
@@ -7,7 +8,7 @@ import {
   StdioClientTransport,
 } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { Icon } from "@modelcontextprotocol/sdk/types.js";
 import { Data, Effect } from "effect";
 
@@ -18,7 +19,7 @@ export type ProbeTarget =
 const probeTimeoutMs = 20_000;
 const maxTools = 500;
 
-function transportFor(target: ProbeTarget): Transport {
+function transportFor(target: ProbeTarget, request: FetchLike): Transport {
   if (target.transport === "stdio")
     return new StdioClientTransport({
       command: target.command,
@@ -28,13 +29,14 @@ function transportFor(target: ProbeTarget): Transport {
     });
   const requestInit = { headers: target.headers };
   return target.transport === "http"
-    ? new StreamableHTTPClientTransport(new URL(target.url), { requestInit })
+    ? new StreamableHTTPClientTransport(new URL(target.url), { requestInit, fetch: request })
     : // oxlint-disable-next-line typescript/no-deprecated -- legacy SSE servers still exist; connections can choose this transport.
       new SSEClientTransport(new URL(target.url), {
         requestInit,
+        fetch: request,
         eventSourceInit: {
           fetch: (url, init) =>
-            fetch(url, {
+            request(url, {
               ...init,
               headers: { ...Object.fromEntries(new Headers(init.headers)), ...target.headers },
             }),
@@ -47,6 +49,7 @@ const unauthorized = (text: string) => /\b401\b|unauthori[sz]ed|invalid_token/i.
 
 export interface ProbeResult {
   test: McpConnectionTest;
+  challenge?: ReturnType<typeof extractWWWAuthenticateParams> & { scheme?: string };
   /** The icons the server names in its serverInfo. */
   icons: Icon[];
 }
@@ -57,8 +60,9 @@ async function listTools(
   client: Client,
   target: ProbeTarget,
   signal: AbortSignal,
+  request: FetchLike,
 ): Promise<ProbeResult> {
-  const transport = transportFor(target);
+  const transport = transportFor(target, request);
   await client.connect(transport, { signal, timeout: probeTimeoutMs });
   const tools: { name: string; description?: string }[] = [];
   let cursor: string | undefined;
@@ -80,11 +84,24 @@ async function listTools(
 
 /** Connects like a harness would and lists the server's tools. */
 export function probeConnection(target: ProbeTarget, signal?: AbortSignal): Promise<ProbeResult> {
+  let challenge: ProbeResult["challenge"];
+  const request: FetchLike = async (url, init) => {
+    const response = await fetch(url, init);
+    if (response.status === 401) {
+      const scheme = response.headers
+        .get("www-authenticate")
+        ?.trim()
+        .split(/\s+/, 1)[0]
+        ?.toLowerCase();
+      challenge = { scheme, ...extractWWWAuthenticateParams(response) };
+    }
+    return response;
+  };
   const probe = Effect.acquireUseRelease(
     Effect.sync(() => new Client({ name: "Substrate", version: "1.0.0" })),
     (client) =>
       Effect.tryPromise({
-        try: (signal) => listTools(client, target, signal),
+        try: (signal) => listTools(client, target, signal, request),
         catch: (cause) => new ProbeError({ cause }),
       }).pipe(Effect.timeout(probeTimeoutMs)),
     (client) => Effect.promise(() => client.close().catch(() => {})),
@@ -101,8 +118,9 @@ export function probeConnection(target: ProbeTarget, signal?: AbortSignal): Prom
             };
           const error = failure.cause;
           const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-          if (target.transport !== "stdio" && unauthorized(text))
+          if (target.transport !== "stdio" && (challenge || unauthorized(text)))
             return {
+              challenge,
               test: { status: "sign-in-required", message: "The server asked for a sign-in." },
               icons: [],
             };
