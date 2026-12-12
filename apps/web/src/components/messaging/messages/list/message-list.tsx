@@ -16,10 +16,8 @@ import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-ancho
 import { useMessageRows } from "./use-message-rows";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
-import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
 import { messageRows, timelineRows } from "@/components/messaging/messages/list/message-grouping";
 import { MessageRun } from "@/components/messaging/messages/list/message-run";
-import { messageAuthor } from "@/components/messaging/messages/message-author";
 import {
   HistoryEdgeContent,
   type HistoryEdge,
@@ -236,18 +234,9 @@ export function MessageList({
       else next.delete(id);
       return next;
     });
-  const runAuthors = (authors: Message[]) =>
-    authors.map((author) => ({ key: author.id, actor: messageAuthor(author) }));
-  const settlers = (rows: { message: Message }[]) =>
-    listNames([
-      ...new Set(
-        rows.flatMap(({ message }) => (message.settledByName ? [message.settledByName] : [])),
-      ),
-    ]);
-  const unreadIn = (rows: { message: Message }[]) =>
-    rows.reduce((total, { message }) => total + (unreadReplies?.get(message.id) ?? 0), 0);
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageListRow
+      key={message.id}
       message={message}
       grouped={grouped && !pendingAgentReply(rowStates.get(message.id)?.previousId ?? "")}
       arriving={rowStates.get(message.id)?.arriving ?? false}
@@ -313,38 +302,16 @@ export function MessageList({
                     <span aria-hidden="true" className="h-px flex-1 bg-primary" />
                   </div>
                 )}
-                {entry.kind === "message" && item(entry)}
-                {entry.kind === "settled-run" && (
+                {entry.kind === "message" ? (
+                  item(entry)
+                ) : (
                   <MessageRun
-                    title={
-                      entry.rows.length === 1
-                        ? "1 settled thread"
-                        : `${entry.rows.length} settled threads`
-                    }
-                    description={`Settled by ${settlers(entry.rows)}`}
-                    createdAt={first.createdAt}
-                    authors={runAuthors(entry.authors)}
-                    unread={unreadIn(entry.rows)}
+                    run={entry}
+                    unreadReplies={unreadReplies}
                     open={openRuns.has(entry.id)}
                     onOpenChange={(open) => toggleRun(entry.id, open)}
                   >
-                    {entry.rows.map((row) => (
-                      <Fragment key={row.message.id}>{item(row)}</Fragment>
-                    ))}
-                  </MessageRun>
-                )}
-                {entry.kind === "deleted-run" && (
-                  <MessageRun
-                    title={`${entry.rows.length} deleted messages`}
-                    description={`Deleted by ${actorNames(runAuthors(entry.authors))}`}
-                    createdAt={first.createdAt}
-                    authors={runAuthors(entry.authors)}
-                    open={openRuns.has(entry.id)}
-                    onOpenChange={(open) => toggleRun(entry.id, open)}
-                  >
-                    {entry.rows.map((row) => (
-                      <Fragment key={row.message.id}>{item(row)}</Fragment>
-                    ))}
+                    {entry.rows.map(item)}
                   </MessageRun>
                 )}
               </Fragment>
@@ -365,17 +332,16 @@ export function MessageList({
           )}
         </div>
       )}
-      {showLatest && !unseen && (
+      {((showLatest && !unseen) || showUnread) && (
         <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
-          <Button type="button" variant="outline" size="sm" onClick={scrollToLatest}>
-            <ArrowDown aria-hidden="true" /> Jump to latest
-          </Button>
-        </span>
-      )}
-      {showUnread && (
-        <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
-          <Button type="button" variant="outline" size="sm" onClick={scrollToUnread}>
-            <ArrowUp aria-hidden="true" /> Jump to first unread
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={showUnread ? scrollToUnread : scrollToLatest}
+          >
+            {showUnread ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
+            {showUnread ? "Jump to first unread" : "Jump to latest"}
           </Button>
         </span>
       )}

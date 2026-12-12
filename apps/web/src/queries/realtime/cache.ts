@@ -464,47 +464,36 @@ export function createRealtimeCache({
     });
   }
 
-  function ready(replay: RealtimeReplay | undefined, resumed: boolean) {
+  async function ready(replay: RealtimeReplay | undefined, resumed: boolean) {
     const count = ++readyCount;
-    if (resumed && count > 1 && state === "live") return resume(replay?.changes ?? [], count);
-    expectNoEchoes();
-    messageContextChanged(queryClient);
+    const resume = resumed && count > 1 && state === "live";
+    if (!resume) {
+      expectNoEchoes();
+      messageContextChanged(queryClient);
+    }
     const startedAt = Date.now();
     const readyAt = now();
     transition("ready");
-    const work =
-      count === 1 ? queue.enqueue("sync", (job) => initialSync(job, readyAt, replay)) : resync();
-    return work.then(
-      () => {
-        if (count !== readyCount) return;
-        fullSyncAt = startedAt;
-        transition("synced", startedAt);
-      },
-      (error: Error) => {
-        if (count === readyCount) transition("syncFailed");
-        throw error;
-      },
-    );
+    try {
+      if (resume) {
+        // Use the live path in order, including access checks and duplicate suppression.
+        for (const { ageMs: _ageMs, ...change } of replay?.changes ?? []) await api.receive(change);
+      } else if (count === 1) {
+        await queue.enqueue("sync", (job) => initialSync(job, readyAt, replay));
+      } else await resync();
+    } catch (error) {
+      if (count === readyCount) transition("syncFailed");
+      throw error;
+    }
+    if (count !== readyCount) return;
+    if (!resume) fullSyncAt = startedAt;
+    transition("synced", startedAt);
   }
-  /**
-   * Applies replayed hints in order, through the live path: access hints still recheck access,
-   * and hints this cache already received are skipped by id.
-   */
-  function resume(changes: RealtimeReplay["changes"], count: number) {
-    const startedAt = Date.now();
-    transition("ready");
-    const work = (async () => {
-      for (const { ageMs: _ageMs, ...change } of changes) await api.receive(change);
-    })();
-    return work.then(
-      () => {
-        if (count === readyCount) transition("synced", startedAt);
-      },
-      (error: Error) => {
-        if (count === readyCount) transition("syncFailed");
-        throw error;
-      },
-    );
+  function firstChange(id: string) {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    if (seen.size > 1000) seen.delete(seen.values().next().value!);
+    return true;
   }
   /** Whether a read of the page that the predicate selects started before `cutoff`. */
   function readBefore(cutoff: number, selects: (query: Query) => boolean = () => true) {
@@ -521,13 +510,13 @@ export function createRealtimeCache({
    */
   function replayed(changes: RealtimeReplay["changes"], readyAt: number) {
     const marks: { cutoff: number; touches: (query: Query) => boolean }[] = [];
-    let access = false;
-    let route = false;
+    // Only the newest hint in each group can require a wider recheck.
+    let accessCutoff = 0;
+    let routeCutoff = 0;
     for (const { ageMs, ...event } of changes) {
-      if (seen.has(event.id)) continue;
-      seen.add(event.id);
-      if (seen.size > 1000) seen.delete(seen.values().next().value!);
+      if (!firstChange(event.id)) continue;
       const cutoff = readyAt - ageMs;
+      if (cutoff <= 0) continue;
       const policy = changePolicy(event);
       const lane = policy.lane(event);
       if (lane.kind === "immediate") {
@@ -539,14 +528,19 @@ export function createRealtimeCache({
         ...policy.targets(event, userId),
         ...(policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : []),
       ];
+      const filters = targets.map((target) => queryTargetFilter(target));
       marks.push({
         cutoff,
-        touches: (query) => targets.some((target) => matchQuery(queryTargetFilter(target), query)),
+        touches: (query) => filters.some((filter) => matchQuery(filter, query)),
       });
-      access ||= lane.kind === "access" && readBefore(cutoff, isPrivate);
-      route ||= readsRoute(policy, event) && readBefore(cutoff);
+      if (lane.kind === "access") accessCutoff = Math.max(accessCutoff, cutoff);
+      if (readsRoute(policy, event)) routeCutoff = Math.max(routeCutoff, cutoff);
     }
-    return { marks, access, route };
+    return {
+      marks,
+      access: accessCutoff > 0 && readBefore(accessCutoff, isPrivate),
+      route: routeCutoff > 0 && readBefore(routeCutoff),
+    };
   }
   /**
    * Refreshes what a read sent before ready may have missed. Replay names every change that
@@ -675,9 +669,7 @@ export function createRealtimeCache({
         await queryClient.invalidateQueries(lane.filter);
         return;
       }
-      if (event.organizationId !== organizationId || seen.has(event.id)) return;
-      seen.add(event.id);
-      if (seen.size > 1000) seen.delete(seen.values().next().value!);
+      if (event.organizationId !== organizationId || !firstChange(event.id)) return;
       if (event.domain === "context" || (event.domain === "messaging" && event.scope === "edits"))
         messageContextChanged(queryClient, event.messageId);
       const attention = policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : [];

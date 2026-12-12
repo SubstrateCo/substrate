@@ -7,10 +7,9 @@ import {
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
-import { ConfigurationList } from "./configuration-page";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { GroupTitle } from "@/components/layout/settings-section";
+import { GroupTitle, SettingsList } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
@@ -25,7 +24,6 @@ export function SkillCatalogBrowser({
   searchError,
   selected,
   onSelect,
-  onBack,
   preview,
   previewPending,
   previewError,
@@ -40,8 +38,7 @@ export function SkillCatalogBrowser({
   searching: boolean;
   searchError: string | null;
   selected: { source: string; name?: string } | null;
-  onSelect: (value: { source: string; name?: string }) => void;
-  onBack: () => void;
+  onSelect: (value: { source: string; name?: string } | null) => void;
   preview?: SkillSourcePreview;
   previewPending: boolean;
   previewError: string | null;
@@ -56,11 +53,19 @@ export function SkillCatalogBrowser({
     validators: { onDynamic: skillRepositoryFormSchema },
     onSubmit: ({ value }) => onSelect({ source: skillRepositorySchema.parse(value.repository) }),
   });
-  if (selected)
+  if (selected) {
+    const skills = preview?.skills.filter(
+      (skill) => !selected.name || skill.name === selected.name,
+    );
     return (
       <div className="grid min-w-0 gap-6">
         <div className="grid gap-3">
-          <Button variant="ghost" size="sm" className="justify-self-start" onClick={onBack}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="justify-self-start"
+            onClick={() => onSelect(null)}
+          >
             <ArrowLeft /> Back to search
           </Button>
           <GroupTitle
@@ -80,40 +85,38 @@ export function SkillCatalogBrowser({
           <ContentNotice variant="inline" title="Reading skills from GitHub…" />
         )}
         {previewError && <ContentNotice variant="inline" tone="error" title={previewError} />}
-        {preview && (
-          <ConfigurationList label="Skills from this repository">
-            {preview.skills
-              .filter((skill) => !selected.name || skill.name === selected.name)
-              .map((skill) => {
-                const added = installed.includes(skill.name);
-                return (
-                  <li key={skill.name}>
-                    <Item>
-                      <ItemContent className="min-w-0">
-                        <ItemTitle className="wrap-anywhere">{skill.name}</ItemTitle>
-                        <p className="text-sm text-muted-foreground">{skill.description}</p>
-                      </ItemContent>
-                      <ItemActions>
-                        <PendingButton
-                          size="sm"
-                          pending={installing === skill.name}
-                          disabled={!!installing || added || !available}
-                          onClick={() => onInstall(selected.source, skill.name)}
-                        >
-                          {added ? <Check /> : undefined}
-                          {added ? "Added" : "Add skill"}
-                        </PendingButton>
-                      </ItemActions>
-                    </Item>
-                  </li>
-                );
-              })}
-            {!preview.skills.some((skill) => !selected.name || skill.name === selected.name) && (
+        {skills && (
+          <SettingsList label="Skills from this repository">
+            {skills.map((skill) => {
+              const added = installed.includes(skill.name);
+              return (
+                <li key={skill.name}>
+                  <Item>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="wrap-anywhere">{skill.name}</ItemTitle>
+                      <p className="text-sm text-muted-foreground">{skill.description}</p>
+                    </ItemContent>
+                    <ItemActions>
+                      <PendingButton
+                        size="sm"
+                        pending={installing === skill.name}
+                        disabled={!!installing || added || !available}
+                        onClick={() => onInstall(selected.source, skill.name)}
+                      >
+                        {added ? <Check /> : undefined}
+                        {added ? "Added" : "Add skill"}
+                      </PendingButton>
+                    </ItemActions>
+                  </Item>
+                </li>
+              );
+            })}
+            {!skills.length && (
               <li className="px-3 py-4 text-center text-sm text-muted-foreground">
                 No matching skills in this repository.
               </li>
             )}
-          </ConfigurationList>
+          </SettingsList>
         )}
         <p className="text-xs text-muted-foreground">
           Community skills can contain instructions and scripts. Review the source before adding.
@@ -121,6 +124,7 @@ export function SkillCatalogBrowser({
         </p>
       </div>
     );
+  }
   return (
     <div className="grid min-w-0 gap-6">
       <div className="grid gap-3">
@@ -163,7 +167,7 @@ export function SkillCatalogBrowser({
         />
       )}
       {!searchError && !searching && results.length > 0 && (
-        <ConfigurationList label="Skill search results">
+        <SettingsList label="Skill search results">
           {results.map((skill) => (
             <li key={`${skill.source}/${skill.name}`}>
               <Item>
@@ -182,7 +186,7 @@ export function SkillCatalogBrowser({
               </Item>
             </li>
           ))}
-        </ConfigurationList>
+        </SettingsList>
       )}
       <div className="grid gap-3 border-t pt-6">
         <GroupTitle

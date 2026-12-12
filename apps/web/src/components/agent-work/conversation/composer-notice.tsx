@@ -3,11 +3,12 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { AttentionEntryBody } from "../attention/attention-entry-body";
 import { WorkIndicator } from "../work-ui";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { useVisibleTurns, type TurnVisibility } from "./turn-visibility";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { enterMotion } from "@/components/motion/motion";
@@ -21,45 +22,33 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { attentionAgent, attentionEntries } from "@/lib/agent-work/attention/inbox";
-import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
-import { agentLink, messageLink, type RecordLink } from "@/lib/navigation/record-links";
+import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
+import type { NoticeLine } from "@/lib/agent-work/conversation/composer-notice";
+import { noDesktopLabel } from "@/lib/agent-work/status";
+import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronUp, X } from "lucide-react";
 
-export type ComposerNoticeLine = {
+type ComposerNoticeLine = {
   key: string;
   agentName: string;
   avatar: AgentAvatarCode | null;
-  tone: WorkTone;
-  mood?: WorkMood | null;
-  label: ReactNode;
-  status?: ReactNode;
-  turnId?: string;
-  attentionIds?: string[];
-  link?: { link: RecordLink; label: string };
+  label: string;
+  attentionIds: string[];
 };
-
-function showWork(from: HTMLElement, id: string) {
-  const selector = `[data-turn-status="${CSS.escape(id)}"]`;
-  let pane: HTMLElement | null = from;
-  while (pane && !pane.querySelector('[role="log"]')) pane = pane.parentElement;
-  const target = pane?.querySelector(selector) ?? document.querySelector(selector);
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
-  return !!target;
-}
 
 function NoticePill({
   line,
-  onReview,
+  tone,
+  children,
 }: {
-  line: ComposerNoticeLine;
-  onReview?: (line: ComposerNoticeLine) => void;
+  line: Omit<ComposerNoticeLine, "attentionIds">;
+  children: ReactNode;
+  tone: "attention" | "idle";
 }) {
-  const { turnId } = line;
   return (
     <div
       data-motion-key={line.key}
@@ -72,48 +61,16 @@ function NoticePill({
         <ActorAvatar
           actor={{ kind: "agent", name: line.agentName, avatar: line.avatar }}
           size="xs"
-          mood={line.mood ?? undefined}
         />
-        <WorkIndicator tone={line.tone} />
+        <WorkIndicator tone={tone} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 md:flex-initial md:flex-row md:items-center md:gap-1.5">
         <span className="truncate font-medium text-foreground md:shrink-0">{line.agentName}</span>
-        {line.status ?? (
-          <span className={cn("min-w-0 truncate tabular-nums md:pr-2", toneText[line.tone])}>
-            {line.label}
-          </span>
-        )}
+        <span className={cn("min-w-0 truncate tabular-nums md:pr-2", toneText[tone])}>
+          {line.label}
+        </span>
       </div>
-      {line.attentionIds && onReview && (
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          aria-label={`Review ${line.agentName}’s decisions`}
-          onClick={() => onReview(line)}
-        >
-          Review
-        </Button>
-      )}
-      {line.link && (
-        <Link
-          {...line.link.link}
-          className="flex min-h-11 shrink-0 items-center px-2 font-medium text-primary hover:underline md:min-h-0 md:py-1 md:pr-2 md:pl-0"
-        >
-          {line.link.label}
-        </Link>
-      )}
-      {turnId && (
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          aria-label={`Show ${line.agentName}’s work`}
-          onClick={(event) => showWork(event.currentTarget, turnId)}
-        >
-          Show
-        </Button>
-      )}
+      {children}
     </div>
   );
 }
@@ -122,17 +79,31 @@ function ComposerAttentionStack({
   lines,
   onReview,
   reviewing,
+  desktop,
 }: {
   lines: ComposerNoticeLine[];
   onReview: (line: ComposerNoticeLine) => void;
   reviewing: boolean;
+  desktop: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [pinned, setPinned] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const desktop = useMediaQuery("(min-width: 768px)");
   if (!lines.length) return null;
-  if (lines.length === 1) return <NoticePill line={lines[0]!} onReview={onReview} />;
+  const pills = lines.map((line) => (
+    <NoticePill key={line.key} line={line} tone="attention">
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={`Review ${line.agentName}'s decisions`}
+        onClick={() => onReview(line)}
+      >
+        Review
+      </Button>
+    </NoticePill>
+  ));
+  if (lines.length === 1) return pills;
   return (
     <Collapsible
       open={expanded || reviewing}
@@ -174,9 +145,7 @@ function ComposerAttentionStack({
           aria-label="Agents needing you"
           className="flex max-h-48 flex-col gap-2 overflow-y-auto pb-2 md:max-h-72 md:items-start md:gap-1"
         >
-          {lines.map((line) => (
-            <NoticePill key={line.key} line={line} onReview={onReview} />
-          ))}
+          {pills}
         </div>
       </CollapsibleContent>
       <div className="max-w-full md:w-fit">
@@ -210,19 +179,30 @@ function ComposerAttentionStack({
   );
 }
 
-function ComposerAttentionPanel({
-  selection,
-  open,
-  onClose,
-  onRestoreFocus,
-  children,
+export function ComposerNotice({
+  conversationId,
+  threadId,
+  visibility,
+  avatarOf,
+  offline,
 }: {
-  selection: ComposerNoticeLine | null;
-  open: boolean;
-  onClose: () => void;
-  onRestoreFocus: () => void;
-  children: ReactNode;
+  conversationId: string;
+  threadId: string | null;
+  visibility: TurnVisibility;
+  avatarOf: (agentId: string) => AgentAvatarCode | null;
+  offline: Extract<NoticeLine, { kind: "no_desktop" }>[];
 }) {
+  const stack = useListMotion<HTMLDivElement>("bottom", "drop");
+  const notice = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<ComposerNoticeLine>();
+  const [open, setOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>();
+  const onClose = () => setOpen(false);
+  const review = (line: ComposerNoticeLine) => {
+    setSelection(line);
+    setSelectedId(undefined);
+    setOpen(true);
+  };
   const desktop = useMediaQuery("(min-width: 768px)");
   const { userId, organizationId } = useWorkspaceScope();
   const query = useQuery(needsYouOptions(userId, organizationId));
@@ -231,18 +211,32 @@ function ComposerAttentionPanel({
     query.data,
     useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
   );
-  const [cursor, setCursor] = useState<{ selection: ComposerNoticeLine | null; id: string }>();
-  const selectedId = cursor?.selection === selection ? cursor.id : undefined;
-  const setSelectedId = (id: string) => setCursor({ selection, id });
+  const { visibleIds } = useVisibleTurns(visibility);
+  const all = attentionEntries(query.data, agents);
+  const scoped =
+    threadId === null
+      ? all
+      : all.filter((entry) => {
+          const place = entry.kind === "request" && entry.request.place;
+          return (
+            place &&
+            place.access === "visible" &&
+            place.conversationId === conversationId &&
+            place.threadId === threadId
+          );
+        });
+  const attention = attentionNotices(scoped, visibleIds).map(({ agent, entries }) => ({
+    key: agent.id,
+    agentName: agent.name,
+    avatar: avatarOf(agent.id),
+    label: attentionNoticeLabel(entries),
+    attentionIds: entries.map((entry) => entry.id),
+  }));
   const bodyRef = useRef<HTMLDivElement>(null);
-  const entries = attentionEntries(query.data, agents).filter((entry) =>
-    selection?.attentionIds?.includes(entry.id),
-  );
+  const entries = all.filter((entry) => selection?.attentionIds.includes(entry.id));
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries.at(0);
   const resolved = query.isSuccess && !query.isFetching && !selected;
-  useEffect(() => {
-    if (open && resolved) onClose();
-  }, [open, resolved, onClose]);
+  if (open && resolved) setOpen(false);
   const index = selected ? entries.indexOf(selected) : 0;
   const place = selected?.kind === "request" ? selected.request.place : undefined;
   const payload = selected?.kind === "request" ? selected.request.payload : undefined;
@@ -316,17 +310,9 @@ function ComposerAttentionPanel({
     <>
       <header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
         {desktop ? title : <SheetTitle asChild>{title}</SheetTitle>}
-        <ActionTooltip label="Close decision">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close decision"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </ActionTooltip>
+        <IconAction type="button" label="Close decision" onClick={onClose}>
+          <X aria-hidden="true" />
+        </IconAction>
       </header>
       <div
         ref={bodyRef}
@@ -374,7 +360,9 @@ function ComposerAttentionPanel({
   );
   const restoreFocus = (event: Event) => {
     event.preventDefault();
-    onRestoreFocus();
+    let pane = notice.current?.parentElement;
+    while (pane && !pane.querySelector('[role="log"]')) pane = pane.parentElement;
+    pane?.querySelector<HTMLElement>('[role="textbox"], textarea')?.focus();
   };
   const onOpenChange = (next: boolean) => {
     if (!next) onClose();
@@ -383,6 +371,51 @@ function ComposerAttentionPanel({
     event.preventDefault();
     bodyRef.current?.focus();
   };
+  const hasNotices = offline.length > 0 || attention.length > 0;
+  const children = (
+    <div
+      ref={notice}
+      role="status"
+      aria-label="Agent status"
+      data-slot={hasNotices ? "agent-notice" : undefined}
+      className="peer/agent-notice flex shrink-0 items-end gap-2 px-4"
+    >
+      {hasNotices && (
+        <div className="min-w-0 flex-1">
+          <div
+            ref={stack}
+            className="flex max-h-60 flex-col gap-2 overflow-y-auto pb-1 md:max-h-80 md:items-start md:gap-1"
+          >
+            <ComposerAttentionStack
+              desktop={desktop}
+              lines={attention}
+              onReview={review}
+              reviewing={open}
+            />
+            {offline.map(({ agent: { agentId, name } }) => (
+              <NoticePill
+                key={agentId}
+                tone="idle"
+                line={{
+                  key: agentId,
+                  agentName: name,
+                  avatar: avatarOf(agentId),
+                  label: noDesktopLabel,
+                }}
+              >
+                <Link
+                  {...agentLink(organizationId, agentId, { settings: "running" })}
+                  className="flex min-h-11 shrink-0 items-center px-2 font-medium text-primary hover:underline md:min-h-0 md:py-1 md:pr-2 md:pl-0"
+                >
+                  Choose a desktop
+                </Link>
+              </NoticePill>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
   if (!desktop)
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -419,58 +452,5 @@ function ComposerAttentionPanel({
         {content}
       </PopoverContent>
     </Popover>
-  );
-}
-
-export function ComposerNotice({
-  lines,
-  attention,
-}: {
-  lines: ComposerNoticeLine[];
-  attention: ComposerNoticeLine[];
-}) {
-  const stack = useListMotion<HTMLDivElement>("bottom", "drop");
-  const [selection, setSelection] = useState<ComposerNoticeLine | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const review = (line: ComposerNoticeLine) => {
-    setSelection({ ...line });
-    setPanelOpen(true);
-  };
-  const notice = useRef<HTMLDivElement>(null);
-  const restoreFocus = () => {
-    let pane = notice.current?.parentElement;
-    while (pane && !pane.querySelector('[role="log"]')) pane = pane.parentElement;
-    pane?.querySelector<HTMLElement>('[role="textbox"], textarea')?.focus();
-  };
-  const hasNotices = lines.length > 0 || attention.length > 0;
-  return (
-    <ComposerAttentionPanel
-      selection={selection}
-      open={panelOpen}
-      onClose={() => setPanelOpen(false)}
-      onRestoreFocus={restoreFocus}
-    >
-      <div
-        ref={notice}
-        role="status"
-        aria-label="Agent status"
-        data-slot={hasNotices ? "agent-notice" : undefined}
-        className="peer/agent-notice flex shrink-0 items-end gap-2 px-4"
-      >
-        {hasNotices && (
-          <div className="min-w-0 flex-1">
-            <div
-              ref={stack}
-              className="flex max-h-60 flex-col gap-2 overflow-y-auto pb-1 md:max-h-80 md:items-start md:gap-1"
-            >
-              <ComposerAttentionStack lines={attention} onReview={review} reviewing={panelOpen} />
-              {lines.map((line) => (
-                <NoticePill key={line.key} line={line} />
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </ComposerAttentionPanel>
   );
 }

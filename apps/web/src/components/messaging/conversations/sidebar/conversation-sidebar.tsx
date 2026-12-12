@@ -1,10 +1,5 @@
-import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
-import {
-  canHideConversation,
-  compareSidebarOrder,
-  type SidebarSection,
-} from "@substrate/contracts/messaging/sidebar";
+import { compareSidebarOrder, type SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -16,13 +11,7 @@ import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
 import { ConversationRowActions } from "./conversation-row-actions";
 import { sidebarId } from "./conversation-sidebar-focus";
-import {
-  RowDropEdge,
-  SectionDropZone,
-  SidebarDrag,
-  type DropTarget,
-  type SectionTarget,
-} from "./sidebar-drag";
+import { RowDropEdge, SectionDropZone, SidebarDrag, type DropTarget } from "./sidebar-drag";
 import { MessagesSidebarMenu, NewConversationAction, SectionHeaderMenu } from "./sidebar-menus";
 import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
@@ -96,7 +85,6 @@ type SidebarGroup = {
   key: string;
   label: string;
   items: Conversation[];
-  target: SectionTarget;
   section?: SidebarSection;
   builtIn?: BuiltInSection;
 };
@@ -121,7 +109,6 @@ function sidebarGroups(conversations: Conversation[], sections: SidebarSection[]
       items: conversations
         .filter((conversation) => conversation.sidebarSectionId === section.id)
         .sort(compareSidebarOrder),
-      target: { sectionId: section.id, label: section.name },
       section,
     })),
     ...builtInSections.map((builtIn) => ({
@@ -130,7 +117,6 @@ function sidebarGroups(conversations: Conversation[], sections: SidebarSection[]
       items: conversations
         .filter((conversation) => !filed(conversation) && builtInFor(conversation) === builtIn)
         .sort(compareSidebarOrder),
-      target: { sectionId: null, label: sectionLabels[builtIn] },
       builtIn,
     })),
   ];
@@ -144,7 +130,7 @@ function dropAfter(groups: SidebarGroup[], conversationId: string, target: DropT
   const row = target.row;
   const group = groups.find(
     (candidate) =>
-      candidate.target.sectionId === target.sectionId &&
+      (candidate.section?.id ?? null) === target.sectionId &&
       candidate.items.some((item) => item.id === row?.conversationId),
   );
   if (!row || !group) return undefined;
@@ -201,8 +187,6 @@ export function ConversationSidebar({
   onBackToMessages?: () => void;
   onCreate?: () => void;
 }) {
-  const collapsedSections = usePreference(preferences.conversationSections);
-  const recentCollapsed = collapsedSections.recent === true;
   const showList = state !== "unavailable" && state !== "error";
   const groups = sidebarGroups(conversations, links.organizer.sections);
   const groupActions = ({ section, builtIn }: SidebarGroup) => {
@@ -280,55 +264,24 @@ export function ConversationSidebar({
           renderOverlay={(conversationId) => {
             const conversation = conversations.find((item) => item.id === conversationId);
             return conversation ? (
-              <ConversationDragPreview conversation={conversation} viewerId={links.viewerId} />
+              <div
+                className={cn(
+                  buttonVariants({ variant: "sidebar" }),
+                  "w-56 cursor-grabbing justify-start bg-popover shadow-floating ring-1 ring-foreground/10",
+                )}
+              >
+                <ConversationItemContent conversation={conversation} viewerId={links.viewerId} />
+              </div>
             ) : null;
           }}
         >
           <PageSidebarContent onKeyDown={moveBetweenConversations}>
             {recent.length > 0 && (
-              <Collapsible
-                open={!recentCollapsed}
-                onOpenChange={(open) =>
-                  preferences.conversationSections.write({ ...collapsedSections, recent: !open })
-                }
-                asChild
-              >
-                <section aria-label="Recent conversations" className="md:hidden">
-                  <PageSidebarGroupTitle>
-                    <CollapsibleTrigger asChild>
-                      <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-                        <span>Recent conversations</span>
-                        {recentCollapsed && (
-                          <span className="font-normal tabular-nums">
-                            {recent.length}
-                            <span className="sr-only"> conversations</span>
-                          </span>
-                        )}
-                        <ChevronRight
-                          aria-hidden="true"
-                          className={recentCollapsed ? undefined : "rotate-90"}
-                        />
-                      </Button>
-                    </CollapsibleTrigger>
-                  </PageSidebarGroupTitle>
-                  <CollapsibleContent>
-                    <div className="flex flex-col gap-0.5">
-                      {recent.map((conversation) => (
-                        <ConversationSidebarItem
-                          key={conversation.id}
-                          conversation={conversation}
-                          filed={links.organizer.sections.some(
-                            (section) => section.id === conversation.sidebarSectionId,
-                          )}
-                          recent
-                          sectionLabel="Recent conversations"
-                          {...rowLinks(links, conversation)}
-                        />
-                      ))}
-                    </div>
-                  </CollapsibleContent>
-                </section>
-              </Collapsible>
+              <ConversationSection
+                group={{ key: "recent", label: "Recent conversations", items: recent }}
+                recent
+                {...links}
+              />
             )}
             {invitations}
             {groups.map((group) => (
@@ -349,52 +302,89 @@ export function ConversationSidebar({
 
 function ConversationSection({
   group,
+  recent = false,
   loading,
   actions,
   ...links
 }: ConversationLinks & {
   group: SidebarGroup;
-  loading: boolean;
-  actions: ReactNode;
+  recent?: boolean;
+  loading?: boolean;
+  actions?: ReactNode;
 }) {
   const { items, builtIn, label } = group;
   const collapsedSections = usePreference(preferences.conversationSections);
   const collapsed = collapsedSections[group.key] ?? false;
-  const setCollapsed = (next: boolean) =>
-    preferences.conversationSections.write({ ...collapsedSections, [group.key]: next });
+  if (builtIn === "partner" && !items.length) return null;
+  const onOpenChange = (open: boolean) =>
+    preferences.conversationSections.write({ ...collapsedSections, [group.key]: !open });
+  const row = (conversation: Conversation) => (
+    <ConversationSidebarItem
+      key={conversation.id}
+      conversation={conversation}
+      filed={
+        recent
+          ? links.organizer.sections.some((section) => section.id === conversation.sidebarSectionId)
+          : !!group.section
+      }
+      recent={recent}
+      sectionLabel={label}
+      {...rowLinks(links, conversation)}
+    />
+  );
+  const trigger = (
+    <CollapsibleTrigger asChild>
+      <Button
+        type="button"
+        variant="disclosure"
+        size="xs"
+        className={recent ? "-ml-2" : "-ml-2 max-w-full"}
+      >
+        <span className={recent ? undefined : "truncate"}>{label}</span>
+        {collapsed && items.length > 0 && (
+          <span className="font-normal tabular-nums">
+            {items.length}
+            <span className="sr-only"> conversations</span>
+          </span>
+        )}
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            !collapsed && "rotate-90",
+            !recent && "transition-transform duration-150 ease-out",
+          )}
+        />
+      </Button>
+    </CollapsibleTrigger>
+  );
+  if (recent)
+    return (
+      <Collapsible open={!collapsed} onOpenChange={onOpenChange} asChild>
+        <section aria-label={label} className="md:hidden">
+          <PageSidebarGroupTitle>{trigger}</PageSidebarGroupTitle>
+          <CollapsibleContent>
+            <div className="flex flex-col gap-0.5">{items.map(row)}</div>
+          </CollapsibleContent>
+        </section>
+      </Collapsible>
+    );
   const pinned = collapsed
     ? items.find((conversation) => conversation.id === links.selectedId)
     : undefined;
   const listed = pinned ? items.filter((conversation) => conversation !== pinned) : items;
-  if (builtIn === "partner" && !items.length) return null;
   let empty: string | null = "Drag conversations here";
   if (builtIn === "channel" || builtIn === "dm") empty = emptyLabels[builtIn];
   else if (builtIn) empty = null;
   return (
-    <SectionDropZone id={`section:${group.key}`} target={group.target}>
-      <Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(!open)} asChild>
+    <SectionDropZone
+      id={`section:${group.key}`}
+      target={{ sectionId: group.section?.id ?? null, label }}
+    >
+      <Collapsible open={!collapsed} onOpenChange={onOpenChange} asChild>
         <section aria-label={label} className="group/section">
           <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2 max-md:pr-0">
             <Heading level={2} variant="inherit" className="min-w-0 flex-1">
-              <CollapsibleTrigger asChild>
-                <Button type="button" variant="disclosure" size="xs" className="-ml-2 max-w-full">
-                  <span className="truncate">{label}</span>
-                  {collapsed && items.length > 0 && (
-                    <span className="font-normal tabular-nums">
-                      {items.length}
-                      <span className="sr-only"> conversations</span>
-                    </span>
-                  )}
-                  <ChevronRight
-                    aria-hidden="true"
-                    className={
-                      collapsed
-                        ? "transition-transform duration-150 ease-out"
-                        : "rotate-90 transition-transform duration-150 ease-out"
-                    }
-                  />
-                </Button>
-              </CollapsibleTrigger>
+              {trigger}
             </Heading>
             {group.section ? (
               <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100">
@@ -404,16 +394,7 @@ function ConversationSection({
               actions
             )}
           </div>
-          {pinned && (
-            <div className="mt-0.5">
-              <ConversationSidebarItem
-                conversation={pinned}
-                filed={!!group.section}
-                sectionLabel={label}
-                {...rowLinks(links, pinned)}
-              />
-            </div>
-          )}
+          {pinned && <div className="mt-0.5">{row(pinned)}</div>}
           <CollapsibleContent className="-mx-1 -my-0.5">
             <div className="px-1 py-0.5">
               <div className="mt-0.5 flex flex-col gap-0.5">
@@ -426,15 +407,7 @@ function ConversationSection({
                     <ConversationSidebarLoadingRow />
                   </div>
                 )}
-                {listed.map((conversation) => (
-                  <ConversationSidebarItem
-                    key={conversation.id}
-                    conversation={conversation}
-                    filed={!!group.section}
-                    sectionLabel={label}
-                    {...rowLinks(links, conversation)}
-                  />
-                ))}
+                {listed.map(row)}
               </div>
               {!loading && items.length === 0 && empty && (
                 <div className="px-2 py-1">
@@ -512,13 +485,8 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   return (
     <ConversationRowActions
       conversation={conversation}
-      sections={organizer.sections}
+      organizer={organizer}
       sectionId={sectionId}
-      onMove={(sectionId) => organizer.onMove(conversation.id, sectionId)}
-      onCreate={() => organizer.onCreate(conversation)}
-      onHide={
-        canHideConversation(conversation.kind) ? () => organizer.onHide(conversation) : undefined
-      }
       renderRow={(menuButton) => (
         <div
           ref={drag.ref}
@@ -559,39 +527,24 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   );
 });
 
-function ConversationDragPreview({
-  conversation,
-  viewerId,
-}: {
-  conversation: Conversation;
-  viewerId: string;
-}) {
-  return (
-    <div
-      className={cn(
-        buttonVariants({ variant: "sidebar" }),
-        "w-56 cursor-grabbing justify-start bg-popover shadow-floating ring-1 ring-foreground/10",
-      )}
-    >
-      <ConversationItemContent conversation={conversation} viewerId={viewerId} />
-    </div>
-  );
-}
+type ConversationItemProps = { conversation: Conversation; viewerId: string };
 
-function ConversationItemContent({
-  conversation,
-  viewerId,
-}: {
-  conversation: Conversation;
-  viewerId: string;
-}) {
+function ConversationItemContent({ conversation, viewerId }: ConversationItemProps) {
+  const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
+  const calls = useActorCalls(actorId ? [actorId] : []);
   return (
     <SidebarItemContent
-      icon={<ConversationSidebarIcon conversation={conversation} viewerId={viewerId} />}
+      icon={
+        <ConversationSidebarIcon
+          conversation={conversation}
+          viewerId={viewerId}
+          actorId={actorId}
+        />
+      }
       title={conversationName(conversation)}
       unread={!!conversation.unreadCount}
     >
-      <ConversationCallMark conversation={conversation} viewerId={viewerId} />
+      {actorId && calls[actorId] && <CallMark />}
       {conversation.partner && (conversation.kind !== "channel" || conversation.private) && (
         <ActionTooltip label="Includes people from another organization">
           <span
@@ -612,34 +565,17 @@ function ConversationItemContent({
   );
 }
 
-/** A direct message shows when its other person is in a call. The icon watches their presence. */
-function ConversationCallMark({
-  conversation,
-  viewerId,
-}: {
-  conversation: Conversation;
-  viewerId: string;
-}) {
-  const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
-  const calls = useActorCalls(actorId ? [actorId] : []);
-  return actorId && calls[actorId] ? <CallMark /> : null;
-}
-
 function ConversationSidebarIcon({
   conversation,
   viewerId,
-}: {
-  conversation: Conversation;
-  viewerId: string;
-}) {
-  const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
+  actorId,
+}: ConversationItemProps & { actorId?: string }) {
   const presence = useActorPresence(actorId ? [actorId] : []);
   const agent =
     conversation.kind === "agent_dm"
       ? conversation.members.find((member) => member.type === "agent")
       : undefined;
-  if (agent)
-    return <AgentSidebarAvatar agentId={agent.agentId} avatar={agent.avatar} name={agent.name} />;
+  if (agent) return <AgentSidebarAvatar agent={agent} />;
   if (conversation.kind === "dm" || conversation.kind === "group")
     return (
       <ConversationAvatar
@@ -675,15 +611,8 @@ function ConversationSidebarIcon({
   );
 }
 
-function AgentSidebarAvatar({
-  agentId,
-  avatar,
-  name,
-}: {
-  agentId: string | null;
-  avatar: AgentAvatarCode | null;
-  name: string;
-}) {
+function AgentSidebarAvatar({ agent }: { agent: Conversation["members"][number] }) {
+  const { agentId, avatar, name } = agent;
   const { userId, organizationId } = useWorkspaceScope();
   const realtimeLive = useRealtimeLive(organizationId);
   // Only whether it works: status activity updates every few seconds while it does.

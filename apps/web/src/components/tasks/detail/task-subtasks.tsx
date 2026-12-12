@@ -5,13 +5,13 @@ import { useState } from "react";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { Task } from "../types";
 import { Tag } from "@/components/feedback/badges/tag";
-import { RecordSectionAction, recordRows } from "@/components/layout/record-section";
-import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
+import { recordRows } from "@/components/layout/record-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
-import { ChevronDown, ListTodo, Plus } from "lucide-react";
+import { ChevronDown, ListTodo } from "lucide-react";
 
 export function TaskSubtasks({
   tasks,
@@ -33,22 +33,7 @@ export function TaskSubtasks({
       title="Subtasks"
       aria-label="Subtasks"
       count={tasks.length ? `${completed}/${tasks.length}` : undefined}
-      add={
-        onAdd && (
-          <PanelAddAction
-            label="Add subtask"
-            icon={<ListTodo aria-hidden="true" />}
-            onClick={onAdd}
-          />
-        )
-      }
-      actions={
-        onAdd && (
-          <RecordSectionAction label="Add subtask" onClick={onAdd}>
-            <Plus aria-hidden="true" />
-          </RecordSectionAction>
-        )
-      }
+      create={onAdd && { label: "Add subtask", icon: ListTodo, onClick: onAdd }}
     >
       {!!open.length && <SubtaskRows tasks={open} onSelect={onSelect} />}
       {!!closed.length && (

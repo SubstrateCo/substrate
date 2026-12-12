@@ -26,7 +26,7 @@ export function RecordPersonField({
     <Field>
       <FieldLabel htmlFor={id}>Person</FieldLabel>
       <ActorSelect
-        actors={directory.people.map((person) => ({ ...person, entityId: person.id }))}
+        actors={directory.people}
         value={value || null}
         onChange={(next) => onValueChange(next ?? "")}
         disabled={disabled || directory.pending || !!directory.error}

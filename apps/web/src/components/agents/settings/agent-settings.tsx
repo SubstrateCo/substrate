@@ -1,44 +1,36 @@
 import {
   agentOptionalAppIds,
-  agentTriggers,
+  type AgentRunSettings as RunSettings,
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
 import { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
-import { useQuery } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
 
 import { useId } from "react";
 
 import { AgentAppearance } from "./agent-appearance";
-import { AgentMemory, MemoryLoading } from "./memory/agent-memory";
+import { AgentMemory } from "./memory/agent-memory";
 import { Routines } from "@/components/agent-work/routines/routines";
 import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
-import { WorkRowLoading } from "@/components/agent-work/work-ui";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
-import { ConfigurationListLoading } from "@/components/agents/device/configuration-page";
 import { AgentForm } from "@/components/agents/editors/agent-form";
 import {
   AgentRunSettings,
   AgentWorkingFolder,
-  TriggersGroup,
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { ErrorState } from "@/components/feedback/states/error-state";
 import { PageBody, SidebarNav } from "@/components/layout/page-layout";
 import type { SidebarNavItem } from "@/components/layout/page-layout/sidebar-nav";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,
-  SettingsList,
-  SettingsRow,
   SettingsSection,
   SettingsToggle,
 } from "@/components/layout/settings-section";
 import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
@@ -47,7 +39,6 @@ import {
   type AgentSettingsPage,
 } from "@/lib/agent-work/agent-sections";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import {
   BellRing,
@@ -89,60 +80,6 @@ const appCopy: Record<AgentOptionalAppId, { label: string; description: string }
   tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
   crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
 };
-
-function PageLoading({ page }: { page: AgentSettingsPage }) {
-  switch (page) {
-    case "overview":
-      return (
-        <div className="grid min-w-0 gap-4">
-          <div className="grid gap-2">
-            <span className="text-sm font-medium">Agent name</span>
-            <Skeleton className="h-9 w-full" />
-          </div>
-          <div className="grid gap-2">
-            <span className="text-sm font-medium">Model</span>
-            <Skeleton className="h-14 w-full" />
-          </div>
-          <div className="grid gap-2">
-            <span className="text-sm font-medium">Memory model</span>
-            <Skeleton className="h-14 w-full" />
-          </div>
-          <div className="grid gap-2">
-            <span className="text-sm font-medium">Additional instructions (optional)</span>
-            <Skeleton className="h-32 w-full" />
-          </div>
-        </div>
-      );
-    case "appearance":
-      return <Skeleton className="h-40 w-full" />;
-    case "memory":
-      return <MemoryLoading />;
-    case "running":
-      return (
-        <TriggersGroup>
-          {Object.entries(agentTriggers).map(([kind, meta]) => (
-            <SettingsRow
-              key={kind}
-              label={meta.title}
-              description={meta.description}
-              control={<Skeleton className="h-5 w-9" />}
-            />
-          ))}
-        </TriggersGroup>
-      );
-    case "routines":
-    case "subscriptions":
-      return (
-        <SettingsList>
-          <WorkRowLoading />
-          <WorkRowLoading />
-        </SettingsList>
-      );
-    case "skills":
-    case "mcps":
-      return <ConfigurationListLoading section={page} />;
-  }
-}
 
 function AgentGeneralSettings({
   agent,
@@ -243,7 +180,8 @@ function AgentApps({ agent }: { agent: AgentConfigurationView }) {
  * Narrower panes use the same section menu as workspace settings.
  */
 export function AgentSettings({
-  agentId,
+  agent,
+  runSettings,
   page,
   pageLink,
   onDeleted,
@@ -252,7 +190,8 @@ export function AgentSettings({
   routineDraft,
   onShowAllRoutines,
 }: {
-  agentId: string;
+  agent: AgentConfigurationView;
+  runSettings?: RunSettings;
   page: AgentSettingsPage;
   /** Where each settings page is. Links keep the rest of the location, such as an open thread. */
   pageLink: (page: AgentSettingsPage) => LinkProps;
@@ -264,10 +203,6 @@ export function AgentSettings({
   onShowAllRoutines: () => void;
 }) {
   const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
-  const { userId } = useWorkspaceScope();
-  const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const agent = catalog.data?.agents.find((item) => item.id === agentId);
-  const runSettings = catalog.data?.runSettings.find((item) => item.agentId === agentId);
   const nav: SidebarNavItem[] = agentSettingsPages.map((item) => ({
     key: item,
     label: agentSettingsPageLabels[item],
@@ -276,22 +211,6 @@ export function AgentSettings({
     current: item === page,
   }));
   function pageBody() {
-    if (!agent && catalog.error)
-      return (
-        <ErrorState
-          variant="compact"
-          title="Couldn’t load agent settings"
-          onRetry={() => void catalog.refetch()}
-        />
-      );
-    if (!agent)
-      return (
-        <div role="status" aria-label="Loading agent settings">
-          <div aria-hidden="true">
-            <PageLoading page={page} />
-          </div>
-        </div>
-      );
     const homeDevice = runSettings?.homeDevice ?? null;
     switch (page) {
       case "overview":
@@ -323,28 +242,25 @@ export function AgentSettings({
       case "memory":
         return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
       case "skills":
-        return (
-          <div className="grid min-w-0 gap-6">
-            <AgentApps agent={agent} />
-            <AgentConfiguration
-              key={`${agent.harness}/skills`}
-              agentId={agent.id}
-              harness={agent.harness}
-              section="skills"
-              homeDevice={homeDevice}
-            />
-          </div>
-        );
-      case "mcps":
-        return (
+      case "mcps": {
+        const configuration = (
           <AgentConfiguration
-            key={`${agent.harness}/mcps`}
+            key={`${agent.harness}/${page}`}
             agentId={agent.id}
             harness={agent.harness}
-            section="mcps"
+            section={page}
             homeDevice={homeDevice}
           />
         );
+        return page === "mcps" ? (
+          configuration
+        ) : (
+          <div className="grid min-w-0 gap-6">
+            <AgentApps agent={agent} />
+            {configuration}
+          </div>
+        );
+      }
     }
   }
   return (

@@ -1,9 +1,11 @@
+import { createStoreListeners } from "@/lib/store-listeners";
+
 type SheetEntry = { label: string; transient: boolean; dismiss: () => void };
 export type SheetState = { active?: string; returnLabel?: string };
 
 export function createSheetCoordinator(confirm: () => Promise<boolean>) {
   const entries = new Map<string, SheetEntry>();
-  const listeners = new Set<() => void>();
+  const { subscribe, notify } = createStoreListeners();
   let state: SheetState = {};
   let revision = 0;
   let location: string | undefined;
@@ -17,7 +19,7 @@ export function createSheetCoordinator(confirm: () => Promise<boolean>) {
         ? ([...entries.values()].findLast((entry) => !entry.transient)?.label ?? aside?.label)
         : undefined,
     };
-    listeners.forEach((listener) => listener());
+    notify();
   };
   const dismissTransient = () => {
     for (const [id, entry] of entries) {
@@ -28,12 +30,7 @@ export function createSheetCoordinator(confirm: () => Promise<boolean>) {
   };
   return {
     snapshot: () => state,
-    subscribe(this: void, listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe,
     async open(id: string, entry: SheetEntry) {
       const request = ++revision;
       pending.set(id, { request, entry });

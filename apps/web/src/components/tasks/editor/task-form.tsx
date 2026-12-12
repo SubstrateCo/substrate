@@ -41,6 +41,7 @@ function useTaskForm({
   pending,
   onSubmit,
   onDirtyChange,
+  onEscape,
 }: {
   task?: DescribedTask;
   initialStatus?: Task["status"];
@@ -48,8 +49,9 @@ function useTaskForm({
   pending: boolean;
   onSubmit: (draft: TaskDraft) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onEscape?: () => void;
 }) {
-  return useForm({
+  const form = useForm({
     defaultValues: {
       title: task?.title ?? "",
       description: task?.description ?? "",
@@ -72,29 +74,34 @@ function useTaskForm({
         onDirtyChange(title !== task.title || description !== task.description);
       },
     },
-    onSubmit: ({ value }) => {
+    onSubmit: ({ value: { assignee, dueDate, ...fields } }) => {
       if (pending) return;
       onSubmit({
-        title: value.title,
-        description: value.description,
-        status: value.status,
-        priority: value.priority,
-        assigneeActorEntityId: value.assignee === "unassigned" ? null : value.assignee,
-        dueDate: value.dueDate || null,
-        labelIds: value.labelIds,
+        ...fields,
+        assigneeActorEntityId: assignee === "unassigned" ? null : assignee,
+        dueDate: dueDate || null,
       });
     },
   });
+  const submit = () => {
+    if (!pending) void form.handleSubmit();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      submit();
+    } else if (event.key === "Escape" && !pending && onEscape) {
+      event.preventDefault();
+      onEscape();
+    }
+  };
+  return { form, submit, onKeyDown };
 }
 
-type TaskEditorForm = ReturnType<typeof useTaskForm>;
+type TaskEditorForm = ReturnType<typeof useTaskForm>["form"];
 
 const errorDescription =
   "Couldn’t save this task. Check its fields and make sure the assignee still has project access.";
-
-function isSaveShortcut(event: KeyboardEvent<HTMLElement>) {
-  return event.key === "Enter" && (event.ctrlKey || event.metaKey);
-}
 
 /** Saves through the tasks mutation, and reports the save only if the person stayed on the page. */
 function useTaskSave(onSaved: (id: string) => void) {
@@ -170,7 +177,7 @@ export function TaskCreateForm({
   const pending = save.isPending;
   const attachmentsReady = !uploads.items.length || uploads.ready;
   const assignees = assignableActors(detail);
-  const form = useTaskForm({
+  const { form, submit, onKeyDown } = useTaskForm({
     assignees,
     pending: pending || !attachmentsReady,
     initialStatus,
@@ -187,20 +194,13 @@ export function TaskCreateForm({
         useSourceThreadAsDiscussion: !!discussionSource,
       }),
   });
-  const submit = () => {
-    if (!pending && attachmentsReady) void form.handleSubmit();
-  };
   const parentTitle = detail.tasks.find((task) => task.entityId === parentTaskEntityId)?.title;
   const creationPlace = parentTaskEntityId
     ? `In ${detail.project.name}, under ${parentTitle ?? hiddenTaskInline}`
     : `In ${detail.project.name}`;
   return (
     <FormDialog
-      onKeyDown={(event) => {
-        if (!isSaveShortcut(event)) return;
-        event.preventDefault();
-        submit();
-      }}
+      onKeyDown={onKeyDown}
       pending={pending}
       disabled={!attachmentsReady}
       error={save.error}
@@ -266,22 +266,17 @@ export function TaskEditForm({
   const pending = save.isPending;
   const error = save.error;
   const initial = useRef(task);
-  const form = useTaskForm({
+  const { form, submit, onKeyDown } = useTaskForm({
     task,
     assignees: assignableActors(detail, task.assigneeActorEntityId),
     pending,
     // The form reads its options again after each render, so `task` here is the latest one.
     onSubmit: (draft) => {
       const changes = changedTaskFields(task, {
-        ...draft,
+        ...task,
         title: draft.title === initial.current.title ? task.title : draft.title,
         description:
           draft.description === initial.current.description ? task.description : draft.description,
-        status: task.status,
-        priority: task.priority,
-        assigneeActorEntityId: task.assigneeActorEntityId,
-        dueDate: task.dueDate,
-        labelIds: task.labelIds,
       });
       if (!Object.keys(changes).length) {
         onDone();
@@ -296,19 +291,8 @@ export function TaskEditForm({
       });
     },
     onDirtyChange,
+    onEscape: onDone,
   });
-  const submit = () => {
-    if (!pending) void form.handleSubmit();
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (isSaveShortcut(event)) {
-      event.preventDefault();
-      submit();
-    } else if (event.key === "Escape" && !pending) {
-      event.preventDefault();
-      onDone();
-    }
-  };
   return (
     <form
       aria-label="Edit task"
@@ -341,11 +325,6 @@ export function TaskEditForm({
       </div>
     </form>
   );
-}
-
-function assigneeLabel(value: string | null, actors: ProjectDetail["actors"]) {
-  if (!value) return "Unassigned";
-  return actors.find((actor) => actor.entityId === value)?.name ?? "Former member";
 }
 
 function TaskScheduleFields({
@@ -414,9 +393,7 @@ function TaskScheduleFields({
               >
                 <ActorAvatar actor={actor && actorIdentity(actor)} size="xs" />
                 <span className="min-w-0 flex-1 truncate text-left">
-                  {value && !actor
-                    ? "Former member. Choose someone else."
-                    : assigneeLabel(value, actors)}
+                  {value ? (actor?.name ?? "Former member. Choose someone else.") : "Unassigned"}
                 </span>
               </ActorSelect>
               <FieldError id={`${id}-assignee-error`} errors={field.state.meta.errors} />

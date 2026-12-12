@@ -5,7 +5,6 @@ import type { ProjectDetail, Task } from "../types";
 import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
-const { Button } = await import("@/components/ui/button");
 const { Input } = await import("@/components/ui/input");
 const { Heading } = await import("@/components/ui/heading");
 
@@ -103,29 +102,6 @@ await mock.module("@/components/records/detail/record-detail-layout", () => ({
   ),
   RecordDetailLoading: () => <p role="status">Loading details</p>,
   RecordTitle: ({ name }: { name: string }) => <Heading level={2}>{name}</Heading>,
-}));
-await mock.module("@/components/records/panel/panel-section", () => ({
-  PanelSection: ({
-    children,
-    add,
-    actions,
-    overlay,
-  }: {
-    children: ReactNode;
-    add: ReactNode;
-    actions: ReactNode;
-    overlay: ReactNode;
-  }) => (
-    <section>
-      {add}
-      {actions}
-      {children}
-      {overlay}
-    </section>
-  ),
-  PanelAddAction: ({ label, onClick }: { label: string; onClick: () => void }) => (
-    <Button onClick={onClick}>{label}</Button>
-  ),
 }));
 await mock.module("@/components/records/related/related-records", () => ({
   RelatedRecords: ({

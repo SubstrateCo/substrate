@@ -95,7 +95,7 @@ export function RowDetailsContent({
           <RecordDiscussion entityId={rowId} />
           <RelatedPanel
             entityId={rowId}
-            structure={false}
+            show="links"
             canEdit={atLeast(detail.table.level, "edit")}
           />
           <WorkDiscussions entityId={rowId} label="Linked messages" />

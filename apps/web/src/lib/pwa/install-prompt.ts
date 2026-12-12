@@ -1,3 +1,5 @@
+import { createStoreListeners } from "@/lib/store-listeners";
+
 interface InstallPromptEvent {
   preventDefault(): void;
   prompt(): Promise<void>;
@@ -9,19 +11,11 @@ export function createInstallPrompt(readInstalled: () => Promise<boolean | undef
   let installed = false;
   let checking = true;
   let revision = 0;
-  const listeners = new Set<() => void>();
-  const changed = () => {
-    for (const listener of listeners) listener();
-  };
+  const { subscribe, notify: changed } = createStoreListeners();
   const getSnapshot = () => deferred !== null && !installed && !checking;
   return {
     getSnapshot,
-    subscribe(this: void, listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe,
     capture(event: InstallPromptEvent) {
       // Only our install action opens the dialog, after checking for an existing install.
       event.preventDefault();

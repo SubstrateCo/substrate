@@ -11,6 +11,8 @@ import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import { api } from "../client";
 
 const routes = api["agent-work"];
+const turns = routes.turns[":id"];
+const items = routes.items[":id"];
 
 /**
  * Reads a route whose result holds turn usage. Hono's parsed JSON of the harness usage type is
@@ -20,14 +22,12 @@ const read = <T>(response: Promise<unknown>) =>
   // SAFETY: each caller names the contract type its route returns.
   readResult<T>(response as Promise<never>);
 
-type Scoped<T = object> = ApiInput<T & { organizationId: string }>;
+type Scoped<T> = ApiInput<T & { organizationId: string }>;
 
 export const getAgentActivity = ({
   data: { agentId, organizationId, cursor, since, sessionKind },
   signal,
-}: Scoped<
-  { agentId: string; cursor?: string } & AgentActivityFilters
->): Promise<AgentActivityView> =>
+}: Scoped<{ agentId: string; cursor?: string } & AgentActivityFilters>) =>
   read<AgentActivityView>(
     routes.agents[":id"].activity.$get(
       // The client leaves an undefined cursor out of the query string.
@@ -37,48 +37,39 @@ export const getAgentActivity = ({
   );
 
 export const getConversationWork = ({
-  data: { conversationId, organizationId },
+  data: { conversationId: id, organizationId },
   signal,
-}: Scoped<{ conversationId: string }>): Promise<AgentConversationWorkView> =>
+}: Scoped<{ conversationId: string }>) =>
   read<AgentConversationWorkView>(
     routes.conversations[":id"].work.$get(
-      { param: { id: conversationId }, query: { organizationId } },
+      { param: { id }, query: { organizationId } },
       { init: { signal } },
     ),
   );
 
 export const getTurn = ({
-  data: { turnId, organizationId },
+  data: { turnId: id, organizationId },
   signal,
-}: Scoped<{ turnId: string }>): Promise<AgentWorkTurnView> =>
+}: Scoped<{ turnId: string }>) =>
   read<AgentWorkTurnView>(
-    routes.turns[":id"].$get(
-      { param: { id: turnId }, query: { organizationId } },
-      { init: { signal } },
-    ),
+    turns.$get({ param: { id }, query: { organizationId } }, { init: { signal } }),
   );
 
 export type TurnCommand = "stop" | "retry" | "dismiss" | "start-fresh";
 export type ItemCommand = "send-now" | "resend" | "discard" | "cancel-wake";
 
 export const runTurnCommand = ({
-  data: { turnId, command, organizationId },
+  data: { turnId: id, command, organizationId },
   signal,
-}: Scoped<{ turnId: string; command: TurnCommand }>): Promise<AgentTurnCommandResult> =>
+}: Scoped<{ turnId: string; command: TurnCommand }>) =>
   read<AgentTurnCommandResult>(
-    routes.turns[":id"][command].$post(
-      { param: { id: turnId }, json: { organizationId } },
-      { init: { signal } },
-    ),
+    turns[command].$post({ param: { id }, json: { organizationId } }, { init: { signal } }),
   );
 
 export const runItemCommand = ({
-  data: { itemId, command, organizationId },
+  data: { itemId: id, command, organizationId },
   signal,
-}: Scoped<{ itemId: string; command: ItemCommand }>): Promise<AgentItemCommandResult> =>
+}: Scoped<{ itemId: string; command: ItemCommand }>) =>
   read<AgentItemCommandResult>(
-    routes.items[":id"][command].$post(
-      { param: { id: itemId }, json: { organizationId } },
-      { init: { signal } },
-    ),
+    items[command].$post({ param: { id }, json: { organizationId } }, { init: { signal } }),
   );

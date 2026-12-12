@@ -22,45 +22,17 @@ export function PictureSettings({
   layout?: "card" | "row";
 }) {
   const Frame = layout === "row" ? SettingsDetail : SettingsCard;
+  const framed = layout !== "row";
+  const subject = title.toLowerCase();
   return (
     <Frame title={title} description={description}>
-      <PictureSettingsBody
-        subject={title.toLowerCase()}
-        state={state}
-        onRetry={onRetry}
-        upload={{ ...upload, framed: layout !== "row" }}
-      />
+      {state === "loading" && (
+        <PictureUploadLoading kind={upload.kind} framed={framed} label={`Loading ${subject}`} />
+      )}
+      {(state === "error" || state === "unavailable") && (
+        <ErrorState variant="compact" title={`Couldn’t load the ${subject}`} onRetry={onRetry} />
+      )}
+      {(state === "stale" || state === "ready") && <PictureUpload {...upload} framed={framed} />}
     </Frame>
   );
-}
-
-function PictureSettingsBody({
-  subject,
-  state,
-  onRetry,
-  upload,
-}: {
-  subject: string;
-  state: ResourceStatus;
-  onRetry: () => void;
-  upload: PictureUploadProps;
-}) {
-  switch (state) {
-    case "loading":
-      return (
-        <PictureUploadLoading
-          kind={upload.kind}
-          framed={upload.framed}
-          label={`Loading ${subject}`}
-        />
-      );
-    case "error":
-    case "unavailable":
-      return (
-        <ErrorState variant="compact" title={`Couldn’t load the ${subject}`} onRetry={onRetry} />
-      );
-    case "stale":
-    case "ready":
-      return <PictureUpload {...upload} />;
-  }
 }

@@ -1,20 +1,15 @@
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
-import { useAfterClose } from "./use-after-close";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { Button } from "@/components/ui/button";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import { useAfterClose } from "@/components/messaging/use-after-close";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Archive, Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
-
-// Section tools stay small beside a label, but a finger needs a larger target.
-const smallAction = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
+import { Archive, Plus, Pencil, Trash2 } from "lucide-react";
 
 export function SectionHeaderMenu({
   section,
@@ -30,18 +25,11 @@ export function SectionHeaderMenu({
   const { later, onCloseAutoFocus } = useAfterClose();
   return (
     <DropdownMenu>
-      <ActionTooltip label="Section options">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className={smallAction}
-            aria-label={`Options for ${section.name}`}
-          >
-            <Ellipsis aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-      </ActionTooltip>
+      <MoreActionsTrigger
+        label="Section options"
+        size="icon-xs"
+        aria-label={`Options for ${section.name}`}
+      />
       <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
         <DropdownMenuItem onSelect={() => later(onCreateChannel)}>
           <Plus aria-hidden="true" />
@@ -73,13 +61,7 @@ export function NewConversationAction({ onCreate }: { onCreate: () => void }) {
 export function MessagesSidebarMenu({ onArchived }: { onArchived: () => void }) {
   return (
     <DropdownMenu>
-      <ActionTooltip label="Messages options">
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Messages options">
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
-      </ActionTooltip>
+      <MoreActionsTrigger label="Messages options" />
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={onArchived}>
           <Archive />

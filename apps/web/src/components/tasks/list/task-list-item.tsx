@@ -1,6 +1,8 @@
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
+import { memo } from "react";
+
 import { CompactTaskLabels } from "../labels/compact-task-labels";
 import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
@@ -85,25 +87,31 @@ export function TaskListRowPreview({
   );
 }
 
-/** Props shared by a task's list row and board card. */
-export type TaskItemProps = {
-  task: Task;
+type TaskCues = {
   labels?: readonly ProjectLabel[];
   assignee?: ProjectDetail["actors"][number];
   parentTitle?: string;
   blocked?: boolean;
-  selected: boolean;
-  onSelect: () => void;
-  onStatusChange?: (status: TaskStatus) => void;
-  statusPending?: boolean;
 };
 
-export type TaskRowProps = Omit<TaskItemProps, "onSelect" | "onStatusChange"> & {
+/** Both views pass stable handlers to memoized rows and cards. */
+export type TaskRowsProps = {
+  tasks: Task[];
+  cues: (task: Task) => TaskCues;
+  selectedId: string | null;
   onSelect: (id: string) => void;
+  onCreate?: (status?: TaskStatus) => void;
   onStatusChange?: (taskId: string, status: TaskStatus) => void;
+  statusPending: boolean;
 };
 
-export function TaskListItem({
+export type TaskItemProps = TaskCues &
+  Pick<TaskRowsProps, "onSelect" | "onStatusChange" | "statusPending"> & {
+    task: Task;
+    selected: boolean;
+  };
+
+export const TaskListItem = memo(function TaskListItem({
   task,
   assignee,
   parentTitle,
@@ -111,7 +119,7 @@ export function TaskListItem({
   selected,
   onSelect,
   onStatusChange,
-  statusPending = false,
+  statusPending,
   labels = [],
 }: TaskItemProps) {
   const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
@@ -131,18 +139,13 @@ export function TaskListItem({
       )}
       {...listeners}
     >
-      <TaskStatusMenu
-        status={task.status}
-        title={task.title}
-        onChange={onStatusChange}
-        disabled={statusPending}
-      />
+      <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
       <TaskOpenLink
         focus="inset"
         task={task}
         dragging={isDragging}
         aria-current={selected || undefined}
-        onClick={onSelect}
+        onClick={() => onSelect(task.entityId)}
         // oxlint-disable-next-line shadcn/require-static-classes -- A static layout string shared with the loading rows in project-layout.tsx, so the skeleton lines up with the row.
         className={cn(taskRowContentClassName, "text-left")}
       >
@@ -172,7 +175,7 @@ export function TaskListItem({
       </span>
     </li>
   );
-}
+});
 
 /** A row's title, cues and parent. Active and archived task rows share it. */
 export function TaskRowTitle({
@@ -211,14 +214,12 @@ export function TaskRowTitle({
 }
 
 export function TaskStatusMenu({
-  status,
-  title,
+  task: { entityId, status, title },
   onChange,
   disabled = false,
 }: {
-  status: TaskStatus;
-  title: string;
-  onChange?: (status: TaskStatus) => void;
+  task: Task;
+  onChange?: TaskRowsProps["onStatusChange"];
   disabled?: boolean;
 }) {
   if (!onChange)
@@ -247,7 +248,7 @@ export function TaskStatusMenu({
           value={status}
           onValueChange={(next) => {
             const option = taskStatusOptions.find((candidate) => candidate.value === next);
-            if (option && option.value !== status && !disabled) onChange(option.value);
+            if (option && option.value !== status && !disabled) onChange(entityId, option.value);
           }}
         >
           {taskStatusOptions.map((option) => (

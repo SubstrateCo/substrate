@@ -13,6 +13,7 @@ import { RowAction, RowActions } from "../../layout/actions/row-actions";
 import { AppTable, createAppColumnHelper } from "../../table/index";
 import { invitationDetailColumns } from "./invitation-columns";
 import { InvitationDetails, InvitationSkeleton } from "./invitation-details";
+import { useInvitationRows } from "./use-user-invitations";
 import { isInvitationEmailFailure } from "@/api/auth/error";
 import { getInvitationLink } from "@/api/organizations/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -23,10 +24,7 @@ import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import { Spinner } from "@/components/ui/spinner";
-import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isInvitationExpired } from "@/lib/organizations/invitations";
 import { invitationRoles, type organizationRoles } from "@/lib/organizations/member-policy";
-import { resourceState } from "@/lib/resource-state";
 import { useInvitationMutations } from "@/queries/organizations/invitations/mutations";
 import { invitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { MailX, Send } from "lucide-react";
@@ -58,18 +56,16 @@ export function InvitationManager({
     ...invitationsQueryOptions(organizationId),
     enabled: framed,
   });
-  const now = useExpiryTime(invitationsQuery.data?.map((invitation) => invitation.expiresAt));
+  const invitations = useInvitationRows(invitationsQuery);
   const { invite, cancel } = useInvitationMutations(organizationId);
   const { mutateAsync: readInvitationLink } = useMutation({
     mutationFn: async (invitationId: string) =>
       (await getInvitationLink({ data: { organizationId, invitationId } })).url,
   });
-  const { mutate: sendInvite, reset: resetInvite } = invite;
-  const { mutate: cancelInvite, reset: resetCancel } = cancel;
   const [confirming, setConfirming] = useState<InvitationListItem>();
   const onInvite = (email: string, role: OrganizationRole, resend?: boolean) => {
-    resetCancel();
-    sendInvite(
+    cancel.reset();
+    invite.mutate(
       { email, role, resend },
       {
         onSuccess: () =>
@@ -91,8 +87,8 @@ export function InvitationManager({
     );
   };
   const onCancel = (id: string) => {
-    resetInvite();
-    cancelInvite(id, {
+    invite.reset();
+    cancel.mutate(id, {
       onSuccess: () => toast.success("Invitation canceled."),
       onError: (error) =>
         toast.error(
@@ -100,21 +96,7 @@ export function InvitationManager({
         ),
     });
   };
-  const onCopyLink = async (id: string) => {
-    await navigator.clipboard.writeText(await readInvitationLink(id));
-  };
-  const invitations =
-    resourceState(invitationsQuery).data?.map((invitation) => ({
-      ...invitation,
-      expired: isInvitationExpired(invitation.expiresAt, now),
-    })) ?? emptyInvitations;
   const busy = invite.isPending || cancel.isPending;
-  const actions: InvitationActionProps = {
-    busy,
-    onInvite,
-    onCancel: (id) => setConfirming(invitations.find((invitation) => invitation.id === id)),
-    onCopyLink,
-  };
   const form = (
     <div className="@container">
       <InvitationForm
@@ -144,11 +126,42 @@ export function InvitationManager({
         {form}
       </section>
     );
+  const actions = (invitation: InvitationListItem) => {
+    const { id, email, role, status, expired } = invitation;
+    if (status !== "pending") return null;
+    return (
+      <>
+        {!expired && (
+          <CopyButton
+            grouped
+            size="icon-sm"
+            label={`Copy invite link for ${email}`}
+            successMessage="Invite link copied"
+            errorMessage="Couldn’t copy the invite link"
+            onCopy={async () => navigator.clipboard.writeText(await readInvitationLink(id))}
+          />
+        )}
+        <RowAction
+          label={`Resend invitation to ${email}`}
+          disabled={busy}
+          onClick={() => onInvite(email, role, true)}
+        >
+          <Send aria-hidden="true" />
+        </RowAction>
+        <RowAction
+          destructive
+          label={`Cancel invitation to ${email}`}
+          disabled={busy}
+          onClick={() => setConfirming(invitation)}
+        >
+          <MailX aria-hidden="true" />
+        </RowAction>
+      </>
+    );
+  };
   return (
     <>
-      <SettingsCard title="Invite people">
-        {form}
-      </SettingsCard>
+      <SettingsCard title="Invite people">{form}</SettingsCard>
       <section aria-labelledby="sent-invitations-title" className="space-y-3">
         <GroupTitle id="sent-invitations-title" title="Sent invitations" />
         {cancel.isPending && (
@@ -176,16 +189,14 @@ export function InvitationManager({
           rowActions={{
             label: () => "Invitation actions",
             width: "w-28",
-            render: (invitation) => <InvitationActions invitation={invitation} {...actions} />,
+            render: actions,
           }}
           mobileSkeleton={<InvitationSkeleton />}
           renderMobileRow={(invitation) => (
             <>
               <p className="font-medium wrap-anywhere">{invitation.email}</p>
               <InvitationDetails invitation={invitation} status={invitation.status} />
-              <RowActions label="Invitation actions">
-                <InvitationActions invitation={invitation} {...actions} />
-              </RowActions>
+              <RowActions label="Invitation actions">{actions(invitation)}</RowActions>
             </>
           )}
         />
@@ -210,7 +221,6 @@ export function InvitationManager({
 }
 
 const column = createAppColumnHelper<InvitationListItem>();
-const emptyInvitations: InvitationListItem[] = [];
 
 const columns = column.columns([
   column.accessor("email", {
@@ -223,52 +233,6 @@ const columns = column.columns([
   }),
   ...invitationDetailColumns<InvitationListItem>((invitation) => invitation.status),
 ]);
-
-type InvitationActionProps = {
-  busy: boolean;
-  onInvite: (email: string, role: InvitationListItem["role"], resend?: boolean) => void;
-  onCancel: (id: string) => void;
-  onCopyLink: (id: string) => Promise<void>;
-};
-
-function InvitationActions({
-  invitation,
-  busy,
-  onInvite,
-  onCancel,
-  onCopyLink,
-}: InvitationActionProps & { invitation: InvitationListItem }) {
-  if (invitation.status !== "pending") return null;
-  return (
-    <>
-      {!invitation.expired && (
-        <CopyButton
-          grouped
-          size="icon-sm"
-          label={`Copy invite link for ${invitation.email}`}
-          successMessage="Invite link copied"
-          errorMessage="Couldn’t copy the invite link"
-          onCopy={() => onCopyLink(invitation.id)}
-        />
-      )}
-      <RowAction
-        label={`Resend invitation to ${invitation.email}`}
-        disabled={busy}
-        onClick={() => onInvite(invitation.email, invitation.role, true)}
-      >
-        <Send aria-hidden="true" />
-      </RowAction>
-      <RowAction
-        destructive
-        label={`Cancel invitation to ${invitation.email}`}
-        disabled={busy}
-        onClick={() => onCancel(invitation.id)}
-      >
-        <MailX aria-hidden="true" />
-      </RowAction>
-    </>
-  );
-}
 
 const subgridField = "min-w-0 @2xl:row-span-3 @2xl:grid @2xl:grid-rows-subgrid";
 const emailColumn = "@2xl:col-span-6";
@@ -343,7 +307,9 @@ function InvitationForm({
                     trigger={{
                       id: `${id}-role`,
                       className: "w-full",
-                      "aria-describedby": roleOption.description ? `${id}-role-description` : undefined,
+                      "aria-describedby": roleOption.description
+                        ? `${id}-role-description`
+                        : undefined,
                     }}
                   />
                 </Field>

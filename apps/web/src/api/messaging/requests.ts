@@ -1,69 +1,27 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
-import type {
-  addAgentInput,
-  archiveChannelInput,
-  addDiscussionAgentInput,
-  conversationInput,
-  discussionAgentsInput,
-  removeDiscussionAgentInput,
-  conversationListInput,
-  conversationTargetInput,
-  leaveInput,
-  ownerInput,
-  membersInput,
-  messageInput,
-  messageListInput,
-  profileInput,
-  reactionInput,
-  reactionListInput,
-  removeAgentInput,
-  removeMemberInput,
-  messageTargetInput,
-  messageSummaryInput,
-  editMessageInput,
-  settleMessageInput,
-  moveThreadInput,
-} from "@substrate/contracts/messaging/input";
-import type { workspaceInput } from "@substrate/contracts/workspace";
+import type { reactionListInput } from "@substrate/contracts/messaging/input";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 import type { z } from "zod";
 
 export type Message = Awaited<ReturnType<typeof listMessages>>[number];
 export const recentShareChannels = (signal?: AbortSignal) =>
   readResult(api.messaging["recent-channels"].$get({}, { init: { signal } }));
-export const setChannelArchived = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof archiveChannelInput>>) =>
-  readResult(api.messaging.conversations.archive.$post({ json: data }, { init: { signal } }));
+export const setChannelArchived = jsonRequest(api.messaging.conversations.archive.$post);
 
-export const listConversations = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof conversationListInput>>) =>
-  readResult(api.messaging.conversations.$get({ query: data }, { init: { signal } }));
-export const listMessages = ({ data, signal }: ApiInput<z.input<typeof messageListInput>>) =>
-  readResult(api.messaging.messages.$get({ query: data }, { init: { signal } }));
-export const listMessagePreview = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof conversationTargetInput>>) =>
-  readResult(api.messaging.messages.preview.$get({ query: data }, { init: { signal } }));
-export const createConversation = ({ data, signal }: ApiInput<z.input<typeof conversationInput>>) =>
-  readResult(api.messaging.conversations.$post({ json: data }, { init: { signal } }));
-export const sendMessage = ({ data, signal }: ApiInput<z.input<typeof messageInput>>) =>
-  readResult(api.messaging.messages.$post({ json: data }, { init: { signal } }));
-const getMessageSummary = ({ data, signal }: ApiInput<z.input<typeof messageSummaryInput>>) =>
-  readResult(api.messaging.messages.summary.$get({ query: data }, { init: { signal } }));
+export const listConversations = get(api.messaging.conversations.$get);
+export const listMessages = get(api.messaging.messages.$get);
+export const listMessagePreview = get(api.messaging.messages.preview.$get);
+export const createConversation = jsonRequest(api.messaging.conversations.$post);
+export const sendMessage = jsonRequest(api.messaging.messages.$post);
+const getMessageSummary = get(api.messaging.messages.summary.$get);
 /** A message's reactions and reply count, as a history page shows them. */
 export const loadMessageSummary = (
   organizationId: string,
   conversationId: string,
   messageId: string,
 ) => getMessageSummary({ data: { organizationId, conversationId, messageId } });
-export const toggleReaction = ({ data, signal }: ApiInput<z.input<typeof reactionInput>>) =>
-  readResult(api.messaging.reactions.$post({ json: data }, { init: { signal } }));
+export const toggleReaction = jsonRequest(api.messaging.reactions.$post);
 export const listReactions = ({
   data,
   signal,
@@ -75,72 +33,24 @@ export const listReactions = ({
     ),
   );
 export type Reactor = Awaited<ReturnType<typeof listReactions>>["items"][number];
-export const addMembers = ({ data, signal }: ApiInput<z.input<typeof membersInput>>) =>
-  readResult(api.messaging.members.$post({ json: data }, { init: { signal } }));
-export const addAgent = ({ data, signal }: ApiInput<z.input<typeof addAgentInput>>) =>
-  readResult(api.messaging.agents.add.$post({ json: data }, { init: { signal } }));
-export const removeAgent = ({ data, signal }: ApiInput<z.input<typeof removeAgentInput>>) =>
-  readResult(api.messaging.agents.remove.$post({ json: data }, { init: { signal } }));
-export const listDiscussionAgents = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof discussionAgentsInput>>) =>
-  readResult(api.messaging["discussion-agents"].$get({ query: data }, { init: { signal } }));
-export const addDiscussionAgent = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof addDiscussionAgentInput>>) =>
-  readResult(api.messaging["discussion-agents"].add.$post({ json: data }, { init: { signal } }));
-export const removeDiscussionAgent = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof removeDiscussionAgentInput>>) =>
-  readResult(api.messaging["discussion-agents"].remove.$post({ json: data }, { init: { signal } }));
-export const removeMember = ({ data, signal }: ApiInput<z.input<typeof removeMemberInput>>) =>
-  readResult(api.messaging.members.remove.$post({ json: data }, { init: { signal } }));
-export const editMessage = ({ data, signal }: ApiInput<z.input<typeof editMessageInput>>) =>
-  readResult(api.messaging.messages.edit.$post({ json: data }, { init: { signal } }));
-export const deleteMessage = ({ data, signal }: ApiInput<z.input<typeof messageTargetInput>>) =>
-  readResult(api.messaging.messages.delete.$post({ json: data }, { init: { signal } }));
-export const settleMessage = ({ data, signal }: ApiInput<z.input<typeof settleMessageInput>>) =>
-  readResult(api.messaging.messages.settle.$post({ json: data }, { init: { signal } }));
-export const moveThread = ({ data, signal }: ApiInput<z.input<typeof moveThreadInput>>) =>
-  readResult(api.messaging.messages.move.$post({ json: data }, { init: { signal } }));
-export const getProfile = ({ data, signal }: ApiInput<z.input<typeof profileInput>>) =>
-  readResult(api.messaging.profiles.$get({ query: data }, { init: { signal } }));
+export const addMembers = jsonRequest(api.messaging.members.$post);
+export const addAgent = jsonRequest(api.messaging.agents.add.$post);
+export const removeAgent = jsonRequest(api.messaging.agents.remove.$post);
+export const listDiscussionAgents = get(api.messaging["discussion-agents"].$get);
+export const addDiscussionAgent = jsonRequest(api.messaging["discussion-agents"].add.$post);
+export const removeDiscussionAgent = jsonRequest(api.messaging["discussion-agents"].remove.$post);
+export const removeMember = jsonRequest(api.messaging.members.remove.$post);
+export const editMessage = jsonRequest(api.messaging.messages.edit.$post);
+export const deleteMessage = jsonRequest(api.messaging.messages.delete.$post);
+export const settleMessage = jsonRequest(api.messaging.messages.settle.$post);
+export const moveThread = jsonRequest(api.messaging.messages.move.$post);
+export const getProfile = get(api.messaging.profiles.$get);
 
-export const listManagedConversations = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof workspaceInput>>) =>
-  readResult(api.messaging.conversations.managed.$get({ query: data }, { init: { signal } }));
-export const listManagedMembers = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof conversationTargetInput>>) =>
-  readResult(
-    api.messaging.conversations.managed.members.$get({ query: data }, { init: { signal } }),
-  );
-export const listMembers = ({ data, signal }: ApiInput<z.input<typeof conversationTargetInput>>) =>
-  readResult(api.messaging.conversations.members.$get({ query: data }, { init: { signal } }));
-export const getDeleteImpact = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof conversationTargetInput>>) =>
-  readResult(
-    api.messaging.conversations["delete-impact"].$get({ query: data }, { init: { signal } }),
-  );
-export const joinConversation = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof conversationTargetInput>>) =>
-  readResult(api.messaging.conversations.join.$post({ json: data }, { init: { signal } }));
-export const leaveConversation = ({ data, signal }: ApiInput<z.input<typeof leaveInput>>) =>
-  readResult(api.messaging.conversations.leave.$post({ json: data }, { init: { signal } }));
-export const transferOwnership = ({ data, signal }: ApiInput<z.input<typeof ownerInput>>) =>
-  readResult(api.messaging.conversations.owner.$post({ json: data }, { init: { signal } }));
-export const deleteConversation = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof conversationTargetInput>>) =>
-  readResult(api.messaging.conversations.delete.$post({ json: data }, { init: { signal } }));
+export const listManagedConversations = get(api.messaging.conversations.managed.$get);
+export const listManagedMembers = get(api.messaging.conversations.managed.members.$get);
+export const listMembers = get(api.messaging.conversations.members.$get);
+export const getDeleteImpact = get(api.messaging.conversations["delete-impact"].$get);
+export const joinConversation = jsonRequest(api.messaging.conversations.join.$post);
+export const leaveConversation = jsonRequest(api.messaging.conversations.leave.$post);
+export const transferOwnership = jsonRequest(api.messaging.conversations.owner.$post);
+export const deleteConversation = jsonRequest(api.messaging.conversations.delete.$post);

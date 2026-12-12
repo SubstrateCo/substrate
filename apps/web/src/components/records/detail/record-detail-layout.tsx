@@ -57,6 +57,7 @@ export function RecordDetailLoading({ label }: { label: string }) {
 export type RecordTool = {
   label: string;
   icon: ReactNode;
+  variant?: "destructive";
   onSelect: () => void;
 };
 
@@ -242,16 +243,16 @@ function RecordLoadingStatus({
 export function RecordActionsMenu({
   triggerRef,
   tools,
-  archive,
+  finalAction,
 }: {
   triggerRef: RefObject<HTMLButtonElement | null>;
   tools: RecordTool[];
-  archive: RecordTool | null;
+  finalAction: RecordTool | null;
 }) {
   // A dialog opens after the menu has handed focus back to its trigger, so the dialog returns
   // focus there when it closes instead of to the removed menu item.
   const pending = useRef<(() => void) | null>(null);
-  if (!tools.length && !archive) return null;
+  if (!tools.length && !finalAction) return null;
   function choose(run: () => void) {
     pending.current = run;
   }
@@ -272,8 +273,8 @@ export function RecordActionsMenu({
         {tools.map((tool) => (
           <RecordToolItem key={tool.label} tool={tool} onChoose={choose} />
         ))}
-        {archive && tools.length > 0 && <DropdownMenuSeparator />}
-        {archive && <RecordToolItem tool={archive} onChoose={choose} />}
+        {finalAction && tools.length > 0 && <DropdownMenuSeparator />}
+        {finalAction && <RecordToolItem tool={finalAction} onChoose={choose} />}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -287,7 +288,7 @@ function RecordToolItem({
   onChoose: (run: () => void) => void;
 }) {
   return (
-    <DropdownMenuItem onSelect={() => onChoose(tool.onSelect)}>
+    <DropdownMenuItem variant={tool.variant} onSelect={() => onChoose(tool.onSelect)}>
       {tool.icon}
       {tool.label}
     </DropdownMenuItem>

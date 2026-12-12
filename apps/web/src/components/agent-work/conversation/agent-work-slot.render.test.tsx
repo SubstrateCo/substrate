@@ -35,8 +35,6 @@ function renderer(work: Record<string, Partial<MessageWork>>): AgentWorkRenderer
       slots.hit(messageId);
       return null;
     },
-    mood: (messageId) => view(messageId).mood,
-    pendingReply: () => false,
     pendingKey: "",
     view,
     notice: () => null,

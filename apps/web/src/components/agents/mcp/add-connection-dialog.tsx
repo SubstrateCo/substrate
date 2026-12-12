@@ -13,21 +13,17 @@ import { useId, useState } from "react";
 
 import { matchesSearch } from "../device/configuration-sections";
 import { ConnectionBadge } from "./connection-badge";
-import { SignInBody, SignInFooter, type SignInState } from "./connection-dialogs";
 import { mcpErrorMessage } from "./connection-labels";
 import { RedirectUri, TextField } from "./form-fields";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SettingsNote } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
   DialogBody,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -50,47 +46,15 @@ import { ArrowLeft, Check, Info, Plus } from "lucide-react";
 
 type CatalogCategory = McpCatalogCategory | "all";
 
-type Step =
-  | { kind: "browse" }
-  | { kind: "setup"; entry: McpCatalogEntry }
-  | { kind: "signIn"; entry: McpCatalogEntry };
-
 const card =
   "flex h-full w-full min-w-0 items-start gap-3 rounded-lg border p-3 text-left transition-colors duration-100 motion-reduce:transition-none";
 
-function stepCopy(step: Step) {
-  switch (step.kind) {
-    case "browse":
-      return {
-        title: "Add a connection",
-        description:
-          "Give this agent tools from a service you use. The connection stays on this desktop, and other agents here can use it too.",
-      };
-    case "setup":
-      return {
-        title: `Add ${step.entry.name}`,
-        description: "Choose how to connect. Keys and sign-ins stay on this desktop.",
-      };
-    case "signIn":
-      return {
-        title: `Sign in to ${step.entry.name}`,
-        description: `${step.entry.name} is added. Sign in so the agent can use it.`,
-      };
-  }
-}
-
-function methodLabel(auth: McpCatalogAuth) {
-  switch (auth.type) {
-    case "none":
-      return "Free";
-    case "oauth":
-      return "Browser sign-in";
-    case "oauth-client":
-      return "Your OAuth app";
-    case "token":
-      return auth.label;
-  }
-}
+const methodLabels = {
+  none: "Free",
+  oauth: "Browser sign-in",
+  "oauth-client": "Your OAuth app",
+  token: "API key",
+};
 
 function CatalogCard({
   entry,
@@ -103,9 +67,7 @@ function CatalogCard({
   added: boolean;
   onSelect: () => void;
 }) {
-  const tags = [
-    ...new Set(entry.auth.map((auth) => (auth.type === "token" ? "API key" : methodLabel(auth)))),
-  ];
+  const tags = [...new Set(entry.auth.map((auth) => methodLabels[auth.type]))];
   return (
     <li className="min-w-0">
       <Pressable
@@ -228,43 +190,29 @@ function MethodFields({
   }
 }
 
-/** Pick a catalog entry, set it up and sign in, all in one dialog. */
-export function AddConnectionDialog({
+export function AddConnection({
   addedCatalogIds,
   logos,
   saving,
   saveError,
-  signIn,
   onSave,
   onResetSave,
-  onSignIn,
-  onAdded,
   onCustom,
-  onClose,
-  onRestoreFocus,
 }: {
   addedCatalogIds: ReadonlySet<string>;
   /** Catalog logos as data URIs, by catalog ID. */
   logos?: Readonly<Record<string, string>>;
   saving: boolean;
   saveError: Error | null;
-  signIn: SignInState;
-  /** Saves the connection for this agent and calls back with its ID. */
-  onSave: (input: Omit<McpConnectionSave, "agentId">, onSaved: (id: string) => void) => void;
+  onSave: (input: Omit<McpConnectionSave, "agentId">, name: string, signIn: boolean) => void;
   /** Clears the last save error. */
   onResetSave: () => void;
-  onSignIn: (id: string, name: string) => void;
-  /** A connection that needs no sign-in was added. */
-  onAdded: (name: string) => void;
   onCustom: () => void;
-  onClose: () => void;
-  onRestoreFocus?: () => void;
 }) {
   const id = useId();
-  const [step, setStep] = useState<Step>({ kind: "browse" });
+  const [entry, setEntry] = useState<McpCatalogEntry>();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<CatalogCategory>("all");
-  const entry = step.kind === "browse" ? undefined : step.entry;
   const form = useForm({
     // The setup is one value: its fields send partial changes across the setup.
     defaultValues: { setup: emptyCatalogSetup() },
@@ -275,22 +223,15 @@ export function AddConnectionDialog({
     onSubmit: ({ value }) => {
       const setup = entry && catalogSetup(entry, value.setup);
       if (!entry || !setup?.connection) return;
-      const { signIn: needsSignIn, ...input } = setup;
-      onSave(input, (connectionId) => {
-        if (!needsSignIn) return onAdded(entry.name);
-        setStep({ kind: "signIn", entry });
-        onSignIn(connectionId, entry.name);
-      });
+      const { signIn, ...input } = setup;
+      onSave(input, entry.name, signIn);
     },
   });
   const values = useSelector(form.store, (state) => state.values.setup);
   const errors = useSelector(form.store, (state) => state.errorMap.onDynamic);
   const change = (next: Partial<CatalogSetupValues>) =>
     form.setFieldValue("setup", (current) => ({ ...current, ...next }));
-  const copy = stepCopy(step);
-  const close = () => (step.kind === "signIn" && signIn.pending ? signIn.onCancel() : onClose());
-  const modal = modalDialogProps({ pending: saving, onClose: close, onRestoreFocus });
-  const signsIn = entry && catalogSignsIn(entry.auth[values.method] ?? entry.auth[0]);
+  const auth = entry && (entry.auth[values.method] ?? entry.auth[0]);
   const shown = mcpCatalog.filter(
     (item) =>
       (category === "all" || item.category === category) &&
@@ -303,166 +244,154 @@ export function AddConnectionDialog({
     ...mcpCatalogCategories.map((value) => ({ value, label: value })),
   ];
   return (
-    <Dialog {...modal.root}>
-      <DialogContent size="lg" {...modal.content}>
-        <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
-        </DialogHeader>
-        {step.kind === "browse" && (
-          <DialogBody>
-            <div className="grid min-w-0 gap-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  type="search"
-                  aria-label="Search MCP servers"
-                  placeholder={`Search ${mcpCatalog.length} servers`}
-                  className="min-w-0 flex-1 basis-48"
-                  value={query}
-                  maxLength={120}
-                  onChange={(event) => setQuery(event.target.value)}
+    <>
+      <DialogHeader>
+        <DialogTitle>{entry ? `Add ${entry.name}` : "Add a connection"}</DialogTitle>
+        <DialogDescription>
+          {entry
+            ? "Choose how to connect. Keys and sign-ins stay on this desktop."
+            : "Give this agent tools from a service you use. The connection stays on this desktop, and other agents here can use it too."}
+        </DialogDescription>
+      </DialogHeader>
+      {!entry && (
+        <DialogBody>
+          <div className="grid min-w-0 gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                type="search"
+                aria-label="Search MCP servers"
+                placeholder={`Search ${mcpCatalog.length} servers`}
+                className="min-w-0 flex-1 basis-48"
+                value={query}
+                maxLength={120}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <OptionSelect
+                value={category}
+                options={categories}
+                onChange={setCategory}
+                trigger={{ "aria-label": "Category", className: "max-w-full" }}
+              />
+            </div>
+            <ul aria-label="MCP servers" className="grid min-w-0 gap-2 sm:grid-cols-2">
+              {shown.map((item) => (
+                <CatalogCard
+                  key={item.id}
+                  entry={item}
+                  logo={logos?.[item.id]}
+                  added={addedCatalogIds.has(item.id)}
+                  onSelect={() => {
+                    form.reset({ setup: emptyCatalogSetup() });
+                    onResetSave();
+                    setEntry(item);
+                  }}
                 />
-                <OptionSelect
-                  value={category}
-                  options={categories}
-                  onChange={setCategory}
-                  trigger={{ "aria-label": "Category", className: "max-w-full" }}
+              ))}
+              {shown.length === 0 && (
+                <li className="text-center text-sm text-muted-foreground sm:col-span-2">
+                  No servers match. Add it as a custom server.
+                </li>
+              )}
+              <li className="min-w-0">
+                <Pressable
+                  className={cn(card, "border-dashed hover:bg-row-hover")}
+                  onClick={onCustom}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"
+                  >
+                    <Plus className="size-4" />
+                  </span>
+                  <span className="grid min-w-0 flex-1 gap-1">
+                    <span className="font-medium">Custom server</span>
+                    <span className="text-muted-foreground">
+                      Connect any MCP server by URL or by a command on this desktop.
+                    </span>
+                  </span>
+                </Pressable>
+              </li>
+            </ul>
+          </div>
+        </DialogBody>
+      )}
+      {entry && auth && (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!saving) void form.handleSubmit();
+          }}
+        >
+          <DialogBody>
+            <FieldSet disabled={saving} className="min-w-0">
+              <div className="grid min-w-0 gap-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <ConnectionBadge
+                    entry={entry}
+                    transport={entry.transport}
+                    icon={logos?.[entry.id]}
+                    className="size-10"
+                  />
+                  <div className="grid min-w-0 gap-1">
+                    <p className="text-sm text-muted-foreground">{entry.description}</p>
+                    <p className="text-xs text-muted-foreground">
+                      By {entry.publisher}. <TextLink href={entry.docsUrl}>Read the docs</TextLink>
+                    </p>
+                  </div>
+                </div>
+                {entry.note && <SettingsNote icon={<Info />}>{entry.note}</SettingsNote>}
+                {entry.auth.length > 1 && (
+                  <FieldSet className="min-w-0">
+                    <FieldLegend variant="label">How to connect</FieldLegend>
+                    <div className="max-w-full overflow-x-auto">
+                      <SegmentedControl
+                        aria-label="How to connect"
+                        value={String(values.method)}
+                        options={entry.auth.map((option, index) => ({
+                          value: String(index),
+                          label: option.type === "token" ? option.label : methodLabels[option.type],
+                        }))}
+                        onValueChange={(method) => change({ method: Number(method) })}
+                      />
+                    </div>
+                  </FieldSet>
+                )}
+                <MethodFields
+                  id={id}
+                  entry={entry}
+                  auth={auth}
+                  values={values}
+                  errors={errors}
+                  onChange={change}
                 />
               </div>
-              <ul aria-label="MCP servers" className="grid min-w-0 gap-2 sm:grid-cols-2">
-                {shown.map((item) => (
-                  <CatalogCard
-                    key={item.id}
-                    entry={item}
-                    logo={logos?.[item.id]}
-                    added={addedCatalogIds.has(item.id)}
-                    onSelect={() => {
-                      form.reset({ setup: emptyCatalogSetup() });
-                      onResetSave();
-                      setStep({ kind: "setup", entry: item });
-                    }}
-                  />
-                ))}
-                {shown.length === 0 && (
-                  <li className="text-center text-sm text-muted-foreground sm:col-span-2">
-                    No servers match. Add it as a custom server.
-                  </li>
-                )}
-                <li className="min-w-0">
-                  <Pressable
-                    className={cn(card, "border-dashed hover:bg-row-hover")}
-                    onClick={onCustom}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"
-                    >
-                      <Plus className="size-4" />
-                    </span>
-                    <span className="grid min-w-0 flex-1 gap-1">
-                      <span className="font-medium">Custom server</span>
-                      <span className="text-muted-foreground">
-                        Connect any MCP server by URL or by a command on this desktop.
-                      </span>
-                    </span>
-                  </Pressable>
-                </li>
-              </ul>
-            </div>
+            </FieldSet>
+            {saveError && (
+              <FormMessage
+                error={mcpErrorMessage(saveError, `We couldn't add ${entry.name}. Try again.`)}
+              />
+            )}
           </DialogBody>
-        )}
-        {step.kind === "setup" && (
-          <form
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!saving) void form.handleSubmit();
-            }}
-          >
-            <DialogBody>
-              <FieldSet disabled={saving} className="min-w-0">
-                <div className="grid min-w-0 gap-4">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <ConnectionBadge
-                      entry={step.entry}
-                      transport={step.entry.transport}
-                      icon={logos?.[step.entry.id]}
-                      className="size-10"
-                    />
-                    <div className="grid min-w-0 gap-1">
-                      <p className="text-sm text-muted-foreground">{step.entry.description}</p>
-                      <p className="text-xs text-muted-foreground">
-                        By {step.entry.publisher}.{" "}
-                        <TextLink href={step.entry.docsUrl}>Read the docs</TextLink>
-                      </p>
-                    </div>
-                  </div>
-                  {step.entry.note && (
-                    <SettingsNote icon={<Info />}>{step.entry.note}</SettingsNote>
-                  )}
-                  {step.entry.auth.length > 1 && (
-                    <FieldSet className="min-w-0">
-                      <FieldLegend variant="label">How to connect</FieldLegend>
-                      <div className="max-w-full overflow-x-auto">
-                        <SegmentedControl
-                          aria-label="How to connect"
-                          value={String(values.method)}
-                          options={step.entry.auth.map((option, index) => ({
-                            value: String(index),
-                            label: methodLabel(option),
-                          }))}
-                          onValueChange={(method) => change({ method: Number(method) })}
-                        />
-                      </div>
-                    </FieldSet>
-                  )}
-                  <MethodFields
-                    id={id}
-                    entry={step.entry}
-                    auth={step.entry.auth[values.method] ?? step.entry.auth[0]}
-                    values={values}
-                    errors={errors}
-                    onChange={change}
-                  />
-                </div>
-              </FieldSet>
-              {saveError && (
-                <FormMessage
-                  error={mcpErrorMessage(
-                    saveError,
-                    `We couldn't add ${step.entry.name}. Try again.`,
-                  )}
-                />
-              )}
-            </DialogBody>
-            <DialogFooter className="sm:justify-between">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={saving}
-                onClick={() => {
-                  onResetSave();
-                  setStep({ kind: "browse" });
-                }}
-              >
-                <ArrowLeft />
-                Back
-              </Button>
-              <PendingButton type="submit" pending={saving}>
-                {signsIn ? "Add and sign in" : "Add"}
-              </PendingButton>
-            </DialogFooter>
-          </form>
-        )}
-        {step.kind === "signIn" && (
-          <>
-            <DialogBody>
-              <SignInBody name={step.entry.name} {...signIn} />
-            </DialogBody>
-            <SignInFooter {...signIn} onClose={onClose} />
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+          <DialogFooter className="sm:justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => {
+                onResetSave();
+                setEntry(undefined);
+              }}
+            >
+              <ArrowLeft />
+              Back
+            </Button>
+            <PendingButton type="submit" pending={saving}>
+              {catalogSignsIn(auth) ? "Add and sign in" : "Add"}
+            </PendingButton>
+          </DialogFooter>
+        </form>
+      )}
+    </>
   );
 }

@@ -24,6 +24,17 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { agentFields } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
+import { savedAgentInput } from "@/lib/agents/saved-agent";
+
+const modelFields = [
+  { key: "model", title: "Model", suffix: "model", description: undefined },
+  {
+    key: "memoryModel",
+    title: "Memory model",
+    suffix: "memory-model",
+    description: "The model it uses to review and organize its memory.",
+  },
+] as const;
 
 function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   return (
@@ -97,16 +108,9 @@ export function AgentForm({
     : undefined;
   const formId = useId();
   const defaultValues: SaveAgentInput = {
-    id: agent.id,
-    name: agent.name,
-    instructions: agent.instructions,
-    harness: agent.harness,
-    model: agent.model,
+    ...savedAgentInput(agent, {}),
     memoryModel: agent.memoryModel,
     maxConcurrentTurns: agent.maxConcurrentTurns,
-    enabled: agent.enabled,
-    disabledApps: agent.disabledApps,
-    substrateGuide: agent.substrateGuide,
   };
   const form = useForm({
     defaultValues,
@@ -127,9 +131,6 @@ export function AgentForm({
     >
       {([isSubmitting, dirty]) => {
         const busy = pending || isSubmitting;
-        const submit = () => {
-          if (!busy) return form.handleSubmit();
-        };
         const footer = (
           <SettingsFooter
             dirty={dirty}
@@ -149,7 +150,7 @@ export function AgentForm({
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                void submit();
+                if (!busy) void form.handleSubmit();
               }}
             />
             <UnsavedChangesGuard
@@ -199,50 +200,30 @@ export function AgentForm({
                     )}
                   </form.Subscribe>
                 </SettingsDetail>
-                <form.Subscribe
-                  selector={(state) =>
-                    [state.values.harness, state.values.model, state.values.memoryModel] as const
-                  }
-                >
-                  {([harness, model, memoryModel]) => (
-                    <>
-                      <SettingsDetail title="Model">
-                        <Field>
-                          <FieldLabel htmlFor={`${formId}-model`} className="sr-only">
-                            Model
-                          </FieldLabel>
+                {modelFields.map(({ key, title, description, suffix }) => (
+                  <SettingsDetail key={key} title={title} description={description}>
+                    <Field>
+                      <FieldLabel htmlFor={`${formId}-${suffix}`} className="sr-only">
+                        {title}
+                      </FieldLabel>
+                      <form.Subscribe
+                        selector={({ values }) => [values.harness, values[key]] as const}
+                      >
+                        {([harness, model]) => (
                           <ModelPicker
-                            id={`${formId}-model`}
+                            id={`${formId}-${suffix}`}
                             agentId={agent.id}
                             harness={harness}
                             model={model}
+                            memory={key === "memoryModel"}
                             disabled={busy}
-                            onChange={(value) => form.setFieldValue("model", value)}
+                            onChange={(value) => form.setFieldValue(key, value)}
                           />
-                        </Field>
-                      </SettingsDetail>
-                      <SettingsDetail
-                        title="Memory model"
-                        description="The model it uses to review and organize its memory."
-                      >
-                        <Field>
-                          <FieldLabel htmlFor={`${formId}-memory-model`} className="sr-only">
-                            Memory model
-                          </FieldLabel>
-                          <ModelPicker
-                            id={`${formId}-memory-model`}
-                            agentId={agent.id}
-                            harness={harness}
-                            model={memoryModel}
-                            memory
-                            disabled={busy}
-                            onChange={(value) => form.setFieldValue("memoryModel", value)}
-                          />
-                        </Field>
-                      </SettingsDetail>
-                    </>
-                  )}
-                </form.Subscribe>
+                        )}
+                      </form.Subscribe>
+                    </Field>
+                  </SettingsDetail>
+                ))}
                 <SettingsDetail title="Capacity">
                   <form.Field name="maxConcurrentTurns">
                     {(field) => (

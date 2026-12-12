@@ -2,7 +2,7 @@ import type { HarnessRunStatus, HarnessSignInState } from "@substrate/contracts/
 
 import { useState } from "react";
 
-import { CommandFooter, CommandStatus, OutputLog, type StatusLine } from "../command-output";
+import { CommandFooter, CommandStatus, OutputLog } from "../command-output";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
@@ -21,36 +21,11 @@ import {
   InputOTPSlot,
   InputOTPSeparator,
 } from "@/components/ui/input-otp";
-import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
-import { CircleAlert, CircleCheck, CircleSlash } from "lucide-react";
-
-type SignInStatus = HarnessRunStatus | "starting";
 
 type SignInDialogState = Pick<HarnessSignInState, "type" | "output" | "verification"> & {
-  status: SignInStatus;
+  status: HarnessRunStatus | "starting";
 };
-
-function statusLine(label: string, status: SignInStatus, waiting: string): StatusLine {
-  switch (status) {
-    case "starting":
-      return { icon: <Spinner aria-hidden="true" />, text: `Starting ${label}` };
-    case "running":
-      return { icon: <Spinner aria-hidden="true" />, text: waiting };
-    case "succeeded":
-      return {
-        icon: <CircleCheck aria-hidden="true" className="text-success" />,
-        text: `${label} account connected`,
-      };
-    case "failed":
-      return {
-        icon: <CircleAlert aria-hidden="true" className="text-destructive" />,
-        text: "Couldn’t connect. Check the output and try again.",
-      };
-    case "cancelled":
-      return { icon: <CircleSlash aria-hidden="true" />, text: "Cancelled" };
-  }
-}
 
 function InputLine({
   disabled,
@@ -163,50 +138,38 @@ export function SignInDialog({
 }) {
   const running = state.status === "starting" || state.status === "running";
   const close = running ? onCancel : onClose;
-  const message = (
-    <FormMessage error={error} errorDescription={`We couldn’t reach ${label}. Try again.`} />
-  );
+  const terminal = state.type === "terminal";
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent size="lg">
-        {state.type === "terminal" ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Connect {label}</DialogTitle>
-              <DialogDescription>
-                Open the link below, then paste the code you get.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogBody>
-              <CommandStatus status={statusLine(label, state.status, `Waiting for ${label}`)} />
-              <div className="grid min-w-0 gap-3">
-                <OutputLog output={state.output} label={`${label} sign-in output`} />
-                <InputLine
-                  disabled={state.status !== "running"}
-                  pending={sending}
-                  onSend={onSend}
-                />
-              </div>
-              {message}
-            </DialogBody>
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>Connect {label}</DialogTitle>
-              <DialogDescription>
-                Your credentials stay with {label} on this desktop.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogBody>
-              <CommandStatus status={statusLine(label, state.status, "Finish in your browser")} />
-              {state.verification && (
-                <DeviceVerification verification={state.verification} onOpen={() => onSend("")} />
-              )}
-              {message}
-            </DialogBody>
-          </>
-        )}
+        <DialogHeader>
+          <DialogTitle>Connect {label}</DialogTitle>
+          <DialogDescription>
+            {terminal
+              ? "Open the link below, then paste the code you get."
+              : `Your credentials stay with ${label} on this desktop.`}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <CommandStatus
+            status={state.status}
+            starting={`Starting ${label}`}
+            running={terminal ? `Waiting for ${label}` : "Finish in your browser"}
+            succeeded={`${label} account connected`}
+            failed="Couldn't connect. Check the output and try again."
+          />
+          {terminal ? (
+            <div className="grid min-w-0 gap-3">
+              <OutputLog output={state.output} label={`${label} sign-in output`} />
+              <InputLine disabled={state.status !== "running"} pending={sending} onSend={onSend} />
+            </div>
+          ) : (
+            state.verification && (
+              <DeviceVerification verification={state.verification} onOpen={() => onSend("")} />
+            )
+          )}
+          <FormMessage error={error} errorDescription={`We couldn't reach ${label}. Try again.`} />
+        </DialogBody>
         <DialogFooter>
           <CommandFooter
             status={state.status}

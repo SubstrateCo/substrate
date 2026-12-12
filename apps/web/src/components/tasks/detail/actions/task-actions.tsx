@@ -166,44 +166,6 @@ function TaskActionItem({
   );
 }
 
-function ParentTaskField({
-  parentId,
-  parents,
-  loading,
-  loadError,
-  canEdit,
-  onParentChange,
-  onRetry,
-}: {
-  parentId: string;
-  parents: Task[];
-  loading: boolean;
-  loadError: Error | null;
-  canEdit: boolean;
-  onParentChange: (id: string) => void;
-  onRetry: () => void;
-}) {
-  if (loadError) return <ErrorState title="Couldn’t load destination" onRetry={onRetry} />;
-  if (loading) return <LoadingState label="Loading destination" variant="compact" rows={1} />;
-  if (!canEdit)
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        You need edit access to the destination project.
-      </p>
-    );
-  return (
-    <SelectField
-      label="Parent task"
-      value={parentId}
-      onChange={onParentChange}
-      options={[
-        { value: "none", label: "No parent task" },
-        ...parents.map((task) => ({ value: task.entityId, label: task.title })),
-      ]}
-    />
-  );
-}
-
 function TaskMoveDialog({
   task,
   onClose,
@@ -227,20 +189,46 @@ function TaskMoveDialog({
     archived: !!destinationResource.data?.project.archivedAt,
   });
   if (!source) return null;
-  const excluded = descendantIds(source.tasks, task.entityId).add(task.entityId);
-  const parents =
-    destinationResource.data?.tasks.filter((candidate) => !excluded.has(candidate.entityId)) ?? [];
-  const loading = destination.isPending;
   const loadError = projects.error ?? destination.error;
+  const parentTaskEntityId = parentId === "none" ? null : parentId;
   const unchanged =
-    projectId === task.projectEntityId &&
-    (parentId === "none" ? null : parentId) === task.parentTaskEntityId;
-  const unavailable = loading || !!loadError || !canEdit;
+    projectId === task.projectEntityId && parentTaskEntityId === task.parentTaskEntityId;
+  const unavailable = destination.isPending || !!loadError || !canEdit;
   const canSubmit = !move.isPending && !unchanged && !unavailable;
   const onRetry = () => {
     void projects.refetch();
     void destination.refetch();
   };
+  let parentField;
+  if (loadError) {
+    parentField = <ErrorState title="Couldn’t load destination" onRetry={onRetry} />;
+  } else if (destination.isPending) {
+    parentField = <LoadingState label="Loading destination" variant="compact" rows={1} />;
+  } else if (!canEdit) {
+    parentField = (
+      <p role="status" className="text-sm text-muted-foreground">
+        You need edit access to the destination project.
+      </p>
+    );
+  } else {
+    const excluded = descendantIds(source.tasks, task.entityId).add(task.entityId);
+    const parents =
+      destinationResource.data?.tasks.filter((row) => !excluded.has(row.entityId)) ?? [];
+    parentField = (
+      <SelectField
+        label="Parent task"
+        value={parentId}
+        onChange={(id) => {
+          move.reset();
+          setParentId(id);
+        }}
+        options={[
+          { value: "none", label: "No parent task" },
+          ...parents.map(({ entityId, title }) => ({ value: entityId, label: title })),
+        ]}
+      />
+    );
+  }
   return (
     <FormDialog
       title="Move task"
@@ -261,7 +249,7 @@ function TaskMoveDialog({
             projectEntityId: task.projectEntityId,
             taskEntityId: task.entityId,
             destinationProjectEntityId: projectId,
-            parentTaskEntityId: parentId === "none" ? null : parentId,
+            parentTaskEntityId,
           },
           {
             onSuccess: () =>
@@ -286,18 +274,7 @@ function TaskMoveDialog({
           label: project.name,
         }))}
       />
-      <ParentTaskField
-        parentId={parentId}
-        parents={parents}
-        loading={loading}
-        loadError={loadError}
-        canEdit={canEdit}
-        onParentChange={(id) => {
-          move.reset();
-          setParentId(id);
-        }}
-        onRetry={onRetry}
-      />
+      {parentField}
       {projectId !== task.projectEntityId && (
         <p className="text-sm text-muted-foreground">
           The task, its subtasks, comments, and attachments will use the destination project’s

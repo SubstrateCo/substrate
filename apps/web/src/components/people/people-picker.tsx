@@ -5,15 +5,7 @@ import {
   type PickerPerson,
 } from "@substrate/contracts/people/picker";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
@@ -62,45 +54,6 @@ function suggestionsFor(
   return options;
 }
 
-function pickerInputState({
-  selectedCount,
-  optionCount,
-  query,
-  open,
-  overflowing,
-  disabled,
-  invalid,
-  describedBy,
-  max,
-  limitText,
-  noticeId,
-}: {
-  selectedCount: number;
-  optionCount: number;
-  query: string;
-  open: boolean;
-  overflowing: boolean;
-  disabled: boolean;
-  invalid: boolean;
-  describedBy?: string;
-  max?: number;
-  limitText?: string;
-  noticeId: string;
-}) {
-  const full = max !== undefined && selectedCount >= max;
-  const notice = overflowing && !invalid ? (limitText ?? limitMessage(max ?? 1)) : undefined;
-  const expanded = open && !full && !disabled && (optionCount > 0 || !!query.trim());
-  return {
-    full,
-    notice,
-    expanded,
-    showInput: !full || query !== "",
-    showOptions: expanded && optionCount > 0,
-    description:
-      [describedBy, notice ? noticeId : undefined].filter(Boolean).join(" ") || undefined,
-  };
-}
-
 export function PeoplePicker({
   id,
   people,
@@ -139,26 +92,19 @@ export function PeoplePicker({
   const [overflowing, setOverflowing] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const focusAfterRender = useFocusAfterRender();
   const focusInput = () => focusAfterRender(() => document.getElementById(id));
   const focusLastChip = () =>
     focusAfterRender(() => anchor.current?.querySelector<HTMLElement>("button:last-of-type"));
   const noticeId = `${listId}-limit`;
   const options = suggestionsFor(query, people, agents, value, allowEmail);
-  const { full, notice, expanded, showInput, showOptions, description } = pickerInputState({
-    selectedCount: value.length,
-    optionCount: options.length,
-    query,
-    open,
-    overflowing,
-    disabled,
-    invalid,
-    describedBy,
-    max,
-    limitText,
-    noticeId,
-  });
+  const full = max !== undefined && value.length >= max;
+  const notice = overflowing && !invalid ? (limitText ?? limitMessage(max ?? 1)) : undefined;
+  const description =
+    [describedBy, notice ? noticeId : undefined].filter(Boolean).join(" ") || undefined;
+  const expanded = open && !full && !disabled && (options.length > 0 || !!query.trim());
+  const showInput = !full || query !== "";
+  const showOptions = expanded && options.length > 0;
   const activeIndex = Math.min(active, options.length - 1);
   const optionId = (index: number) => `${listId}-${index}`;
 
@@ -301,7 +247,6 @@ export function PeoplePicker({
       {notice && <FieldError id={noticeId}>{notice}</FieldError>}
       {expanded && (
         <PeopleSuggestions
-          list={list}
           listId={listId}
           options={options}
           optionId={optionId}
@@ -316,7 +261,6 @@ export function PeoplePicker({
 }
 
 function PeopleSuggestions({
-  list,
   listId,
   options,
   optionId,
@@ -325,7 +269,6 @@ function PeopleSuggestions({
   onHover,
   onChoose,
 }: {
-  list: RefObject<HTMLDivElement | null>;
   listId: string;
   options: PickedRecipient[];
   optionId: (index: number) => string;
@@ -342,38 +285,31 @@ function PeopleSuggestions({
           : "No one here matches."}
       </FieldDescription>
     );
-  const indexed = options.map((option, index) => ({ option, index }));
-  const agents = indexed.filter(({ option }) => option.agent);
-  const others = indexed.filter(({ option }) => !option.agent);
-  const people = others.filter(({ option }) => option.person);
-  const invitations = others.filter(({ option }) => !option.person);
-  const renderOption = ({ option, index }: { option: PickedRecipient; index: number }) => {
-    const actor = recipientActor(option);
-    return (
-      <Option
-        key={recipientKey(option)}
-        id={optionId(index)}
-        label={actor?.kind === "agent" ? actorLabel(actor) : undefined}
-        active={index === activeIndex}
-        onHover={() => onHover(index)}
-        onChoose={(keepOpen) => onChoose(option, keepOpen)}
-      >
-        <RecipientOption recipient={option} actor={actor} />
-      </Option>
-    );
-  };
   return (
     <div
-      ref={list}
       id={listId}
       role="listbox"
       aria-label="Suggested people"
       className="grid max-h-64 gap-0.5 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1"
       onMouseDown={(event) => event.preventDefault()}
     >
-      {people.map(renderOption)}
-      {agents.map(renderOption)}
-      {invitations.map(renderOption)}
+      {options.map((option, index) => {
+        const actor = recipientActor(option);
+        return (
+          <div
+            key={recipientKey(option)}
+            id={optionId(index)}
+            role="option"
+            aria-label={actor?.kind === "agent" ? actorLabel(actor) : undefined}
+            aria-selected={index === activeIndex}
+            className="flex min-h-11 min-w-0 cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-row-hover"
+            onPointerMove={() => onHover(index)}
+            onClick={(event) => onChoose(option, event.shiftKey)}
+          >
+            <RecipientOption recipient={option} actor={actor} />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -406,36 +342,6 @@ function RecipientOption({
         Invite <span className="font-medium">{recipient.email}</span>
       </span>
     </>
-  );
-}
-
-function Option({
-  id,
-  label,
-  active,
-  onHover,
-  onChoose,
-  children,
-}: {
-  id: string;
-  label?: string;
-  active: boolean;
-  onHover: () => void;
-  onChoose: (keepOpen: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      id={id}
-      role="option"
-      aria-label={label}
-      aria-selected={active}
-      className="flex min-h-11 min-w-0 cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-row-hover"
-      onPointerMove={onHover}
-      onClick={(event) => onChoose(event.shiftKey)}
-    >
-      {children}
-    </div>
   );
 }
 

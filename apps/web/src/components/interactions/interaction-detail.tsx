@@ -28,7 +28,7 @@ import {
   RecordDetailLoading,
   RecordProperties,
 } from "@/components/records/detail/record-detail-layout";
-import { useFollowUpIds, useFollowUpsEnabled } from "@/components/records/detail/use-follow-ups";
+import { useFollowUps } from "@/components/records/detail/use-follow-ups";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -50,13 +50,12 @@ export function InteractionDetail({
   const { organizationId } = useWorkspaceScope();
   const sheet = usePageSheet();
   const query = useQuery(interactionRecordOptions(organizationId, entityId));
-  const followUps = useFollowUpsEnabled();
+  const followUps = useFollowUps(organizationId, entityId);
   const sectionsPending = useRecordSectionsPending(organizationId, entityId, false, true, {
     discussion: true,
     relatedContext: true,
-    followUps,
+    followUpsPending: followUps.pending,
   });
-  const followUpIds = useFollowUpIds(entityId);
   const state = resourceState(query);
   const data = state.data;
   const apps = useOrganizationApps();
@@ -157,7 +156,7 @@ export function InteractionDetail({
           </RecordProperties>
         }
       >
-        <FollowUps entityId={entityId} canCreate={canEdit} />
+        {followUps.enabled && <FollowUps entityId={entityId} canCreate={canEdit} />}
         <RecordAttachments entityType="contact_interaction" entityId={entityId} canEdit={canEdit} />
         <RecordDiscussion entityId={entityId} />
         <WorkDiscussions
@@ -167,9 +166,9 @@ export function InteractionDetail({
         />
         <RelatedPanel
           entityId={entityId}
-          structure={false}
+          show="links"
           canEdit={canEdit}
-          excludeLinkIds={followUpIds}
+          excludeLinkIds={followUps.ids}
         />
         <RecordActivity entityId={entityId} />
       </RecordDetailLayout>

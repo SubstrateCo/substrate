@@ -42,26 +42,12 @@ type GridEditing = {
   onSave: SaveCell;
 };
 const GridContext = createContext<GridEditing | null>(null);
-function useGrid() {
+function TypedValueCell({ row, column }: { row: { original: DataRow }; column: { id: string } }) {
   const grid = useContext(GridContext);
   if (!grid) throw new Error("Table cells require a table grid.");
-  return grid;
-}
-function TypedValueCell({ row, column }: { row: { original: DataRow }; column: { id: string } }) {
-  const grid = useGrid();
   const definition = grid.columns.get(column.id);
   if (!definition) return null;
-  return (
-    <EditableCell
-      column={definition}
-      row={row.original}
-      actors={grid.actors}
-      names={grid.names}
-      schemaVersion={grid.schemaVersion}
-      editable={grid.editable}
-      onSave={grid.onSave}
-    />
-  );
+  return <EditableCell column={definition} row={row.original} grid={grid} />;
 }
 function PrimaryHeader({ name }: { name: string }) {
   return (
@@ -98,20 +84,12 @@ export function TableGrid({
   onSave,
   onOpen,
   onDelete,
-  loading,
-  fetching,
-  error,
-  onRetry,
-  pagination,
-}: {
+  ...table
+}: Pick<GridEditing, "actors" | "schemaVersion" | "editable" | "onSave"> & {
   columns: TableColumn[];
   /** The column whose cells title the rows; its header is marked. */
   primaryColumnId: string | null;
   rows: DataRow[];
-  actors: TableActor[];
-  schemaVersion: number;
-  editable: boolean;
-  onSave: SaveCell;
   onOpen: (row: DataRow) => void;
   onDelete: (row: DataRow) => void;
   loading: boolean;
@@ -133,11 +111,7 @@ export function TableGrid({
         columns={definitions}
         data={rows}
         getRowId={(row) => row.entityId}
-        loading={loading}
-        fetching={fetching}
-        error={error}
-        onRetry={onRetry}
-        pagination={pagination}
+        {...table}
         empty={{
           icon: Table2,
           title: "No rows to show",
@@ -205,19 +179,11 @@ function draftValue(column: TableColumn, value: CellValue | undefined): CellValu
 function EditableCell({
   column,
   row,
-  actors,
-  names,
-  schemaVersion,
-  editable,
-  onSave,
+  grid: { actors, names, schemaVersion, editable, onSave },
 }: {
   column: TableColumn;
   row: DataRow;
-  actors: TableActor[];
-  names: ReadonlyMap<string, string>;
-  schemaVersion: number;
-  editable: boolean;
-  onSave: SaveCell;
+  grid: GridEditing;
 }) {
   const value = row.values[column.id];
   const [draft, setDraft] = useState<CellDraft | null>(null);
@@ -241,6 +207,10 @@ function EditableCell({
       : text === notSetText;
   const hasLink = column.type === "url" && !!value;
   const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);
+  const loadDraft = () => {
+    setDraft({ value: writtenCellValue(value), version: row.version, schemaVersion });
+    save.reset();
+  };
   if (column.type === "checkbox")
     return (
       <Checkbox
@@ -280,14 +250,7 @@ function EditableCell({
           // A blank cell is a whole-width target that shows on hover and focus.
           className={empty ? "w-full" : "max-w-full justify-start"}
           aria-label={`Edit ${column.name}: ${text}`}
-          onClick={() => {
-            setDraft({
-              value: writtenCellValue(value),
-              version: row.version,
-              schemaVersion,
-            });
-            save.reset();
-          }}
+          onClick={loadDraft}
         >
           {/* A blank line keeps an empty cell as tall as a filled one. */}
           {empty && <span aria-hidden="true">{" "}</span>}
@@ -340,18 +303,7 @@ function EditableCell({
                   This row or its schema changed. Your draft has not been saved. Current value:{" "}
                   {text}
                 </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setDraft({
-                      value: writtenCellValue(value),
-                      version: row.version,
-                      schemaVersion,
-                    });
-                    save.reset();
-                  }}
-                >
+                <Button type="button" variant="outline" onClick={loadDraft}>
                   Discard draft and load latest
                 </Button>
               </div>
@@ -370,7 +322,7 @@ function CellEditor({
   actors,
   onChange,
 }: {
-  column: TableColumn;
+  column: Exclude<TableColumn, { type: "checkbox" }>;
   value: CellValue | undefined;
   /** A record cell's saved references, which label the IDs it already holds. */
   references: RecordReference[];
@@ -387,55 +339,8 @@ function CellEditor({
         onChange={onChange}
       />
     );
-  if (column.type === "checkbox")
-    return (
-      <Label>
-        <Checkbox checked={value === true} onCheckedChange={(value) => onChange(value === true)} />
-        {column.name}
-      </Label>
-    );
   if (column.type === "date")
     return <DateField label={column.name} value={String(value ?? "")} onChange={onChange} />;
-  if (column.type === "datetime" && mobile) {
-    const date = value ? new Date(String(value)) : undefined;
-    const local = date
-      ? new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 23)
-      : "";
-    return (
-      <div className="grid gap-2">
-        <Label htmlFor="cell-value">{column.name}</Label>
-        <Input
-          id="cell-value"
-          autoFocus
-          type="datetime-local"
-          step="0.001"
-          value={local}
-          onChange={(event) =>
-            onChange(event.target.value ? new Date(event.target.value).toISOString() : "")
-          }
-        />
-        <p className="text-sm text-muted-foreground">Uses your local time zone.</p>
-      </div>
-    );
-  }
-  if (column.type === "select")
-    return (
-      <div className="grid gap-2">
-        <Label htmlFor="cell-value">{column.name}</Label>
-        <NativeSelect
-          id="cell-value"
-          value={String(value ?? "")}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <NativeSelectOption value="">Not set</NativeSelectOption>
-          {column.options.map((option) => (
-            <NativeSelectOption key={option.id} value={option.id}>
-              {option.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-    );
   if (column.type === "actor")
     return (
       <ActorCellEditor
@@ -468,34 +373,50 @@ function CellEditor({
       </div>
     );
   }
-  let inputType = "text";
-  if (column.type === "number") inputType = "number";
-  if (column.type === "url") inputType = "url";
+  const local = column.type === "datetime" && mobile;
+  const date = local && value ? new Date(String(value)) : undefined;
+  const input = {
+    id: "cell-value",
+    value: date
+      ? new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 23)
+      : String(value ?? ""),
+    onChange: ({ target }: { target: { value: string } }) =>
+      onChange(local && target.value ? new Date(target.value).toISOString() : target.value),
+  };
+  let control;
+  if (column.type === "select")
+    control = (
+      <NativeSelect {...input}>
+        <NativeSelectOption value="">Not set</NativeSelectOption>
+        {column.options.map((option) => (
+          <NativeSelectOption key={option.id} value={option.id}>
+            {option.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    );
+  else if (column.type === "text" && column.multiline)
+    control = <Textarea {...input} autoFocus maxLength={10_000} />;
+  else if (local) control = <Input {...input} autoFocus type="datetime-local" step="0.001" />;
+  else
+    control = (
+      <Input
+        {...input}
+        autoFocus
+        type={column.type === "datetime" ? "text" : column.type}
+        step={column.type === "number" ? "any" : undefined}
+        placeholder={column.type === "datetime" ? "2026-12-02T09:00:00+02:00" : undefined}
+      />
+    );
   return (
     <div className="grid gap-2">
-      <Label htmlFor="cell-value">{column.name}</Label>
-      {column.type === "text" && column.multiline ? (
-        <Textarea
-          id="cell-value"
-          autoFocus
-          value={String(value ?? "")}
-          maxLength={10_000}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      ) : (
-        <Input
-          id="cell-value"
-          autoFocus
-          type={inputType}
-          step={column.type === "number" ? "any" : undefined}
-          placeholder={column.type === "datetime" ? "2026-12-02T09:00:00+02:00" : undefined}
-          value={String(value ?? "")}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
+      <Label htmlFor={input.id}>{column.name}</Label>
+      {control}
       {column.type === "datetime" && (
         <p className="text-sm text-muted-foreground">
-          Use an ISO date and time with a time-zone offset.
+          {local
+            ? "Uses your local time zone."
+            : "Use an ISO date and time with a time-zone offset."}
         </p>
       )}
     </div>

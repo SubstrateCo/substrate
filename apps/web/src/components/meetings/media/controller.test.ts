@@ -45,13 +45,6 @@ function stream(track: Track): MediaStream {
   // SAFETY: The controller reads only tracks from capture streams.
   return { getTracks: () => [track.asTrack()] } as MediaStream;
 }
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 interface FakeTransceiver {
   mid: string;
   currentDirection: string | null;
@@ -333,28 +326,19 @@ test("prejoin capture stays local until admission and authorized demand", async 
 
 test("receiver readiness is committed before creating SDK subscriptions", async () => {
   const f = fixture();
-  const demand = deferred<void>();
+  const demand = Promise.withResolvers<void>();
   f.signaling.setReceiverDemand = mock(() => demand.promise);
-  const publication: RemotePublication = {
-    enabled: true,
-    id: "pub",
-    participantId: "other",
-    source: "camera",
-    media: { sessionId: "native-session", trackName: "native-camera", location: "remote" },
-  };
-  const pending = f.controller.setSubscriptions([publication], [publication]);
+  const pending = f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
   await Promise.resolve();
   expect(f.instances).toHaveLength(0);
   demand.resolve();
   await pending;
-  expect(f.instances[0]!.pulls[0]!.metadata).toEqual(publication.media);
+  expect(f.instances[0]!.pulls[0]!.metadata).toEqual(remoteCamera.media);
 });
 
 test("withdrawing demand replaces content without closing the publication or stopping preview", async () => {
   const f = fixture();
-  await f.controller.setIntent("camera", true);
-  await f.controller.updateDemand(videoDemand);
-  f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
+  await publishCamera(f);
   expect(f.controller.getSnapshot().local.camera.published).toBe(true);
   await f.controller.updateDemand(noDemand);
   expect(f.instances[0]!.pushes[0]!.closed).toBe(false);
@@ -379,9 +363,7 @@ test("device replacement feeds the existing SDK publication, retaining native MI
 
 test("a failed camera switch does not reset healthy media or stop the current camera", async () => {
   const f = fixture();
-  await f.controller.setIntent("camera", true);
-  await f.controller.updateDemand(videoDemand);
-  f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
+  await publishCamera(f);
   f.devices.getUserMedia.mockRejectedValueOnce(new DOMException("Busy", "NotReadableError"));
   const error = await f.controller.setDevice("camera", "camera-b").catch((error: Error) => error);
   expect(error).toBeInstanceOf(DOMException);
@@ -424,34 +406,21 @@ test("a capture mute before metadata retains the pending publication and unmute 
 
 test("quality changes retain the existing playing subscription", async () => {
   const f = fixture();
-  const publication: RemotePublication = {
-    enabled: true,
-    id: "pub",
-    participantId: "other",
-    source: "camera",
-    media: { sessionId: "native-session", trackName: "native-camera", location: "remote" },
-  };
-  await f.controller.setSubscriptions([{ ...publication, quality: "low" }], [publication]);
+  await f.controller.setSubscriptions([{ ...remoteCamera, quality: "low" }], [remoteCamera]);
   const track = new Track();
   f.instances[0]!.pulls[0]!.output.next(track.asTrack());
-  await f.controller.setSubscriptions([{ ...publication, quality: "high" }], [publication]);
+  await f.controller.setSubscriptions([{ ...remoteCamera, quality: "high" }], [remoteCamera]);
   expect(f.instances[0]!.pulls).toHaveLength(1);
   expect(f.instances[0]!.pulls[0]!.qualities).toEqual(["l", "h"]);
   expect(f.controller.getSnapshot().remote[0]!.track).toBe(track.asTrack());
-  await f.controller.setSubscriptions([], [publication]);
+  await f.controller.setSubscriptions([], [remoteCamera]);
   expect(track.enabled).toBe(false);
   expect(f.controller.getSnapshot().remote).toEqual([]);
 });
 
 test("a republished source closes its old pull and keeps the old frame until the new track arrives", async () => {
   const f = fixture();
-  const publication: RemotePublication = {
-    enabled: true,
-    id: "old",
-    participantId: "other",
-    source: "camera",
-    media: { sessionId: "native-session", trackName: "native-camera", location: "remote" },
-  };
+  const publication = { ...remoteCamera, id: "old" };
   await f.controller.setSubscriptions([publication], [publication]);
   const track = new Track();
   f.instances[0]!.pulls[0]!.output.next(track.asTrack());
@@ -482,14 +451,7 @@ test("publishing and receiving share one SDK without capture loss on receive err
   const f = fixture();
   await f.controller.setIntent("camera", true);
   await f.controller.updateDemand(videoDemand);
-  const publication: RemotePublication = {
-    enabled: true,
-    id: "pub",
-    participantId: "other",
-    source: "camera",
-    media: { sessionId: "native-session", trackName: "native-camera", location: "remote" },
-  };
-  await f.controller.setSubscriptions([publication], [publication]);
+  await f.controller.setSubscriptions([remoteCamera], [remoteCamera]);
   expect(f.instances).toHaveLength(1);
   f.instances[0]!.pulls[0]!.output.error(new Error("failed"));
   expect(f.instances[0]!.pc.closed).toBe(false);
@@ -498,9 +460,7 @@ test("publishing and receiving share one SDK without capture loss on receive err
 
 test("explicit reconnect replaces the SDK without reacquiring capture", async () => {
   const f = fixture();
-  await f.controller.setIntent("camera", true);
-  await f.controller.updateDemand(videoDemand);
-  f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
+  await publishCamera(f);
   await f.controller.reconnect();
   expect(f.instances[0]!.pc.closed).toBe(true);
   expect(f.instances).toHaveLength(2);
@@ -510,7 +470,7 @@ test("explicit reconnect replaces the SDK without reacquiring capture", async ()
 
 test("screen picker is single-flight while the desktop handshake is pending", async () => {
   const f = fixture();
-  const handshake = deferred<boolean>();
+  const handshake = Promise.withResolvers<boolean>();
   const begin = mock(() => handshake.promise);
   f.environment.beginScreenCapture = begin;
   const first = f.controller.startScreenShare();
@@ -524,7 +484,7 @@ test("screen picker is single-flight while the desktop handshake is pending", as
 
 test("screen picker is single-flight while selection is pending", async () => {
   const f = fixture();
-  const selected = deferred<MediaStream>();
+  const selected = Promise.withResolvers<MediaStream>();
   f.devices.getDisplayMedia.mockImplementationOnce(() => selected.promise);
   const first = f.controller.startScreenShare();
   await f.controller.startScreenShare();
@@ -550,7 +510,7 @@ test("a busy desktop picker shows an actionable error and allows a later retry",
 
 test("leaving while choosing a screen stops the late stream and never publishes it", async () => {
   const f = fixture();
-  const selected = deferred<MediaStream>();
+  const selected = Promise.withResolvers<MediaStream>();
   f.devices.getDisplayMedia.mockImplementationOnce(() => selected.promise);
   const sharing = f.controller.startScreenShare();
   await f.controller.leave();
@@ -872,7 +832,7 @@ test("an SDK peer rebuilt with renewed-away credentials is replaced with fresh o
 test("TURN credentials returned after leaving cannot update the closed peer or start another connection", async () => {
   jest.useFakeTimers();
   const f = fixture(false);
-  const credentials = deferred<RTCIceServer[]>();
+  const credentials = Promise.withResolvers<RTCIceServer[]>();
   const renew = mock(() => credentials.promise);
   f.signaling.getIceServers = renew;
   await f.controller.attachSignaling(f.signaling, staleIce);
@@ -1189,7 +1149,7 @@ test("an idle audio sample reads the connection's stats once for both directions
 test("concurrent media consumers share one in-flight stats collection", async () => {
   const f = fixture();
   await publishCamera(f);
-  const report = deferred<RTCStatsReport>();
+  const report = Promise.withResolvers<RTCStatsReport>();
   const getStats = mock(() => report.promise);
   Object.assign(f.instances[0]!.pc, { getStats });
   const first = f.controller.sampleAudioEnergy();
@@ -1206,7 +1166,7 @@ for (const action of ["reconnect", "leave"] as const)
     await f.controller.setIntent("microphone", true);
     await f.controller.updateDemand({ ...noDemand, microphone: true });
     f.instances[0]!.pushes[0]!.output.next({ trackName: "microphone" });
-    const report = deferred<RTCStatsReport>();
+    const report = Promise.withResolvers<RTCStatsReport>();
     Object.assign(f.instances[0]!.pc, { getStats: () => report.promise });
     const pending = f.controller.sampleAudioEnergy();
     const trackId = f.controller.getSnapshot().local.microphone.track!.id;

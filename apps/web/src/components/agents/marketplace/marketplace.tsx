@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { MarketplaceInstallDialog } from "./install-dialog";
 import { MarketplaceTile } from "./marketplace-tile";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { CatalogRow, ConfigurationList } from "@/components/agents/device/configuration-page";
+import { CatalogRow } from "@/components/agents/device/configuration-page";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -22,7 +22,7 @@ import {
   PageToolbar,
   PageToolbarActions,
 } from "@/components/layout/page-layout";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -198,7 +198,7 @@ function MarketplaceDetail({
         <TabsContent value="overview">
           <div className="grid gap-6 pt-6 @3xl/marketplace:grid-cols-2">
             <SettingsSection title="What this agent can do">
-              <ConfigurationList label="Agent skills">
+              <SettingsList label="Agent skills">
                 {template.skills.map((skill) => (
                   <CatalogRow
                     key={skill.id}
@@ -206,7 +206,7 @@ function MarketplaceDetail({
                     detail={skill.description}
                   />
                 ))}
-              </ConfigurationList>
+              </SettingsList>
             </SettingsSection>
             <div className="grid content-start gap-6">
               <SettingsSection
@@ -229,17 +229,17 @@ function MarketplaceDetail({
             <SettingsSection
               title={`${template.skills.length} included ${template.skills.length === 1 ? "skill" : "skills"}`}
             >
-              <ConfigurationList label="Included skills">
+              <SettingsList label="Included skills">
                 {template.skills.map((skill) => (
                   <CatalogRow key={skill.id} name={skill.name} detail={skill.description} />
                 ))}
-              </ConfigurationList>
+              </SettingsList>
             </SettingsSection>
             <SettingsSection
               title={`${template.routines.length} routine ${template.routines.length === 1 ? "draft" : "drafts"} · Off`}
               description="Adding or enabling an agent never schedules these. Use a draft with one of your agents, then review its sources, private destination and timezone before you save it."
             >
-              <ConfigurationList label="Included routine drafts">
+              <SettingsList label="Included routine drafts">
                 {template.routines.map((routine) => (
                   <CatalogRow
                     key={routine.id}
@@ -275,7 +275,7 @@ function MarketplaceDetail({
                     }
                   />
                 ))}
-              </ConfigurationList>
+              </SettingsList>
             </SettingsSection>
             {template.exa && (
               <SettingsSection title="Exa · Optional live research">

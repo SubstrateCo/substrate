@@ -51,40 +51,32 @@ export function pictureMutationOptions(
     refresh: onSettled,
     upload: mutationOptions({
       mutationFn: async ({ file, signal, onCommit }: PictureUpload) => {
-        switch (target.kind) {
-          case "avatar":
-            return pictures.uploadPicture(file, "avatar", signal, onCommit);
-          case "organization-logo":
-            return pictures.uploadPicture(
-              file,
-              "organization-logo",
-              signal,
-              onCommit,
-              target.organizationId,
-            );
-          case "project":
-            return uploadProjectPicture(
-              target.organizationId,
-              target.projectEntityId,
-              file,
-              signal,
-              onCommit,
-            );
-        }
+        if (target.kind === "project")
+          return uploadProjectPicture(
+            target.organizationId,
+            target.projectEntityId,
+            file,
+            signal,
+            onCommit,
+          );
+        return pictures.uploadPicture(
+          file,
+          target.kind,
+          signal,
+          onCommit,
+          target.kind === "avatar" ? undefined : target.organizationId,
+        );
       },
       onSettled,
     }),
     remove: mutationOptions({
-      mutationFn: async () => {
-        switch (target.kind) {
-          case "avatar":
-            return pictures.removePicture("avatar");
-          case "organization-logo":
-            return pictures.removePicture("organization-logo", target.organizationId);
-          case "project":
-            return setProjectPicture(target.organizationId, target.projectEntityId, null);
-        }
-      },
+      mutationFn: async () =>
+        target.kind === "project"
+          ? setProjectPicture(target.organizationId, target.projectEntityId, null)
+          : pictures.removePicture(
+              target.kind,
+              target.kind === "avatar" ? undefined : target.organizationId,
+            ),
       onSettled,
     }),
   };

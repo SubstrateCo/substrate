@@ -32,7 +32,7 @@ import {
   routineHistorySince,
   type RoutineDateRange,
 } from "@/lib/agent-work/routines/date-range";
-import { routineEnded } from "@/lib/agent-work/routines/groups";
+import { groupRoutines, needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
 import type { WorkGroup } from "@/lib/agent-work/work-console";
 import type { ResourceState } from "@/lib/resource-state";
 import {
@@ -146,34 +146,27 @@ export function RoutinesOverview({
     catalog.status === "loading" ||
     (agents.length > 0 &&
       (activity.isPending || needsYou.isPending || schedules.some((query) => query.isPending)));
-  const stats = [
-    {
-      label: "active",
-      value: routines.filter(
-        (routine) =>
-          routine.enabled &&
-          routine.revision === routine.approvedRevision &&
-          !routineEnded(routine, now),
-      ).length,
-    },
-    {
-      label: "running",
-      value: entries.filter(({ entry }) => entry.group === "Running").length,
-    },
-    {
-      label: "waiting",
-      value: entries.filter(({ entry }) => entry.group === "Waiting").length,
-    },
-  ];
+  const upcoming = groupRoutines(routines, { now, filter: "active" }).flatMap(
+    (group) => group.routines,
+  );
+  const pending = routines.filter(
+    (routine) => !routineEnded(routine, now) && needsApproval(routine),
+  );
+  const stats = {
+    active: upcoming.length,
+    running: current.filter(({ entry }) => entry.group === "Running").length,
+    waiting: current.filter(({ entry }) => entry.group === "Waiting").length,
+  };
+  const canNext = !!page?.some(({ activity }) => !!activity.nextCursor);
   const pagination: PagerProps | undefined =
-    pageIndex > 0 || page?.some(({ activity }) => !!activity.nextCursor)
+    pageIndex > 0 || canNext
       ? {
           name: "Routine history",
           summary: `${history.length} past runs on this page`,
           pageIndex,
           pageCount: -1,
           canPrevious: pageIndex > 0,
-          canNext: !!page?.some(({ activity }) => !!activity.nextCursor),
+          canNext,
           disabled: activity.isFetching,
           onPageChange: (index) => {
             const next = index || undefined;
@@ -272,12 +265,12 @@ export function RoutinesOverview({
                     aria-label="Routine summary"
                     className="flex flex-wrap gap-x-4 gap-y-1 text-xs"
                   >
-                    {stats.map((stat) => (
-                      <span key={stat.label} className="flex items-center gap-1">
+                    {Object.entries(stats).map(([label, value]) => (
+                      <span key={label} className="flex items-center gap-1">
                         <span className="font-medium text-foreground tabular-nums">
-                          {loading || error ? "—" : stat.value}
+                          {loading || error ? "-" : value}
                         </span>
-                        <span>{stat.label}</span>
+                        <span>{label}</span>
                       </span>
                     ))}
                   </span>
@@ -308,11 +301,11 @@ export function RoutinesOverview({
                     value={filterValue}
                     onValueChange={(value) => {
                       const id = value.agent?.values[0] ?? "all";
-                      setFilters({ agentFilter: id === "all" ? undefined : id, page: undefined });
                       const nextRange: RoutineDateRange =
                         routineDateRanges.find((range) => range.value === value.date?.values[0])
                           ?.value ?? "all";
                       setFilters({
+                        agentFilter: id === "all" ? undefined : id,
                         dateRange: nextRange === "all" ? undefined : nextRange,
                         page: undefined,
                       });
@@ -397,7 +390,12 @@ export function RoutinesOverview({
           </div>
           {!loading && !error && routines.length > 0 && (
             <div className="flex min-h-0 min-w-0 flex-col border-t pt-4 @3xl/routine-overview:border-t-0 @3xl/routine-overview:border-l @3xl/routine-overview:pt-0 @3xl/routine-overview:pl-6">
-              <UpcomingRoutines routines={routines} agents={agents} now={now} onManage={onManage} />
+              <UpcomingRoutines
+                upcoming={upcoming}
+                pending={pending}
+                agents={agents}
+                onManage={onManage}
+              />
             </div>
           )}
         </div>

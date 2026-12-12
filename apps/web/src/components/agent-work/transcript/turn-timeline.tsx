@@ -108,31 +108,30 @@ function ToolStep({ step }: { step: Step }) {
 
 function ToolGroup({ group }: { group: Extract<TranscriptGroup, { type: "tools" }> }) {
   const [open, setOpen] = useState<boolean>();
-  const running = group.steps.filter((step) => step.state === "current").length;
-  const failed = group.steps.filter((step) => step.state === "error").length;
-  const interrupted = group.steps.filter((step) => step.state === "interrupted").length;
-  const waiting = group.steps.filter((step) => step.state === "pending").length;
-  const paused = group.steps.filter((step) => step.state === "paused").length;
-  const cancelled = group.steps.filter((step) => step.state === "cancelled").length;
+  const byState = Object.groupBy(group.steps, (step) => step.state);
+  const order: Step["state"][] = [
+    "current",
+    "pending",
+    "paused",
+    "cancelled",
+    "error",
+    "interrupted",
+  ];
   let status: "running" | "error" | undefined;
-  if (failed) status = "error";
-  else if (running) status = "running";
+  if (byState.error) status = "error";
+  else if (byState.current) status = "running";
   const summary =
-    [
-      running ? `${running} running` : undefined,
-      waiting ? `${waiting} waiting` : undefined,
-      paused ? `${paused} paused` : undefined,
-      cancelled ? `${cancelled} cancelled` : undefined,
-      failed ? `${failed} failed` : undefined,
-      interrupted ? `${interrupted} interrupted` : undefined,
-    ]
-      .filter(Boolean)
+    order
+      .flatMap((state) => {
+        const count = byState[state]?.length;
+        return count ? [`${count} ${labels[state].toLowerCase()}`] : [];
+      })
       .join(" · ") || "Completed";
   return (
     <li className="min-w-0">
       <Trace>
         <TraceCollapsible
-          open={open ?? !!(running || waiting || paused || failed || interrupted)}
+          open={open ?? order.some((state) => state !== "cancelled" && byState[state])}
           onOpenChange={setOpen}
         >
           <TraceCollapsibleTrigger>

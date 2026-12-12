@@ -148,16 +148,16 @@ export function FilesWorkspace({
     if (index < pages.pageIndex) pages.previous();
     else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
   };
+  const listState = {
+    loading: list.isPending,
+    error: list.error,
+    onRetry: () => void list.refetch(),
+    empty,
+  };
+  const showDetails = (record: string) =>
+    void navigate({ to: ".", search: (previous) => ({ ...previous, record }) });
   const details = (item: LibraryRecord) => (
-    <RowAction
-      label={`Details for ${item.name}`}
-      onClick={() =>
-        void navigate({
-          to: ".",
-          search: (previous) => ({ ...previous, record: item.entityId }),
-        })
-      }
-    >
+    <RowAction label={`Details for ${item.name}`} onClick={() => showDetails(item.entityId)}>
       <Info aria-hidden="true" />
     </RowAction>
   );
@@ -204,15 +204,7 @@ export function FilesWorkspace({
                 <StorageUsageIndicator usage={storage.data} className="max-lg:hidden" />
               )}
               {folderId && (
-                <IconAction
-                  label="Folder details"
-                  onClick={() =>
-                    void navigate({
-                      to: ".",
-                      search: (previous) => ({ ...previous, record: folderId }),
-                    })
-                  }
-                >
+                <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
                   <Info aria-hidden="true" />
                 </IconAction>
               )}
@@ -291,10 +283,7 @@ export function FilesWorkspace({
             {layout === "grid" ? (
               <FilesGrid
                 items={items}
-                loading={list.isPending}
-                error={list.error}
-                onRetry={() => void list.refetch()}
-                empty={empty}
+                {...listState}
                 pager={
                   pages.pageIndex > 0 || hasNextPage
                     ? {
@@ -317,10 +306,7 @@ export function FilesWorkspace({
                 columns={fileColumns(organizationId)}
                 data={items}
                 getRowId={(item) => item.entityId}
-                loading={list.isPending}
-                error={list.error}
-                onRetry={() => void list.refetch()}
-                empty={empty}
+                {...listState}
                 pagination={{
                   mode: "server",
                   pageIndex: pages.pageIndex,
@@ -336,7 +322,7 @@ export function FilesWorkspace({
                   const Icon = fileIcon(item);
                   return (
                     <Item asChild>
-                      <Link {...target(organizationId, item)} aria-label={item.name}>
+                      <Link {...fileLink(organizationId, item)} aria-label={item.name}>
                         <ItemMedia variant="icon">
                           <Icon aria-hidden="true" />
                         </ItemMedia>
@@ -382,7 +368,6 @@ export function FilesWorkspace({
 }
 
 const column = createAppColumnHelper<LibraryRecord>();
-const target = fileLink;
 function fileColumns(organizationId: string) {
   return column.columns([
     column.accessor("name", {
@@ -392,7 +377,7 @@ function fileColumns(organizationId: string) {
         const Icon = fileIcon(row.original);
         return (
           <Link
-            {...target(organizationId, row.original)}
+            {...fileLink(organizationId, row.original)}
             className={`${tableLink} flex items-center gap-3`}
           >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground">

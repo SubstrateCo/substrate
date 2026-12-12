@@ -8,7 +8,7 @@ import { dealFormSchema, toDealFields } from "@substrate/contracts/crm/forms";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps } from "react";
 
 import { singularLabels, type CrmKind } from "../record-kinds";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -53,10 +53,6 @@ export function RecordEditor({
   return <DealEditor {...props} defaultCurrency={defaultCurrency} />;
 }
 
-function useOpenedRecord(record: RecordDraft | undefined) {
-  return useState(record)[0];
-}
-
 const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
 
 function recordName(record?: RecordDraft) {
@@ -69,7 +65,7 @@ function recordSummary(record?: RecordDraft) {
 
 function CompanyEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProps) {
   const { organizationId } = useWorkspaceScope();
-  const record = useOpenedRecord(openedRecord);
+  const [record] = useState(openedRecord);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
     defaultValues: {
@@ -132,7 +128,7 @@ function CompanyEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProp
 
 function ContactEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProps) {
   const { organizationId } = useWorkspaceScope();
-  const record = useOpenedRecord(openedRecord);
+  const [record] = useState(openedRecord);
   const form = useForm({
     defaultValues: { name: recordName(record), summary: recordSummary(record) },
     validationLogic,
@@ -163,6 +159,11 @@ function ContactEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProp
   );
 }
 
+const customerFields = [
+  { name: "companyId", kind: "company", label: "Company", initial: "companyName" },
+  { name: "contactId", kind: "contact", label: "Primary contact", initial: "primaryContactName" },
+] as const;
+
 function DealEditor({
   record: openedRecord,
   defaultCurrency,
@@ -171,7 +172,7 @@ function DealEditor({
   ...dialog
 }: EditorProps & { defaultCurrency?: string | null }) {
   const { organizationId } = useWorkspaceScope();
-  const record = useOpenedRecord(openedRecord);
+  const [record] = useState(openedRecord);
   const { options: stages } = useActiveStages(organizationId, true);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
@@ -188,15 +189,12 @@ function DealEditor({
     validationLogic,
     validators: { onDynamic: dealFormSchema({ creating: !record }) },
     onSubmit: ({ value }) => {
+      const contactIds = new Set(record?.contactEntityIds);
+      if (value.contactId) contactIds.add(value.contactId);
       const fields = {
         organizationId,
         ...toDealFields(value),
-        contactEntityIds: [
-          ...new Set([
-            ...(record?.contactEntityIds ?? []),
-            ...(value.contactId ? [value.contactId] : []),
-          ]),
-        ],
+        contactEntityIds: [...contactIds],
       };
       onSubmit(
         record
@@ -230,35 +228,23 @@ function DealEditor({
             {(field) => <RecordNameField kind="deals" field={field} />}
           </form.Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <form.Field name="companyId">
-              {(field) => (
-                <RecordPicker
-                  kinds={["company"]}
-                  label="Company"
-                  value={field.state.value}
-                  onChange={(value) => {
-                    field.handleChange(value);
-                    // The picker has no blur, so a choice revalidates the customer rule.
-                    field.handleBlur();
-                  }}
-                  initialLabel={record?.companyName}
-                />
-              )}
-            </form.Field>
-            <form.Field name="contactId">
-              {(field) => (
-                <RecordPicker
-                  kinds={["contact"]}
-                  label="Primary contact"
-                  value={field.state.value}
-                  onChange={(value) => {
-                    field.handleChange(value);
-                    field.handleBlur();
-                  }}
-                  initialLabel={record?.primaryContactName}
-                />
-              )}
-            </form.Field>
+            {customerFields.map(({ name, kind, label, initial }) => (
+              <form.Field key={name} name={name}>
+                {(field) => (
+                  <RecordPicker
+                    kinds={[kind]}
+                    label={label}
+                    value={field.state.value}
+                    onChange={(value) => {
+                      field.handleChange(value);
+                      // The picker has no blur, so a choice revalidates the customer rule.
+                      field.handleBlur();
+                    }}
+                    initialLabel={record?.[initial]}
+                  />
+                )}
+              </form.Field>
+            ))}
           </div>
           <form.Field name="stageId">
             {(field) => (
@@ -315,21 +301,13 @@ function DealEditor({
 function RecordEditorDialog({
   kind,
   editing,
-  size,
-  pending,
-  error,
-  onClose,
-  onSubmit,
-  children,
-}: {
+  ...dialog
+}: Pick<
+  ComponentProps<typeof FormDialog>,
+  "pending" | "error" | "onClose" | "onSubmit" | "children" | "size"
+> & {
   kind: CrmKind;
   editing: boolean;
-  size?: "lg";
-  pending: boolean;
-  error: Error | string | null;
-  onClose: () => void;
-  onSubmit: () => void;
-  children: ReactNode;
 }) {
   const singular = singularLabels[kind];
   let description = "Everyone in the workspace can read and edit it.";
@@ -341,16 +319,10 @@ function RecordEditorDialog({
     <FormDialog
       title={editing ? `Edit ${singular}` : `New ${singular}`}
       description={description}
-      size={size}
+      {...dialog}
       saveLabel={editing ? "Save" : `Create ${singular}`}
-      pending={pending}
-      error={error}
       errorDescription="Couldn’t save this record. Refresh it and try again."
-      onClose={onClose}
-      onSubmit={onSubmit}
-    >
-      {children}
-    </FormDialog>
+    />
   );
 }
 

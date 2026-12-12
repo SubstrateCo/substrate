@@ -153,32 +153,33 @@ export function AppTable<TData extends RowData>({
   const table = usePagedTable({ columns, data, getRowId, pagination, rowActions });
   const rows = table.getRowModel().rows;
   const pager = pagerProps(table, name, pagination, fetching || loading, !rows.length && !loading);
-  const parts = tableParts({ hasRows: rows.length > 0, loading, error, pager, renderMobileRow });
-  const showLoading = useDelayedLoading(parts.initialLoading);
+  const hasRows = rows.length > 0;
+  const initialLoading = loading && !hasRows && !error;
+  const framed = hasRows || initialLoading;
+  const showLoading = useDelayedLoading(initialLoading);
   const paginated = pagination.mode === "server" || table.getPageCount() > 1;
   const results = useRef<HTMLDivElement>(null);
   useFitRows(results, pagination.mode === "server" ? pagination.onFitPageSize : undefined);
   const container = useRef<HTMLDivElement>(null);
   const narrow = useNarrowContainer(container, !!renderMobileRow);
+  const mobile = framed && narrow && renderMobileRow;
   return (
     <table.AppTable>
       <div
         ref={container}
         className={cn(
           "@container min-w-0 space-y-3",
-          paginated &&
-            (parts.framed || parts.pager) &&
-            "flex min-h-64 flex-1 flex-col gap-3 space-y-0",
-          !parts.framed && !parts.pager && "flex flex-1 flex-col space-y-0",
-          parts.initialLoading && !showLoading && "invisible",
+          paginated && (framed || pager) && "flex min-h-64 flex-1 flex-col gap-3 space-y-0",
+          !framed && !pager && "flex flex-1 flex-col space-y-0",
+          initialLoading && !showLoading && "invisible",
         )}
       >
-        {parts.announceLoading && (
+        {loading && framed && (
           <span role="status" className="sr-only">
             {loadingMessage}
           </span>
         )}
-        {parts.inlineError && <ErrorState variant="compact" title={errorTitle} onRetry={onRetry} />}
+        {error && hasRows && <ErrorState variant="compact" title={errorTitle} onRetry={onRetry} />}
         <div
           ref={results}
           data-slot="table-results"
@@ -187,38 +188,41 @@ export function AppTable<TData extends RowData>({
           tabIndex={paginated ? 0 : undefined}
           className={cn(
             "min-w-0",
-            !parts.framed && "flex flex-1 flex-col",
+            !framed && "flex flex-1 flex-col",
             paginated && "min-h-0 flex-1 overflow-auto",
-            paginated && parts.framed && "scrollbar-gutter-stable",
+            paginated && framed && "scrollbar-gutter-stable",
           )}
         >
           {/* Only the layout the width shows is mounted; the first render, before the width is
               known, mounts the table and lets the container query hide it. */}
-          {parts.renderMobileRow && narrow && (
+          {mobile && (
             <MobileTableRows
               name={name}
               rows={rows}
-              renderRow={parts.renderMobileRow}
-              loading={parts.initialLoading}
+              renderRow={mobile}
+              loading={initialLoading}
               skeleton={mobileSkeleton}
             />
           )}
-          {parts.framed ? (
-            !(parts.renderMobileRow && narrow) && (
-              <AppTableFrame
-                table={table}
-                name={name}
-                loading={loading}
-                initialLoading={parts.initialLoading}
-                desktopOnly={!!parts.renderMobileRow && narrow === undefined}
-                onRowClick={onRowClick}
-              />
-            )
-          ) : (
-            <AppTableNotice error={error} errorTitle={errorTitle} onRetry={onRetry} empty={empty} />
+          {framed && !mobile && (
+            <AppTableFrame
+              table={table}
+              rows={rows}
+              name={name}
+              loading={loading}
+              initialLoading={initialLoading}
+              desktopOnly={!!renderMobileRow && narrow === undefined}
+              onRowClick={onRowClick}
+            />
           )}
+          {!framed &&
+            (error ? (
+              <ErrorState title={errorTitle} onRetry={onRetry} />
+            ) : (
+              <ContentNotice {...empty} />
+            ))}
         </div>
-        {parts.pager && <Pager {...parts.pager} />}
+        {pager && <Pager {...pager} />}
       </div>
     </table.AppTable>
   );
@@ -250,46 +254,6 @@ function useNarrowContainer(container: RefObject<HTMLElement | null>, enabled: b
     return () => observer.disconnect();
   }, [container, enabled]);
   return enabled ? narrow : undefined;
-}
-
-function tableParts<MobileRow>({
-  hasRows,
-  loading,
-  error,
-  pager,
-  renderMobileRow,
-}: {
-  hasRows: boolean;
-  loading: boolean;
-  error?: Error | null;
-  pager?: PagerProps;
-  renderMobileRow?: MobileRow;
-}) {
-  const initialLoading = loading && !hasRows && !error;
-  return {
-    hasRows,
-    initialLoading,
-    framed: hasRows || initialLoading,
-    announceLoading: loading && (hasRows || initialLoading),
-    inlineError: !!error && hasRows,
-    pager,
-    renderMobileRow: hasRows || initialLoading ? renderMobileRow : undefined,
-  };
-}
-
-function AppTableNotice({
-  error,
-  errorTitle,
-  onRetry,
-  empty,
-}: {
-  error?: Error | null;
-  errorTitle: string;
-  onRetry?: () => void;
-  empty: AppTableEmpty;
-}) {
-  if (error) return <ErrorState title={errorTitle} onRetry={onRetry} />;
-  return <ContentNotice {...empty} />;
 }
 
 function usePagedTable<TData extends RowData>({
@@ -338,6 +302,7 @@ function usePagedTable<TData extends RowData>({
 
 function AppTableFrame<TData extends RowData>({
   table,
+  rows,
   name,
   loading,
   initialLoading,
@@ -345,6 +310,7 @@ function AppTableFrame<TData extends RowData>({
   onRowClick,
 }: {
   table: AppTableInstance<TData>;
+  rows: AppTableRowProps<TData>["row"][];
   name: string;
   loading: boolean;
   initialLoading: boolean;
@@ -368,33 +334,21 @@ function AppTableFrame<TData extends RowData>({
           {initialLoading ? (
             <SkeletonRows table={table} />
           ) : (
-            <AppTableRows table={table} onRowClick={onRowClick} />
+            rows.map((row) => (
+              <AppTableRow
+                key={row.id}
+                table={table}
+                row={row}
+                record={row.original}
+                columns={table.options.columns}
+                onRowClick={onRowClick}
+              />
+            ))
           )}
         </TableBody>
       </Table>
     </div>
   );
-}
-
-function AppTableRows<TData extends RowData>({
-  table,
-  onRowClick,
-}: {
-  table: AppTableInstance<TData>;
-  onRowClick?: (row: TData) => void;
-}) {
-  return table
-    .getRowModel()
-    .rows.map((row) => (
-      <AppTableRow
-        key={row.id}
-        table={table}
-        row={row}
-        record={row.original}
-        columns={table.options.columns}
-        onRowClick={onRowClick}
-      />
-    ));
 }
 
 type AppTableRowProps<TData extends RowData> = {

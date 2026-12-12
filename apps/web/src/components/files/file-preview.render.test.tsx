@@ -30,6 +30,7 @@ await mock.module("@/components/records/activity/record-activity", () => ({
   RecordActivity: () => null,
 }));
 await mock.module("@/components/records/detail/record-detail-layout", () => ({
+  RecordActionsMenu: () => null,
   RecordDetailLayout: ({
     children,
     properties,

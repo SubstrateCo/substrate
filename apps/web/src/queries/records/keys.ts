@@ -99,6 +99,7 @@ export function recordAspectKey(
 ): QueryKey {
   switch (aspect) {
     case "detail":
+    case "count":
       return recordDetailKey(organizationId, entityType, entityId, location);
     case "related":
       return queryKeys.related(organizationId, entityId);
@@ -110,7 +111,5 @@ export function recordAspectKey(
       return queryKeys.recordAttachments(organizationId, entityId);
     case "rows":
       return [...queryKeys.tables(organizationId), "rows", { tableId: entityId }];
-    case "count":
-      return recordDetailKey(organizationId, entityType, entityId, location);
   }
 }

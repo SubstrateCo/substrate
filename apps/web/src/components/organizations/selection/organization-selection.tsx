@@ -12,18 +12,15 @@ import { CreateOrganizationForm } from "./create-organization-form";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
-import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
+import { useUserInvitations } from "@/components/organizations/invitations/use-user-invitations";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isInvitationExpired } from "@/lib/organizations/invitations";
 import { roleLabel } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
-import { userInvitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 import { ChevronRight, Plus } from "lucide-react";
@@ -33,15 +30,9 @@ type Workspace = { id: string; name: string; logo?: string | null };
 
 export function OrganizationSelection({ destination = "/messages" }: { destination?: string }) {
   const organizations = useQuery(organizationsQueryOptions());
-  const invitations = useQuery(userInvitationsQueryOptions());
-  const now = useExpiryTime(invitations.data?.map((item) => item.expiresAt));
+  const { invitations, pending, decline } = useUserInvitations();
   const select = useActivateOrganization(destination);
   const meetingOrganizationId = useMeetingWorkspace()?.selection?.organizationId;
-  const decline = useDeclineInvitationConfirm();
-  const pending = (resourceState(invitations).data ?? []).map((item) => ({
-    ...item,
-    expired: isInvitationExpired(item.expiresAt, now),
-  }));
   const workspaces = resourceState(organizations);
   const { data, error } = workspaces;
   const loading = workspaces.status === "loading" || invitations.isPending;

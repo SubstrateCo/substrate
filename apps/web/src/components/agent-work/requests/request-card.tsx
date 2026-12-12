@@ -40,20 +40,7 @@ import type { RecordLink } from "@/lib/navigation/record-links";
 import { useRequestAction, type RequestAction } from "@/queries/agent-work/mutations";
 import { recordLabelsOptions } from "@/queries/context/links";
 import { projectQueryOptions } from "@/queries/tasks/options";
-import {
-  ArrowUpRight,
-  ChevronDown,
-  CircleAlert,
-  Hand,
-  Lightbulb,
-  type LucideIcon,
-} from "lucide-react";
-
-type RequestPending =
-  | { kind: "approve" }
-  | { kind: "decline" }
-  | { kind: "answer" }
-  | { kind: "option"; optionId: string };
+import { ArrowUpRight, ChevronDown, CircleAlert, Hand, Lightbulb } from "lucide-react";
 
 const hiddenRequestTitle = "A request you can’t open";
 
@@ -112,13 +99,6 @@ function failure(error: Error, fallback: string) {
     : actionErrorMessage(error, fallback);
 }
 
-function pendingOf(input: RequestAction): RequestPending {
-  if (input.kind !== "respond") return { kind: input.kind };
-  return input.response.type === "approval"
-    ? { kind: "option", optionId: input.response.optionId }
-    : { kind: "answer" };
-}
-
 function RequestResult({
   request,
   link,
@@ -161,35 +141,6 @@ function RequestError({ message }: { message?: string }) {
       <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
       {message}
     </p>
-  );
-}
-
-function RequestFrame({
-  inline,
-  title,
-  icon,
-  meta,
-  arriving,
-  children,
-}: {
-  inline: boolean;
-  title: string;
-  icon: LucideIcon;
-  meta?: ReactNode;
-  arriving: boolean;
-  children: ReactNode;
-}) {
-  if (inline)
-    return (
-      <section aria-label={title} className="grid min-w-0 gap-4 text-sm">
-        {meta && <p className="text-xs text-muted-foreground">{meta}</p>}
-        {children}
-      </section>
-    );
-  return (
-    <MessageCard icon={icon} tone="attention" title={title} meta={meta} arriving={arriving}>
-      <MessageCardBody>{children}</MessageCardBody>
-    </MessageCard>
   );
 }
 
@@ -281,31 +232,27 @@ export function RequestCard({
         <RequestResult request={request} link={proposalResultLink(organizationId, request)} />
       </Fold>
     );
-  const pending = attempt.isPending ? pendingOf(attempt.variables) : undefined;
+  const pending = attempt.isPending ? attempt.variables : undefined;
   const error = attempt.isError
     ? failure(attempt.error, failures[attempt.variables.kind])
     : undefined;
   const requestId = request.id;
   const deadline = requestDeadline(request);
   const { payload } = request;
-  const busy = !!pending;
+  const busy = attempt.isPending;
+  let title = hiddenRequestTitle;
+  let meta: ReactNode;
   let body: ReactNode;
   if (!payload)
     body = (
-      <RequestFrame inline={inline} icon={Hand} title={hiddenRequestTitle} arriving={arriving}>
-        <p className="text-xs text-muted-foreground">
-          {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
-        </p>
-      </RequestFrame>
+      <p className="text-xs text-muted-foreground">
+        {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
+      </p>
     );
-  else if (payload.type === "proposal")
+  else if (payload.type === "proposal") {
+    title = `${request.agent.name} proposes`;
     body = (
-      <RequestFrame
-        inline={inline}
-        icon={Lightbulb}
-        title={`${request.agent.name} proposes`}
-        arriving={arriving}
-      >
+      <>
         {request.proposal && target ? (
           <ProposalPreview target={target} />
         ) : (
@@ -350,21 +297,18 @@ export function RequestCard({
             Decline
           </PendingButton>
         </div>
-      </RequestFrame>
+      </>
     );
-  else
+  } else {
+    title = payload.title;
+    if (deadline) meta = <Deadline deadline={deadline} />;
+    const response = pending?.kind === "respond" ? pending.response : undefined;
     body = (
-      <RequestFrame
-        inline={inline}
-        icon={Hand}
-        title={payload.title}
-        meta={deadline ? <Deadline deadline={deadline} /> : undefined}
-        arriving={arriving}
-      >
+      <>
         {payload.type === "approval" ? (
           <ApprovalRequest
             payload={payload}
-            pendingOptionId={pending?.kind === "option" ? pending.optionId : undefined}
+            pendingOptionId={response?.type === "approval" ? response.optionId : undefined}
             onRespond={(optionId) =>
               attempt.mutate({
                 kind: "respond",
@@ -382,7 +326,27 @@ export function RequestCard({
           />
         )}
         <RequestError message={error} />
-      </RequestFrame>
+      </>
     );
-  return <Fold state="open">{body}</Fold>;
+  }
+  return (
+    <Fold state="open">
+      {inline ? (
+        <section aria-label={title} className="grid min-w-0 gap-4 text-sm">
+          {meta && <p className="text-xs text-muted-foreground">{meta}</p>}
+          {body}
+        </section>
+      ) : (
+        <MessageCard
+          icon={payload?.type === "proposal" ? Lightbulb : Hand}
+          tone="attention"
+          title={title}
+          meta={meta}
+          arriving={arriving}
+        >
+          <MessageCardBody>{body}</MessageCardBody>
+        </MessageCard>
+      )}
+    </Fold>
+  );
 }

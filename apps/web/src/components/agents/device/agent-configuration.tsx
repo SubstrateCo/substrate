@@ -12,19 +12,17 @@ import { CatalogSkills, type SkillCatalogView } from "./catalog-skills";
 import {
   BuiltInGroup,
   CatalogRow,
-  ConfigurationList,
   ConfigurationSearch,
   ConfigurationStatus,
 } from "./configuration-page";
 import { matchesSearch, type AgentSection } from "./configuration-sections";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -67,7 +65,7 @@ const skillFields = saveSkillInput.omit({ id: true }).extend({
     .min(1, "Enter a skill name.")
     .max(64, "Use a skill name of 64 characters or fewer.")
     .refine(
-      (value) => !value || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value),
+      (value) => !value || skillName.test(value),
       "Use lowercase words separated by hyphens for the skill name.",
     ),
 });
@@ -83,7 +81,7 @@ function contentHint(length: number) {
 function SkillEditor({
   skill,
   pending,
-  error: saveError,
+  error,
   onClose,
   onSave,
   onRestoreFocus,
@@ -95,9 +93,6 @@ function SkillEditor({
   onSave: (input: SaveSkillInput) => void;
   onRestoreFocus?: () => void;
 }) {
-  const error = saveError
-    ? actionErrorMessage(saveError, "We couldn’t save this skill. Try again.")
-    : undefined;
   const form = useForm({
     defaultValues: {
       name: openingName(skill),
@@ -124,6 +119,7 @@ function SkillEditor({
           onClose={onClose}
           onSubmit={() => form.handleSubmit()}
           error={error}
+          errorDescription="We couldn't save this skill. Try again."
           onRestoreFocus={onRestoreFocus}
         >
           <form.Field name="name">
@@ -233,14 +229,9 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
   } = useStateDialog<ConfigurationDialog>(container);
   const configuration = useQuery(localConfigurationOptions(userId, local));
   useSkillChangeSync(userId, organizationId);
+  const controller = skillPackageController(agentId, harness, available);
   const packages = useQuery(
-    skillPackagesOptions(
-      userId,
-      organizationId,
-      agentId,
-      harness,
-      skillPackageController(agentId, harness, available),
-    ),
+    skillPackagesOptions(userId, organizationId, agentId, harness, controller),
   );
   const { save, remove, reset } = useAgentConfigurationMutations(local);
   const [view, setView] = useState<SkillCatalogView>("installed");
@@ -254,26 +245,27 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
   );
   const fetching = configuration.isFetching;
   function dialogs() {
-    switch (dialog?.kind) {
+    if (!dialog) return null;
+    const dialogProps = (mutation: typeof save | typeof reset | typeof remove) => ({
+      pending: mutation.isPending,
+      error: mutation.error,
+      onRestoreFocus: restoreFocus,
+      onClose: () => {
+        close();
+        mutation.reset();
+      },
+    });
+    const done = (message: string) => {
+      toast.success(message);
+      close();
+    };
+    switch (dialog.kind) {
       case "editSkill":
         return (
           <SkillEditor
             skill={allSkills.find((item) => item.id === dialog.id)}
-            pending={save.isPending}
-            error={save.error}
-            onRestoreFocus={restoreFocus}
-            onClose={() => {
-              close();
-              save.reset();
-            }}
-            onSave={(input) =>
-              save.mutate(input, {
-                onSuccess: () => {
-                  toast.success("Skill saved.");
-                  close();
-                },
-              })
-            }
+            {...dialogProps(save)}
+            onSave={(input) => save.mutate(input, { onSuccess: () => done("Skill saved.") })}
           />
         );
       case "reset":
@@ -284,21 +276,10 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
             confirmLabel="Reset defaults"
             errorDescription="We couldn’t reset the defaults. Try again."
             destructive
-            pending={reset.isPending}
-            error={reset.error}
-            onRestoreFocus={restoreFocus}
+            {...dialogProps(reset)}
             onConfirm={() =>
-              reset.mutate(undefined, {
-                onSuccess: () => {
-                  toast.success("Substrate defaults reset.");
-                  close();
-                },
-              })
+              reset.mutate(undefined, { onSuccess: () => done("Substrate defaults reset.") })
             }
-            onClose={() => {
-              close();
-              reset.reset();
-            }}
           />
         );
       case "deleteSkill":
@@ -309,25 +290,12 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
             confirmLabel="Delete skill"
             errorDescription="We couldn’t delete this skill. Try again."
             destructive
-            pending={remove.isPending}
-            error={remove.error}
-            onRestoreFocus={restoreFocus}
+            {...dialogProps(remove)}
             onConfirm={() =>
-              remove.mutate(dialog.skill.id, {
-                onSuccess: () => {
-                  toast.success("Skill deleted.");
-                  close();
-                },
-              })
+              remove.mutate(dialog.skill.id, { onSuccess: () => done("Skill deleted.") })
             }
-            onClose={() => {
-              close();
-              remove.reset();
-            }}
           />
         );
-      case undefined:
-        return null;
     }
   }
   return (
@@ -352,14 +320,13 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                 available={available}
                 homeDeviceName={homeDevice?.name}
                 section="skills"
-                pending={configuration.isPending}
-                error={configuration.error}
-                onRetry={() => void configuration.refetch()}
+                query={configuration}
               />
             )}
             <CatalogSkills
               agentId={agentId}
               harness={harness}
+              controller={controller}
               available={available}
               packages={packages}
               view={view}
@@ -399,7 +366,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                     onChange={setQuery}
                   />
                 )}
-                <ConfigurationList label="Custom skills">
+                <SettingsList label="Custom skills">
                   {shown.length ? (
                     shown.map((item) => {
                       const name = openingName(item);
@@ -438,7 +405,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                       {query.trim() ? "No skills match." : "No custom skills yet."}
                     </li>
                   )}
-                </ConfigurationList>
+                </SettingsList>
               </SettingsSection>
             )}
             {view === "installed" && (managedSkills.length > 0 || available) && (
@@ -449,7 +416,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                 noun="skill"
               >
                 <div className="grid gap-4">
-                  <ConfigurationList label="Substrate skills">
+                  <SettingsList label="Substrate skills">
                     {managedSkills.map((skill) => (
                       <CatalogRow
                         key={skill.id}
@@ -458,7 +425,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                         mono
                       />
                     ))}
-                  </ConfigurationList>
+                  </SettingsList>
                   <div className="flex justify-end">
                     <Button
                       type="button"

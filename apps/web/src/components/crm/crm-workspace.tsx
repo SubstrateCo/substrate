@@ -80,7 +80,7 @@ export function CrmWorkspace({
 
 function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
   const { organizationId } = useWorkspaceScope();
-  const deals = board?.deals ?? [];
+  const { deals } = board;
   const byStage = Map.groupBy(deals, (deal) => deal.stageId);
   return (
     <>
@@ -118,7 +118,7 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
           })}
         </Board>
       )}
-      {board?.truncated && (
+      {board.truncated && (
         <p className="text-sm text-muted-foreground">
           The board shows the first {pipelineDealLimit.toLocaleString()} open deals. Search or use
           the list to find others.

@@ -8,46 +8,26 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { getDeal } from "@/api/crm/requests";
-import { RecordAttachments } from "@/components/attachments/record-attachments";
-import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
-import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
+import { CrmDetail } from "@/components/crm/crm-detail";
+import { useCrmDetail, useRollupReady } from "@/components/crm/use-crm-detail";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
-import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
-import { RecordActivity } from "@/components/records/activity/record-activity";
-import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";
-import { RecordChangeDialogs } from "@/components/records/changes/record-change-dialogs";
-import { FollowUps } from "@/components/records/detail/follow-ups";
-import {
-  RecordDetailView,
-  RecordDetailLoading,
-} from "@/components/records/detail/record-detail-view";
-import { crmResource } from "@/components/records/detail/record-resource";
-import { useFollowUpIds, useFollowUpsEnabled } from "@/components/records/detail/use-follow-ups";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { dealAmount, outcomeLabel, outcomeOptions } from "@/components/records/record-kinds";
-import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
-import { crmTimelineOptions, dealOptions } from "@/queries/crm/options";
+import { dealOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
-import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useRecordMutation } from "@/queries/records/mutations";
 import { ArrowRightLeft } from "lucide-react";
 
 type Deal = Awaited<ReturnType<typeof getDeal>>;
-
-/**
- * A deal lists its contacts' interactions by default. Only explicitly linked ones left most deals
- * empty; the scope filter still narrows to them.
- */
-const interactionScope = "participants";
 
 export function CrmRecordSheet({
   record,
@@ -73,42 +53,38 @@ export function DealDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(dealOptions(organizationId, entityId));
   useReadRecordNotifications(organizationId, entityId, !!query.data);
-  const followUps = useFollowUpsEnabled();
-  // Company and contacts show as properties, so the panel does not list the deal's structure.
-  const sectionsPending = useRecordSectionsPending(organizationId, entityId, false, true, {
-    discussion: true,
-    relatedContext: true,
-    followUps,
-  });
-  const followUpIds = useFollowUpIds(entityId);
-  const timeline = useQuery({
-    ...crmTimelineOptions(organizationId, entityId, interactionScope, null),
-    retryOnMount: false,
-  });
+  const ready = useRollupReady(organizationId, entityId);
   const { pipeline, options: stages } = useActiveStages(organizationId, true);
   const mutation = useRecordMutation(organizationId, "deals");
-  const [dialog, setDialog] = useState<RecordChangeDialog | "transition" | null>(null);
-  const { data, fallback } = crmResource(query, <RecordDetailLoading kind="deals" />);
+  const { data, fallback, detail } = useCrmDetail(
+    "deals",
+    organizationId,
+    entityId,
+    query,
+    ready,
+    mutation.reset,
+  );
   if (!data) return fallback;
-  if (sectionsPending || !timeline.isFetched) return <RecordDetailLoading kind="deals" />;
+  const { dialog, open, close } = detail;
   const { deal, level, company, contacts: participants } = data;
   const archived = !!deal.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });
   const stageName = (stageId: string) =>
     resourceState(pipeline).data?.find((stage) => stage.id === stageId)?.name ??
     "Stage unavailable";
-  const open = (next: NonNullable<typeof dialog>) => {
-    mutation.reset();
-    setDialog(next);
-  };
-  const close = () => setDialog(null);
   const primaryContact = participants.find((entry) => entry.isPrimary)?.contact;
   const contacts = [...participants].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   return (
     <>
-      <RecordDetailView
-        entityId={entityId}
-        kind="deals"
+      <CrmDetail
+        {...detail}
+        draft={() => ({
+          ...deal,
+          companyName: company?.name,
+          contactEntityIds: participants.map(({ contact }) => contact.entityId),
+          primaryContactEntityId: primaryContact?.entityId ?? null,
+          primaryContactName: primaryContact?.displayName,
+        })}
         name={deal.title}
         summary={deal.summary}
         archived={archived}
@@ -118,8 +94,6 @@ export function DealDetail({ entityId }: { entityId: string }) {
           ownerActorEntityId: deal.ownerActorEntityId,
           version: deal.version,
         }}
-        onEdit={() => open("edit")}
-        onArchive={() => open("archive")}
         tools={
           capabilities.canEdit
             ? [
@@ -184,39 +158,9 @@ export function DealDetail({ entityId }: { entityId: string }) {
             {!capabilities.canEdit && <Property label="Access">{permissionLabels[level]}</Property>}
           </>
         }
-      >
-        <FollowUps entityId={entityId} canCreate={capabilities.canEdit} />
-        <InteractionRollup entityId={entityId} initialMode={interactionScope} />
-        <RecordAttachments entityType="deal" entityId={entityId} canEdit={capabilities.canEdit} />
-        <RecordDiscussion entityId={entityId} archived={archived} />
-        <WorkDiscussions entityId={entityId} sourceType="deal" />
-        <RelatedPanel
-          entityId={entityId}
-          show="links"
-          canEdit={capabilities.canEdit}
-          excludeLinkIds={followUpIds}
-        />
-        <RecordActivity entityId={entityId} />
-      </RecordDetailView>
+      />
       {dialog === "transition" && (
         <DealTransition deal={deal} stages={stages} mutation={mutation} onClose={close} />
-      )}
-      {dialog && dialog !== "transition" && (
-        <RecordChangeDialogs
-          dialog={dialog}
-          kind="deals"
-          entityId={deal.entityId}
-          name={deal.title}
-          archived={archived}
-          record={{
-            ...deal,
-            companyName: company?.name,
-            contactEntityIds: participants.map(({ contact }) => contact.entityId),
-            primaryContactEntityId: primaryContact?.entityId ?? null,
-            primaryContactName: primaryContact?.displayName,
-          }}
-          onClose={close}
-        />
       )}
     </>
   );

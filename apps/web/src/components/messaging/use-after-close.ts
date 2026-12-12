@@ -1,8 +1,7 @@
 import { useRef } from "react";
 
 /**
- * Runs a menu choice after the menu has closed and returned focus, so a dialog it opens keeps
- * focus and gives it back to the menu button when it closes.
+ * Let the selected action take focus once the menu closes.
  */
 export function useAfterClose() {
   const pending = useRef<(() => void) | null>(null);

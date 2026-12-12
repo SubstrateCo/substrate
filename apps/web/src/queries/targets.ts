@@ -30,6 +30,8 @@ export interface QueryTarget {
   /** Narrows `inConversation` to rows of this thread or its root. */
   inThread?: string;
   withId?: string;
+  /** The record ID immediately after a related-context or activity prefix. */
+  recordIds?: ReadonlySet<unknown>;
   /** Row details whose cached parent is this table, including details not loaded yet. */
   inTable?: string;
   /**
@@ -177,6 +179,7 @@ export function queryTargetFilter(
     inConversation,
     inThread,
     withId,
+    recordIds,
     inTable,
     withRows,
     linksTo,
@@ -196,6 +199,7 @@ export function queryTargetFilter(
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
+      (!recordIds || recordIds.has(query.queryKey[filter.queryKey.length])) &&
       (!inTable || !loaded(query) || tableRowCache.read(query)?.tableEntityId === inTable) &&
       (!withRows || showsRows(query, withRows)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
@@ -409,53 +413,34 @@ export function invalidateTableViews(
   tableId: string,
   changedRowIds: string[] = [],
 ) {
-  const rowKeys = client
-    .getQueryCache()
-    .findAll(
-      queryTargetFilter({
-        queryKey: [...queryKeys.tables(organizationId), "row"],
-        inTable: tableId,
-      }),
-    )
-    .map((query) => query.queryKey);
-  const pages = client
-    .getQueryCache()
-    .findAll({ queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] })
-    .map((query) => tableRowsCache.read(query));
-  const cachedLabels = client
-    .getQueryCache()
-    .findAll({ queryKey: queryKeys.recordLabels(organizationId) })
-    .map((query) => recordLabelsCache.read(query));
-  const ids = [
-    ...new Set([
-      tableId,
-      ...changedRowIds,
-      // SAFETY: row detail keys end with the row ID.
-      ...rowKeys.map((key) => key[4] as string),
-      ...pages.flatMap((page) => page?.rows.map((row) => row.entityId) ?? []),
-      ...cachedLabels.flatMap(
-        (labels) =>
-          labels?.filter((label) => label.location === tableId).map((label) => label.id) ?? [],
-      ),
-    ]),
-  ];
-  const labels = client.getQueryCache().findAll({
-    queryKey: queryKeys.recordLabels(organizationId),
-    predicate: (query) => {
-      const requested = query.queryKey[queryKeys.recordLabels(organizationId).length];
-      return !Array.isArray(requested) || requested.some((id) => ids.includes(id));
-    },
+  const cache = client.getQueryCache();
+  const tables = queryKeys.tables(organizationId);
+  const recordIds = new Set([tableId, ...changedRowIds]);
+  const details = queryTargetFilter({ queryKey: [...tables, "row"], inTable: tableId });
+  for (const { queryKey } of cache.findAll(details)) {
+    // SAFETY: row detail keys end with the row ID, including during their first load.
+    const id = queryKey[details.queryKey.length] as string | undefined;
+    if (id) recordIds.add(id);
+  }
+  for (const page of cache.findAll({ queryKey: [...tables, "rows", { tableId }] }))
+    for (const row of tableRowsCache.read(page)?.rows ?? []) recordIds.add(row.entityId);
+  const prefix = queryKeys.recordLabels(organizationId);
+  const cached = cache.findAll({ queryKey: prefix });
+  for (const query of cached)
+    for (const label of recordLabelsCache.read(query) ?? [])
+      if (label.location === tableId) recordIds.add(label.id);
+  const labels = cached.filter(({ queryKey }) => {
+    const requested = queryKey[prefix.length];
+    return !Array.isArray(requested) || requested.some((id) => recordIds.has(id));
   });
   return invalidateTargets(client, [
-    { queryKey: [...queryKeys.tables(organizationId), "list"] },
-    { queryKey: [...queryKeys.tables(organizationId), "table", tableId] },
+    { queryKey: [...tables, "list"] },
+    { queryKey: [...tables, "table", tableId] },
     ...tableDataTargets(organizationId, tableId),
     ...labels.map(({ queryKey }) => ({ queryKey, exact: true })),
-    ...ids.flatMap((id) => [
-      { queryKey: queryKeys.related(organizationId, id) },
-      { queryKey: queryKeys.activity(organizationId, id) },
-    ]),
-    { queryKey: queryKeys.messagePages(organizationId), linksTo: ids },
+    { queryKey: queryKeys.related(organizationId), recordIds },
+    { queryKey: queryKeys.activity(organizationId), recordIds },
+    { queryKey: queryKeys.messagePages(organizationId), linksTo: [...recordIds] },
     ...searchTargets(organizationId),
   ]);
 }

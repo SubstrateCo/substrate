@@ -68,70 +68,7 @@ export type ProposalField =
 /** What a generic record verb acts on, once its record's label is known. */
 export type RecordVerbKind = "task" | "project" | "interaction" | "record";
 
-export type ProposalTarget =
-  | {
-      type: "remove_message_attachments";
-      input: Input<"remove_message_attachments">;
-      messages: ProposalRecord[];
-    }
-  | {
-      type: "reply";
-      input: Input<"reply">;
-      /** The conversation, or the record whose discussion gets the post. */
-      conversation: ProposalRecord;
-      discussion: boolean;
-      thread: ProposalRecord | null;
-    }
-  | {
-      type: "move_messages";
-      input: Input<"move_messages">;
-      messages: ProposalRecord[];
-      thread: ProposalRecord | null;
-      /** The channel a move to another channel takes the threads to. */
-      destination: ProposalRecord | null;
-    }
-  | {
-      type: "create_task";
-      input: Input<"create_task">;
-      project: ProposalRecord;
-      parentTask: ProposalRecord | null;
-      sourceMessage: ProposalRecord | null;
-      assignee: ProposalRecord | null;
-    }
-  | {
-      type: "update_task";
-      input: Input<"update_task">;
-      task: ProposalRecord;
-      project: ProposalRecord;
-      parentTask: ProposalRecord | null;
-      assignee: ProposalRecord | null;
-      /** The project a move takes the task to, when it changes project. */
-      destination: ProposalRecord | null;
-    }
-  | {
-      type: "delete_records";
-      input: Input<"delete_records">;
-      records: ProposalRecord[];
-    }
-  | {
-      type: "archive_record";
-      input: Input<"archive_record">;
-      kind: RecordVerbKind | null;
-      record: ProposalRecord;
-    }
-  | {
-      type: "share_record";
-      input: Input<"share_record">;
-      record: ProposalRecord;
-      person: ProposalRecord;
-    }
-  | {
-      type: "assign_crm_owner";
-      input: Input<"assign_crm_owner">;
-      record: ProposalRecord;
-      person: ProposalRecord;
-    }
-  | { type: "generic"; title: string; fields: ProposalField[] };
+export type ProposalTarget = ReturnType<typeof proposalTarget>;
 
 const loading: ProposalRecord = { access: "loading" };
 const hidden: ProposalRecord = { access: "hidden" };
@@ -223,19 +160,22 @@ function textOf(value: Json) {
   return text.success ? String(text.data) : JSON.stringify(value);
 }
 
-type GenericField =
-  | { label: string; kind: "text"; text: string; markdown: boolean }
-  | { label: string; kind: "id"; id: string };
-
-function genericFields(input: JsonObject) {
-  const fields: GenericField[] = [];
+function genericFields(input: JsonObject, lookups: ProposalLookups) {
+  const fields: ProposalField[] = [];
   const visit = (key: string, value: Json, prefix: string, ownLabel?: string): void => {
     const label = ownLabel ?? prefix + fieldLabel(key);
     const object = jsonObject.safeParse(value);
     const id = recordId.safeParse(value);
     const ref = typedRef.safeParse(value);
-    if (ref.success) fields.push({ label, kind: "id", id: ref.data.id });
-    else if (Array.isArray(value)) {
+    const record = ref.data?.id ?? id.data;
+    if (record) {
+      fields.push({
+        label,
+        kind: "record",
+        record: labelRecord(lookups, record),
+        recordKind: "record",
+      });
+    } else if (Array.isArray(value)) {
       if (value.length === 0) fields.push({ label, kind: "text", text: "None", markdown: false });
       value.forEach((entry, index) =>
         visit(key.replace(/s$/, ""), entry, prefix, `${label} ${index + 1}`),
@@ -243,7 +183,6 @@ function genericFields(input: JsonObject) {
     } else if (object.success)
       for (const [child, entry] of Object.entries(object.data))
         visit(child, entry, ownLabel ? `${ownLabel}: ` : prefix);
-    else if (id.success) fields.push({ label, kind: "id", id: id.data });
     else {
       const text = textOf(value);
       fields.push({
@@ -333,12 +272,12 @@ function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null |
   return label.type === "contact_interaction" ? "interaction" : "record";
 }
 
-function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTarget {
+function typedTarget(action: TypedAction, lookups: ProposalLookups) {
   const { organizationId } = lookups;
   switch (action.tool) {
     case "remove_message_attachments":
       return {
-        type: "remove_message_attachments",
+        type: "remove_message_attachments" as const,
         input: action.input,
         messages: action.input.attachments.map((item) =>
           labelRecord(lookups, item.messageId, ["message"]),
@@ -348,7 +287,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
       const { conversationId = "", recordId, threadId } = action.input.to ?? {};
       if (recordId)
         return {
-          type: "reply",
+          type: "reply" as const,
           input: action.input,
           conversation: labelRecord(lookups, recordId),
           discussion: true,
@@ -364,7 +303,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
         );
       };
       return {
-        type: "reply",
+        type: "reply" as const,
         input: action.input,
         conversation,
         discussion: false,
@@ -375,7 +314,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
       const { messageIds, threadId, conversationId } = action.input;
       const message = (id: string) => labelRecord(lookups, id, ["message"]);
       return {
-        type: "move_messages",
+        type: "move_messages" as const,
         input: action.input,
         messages: messageIds.map(message),
         thread: threadId ? message(threadId) : null,
@@ -392,7 +331,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
             : hidden,
         );
       return {
-        type: "create_task",
+        type: "create_task" as const,
         input: action.input,
         project,
         parentTask: parentTaskId ? parent(parentTaskId) : null,
@@ -405,7 +344,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
       const detail = taskProject(lookups, taskId);
       const parentId = detail?.tasks.find((entry) => entry.entityId === taskId)?.parentTaskEntityId;
       return {
-        type: "update_task",
+        type: "update_task" as const,
         input: action.input,
         task: labelRecord(lookups, taskId, ["task"]),
         project: resolve(detail, (project) => projectRecord(organizationId, project)),
@@ -418,7 +357,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
     }
     case "delete_records": {
       return {
-        type: "delete_records",
+        type: "delete_records" as const,
         input: action.input,
         records: action.input.recordIds.map((id) =>
           labelRecord(lookups, id, [action.input.recordType]),
@@ -427,7 +366,7 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
     }
     case "archive_record":
       return {
-        type: "archive_record",
+        type: "archive_record" as const,
         input: action.input,
         kind: verbKind(lookups, action.input.recordId) ?? null,
         record: labelRecord(
@@ -440,14 +379,14 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
       };
     case "share_record":
       return {
-        type: "share_record",
+        type: "share_record" as const,
         input: action.input,
         record: labelRecord(lookups, action.input.recordId, grantTypes),
         person: person(lookups, action.input.actorId),
       };
     case "assign_crm_owner":
       return {
-        type: "assign_crm_owner",
+        type: "assign_crm_owner" as const,
         input: action.input,
         record: labelRecord(lookups, action.input.entityId, ownerTypes),
         person: person(lookups, action.input.ownerActorEntityId),
@@ -455,21 +394,12 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
   }
 }
 
-export function proposalTarget(action: ProposalAction, lookups: ProposalLookups): ProposalTarget {
+export function proposalTarget(action: ProposalAction, lookups: ProposalLookups) {
   const typed = typedAction(action);
   if (typed) return typedTarget(typed, lookups);
   return {
-    type: "generic",
+    type: "generic" as const,
     title: toolTitle(action.tool),
-    fields: genericFields(action.input).map((field) =>
-      field.kind === "text"
-        ? field
-        : {
-            label: field.label,
-            kind: "record",
-            record: labelRecord(lookups, field.id),
-            recordKind: "record",
-          },
-    ),
+    fields: genericFields(action.input, lookups),
   };
 }

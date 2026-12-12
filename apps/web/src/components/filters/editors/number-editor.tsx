@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 
-import type { FilterClause, NumberFilterField } from "../types";
+import type { FilterEditorProps, NumberFilterField } from "../types";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,12 +32,8 @@ export function NumberEditor({
   clause,
   onChange,
   onDone,
-}: {
-  field: NumberFilterField;
-  clause?: FilterClause;
-  onChange: (clause: FilterClause) => void;
-  onDone: () => void;
-}) {
+}: FilterEditorProps<NumberFilterField>) {
+  const decimal = field.numeric === "decimal";
   const schema = numberFilterSchema(field.numeric);
   const form = useForm({
     defaultValues: {
@@ -64,7 +60,29 @@ export function NumberEditor({
         {(values) => {
           const between = values.operator === "between";
           let valueLabel = between ? "Minimum count" : "Count";
-          if (field.numeric === "decimal") valueLabel = "Value";
+          if (decimal) valueLabel = "Value";
+          const input = (name: "start" | "end", label: string, min?: number) => {
+            const id = `${field.id}-${name === "start" ? "count" : "until"}`;
+            return (
+              <div className="grid min-w-0 flex-1 gap-2">
+                <Label htmlFor={id}>{label}</Label>
+                <form.Field name={name}>
+                  {(bound) => (
+                    <Input
+                      id={id}
+                      type="number"
+                      autoFocus={name === "start"}
+                      min={min}
+                      max={decimal ? undefined : 1_000_000}
+                      step={decimal ? "any" : 1}
+                      value={bound.state.value}
+                      onChange={(event) => bound.handleChange(event.target.value)}
+                    />
+                  )}
+                </form.Field>
+              </div>
+            );
+          };
           return (
             <>
               <div className="grid gap-2">
@@ -91,41 +109,8 @@ export function NumberEditor({
                 </form.Field>
               </div>
               <div className="flex items-start gap-2">
-                <div className="grid min-w-0 flex-1 gap-2">
-                  <Label htmlFor={`${field.id}-count`}>{valueLabel}</Label>
-                  <form.Field name="start">
-                    {(start) => (
-                      <Input
-                        id={`${field.id}-count`}
-                        type="number"
-                        autoFocus
-                        min={field.numeric === "decimal" ? undefined : 0}
-                        max={field.numeric === "decimal" ? undefined : 1_000_000}
-                        step={field.numeric === "decimal" ? "any" : 1}
-                        value={start.state.value}
-                        onChange={(event) => start.handleChange(event.target.value)}
-                      />
-                    )}
-                  </form.Field>
-                </div>
-                {between && (
-                  <div className="grid min-w-0 flex-1 gap-2">
-                    <Label htmlFor={`${field.id}-until`}>Maximum count</Label>
-                    <form.Field name="end">
-                      {(end) => (
-                        <Input
-                          id={`${field.id}-until`}
-                          type="number"
-                          min={Number(values.start)}
-                          max={field.numeric === "decimal" ? undefined : 1_000_000}
-                          step={field.numeric === "decimal" ? "any" : 1}
-                          value={end.state.value}
-                          onChange={(event) => end.handleChange(event.target.value)}
-                        />
-                      )}
-                    </form.Field>
-                  </div>
-                )}
+                {input("start", valueLabel, decimal ? undefined : 0)}
+                {between && input("end", "Maximum count", Number(values.start))}
               </div>
               {between && <p className="text-xs text-muted-foreground">Includes both values.</p>}
               <div className="flex items-center justify-end gap-2 border-t pt-3">

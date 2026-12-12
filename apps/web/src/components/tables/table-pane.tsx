@@ -5,6 +5,7 @@ import {
   type TableColumn,
   type TablesWrite,
   type TableView,
+  type UpdateTable,
 } from "@substrate/contracts/tables/input";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -131,46 +132,50 @@ export function TablePane({
     onSuccess: () => pages.reset(),
     onSettled: async (data, error, input) => {
       if (!error && input.action === "deleteTable") return;
-      if (!error && input.action === "mutateRows")
-        return invalidateRowWrite(client, organizationId, table.entityId, {
-          rowIds: input.mutations.flatMap((mutation) =>
-            mutation.action === "create" ? [] : [mutation.rowId],
-          ),
-          countChanged: input.mutations.some((mutation) => mutation.action !== "update"),
-          // SAFETY: a `mutateRows` write resolves to the rows it wrote.
-          written: (data as RowsWritten | undefined)?.rows,
-        });
-      await invalidateTableViews(
-        client,
-        organizationId,
-        table.entityId,
+      const rowIds =
         input.action === "mutateRows"
           ? input.mutations.flatMap((mutation) =>
               mutation.action === "create" ? [] : [mutation.rowId],
             )
-          : [],
-      );
+          : [];
+      if (!error && input.action === "mutateRows")
+        return invalidateRowWrite(client, organizationId, table.entityId, {
+          rowIds,
+          countChanged: input.mutations.some((mutation) => mutation.action !== "update"),
+          // SAFETY: a `mutateRows` write resolves to the rows it wrote.
+          written: (data as RowsWritten | undefined)?.rows,
+        });
+      await invalidateTableViews(client, organizationId, table.entityId, rowIds);
     },
   });
-  const write = (data: TablesWrite) => mutation.mutateAsync(data);
-  const saveCell: SaveCell = async ({
-    rowId,
-    expectedVersion,
-    expectedSchemaVersion,
-    columnId,
-    value,
-  }) => {
+  const write = mutation.mutateAsync;
+  const request = () => ({
+    organizationId,
+    tableId: table.entityId,
+    requestId: crypto.randomUUID(),
+  });
+  const updateSchema = async (
+    expectedSchemaVersion: number,
+    change: Pick<UpdateTable, "columns" | "primaryColumnId" | "views">,
+  ) => {
+    const result = await write({
+      action: "updateTable",
+      ...request(),
+      expectedSchemaVersion,
+      ...change,
+    });
+    if (viewBaseVersion.current === expectedSchemaVersion && "schemaVersion" in result)
+      viewBaseVersion.current = result.schemaVersion;
+  };
+  const saveCell: SaveCell = async ({ expectedSchemaVersion, columnId, value, ...row }) => {
     await write({
       action: "mutateRows",
-      organizationId,
-      tableId: table.entityId,
-      requestId: crypto.randomUUID(),
+      ...request(),
       expectedSchemaVersion,
       mutations: [
         {
           action: "update",
-          rowId,
-          expectedVersion,
+          ...row,
           ...(value === undefined ? { clear: [columnId] } : { set: { [columnId]: value } }),
         },
       ],
@@ -187,9 +192,8 @@ export function TablePane({
     viewBaseVersion.current = table.schemaVersion;
     pages.reset();
   };
-  const selectedColumns = visible.flatMap((id) =>
-    table.columns.filter((column) => column.id === id),
-  );
+  const byId = new Map(table.columns.map((column) => [column.id, column]));
+  const selectedColumns = visible.flatMap((id) => byId.get(id) ?? []);
   const dialogActive = !!dialog.value;
   const editingColumn = dialog.value?.kind === "column" ? dialog.value : undefined;
   const deleting = dialog.value?.kind === "delete" ? dialog.value.row : undefined;
@@ -200,25 +204,22 @@ export function TablePane({
   const showWriteError = mutation.error && !dialogActive && !cellWrite;
   const canDelete = table.level === "owner" && !!onDeleted;
   const renamable = editable ? view : undefined;
-  const shareLabel = table.level === "owner" ? "Share" : "View access";
-  const ShareIcon = table.level === "owner" ? UserPlus : Users;
-  const openShare = () => {
+  const openDialog = (next: PaneDialog) => {
     mutation.reset();
-    dialog.open({ kind: "share" });
+    dialog.open(next);
   };
-  const addColumn = () => {
-    mutation.reset();
-    dialog.open({ kind: "column", baseVersion: table.schemaVersion });
-  };
+  const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose: dialog.close };
   const addRow = () =>
     mutation.mutate({
       action: "mutateRows",
-      organizationId,
-      tableId: table.entityId,
+      ...request(),
       expectedSchemaVersion: table.schemaVersion,
-      requestId: crypto.randomUUID(),
       mutations: [{ action: "create", values: {} }],
     });
+  const shareLabel = table.level === "owner" ? "Share" : "View access";
+  const ShareIcon = table.level === "owner" ? UserPlus : Users;
+  const openShare = () => openDialog({ kind: "share" });
+  const addColumn = () => openDialog({ kind: "column", baseVersion: table.schemaVersion });
   const addRowDisabled = mutation.isPending || table.rowCount >= tableRowLimit;
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4" aria-label={table.name}>
@@ -233,10 +234,7 @@ export function TablePane({
                 <DropdownMenuContent align="end">
                   {renamable && (
                     <DropdownMenuItem
-                      onSelect={() => {
-                        mutation.reset();
-                        dialog.open({ kind: "renameView", view: renamable });
-                      }}
+                      onSelect={() => openDialog({ kind: "renameView", view: renamable })}
                     >
                       <Pencil aria-hidden="true" />
                       Rename view
@@ -246,10 +244,7 @@ export function TablePane({
                   {canDelete && (
                     <DropdownMenuItem
                       variant="destructive"
-                      onSelect={() => {
-                        mutation.reset();
-                        dialog.open({ kind: "deleteTable" });
-                      }}
+                      onSelect={() => openDialog({ kind: "deleteTable" })}
                     >
                       <Trash2 aria-hidden="true" />
                       Delete table
@@ -260,36 +255,40 @@ export function TablePane({
             )}
             {/* Phones keep the header to one row, as the project header does: icon buttons. */}
             {mobile ? (
-              <IconAction label={shareLabel} onClick={openShare}>
-                <ShareIcon aria-hidden="true" />
-              </IconAction>
+              <>
+                <IconAction label={shareLabel} onClick={openShare}>
+                  <ShareIcon aria-hidden="true" />
+                </IconAction>
+                {editable && (
+                  <IconAction label="Add column" onClick={addColumn}>
+                    <BetweenVerticalEnd aria-hidden="true" />
+                  </IconAction>
+                )}
+                {editable && (
+                  <IconAction label="New row" disabled={addRowDisabled} onClick={addRow}>
+                    <Plus aria-hidden="true" />
+                  </IconAction>
+                )}
+              </>
             ) : (
-              <Button variant="outline" size="sm" onClick={openShare}>
-                <ShareIcon aria-hidden="true" />
-                {shareLabel}
-              </Button>
+              <>
+                <Button variant="outline" size="sm" onClick={openShare}>
+                  <ShareIcon aria-hidden="true" />
+                  {shareLabel}
+                </Button>
+                {editable && (
+                  <Button variant="outline" size="sm" onClick={addColumn}>
+                    Add column
+                  </Button>
+                )}
+                {editable && (
+                  <Button size="sm" disabled={addRowDisabled} onClick={addRow}>
+                    <Plus aria-hidden="true" />
+                    New row
+                  </Button>
+                )}
+              </>
             )}
-            {editable &&
-              (mobile ? (
-                <IconAction label="Add column" onClick={addColumn}>
-                  <BetweenVerticalEnd aria-hidden="true" />
-                </IconAction>
-              ) : (
-                <Button variant="outline" size="sm" onClick={addColumn}>
-                  Add column
-                </Button>
-              ))}
-            {editable &&
-              (mobile ? (
-                <IconAction label="New row" disabled={addRowDisabled} onClick={addRow}>
-                  <Plus aria-hidden="true" />
-                </IconAction>
-              ) : (
-                <Button size="sm" disabled={addRowDisabled} onClick={addRow}>
-                  <Plus aria-hidden="true" />
-                  New row
-                </Button>
-              ))}
           </>
         }
       />
@@ -329,14 +328,7 @@ export function TablePane({
             </Button>
           )}
           {dirty && editable && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                mutation.reset();
-                dialog.open({ kind: "saveView" });
-              }}
-            >
+            <Button variant="outline" size="sm" onClick={() => openDialog({ kind: "saveView" })}>
               {view ? "Save view changes" : "Save view"}
             </Button>
           )}
@@ -358,23 +350,9 @@ export function TablePane({
                       disabled={mutation.isPending}
                       onChange={(event) => {
                         mutation.reset();
-                        const baseVersion = table.schemaVersion;
-                        void write({
-                          action: "updateTable",
-                          organizationId,
-                          tableId: table.entityId,
-                          requestId: crypto.randomUUID(),
-                          expectedSchemaVersion: baseVersion,
+                        void updateSchema(table.schemaVersion, {
                           primaryColumnId: event.target.value || null,
-                        })
-                          .then((result) => {
-                            if (
-                              viewBaseVersion.current === baseVersion &&
-                              "schemaVersion" in result
-                            )
-                              viewBaseVersion.current = result.schemaVersion;
-                          })
-                          .catch(() => {});
+                        }).catch(() => {});
                       }}
                     >
                       <NativeSelectOption value="">No title</NativeSelectOption>
@@ -411,10 +389,9 @@ export function TablePane({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => {
-                          mutation.reset();
-                          dialog.open({ kind: "column", column, baseVersion: table.schemaVersion });
-                        }}
+                        onClick={() =>
+                          openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
+                        }
                       >
                         Edit
                       </Button>
@@ -452,10 +429,7 @@ export function TablePane({
         editable={editable}
         onSave={saveCell}
         onOpen={onOpenRow}
-        onDelete={(row) => {
-          mutation.reset();
-          dialog.open({ kind: "delete", row });
-        }}
+        onDelete={(row) => openDialog({ kind: "delete", row })}
         loading={rows.isPending}
         fetching={rows.isFetching}
         error={rows.error}
@@ -487,24 +461,14 @@ export function TablePane({
       {editingColumn && (
         <ColumnForm
           column={editingColumn.column}
-          pending={mutation.isPending}
-          error={mutation.error}
-          onClose={dialog.close}
+          {...dialogProps}
           onSave={async (column) => {
-            const { baseVersion } = editingColumn;
             const exists = table.columns.some((existing) => existing.id === column.id);
-            const result = await write({
-              action: "updateTable",
-              organizationId,
-              tableId: table.entityId,
-              requestId: crypto.randomUUID(),
-              expectedSchemaVersion: baseVersion,
+            await updateSchema(editingColumn.baseVersion, {
               columns: exists
                 ? table.columns.map((existing) => (existing.id === column.id ? column : existing))
                 : [...table.columns, column],
             });
-            if (viewBaseVersion.current === baseVersion && "schemaVersion" in result)
-              viewBaseVersion.current = result.schemaVersion;
             if (!exists)
               setQuery((current) => ({ ...current, visible: [...current.visible, column.id] }));
           }}
@@ -527,80 +491,50 @@ export function TablePane({
           pending={mutation.isPending}
           onClose={dialog.close}
           onSave={async (actorEntityId, level) => {
-            await write({
-              action: "shareTable",
-              organizationId,
-              tableId: table.entityId,
-              requestId: crypto.randomUUID(),
-              actorEntityId,
-              level,
-            });
+            await write({ action: "shareTable", ...request(), actorEntityId, level });
           }}
         />
       )}
-      {dialog.value?.kind === "saveView" && (
+      {(dialog.value?.kind === "saveView" || renaming) && (
         <NameDialog
-          title="Save view"
-          description="Save these filters, sort and visible columns for everyone who can open this table. A view does not change access."
-          saveLabel="Save view"
+          key={dialog.value?.kind}
+          title={renaming ? "Rename view" : "Save view"}
+          description={
+            renaming
+              ? "The new name shows for everyone who can open this table. Its filters, sort and columns stay as saved."
+              : "Save these filters, sort and visible columns for everyone who can open this table. A view does not change access."
+          }
+          saveLabel={renaming ? "Save" : "Save view"}
           field={{ id: "view-name", label: "View name", maxLength: 100 }}
           schema={viewFormSchema}
-          name={view?.name ?? ""}
-          pending={mutation.isPending}
-          error={mutation.error}
-          onClose={dialog.close}
+          name={renaming?.name ?? view?.name ?? ""}
+          {...dialogProps}
           onSave={async (name) => {
-            const saved: TableView = {
-              id: view?.id ?? crypto.randomUUID(),
-              name,
-              filters: input.filters,
-              sort,
-              visibleColumnIds: visible,
-            };
-            const baseVersion = viewBaseVersion.current;
             try {
-              await write({
-                action: "updateTable",
-                organizationId,
-                tableId: table.entityId,
-                requestId: crypto.randomUUID(),
-                expectedSchemaVersion: baseVersion,
-                views: [...table.views.filter((existing) => existing.id !== saved.id), saved],
-              });
-              selectView(saved.id);
-              viewBaseVersion.current = baseVersion + 1;
-              dialog.close();
-            } catch {}
-          }}
-        />
-      )}
-      {renaming && (
-        <NameDialog
-          title="Rename view"
-          description="The new name shows for everyone who can open this table. Its filters, sort and columns stay as saved."
-          saveLabel="Save"
-          field={{ id: "view-name", label: "View name", maxLength: 100 }}
-          schema={viewFormSchema}
-          name={renaming.name}
-          pending={mutation.isPending}
-          error={mutation.error}
-          onClose={dialog.close}
-          onSave={async (name) => {
-            const renamed = { ...renaming, name };
-            const baseVersion = table.schemaVersion;
-            try {
-              const result = await write({
-                action: "updateTable",
-                organizationId,
-                tableId: table.entityId,
-                requestId: crypto.randomUUID(),
-                expectedSchemaVersion: baseVersion,
-                views: table.views.map((existing) =>
-                  existing.id === renamed.id ? renamed : existing,
-                ),
-              });
-              if (viewBaseVersion.current === baseVersion && "schemaVersion" in result)
-                viewBaseVersion.current = result.schemaVersion;
+              if (renaming) {
+                await updateSchema(table.schemaVersion, {
+                  views: table.views.map((existing) =>
+                    existing.id === renaming.id ? { ...renaming, name } : existing,
+                  ),
+                });
+              } else {
+                const saved: TableView = {
+                  id: view?.id ?? crypto.randomUUID(),
+                  name,
+                  filters: input.filters,
+                  sort,
+                  visibleColumnIds: visible,
+                };
+                const baseVersion = viewBaseVersion.current;
+                await write({
+                  action: "updateTable",
+                  ...request(),
+                  expectedSchemaVersion: baseVersion,
+                  views: [...table.views.filter((existing) => existing.id !== saved.id), saved],
+                });
+                selectView(saved.id);
+                viewBaseVersion.current = baseVersion + 1;
+              }
               dialog.close();
             } catch {}
           }}
@@ -612,15 +546,11 @@ export function TablePane({
           title="Delete row?"
           description={`Delete row ${deleting.entityId}? A stale row version will stop this action.`}
           confirmLabel="Delete row"
-          pending={mutation.isPending}
-          error={mutation.error}
-          onClose={dialog.close}
+          {...dialogProps}
           onConfirm={() => {
             void write({
               action: "mutateRows",
-              organizationId,
-              tableId: table.entityId,
-              requestId: crypto.randomUUID(),
+              ...request(),
               expectedSchemaVersion: table.schemaVersion,
               mutations: [
                 { action: "delete", rowId: deleting.entityId, expectedVersion: deleting.version },
@@ -637,10 +567,8 @@ export function TablePane({
           title={`Delete "${table.name}"?`}
           description="The table and all its rows are deleted for good. This cannot be undone."
           confirmLabel="Delete table"
-          pending={mutation.isPending}
-          error={mutation.error}
+          {...dialogProps}
           errorDescription="Couldn't delete this table. Try again."
-          onClose={dialog.close}
           onConfirm={() => {
             void write({ action: "deleteTable", organizationId, tableId: table.entityId })
               .then(() => {

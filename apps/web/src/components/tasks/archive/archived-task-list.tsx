@@ -154,7 +154,7 @@ function ArchivedTaskRow({
         !selected && "has-focus-visible:bg-row-hover",
       )}
     >
-      <TaskStatusMenu status={task.status} title={task.title} />
+      <TaskStatusMenu task={task} />
       <TaskOpenLink
         focus="inset"
         task={task}

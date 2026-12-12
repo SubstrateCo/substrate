@@ -61,17 +61,9 @@ test("an unavailable snapshot cannot retain prior publication authority or remot
   });
 });
 
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { resolve, promise };
-}
-
 test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand", async () => {
-  const started = deferred();
-  const release = deferred();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   let persisted: ReceiverDemand[] = [];
   let first = true;
   const write = createReceiverDemandWriter(async (readLatest) => {
@@ -98,7 +90,7 @@ test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand",
 });
 
 test("a heartbeat waiting behind another signaling request uses demand current at dispatch", async () => {
-  const dispatch = deferred();
+  const dispatch = Promise.withResolvers<void>();
   const transmitted: MeetingMediaDemand[] = [];
   const write = createReceiverDemandWriter(async (readLatest) => {
     await dispatch.promise;

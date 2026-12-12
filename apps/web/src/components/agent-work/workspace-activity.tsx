@@ -8,13 +8,10 @@ import { useState, type ReactNode } from "react";
 
 import { HeaderActivity, type HeaderAgentActivity } from "./conversation/header-activity";
 import { ActivityTurnTranscript } from "./transcript/turn-transcript";
-import { useStopTurn } from "./turns/use-stop-turn";
+import { TurnActions } from "./turns/turn-work";
 import { WorkspaceAgentActivity } from "./workspace-agent-activity";
 import { isAccessFailure } from "@/api/access-failure";
 import { DesktopTitleBarContent } from "@/components/desktop/desktop-frame";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { IconAction } from "@/components/feedback/actions/icon-action";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { Button } from "@/components/ui/button";
 import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
@@ -30,13 +27,11 @@ import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import {
   ArrowRight,
-  FileText,
   Hash,
   ListTodo,
   LockKeyhole,
   MessageCircle,
   MessagesSquare,
-  Square,
 } from "lucide-react";
 
 function WorkspaceTurnLabel({ turn }: { turn: AgentWorkTurnView }) {
@@ -53,48 +48,6 @@ function WorkspaceTurnLabel({ turn }: { turn: AgentWorkTurnView }) {
       <span className="truncate text-primary">{activity ?? status}</span>
       {activity && <span className="shrink-0 text-muted-foreground tabular-nums">· {elapsed}</span>}
     </span>
-  );
-}
-
-function WorkspaceTurnActions({
-  userId,
-  organizationId,
-  turn,
-  onTranscript,
-}: {
-  userId: string;
-  organizationId: string;
-  turn: AgentWorkTurnView;
-  onTranscript: (turnId: string) => void;
-}) {
-  const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
-  return (
-    <div role="group" aria-label="Run actions" className="flex shrink-0 items-center gap-0.5">
-      <IconAction
-        label="Open transcript"
-        onClick={() => onTranscript(turn.id)}
-        // oxlint-disable-next-line shadcn/no-restyle -- Keep compact desktop actions and full touch targets.
-        className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-      >
-        <FileText aria-hidden="true" />
-      </IconAction>
-      {(onStop || stopping) && (
-        <ActionTooltip label="Stop run">
-          <PendingButton
-            type="button"
-            size="icon-sm"
-            variant="destructive-ghost"
-            aria-label="Stop run"
-            pending={stopping}
-            onClick={onStop}
-            // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and a full touch target.
-            className="data-[size^=icon]:text-destructive [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-          >
-            <Square aria-hidden="true" />
-          </PendingButton>
-        </ActionTooltip>
-      )}
-    </div>
   );
 }
 
@@ -117,7 +70,7 @@ function ActiveAgentRow({
   );
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const page = activity.data?.pages[0];
-  const turns = activity.data?.pages[0]?.currentTurns.filter((turn) => isWorkingTurn(turn)) ?? [];
+  const turns = page?.currentTurns.filter((turn) => isWorkingTurn(turn)) ?? [];
   let detail: ReactNode = (
     <span className="text-xs text-muted-foreground">{agentStatus(status).label}</span>
   );
@@ -184,12 +137,19 @@ function ActiveAgentRow({
                 ),
                 activity: <WorkspaceTurnLabel turn={turn} />,
                 actions: (
-                  <WorkspaceTurnActions
-                    userId={userId}
-                    organizationId={organizationId}
-                    turn={turn}
-                    onTranscript={onTranscript}
-                  />
+                  <div
+                    role="group"
+                    aria-label="Run actions"
+                    className="flex shrink-0 items-center gap-0.5"
+                  >
+                    <TurnActions
+                      userId={userId}
+                      organizationId={organizationId}
+                      turn={turn}
+                      onTranscript={onTranscript}
+                      size="icon-sm"
+                    />
+                  </div>
                 ),
               };
             })
@@ -220,26 +180,28 @@ export function WorkspaceActivity({
     isAccessFailure(statuses.error) || isAccessFailure(catalog.error) ? [] : (statuses.data ?? []);
   const agents: HeaderAgentActivity[] = visibleStatuses
     .filter((status) => status.state === "working")
-    .map((status) => ({
-      id: status.agent.actorId,
-      name: status.agent.name,
-      avatar: catalog.data?.agents.find((agent) => agent.id === status.userAgentId)?.avatar ?? null,
-      owner,
-      mood: "working",
-      status: agentStatus(status).label,
-      row: (
-        <ActiveAgentRow
-          key={status.agent.actorId}
-          userId={userId}
-          organizationId={organizationId}
-          status={status}
-          avatar={
-            catalog.data?.agents.find((agent) => agent.id === status.userAgentId)?.avatar ?? null
-          }
-          onTranscript={(turnId) => setTranscript({ agent: status, turnId })}
-        />
-      ),
-    }));
+    .map((status) => {
+      const avatar =
+        catalog.data?.agents.find((agent) => agent.id === status.userAgentId)?.avatar ?? null;
+      return {
+        id: status.agent.actorId,
+        name: status.agent.name,
+        avatar,
+        owner,
+        mood: "working",
+        status: agentStatus(status).label,
+        row: (
+          <ActiveAgentRow
+            key={status.agent.actorId}
+            userId={userId}
+            organizationId={organizationId}
+            status={status}
+            avatar={avatar}
+            onTranscript={(turnId) => setTranscript({ agent: status, turnId })}
+          />
+        ),
+      };
+    });
   const ownIds = new Set(agents.map((agent) => agent.id));
   const activeAgents = [...agents, ...presence.filter((agent) => !ownIds.has(agent.id))];
   return (

@@ -1,5 +1,4 @@
 import type {
-  InteractionCalendarFilter,
   InteractionDirectory as DirectoryInput,
   InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
@@ -14,15 +13,7 @@ import {
   periodField,
   useSourceCalendarField,
 } from "../filters/interaction-filter-fields";
-import {
-  interactionFiltersFrom,
-  interactionFilterValue,
-  type InteractionDays,
-  type InteractionFilters,
-  sameSourceCalendars,
-  sourceCalendarsOf,
-  useInteractionSearch,
-} from "../filters/interaction-filters";
+import { useInteractionSearch } from "../filters/interaction-filters";
 import type { getInteractionDirectory } from "@/api/context/interactions";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
 import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/table";
@@ -95,18 +86,12 @@ function directoryColumns(type: DirectoryInput["type"]) {
 
 export function InteractionDirectory({
   period,
-  days,
-  onDaysChange,
   type,
-  onSourceCalendarChange,
 }: {
   period: InteractionTimeline;
-  days: InteractionDays;
-  onDaysChange: (days: InteractionDays) => void;
   type: DirectoryInput["type"];
-  onSourceCalendarChange: (value: InteractionCalendarFilter) => void;
 }) {
-  const [params, setParams] = useInteractionSearch();
+  const { params, setParams, listFilters } = useInteractionSearch();
   const search = params.search ?? "";
   const repeat = !!params.repeat;
   const countFilter = {
@@ -119,12 +104,6 @@ export function InteractionDirectory({
   const calendarFields = useSourceCalendarField();
   const [pageSize, setPageSize] = useState<number>();
   const debounced = useSearchDebounce(search, `${repeat}:${sort}`);
-  const filters: InteractionFilters = {
-    days,
-    repeat,
-    ...countFilter,
-    sourceCalendars: sourceCalendarsOf(period),
-  };
   const countField: FilterField<"count"> = {
     id: "count",
     label: "Interaction count",
@@ -157,22 +136,14 @@ export function InteractionDirectory({
           aria-label="Directory filters"
           fields={[
             periodField({ allTime: true }),
-            ...(type === "people" ? [countField] : [frequencyField]),
+            type === "people" ? countField : frequencyField,
             ...calendarFields,
           ]}
-          value={interactionFilterValue(filters)}
-          onValueChange={(value) => {
-            const next = interactionFiltersFrom(value, filters);
-            setParams({
-              repeat: next.repeat || undefined,
-              countOperator: next.countOperator,
-              count: next.count,
-              countUntil: next.countUntil,
-            });
-            if (next.sourceCalendars && !sameSourceCalendars(next.sourceCalendars, period))
-              onSourceCalendarChange(next.sourceCalendars);
-            if (next.days !== days) onDaysChange(next.days);
-          }}
+          {...listFilters(
+            { repeat, ...countFilter },
+            ({ repeat, countOperator, count, countUntil }) =>
+              setParams({ repeat: repeat || undefined, countOperator, count, countUntil }),
+          )}
         />
       </div>
       <DirectoryPage

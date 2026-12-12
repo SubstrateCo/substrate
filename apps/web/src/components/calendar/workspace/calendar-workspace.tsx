@@ -46,7 +46,6 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   eventRange,
   eventSpan,
-  groupEventsByDay,
   shiftAnchor,
   startOfDay,
   viewAnchor,
@@ -106,17 +105,20 @@ function calendarFilterFields(
   ];
 }
 
-export function CalendarWorkspace({
-  section = "calendar",
-  link,
-  ...props
-}: {
-  section?: CalendarSection;
-  link?: GoogleLinkOutcome;
+type CalendarEventOptions = {
   view?: CalendarViewMode;
   date?: string;
   eventId?: string;
   hidden?: readonly string[];
+};
+
+export function CalendarWorkspace({
+  section = "calendar",
+  link,
+  ...props
+}: CalendarEventOptions & {
+  section?: CalendarSection;
+  link?: GoogleLinkOutcome;
 }) {
   if (section === "settings")
     return (
@@ -219,29 +221,10 @@ function CalendarFrame({
   );
 }
 
-function StepButton({
-  label,
-  direction,
-  onClick,
-  mobile,
-}: {
-  label: string;
-  direction: "previous" | "next";
-  onClick: () => void;
-  mobile: boolean;
-}) {
-  const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
-  return (
-    <IconAction
-      label={label}
-      size={mobile ? "selection" : "icon-sm"}
-      className="min-w-11 md:min-w-0"
-      onClick={onClick}
-    >
-      <Icon />
-    </IconAction>
-  );
-}
+const steps = [
+  { label: "Previous", direction: -1, icon: ChevronLeft },
+  { label: "Next", direction: 1, icon: ChevronRight },
+] as const;
 
 /** The calendar section: toolbar, filters, sync health, and the selected view. */
 function CalendarEvents({
@@ -249,25 +232,22 @@ function CalendarEvents({
   date,
   eventId,
   hidden: hiddenIds,
-}: {
-  view?: CalendarViewMode;
-  date?: string;
-  eventId?: string;
-  hidden?: readonly string[];
-}) {
+}: CalendarEventOptions) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
   const mobile = useMediaQuery("(max-width: 767px)");
   const view = requestedView ?? preferences.calendarView.read();
   const hidden: ReadonlySet<string> = new Set(hiddenIds);
-  const setHidden = (next: ReadonlySet<string>) =>
+  const search = (next: { view?: CalendarViewMode; date?: string; hidden?: string[] }) =>
     void navigate({
       to: "/calendar",
-      search: (previous) => ({ ...previous, hidden: next.size ? [...next] : undefined }),
-      replace: true,
+      search: (previous) => ({ ...previous, ...next }),
+      replace: "hidden" in next,
       resetScroll: false,
     });
+  const setHidden = (next: ReadonlySet<string>) =>
+    search({ hidden: next.size ? [...next] : undefined });
   // The grid changes at an event's end and at midnight; the week's now line has its own clock.
   const { now, changesAt } = useChangeClock();
   const anchor = viewAnchor(date, new Date(now));
@@ -294,12 +274,6 @@ function CalendarEvents({
   useEffect(() => changesAt(ends), [changesAt, ends]);
   const today = startOfDay(new Date(now));
   const showsToday = days.some((day) => day.getTime() === today.getTime());
-  const search = (next: { view?: CalendarViewMode; date?: string; eventId?: string }) =>
-    void navigate({
-      to: "/calendar",
-      search: (previous) => ({ ...previous, ...next }),
-      resetScroll: false,
-    });
   const eventLink = (event: CalendarEventSummary) =>
     linkOptions({
       to: "/calendar",
@@ -354,28 +328,13 @@ function CalendarEvents({
       />
     );
   else if (view === "week") body = <CalendarWeek {...grid} />;
-  else if (view === "month") body = <CalendarMonth {...grid} />;
-  else {
-    const agendaDays = groupEventsByDay(visible, days, showsToday ? today : undefined);
+  else if (view === "month") body = <CalendarMonth {...grid} mobile={mobile} />;
+  else
     body = (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {agendaDays.length > 0 ? (
-          <CalendarAgenda
-            days={agendaDays}
-            now={now}
-            selectedEventId={eventId}
-            eventLink={eventLink}
-          />
-        ) : (
-          <ContentNotice
-            icon={CalendarDays}
-            title="Nothing scheduled"
-            description="Hidden calendars are not shown."
-          />
-        )}
+        <CalendarAgenda {...grid} keep={showsToday ? today : undefined} />
       </div>
     );
-  }
   return (
     <CalendarFrame
       section="calendar"
@@ -420,18 +379,17 @@ function CalendarEvents({
               {!noCalendars && (
                 <>
                   <div role="group" aria-label="Change period" className="flex gap-0.5">
-                    <StepButton
-                      label={`Previous ${unit}`}
-                      direction="previous"
-                      mobile={mobile}
-                      onClick={() => search({ date: shiftAnchor(view, anchor, -1) })}
-                    />
-                    <StepButton
-                      label={`Next ${unit}`}
-                      direction="next"
-                      mobile={mobile}
-                      onClick={() => search({ date: shiftAnchor(view, anchor, 1) })}
-                    />
+                    {steps.map(({ label, direction, icon: Icon }) => (
+                      <IconAction
+                        key={label}
+                        label={`${label} ${unit}`}
+                        size={mobile ? "selection" : "icon-sm"}
+                        className="min-w-11 md:min-w-0"
+                        onClick={() => search({ date: shiftAnchor(view, anchor, direction) })}
+                      >
+                        <Icon />
+                      </IconAction>
+                    ))}
                   </div>
                   <OptionSelect
                     value={view}

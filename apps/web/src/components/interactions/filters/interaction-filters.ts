@@ -126,22 +126,36 @@ export function sameSourceCalendars(a?: InteractionCalendarFilter, b?: Interacti
   return JSON.stringify(sourceCalendarClause(a)) === JSON.stringify(sourceCalendarClause(b));
 }
 
-export const sourceCalendarsOf = (period: InteractionCalendarFilter): InteractionCalendarFilter => ({
-  sourceCalendarEntityIds: period.sourceCalendarEntityIds,
-  excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
-});
-
-/** Filters kept in the interactions URL, and a writer that replaces the current entry. */
+/** Local filters replace the current entry; shared filters and profile tabs push a new one. */
 export function useInteractionSearch() {
-  const search = useSearch({ from: "/_authenticated/_frame/_workspace/interactions/" });
+  const params = useSearch({ from: "/_authenticated/_frame/_workspace/interactions/" });
   const navigate = useNavigate({ from: "/interactions/" });
-  const setSearch = (next: Partial<typeof search>) =>
+  const setParams = (next: Partial<typeof params>, replace = true) =>
     void navigate({
       to: "/interactions",
       search: (previous) => ({ ...previous, ...next }),
-      replace: true,
+      replace,
     });
-  return [search, setSearch] as const;
+  const push = (next: Partial<typeof params>) => setParams(next, false);
+  function listFilters(
+    local: Partial<InteractionFilters>,
+    update: (next: InteractionFilters) => void,
+  ) {
+    const current = { days: params.days, sourceCalendars: params, ...local };
+    return {
+      value: interactionFilterValue(current),
+      onValueChange(value: FilterValue<InteractionFilterId>) {
+        const next = interactionFiltersFrom(value, current);
+        update(next);
+        if (next.sourceCalendars && !sameSourceCalendars(next.sourceCalendars, params))
+          push(next.sourceCalendars);
+        if (next.days !== params.days) push({ days: next.days });
+        if (local.scope && next.scope !== local.scope) setParams({ profileScope: next.scope });
+        if (local.loggedBy && next.loggedBy !== local.loggedBy) push({ loggedBy: next.loggedBy });
+      },
+    };
+  }
+  return { params, setParams, push, listFilters };
 }
 
 export type InteractionScopeFieldId = "scope";

@@ -32,11 +32,9 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { CallMessage } from "@/components/meetings/conversation/call-message";
-import {
-  ComposerDraftReferences,
-  ComposerDrafts,
-} from "@/components/messaging/composer/composer-draft-context";
+import { ComposerDrafts } from "@/components/messaging/composer/composer-draft-context";
 import { Composer } from "@/components/messaging/composer/composer-view";
+import { createDraftStore } from "@/components/messaging/composer/draft-store";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
@@ -48,7 +46,6 @@ import {
   PersonHoverCard,
 } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
-import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -450,54 +447,26 @@ function EditMessageComposer({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const [body, setBody] = useState(message.body);
   const existing = useMessageReferences(context);
-  const [references] = useState(
-    () => new Map<string, WorkspaceReference[]>([[draftKey, existing]]),
-  );
+  const [drafts] = useState(() => {
+    const store = createDraftStore();
+    store.set(draftKey, message.body);
+    store.references.set(draftKey, existing);
+    return store;
+  });
   const { edit } = useMessageMutations(organizationId, message.conversationId, message.id);
-  const cancel = () => {
-    if (!edit.isPending) onClose();
-  };
   return (
-    <ComposerDrafts
-      value={{
-        get: () => body,
-        set: (_key, value) => setBody(value),
-        clear: () => {},
-        // The body is this component's state: a change gives a new context value, which renders
-        // the composer, so it needs no subscription.
-        subscribe: () => () => {},
-      }}
-    >
-      <ComposerDraftReferences value={references}>
-        <Composer
-          className="px-0 pt-1 pb-1"
-          draftKey={draftKey}
-          label="Edit message"
-          autoFocus
-          hasAttachments={message.attachments.length > 0}
-          submitLabel="Save"
-          errorDescription="Your message couldn’t be updated. Try again."
-          submitDisabled={body.trim() === message.body}
-          pending={edit.isPending}
-          error={edit.error}
-          onCancel={cancel}
-          secondaryAction={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={edit.isPending}
-              onClick={cancel}
-            >
-              Cancel
-            </Button>
-          }
-          conversationId={message.conversationId}
-          onSend={(next) => edit.mutate(next, { onSuccess: onClose })}
-        />
-      </ComposerDraftReferences>
+    <ComposerDrafts value={drafts}>
+      <Composer
+        draftKey={draftKey}
+        label="Edit message"
+        edit={{ original: message.body, onCancel: onClose }}
+        hasAttachments={message.attachments.length > 0}
+        pending={edit.isPending}
+        error={edit.error}
+        conversationId={message.conversationId}
+        onSend={(next) => edit.mutate(next, { onSuccess: onClose })}
+      />
     </ComposerDrafts>
   );
 }

@@ -1,5 +1,9 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
-import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
+import {
+  matchPeople,
+  type PickerAgent,
+  type PickerPerson,
+} from "@substrate/contracts/people/picker";
 
 import { useRef, useState } from "react";
 
@@ -48,14 +52,7 @@ export function DirectMessageCreateMenu({
   const chosen = useRef<Choice | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const search = query.trim().toLowerCase();
-  const matches = onMessagePerson
-    ? people.filter(
-        (person) =>
-          !search ||
-          person.name.toLowerCase().includes(search) ||
-          person.email.toLowerCase().includes(search),
-      )
-    : [];
+  const matches = onMessagePerson ? matchPeople(people, search, []) : [];
   const agentMatches = onMessageAgent
     ? agents.filter((agent) => !search || agent.name.toLowerCase().includes(search))
     : [];

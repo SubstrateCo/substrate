@@ -1,20 +1,33 @@
 import type { HarnessRunStatus } from "@substrate/contracts/harness-runtime";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { outputSegments } from "@/lib/agents/harness/sign-in-output";
+import { CircleAlert, CircleCheck, CircleSlash } from "lucide-react";
 
-export type StatusLine = { icon: ReactNode; text: string };
+type CommandState = HarnessRunStatus | "starting";
+
+const statusIcons = {
+  starting: <Spinner aria-hidden="true" />,
+  running: <Spinner aria-hidden="true" />,
+  succeeded: <CircleCheck aria-hidden="true" className="text-success" />,
+  failed: <CircleAlert aria-hidden="true" className="text-destructive" />,
+  cancelled: <CircleSlash aria-hidden="true" />,
+};
 
 /** The state of a native command, such as a sign-in or an install. */
-export function CommandStatus({ status }: { status: StatusLine }) {
+export function CommandStatus({
+  status,
+  ...messages
+}: { status: CommandState } & Record<Exclude<CommandState, "cancelled">, string>) {
   return (
     <p role="status" className="flex items-center gap-2 text-sm [&>svg]:size-4 [&>svg]:shrink-0">
-      {status.icon}
-      <span className="min-w-0">{status.text}</span>
+      {statusIcons[status]}
+      <span className="min-w-0">{status === "cancelled" ? "Cancelled" : messages[status]}</span>
     </p>
   );
 }
@@ -76,7 +89,7 @@ export function CommandFooter({
   onClose,
 }: {
   /** Installs report the same statuses as sign-ins. */
-  status: HarnessRunStatus | "starting";
+  status: CommandState;
   onCancel: () => void;
   onRetry: () => void;
   onClose: () => void;

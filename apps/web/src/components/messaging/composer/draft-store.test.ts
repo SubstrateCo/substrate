@@ -25,10 +25,14 @@ test("a draft the person lost access to is dropped and its composer is told", ()
   const notified: string[] = [];
   drafts.set("org:c1:channel", "kept");
   drafts.set("org:c2:channel", "dropped");
+  drafts.references.set("org:c2:channel", []);
+  drafts.requests.set("org:c2:t1", { id: "upload", body: "attachment only" });
   drafts.subscribe("org:c2:channel", () => notified.push("c2"));
   drafts.keep((key) => !key.includes(":c2:"));
   expect(drafts.get("org:c1:channel")).toBe("kept");
   expect(drafts.get("org:c2:channel")).toBeUndefined();
+  expect(drafts.references.has("org:c2:channel")).toBeFalse();
+  expect(drafts.requests.has("org:c2:t1")).toBeFalse();
   expect(notified).toEqual(["c2"]);
 });
 

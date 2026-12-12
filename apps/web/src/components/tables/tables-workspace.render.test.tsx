@@ -103,6 +103,12 @@ test("creating a table refreshes its list without invalidating another table's o
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(reads).toEqual({ list: 2, detail: 0, rows: 0 });
+    // The two existing detail/rows observers plus only the list for this screen.
+    const observers = client
+      .getQueryCache()
+      .getAll()
+      .reduce((total, query) => total + query.getObserversCount(), 0);
+    expect(observers).toBe(3);
     expect(client.getQueryState(detail.queryKey)?.isInvalidated).toBe(false);
     expect(client.getQueryState(rows.queryKey)?.isInvalidated).toBe(false);
   } finally {

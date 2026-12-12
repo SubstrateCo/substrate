@@ -15,6 +15,7 @@ import {
   type Schedule,
 } from "../schedule";
 import {
+  fieldOrder,
   routineErrors,
   routineDraftSchema,
   type RoutineDraft,
@@ -48,16 +49,6 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { formatTimeZone } from "@/lib/format/date";
-
-const fieldOrder: readonly RoutineField[] = [
-  "name",
-  "prompt",
-  "cron",
-  "timezone",
-  "expiresAt",
-  "expiresInDays",
-  "maxRuns",
-];
 
 const frequencies = [
   { value: "daily", label: "Every day" },

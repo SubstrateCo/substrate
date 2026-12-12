@@ -233,7 +233,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
           opened &&
           opened.state.status !== "ready" && (
             <OpenedTaskState
-              state={opened.state}
+              status={opened.state.status}
               description="This task was removed or you no longer have access. Choose another task."
               onRetry={opened.refetch}
             />

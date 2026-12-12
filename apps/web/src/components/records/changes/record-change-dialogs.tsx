@@ -1,9 +1,9 @@
 import type { CrmKind } from "../record-kinds";
-import { RecordArchive } from "./record-archive";
 import type { RecordChangeDialog } from "./record-change-dialog";
 import { RecordEditor, type RecordDraft } from "./record-editor";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useRecordMutation } from "@/queries/records/mutations";
+import { useRecordMutation, type RecordWrite } from "@/queries/records/mutations";
 
 export function RecordChangeDialogs({
   dialog,
@@ -23,31 +23,23 @@ export function RecordChangeDialogs({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mutation = useRecordMutation(organizationId, kind);
+  const { mutate, isPending, error } = useRecordMutation(organizationId, kind);
+  const shared = { pending: isPending, error, onClose };
+  const submit = (write: RecordWrite) => mutate(write, { onSuccess: onClose });
   if (dialog === "edit")
-    return (
-      <RecordEditor
-        kind={kind}
-        record={record}
-        pending={mutation.isPending}
-        error={mutation.error}
-        onClose={onClose}
-        onSubmit={(write) => mutation.mutate(write, { onSuccess: onClose })}
-      />
-    );
+    return <RecordEditor kind={kind} record={record} {...shared} onSubmit={submit} />;
   return (
-    <RecordArchive
-      name={name}
-      archived={archived}
-      pending={mutation.isPending}
-      error={mutation.error}
-      onClose={onClose}
-      onConfirm={() =>
-        mutation.mutate(
-          { action: "archive", organizationId, entityId, archived: !archived },
-          { onSuccess: onClose },
-        )
+    <ConfirmDialog
+      {...shared}
+      title={`${archived ? "Restore" : "Archive"} ${name}?`}
+      description={
+        archived
+          ? "This record will appear in active lists and customer pickers again. Its access does not change."
+          : "Hide this record from active lists and new customer links. History stays available. Related contacts, deals, and tasks are not archived or completed."
       }
+      confirmLabel={archived ? "Restore record" : "Archive record"}
+      errorDescription="Couldn’t change this record’s archive state. Try again."
+      onConfirm={() => submit({ action: "archive", organizationId, entityId, archived: !archived })}
     />
   );
 }

@@ -111,58 +111,100 @@ function describe(item: SearchResultItem) {
         </>
       ),
     };
-  const noun = conversationNoun(item);
+  const channel = item.kind === "channel";
   return {
     icon: (
       <ConversationKindIcon
-        kind={item.conversationKind ?? "channel"}
+        kind={channel ? "channel" : (item.conversationKind ?? "channel")}
         private={item.private}
         className="size-4 text-muted-foreground"
       />
     ),
     title: item.title,
-    kind: noun,
-    detail: undefined,
+    kind: channel ? "Channel" : conversationNoun(item),
+    detail: channel && (item.memberCount === 1 ? "1 member" : `${item.memberCount ?? 0} members`),
   };
 }
 
-export function SearchResult({ item, query }: { item: SearchResultItem; query: string }) {
+export function SearchResult({
+  item,
+  query,
+  joining,
+  onJoin,
+}: {
+  item: SearchResultItem;
+  query: string;
+  joining: boolean;
+  onJoin: () => void;
+}) {
   const link = useRef<HTMLAnchorElement>(null);
   const { icon, title, kind, detail } = describe(item);
+  const channel = item.kind === "channel";
   return (
     <SearchRowFrame>
       <CommandItem
         value={item.id}
         onSelect={() => link.current?.click()}
         // oxlint-disable-next-line shadcn/require-static-classes -- The shared classes match the command item's default geometry for inert rows.
-        className={`${searchRowClass} items-start`}
+        className={channel ? searchRowClass : `${searchRowClass} items-start`}
       >
-        <SearchResultContent icon={icon}>
+        <SearchResultContent
+          icon={icon}
+          detail={detail}
+          action={channel && <ChannelAction item={item} joining={joining} onJoin={onJoin} />}
+        >
           <Link
             ref={link}
-            className="line-clamp-2 block wrap-anywhere outline-none group-data-[selected=true]/command-item:line-clamp-none focus-visible:underline"
+            className={
+              channel
+                ? "block truncate outline-none focus-visible:underline max-sm:wrap-anywhere max-sm:whitespace-normal"
+                : "line-clamp-2 block wrap-anywhere outline-none group-data-[selected=true]/command-item:line-clamp-none focus-visible:underline"
+            }
             {...item.link}
             aria-label={`${kind}: ${title}`}
             onClick={(event) => event.stopPropagation()}
           >
-            <Highlight text={title} query={query} />
+            {channel ? title : <Highlight text={title} query={query} />}
           </Link>
-          {detail && (
-            <span className="mt-0.5 block truncate text-xs text-muted-foreground group-data-[selected=true]/command-item:wrap-anywhere group-data-[selected=true]/command-item:whitespace-normal">
-              {detail}
-            </span>
-          )}
         </SearchResultContent>
       </CommandItem>
     </SearchRowFrame>
   );
 }
 
-function SearchResultContent({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+function SearchResultContent({
+  icon,
+  children,
+  detail,
+  action,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+  detail: ReactNode;
+  action?: ReactNode;
+}) {
+  if (action)
+    return (
+      <>
+        {icon}
+        <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
+          <span className="min-w-0 sm:flex-1">{children}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>
+        </span>
+        <span className="w-14 shrink-0">{action}</span>
+      </>
+    );
   return (
     <>
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">{icon}</span>
-      <span className="min-w-0 flex-1">{children}</span>
+      <span className="min-w-0 flex-1">
+        {children}
+        {detail && (
+          <span className="mt-0.5 block truncate text-xs text-muted-foreground group-data-[selected=true]/command-item:wrap-anywhere group-data-[selected=true]/command-item:whitespace-normal">
+            {detail}
+          </span>
+        )}
+      </span>
     </>
   );
 }
@@ -175,23 +217,15 @@ export function SearchResultLoading({ browsing }: { browsing: boolean }) {
         {[0, 1, 2].map((i) => (
           <SearchRowFrame key={i}>
             <div className={`${searchRowClass} ${browsing ? "" : "items-start"}`}>
-              {browsing ? (
-                <ChannelSearchResultContent
-                  icon={<SkeletonText width="1rem" className="h-4" />}
-                  title={<SkeletonText width="9rem" />}
-                  members={<SkeletonText width="4rem" />}
-                  action={<SkeletonText width="3.5rem" />}
-                />
-              ) : (
-                <SearchResultContent icon={<SkeletonText width="1rem" className="h-4" />}>
-                  <span className="block">
-                    <SkeletonText width="12rem" />
-                  </span>
-                  <span className="mt-0.5 block text-xs">
-                    <SkeletonText width="7rem" />
-                  </span>
-                </SearchResultContent>
-              )}
+              <SearchResultContent
+                icon={<SkeletonText width="1rem" className="h-4" />}
+                detail={<SkeletonText width={browsing ? "4rem" : "7rem"} />}
+                action={browsing && <SkeletonText width="3.5rem" />}
+              >
+                <span className="block">
+                  <SkeletonText width={browsing ? "9rem" : "12rem"} />
+                </span>
+              </SearchResultContent>
             </div>
           </SearchRowFrame>
         ))}
@@ -200,7 +234,7 @@ export function SearchResultLoading({ browsing }: { browsing: boolean }) {
   );
 }
 
-export function ChannelSearchResult({
+function ChannelAction({
   item,
   joining,
   onJoin,
@@ -209,91 +243,32 @@ export function ChannelSearchResult({
   joining: boolean;
   onJoin: () => void;
 }) {
-  const link = useRef<HTMLAnchorElement>(null);
-  const members = item.memberCount === 1 ? "1 member" : `${item.memberCount ?? 0} members`;
-  return (
-    <SearchRowFrame>
-      <CommandItem
-        value={item.id}
-        onSelect={() => link.current?.click()}
-        // oxlint-disable-next-line shadcn/require-static-classes -- The shared classes match the command item's default geometry for inert rows.
-        className={searchRowClass}
-      >
-        <ChannelSearchResultContent
-          icon={
-            <ConversationKindIcon
-              kind="channel"
-              private={item.private}
-              className="size-4 text-muted-foreground"
-            />
-          }
-          title={
-            <Link
-              ref={link}
-              className="block truncate outline-none focus-visible:underline max-sm:wrap-anywhere max-sm:whitespace-normal"
-              {...item.link}
-              aria-label={`Channel: ${item.title}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              {item.title}
-            </Link>
-          }
-          members={members}
-          action={
-            item.membership === "joined" ? (
-              <span className="grid w-14 shrink-0 place-items-center text-xs">
-                <span className="col-start-1 row-start-1 text-muted-foreground group-data-[selected=true]/command-item:opacity-0">
-                  Joined
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="col-start-1 row-start-1 flex items-center gap-1 font-medium opacity-0 group-data-[selected=true]/command-item:opacity-100"
-                >
-                  Open
-                  <CornerDownLeft className="size-3 text-muted-foreground" />
-                </span>
-              </span>
-            ) : (
-              <PendingButton
-                variant="outline"
-                size="xs"
-                className="w-14 shrink-0"
-                aria-label={`Join ${item.title}`}
-                pending={joining}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onJoin();
-                }}
-              >
-                Join
-              </PendingButton>
-            )
-          }
-        />
-      </CommandItem>
-    </SearchRowFrame>
-  );
-}
-
-function ChannelSearchResultContent({
-  icon,
-  title,
-  members,
-  action,
-}: {
-  icon: ReactNode;
-  title: ReactNode;
-  members: ReactNode;
-  action: ReactNode;
-}) {
-  return (
-    <>
-      {icon}
-      <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2">
-        <span className="min-w-0 sm:flex-1">{title}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{members}</span>
+  return item.membership === "joined" ? (
+    <span className="grid w-14 shrink-0 place-items-center text-xs">
+      <span className="col-start-1 row-start-1 text-muted-foreground group-data-[selected=true]/command-item:opacity-0">
+        Joined
       </span>
-      <span className="w-14 shrink-0">{action}</span>
-    </>
+      <span
+        aria-hidden="true"
+        className="col-start-1 row-start-1 flex items-center gap-1 font-medium opacity-0 group-data-[selected=true]/command-item:opacity-100"
+      >
+        Open
+        <CornerDownLeft className="size-3 text-muted-foreground" />
+      </span>
+    </span>
+  ) : (
+    <PendingButton
+      variant="outline"
+      size="xs"
+      className="w-14 shrink-0"
+      aria-label={`Join ${item.title}`}
+      pending={joining}
+      onClick={(event) => {
+        event.stopPropagation();
+        onJoin();
+      }}
+    >
+      Join
+    </PendingButton>
   );
 }

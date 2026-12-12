@@ -112,6 +112,7 @@ test("people load only for open sharing and a grant refreshes only the selected 
   try {
     await act(settle);
     expect(reads).toEqual({ detail: 1, people: 0, other: 0 });
+    expect(client.getQueryCache().find({ queryKey: listKey })?.getObserversCount()).toBe(0);
     fireEvent.click(ui.getByRole("button", { name: "Share" }));
     await act(settle);
     expect(ui.getByText("Bob")).toBeDefined();

@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
 
+import { messageAuthor } from "../message-author";
+import { actorNames, listNames } from "./actor-names";
+import type { TimelineEntry } from "./message-grouping";
+import type { Message } from "@/api/messaging/requests";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { enterMotion } from "@/components/motion/motion";
@@ -7,11 +11,8 @@ import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
-
-export type MessageRunAuthor = { key: string; actor: ActorIdentity };
 
 // The avatars leave and return with the rows: the same length and curve as `Collapsible`.
 const withRows = "duration-200 ease-out motion-reduce:transition-none";
@@ -22,27 +23,38 @@ const withRows = "duration-200 ease-out motion-reduce:transition-none";
  * column narrows, so the title lines up with the rows that slide open below it.
  */
 export function MessageRun({
-  title,
-  description,
-  authors,
-  createdAt,
-  unread = 0,
+  run,
+  unreadReplies,
   open,
   onOpenChange,
   children,
 }: {
-  title: string;
-  description: string;
-  authors: readonly MessageRunAuthor[];
-  /** When the run's first message was sent. */
-  createdAt: string | Date;
-  /** New thread replies inside the run, so folding never hides them. */
-  unread?: number;
+  run: Exclude<TimelineEntry<Message>, { kind: "message" }>;
+  unreadReplies?: ReadonlyMap<string, number>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The run's rows, shown while open. */
   children: ReactNode;
 }) {
+  const { rows } = run;
+  const authors = run.authors.map((message) => ({
+    key: message.id,
+    actor: messageAuthor(message),
+  }));
+  let title, description;
+  let unread = 0;
+  if (run.kind === "settled-run") {
+    const settlers = new Set<string>();
+    for (const { message } of rows) {
+      if (message.settledByName) settlers.add(message.settledByName);
+      unread += unreadReplies?.get(message.id) ?? 0;
+    }
+    title = `${rows.length} settled ${rows.length === 1 ? "thread" : "threads"}`;
+    description = `Settled by ${listNames([...settlers])}`;
+  } else {
+    title = `${rows.length} deleted messages`;
+    description = `Deleted by ${actorNames(authors)}`;
+  }
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="group/run">
       <article aria-label={title} className="flex w-full items-center gap-3 px-4 pt-2 pb-0.5">
@@ -69,7 +81,7 @@ export function MessageRun({
             {title}
           </span>
           <Timestamp
-            value={createdAt}
+            value={rows[0]!.message.createdAt}
             format="time"
             className="shrink-0 text-xs text-muted-foreground"
           />

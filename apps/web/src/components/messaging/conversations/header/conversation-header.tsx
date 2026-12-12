@@ -1,6 +1,3 @@
-import type { AgentAvatarCode } from "@substrate/contracts/agents";
-import type { ActorType } from "@substrate/contracts/records";
-
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ConversationAvatar } from "../conversation-avatar";
@@ -21,41 +18,23 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
-import type { ConversationVisibility } from "@/lib/messaging/conversations";
+import type { Conversation, ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
 import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
 import { cn } from "cn";
 import { ChevronDown, Globe, UserPlus, Users } from "lucide-react";
 
-type ChannelOrganization = {
-  id: string;
-  name: string;
-  host: boolean;
-  own: boolean;
-};
-
-function ownOrganizationFirst(organizations: readonly ChannelOrganization[]) {
+function ownOrganizationFirst(organizations: Conversation["organizations"]) {
   return [...organizations].sort((a, b) => Number(b.own) - Number(a.own));
 }
 
-export type HeaderMember = {
-  actorId: string;
-  userId: string | null;
-  name: string;
-  image?: string | null;
-  avatar?: AgentAvatarCode | null;
-  type: ActorType;
-  agentId?: string | null;
-  ownerUserId?: string | null;
-  external?: boolean;
-  organizationId: string;
-};
+export type HeaderMember = Conversation["members"][number];
 
 export const membersButtonSelector = "[data-conversation-members]";
 
 type MemberListProps = {
   members: HeaderMember[];
-  organizations: ChannelOrganization[];
+  organizations: Conversation["organizations"];
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
   onInvite?: (trigger?: HTMLElement | null) => void;
 };
@@ -119,18 +98,25 @@ export function MembersButton(props: MemberListProps) {
   );
 }
 
-/** The member list in a sheet, for the mobile header's menu. */
-export function MembersSheet({
-  open,
+const peopleSheets = [
+  { id: "members", title: "Members", List: MemberList },
+  { id: "organizations", title: "Organizations", List: OrganizationList },
+] as const;
+
+export function ConversationPeopleSheets({
+  panel,
   onOpenChange,
   ...props
-}: MemberListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <PageSheet open={open} onOpenChange={onOpenChange} label="Members" transient>
-      <PageSheetHeader title="Members" />
-      <PageSheetBody className="p-0">{open && <MemberList {...props} />}</PageSheetBody>
+}: MemberListProps & {
+  panel?: "members" | "organizations" | "links";
+  onOpenChange: (open: boolean) => void;
+}) {
+  return peopleSheets.map(({ id, title, List }) => (
+    <PageSheet key={id} open={panel === id} onOpenChange={onOpenChange} label={title} transient>
+      <PageSheetHeader title={title} />
+      <PageSheetBody className="p-0">{panel === id && <List {...props} />}</PageSheetBody>
     </PageSheet>
-  );
+  ));
 }
 
 function MemberList({
@@ -213,10 +199,7 @@ function MemberList({
   );
 }
 
-type OrganizationListProps = {
-  organizations: ChannelOrganization[];
-  members: { organizationId: string }[];
-};
+type OrganizationListProps = Pick<MemberListProps, "organizations" | "members">;
 
 function ConversationOrganizations(props: OrganizationListProps) {
   return (
@@ -242,20 +225,6 @@ function ConversationOrganizations(props: OrganizationListProps) {
   );
 }
 
-/** The channel's organizations in a sheet, for the mobile header's menu. */
-export function OrganizationsSheet({
-  open,
-  onOpenChange,
-  ...props
-}: OrganizationListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <PageSheet open={open} onOpenChange={onOpenChange} label="Organizations" transient>
-      <PageSheetHeader title="Organizations" />
-      <PageSheetBody className="p-0">{open && <OrganizationList {...props} />}</PageSheetBody>
-    </PageSheet>
-  );
-}
-
 function OrganizationList({ organizations, members }: OrganizationListProps) {
   return (
     <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
@@ -268,8 +237,7 @@ function OrganizationList({ organizations, members }: OrganizationListProps) {
               {org.host && <Tag>Host</Tag>}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
-              {count === 1 ? "member" : "members"}
+              {org.own ? "Your organization" : "Connected organization"} · {memberCountLabel(count)}
             </p>
           </li>
         );
@@ -288,16 +256,12 @@ export function ConversationHeader({
   onInvite,
   actions,
   memberRemoval,
-}: {
+}: Partial<MemberListProps> & {
   title: ReactNode;
   visibility?: ConversationVisibility;
   viewerId?: string;
-  members?: HeaderMember[];
-  organizations?: ChannelOrganization[];
   addMembers?: ReactNode;
-  onInvite?: MemberListProps["onInvite"];
   actions?: ReactNode;
-  memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
 }) {
   // On mobile the pane moves these controls into its More menu, so the name keeps the room.
   const wide = useMediaQuery("(min-width: 768px)");

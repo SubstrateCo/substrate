@@ -5,29 +5,12 @@ import {
 
 import type { ReactNode } from "react";
 
-import { hasConversationActions } from "./use-conversation-actions";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { dropdownMenuKit, type MenuKit } from "@/components/layout/actions/menu-kit";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { dropdownMenuKit } from "@/components/layout/actions/menu-kit";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import { DropdownMenu, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 import { formatDateTime } from "@/lib/format/date";
 import { levelLabels, muteLabels, type MuteChoice, type MuteState } from "@/lib/notifications/mute";
-import {
-  Archive,
-  ArchiveRestore,
-  Bell,
-  BellOff,
-  Crown,
-  Ellipsis,
-  Globe,
-  LogOut,
-  Trash2,
-} from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Crown, Globe, LogOut, Trash2 } from "lucide-react";
 
 const muteChoices = ["off", "1h", "8h", "24h", "forever"] as const satisfies readonly MuteChoice[];
 const defaultLevel = "default";
@@ -56,46 +39,7 @@ export type ConversationActionItemsProps = {
 
 export function ConversationActionsMenu({
   leading,
-  ...props
-}: ConversationActionItemsProps & {
-  /** Header controls that the mobile header moves into this menu, above its own actions. */
-  leading?: ReactNode;
-}) {
-  const { onIntent } = props;
-  const own = hasConversationActions(props);
-  if (!leading && !own) return null;
-  return (
-    <DropdownMenu onOpenChange={(open) => open && onIntent?.()}>
-      <ActionTooltip label="Conversation actions">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Conversation actions"
-            onPointerEnter={onIntent}
-          >
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
-      </ActionTooltip>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          if (document.querySelector('[data-slot="sheet-content"][data-state="open"]'))
-            event.preventDefault();
-        }}
-      >
-        {leading}
-        {leading && own && <DropdownMenuSeparator />}
-        <ConversationActionItems {...props} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** The conversation's own actions, for any menu that shows them. */
-function ConversationActionItems({
-  kit = dropdownMenuKit,
+  onIntent,
   leaveLabel = "Leave conversation",
   deleteLabel,
   notifications,
@@ -105,62 +49,76 @@ function ConversationActionItems({
   onSharing,
   onArchive,
   archived,
-}: ConversationActionItemsProps & { kit?: MenuKit }) {
-  const { Item, Separator } = kit;
+}: ConversationActionItemsProps & {
+  /** Header controls that the mobile header moves into this menu, above its own actions. */
+  leading?: ReactNode;
+}) {
+  const { Item, Separator } = dropdownMenuKit;
+  const management = onSharing || onLeave || onTransfer;
+  const actions = management || onDelete || onArchive;
+  const own = notifications || actions;
+  if (!leading && !own) return null;
   return (
-    <>
-      {notifications && (
-        <>
-          <NotificationItems kit={kit} {...notifications} />
-          {(onSharing || onLeave || onTransfer || onDelete || onArchive) && <Separator />}
-        </>
-      )}
-      {onSharing && (
-        <Item onSelect={onSharing}>
-          <Globe />
-          Share with organization
-        </Item>
-      )}
-      {onLeave && (
-        <Item onSelect={onLeave}>
-          <LogOut />
-          {leaveLabel}
-        </Item>
-      )}
-      {onTransfer && (
-        <Item onSelect={onTransfer}>
-          <Crown />
-          Change owner
-        </Item>
-      )}
-      {onArchive && (
-        <Item onSelect={onArchive}>
-          {archived ? <ArchiveRestore /> : <Archive />}
-          {archived ? "Restore channel" : "Archive channel"}
-        </Item>
-      )}
-      {onDelete && (
-        <>
-          {(onSharing || onLeave || onTransfer) && <Separator />}
-          <Item variant="destructive" onSelect={onDelete}>
-            <Trash2 />
-            {deleteLabel}
+    <DropdownMenu onOpenChange={(open) => open && onIntent?.()}>
+      <MoreActionsTrigger label="Conversation actions" onPointerEnter={onIntent} />
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          if (document.querySelector('[data-slot="sheet-content"][data-state="open"]'))
+            event.preventDefault();
+        }}
+      >
+        {leading}
+        {leading && own && <Separator />}
+        {notifications && <NotificationItems {...notifications} />}
+        {notifications && actions && <Separator />}
+        {onSharing && (
+          <Item onSelect={onSharing}>
+            <Globe />
+            Share with organization
           </Item>
-        </>
-      )}
-    </>
+        )}
+        {onLeave && (
+          <Item onSelect={onLeave}>
+            <LogOut />
+            {leaveLabel}
+          </Item>
+        )}
+        {onTransfer && (
+          <Item onSelect={onTransfer}>
+            <Crown />
+            Change owner
+          </Item>
+        )}
+        {onArchive && (
+          <Item onSelect={onArchive}>
+            {archived ? <ArchiveRestore /> : <Archive />}
+            {archived ? "Restore channel" : "Archive channel"}
+          </Item>
+        )}
+        {onDelete && (
+          <>
+            {management && <Separator />}
+            <Item variant="destructive" onSelect={onDelete}>
+              <Trash2 />
+              {deleteLabel}
+            </Item>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 function NotificationItems({
-  kit: { Sub, SubTrigger, SubContent, RadioGroup, RadioItem, Label },
   defaultLevel: fallback,
   level,
   mute,
   pending,
   onLevel,
   onMute,
-}: ConversationNotificationMenu & { kit: MenuKit }) {
+}: ConversationNotificationMenu) {
+  const { Sub, SubTrigger, SubContent, RadioGroup, RadioItem, Label } = dropdownMenuKit;
   const loading = level === undefined || mute === undefined;
   const muted = mute !== undefined && mute.kind !== "off";
   return (

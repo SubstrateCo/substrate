@@ -1,18 +1,15 @@
 import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { PendingButton } from "../feedback/actions/pending-button";
-import { validateFiles } from "./file-validation";
+import { pictureAccept, pictureMaxSize, validateFiles } from "./file-validation";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 
 interface FileUploadProps {
-  accept?: string;
-  maxSize?: number;
   disabled?: boolean;
-  label?: string;
-  description?: string;
-  preview?: ReactNode;
+  label: string;
+  preview: ReactNode;
   actions?: ReactNode;
   error?: string | null;
   pending?: boolean;
@@ -22,11 +19,8 @@ interface FileUploadProps {
 }
 
 export function FileUpload({
-  accept,
-  maxSize,
   disabled = false,
-  label = "Choose files",
-  description = "Drop files here, or choose files.",
+  label,
   preview,
   actions,
   error: externalError,
@@ -43,7 +37,7 @@ export function FileUpload({
   const blocked = disabled || pending;
   function select(files: File[]) {
     if (blocked || !files.length) return;
-    const invalid = validateFiles(files, { accept, maxSize });
+    const invalid = validateFiles(files, { accept: pictureAccept, maxSize: pictureMaxSize });
     setError(invalid);
     if (!invalid) onFiles(files);
   }
@@ -52,6 +46,8 @@ export function FileUpload({
     <Field>
       <FileUploadLayout
         framed={framed}
+        preview={preview}
+        descriptionId={id}
         data-dragging={dragging || undefined}
         className={cn(error && "border-destructive", dragging && "border-primary bg-accent")}
         onDragOver={(event) => {
@@ -68,8 +64,7 @@ export function FileUpload({
           setDragging(false);
           select(Array.from(event.dataTransfer.files));
         }}
-      >
-        <FileUploadContent preview={preview}>
+        picker={
           <Input
             ref={input}
             type="file"
@@ -78,7 +73,7 @@ export function FileUpload({
             aria-label={label}
             aria-invalid={Boolean(error)}
             aria-describedby={describedBy}
-            accept={accept}
+            accept={pictureAccept}
             disabled={blocked}
             onChange={(event) => {
               const files = Array.from(event.target.files ?? []);
@@ -86,52 +81,40 @@ export function FileUpload({
               select(files);
             }}
           />
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <PendingButton
-              ref={chooseButtonRef}
-              type="button"
-              variant="outline"
-              disabled={blocked}
-              pending={pending}
-              aria-describedby={describedBy}
-              onClick={() => input.current?.click()}
-            >
-              {label}
-            </PendingButton>
-            {actions}
-          </div>
-          <FieldDescription id={id} className="basis-full">
-            {description}
-          </FieldDescription>
-        </FileUploadContent>
+        }
+      >
+        <PendingButton
+          ref={chooseButtonRef}
+          type="button"
+          variant="outline"
+          disabled={blocked}
+          pending={pending}
+          aria-describedby={describedBy}
+          onClick={() => input.current?.click()}
+        >
+          {label}
+        </PendingButton>
+        {actions}
       </FileUploadLayout>
       <FieldError id={`${id}-error`}>{error}</FieldError>
     </Field>
   );
 }
 
-export function FileUploadContent({
-  preview,
-  children,
-}: {
-  preview?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      {preview}
-      <div className={cn("grid min-w-0 flex-1 gap-2", preview && "contents sm:grid")}>
-        {children}
-      </div>
-    </>
-  );
-}
-
 export function FileUploadLayout({
   className,
   framed = true,
+  preview,
+  picker,
+  children,
+  descriptionId,
   ...props
-}: React.ComponentProps<"div"> & { framed?: boolean }) {
+}: React.ComponentProps<"div"> & {
+  framed?: boolean;
+  preview: ReactNode;
+  picker?: ReactNode;
+  descriptionId?: string;
+}) {
   return (
     <div
       className={cn(
@@ -140,6 +123,15 @@ export function FileUploadLayout({
         className,
       )}
       {...props}
-    />
+    >
+      {preview}
+      <div className="contents min-w-0 flex-1 gap-2 sm:grid">
+        {picker}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
+        <FieldDescription id={descriptionId} className="basis-full">
+          Drop an image here. JPEG, PNG, or WebP, up to 5 MB.
+        </FieldDescription>
+      </div>
+    </div>
   );
 }

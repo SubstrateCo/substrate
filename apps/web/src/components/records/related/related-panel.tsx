@@ -13,31 +13,27 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { RecordSectionAction } from "@/components/layout/record-section";
-import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
+import { PanelSection, type PanelCreate } from "@/components/records/panel/panel-section";
 import { useRecordPanel } from "@/components/records/panel/record-panel-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRecordLinkMutation } from "@/queries/records/links";
 import { relatedRecordsOptions, type RelatedRecordGroup } from "@/queries/records/related";
-import { Link2, Plus, Unlink } from "lucide-react";
+import { Link2, Unlink } from "lucide-react";
 
 export function RelatedPanel({
   entityId,
-  structure = true,
   structureTitle = "Related records",
   canEdit = false,
   excludeRelations,
   excludeStructureTypes,
   excludeLinkIds,
-  structureActions,
-  structureAdd,
+  structureCreate,
   renderStructureDescription,
   show = "both",
 }: {
   entityId: string;
-  structure?: boolean;
   /** Names what the structural neighbors are, such as "Companies and deals". */
   structureTitle?: string;
   canEdit?: boolean;
@@ -46,22 +42,19 @@ export function RelatedPanel({
   excludeStructureTypes?: readonly string[];
   /** Linked records another section of the panel already lists, such as open follow-ups. */
   excludeLinkIds?: readonly string[];
-  structureActions?: ReactNode;
-  /** The structure's add action while it has nothing to show. */
-  structureAdd?: ReactNode;
+  structureCreate?: PanelCreate | false;
   renderStructureDescription?: (record: RecordRelation) => ReactNode;
   /** Panels list structure near the top and linked records with the other context. */
   show?: "both" | RelatedRecordGroup;
 }) {
   return (
     <>
-      {structure && show !== "links" && (
+      {show !== "links" && (
         <RelatedGroup
           entityId={entityId}
           group="structure"
           title={structureTitle}
-          actions={structureActions}
-          add={structureAdd}
+          create={structureCreate}
           exclude={(record) => !!excludeStructureTypes?.includes(record.entityType)}
           renderDescription={renderStructureDescription}
         />
@@ -88,8 +81,7 @@ function RelatedGroup({
   title,
   canEdit = false,
   exclude,
-  actions,
-  add,
+  create,
   renderDescription,
 }: {
   entityId: string;
@@ -97,8 +89,7 @@ function RelatedGroup({
   title: string;
   canEdit?: boolean;
   exclude: (record: RecordRelation) => boolean;
-  actions?: ReactNode;
-  add?: ReactNode;
+  create?: PanelCreate | false;
   renderDescription?: (record: RecordRelation) => ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
@@ -121,7 +112,7 @@ function RelatedGroup({
     setDialog({ kind: "add", otherEntityId: "" });
   };
   // Structure is useful only when the record has structural neighbors.
-  const emptyStructure = group === "structure" && !actions;
+  const emptyStructure = group === "structure" && !create;
   if (emptyStructure && (state.status === "loading" || (empty && !panel))) return null;
   let body: ReactNode;
   if (state.status === "loading") {
@@ -234,29 +225,14 @@ function RelatedGroup({
     <PanelSection
       id={group === "structure" ? "related" : "links"}
       empty={empty}
-      add={
+      create={
         group === "structure"
-          ? add
-          : canEdit &&
-            state.data && (
-              <PanelAddAction
-                label="Link record"
-                icon={<Link2 aria-hidden="true" />}
-                onClick={openLink}
-              />
-            )
+          ? create
+          : canEdit && state.data && { label: "Link record", icon: Link2, onClick: openLink }
       }
       overlay={dialogs}
       title={title}
       aria-label={title}
-      actions={
-        actions ??
-        (canEdit && state.data && (
-          <RecordSectionAction label="Link record" onClick={openLink}>
-            <Plus aria-hidden="true" />
-          </RecordSectionAction>
-        ))
-      }
     >
       {body}
     </PanelSection>

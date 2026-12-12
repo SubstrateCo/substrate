@@ -1,27 +1,16 @@
 import {
   interactionDirectoryQuery,
-  type InteractionPeriod,
-  type InteractionTimeline,
-  type InteractionWrite,
   type InteractionDirectory,
-  type InteractionProfileType,
 } from "@substrate/contracts/context/interactions";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 
-export const listInteractions = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; contactEntityId: string }>) =>
-  readResult(api.context.interactions.$get({ query: data }, { init: { signal } }));
-export const mutateInteraction = ({ data, signal }: ApiInput<InteractionWrite>) =>
-  readResult(api.context.interactions.mutations.$post({ json: data }, { init: { signal } }));
+export const listInteractions = get(api.context.interactions.$get);
+export const mutateInteraction = jsonRequest(api.context.interactions.mutations.$post);
 
-export const getInteractionActivity = ({ data, signal }: ApiInput<InteractionPeriod>) =>
-  readResult(api.context.interactions.activity.$get({ query: data }, { init: { signal } }));
-export const getInteractionTimeline = ({ data, signal }: ApiInput<InteractionTimeline>) =>
-  readResult(api.context.interactions.timeline.$get({ query: data }, { init: { signal } }));
+export const getInteractionActivity = get(api.context.interactions.activity.$get);
+export const getInteractionTimeline = get(api.context.interactions.timeline.$get);
 export const getInteractionDirectory = ({ data, signal }: ApiInput<InteractionDirectory>) =>
   readResult(
     api.context.interactions.directory.$get(
@@ -29,13 +18,5 @@ export const getInteractionDirectory = ({ data, signal }: ApiInput<InteractionDi
       { init: { signal } },
     ),
   );
-export const getInteractionRecord = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; entityId: string }>) =>
-  readResult(api.context.interactions.record.$get({ query: data }, { init: { signal } }));
-export const getInteractionProfile = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; entityId: string; type: InteractionProfileType }>) =>
-  readResult(api.context.interactions.profile.$get({ query: data }, { init: { signal } }));
+export const getInteractionRecord = get(api.context.interactions.record.$get);
+export const getInteractionProfile = get(api.context.interactions.profile.$get);

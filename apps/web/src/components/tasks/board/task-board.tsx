@@ -1,4 +1,4 @@
-import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
+import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { memo, useId, type ReactNode } from "react";
 
@@ -9,13 +9,14 @@ import {
   TaskBlockedCue,
   TaskStatusMenu,
   type TaskItemProps,
-  type TaskRowProps,
+  type TaskRowsProps,
 } from "../list/task-list-item";
+import { taskStatusGroups } from "../list/task-status-groups";
 import { taskPriorityLabels } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import { TaskOpenLink } from "../task-open-link";
-import type { ProjectDetail, Task } from "../types";
+import type { ProjectDetail } from "../types";
 import { taskSwimlanes, type TaskSwimlane } from "./task-swimlanes";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Board, BoardCard, BoardColumn } from "@/components/layout/board";
@@ -28,39 +29,20 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { ChevronRight, CornerDownRight } from "lucide-react";
 
-function statusColumns(tasks: Task[]) {
-  const byStatus = Object.groupBy(tasks, (task) => task.status);
-  return taskStatusValues.map((status) => ({ status, rows: byStatus[status] ?? [] }));
-}
-
 export function TaskBoard({
-  tasks,
-  cues,
-  selectedId,
-  onSelect,
-  onCreate,
-  onStatusChange,
-  statusPending,
   swimlane = "none",
   labels = [],
   actors = [],
-}: {
-  tasks: Task[];
-  cues: (task: Task) => Pick<TaskItemProps, "assignee" | "parentTitle" | "blocked" | "labels">;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onCreate?: (status?: TaskStatus) => void;
-  onStatusChange?: (id: string, status: TaskStatus) => void;
-  statusPending: boolean;
+  ...props
+}: TaskRowsProps & {
   swimlane?: TaskSwimlane;
   labels?: ProjectDetail["project"]["taskLabels"];
   actors?: ProjectDetail["actors"];
 }) {
+  const { tasks, statusPending, onStatusChange, onCreate } = props;
   return (
     <TaskStatusDrag
-      tasks={tasks}
-      statusPending={statusPending}
-      onStatusChange={onStatusChange}
+      {...props}
       renderOverlay={(task) => (
         <BoardCard overlay size="sm">
           <span className="truncate font-medium">{task.title}</span>
@@ -103,29 +85,17 @@ export function TaskBoard({
               )}
               <CollapsibleContent className="flex min-h-0 flex-1">
                 <Board aria-label={`${lane.name} by status`} className="overflow-visible">
-                  {statusColumns(lane.tasks).map(({ status, rows }) => {
-                    return (
-                      <TaskBoardColumn
-                        key={status}
-                        status={status}
-                        count={rows.length}
-                        onCreate={onCreate}
-                        disabled={!onStatusChange || statusPending}
-                      >
-                        {rows.map((task) => (
-                          <TaskBoardRow
-                            key={task.entityId}
-                            task={task}
-                            {...cues(task)}
-                            selected={selectedId === task.entityId}
-                            statusPending={statusPending}
-                            onSelect={onSelect}
-                            onStatusChange={onStatusChange}
-                          />
-                        ))}
-                      </TaskBoardColumn>
-                    );
-                  })}
+                  {taskStatusGroups(lane.tasks, props, TaskBoardCard).map(({ status, rows }) => (
+                    <TaskBoardColumn
+                      key={status}
+                      status={status}
+                      count={rows.length}
+                      onCreate={onCreate}
+                      disabled={!onStatusChange || statusPending}
+                    >
+                      {rows}
+                    </TaskBoardColumn>
+                  ))}
                 </Board>
               </CollapsibleContent>
             </section>
@@ -135,26 +105,6 @@ export function TaskBoard({
     </TaskStatusDrag>
   );
 }
-
-/**
- * One card. It takes the task's own values and the board's stable handlers, so a change to
- * another task does not render it again.
- */
-const TaskBoardRow = memo(function TaskBoardRow({
-  task,
-  onSelect,
-  onStatusChange,
-  ...card
-}: TaskRowProps) {
-  return (
-    <TaskBoardCard
-      {...card}
-      task={task}
-      onSelect={() => onSelect(task.entityId)}
-      onStatusChange={onStatusChange && ((next) => onStatusChange(task.entityId, next))}
-    />
-  );
-});
 
 function TaskBoardColumn({
   status,
@@ -190,7 +140,7 @@ function TaskBoardColumn({
   );
 }
 
-function TaskBoardCard({
+const TaskBoardCard = memo(function TaskBoardCard({
   task,
   assignee,
   parentTitle,
@@ -198,9 +148,10 @@ function TaskBoardCard({
   selected,
   onSelect,
   onStatusChange,
-  statusPending = false,
+  statusPending,
   labels = [],
 }: TaskItemProps) {
+  const open = () => onSelect(task.entityId);
   const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
   const id = useId();
   const { setNodeRef, listeners, isDragging } = useDraggable({
@@ -222,7 +173,7 @@ function TaskBoardCard({
           dragging={isDragging}
           aria-label={`Open ${task.title}`}
           aria-current={selected || undefined}
-          onClick={onSelect}
+          onClick={open}
           focus="stretched"
           className="line-clamp-2 min-w-0 text-left font-medium wrap-break-word"
         >
@@ -238,12 +189,7 @@ function TaskBoardCard({
       )}
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="relative z-10 shrink-0">
-          <TaskStatusMenu
-            status={task.status}
-            title={task.title}
-            onChange={onStatusChange}
-            disabled={statusPending}
-          />
+          <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
         </span>
         {task.priority !== "none" && (
           <ActionTooltip label={taskPriorityLabels[task.priority]}>
@@ -255,16 +201,11 @@ function TaskBoardCard({
         )}
         {blocked && <TaskBlockedCue />}
         <span className="min-w-0 flex-1">
-          {!!selectedLabels.length && (
-            <CompactTaskLabels labels={selectedLabels} onOpen={onSelect} />
-          )}
+          {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={open} />}
         </span>
         {task.assigneeActorEntityId && (
           <span className="relative z-10 flex shrink-0">
-            <TaskAssigneeAvatar
-              assignee={assignee}
-              assigned={Boolean(task.assigneeActorEntityId)}
-            />
+            <TaskAssigneeAvatar assignee={assignee} assigned />
           </span>
         )}
       </div>
@@ -275,4 +216,4 @@ function TaskBoardCard({
       )}
     </BoardCard>
   );
-}
+});

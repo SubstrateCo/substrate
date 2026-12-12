@@ -1,9 +1,13 @@
+import type { WorkspaceReference } from "../references/entity-reference";
+
 /**
  * The workspace's composer drafts, keyed by conversation and thread. A change notifies only the
  * composer of that draft, so typing in one composer does not render the others.
  */
 export function createDraftStore() {
   const drafts = new Map<string, string>();
+  const references = new Map<string, WorkspaceReference[]>();
+  const requests = new Map<string, { id: string; body: string }>();
   const listeners = new Map<string, Set<() => void>>();
   const notify = (key: string) => listeners.get(key)?.forEach((listener) => listener());
   const write = (key: string, value: string) => {
@@ -12,6 +16,8 @@ export function createDraftStore() {
     notify(key);
   };
   return {
+    references,
+    requests,
     entries: () => [...drafts.entries()].filter(([, text]) => text.trim().length > 0),
     get: (key: string) => drafts.get(key),
     set: write,
@@ -32,6 +38,9 @@ export function createDraftStore() {
     },
     /** Drops the drafts whose conversation the person can no longer open. */
     keep: (accessible: (key: string) => boolean) => {
+      for (const map of [references, requests]) {
+        for (const key of map.keys()) if (!accessible(key)) map.delete(key);
+      }
       for (const key of drafts.keys())
         if (!accessible(key)) {
           drafts.delete(key);

@@ -67,11 +67,7 @@ export function ReferencePicker({
       results={rows}
       loading={!settled && !error && rows.length === 0}
       error={error}
-      truncatedKinds={
-        settled && kind === "all"
-          ? mixed.filter((type) => rows.filter((row) => row.kind === type).length >= mixedLimit)
-          : []
-      }
+      groupLimit={settled ? mixedLimit : undefined}
       onKindChange={(kind) => setSelection({ prefix: activeReference.kind, kind })}
       onRetry={() => {
         if (!debounced.pending) void result.refetch();

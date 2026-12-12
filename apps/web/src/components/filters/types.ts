@@ -65,4 +65,11 @@ export type FilterField<Id extends string = string> =
 
 export type FilterClause = { operator: FilterOperator; values: readonly string[] };
 
+export type FilterEditorProps<Field extends FilterField = FilterField> = {
+  field: Field;
+  clause?: FilterClause;
+  onChange: (clause: FilterClause | undefined) => void;
+  onDone: () => void;
+};
+
 export type FilterValue<Id extends string = string> = Partial<Record<Id, FilterClause>>;

@@ -5,7 +5,6 @@ import { useState } from "react";
 import { relatedRecordsOptions } from "./related";
 import { contactMeetingsOptions } from "@/queries/calendar/options";
 import { recordDiscussionOptions, relatedContextOptions } from "@/queries/context/links";
-import { followUpsOptions } from "@/queries/crm/options";
 import { recordAttachmentsOptions } from "@/queries/files/attachments";
 import { discussionPreviewOptions } from "@/queries/messaging/options";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
@@ -18,7 +17,7 @@ import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 type HidingSections = {
   discussion?: boolean;
   relatedContext?: boolean;
-  followUps?: boolean;
+  followUpsPending?: boolean;
   /** The contact whose meetings the panel lists. */
   meetingsOf?: string;
 };
@@ -55,10 +54,6 @@ export function useRecordSectionsPending(
     ...relatedContextOptions(organizationId, entityId),
     enabled: enabled && !!hiding.relatedContext,
   });
-  const followUps = useQuery({
-    ...followUpsOptions(organizationId, entityId),
-    enabled: enabled && !!hiding.followUps,
-  });
   const meetings = useQuery({
     ...contactMeetingsOptions(organizationId, hiding.meetingsOf ?? ""),
     enabled: enabled && !!hiding.meetingsOf,
@@ -74,7 +69,7 @@ export function useRecordSectionsPending(
       (!!hiding.discussion &&
         (!discussion.isFetched || (!!conversationId && !messages.isFetched))) ||
       (!!hiding.relatedContext && !relatedContext.isFetched) ||
-      (!!hiding.followUps && !followUps.isFetched) ||
+      !!hiding.followUpsPending ||
       (!!hiding.meetingsOf && !meetings.isFetched));
   const [shown, setShown] = useState<string | null>(null);
   if (!pending && enabled && shown !== entityId) setShown(entityId);

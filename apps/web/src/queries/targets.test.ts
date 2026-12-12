@@ -182,11 +182,11 @@ test("table edits refresh their rows and labels, leaving other tables and contex
     { key: [...queryKeys.tables("org"), "list"], data: [] },
     { key: [...queryKeys.tables("org"), "table", "table"], data: {} },
     {
-      key: [...queryKeys.tables("org"), "rows", { tableId: "table", limit: 20 }],
-      data: { rows: [{ entityId: "row" }] },
+      key: [...queryKeys.tables("org"), "rows", { tableId: "table", limit: 100 }],
+      data: { rows: Array.from({ length: 100 }, (_, i) => ({ entityId: `page-${i}` })) },
     },
     { key: [...queryKeys.tables("org"), "row", "row"], data: { tableEntityId: "table" } },
-    { key: queryKeys.related("org", "row"), data: [] },
+    { key: queryKeys.related("org", "page-99"), data: [] },
     { key: queryKeys.activity("org", "table"), data: [] },
     { key: queryKeys.recordLabels("org", ["row"]), data: [{ id: "row", location: "table" }] },
     {
@@ -224,8 +224,14 @@ test("table edits refresh their rows and labels, leaving other tables and contex
     ]);
     expect(reads.reduce((sum, count) => sum + count, 0)).toBe(15);
     reads.fill(0);
-    await invalidateTableViews(client, "org", "table", ["row"]);
-    expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+    const related = vi.spyOn(queryKeys, "related");
+    try {
+      await invalidateTableViews(client, "org", "table", ["row"]);
+      expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+      expect(related.mock.calls.length).toBeLessThanOrEqual(1);
+    } finally {
+      related.mockRestore();
+    }
   } finally {
     stops.forEach((stop) => stop());
     client.clear();

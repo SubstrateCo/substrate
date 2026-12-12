@@ -1,14 +1,6 @@
 import { referenceQuery } from "@substrate/contracts/messaging/references";
 
-import {
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { ReferencePicker } from "../../context/references/reference-picker";
@@ -19,10 +11,11 @@ import {
   ReferencePickerLink,
   type ReferencePickerHandle,
 } from "../references/reference-picker-context";
-import { ComposerDraftReferences, ComposerDrafts } from "./composer-draft-context";
+import { useComposerDrafts } from "./composer-draft-context";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -51,27 +44,15 @@ export function Composer({
   onPasteFiles,
   hasAttachments = false,
   attachmentsReady = true,
-  submitLabel = "Send",
-  errorDescription = "Your message couldn’t be sent. Try sending it again.",
-  submitDisabled = false,
-  secondaryAction,
-  autoFocus = false,
-  onCancel,
-  className,
+  edit,
 }: {
-  onCancel?: () => void;
-  className?: string;
+  edit?: { original: string; onCancel: () => void };
   onSend: (body: string, onSuccess: () => void) => void;
   pending?: boolean;
   error?: Error | null;
   label: string;
   draftKey: string;
   conversationId: string;
-  submitLabel?: string;
-  errorDescription?: string;
-  submitDisabled?: boolean;
-  secondaryAction?: ReactNode;
-  autoFocus?: boolean;
   attachmentControls?: ReactNode;
   dictation?: boolean;
   attachmentDrafts?: ReactNode;
@@ -79,15 +60,14 @@ export function Composer({
   hasAttachments?: boolean;
   attachmentsReady?: boolean;
 }) {
-  const drafts = useContext(ComposerDrafts);
-  if (!drafts) throw new Error("Composer requires ComposerDraftProvider");
+  const drafts = useComposerDrafts();
   const draft = useSyncExternalStore(
     (listener) => drafts.subscribe(draftKey, listener),
     () => drafts.get(draftKey) ?? "",
   );
   const setDraft = (value: string) => drafts.set(draftKey, value);
   const [pendingCaret, setPendingCaret] = useState<number | null>(null);
-  const [initialFocus] = useState(autoFocus ? draft.length : null);
+  const [initialFocus] = useState(edit ? draft.length : null);
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const composing = useRef(false);
@@ -110,7 +90,7 @@ export function Composer({
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
     attachmentsReady &&
-    !submitDisabled &&
+    draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
   const submit = () => {
     if (!canSend || pending || composing.current) return;
@@ -139,10 +119,8 @@ export function Composer({
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   const [caret, setCaret] = useState(draft.length);
-  const draftReferences = useContext(ComposerDraftReferences);
-  if (!draftReferences) throw new Error("Composer requires ComposerDraftProvider");
   const [resolvedReferences, setResolvedReferences] = useState(
-    () => draftReferences.get(draftKey) ?? [],
+    () => drafts.references.get(draftKey) ?? [],
   );
   const anchor = useRef<HTMLDivElement>(null);
   const limitId = useId();
@@ -165,7 +143,7 @@ export function Composer({
       ),
       reference,
     ];
-    draftReferences.set(draftKey, nextReferences);
+    drafts.references.set(draftKey, nextReferences);
     setResolvedReferences(nextReferences);
     const nextCaret = activeReference.start + token.length + 1;
     requestFocus(nextCaret);
@@ -177,7 +155,7 @@ export function Composer({
   };
   return (
     <form
-      className={cn("@container relative w-full p-3 pt-1", className)}
+      className={cn("@container relative w-full p-3 pt-1", edit && "px-0 pb-1")}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -255,9 +233,9 @@ export function Composer({
                           dismissReferences();
                         }
                       }
-                      if (event.key === "Escape" && onCancel) {
+                      if (event.key === "Escape" && edit) {
                         event.preventDefault();
-                        onCancel();
+                        if (!pending) edit.onCancel();
                         return;
                       }
                       const shortcut =
@@ -358,7 +336,17 @@ export function Composer({
                           : `${(messageMaxLength - draft.length).toLocaleString("en-US")} characters left`}
                       </span>
                     )}
-                    {secondaryAction}
+                    {edit && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={edit.onCancel}
+                      >
+                        Cancel
+                      </Button>
+                    )}
                     <PendingButton
                       type="submit"
                       size="sm"
@@ -368,7 +356,7 @@ export function Composer({
                       pending={pending}
                     >
                       <Send aria-hidden="true" />
-                      {submitLabel}
+                      {edit ? "Save" : "Send"}
                     </PendingButton>
                   </span>
                 </div>
@@ -376,7 +364,16 @@ export function Composer({
             </InputGroup>
           </div>
         </Popover>
-        {error && <FormMessage error={error} errorDescription={errorDescription} />}
+        {error && (
+          <FormMessage
+            error={error}
+            errorDescription={
+              edit
+                ? "Your message couldn’t be updated. Try again."
+                : "Your message couldn’t be sent. Try sending it again."
+            }
+          />
+        )}
       </Field>
     </form>
   );

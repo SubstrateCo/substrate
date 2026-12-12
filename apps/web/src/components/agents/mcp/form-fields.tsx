@@ -1,18 +1,8 @@
 import type { ReactNode } from "react";
 
 import { CopyButton } from "@/components/feedback/actions/copy-button";
-import { IconAction } from "@/components/feedback/actions/icon-action";
-import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Plus, X } from "lucide-react";
 
 export function TextField({
   id,
@@ -34,9 +24,7 @@ export function TextField({
   onChange: (value: string) => void;
 }) {
   const hint = error ? undefined : description;
-  const describedBy = [error && `${id}-error`, hint && `${id}-description`]
-    .filter(Boolean)
-    .join(" ");
+  const describedBy = error ? `${id}-error` : `${id}-description`;
   return (
     <Field data-invalid={!!error}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -46,48 +34,12 @@ export function TextField({
         autoComplete={props.type === "password" ? "new-password" : "off"}
         spellCheck={false}
         aria-invalid={!!error}
-        aria-describedby={describedBy || undefined}
+        aria-describedby={error || hint ? describedBy : undefined}
         onChange={(event) => props.onChange(event.target.value)}
       />
-      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
-      {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
+      {error && <FieldError id={describedBy}>{error}</FieldError>}
+      {hint && <FieldDescription id={describedBy}>{hint}</FieldDescription>}
     </Field>
-  );
-}
-
-export function RemoveRow({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <IconAction type="button" size="icon" label={label} onClick={onClick}>
-      <X />
-    </IconAction>
-  );
-}
-
-export function RowGroup({
-  id,
-  title,
-  description,
-  addLabel,
-  onAdd,
-  children,
-}: {
-  id: string;
-  title: string;
-  description: ReactNode;
-  addLabel: string;
-  onAdd: () => void;
-  children: ReactNode[];
-}) {
-  return (
-    <FieldSet id={id} className="min-w-0">
-      <FieldLegend variant="label">{title}</FieldLegend>
-      <FieldDescription>{description}</FieldDescription>
-      {children.length > 0 && <ul className="grid min-w-0 gap-2">{children}</ul>}
-      <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={onAdd}>
-        <Plus />
-        {addLabel}
-      </Button>
-    </FieldSet>
   );
 }
 

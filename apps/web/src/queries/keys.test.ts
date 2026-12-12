@@ -1,9 +1,26 @@
 import { QueryClient } from "@tanstack/react-query";
 
-import { queryKeys } from "./keys";
+import { isHarnessKey, queryKeys } from "./keys";
 import { recordTargets } from "./records/targets";
 import { invalidateTargets } from "./targets";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+
+test("classifying a cache for refresh does not rebuild harness prefixes for each entry", () => {
+  const keys = [
+    queryKeys.harnessModels("viewer", "org", "codex"),
+    queryKeys.harnessSignIn("viewer", "org", "login"),
+    queryKeys.harnessModels("other", "org", "codex"),
+    queryKeys.agentWork("viewer", "org"),
+    ...Array.from({ length: 100 }, (_, i) => queryKeys.project("org", String(i))),
+  ];
+  const prefixes = spyOn(queryKeys, "user");
+  try {
+    expect(keys.filter((key) => isHarnessKey(key, "viewer"))).toEqual(keys.slice(0, 2));
+    expect(prefixes.mock.calls.length).toBeLessThanOrEqual(6);
+  } finally {
+    prefixes.mockRestore();
+  }
+});
 
 test("link metadata shares section variants without merging queries or workspaces", () => {
   const key = queryKeys.linkMetadata("workspace", "https://example.com/guide#intro");

@@ -1,21 +1,13 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
-import type {
-  projectArchivedRequest,
-  projectList,
-  projectRequest,
-  taskLocationRequest,
-  TasksWrite,
-} from "@substrate/contracts/tasks/input";
+import type { projectArchivedRequest, projectRequest } from "@substrate/contracts/tasks/input";
 import { expandProjectLink } from "@substrate/contracts/tasks/links";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 import { uploadPictureBytes } from "../files/pictures";
 import type { z } from "zod";
 
-export const listProjects = ({ data, signal }: ApiInput<z.input<typeof projectList>>) =>
-  readResult(api.tasks.projects.$get({ query: data }, { init: { signal } }));
-export const getAssignedTasks = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
-  readResult(api.tasks.assigned.$get({ query: data }, { init: { signal } }));
+export const listProjects = get(api.tasks.projects.$get);
+export const getAssignedTasks = get(api.tasks.assigned.$get);
 export async function getProject({ data, signal }: ApiInput<z.input<typeof projectRequest>>) {
   const detail = await readResult(api.tasks.project.$get({ query: data }, { init: { signal } }));
   // The response leaves out each task's project, and each link end's in this project.
@@ -52,12 +44,9 @@ export async function getProjectArchived({
   const { projectEntityId } = data;
   return { ...page, items: page.items.map((task) => ({ ...task, projectEntityId })) };
 }
-export const getTask = ({ data, signal }: ApiInput<z.input<typeof taskLocationRequest>>) =>
-  readResult(api.tasks.task.$get({ query: data }, { init: { signal } }));
-export const getTaskLocation = ({ data, signal }: ApiInput<z.input<typeof taskLocationRequest>>) =>
-  readResult(api.tasks["task-location"].$get({ query: data }, { init: { signal } }));
-export const mutateTasks = ({ data, signal }: ApiInput<TasksWrite>) =>
-  readResult(api.tasks.mutations.$post({ json: data }, { init: { signal } }));
+export const getTask = get(api.tasks.task.$get);
+export const getTaskLocation = get(api.tasks["task-location"].$get);
+export const mutateTasks = jsonRequest(api.tasks.mutations.$post);
 
 export const setProjectPicture = (
   organizationId: string,

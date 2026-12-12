@@ -10,7 +10,7 @@ import { useInterfaceRuntime } from "./use-interface-runtime";
 import {
   mutateInterfaces,
   type InterfaceDetail,
-  type InterfaceResponse,
+  type listInterfaces,
 } from "@/api/interfaces/requests";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -68,6 +68,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+type InterfaceItems = Awaited<ReturnType<typeof listInterfaces>>;
+
 export function InterfacesWorkspace({
   interfaceId,
   query,
@@ -76,12 +78,10 @@ export function InterfacesWorkspace({
   query: string;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const navigate = useNavigate({ from: "/interfaces/" });
-  const list = useQuery({
-    ...interfacesQueryOptions(organizationId),
-    enabled: !interfaceId,
-  });
-  const detail = useQuery(interfaceQueryOptions(organizationId, interfaceId));
+  const options = interfaceId
+    ? interfaceQueryOptions(organizationId, interfaceId)
+    : interfacesQueryOptions(organizationId);
+  const resource = useQuery<Awaited<ReturnType<typeof options.queryFn>>>(options);
   return (
     <PageLayout id="interfaces" aria-label="Interfaces application">
       <PageContent variant="page">
@@ -98,42 +98,23 @@ export function InterfacesWorkspace({
           />
         )}
         <PageSection>
-          {interfaceId ? (
-            <ResourceBoundary
-              state={resourceState(detail)}
-              name="interface"
-              onRetry={() => void detail.refetch()}
-            >
-              {(data) => (
+          <ResourceBoundary
+            state={resourceState(resource)}
+            name={interfaceId ? "interface" : "interfaces"}
+            onRetry={() => void resource.refetch()}
+          >
+            {(data) =>
+              "interface" in data ? (
                 <InterfacePane
                   key={`${organizationId}:${data.interface.entityId}`}
                   organizationId={organizationId}
-                  response={data}
+                  detail={data.interface}
                 />
-              )}
-            </ResourceBoundary>
-          ) : (
-            <ResourceBoundary
-              state={resourceState(list)}
-              name="interfaces"
-              onRetry={() => void list.refetch()}
-            >
-              {(data) => (
-                <InterfaceList
-                  organizationId={organizationId}
-                  interfaces={data}
-                  query={query}
-                  onQueryChange={(value) =>
-                    void navigate({
-                      search: (previous) => ({ ...previous, search: value || undefined }),
-                      replace: true,
-                      resetScroll: false,
-                    })
-                  }
-                />
-              )}
-            </ResourceBoundary>
-          )}
+              ) : (
+                <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
+              )
+            }
+          </ResourceBoundary>
         </PageSection>
       </PageContent>
     </PageLayout>
@@ -144,13 +125,12 @@ function InterfaceList({
   organizationId,
   interfaces,
   query,
-  onQueryChange,
 }: {
   organizationId: string;
-  interfaces: { entityId: string; name: string; description: string; updatedAt: string }[];
+  interfaces: InterfaceItems;
   query: string;
-  onQueryChange: (value: string) => void;
 }) {
+  const navigate = useNavigate({ from: "/interfaces/" });
   const search = query.trim().toLocaleLowerCase();
   const matches = interfaces.filter((item) =>
     `${item.name} ${item.description}`.toLocaleLowerCase().includes(search),
@@ -173,7 +153,12 @@ function InterfaceList({
           label: "Search interfaces",
           placeholder: "Search interfaces",
           value: query,
-          onChange: onQueryChange,
+          onChange: (value) =>
+            void navigate({
+              search: (previous) => ({ ...previous, search: value || undefined }),
+              replace: true,
+              resetScroll: false,
+            }),
         }}
       />
       {matches.length ? (
@@ -213,59 +198,47 @@ function InterfaceList({
 
 function InterfacePane({
   organizationId,
-  response,
+  detail,
 }: {
   organizationId: string;
-  response: InterfaceResponse;
+  detail: InterfaceDetail;
 }) {
-  const detail = response.interface;
+  const owner = detail.level === "owner";
+  const ShareIcon = owner ? UserPlus : Users;
+  const target = { organizationId, interfaceId: detail.entityId };
+  const detailKey = interfaceQueryOptions(organizationId, detail.entityId).queryKey;
+  const peopleOptions = interfacePeopleQueryOptions(organizationId, detail.entityId);
   const hosts = detail.definition.network.hosts;
   const client = useQueryClient();
   const [reloads, setReloads] = useState(0);
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
-  const people = useQuery({
-    ...interfacePeopleQueryOptions(organizationId, detail.entityId),
-    enabled: sharing,
-  });
+  const people = useQuery({ ...peopleOptions, enabled: sharing });
   const share = useMutation({
     mutationFn: (input: { actorId: string; level: PermissionLevel | null }) =>
       mutateInterfaces({
         data: {
           action: "shareInterface",
-          organizationId,
+          ...target,
           requestId: crypto.randomUUID(),
-          interfaceId: detail.entityId,
           actorEntityId: input.actorId,
           level: input.level,
         },
       }),
-    onSettled: () =>
-      client.invalidateQueries({
-        queryKey: interfaceQueryOptions(organizationId, detail.entityId).queryKey,
-      }),
+    onSettled: () => client.invalidateQueries({ queryKey: detailKey }),
   });
   const remove = useMutation({
-    mutationFn: () =>
-      mutateInterfaces({
-        data: { action: "deleteInterface", organizationId, interfaceId: detail.entityId },
-      }),
+    mutationFn: () => mutateInterfaces({ data: { action: "deleteInterface", ...target } }),
     onSuccess: async () => {
       const list = interfacesQueryOptions(organizationId).queryKey;
-      client.setQueryData(list, (interfaces) =>
+      client.setQueryData<InterfaceItems>(list, (interfaces) =>
         interfaces?.filter((item) => item.entityId !== detail.entityId),
       );
       setDeleting(false);
       await navigate(interfaceLink(organizationId));
-      client.removeQueries({
-        queryKey: interfaceQueryOptions(organizationId, detail.entityId).queryKey,
-        exact: true,
-      });
-      client.removeQueries({
-        queryKey: interfacePeopleQueryOptions(organizationId, detail.entityId).queryKey,
-        exact: true,
-      });
+      client.removeQueries({ queryKey: detailKey, exact: true });
+      client.removeQueries({ queryKey: peopleOptions.queryKey, exact: true });
       await client.invalidateQueries({ queryKey: list });
     },
   });
@@ -331,14 +304,10 @@ function InterfacePane({
                 setSharing(true);
               }}
             >
-              {detail.level === "owner" ? (
-                <UserPlus aria-hidden="true" />
-              ) : (
-                <Users aria-hidden="true" />
-              )}
-              {detail.level === "owner" ? "Share" : "View access"}
+              <ShareIcon aria-hidden="true" />
+              {owner ? "Share" : "View access"}
             </Button>
-            {detail.level === "owner" && (
+            {owner && (
               <DropdownMenu>
                 <MoreActionsTrigger />
                 <DropdownMenuContent align="end">
@@ -366,7 +335,7 @@ function InterfacePane({
       {sharing && (
         <ShareAccessSheet
           name={detail.name}
-          canManage={detail.level === "owner"}
+          canManage={owner}
           idPrefix="share-interface"
           description="Sharing an interface does not share its data. Each person sees the records they can already open."
           effect={(person, level) =>

@@ -1,7 +1,7 @@
 import type { AgentRequestView, AgentWorkTurnView } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { useRef, type ReactNode, type RefObject } from "react";
 
@@ -88,69 +88,11 @@ function TranscriptLabel({
   );
 }
 
-function transcriptDetails(
-  turn: AgentWorkTurnView | undefined,
-  requests: readonly AgentRequestView[],
-  organizationId: string,
-  canOpenConversation: (conversationId: string) => boolean,
-) {
-  if (!turn) return {};
-  const openRequest = requests.find((entry) => entry.turnId === turn.id && isOpenRequest(entry));
-  const sources = turn.sourceMessages.map((source) => (
-    <RecordName
-      key={source.messageId}
-      kind="conversation"
-      record={
-        canOpenConversation(source.conversationId)
-          ? {
-              access: "visible",
-              label: "The message",
-              link: messageLink(organizationId, source.conversationId, source.messageId),
-            }
-          : { access: "hidden" }
-      }
-    />
-  ));
-  const outputs = turn.outputs.flatMap((entry) => {
-    if (entry.kind !== "message") return [];
-    return [
-      <RecordName
-        key={entry.id}
-        kind="conversation"
-        record={
-          canOpenConversation(entry.conversationId)
-            ? { access: "visible", label: "The reply", link: outputLink(organizationId, entry) }
-            : { access: "hidden" }
-        }
-      />,
-    ];
-  });
-  return {
-    label: <TranscriptLabel turn={turn} openRequest={openRequest} />,
-    startedAt: turn.startedAt ?? turn.createdAt,
-    session: sessionKindLabels[turn.sessionKind],
-    wakeReason: turn.wakeReasons.join(" · ") || undefined,
-    usage: usageLabel(turn.usage),
-    diagnostic: turn.error?.trim() || undefined,
-    sources: sources.length ? sources : undefined,
-    outputs: outputs.length ? outputs : undefined,
-  };
-}
-
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 gap-4">
       <dt className="w-16 shrink-0 text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 flex-1 flex-wrap gap-x-2 wrap-anywhere">{children}</dd>
-    </div>
-  );
-}
-
-function TranscriptContent({ details, children }: { details: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {details}
-      {children}
     </div>
   );
 }
@@ -169,34 +111,6 @@ function TranscriptBody({
   switch (body.kind) {
     case "unavailable":
       return <PaneState label={body.reason} />;
-    case "timeline":
-      return <TranscriptContent details={details}>{timeline}</TranscriptContent>;
-    case "elsewhere":
-      return (
-        <TranscriptContent details={details}>
-          <div className="flex flex-1 items-center justify-center px-5 py-4">
-            <ContentNotice
-              variant="compact"
-              icon={Laptop}
-              title="The transcript is on another desktop"
-              description={body.notice}
-            />
-          </div>
-        </TranscriptContent>
-      );
-    case "removed":
-      return (
-        <TranscriptContent details={details}>
-          <div className="flex flex-1 items-center justify-center px-5 py-4">
-            <ContentNotice
-              variant="compact"
-              icon={History}
-              title="Older steps were removed"
-              description="Desktops keep a turn’s steps for 90 days after it ends. Its replies and run details stay."
-            />
-          </div>
-        </TranscriptContent>
-      );
     case "loading":
       return (
         <div
@@ -219,33 +133,61 @@ function TranscriptBody({
       );
     case "error":
       return <PaneState label="Transcript unavailable" error={body.error} onRetry={onRetry} />;
+    case "timeline":
+    case "removed":
+    case "elsewhere":
+      break;
   }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {details}
+      {body.kind === "timeline" ? (
+        timeline
+      ) : (
+        <div className="flex flex-1 items-center justify-center px-5 py-4">
+          <ContentNotice
+            variant="compact"
+            icon={body.kind === "elsewhere" ? Laptop : History}
+            title={
+              body.kind === "elsewhere"
+                ? "The transcript is on another desktop"
+                : "Older steps were removed"
+            }
+            description={
+              body.kind === "elsewhere"
+                ? body.notice
+                : "Desktops keep a turn’s steps for 90 days after it ends. Its replies and run details stay."
+            }
+          />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function TurnTranscript({
   standalone = false,
-  turn,
-  turnLoading,
-  turnError,
-  onRetryTurn,
+  work,
+  agentId,
   agentName,
   device,
   requests,
-  unavailable,
   onClose,
 }: {
   standalone?: boolean;
-  turn?: AgentWorkTurnView;
-  turnLoading: boolean;
-  turnError: Error | null;
-  onRetryTurn: () => void;
+  work: UseQueryResult<AgentWorkTurnView>;
+  agentId?: string;
   agentName: string;
   device?: string;
   requests: readonly AgentRequestView[];
-  unavailable?: string;
   onClose: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
+  const turn = agentId === undefined || work.data?.userAgentId === agentId ? work.data : undefined;
+  const unavailable =
+    isAccessFailure(work.error) || (work.isSuccess && !turn)
+      ? "This work is no longer available."
+      : undefined;
   const live = !!turn && liveTurnStatuses.includes(turn.status);
   const local = useLocalTranscript(userId, organizationId, turn);
   const events = useQuery({
@@ -258,9 +200,22 @@ function TurnTranscript({
   useAsideDismiss(onClose, !standalone, "Agent transcript");
   const canOpenConversation = (conversationId: string) =>
     conversations.data?.some((conversation) => conversation.id === conversationId) ?? false;
-  const request = (id: string) => requests.find((entry) => entry.id === id);
-  const { label, startedAt, session, wakeReason, usage, diagnostic, sources, outputs } =
-    transcriptDetails(turn, requests, organizationId, canOpenConversation);
+  const openRequest = requests.find((entry) => entry.turnId === turn?.id && isOpenRequest(entry));
+  const message = (conversationId: string, id: string, label: string) => (
+    <RecordName
+      key={id}
+      kind="conversation"
+      record={
+        canOpenConversation(conversationId)
+          ? { access: "visible", label, link: messageLink(organizationId, conversationId, id) }
+          : { access: "hidden" }
+      }
+    />
+  );
+  const outputs = turn?.outputs.filter((entry) => entry.kind === "message");
+  const startedAt = turn?.startedAt ?? turn?.createdAt;
+  const wakeReason = turn?.wakeReasons.join(" · ");
+  const diagnostic = turn?.error?.trim();
   const Frame = standalone ? "section" : PageAside;
   return (
     <Frame
@@ -274,7 +229,7 @@ function TurnTranscript({
         title={`${agentName} · transcript`}
         actions={
           <>
-            {label}
+            {turn && <TranscriptLabel turn={turn} openRequest={openRequest} />}
             {onStop && (
               <PendingButton
                 type="button"
@@ -297,48 +252,62 @@ function TurnTranscript({
         body={transcriptBody({
           unavailable,
           device,
-          turn: { loading: turnLoading, loaded: !!turn, finishedAt: turn?.finishedAt },
+          turn: { loading: work.isPending, loaded: !!turn, finishedAt: turn?.finishedAt },
           local,
           events: { loaded: !!events.data, pending: events.isPending },
-          error: turnError ?? events.error,
+          error: work.error ?? events.error,
         })}
         onRetry={() => {
-          onRetryTurn();
+          void work.refetch();
           if (turn && local) void events.refetch();
         }}
         details={
-          <div className="border-b px-5 py-3">
-            <Collapsible className="group/run" defaultOpen={!!diagnostic}>
-              <CollapsibleTrigger asChild>
-                <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="transition-transform duration-150 ease-out group-data-[state=open]/run:rotate-90 motion-reduce:transition-none"
-                  />
-                  Run details
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <dl className="grid gap-1.5 pt-2 text-xs">
-                  {startedAt && (
-                    <Detail label="Started">
-                      <Timestamp value={startedAt} format="datetime" />
-                    </Detail>
-                  )}
-                  {session && <Detail label="Session">{session}</Detail>}
-                  {wakeReason && <Detail label="Why">{wakeReason}</Detail>}
-                  {sources && <Detail label="From">{sources}</Detail>}
-                  {outputs && <Detail label="Output">{outputs}</Detail>}
-                  <Detail label="Usage">{usage ?? "Unavailable"}</Detail>
-                  {diagnostic && (
-                    <Detail label="Error">
-                      <TechnicalDetails>{diagnostic}</TechnicalDetails>
-                    </Detail>
-                  )}
-                </dl>
-              </CollapsibleContent>
-            </Collapsible>
-          </div>
+          turn && (
+            <div className="border-b px-5 py-3">
+              <Collapsible className="group/run" defaultOpen={!!diagnostic}>
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="disclosure" size="xs" className="-ml-2">
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="transition-transform duration-150 ease-out group-data-[state=open]/run:rotate-90 motion-reduce:transition-none"
+                    />
+                    Run details
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <dl className="grid gap-1.5 pt-2 text-xs">
+                    {startedAt && (
+                      <Detail label="Started">
+                        <Timestamp value={startedAt} format="datetime" />
+                      </Detail>
+                    )}
+                    <Detail label="Session">{sessionKindLabels[turn.sessionKind]}</Detail>
+                    {wakeReason && <Detail label="Why">{wakeReason}</Detail>}
+                    {turn.sourceMessages.length > 0 && (
+                      <Detail label="From">
+                        {turn.sourceMessages.map(({ conversationId, messageId }) =>
+                          message(conversationId, messageId, "The message"),
+                        )}
+                      </Detail>
+                    )}
+                    {!!outputs?.length && (
+                      <Detail label="Output">
+                        {outputs.map(({ conversationId, id }) =>
+                          message(conversationId, id, "The reply"),
+                        )}
+                      </Detail>
+                    )}
+                    <Detail label="Usage">{usageLabel(turn.usage)}</Detail>
+                    {diagnostic && (
+                      <Detail label="Error">
+                        <TechnicalDetails>{diagnostic}</TechnicalDetails>
+                      </Detail>
+                    )}
+                  </dl>
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
+          )
         }
         timeline={
           turn &&
@@ -351,7 +320,7 @@ function TurnTranscript({
                   : undefined
               }
               renderRequest={(requestId) => {
-                const found = request(requestId);
+                const found = requests.find((entry) => entry.id === requestId);
                 return found && <RequestCard request={found} />;
               }}
             />
@@ -385,19 +354,14 @@ export function ActivityTurnTranscript({
   const { userId, organizationId } = useWorkspaceScope();
   const found = useQuery(turnOptions(userId, organizationId, turnId));
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
-  const turn = found.data?.userAgentId === agentId ? found.data : undefined;
-  const gone = (found.isSuccess && !turn) || isAccessFailure(found.error);
   return (
     <TurnTranscript
       standalone={standalone}
-      turn={turn}
-      turnLoading={found.isPending}
-      turnError={found.error}
-      onRetryTurn={() => void found.refetch()}
+      work={found}
+      agentId={agentId}
       agentName={agentName}
       device={device}
       requests={needsYou.data?.requests ?? []}
-      unavailable={gone ? "This work is no longer available." : undefined}
       onClose={onClose}
     />
   );
@@ -424,14 +388,10 @@ export function ConversationTurnTranscript({
   const status = statuses.data?.find((entry) => entry.userAgentId === turn?.userAgentId);
   return (
     <TurnTranscript
-      turn={turn}
-      turnLoading={work.isPending}
-      turnError={work.error}
-      onRetryTurn={() => void work.refetch()}
+      work={work}
       agentName={agent?.name ?? status?.agent.name ?? "Agent"}
       device={status?.device?.name}
       requests={requests.data ?? []}
-      unavailable={isAccessFailure(work.error) ? "This work is no longer available." : undefined}
       onClose={onClose}
     />
   );

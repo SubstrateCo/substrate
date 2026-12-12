@@ -1,4 +1,8 @@
-import { newProjectLabel, type ProjectLabel } from "@substrate/contracts/tasks/labels";
+import {
+  newProjectLabel,
+  type ProjectLabel,
+  type TaskLabelChanges,
+} from "@substrate/contracts/tasks/labels";
 
 import { useId, useState } from "react";
 
@@ -26,6 +30,19 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
     setRemoving(null);
     save.reset();
   };
+  const saveChanges = (taskLabelChanges: TaskLabelChanges) =>
+    save.mutate(
+      {
+        action: "updateProject",
+        organizationId,
+        projectEntityId: project.entityId,
+        name: project.name,
+        description: project.description,
+        taskLabelChanges,
+      },
+      { onSuccess: close },
+    );
+  const dialog = { pending: save.isPending, error: save.error, onClose: close };
   return (
     <>
       <SettingsCard label="Project labels">
@@ -81,21 +98,10 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
           key={editing === "new" ? "new" : editing.id}
           label={editing === "new" ? undefined : editing}
           labels={project.taskLabels}
-          pending={save.isPending}
-          error={save.error}
-          onClose={close}
+          {...dialog}
           onSave={(value) =>
-            save.mutate(
-              {
-                action: "updateProject",
-                organizationId,
-                projectEntityId: project.entityId,
-                name: project.name,
-                description: project.description,
-                taskLabelChanges:
-                  editing === "new" ? { add: [value] } : { update: [{ id: editing.id, ...value }] },
-              },
-              { onSuccess: close },
+            saveChanges(
+              editing === "new" ? { add: [value] } : { update: [{ id: editing.id, ...value }] },
             )
           }
         />
@@ -106,22 +112,8 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
           description="This label will be removed from every task in this project, including archived tasks. The tasks themselves will stay."
           confirmLabel="Delete label"
           destructive
-          pending={save.isPending}
-          error={save.error}
-          onClose={close}
-          onConfirm={() =>
-            save.mutate(
-              {
-                action: "updateProject",
-                organizationId,
-                projectEntityId: project.entityId,
-                name: project.name,
-                description: project.description,
-                taskLabelChanges: { remove: [removing.id] },
-              },
-              { onSuccess: close },
-            )
-          }
+          {...dialog}
+          onConfirm={() => saveChanges({ remove: [removing.id] })}
         />
       )}
     </>

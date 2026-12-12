@@ -2,7 +2,6 @@ import {
   mutationOptions,
   useMutation,
   useQueryClient,
-  type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
 
@@ -11,14 +10,7 @@ import { useEffect } from "react";
 import { queryKeys } from "../../keys";
 import { realtimeHealth } from "../../realtime/health";
 import { domainTargets, invalidateTargets } from "../../targets";
-import {
-  atOrBefore,
-  markNotificationGroupsRead,
-  notificationUnreadOptions,
-  type GroupRead,
-  type NotificationEvent,
-  type NotificationGroup,
-} from "./groups";
+import { markNotificationGroupsRead, type GroupRead } from "./groups";
 import { markAllRead, markEntityRead, markGroupRead } from "@/api/context/notifications";
 
 const notificationApi = { markGroupRead, markAllRead };
@@ -26,7 +18,7 @@ const notificationApi = { markGroupRead, markAllRead };
 export function readNotificationsOptions(
   client: QueryClient,
   organizationId: string,
-  api: { markGroupRead: typeof markGroupRead; markAllRead: typeof markAllRead } = notificationApi,
+  api = notificationApi,
 ) {
   return mutationOptions({
     mutationFn: (target: GroupRead) =>
@@ -76,54 +68,6 @@ export function useReadRecordNotifications(
 }
 
 type ReadToggle = NonNullable<GroupRead> & { read: boolean };
-type Groups = InfiniteData<{ items: NotificationGroup[] }>;
-type Events = InfiniteData<{ items: NotificationEvent[] }>;
-
-/**
- * Shows a group as unread through `through` at once, as the server will: every event up to it
- * unread, so the group counts all of them, and the unread dot on.
- */
-function markNotificationGroupUnread(
-  client: QueryClient,
-  organizationId: string,
-  { groupKey, through }: NonNullable<GroupRead>,
-) {
-  const lists = queryKeys.notificationGroupLists(organizationId);
-  for (const [key] of client.getQueriesData<Groups>({ queryKey: lists })) {
-    const readOnly = key[lists.length] === "read";
-    client.setQueryData<Groups>(
-      key,
-      (feed) =>
-        feed && {
-          ...feed,
-          pages: feed.pages.map((page) => ({
-            ...page,
-            items: page.items
-              .map((item) =>
-                item.groupKey === groupKey && atOrBefore(item.newestCursor, through)
-                  ? { ...item, unreadCount: item.count, readAt: null }
-                  : item,
-              )
-              .filter((item) => !readOnly || item.unreadCount === 0),
-          })),
-        },
-    );
-  }
-  client.setQueriesData<Events>(
-    { queryKey: queryKeys.notificationEvents(organizationId, groupKey) },
-    (feed) =>
-      feed && {
-        ...feed,
-        pages: feed.pages.map((page) => ({
-          ...page,
-          items: page.items.map((item) =>
-            atOrBefore(item.eventCursor, through) ? { ...item, readAt: null } : item,
-          ),
-        })),
-      },
-  );
-  client.setQueryData(notificationUnreadOptions(organizationId).queryKey, { unread: true });
-}
 
 /**
  * The read toggle flips the group at once and restores it if the write fails. A successful
@@ -132,12 +76,11 @@ function markNotificationGroupUnread(
 export function setNotificationReadOptions(client: QueryClient, organizationId: string) {
   return mutationOptions({
     mutationFn: (target: ReadToggle) => markGroupRead({ data: { organizationId, ...target } }),
-    onMutate: async ({ read, ...target }) => {
+    onMutate: async (target) => {
       const notifications = queryKeys.notifications(organizationId);
       await client.cancelQueries({ queryKey: notifications });
       const snapshot = client.getQueriesData({ queryKey: notifications });
-      if (read) markNotificationGroupsRead(client, organizationId, target);
-      else markNotificationGroupUnread(client, organizationId, target);
+      markNotificationGroupsRead(client, organizationId, target, target.read);
       return { snapshot };
     },
     onError: (_error, _target, context) => {

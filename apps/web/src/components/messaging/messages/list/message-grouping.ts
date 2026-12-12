@@ -44,8 +44,6 @@ export type TimelineEntry<T> =
       authors: T[];
     };
 
-const minimumRun: Record<RunKind, number> = { "deleted-run": 2, "settled-run": 1 };
-
 /**
  * Folds adjacent deleted messages, and adjacent settled messages, into runs. Deleted runs need
  * two or more messages; a pinned deleted message, such as one with thread replies, keeps its
@@ -58,47 +56,40 @@ export function timelineRows<T extends Message>(
   settled: (message: T) => boolean = (message) => !!message.settledAt,
 ): TimelineEntry<T>[] {
   const entries: TimelineEntry<T>[] = [];
-  let run: MessageRow<T>[] = [];
-  let runKind: RunKind = "deleted-run";
-  const flush = () => {
-    if (run.length > 0 && run.length >= minimumRun[runKind]) {
-      const [first] = run;
-      const authors: T[] = [];
-      const actorIds = new Set<string>();
-      const names = new Set<string>();
-      for (const { message } of run) {
-        const actorId = message.authorActorEntityId;
-        const seen = actorId ? actorIds : names;
-        const key = actorId || message.authorName;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        authors.push(message);
-      }
-      entries.push({
-        kind: runKind,
-        id: first!.message.id,
-        newDay: first!.newDay,
-        rows: run.map((row, index) => (index === 0 ? { ...row, grouped: false } : row)),
-        authors,
-      });
-    } else entries.push(...run.map((row) => ({ kind: "message" as const, ...row })));
-    run = [];
-  };
   const foldOf = (message: T): RunKind | null => {
     if (message.deletedAt) return pinned(message) ? null : "deleted-run";
     return settled(message) ? "settled-run" : null;
   };
-  for (const row of rows) {
-    const fold = foldOf(row.message);
-    if (run.length > 0 && (fold !== runKind || row.newDay)) flush();
-    if (fold) {
-      runKind = fold;
-      run.push(row);
+  for (let index = 0; index < rows.length;) {
+    const row = rows[index++]!;
+    const kind = foldOf(row.message);
+    if (!kind) {
+      const grouped = row.grouped && entries.at(-1)?.kind === "message";
+      entries.push({ kind: "message", ...row, grouped });
       continue;
     }
-    const afterRun = entries.at(-1)?.kind !== "message";
-    entries.push({ kind: "message", ...row, grouped: row.grouped && !afterRun });
+    const run = [row];
+    while (index < rows.length && !rows[index]!.newDay && foldOf(rows[index]!.message) === kind) {
+      run.push(rows[index++]!);
+    }
+    if (kind === "deleted-run" && run.length === 1) {
+      entries.push({ kind: "message", ...row });
+      continue;
+    }
+    run[0] = { ...row, grouped: false };
+    const authors = new Map<string, T>();
+    for (const { message } of run) {
+      const id = message.authorActorEntityId;
+      const key = id ? `actor:${id}` : `name:${message.authorName}`;
+      if (!authors.has(key)) authors.set(key, message);
+    }
+    entries.push({
+      kind,
+      id: row.message.id,
+      newDay: row.newDay,
+      rows: run,
+      authors: [...authors.values()],
+    });
   }
-  flush();
   return entries;
 }

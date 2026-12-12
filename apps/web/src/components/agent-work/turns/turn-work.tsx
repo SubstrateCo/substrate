@@ -41,10 +41,6 @@ type TurnProps = {
   onVisibilityChange?: TurnVisibilityChange;
 };
 
-export function TurnStatus(props: TurnProps) {
-  return <LiveTurnStatus {...props} />;
-}
-
 function ToneIcon({ tone }: { tone: WorkTone }) {
   if (tone === "done")
     return <Check aria-hidden="true" className="size-3.5 shrink-0 text-success" />;
@@ -55,12 +51,11 @@ function ToneIcon({ tone }: { tone: WorkTone }) {
   return null;
 }
 
-function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }: TurnProps) {
+export function TurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }: TurnProps) {
   const ref = useRef<HTMLSpanElement>(null);
   useVisibilityReport(ref, turn.id, onVisibilityChange);
-  const { userId, organizationId } = useWorkspaceScope();
+  const scope = useWorkspaceScope();
   const now = useNow(liveTurnStatuses.includes(turn.status));
-  const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   const tone = turnTone(turn, openRequest);
   const label = turnLabel(turn, now, openRequest);
   return (
@@ -70,33 +65,52 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
           <ToneIcon tone={tone} />
           <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
         </span>
-        <IconAction
-          label="Open transcript"
-          size="icon-xs"
-          // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Stop action's touch target without enlarging desktop bylines.
-          className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-          onClick={() => onTranscript(turn.id)}
-        >
-          <FileText aria-hidden="true" />
-        </IconAction>
-        {(onStop || stopping) && (
-          <ActionTooltip label="Stop run">
-            <PendingButton
-              type="button"
-              size="icon-xs"
-              variant="destructive-ghost"
-              // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and provide a full touch target without enlarging desktop bylines.
-              className="data-[size^=icon]:text-destructive [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-              aria-label="Stop run"
-              pending={stopping}
-              onClick={onStop}
-            >
-              <Square aria-hidden="true" />
-            </PendingButton>
-          </ActionTooltip>
-        )}
+        <TurnActions {...scope} turn={turn} onTranscript={onTranscript} size="icon-xs" />
       </span>
     </span>
+  );
+}
+
+export function TurnActions({
+  userId,
+  organizationId,
+  turn,
+  onTranscript,
+  size,
+}: Pick<TurnProps, "turn" | "onTranscript"> & {
+  userId: string;
+  organizationId: string;
+  size: "icon-xs" | "icon-sm";
+}) {
+  const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
+  return (
+    <>
+      <IconAction
+        label="Open transcript"
+        size={size}
+        // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Stop action's touch target without enlarging desktop bylines.
+        className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+        onClick={() => onTranscript(turn.id)}
+      >
+        <FileText aria-hidden="true" />
+      </IconAction>
+      {(onStop || stopping) && (
+        <ActionTooltip label="Stop run">
+          <PendingButton
+            type="button"
+            size={size}
+            variant="destructive-ghost"
+            // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and provide a full touch target without enlarging desktop bylines.
+            className="data-[size^=icon]:text-destructive [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+            aria-label="Stop run"
+            pending={stopping}
+            onClick={onStop}
+          >
+            <Square aria-hidden="true" />
+          </PendingButton>
+        </ActionTooltip>
+      )}
+    </>
   );
 }
 

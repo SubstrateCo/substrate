@@ -48,6 +48,34 @@ export function resolveMediaDeviceId(
     : "";
 }
 
+export function mediaDeviceChoices(
+  preferences: MediaDevicePreferences,
+  devices: MediaDeviceInfo[],
+  inputsSupported = true,
+) {
+  const outputSupported =
+    typeof HTMLMediaElement !== "undefined" &&
+    // oxlint-disable-next-line deslop/no-runtime-typeof -- Output routing is an optional browser capability.
+    typeof HTMLMediaElement.prototype.setSinkId === "function";
+  function choice(label: string, preference: MediaDevicePreferenceKind, kind: MediaDeviceKind) {
+    const saved = preferences[preference];
+    const value = resolveMediaDeviceId(saved, kind, devices);
+    return {
+      label,
+      preference,
+      value,
+      missing: Boolean(saved && !value),
+      disabled: kind === "audiooutput" ? !outputSupported : !inputsSupported,
+      options: devices.filter((device) => device.kind === kind && device.deviceId),
+    };
+  }
+  return {
+    microphone: choice("Microphone", "microphoneId", "audioinput"),
+    speaker: choice("Speaker", "speakerId", "audiooutput"),
+    camera: choice("Camera", "cameraId", "videoinput"),
+  };
+}
+
 export function mediaInputConstraint(deviceId: string): true | MediaTrackConstraints {
   return deviceId ? { deviceId: { exact: deviceId } } : true;
 }

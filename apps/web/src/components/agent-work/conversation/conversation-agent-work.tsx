@@ -19,19 +19,15 @@ import {
   type AgentWorkRenderer,
 } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
-import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
+import { ComposerNotice } from "./composer-notice";
 import {
   createPaneVisibility,
-  useVisibleTurns,
   type PaneVisibility,
-  type TurnVisibility,
   type TurnVisibilityChange,
 } from "./turn-visibility";
 import { WorkspacePresence } from "./workspace-presence";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
-import { attentionEntries } from "@/lib/agent-work/attention/inbox";
-import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
 import { noticeLines } from "@/lib/agent-work/conversation/composer-notice";
 import { conversationAgents } from "@/lib/agent-work/conversation/conversation-agents";
 import {
@@ -42,37 +38,16 @@ import {
 } from "@/lib/agent-work/conversation/placement";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import {
-  agentHeaderStatus,
-  noDesktopLabel,
-  queueAhead,
-  turnMood,
-  turnTone,
-} from "@/lib/agent-work/status";
+import { agentHeaderStatus, queueAhead, turnMood, turnTone } from "@/lib/agent-work/status";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { agentLink } from "@/lib/navigation/record-links";
-import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import {
   agentStatusOptions,
   conversationRequestsOptions,
   conversationWorkOptions,
-  needsYouOptions,
 } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
-
-/** Keeps offscreen owner decisions in the composer notice. */
-function VisibleAttention({
-  attention,
-  children,
-}: {
-  attention: TurnVisibility;
-  children: (attentionVisible: ReadonlySet<string>) => ReactNode;
-}) {
-  const { visibleIds } = useVisibleTurns(attention);
-  return children(visibleIds);
-}
 
 const lastControl = (element: Element) =>
   [...element.querySelectorAll("button:not(:disabled), input:not(:disabled)")].at(-1);
@@ -93,38 +68,6 @@ function AttentionTarget({
       {children}
     </div>
   );
-}
-
-function messageWorkLookups(
-  turns: readonly AgentWorkTurnView[],
-  items: readonly AgentWorkItemView[],
-  requests: readonly AgentRequestView[],
-  agentOf: (item: AgentWorkItemView) => string,
-) {
-  const openRequests = new Map<string, AgentRequestView>();
-  for (const request of requests)
-    if (isOpenRequest(request) && !openRequests.has(request.turnId))
-      openRequests.set(request.turnId, request);
-  const outputs = new Set(
-    turns.flatMap((turn) =>
-      turn.outputs.flatMap((entry) => (entry.kind === "message" ? [entry.id] : [])),
-    ),
-  );
-  const itemsByAgent = new Map<string, AgentWorkItemView[]>();
-  const uncertainIds: string[] = [];
-  for (const item of items) {
-    if (item.status === "uncertain") uncertainIds.push(item.id);
-    const agentId = agentOf(item);
-    const list = itemsByAgent.get(agentId);
-    if (list) list.push(item);
-    else itemsByAgent.set(agentId, [item]);
-  }
-  return {
-    openRequest: (turnId: string) => openRequests.get(turnId),
-    outputs,
-    itemsByAgent,
-    uncertainIds,
-  };
 }
 
 function uncertainItemsForTurn(turn: AgentWorkTurnView, uncertainIds: readonly string[]) {
@@ -156,14 +99,6 @@ function narrowable(
   };
 }
 
-function statusIndex(statuses: readonly AgentStatusView[] | undefined) {
-  if (!statuses?.length) return undefined;
-  const index = new Map<string, AgentStatusView>();
-  for (const status of statuses)
-    if (!index.has(status.userAgentId)) index.set(status.userAgentId, status);
-  return index;
-}
-
 export function ConversationAgentWork({
   conversation,
   onTranscript,
@@ -177,7 +112,6 @@ export function ConversationAgentWork({
   const [defaultVisibility] = useState(createPaneVisibility);
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
-  const { data: needsYou } = useQuery(needsYouOptions(userId, organizationId));
   const realtimeLive = useRealtimeLive(organizationId);
   const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
@@ -187,7 +121,6 @@ export function ConversationAgentWork({
     enabled: !!catalog?.agents.length,
   });
   const statusData = statusQuery.data;
-  const needingAgents = useNeedsYouAgents(needsYou, statusQuery);
   // Values the renderer captures come after the last hook, so the compiler can memoise them.
   const members = conversation.members.flatMap((member) =>
     member.type === "agent" && member.agentId
@@ -195,10 +128,26 @@ export function ConversationAgentWork({
       : [],
   );
   const statuses = catalog?.agents.length ? statusData : undefined;
-  const statusByAgent = statusIndex(statuses);
+  const statusByAgent = new Map<string, AgentStatusView>();
+  for (const status of statuses ?? [])
+    if (!statusByAgent.has(status.userAgentId)) statusByAgent.set(status.userAgentId, status);
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
   const items = work.data?.items ?? [];
+  const waitingItems = itemPlacements(items, turns, conversation.id);
+  const agentOf = (item: AgentWorkItemView) => sessions.get(item.sessionId)?.userAgentId ?? "";
+  const itemsByAgent = Map.groupBy(items, agentOf);
+  const uncertainIds = items.filter((item) => item.status === "uncertain").map((item) => item.id);
+  const openRequests = new Map<string, AgentRequestView>();
+  for (const request of requests.data ?? [])
+    if (isOpenRequest(request) && !openRequests.has(request.turnId))
+      openRequests.set(request.turnId, request);
+  const openRequest = (turnId: string) => openRequests.get(turnId);
+  const outputs = new Set(
+    turns.flatMap((turn) =>
+      turn.outputs.flatMap((entry) => (entry.kind === "message" ? [entry.id] : [])),
+    ),
+  );
 
   const agents = conversationAgents({
     conversationId: conversation.id,
@@ -223,7 +172,7 @@ export function ConversationAgentWork({
     });
   const header = (threadId: string | null) => {
     const dmAgent = conversation.kind === "agent_dm" && threadId === null ? members[0] : undefined;
-    const dmStatus = dmAgent && statusByAgent?.get(dmAgent.agentId);
+    const dmStatus = dmAgent && statusByAgent.get(dmAgent.agentId);
     const dmHeader = dmStatus && agentHeaderStatus(dmStatus, conversation.id);
     // Working agents already appear in the workspace's top bar.
     if (dmHeader?.tone === "working" && !dmHeader.elsewhereConversationId) return null;
@@ -243,15 +192,7 @@ export function ConversationAgentWork({
       messageIds,
       threadId,
     );
-    const waitingItems = itemPlacements(items, turns, conversation.id);
     const cards = requestPlacements(requests.data ?? [], anchors, conversation.id);
-    const agentOf = (item: AgentWorkItemView) => sessions.get(item.sessionId)?.userAgentId ?? "";
-    const { openRequest, outputs, itemsByAgent, uncertainIds } = messageWorkLookups(
-      turns,
-      items,
-      requests.data ?? [],
-      agentOf,
-    );
     const replyTurn = (messageId: string) =>
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
     const pendingReply = (messageId: string) =>
@@ -260,50 +201,14 @@ export function ConversationAgentWork({
       (waitingItems.get(messageId) ?? []).some((item) => item.status === "uncertain");
 
     const notice = (threadId: string | null) => (
-      <VisibleAttention attention={attentionVisibility}>
-        {(attentionVisible) => noticeFor(threadId, attentionVisible)}
-      </VisibleAttention>
+      <ComposerNotice
+        conversationId={conversation.id}
+        threadId={threadId}
+        visibility={attentionVisibility}
+        avatarOf={avatarOf}
+        offline={paneLines(threadId).filter((line) => line.kind === "no_desktop")}
+      />
     );
-    const noticeFor = (threadId: string | null, attentionVisible: ReadonlySet<string>) => {
-      const attention = attentionNotices(
-        attentionEntries(needsYou, needingAgents).filter((entry) => {
-          if (threadId === null) return true;
-          if (entry.kind !== "request" || entry.request.place.access !== "visible") return false;
-          return (
-            entry.request.place.conversationId === conversation.id &&
-            entry.request.place.threadId === threadId
-          );
-        }),
-        attentionVisible,
-      ).map(({ agent, entries }): ComposerNoticeLine => {
-        return {
-          key: agent.id,
-          agentName: agent.name,
-          avatar: avatarOf(agent.id),
-          tone: "attention",
-          label: attentionNoticeLabel(entries),
-          attentionIds: entries.map((entry) => entry.id),
-        };
-      });
-      const lines = paneLines(threadId)
-        .filter((line) => line.kind === "no_desktop")
-        .map((line): ComposerNoticeLine => {
-          const { agentId, name: agentName } = line.agent;
-          const avatar = avatarOf(agentId);
-          return {
-            key: agentId,
-            agentName,
-            avatar,
-            tone: "idle",
-            label: noDesktopLabel,
-            link: {
-              link: agentLink(organizationId, agentId, { settings: "running" }),
-              label: "Choose a desktop",
-            },
-          };
-        });
-      return <ComposerNotice lines={lines} attention={attention} />;
-    };
 
     return {
       // oxlint-disable-next-line react/no-unstable-nested-components -- The slot calls this render callback directly; React never mounts it as a component.
@@ -321,7 +226,7 @@ export function ConversationAgentWork({
             {waiting.map((item) => {
               const agentId = agentOf(item);
               const sameAgent = itemsByAgent.get(agentId) ?? [];
-              const status = statusByAgent?.get(agentId);
+              const status = statusByAgent.get(agentId);
               return (
                 <div key={item.id} className="pr-4 pl-16">
                   <InboxReceipt
@@ -389,11 +294,6 @@ export function ConversationAgentWork({
         if (!turn) return null;
         return <WorkIndicator tone={turnTone(turn, openRequest(turn.id))} />;
       },
-      mood: (messageId) => {
-        const turn = replyTurn(messageId);
-        return turn ? turnMood(turn, openRequest(turn.id)) : null;
-      },
-      pendingReply,
       pendingKey: [...new Set([...placements.keys(), ...waitingItems.keys(), ...cards.keys()])]
         .filter(pendingReply)
         .sort()
@@ -412,7 +312,7 @@ export function ConversationAgentWork({
             ...shared,
             ...(waitingItems.get(messageId) ?? []).flatMap((item) => {
               const agentId = agentOf(item);
-              const status = statusByAgent?.get(agentId);
+              const status = statusByAgent.get(agentId);
               return [
                 item,
                 name(agentId),

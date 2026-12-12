@@ -1,23 +1,13 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
-import type { manageResource } from "@substrate/contracts/organizations/resources";
 import type { workspaceInput } from "@substrate/contracts/workspace";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 import type { z } from "zod";
 
-type Input = ApiInput<z.input<typeof workspaceInput>>;
-
-export const getCurrentOrganization = ({ data, signal }: Input) =>
-  readResult(api.organizations.current.$get({ query: data }, { init: { signal } }));
-export const listManagedResources = ({ data, signal }: Input) =>
-  readResult(api.organizations.resources.$get({ query: data }, { init: { signal } }));
-export const manageOrganizationResource = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof manageResource>>) =>
-  readResult(api.organizations.resources.$post({ json: data }, { init: { signal } }));
-export const getOrganizationPeople = ({ data, signal }: Input) =>
-  readResult(api.organizations.people.$get({ query: data }, { init: { signal } }));
+export const getCurrentOrganization = get(api.organizations.current.$get);
+export const listManagedResources = get(api.organizations.resources.$get);
+export const manageOrganizationResource = jsonRequest(api.organizations.resources.$post);
+export const getOrganizationPeople = get(api.organizations.people.$get);
 export const getInvitationLink = ({
   data: { organizationId, invitationId },
   signal,

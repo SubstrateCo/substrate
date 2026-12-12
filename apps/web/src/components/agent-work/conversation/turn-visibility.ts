@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { createStoreListeners } from "@/lib/store-listeners";
+
 export type TurnVisibilityChange = (turnId: string, element: Element, visible: boolean) => void;
 
 /**
@@ -8,7 +10,7 @@ export type TurnVisibilityChange = (turnId: string, element: Element, visible: b
  */
 function createTurnVisibility() {
   let visible: ReadonlyMap<string, ReadonlySet<Element>> = new Map<string, ReadonlySet<Element>>();
-  const listeners = new Set<() => void>();
+  const { subscribe, notify } = createStoreListeners();
   const change: TurnVisibilityChange = (turnId, element, inView) => {
     const elements = visible.get(turnId) ?? new Set<Element>();
     if (visible.has(turnId) && elements.has(element) === inView) return;
@@ -16,14 +18,11 @@ function createTurnVisibility() {
     if (inView) nextElements.add(element);
     else nextElements.delete(element);
     visible = new Map(visible).set(turnId, nextElements);
-    for (const listener of listeners) listener();
+    notify();
   };
   return {
     change,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     snapshot: () => visible,
   };
 }

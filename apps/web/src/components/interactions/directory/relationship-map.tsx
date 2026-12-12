@@ -4,14 +4,7 @@ import { recordTypes } from "@substrate/contracts/records";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 
 import "@xyflow/react/base.css";
 import { InteractionRecordLink } from "../interaction-link";
@@ -50,23 +43,15 @@ type InteractionConnection = Awaited<
 type ConnectionType = InteractionConnection["entityType"];
 
 /** Each record type keeps one colour across its edge, dot, and icon. */
-const tones = {
+type Tone = { text: string; fill: string; stroke: string };
+const tones: Partial<Record<ConnectionType, Tone>> = {
   company: { text: "text-chart-1", fill: "bg-chart-1", stroke: "var(--chart-1)" },
   contact: { text: "text-chart-2", fill: "bg-chart-2", stroke: "var(--chart-2)" },
   deal: { text: "text-chart-4", fill: "bg-chart-4", stroke: "var(--chart-4)" },
   calendar_event: { text: "text-chart-3", fill: "bg-chart-3", stroke: "var(--chart-3)" },
   task: { text: "text-chart-5", fill: "bg-chart-5", stroke: "var(--chart-5)" },
-  other: { text: "text-chart-6", fill: "bg-chart-6", stroke: "var(--chart-6)" },
 };
-type Tone = keyof typeof tones;
-const toneByType: Partial<Record<ConnectionType, Tone>> = {
-  company: "company",
-  contact: "contact",
-  deal: "deal",
-  calendar_event: "calendar_event",
-  task: "task",
-};
-const toneOf = (type: ConnectionType): Tone => toneByType[type] ?? "other";
+const other = { text: "text-chart-6", fill: "bg-chart-6", stroke: "var(--chart-6)" };
 
 /** Saved relationships are structural; explicit record links are drawn dashed. */
 const isLink = (connection: InteractionConnection) =>
@@ -152,12 +137,7 @@ function Graph({
   type,
   connections,
   wide,
-}: {
-  title: string;
-  type: InteractionProfileType;
-  connections: InteractionConnection[];
-  wide: boolean;
-}) {
+}: ComponentProps<typeof RelationshipMap> & { wide: boolean }) {
   const { resolvedTheme } = useTheme();
   const [active, setActive] = useState<string>();
   const layout = useMemo(
@@ -248,7 +228,7 @@ function layoutGraph(
           targetHandle: handle,
           type: wide ? "default" : "smoothstep",
           style: {
-            stroke: wide ? tones[toneOf(connection.entityType)].stroke : "var(--muted-foreground)",
+            stroke: wide ? (tones[entityType] ?? other).stroke : "var(--muted-foreground)",
             strokeDasharray: isLink(connection) ? "5 5" : undefined,
           },
         });
@@ -334,7 +314,7 @@ function Subject({ data }: NodeProps<SubjectNode>) {
 function ClusterLabel({ data }: NodeProps<ClusterNode>) {
   return (
     <div className="flex w-56 items-center gap-2 px-1">
-      <span aria-hidden className={cn("size-2 rounded-full", tones[toneOf(data.type)].fill)} />
+      <span aria-hidden className={cn("size-2 rounded-full", (tones[data.type] ?? other).fill)} />
       <span className="text-xs font-medium text-muted-foreground">
         {recordTypes[data.type].plural}
       </span>
@@ -348,12 +328,10 @@ function Connection({ data: { connection } }: NodeProps<ConnectionNode>) {
   return (
     <div className="relative flex w-56 items-center gap-3 rounded-lg border bg-surface px-3 py-2.5 shadow-surface hover:border-ring">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-        <Icon aria-hidden className={cn("size-4", tones[toneOf(connection.entityType)].text)} />
+        <Icon aria-hidden className={cn("size-4", (tones[connection.entityType] ?? other).text)} />
       </span>
       <div className="min-w-0 flex-1">
-        <ConnectionLink connection={connection} className={cn(boardCardTarget, "block truncate")}>
-          {connection.title}
-        </ConnectionLink>
+        <ConnectionLink connection={connection} />
         <p className="truncate text-xs text-muted-foreground">
           {relationLabel(connection.relation, connection.direction)}
         </p>
@@ -396,89 +374,70 @@ function ZoomTools() {
 function Legend() {
   return (
     <div className="flex items-center gap-4 text-xs text-muted-foreground" aria-hidden>
-      <span className="flex items-center gap-1.5">
-        <svg className="h-2 w-5 overflow-visible">
-          <path d="M 0 4 H 20" strokeWidth={1.5} className="stroke-muted-foreground" />
-        </svg>
-        Saved relationship
-      </span>
-      <span className="flex items-center gap-1.5">
-        <svg className="h-2 w-5 overflow-visible">
-          <path
-            d="M 0 4 H 20"
-            strokeDasharray="4 4"
-            strokeWidth={1.5}
-            className="stroke-muted-foreground"
-          />
-        </svg>
-        Record link
-      </span>
+      {[
+        { label: "Saved relationship", dash: undefined },
+        { label: "Record link", dash: "4 4" },
+      ].map(({ label, dash }) => (
+        <span key={label} className="flex items-center gap-1.5">
+          <svg className="h-2 w-5 overflow-visible">
+            <path
+              d="M 0 4 H 20"
+              strokeDasharray={dash}
+              strokeWidth={1.5}
+              className="stroke-muted-foreground"
+            />
+          </svg>
+          {label}
+        </span>
+      ))}
     </div>
   );
 }
 
-function ConnectionLink({
-  connection,
-  className,
-  children,
-}: {
-  connection: InteractionConnection;
-  className: string;
-  children: ReactNode;
-}) {
+const connectionTarget = cn(boardCardTarget, "block truncate");
+
+function ConnectionLink({ connection }: ConnectionNode["data"]) {
   const { organizationId } = useWorkspaceScope();
-  if (connection.entityType === "contact" || connection.entityType === "company")
+  const { entityId, entityType, title } = connection;
+  if (entityType === "contact" || entityType === "company")
     return (
       <Link
         to="/interactions"
         search={(previous) => ({
           ...previous,
           workspaceId: organizationId,
-          section: connection.entityType === "contact" ? "person" : "company",
-          profileId: connection.entityId,
+          section: entityType === "contact" ? "person" : "company",
+          profileId: entityId,
           recordId: undefined,
           tab: undefined,
           days: "all",
         })}
-        className={className}
+        className={connectionTarget}
       >
-        {children}
+        {title}
       </Link>
     );
-  if (connection.entityType === "calendar_event")
+  if (entityType === "calendar_event") return <MeetingLink connection={connection} />;
+  if (entityType === "contact_interaction")
     return (
-      <MeetingLink connection={connection} className={className}>
-        {children}
-      </MeetingLink>
-    );
-  if (connection.entityType === "contact_interaction")
-    return (
-      <InteractionRecordLink entityId={connection.entityId} className={className}>
-        {children}
+      <InteractionRecordLink entityId={entityId} className={connectionTarget}>
+        {title}
       </InteractionRecordLink>
     );
   return (
-    <Link {...recordLink(organizationId, connection)} className={className}>
-      {children}
+    <Link {...recordLink(organizationId, connection)} className={connectionTarget}>
+      {title}
     </Link>
   );
 }
 
-function MeetingLink({
-  connection,
-  className,
-  children,
-}: {
-  connection: InteractionConnection;
-  className: string;
-  children: ReactNode;
-}) {
+function MeetingLink({ connection: { entityId, title } }: ConnectionNode["data"]) {
   const { organizationId } = useWorkspaceScope();
-  const event = useQuery(calendarEventOptions(organizationId, connection.entityId)).data;
+  const event = useQuery(calendarEventOptions(organizationId, entityId)).data;
   const date = event ? eventDate(event) : undefined;
   return (
-    <Link {...calendarLink(organizationId, connection.entityId, date)} className={className}>
-      {children}
+    <Link {...calendarLink(organizationId, entityId, date)} className={connectionTarget}>
+      {title}
     </Link>
   );
 }

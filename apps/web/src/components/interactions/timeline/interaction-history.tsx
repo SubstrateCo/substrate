@@ -1,9 +1,8 @@
-import type { InteractionKind } from "@substrate/contracts/context/interactions";
 import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { InteractionChangeDialog, type InteractionChange } from "../editor/interaction-dialogs";
 import {
@@ -12,15 +11,19 @@ import {
   type InteractionScopeFieldId,
 } from "../filters/interaction-filters";
 import { RecordOverlayLink } from "../interaction-link";
-import { interactionTypes } from "../interaction-types";
+import {
+  interactionTypes,
+  type InteractionRow,
+  type InteractionSources,
+} from "../interaction-types";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { RecordSectionAction, recordRows } from "@/components/layout/record-section";
-import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
+import { recordRows } from "@/components/layout/record-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { Pager, useCursorPages } from "@/components/table";
 import { Timestamp } from "@/components/time/timestamp";
@@ -33,24 +36,22 @@ import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionsOptions } from "@/queries/context/interactions";
 import { crmTimelineOptions } from "@/queries/crm/options";
 import { keepPageWhileTurning } from "@/queries/pagination/page-turn";
-import { MessageSquare, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { MessageSquare, Pencil, Trash2, Users } from "lucide-react";
 
-function InteractionRow({
-  kind,
-  occurredAt,
-  summary,
-  details = [],
+type HistoryEntry = Pick<InteractionRow, "entityId" | "kind" | "occurredAt" | "summary">;
+
+function HistoryRow({
+  row,
+  participants,
   actions,
   source,
 }: {
-  kind: InteractionKind;
-  occurredAt: string;
-  summary: ReactNode;
-  details?: ReactNode[];
+  row: HistoryEntry;
+  participants?: InteractionRow["participants"];
   actions?: ReactNode;
-  source?: ReactNode;
+  source?: InteractionSources[string];
 }) {
-  const { label, icon: Icon } = interactionTypes[kind];
+  const { label, icon: Icon } = interactionTypes[row.kind];
   // What happened leads; the kind, time and people follow on one quiet line.
   return (
     <Item asChild size="xs" className="group/row items-start">
@@ -62,20 +63,36 @@ function InteractionRow({
         </ItemMedia>
         <ItemContent className="min-w-0">
           <div className="mb-0.5 line-clamp-3 text-sm wrap-anywhere whitespace-pre-wrap">
-            {summary}
+            <RecordOverlayLink
+              entityId={row.entityId}
+              className="underline-offset-4 hover:underline"
+              aria-label={`Open interaction: ${row.summary}`}
+            >
+              {row.summary}
+            </RecordOverlayLink>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
             <span>{label}</span>
             <span aria-hidden>·</span>
-            <Timestamp value={occurredAt} format="datetime" />
-            {details.map((detail, index) => (
-              <Fragment key={index}>
+            <Timestamp value={row.occurredAt} format="datetime" />
+            {participants && (
+              <>
                 <span aria-hidden>·</span>
-                {detail}
-              </Fragment>
-            ))}
+                <span className="flex flex-wrap gap-x-2">
+                  {participants.map(({ contactEntityId, name }) => (
+                    <RecordOverlayLink
+                      key={contactEntityId}
+                      entityId={contactEntityId}
+                      className="underline-offset-4 hover:text-foreground hover:underline"
+                    >
+                      {name}
+                    </RecordOverlayLink>
+                  ))}
+                </span>
+              </>
+            )}
           </div>
-          {source}
+          <MeetingSourceLink source={source} className="max-w-full" />
         </ItemContent>
         {actions && <ItemActions className="-my-1 self-start">{actions}</ItemActions>}
       </li>
@@ -107,15 +124,7 @@ export function InteractionHistory({
     <PanelSection
       id="interactions"
       empty={state.data?.length === 0}
-      add={
-        onCreate && (
-          <PanelAddAction
-            label="New interaction"
-            icon={<MessageSquare aria-hidden="true" />}
-            onClick={onCreate}
-          />
-        )
-      }
+      create={onCreate && { label: "New interaction", icon: MessageSquare, onClick: onCreate }}
       overlay={
         change && (
           <InteractionChangeDialog
@@ -128,13 +137,6 @@ export function InteractionHistory({
       aria-label="Interaction history"
       title="Interaction history"
       count={state.data?.length || undefined}
-      actions={
-        onCreate && (
-          <RecordSectionAction label="New interaction" onClick={onCreate}>
-            <Plus aria-hidden="true" />
-          </RecordSectionAction>
-        )
-      }
     >
       <CrmResourceBoundary
         compact
@@ -146,60 +148,38 @@ export function InteractionHistory({
           interactions.length === 0 ? (
             <ContentNotice variant="inline" title="No interactions recorded" />
           ) : (
-            <>
-              <ol className={recordRows}>
-                {newest(interactions, expanded).map((interaction) => (
-                  <InteractionRow
-                    key={interaction.entityId}
-                    kind={interaction.kind}
-                    occurredAt={interaction.occurredAt}
-                    summary={
-                      <RecordOverlayLink
-                        entityId={interaction.entityId}
-                        className="underline-offset-4 hover:underline"
-                        aria-label={`Open interaction: ${interaction.summary}`}
-                      >
-                        {interaction.summary}
-                      </RecordOverlayLink>
-                    }
-                    source={
-                      <MeetingSourceLink
-                        source={sources[interaction.entityId]}
-                        className="max-w-full"
-                      />
-                    }
-                    actions={
-                      (canEdit || interaction.canDelete) && (
-                        <RowActions label="Interaction actions">
-                          {canEdit && (
-                            <RowAction
-                              label="Edit interaction"
-                              onClick={() => selected.open({ ...interaction, action: "edit" })}
-                            >
-                              <Pencil aria-hidden />
-                            </RowAction>
-                          )}
-                          {interaction.canDelete && (
-                            <RowAction
-                              label="Delete interaction"
-                              destructive
-                              onClick={() => selected.open({ ...interaction, action: "delete" })}
-                            >
-                              <Trash2 aria-hidden />
-                            </RowAction>
-                          )}
-                        </RowActions>
-                      )
-                    }
-                  />
-                ))}
-              </ol>
-              <ShowMore
-                total={interactions.length}
-                expanded={expanded}
-                onExpandedChange={setExpanded}
-              />
-            </>
+            <HistoryList rows={interactions} expanded={expanded} onExpandedChange={setExpanded}>
+              {(interaction) => (
+                <HistoryRow
+                  key={interaction.entityId}
+                  row={interaction}
+                  source={sources[interaction.entityId]}
+                  actions={
+                    (canEdit || interaction.canDelete) && (
+                      <RowActions label="Interaction actions">
+                        {canEdit && (
+                          <RowAction
+                            label="Edit interaction"
+                            onClick={() => selected.open({ ...interaction, action: "edit" })}
+                          >
+                            <Pencil aria-hidden />
+                          </RowAction>
+                        )}
+                        {interaction.canDelete && (
+                          <RowAction
+                            label="Delete interaction"
+                            destructive
+                            onClick={() => selected.open({ ...interaction, action: "delete" })}
+                          >
+                            <Trash2 aria-hidden />
+                          </RowAction>
+                        )}
+                      </RowActions>
+                    )
+                  }
+                />
+              )}
+            </HistoryList>
           )
         }
       </CrmResourceBoundary>
@@ -210,31 +190,34 @@ export function InteractionHistory({
 /** Rows a panel shows before "Show more": enough for the latest touches without a long scroll. */
 const shownRows = 5;
 
-function newest<T>(rows: T[], expanded: boolean) {
-  return expanded ? rows : rows.slice(0, shownRows);
-}
-
-function ShowMore({
-  total,
+function HistoryList<T>({
+  rows,
   expanded,
   onExpandedChange,
+  children,
 }: {
-  total: number;
+  rows: T[];
   expanded: boolean;
-  onExpandedChange: (expanded: boolean) => void;
+  onExpandedChange?: (expanded: boolean) => void;
+  children: (row: T) => ReactNode;
 }) {
-  if (total <= shownRows) return null;
+  const visible = expanded || !onExpandedChange ? rows : rows.slice(0, shownRows);
   return (
-    <Button
-      type="button"
-      size="xs"
-      variant="disclosure"
-      className="-ml-2 justify-self-start"
-      aria-expanded={expanded}
-      onClick={() => onExpandedChange(!expanded)}
-    >
-      {expanded ? "Show less" : `Show ${total - shownRows} more`}
-    </Button>
+    <>
+      <ol className={recordRows}>{visible.map(children)}</ol>
+      {onExpandedChange && rows.length > shownRows && (
+        <Button
+          type="button"
+          size="xs"
+          variant="disclosure"
+          className="-ml-2 justify-self-start"
+          aria-expanded={expanded}
+          onClick={() => onExpandedChange(!expanded)}
+        >
+          {expanded ? "Show less" : `Show ${rows.length - shownRows} more`}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -322,49 +305,20 @@ export function InteractionRollup({
           loaded.length === 0 ? (
             <ContentNotice variant="inline" title="No interactions in this view" />
           ) : (
-            <>
-              <ol className={recordRows}>
-                {newest(loaded, expanded || pages.pageIndex > 0).map((row) => (
-                  <InteractionRow
-                    key={row.entityId}
-                    kind={row.kind}
-                    occurredAt={row.occurredAt}
-                    summary={
-                      <RecordOverlayLink
-                        entityId={row.entityId}
-                        className="underline-offset-4 hover:underline"
-                        aria-label={`Open interaction: ${row.summary}`}
-                      >
-                        {row.summary}
-                      </RecordOverlayLink>
-                    }
-                    details={[
-                      <span key="contacts" className="flex flex-wrap gap-x-2">
-                        {row.participants.map((participant) => (
-                          <RecordOverlayLink
-                            key={participant.contactEntityId}
-                            entityId={participant.contactEntityId}
-                            className="underline-offset-4 hover:text-foreground hover:underline"
-                          >
-                            {participant.name}
-                          </RecordOverlayLink>
-                        ))}
-                      </span>,
-                    ]}
-                    source={
-                      <MeetingSourceLink source={sources[row.entityId]} className="max-w-full" />
-                    }
-                  />
-                ))}
-              </ol>
-              {pages.pageIndex === 0 && (
-                <ShowMore
-                  total={loaded.length}
-                  expanded={expanded}
-                  onExpandedChange={setExpanded}
+            <HistoryList
+              rows={loaded}
+              expanded={expanded}
+              onExpandedChange={pages.pageIndex === 0 ? setExpanded : undefined}
+            >
+              {(row) => (
+                <HistoryRow
+                  key={row.entityId}
+                  row={row}
+                  participants={row.participants}
+                  source={sources[row.entityId]}
                 />
               )}
-            </>
+            </HistoryList>
           )
         }
       </CrmResourceBoundary>

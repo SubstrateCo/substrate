@@ -17,11 +17,5 @@ export function RecordResponsible({ actorEntityId }: { actorEntityId: string }) 
         </span>
       </Property>
     );
-  return (
-    <ActorProperty
-      kind="deal"
-      value={actorEntityId}
-      actors={directory.people.map((person) => ({ ...person, entityId: person.id }))}
-    />
-  );
+  return <ActorProperty kind="deal" value={actorEntityId} actors={directory.people} />;
 }

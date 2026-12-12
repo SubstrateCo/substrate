@@ -173,7 +173,7 @@ export function MeetingStage({
 }: {
   participants: MeetingParticipantView[];
   screenShare?: { name: string; content: ReactNode };
-  onVisibleParticipantsChange?: (ids: string[], qualities: Record<string, CameraQuality>) => void;
+  onVisibleParticipantsChange?: (qualities: Record<string, CameraQuality>) => void;
 }) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
@@ -264,7 +264,7 @@ export function MeetingStage({
       const [id, quality] = pair.split(":");
       if (id && (quality === "high" || quality === "low")) qualities[id] = quality;
     }
-    onVisibleParticipantsChange?.(Object.keys(qualities), qualities);
+    onVisibleParticipantsChange?.(qualities);
   }, [qualityPairs, onVisibleParticipantsChange]);
   if (participants.length === 0)
     return <ContentNotice icon={Users} title="Connecting to the meeting" />;

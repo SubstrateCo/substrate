@@ -1,19 +1,14 @@
 import type {
-  InteractionCalendarFilter,
   InteractionProfileType,
   InteractionTimeline as TimelineInput,
 } from "@substrate/contracts/context/interactions";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import {
-  useInteractionSearch,
-  type InteractionDays,
-  type InteractionScope,
-} from "../filters/interaction-filters";
+import { useInteractionSearch } from "../filters/interaction-filters";
 import { RecordOverlayLink } from "../interaction-link";
 import type { InteractionProfileTab } from "../interaction-types";
 import { InteractionTimeline } from "../timeline/interaction-timeline";
@@ -60,25 +55,18 @@ export function InteractionProfile({
   type,
   period,
   tab,
-  days,
-  onDaysChange,
   createAction,
-  onSourceCalendarChange,
 }: {
   entityId: string;
   type: InteractionProfileType;
   period: TimelineInput;
   tab: InteractionProfileTab;
-  days: InteractionDays;
-  onDaysChange: (days: InteractionDays) => void;
   createAction?: ReactNode;
-  onSourceCalendarChange: (value: InteractionCalendarFilter) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const profile = useQuery(interactionProfileOptions(organizationId, entityId, type));
-  const navigate = useNavigate({ from: "/interactions/" });
-  const [params, setParams] = useInteractionSearch();
-  const scope: InteractionScope = params.profileScope ?? "related";
+  const { params, push } = useInteractionSearch();
+  const scope = params.profileScope ?? "related";
   if (profile.error)
     return (
       <ErrorState
@@ -124,12 +112,7 @@ export function InteractionProfile({
       </div>
       <Tabs
         value={tab}
-        onValueChange={(value) =>
-          void navigate({
-            to: "/interactions",
-            search: (previous) => ({ ...previous, tab: value === "map" ? "map" : "activity" }),
-          })
-        }
+        onValueChange={(value) => push({ tab: value === "map" ? "map" : "activity" })}
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="min-w-0 shrink-0 overflow-x-auto border-b">
@@ -147,16 +130,8 @@ export function InteractionProfile({
         <TabsContent value="activity" className="flex min-h-0 flex-col">
           <InteractionTimeline
             key={scope}
-            period={{
-              ...period,
-              ...kind.subject(entityId),
-              scope,
-            }}
-            days={days}
-            onDaysChange={onDaysChange}
+            period={{ ...period, ...kind.subject(entityId), scope }}
             scope={kind.scoped ? scope : undefined}
-            onScopeChange={(value) => setParams({ profileScope: value })}
-            onSourceCalendarChange={onSourceCalendarChange}
           />
         </TabsContent>
         <TabsContent value="map" className="flex min-h-0 flex-col">

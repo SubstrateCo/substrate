@@ -1,21 +1,30 @@
 import type { NotificationFilter } from "@substrate/contracts/context/notification-groups";
 import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
-import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
+
+const organization = (organizationId: string) => ["organizations", organizationId] as const;
+const workspaceKey =
+  <const Parts extends string[]>(...parts: Parts) =>
+  (organizationId: string) =>
+    [...organization(organizationId), ...parts] as const;
+
+// Omit the ID for invalidations that target every member of a family.
+const workspaceItem =
+  <const Parts extends string[]>(...parts: Parts) =>
+  (organizationId: string, id?: string) =>
+    [...organization(organizationId), ...parts, ...(id ? [id] : [])] as const;
 
 export const queryKeys = {
-  meetings: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "meetings"] as const,
+  meetings: workspaceKey("meetings"),
   meeting: (organizationId: string, conversationId: string, threadId?: string) =>
     [
       ...queryKeys.meetings(organizationId),
       conversationId,
       ...(threadId ? ["thread", threadId] : []),
     ] as const,
-  meetingRings: (organizationId: string) =>
-    [...queryKeys.meetings(organizationId), "rings"] as const,
-  meetingRingInbox: (organizationId: string) =>
-    [...queryKeys.meetingRings(organizationId), "inbox"] as const,
+  meetingRings: workspaceKey("meetings", "rings"),
+  meetingRingInbox: workspaceKey("meetings", "rings", "inbox"),
   meetingRingList: (organizationId: string, conversationId: string, callId?: string) =>
     [
       ...queryKeys.meetingRings(organizationId),
@@ -24,35 +33,24 @@ export const queryKeys = {
     ] as const,
   linkMetadata: (organizationId: string, href: string) =>
     [...queryKeys.organization(organizationId), "link-metadata", href.split("#", 1)[0]!] as const,
-  presence: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "presence"] as const,
-  presencePreferences: (organizationId: string) =>
-    [...queryKeys.presence(organizationId), "preferences"] as const,
-  presenceSnapshot: (organizationId: string) =>
-    [...queryKeys.presence(organizationId), "snapshot"] as const,
+  presence: workspaceKey("presence"),
+  presencePreferences: workspaceKey("presence", "preferences"),
+  presenceSnapshot: workspaceKey("presence", "snapshot"),
   /** The watched people who are in a call. The realtime presence subscription writes it. */
-  presenceCalls: (organizationId: string) =>
-    [...queryKeys.presence(organizationId), "calls"] as const,
+  presenceCalls: workspaceKey("presence", "calls"),
   /** Where one person's call is, as the viewer may see it. */
   presenceCall: (organizationId: string, actorId: string) =>
     [...queryKeys.presence(organizationId), "call", actorId] as const,
-  connections: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "connections"] as const,
-  fileLibrary: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "file-library"] as const,
+  connections: workspaceKey("connections"),
+  fileLibrary: workspaceKey("file-library"),
   /** No hint covers it: other people's uploads change it. */
-  fileStorage: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "file-storage"] as const,
-  managedResources: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "managed-resources"] as const,
-  tables: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "tables"] as const,
-  interfaces: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "interfaces"] as const,
+  fileStorage: workspaceKey("file-storage"),
+  managedResources: workspaceKey("managed-resources"),
+  tables: workspaceKey("tables"),
+  interfaces: workspaceKey("interfaces"),
   organizationApps: (organizationId: string, userId?: string) =>
     [...queryKeys.organization(organizationId), "apps", ...(userId ? [userId] : [])] as const,
-  messageUnread: (organizationId: string) =>
-    [...queryKeys.messaging(organizationId), "unread"] as const,
+  messageUnread: workspaceKey("messaging", "unread"),
   threadFollowing: (organizationId: string, conversationId?: string, threadId?: string) =>
     [
       ...queryKeys.messaging(organizationId),
@@ -174,46 +172,28 @@ export const queryKeys = {
   /** Not under the turn's events: a run appears only when an attempt begins, not per event. */
   agentWorkTurnRuns: (userId: string, organizationId: string, turnId: string) =>
     [...queryKeys.agentWorkLocal(userId, organizationId), "turn-runs", turnId] as const,
-  context: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "context"] as const,
-  messageTargets: (organizationId: string, conversationId?: string) =>
-    [
-      ...queryKeys.context(organizationId),
-      "target",
-      ...(conversationId ? [conversationId] : []),
-    ] as const,
+  context: workspaceKey("context"),
+  messageTargets: workspaceItem("context", "target"),
   messageLocation: (organizationId: string, messageId: string) =>
     [...queryKeys.context(organizationId), "message-location", messageId] as const,
   recordLabels: (organizationId: string, ids?: readonly string[]) =>
     [...queryKeys.context(organizationId), "record-labels", ...(ids ? [ids] : [])] as const,
-  related: (organizationId: string, entityId?: string) =>
-    [...queryKeys.context(organizationId), "related", ...(entityId ? [entityId] : [])] as const,
-  responsible: (organizationId: string) =>
-    [...queryKeys.context(organizationId), "responsible"] as const,
-  recordDiscussion: (organizationId: string, entityId?: string) =>
-    [...queryKeys.context(organizationId), "discussion", ...(entityId ? [entityId] : [])] as const,
+  related: workspaceItem("context", "related"),
+  responsible: workspaceKey("context", "responsible"),
+  recordDiscussion: workspaceItem("context", "discussion"),
   recordFollowing: (organizationId: string, entityId: string) =>
     [...queryKeys.recordDiscussion(organizationId, entityId), "following"] as const,
-  activity: (organizationId: string, entityId?: string) =>
-    [...queryKeys.context(organizationId), "activity", ...(entityId ? [entityId] : [])] as const,
-  messagePages: (organizationId: string, conversationId?: string) =>
-    [
-      ...queryKeys.context(organizationId),
-      "message-pages",
-      ...(conversationId ? [conversationId] : []),
-    ] as const,
+  activity: workspaceItem("context", "activity"),
+  messagePages: workspaceItem("context", "message-pages"),
   messagePage: (organizationId: string, conversationId: string, messageIds: string[]) =>
     [...queryKeys.messagePages(organizationId, conversationId), messageIds] as const,
   messagePageIds: (queryKey: readonly unknown[]): unknown[] => {
     const ids = queryKey[queryKeys.messagePages("organization", "conversation").length];
     return Array.isArray(ids) ? ids : [];
   },
-  notifications: (organizationId: string) =>
-    [...queryKeys.context(organizationId), "notifications"] as const,
-  notificationUnread: (organizationId: string) =>
-    [...queryKeys.notifications(organizationId), "unread-status"] as const,
-  notificationGroupLists: (organizationId: string) =>
-    [...queryKeys.notifications(organizationId), "groups"] as const,
+  notifications: workspaceKey("context", "notifications"),
+  notificationUnread: workspaceKey("context", "notifications", "unread-status"),
+  notificationGroupLists: workspaceKey("context", "notifications", "groups"),
   notificationGroups: (organizationId: string, filter: NotificationFilter, kinds?: string) =>
     [
       ...queryKeys.notificationGroupLists(organizationId),
@@ -227,40 +207,29 @@ export const queryKeys = {
       ...(groupKey ? [groupKey] : []),
       ...(kinds ? [kinds] : []),
     ] as const,
-  search: (organizationId: string) => [...queryKeys.context(organizationId), "search"] as const,
-  searchPages: (organizationId: string) =>
-    [...queryKeys.context(organizationId), "search-pages"] as const,
+  search: workspaceKey("context", "search"),
+  searchPages: workspaceKey("context", "search-pages"),
   searches: (organizationId: string) =>
     [queryKeys.search(organizationId), queryKeys.searchPages(organizationId)] as const,
   organizations: ["organizations", "list"] as const,
   userInvitations: ["invitations", "user"] as const,
-  organization: (organizationId: string) => ["organizations", organizationId] as const,
-  organizationDetail: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "detail"] as const,
-  organizationSummary: (organizationId: string) =>
-    [...queryKeys.organizationDetail(organizationId), "summary"] as const,
-  organizationPeople: (organizationId: string) =>
-    [...queryKeys.organizationDetail(organizationId), "people"] as const,
+  organization,
+  organizationDetail: workspaceKey("detail"),
+  organizationSummary: workspaceKey("detail", "summary"),
+  organizationPeople: workspaceKey("detail", "people"),
   /** Under the detail key, so organization and access hints refresh it with the workspace. */
-  organizationBilling: (organizationId: string) =>
-    [...queryKeys.organizationDetail(organizationId), "billing"] as const,
-  invitations: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "invitations"] as const,
+  organizationBilling: workspaceKey("detail", "billing"),
+  invitations: workspaceKey("invitations"),
   invitation: (invitationId: string) => ["invitations", invitationId] as const,
-  tasks: (organizationId: string) => [...queryKeys.organization(organizationId), "tasks"] as const,
-  crm: (organizationId: string) => [...queryKeys.organization(organizationId), "crm"] as const,
-  contacts: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "contacts"] as const,
-  calendar: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "calendar"] as const,
-  calendarSettings: (organizationId: string) =>
-    [...queryKeys.calendar(organizationId), "settings"] as const,
-  calendarEvents: (organizationId: string) =>
-    [...queryKeys.calendar(organizationId), "events"] as const,
+  tasks: workspaceKey("tasks"),
+  crm: workspaceKey("crm"),
+  contacts: workspaceKey("contacts"),
+  calendar: workspaceKey("calendar"),
+  calendarSettings: workspaceKey("calendar", "settings"),
+  calendarEvents: workspaceKey("calendar", "events"),
   calendarEvent: (organizationId: string, entityId: string) =>
     [...queryKeys.calendar(organizationId), "event", entityId] as const,
-  contactInteractions: (organizationId: string) =>
-    [...queryKeys.context(organizationId), "contact-interactions"] as const,
+  contactInteractions: workspaceKey("context", "contact-interactions"),
   crmList: (
     organizationId: string,
     kind: string,
@@ -278,12 +247,10 @@ export const queryKeys = {
     ] as const,
   crmRecord: (organizationId: string, kind: string, entityId: string) =>
     [...queryKeys.crm(organizationId), kind, entityId] as const,
-  crmPipeline: (organizationId: string) => [...queryKeys.crm(organizationId), "pipeline"] as const,
-  projects: (organizationId: string) => [...queryKeys.tasks(organizationId), "projects"] as const,
-  archivedProjects: (organizationId: string) =>
-    [...queryKeys.projects(organizationId), "archived"] as const,
-  projectDetails: (organizationId: string) =>
-    [...queryKeys.tasks(organizationId), "project"] as const,
+  crmPipeline: workspaceKey("crm", "pipeline"),
+  projects: workspaceKey("tasks", "projects"),
+  archivedProjects: workspaceKey("tasks", "projects", "archived"),
+  projectDetails: workspaceKey("tasks", "project"),
   project: (organizationId: string, projectEntityId: string) =>
     [...queryKeys.projectDetails(organizationId), projectEntityId] as const,
   projectEntityId: (queryKey: readonly unknown[]) => queryKey[queryKeys.projectDetails("").length],
@@ -298,22 +265,15 @@ export const queryKeys = {
   /** One task's own read: its description, which the project detail leaves out. */
   task: (organizationId: string, taskEntityId: string) =>
     [...queryKeys.tasks(organizationId), "task", taskEntityId] as const,
-  recordAttachments: (organizationId: string, entityId?: string) =>
-    [
-      ...queryKeys.organization(organizationId),
-      "attachments",
-      ...(entityId ? [entityId] : []),
-    ] as const,
+  recordAttachments: workspaceItem("attachments"),
   taskSourceAttachments: (organizationId: string, projectEntityId: string, taskEntityId: string) =>
     [
       ...queryKeys.recordAttachments(organizationId, taskEntityId),
       "source",
       projectEntityId,
     ] as const,
-  messaging: (organizationId: string) =>
-    [...queryKeys.organization(organizationId), "messaging"] as const,
-  conversations: (organizationId: string) =>
-    [...queryKeys.messaging(organizationId), "conversations"] as const,
+  messaging: workspaceKey("messaging"),
+  conversations: workspaceKey("messaging", "conversations"),
   conversationList: (
     organizationId: string,
     conversationId?: string,
@@ -324,49 +284,26 @@ export const queryKeys = {
       ...(conversationId ? ["selected", conversationId] : []),
       ...(!conversationId && state === "archived" ? ["archived"] : []),
     ] as const,
-  managedConversations: (organizationId: string) =>
-    [...queryKeys.conversations(organizationId), "managed"] as const,
+  managedConversations: workspaceKey("messaging", "conversations", "managed"),
   conversationMembers: (organizationId: string, conversationId: string) =>
     [...queryKeys.conversations(organizationId), "members", conversationId] as const,
   /** Under the conversations, so every list refresh also refreshes the person's sections. */
-  sidebarSections: (organizationId: string) =>
-    [...queryKeys.conversations(organizationId), "sidebar-sections"] as const,
-  conversationSharing: (organizationId: string, conversationId?: string) =>
-    [
-      ...queryKeys.conversations(organizationId),
-      "sharing",
-      ...(conversationId ? [conversationId] : []),
-    ] as const,
+  sidebarSections: workspaceKey("messaging", "conversations", "sidebar-sections"),
+  conversationSharing: workspaceItem("messaging", "conversations", "sharing"),
   deleteImpact: (organizationId: string, conversationId: string) =>
     [...queryKeys.conversations(organizationId), "delete-impact", conversationId] as const,
   discussionAgents: (organizationId: string, containerEntityId: string) =>
     [...queryKeys.messaging(organizationId), "discussion-agents", containerEntityId] as const,
-  messagingProfiles: (organizationId: string) =>
-    [...queryKeys.messaging(organizationId), "profiles"] as const,
+  messagingProfiles: workspaceKey("messaging", "profiles"),
   messagingProfile: (organizationId: string, conversationId: string, actorId: string) =>
     [...queryKeys.messagingProfiles(organizationId), conversationId, actorId] as const,
-  conversationMessages: (organizationId: string, conversationId?: string) =>
-    [
-      ...queryKeys.messaging(organizationId),
-      "messages",
-      ...(conversationId ? [conversationId] : []),
-    ] as const,
-  conversationLinks: (organizationId: string, conversationId?: string) =>
-    [
-      ...queryKeys.messaging(organizationId),
-      "links",
-      ...(conversationId ? [conversationId] : []),
-    ] as const,
+  conversationMessages: workspaceItem("messaging", "messages"),
+  conversationLinks: workspaceItem("messaging", "links"),
   messages: (organizationId: string, conversationId: string, threadId?: string) =>
     [...queryKeys.conversationMessages(organizationId, conversationId), threadId ?? null] as const,
   discussionPreview: (organizationId: string, conversationId: string) =>
     [...queryKeys.conversationMessages(organizationId, conversationId), "preview"] as const,
-  conversationReactions: (organizationId: string, conversationId?: string) =>
-    [
-      ...queryKeys.messaging(organizationId),
-      "reactions",
-      ...(conversationId ? [conversationId] : []),
-    ] as const,
+  conversationReactions: workspaceItem("messaging", "reactions"),
   messageReactions: (organizationId: string, conversationId: string, messageId: string) =>
     [...queryKeys.conversationReactions(organizationId, conversationId), messageId] as const,
 };
@@ -385,18 +322,23 @@ export function isLinkMetadataKey(queryKey: QueryKey) {
   return queryKey[0] === "organizations" && queryKey[2] === "link-metadata";
 }
 
+const harnessFamilies: ReadonlySet<unknown> = new Set([
+  queryKeys.allHarnessStatus("")[2],
+  queryKeys.allHarnessModels("")[2],
+  queryKeys.localAgentConfigurations("")[2],
+  queryKeys.allMcpConnections("")[2],
+  queryKeys.allMcpConnectionTests("")[2],
+  queryKeys.allHarnessSignIns("")[2],
+]);
+
+function belongsToUser(key: QueryKey, userId: string) {
+  return key[0] === "users" && key[1] === userId;
+}
+
 export function isHarnessKey(queryKey: QueryKey, userId: string) {
-  return [
-    queryKeys.allHarnessStatus(userId),
-    queryKeys.allHarnessModels(userId),
-    queryKeys.localAgentConfigurations(userId),
-    queryKeys.allMcpConnections(userId),
-    queryKeys.allMcpConnectionTests(userId),
-    queryKeys.allHarnessSignIns(userId),
-  ].some((prefix) => partialMatchKey(queryKey, prefix));
+  return belongsToUser(queryKey, userId) && harnessFamilies.has(queryKey[2]);
 }
 
 export function userKeyOrganization(queryKey: QueryKey, userId: string) {
-  const user = queryKeys.user(userId);
-  return partialMatchKey(queryKey, user) ? queryKey[user.length + 1] : undefined;
+  return belongsToUser(queryKey, userId) ? queryKey[3] : undefined;
 }

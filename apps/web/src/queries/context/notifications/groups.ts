@@ -72,7 +72,7 @@ export type NotificationEvent = Awaited<
 >["items"][number];
 export type GroupRead = { groupKey: string; through: string } | null;
 
-export function atOrBefore(cursor: string, through: string) {
+function atOrBefore(cursor: string, through: string) {
   const event = notificationPosition(cursor);
   const cutoff = notificationPosition(through);
   return event.at < cutoff.at || (event.at === cutoff.at && event.id <= cutoff.id);
@@ -82,11 +82,13 @@ export function markNotificationGroupsRead(
   client: QueryClient,
   organizationId: string,
   target: GroupRead,
+  read = true,
 ) {
-  const readAt = new Date().toISOString();
+  const readAt = read ? new Date().toISOString() : null;
+  const timestamp = (previous: string | null) => (read ? (previous ?? readAt) : null);
   type GroupPage = Awaited<ReturnType<typeof getNotificationGroups>>;
   type Groups = InfiniteData<GroupPage>;
-  const markPage = (page: GroupPage, filter: NotificationFilter) => ({
+  const markPage = (page: GroupPage, excludeChanged: boolean) => ({
     ...page,
     items: page.items
       .map((item) => {
@@ -95,20 +97,19 @@ export function markNotificationGroupsRead(
           (item.groupKey !== target.groupKey || !atOrBefore(item.newestCursor, target.through))
         )
           return item;
-        return { ...item, unreadCount: 0, readAt: item.readAt ?? readAt };
+        return { ...item, unreadCount: read ? 0 : item.count, readAt: timestamp(item.readAt) };
       })
-      .filter((item) => filter !== "unread" || item.unreadCount > 0),
+      .filter((item) => !excludeChanged || (read ? item.unreadCount > 0 : item.unreadCount === 0)),
   });
-  for (const [key] of client.getQueriesData<Groups>({
-    queryKey: queryKeys.notificationGroupLists(organizationId),
-  })) {
-    const filter = key[queryKeys.notificationGroupLists(organizationId).length];
+  const lists = queryKeys.notificationGroupLists(organizationId);
+  for (const [key] of client.getQueriesData<Groups>({ queryKey: lists })) {
+    const excludeChanged = key[lists.length] === (read ? "unread" : "read");
     client.setQueryData<Groups>(
       key,
       (feed) =>
         feed && {
           ...feed,
-          pages: feed.pages.map((page) => markPage(page, filter === "unread" ? "unread" : "all")),
+          pages: feed.pages.map((page) => markPage(page, excludeChanged)),
         },
     );
   }
@@ -122,12 +123,12 @@ export function markNotificationGroupsRead(
           ...page,
           items: page.items.map((item) =>
             !target || atOrBefore(item.eventCursor, target.through)
-              ? { ...item, readAt: item.readAt ?? readAt }
+              ? { ...item, readAt: timestamp(item.readAt) }
               : item,
           ),
         })),
       },
   );
-  if (target === null)
-    client.setQueryData(notificationUnreadOptions(organizationId).queryKey, { unread: false });
+  if (!read || target === null)
+    client.setQueryData(notificationUnreadOptions(organizationId).queryKey, { unread: !read });
 }

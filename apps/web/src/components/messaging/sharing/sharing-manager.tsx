@@ -40,14 +40,12 @@ const confirmCopy = {
     description:
       "Everyone from this organization loses access to this channel. Earlier messages and the organization connection stay.",
     confirm: "Stop sharing",
-    done: (name: string) => `${name} no longer has access.`,
   },
   remove: {
     title: (name: string) => `Remove ${name}?`,
     description:
       "They lose access to messages, search, and agent sources here. Their earlier messages stay.",
     confirm: "Remove access",
-    done: (name: string) => `${name} no longer has access.`,
   },
 };
 
@@ -68,14 +66,10 @@ export function SharingManager({
   const load = resourceState(details);
   const blocked = load.status === "unavailable";
   const data = load.data;
-  const {
-    value: confirmation,
-    open: confirm,
-    close: closeConfirmation,
-    restoreFocus: restoreConfirmFocus,
-  } = useStateDialog<SharingConfirmation>();
+  const dialog = useStateDialog<SharingConfirmation>();
+  const confirmation = dialog.value;
   const action = useSharingAction(organizationId, conversationId);
-  if (blocked && confirmation) closeConfirmation();
+  if (blocked && confirmation) dialog.close();
   const copy = confirmation && confirmCopy[confirmation.kind];
   const retry = () => void details.refetch();
   const channel = name ?? "a channel you can’t open";
@@ -110,27 +104,7 @@ export function SharingManager({
       >
         <SharingLoadNotice status={load.status} onRetry={retry} />
         {data && (
-          <SharingDetailsView
-            details={data}
-            pending={action.isPending}
-            onDisconnect={(id) =>
-              confirm({
-                kind: "disconnect",
-                id,
-                name:
-                  data.connections.find((connection) => connection.organizationId === id)?.name ??
-                  "this organization",
-              })
-            }
-            onRemove={(id) =>
-              confirm({
-                kind: "remove",
-                id,
-                name:
-                  data.participants.find((person) => person.actorId === id)?.name ?? "this person",
-              })
-            }
-          />
+          <SharingDetailsView details={data} pending={action.isPending} onConfirm={dialog.open} />
         )}
       </ConversationSharingForm>
       {!blocked && confirmation && copy && (
@@ -142,15 +116,15 @@ export function SharingManager({
           pending={action.isPending}
           error={action.error}
           errorDescription="We couldn’t change access. Try again."
-          onClose={closeConfirmation}
-          onRestoreFocus={restoreConfirmFocus}
+          onClose={dialog.close}
+          onRestoreFocus={dialog.restoreFocus}
           onConfirm={() =>
             action.mutate(
               { kind: confirmation.kind, id: confirmation.id },
               {
                 onSuccess: () => {
-                  closeConfirmation();
-                  toast.success(confirmCopy[confirmation.kind].done(confirmation.name));
+                  dialog.close();
+                  toast.success(`${confirmation.name} no longer has access.`);
                 },
               },
             )
@@ -238,13 +212,11 @@ function SharingDetailsLoading() {
 function SharingDetailsView({
   details,
   pending,
-  onDisconnect,
-  onRemove,
+  onConfirm,
 }: {
   details: SharingDetails;
   pending: boolean;
-  onDisconnect: (id: string) => void;
-  onRemove: (id: string) => void;
+  onConfirm: (confirmation: SharingConfirmation) => void;
 }) {
   const organizationName = (id: string) =>
     details.connections.find((connection) => connection.organizationId === id)?.name;
@@ -274,7 +246,13 @@ function SharingDetailsView({
                   size="sm"
                   variant="destructive-ghost"
                   disabled={pending}
-                  onClick={() => onDisconnect(connection.organizationId)}
+                  onClick={() =>
+                    onConfirm({
+                      kind: "disconnect",
+                      id: connection.organizationId,
+                      name: connection.name,
+                    })
+                  }
                 >
                   Stop sharing
                 </Button>
@@ -304,7 +282,8 @@ function SharingDetailsView({
                 disabled={pending}
                 remove={{
                   label: `Remove ${person.name}`,
-                  onRemove: () => onRemove(person.actorId),
+                  onRemove: () =>
+                    onConfirm({ kind: "remove", id: person.actorId, name: person.name }),
                 }}
               />
             )}

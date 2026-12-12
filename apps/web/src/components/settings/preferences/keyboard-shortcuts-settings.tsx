@@ -9,7 +9,7 @@ import {
 
 import { useState } from "react";
 
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { hotkeySteps, useShortcutLabel } from "@/components/shortcuts/use-shortcut";
@@ -86,86 +86,48 @@ function ShortcutRow({ item: { appHotkey, isCustom } }: { item: RegisteredAppHot
         ) : undefined
       }
       control={
-        <ShortcutControl
-          name={name}
-          recording={
-            recorder.isRecording
-              ? {
-                  keys: recorder.steps.length > 0 ? label(recorder.steps) : undefined,
-                  onCancel: recorder.cancelRecording,
-                }
-              : undefined
-          }
-          current={current}
-          currentLabel={current ? label(current) : undefined}
-          custom={isCustom}
-          onChange={() => {
-            setError(undefined);
-            recorder.startRecording();
-          }}
-          onReset={() => {
-            setError(undefined);
-            resetCustomHotkey(appHotkey.id);
-          }}
-        />
+        <div className="flex items-center gap-2">
+          {recorder.isRecording ? (
+            <>
+              <span role="status" className="text-sm text-muted-foreground">
+                {recorder.steps.length ? label(recorder.steps) : "Press keys…"}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={recorder.cancelRecording}>
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <>
+              {current && <ShortcutKeys hotkey={current} />}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Change ${name} shortcut${current ? `, now ${label(current)}` : ""}`}
+                onClick={() => {
+                  setError(undefined);
+                  recorder.startRecording();
+                }}
+              >
+                Change
+              </Button>
+              {isCustom && (
+                <IconAction
+                  label="Reset to default"
+                  type="button"
+                  aria-label={`Reset ${name} shortcut`}
+                  onClick={() => {
+                    setError(undefined);
+                    resetCustomHotkey(appHotkey.id);
+                  }}
+                >
+                  <RotateCcw aria-hidden="true" />
+                </IconAction>
+              )}
+            </>
+          )}
+        </div>
       }
     />
-  );
-}
-
-function ShortcutControl({
-  name,
-  recording,
-  current,
-  currentLabel,
-  custom,
-  onChange,
-  onReset,
-}: {
-  name: string;
-  recording?: { keys?: string; onCancel: () => void };
-  current: RegisteredAppHotkeyListItem["appHotkey"]["hotkey"];
-  currentLabel?: string;
-  custom: boolean;
-  onChange: () => void;
-  onReset: () => void;
-}) {
-  if (recording)
-    return (
-      <div className="flex items-center gap-2">
-        <span role="status" className="text-sm text-muted-foreground">
-          {recording.keys ?? "Press keys…"}
-        </span>
-        <Button type="button" variant="outline" size="sm" onClick={recording.onCancel}>
-          Cancel
-        </Button>
-      </div>
-    );
-  return (
-    <div className="flex items-center gap-2">
-      {current && <ShortcutKeys hotkey={current} />}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-label={`Change ${name} shortcut${currentLabel ? `, now ${currentLabel}` : ""}`}
-        onClick={onChange}
-      >
-        Change
-      </Button>
-      {custom && (
-        <ActionTooltip label="Reset to default">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Reset ${name} shortcut`}
-            onClick={onReset}
-          >
-            <RotateCcw aria-hidden="true" />
-          </Button>
-        </ActionTooltip>
-      )}
-    </div>
   );
 }

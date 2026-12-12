@@ -30,13 +30,13 @@ export function useTasksMutation(organizationId: string) {
 type ArchivedPage = Awaited<ReturnType<typeof getProjectArchived>>;
 type TaskData = Awaited<ReturnType<typeof getTask>>;
 type TaskUpdate = Extract<TasksWrite, { action: "updateTask" }>;
+type TaskChanges = Omit<TaskUpdate, "action" | "organizationId" | "projectEntityId">;
 
 /** Patches the project's task item. Its description is in the task's own read. */
-function patchProjectTask(detail: ProjectData, input: TaskUpdate): ProjectData {
-  const { title, status, priority, assigneeActorEntityId, dueDate, labelIds } = input;
+function patchProjectTask(detail: ProjectData, input: TaskChanges): ProjectData {
   const fields = Object.fromEntries(
-    Object.entries({ title, status, priority, assigneeActorEntityId, dueDate, labelIds }).filter(
-      ([, value]) => value !== undefined,
+    itemFields.flatMap((field) =>
+      input[field] === undefined ? [] : [[field, input[field]] as const],
     ),
   );
   return {
@@ -85,7 +85,7 @@ export function taskUpdateOptions(
   const key = queryKeys.project(organizationId, projectEntityId);
   return mutationOptions({
     meta: { optimistic: [key] },
-    mutationFn: (input: Omit<TaskUpdate, "action" | "organizationId" | "projectEntityId">) =>
+    mutationFn: (input: TaskChanges) =>
       mutateTasks({
         data: { ...input, action: "updateTask", organizationId, projectEntityId },
       }),
@@ -97,16 +97,7 @@ export function taskUpdateOptions(
         description === undefined ? undefined : client.cancelQueries({ queryKey: taskKey }),
       ]);
       const previous = client.getQueryData<ProjectData>(key);
-      if (previous)
-        client.setQueryData<ProjectData>(
-          key,
-          patchProjectTask(previous, {
-            ...input,
-            action: "updateTask",
-            organizationId,
-            projectEntityId,
-          }),
-        );
+      if (previous) client.setQueryData(key, patchProjectTask(previous, input));
       let previousTask: TaskData | undefined;
       if (description !== undefined) {
         previousTask = client.getQueryData<TaskData>(taskKey);
@@ -154,25 +145,20 @@ export function invalidateTasksWrite(
   }
   if (input.action === "archiveTask" || input.action === "restoreTask") {
     const archived = input.action === "archiveTask";
-    const archiveKey = queryKeys.projectArchivedTasks(organizationId, input.projectEntityId);
+    const { projectEntityId, taskEntityId } = input;
+    const archiveKey = queryKeys.projectArchivedTasks(organizationId, projectEntityId);
+    const projectKey = queryKeys.project(organizationId, projectEntityId);
+    const taskKey = queryKeys.projectTask(organizationId, projectEntityId, taskEntityId);
     const restored = archived
       ? undefined
       : (client
           .getQueryData<InfiniteData<ArchivedPage>>(archiveKey)
           ?.pages.flatMap((page) => page.items)
-          .find((task) => task.entityId === input.taskEntityId) ??
-        client.getQueryData<ProjectTask | null>(
-          queryKeys.projectTask(organizationId, input.projectEntityId, input.taskEntityId),
-        ) ??
+          .find((task) => task.entityId === taskEntityId) ??
+        client.getQueryData<ProjectTask | null>(taskKey) ??
         undefined);
-    const projectKey = queryKeys.project(organizationId, input.projectEntityId);
-    const taskKey = queryKeys.projectTask(
-      organizationId,
-      input.projectEntityId,
-      input.taskEntityId,
-    );
     const cached = client.getQueryData<ProjectData>(projectKey);
-    const listed = cached?.tasks.find((task) => task.entityId === input.taskEntityId);
+    const listed = cached?.tasks.find((task) => task.entityId === taskEntityId);
     if (archived && cached && listed) {
       const item: ProjectTask = {
         ...listed,
@@ -182,8 +168,8 @@ export function invalidateTasksWrite(
       client.setQueryData(taskKey, item);
     }
     client.setQueryData<ProjectData>(
-      queryKeys.project(organizationId, input.projectEntityId),
-      (detail) => detail && moveArchivedTask(detail, input.taskEntityId, archived, restored),
+      projectKey,
+      (detail) => detail && moveArchivedTask(detail, taskEntityId, archived, restored),
     );
     if (!archived)
       client.setQueryData<InfiniteData<ArchivedPage>>(
@@ -193,7 +179,7 @@ export function invalidateTasksWrite(
             ...data,
             pages: data.pages.map((page) => ({
               ...page,
-              items: page.items.filter((task) => task.entityId !== input.taskEntityId),
+              items: page.items.filter((task) => task.entityId !== taskEntityId),
             })),
           },
       );
@@ -308,6 +294,8 @@ function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[]
   const unmoved = [followUps, locations, attachments, descriptions];
   switch (action) {
     case "createProject":
+    case "addTaskLink":
+    case "removeTaskLink":
       return [...unmoved, notifications, labels, discussions];
     case "updateProject":
       return [...unmoved, ...(input.taskLabelChanges ? [] : [activity]), related, discussions];
@@ -316,9 +304,6 @@ function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[]
     case "archiveProject":
     case "restoreProject":
       return [...unmoved, activity, notifications, recordNames];
-    case "addTaskLink":
-    case "removeTaskLink":
-      return [...unmoved, notifications, labels, discussions];
     case "updateTask":
       return input.description === undefined ? unmoved : [followUps, locations, attachments];
     case "archiveTask":
@@ -365,24 +350,16 @@ function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): 
     followUpTargets(client, organizationId, (task) => task.projectEntityId === projectId);
   switch (input.action) {
     case "deleteProject":
-      return [
-        ...work(input.projectEntityId),
-        ...followUpsIn(input.projectEntityId),
-        ...removedWorkResets(client, organizationId, false),
-      ];
     case "moveTask":
+    case "deleteTask": {
+      const taskIds = input.action === "deleteProject" ? undefined : [input.taskEntityId];
       return [
-        ...work(input.projectEntityId, [input.taskEntityId]),
-        ...work(input.destinationProjectEntityId, [input.taskEntityId]),
+        ...work(input.projectEntityId, taskIds),
+        ...(input.action === "moveTask" ? work(input.destinationProjectEntityId, taskIds) : []),
         ...followUpsIn(input.projectEntityId),
-        ...removedWorkResets(client, organizationId, false),
+        ...removedWorkResets(client, organizationId, input.action === "deleteTask"),
       ];
-    case "deleteTask":
-      return [
-        ...work(input.projectEntityId, [input.taskEntityId]),
-        ...followUpsIn(input.projectEntityId),
-        ...removedWorkResets(client, organizationId, true),
-      ];
+    }
     case "archiveProject":
     case "restoreProject":
       return [

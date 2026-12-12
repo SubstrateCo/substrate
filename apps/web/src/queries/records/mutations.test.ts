@@ -1,7 +1,7 @@
 import { hashKey, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
-import { contactsOptions, companiesOptions } from "../contacts/options";
 import { queryKeys } from "../keys";
+import { collectionOptions } from "./collection";
 import { recordAspectKey, recordListKey } from "./keys";
 import { refreshAfterRecordWrite } from "./mutations";
 import { expect, test } from "bun:test";
@@ -52,7 +52,7 @@ const unrelated = [
 test("a new contact refreshes the contact lists, not the rest of the workspace", async () => {
   const reads = await readsAfter(
     { action: "createContact", organizationId: "org", displayName: "Ada" },
-    [contactsOptions("org").queryKey, ...unrelated],
+    [collectionOptions("org", "contacts").queryKey, ...unrelated],
   );
   expect(reads).toEqual([1, ...unrelated.map(() => 0)]);
 });
@@ -67,7 +67,11 @@ test("a new company refreshes the company lists, not the rest of the workspace",
       domain: null,
       summary: "",
     },
-    [companiesOptions("org").queryKey, contactsOptions("org").queryKey, ...unrelated],
+    [
+      collectionOptions("org", "companies").queryKey,
+      collectionOptions("org", "contacts").queryKey,
+      ...unrelated,
+    ],
   );
   expect(reads).toEqual([1, 0, ...unrelated.map(() => 0)]);
 });

@@ -1,41 +1,31 @@
 import { conversationName } from "@substrate/contracts/messaging/conversations";
-import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
+import { canHideConversation } from "@substrate/contracts/messaging/sidebar";
 
 import type { ReactElement, ReactNode } from "react";
 
-import { useAfterClose } from "./use-after-close";
+import type { SidebarOrganizer } from "./conversation-sidebar";
 import { SidebarWorkMenu } from "@/components/agent-work/conversation/sidebar-work-menu";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import {
   contextMenuKit,
   dropdownMenuKit,
   type MenuKit,
 } from "@/components/layout/actions/menu-kit";
-import { Button } from "@/components/ui/button";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import { useAfterClose } from "@/components/messaging/use-after-close";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { Ellipsis, EyeOff, Folder, FolderInput, FolderMinus, FolderPlus } from "lucide-react";
+import { EyeOff, Folder, FolderInput, FolderMinus, FolderPlus } from "lucide-react";
 
-// A small button beside the row, but a finger needs a larger target.
-const smallAction = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
 /** Beyond this many sections, Move to folds into a submenu so the menu stays short. */
 const inlineSections = 8;
 
 type RowMenu = {
   conversation: Conversation;
-  sections: SidebarSection[];
+  organizer: SidebarOrganizer;
   /** The person's section that holds the row, or null in a built-in section. */
   sectionId: string | null;
-  onMove: (sectionId: string | null) => void;
-  onCreate: () => void;
-  /** Set when the person can hide this conversation from their sidebar. */
-  onHide?: () => void;
 };
 
 /**
@@ -58,18 +48,11 @@ export function ConversationRowActions({
   );
   const button = (
     <DropdownMenu>
-      <ActionTooltip label="More options">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className={smallAction}
-            aria-label={`More options for ${name}`}
-          >
-            <Ellipsis aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-      </ActionTooltip>
+      <MoreActionsTrigger
+        label="More options"
+        size="icon-xs"
+        aria-label={`More options for ${name}`}
+      />
       <DropdownMenuContent side="bottom" align="end" onCloseAutoFocus={dropdown.onCloseAutoFocus}>
         {content(dropdownMenuKit, dropdown.later)}
       </DropdownMenuContent>
@@ -89,17 +72,16 @@ function RowMenuItems({
   conversation,
   kit,
   later,
-  sections,
+  organizer,
   sectionId,
-  onMove,
-  onCreate,
-  onHide,
 }: RowMenu & {
   kit: MenuKit;
   /** Runs a choice once the menu has closed, for one that opens a dialog. */
   later: (action: () => void) => void;
 }) {
   const { userId } = useWorkspaceScope();
+  const { sections } = organizer;
+  const onMove = (id: string | null) => organizer.onMove(conversation.id, id);
   const agent =
     conversation.kind === "agent_dm"
       ? conversation.members.find(
@@ -110,59 +92,49 @@ function RowMenuItems({
   const current = sections.find((section) => section.id === sectionId);
   const choices = (
     <>
-      <RadioGroup value={current?.id ?? ""} onValueChange={(id) => onMove(id)}>
-        {sections.map((section) => (
-          <RadioItem key={section.id} value={section.id}>
-            <Folder aria-hidden="true" />
-            <span className="truncate">{section.name}</span>
-          </RadioItem>
-        ))}
-      </RadioGroup>
-      <Item onSelect={() => later(onCreate)}>
+      {sections.length > 0 && (
+        <RadioGroup value={current?.id ?? ""} onValueChange={onMove}>
+          {sections.map((section) => (
+            <RadioItem key={section.id} value={section.id}>
+              <Folder aria-hidden="true" />
+              <span className="truncate">{section.name}</span>
+            </RadioItem>
+          ))}
+        </RadioGroup>
+      )}
+      <Item onSelect={() => later(() => organizer.onCreate(conversation))}>
         <FolderPlus aria-hidden="true" />
-        New section…
+        {sections.length ? "New section…" : "Move to new section…"}
       </Item>
     </>
   );
-  let move: ReactNode;
-  if (!sections.length)
-    move = (
-      <Item onSelect={() => later(onCreate)}>
-        <FolderPlus aria-hidden="true" />
-        Move to new section…
-      </Item>
-    );
-  else if (sections.length > inlineSections)
-    move = (
-      <Sub>
-        <SubTrigger>
-          <FolderInput aria-hidden="true" />
-          Move to
-        </SubTrigger>
-        <SubContent>{choices}</SubContent>
-      </Sub>
-    );
-  else
-    move = (
-      <>
-        <Label>Move to</Label>
-        {choices}
-      </>
-    );
   return (
     <>
       {agent?.agentId && <SidebarWorkMenu agentId={agent.agentId} kit={kit} />}
-      {move}
+      {sections.length > inlineSections ? (
+        <Sub>
+          <SubTrigger>
+            <FolderInput aria-hidden="true" />
+            Move to
+          </SubTrigger>
+          <SubContent>{choices}</SubContent>
+        </Sub>
+      ) : (
+        <>
+          {sections.length > 0 && <Label>Move to</Label>}
+          {choices}
+        </>
+      )}
       {current && (
         <Item onSelect={() => onMove(null)}>
           <FolderMinus aria-hidden="true" />
           <span className="truncate">Remove from {current.name}</span>
         </Item>
       )}
-      {onHide && (
+      {canHideConversation(conversation.kind) && (
         <>
           <Separator />
-          <Item onSelect={onHide}>
+          <Item onSelect={() => organizer.onHide(conversation)}>
             <EyeOff aria-hidden="true" />
             Hide conversation
           </Item>

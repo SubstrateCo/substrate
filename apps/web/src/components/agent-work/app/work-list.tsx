@@ -10,15 +10,13 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { rowStateVariants } from "@/components/layout/row-state";
 import { Timestamp } from "@/components/time/timestamp";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import type { WorkStatus } from "@/lib/agent-work/status";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
-import { ArrowUpRight, ChevronRight, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, type LucideIcon } from "lucide-react";
 
 export type WorkListRow = {
   id: string;
@@ -38,7 +36,6 @@ export type WorkListGroup = {
   listLabel: string;
   icon: LucideIcon;
   rows: WorkListRow[];
-  footer?: ReactNode;
 };
 
 function WorkRow({
@@ -93,62 +90,6 @@ function WorkRow({
   );
 }
 
-function WorkListSection({
-  group,
-  collapsible,
-  onSelect,
-}: {
-  group: WorkListGroup;
-  collapsible: boolean;
-  onSelect: (id: string) => void;
-}) {
-  const label = (
-    <>
-      {group.label}
-      <span className="font-normal tabular-nums">{group.rows.length}</span>
-    </>
-  );
-  const content = (
-    <>
-      <ul aria-label={group.listLabel} className="grid min-w-0 grid-cols-1 gap-1">
-        {group.rows.map((row) => (
-          <li key={row.id} className="grid min-w-0">
-            <WorkRow row={row} icon={group.icon} onSelect={onSelect} />
-          </li>
-        ))}
-      </ul>
-      {group.footer && <div className="mt-4">{group.footer}</div>}
-    </>
-  );
-  return (
-    <section aria-label={group.label} className="grid min-w-0 grid-cols-1 gap-2">
-      {collapsible ? (
-        <Collapsible defaultOpen className="group/work-section grid min-w-0 grid-cols-1">
-          <Heading level={2} variant="label">
-            <CollapsibleTrigger asChild>
-              <Button variant="disclosure" size="sm" className="w-full justify-start">
-                <ChevronRight
-                  aria-hidden
-                  className="group-data-[state=open]/work-section:rotate-90"
-                />
-                {label}
-              </Button>
-            </CollapsibleTrigger>
-          </Heading>
-          <CollapsibleContent className="mt-2">{content}</CollapsibleContent>
-        </Collapsible>
-      ) : (
-        <>
-          <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
-            {label}
-          </Heading>
-          {content}
-        </>
-      )}
-    </section>
-  );
-}
-
 export function WorkList({
   groups,
   loading,
@@ -156,7 +97,6 @@ export function WorkList({
   onRetry,
   onSelect,
   empty,
-  collapsible = false,
 }: {
   groups: WorkListGroup[];
   loading: boolean;
@@ -164,11 +104,10 @@ export function WorkList({
   onRetry: () => void;
   onSelect: (id: string) => void;
   empty: ReactNode;
-  collapsible?: boolean;
 }) {
   return (
     <ListBody
-      phase={listPhase({ items: groups.flatMap((group) => group.rows), loading, error })}
+      phase={listPhase({ items: groups.filter((group) => group.rows.length), loading, error })}
       loading={<LoadingState label="Loading work" variant="compact" />}
       error={
         isAccessFailure(error) ? (
@@ -182,18 +121,23 @@ export function WorkList({
       }
       empty={empty}
     >
-      {() => (
+      {(visible) => (
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-          {groups
-            .filter((group) => group.rows.length)
-            .map((group) => (
-              <WorkListSection
-                key={group.label}
-                group={group}
-                collapsible={collapsible}
-                onSelect={onSelect}
-              />
-            ))}
+          {visible.map(({ label, listLabel, rows, icon }) => (
+            <section key={label} aria-label={label} className="grid min-w-0 grid-cols-1 gap-2">
+              <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
+                {label}
+                <span className="font-normal tabular-nums">{rows.length}</span>
+              </Heading>
+              <ul aria-label={listLabel} className="grid min-w-0 grid-cols-1 gap-1">
+                {rows.map((row) => (
+                  <li key={row.id} className="grid min-w-0">
+                    <WorkRow row={row} icon={icon} onSelect={onSelect} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
     </ListBody>

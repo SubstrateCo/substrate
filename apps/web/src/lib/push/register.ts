@@ -1,24 +1,20 @@
 import { desktopOrigin } from "@substrate/contracts/desktop/links";
 
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
+import { createStoreListeners } from "@/lib/store-listeners";
 
 type WorkerUpdateState = "idle" | "ready" | "updating" | "unavailable";
 let state: WorkerUpdateState = "idle";
 let registration: ServiceWorkerRegistration | undefined;
 let checking: Promise<void> | undefined;
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createStoreListeners();
 const publish = (next: WorkerUpdateState) => {
   state = next;
-  listeners.forEach((listener) => listener());
+  notify();
 };
 export const browserUpdates = {
   getSnapshot: () => state,
-  subscribe: (listener: () => void) => {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  },
+  subscribe,
 };
 
 /** Never activate or reload a waiting update without the person's consent. */

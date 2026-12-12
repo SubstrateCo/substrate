@@ -165,12 +165,7 @@ export function MeetingSession({
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void controller.setIntent("microphone", true).catch((failure) => {
-      setError(
-        meetingMediaError(
-          failure instanceof Error ? failure : new Error("Couldn’t enable your microphone."),
-          "microphone",
-        ),
-      );
+      setError(meetingMediaError(failure, "microphone", "Couldn’t enable your microphone."));
     });
   }, [controller]);
   const windowVisible = useSyncExternalStore(
@@ -181,13 +176,7 @@ export function MeetingSession({
   const cameraIntent = useMutation({
     mutationFn: (enabled: boolean) => controller.setIntent("camera", enabled),
     onMutate: () => setError(null),
-    onError: (failure) =>
-      setError(
-        meetingMediaError(
-          failure instanceof Error ? failure : new Error("Couldn’t update meeting media."),
-          "camera",
-        ),
-      ),
+    onError: (failure) => setError(meetingMediaError(failure, "camera")),
   });
   let cameraIssue: "blocked" | "unavailable" | null = null;
   if (cameraIntent.error)
@@ -195,16 +184,8 @@ export function MeetingSession({
       cameraIntent.error.name === "NotAllowedError" || cameraIntent.error.name === "SecurityError"
         ? "blocked"
         : "unavailable";
-  const [visibleCameraIds, setVisibleCameraIds] = useState<string[]>([]);
   const [cameraQualities, setCameraQualities] = useState<Record<string, CameraQuality>>({});
   const [stageVisible, setStageVisible] = useState(true);
-  const onVisibleParticipantsChange = useCallback(
-    (ids: string[], qualities: Record<string, CameraQuality>) => {
-      setVisibleCameraIds((previous) => (previous.join(",") === ids.join(",") ? previous : ids));
-      setCameraQualities(qualities);
-    },
-    [],
-  );
   const title = conversationName(conversation);
   const participantId = joined?.participantId;
   const callId = joined?.snapshot.call?.id;
@@ -236,7 +217,7 @@ export function MeetingSession({
       meetingReceiverDemand(
         participantIds.split(",").filter(Boolean),
         participantId,
-        visibleCameraIds,
+        Object.keys(cameraQualities),
         stageVisible && windowVisible,
         {
           localSharing,
@@ -251,7 +232,6 @@ export function MeetingSession({
       participantId,
       participantIds,
       stageVisible,
-      visibleCameraIds,
       windowVisible,
     ],
   );
@@ -335,7 +315,7 @@ export function MeetingSession({
   }, [activeScreenParticipantIds, controller]);
   useEffect(() => {
     if (!participantId || !call || ended) return;
-    const current = new Set(call.participants.map((participant) => participant.id));
+    const current = new Set<string>(call.participants.map((participant) => participant.id));
     const previous = previousParticipants.current;
     previousParticipants.current = current;
     if (!previous) return;
@@ -351,21 +331,13 @@ export function MeetingSession({
   }, [callId, ended, sounds]);
   const attempt = (work: Promise<unknown>, source?: "microphone" | "screen") => {
     setError(null);
-    void work.catch((failure) => {
-      const cause =
-        failure instanceof Error ? failure : new Error("Couldn’t update meeting media.");
-      setError(meetingMediaError(cause, source));
-    });
+    void work.catch((failure) => setError(meetingMediaError(failure, source)));
   };
   useEffect(() => {
     void controller
       .applyDevicePreferences(preferences)
       .catch((failure) =>
-        setError(
-          meetingMediaError(
-            failure instanceof Error ? failure : new Error("Couldn’t apply your device settings."),
-          ),
-        ),
+        setError(meetingMediaError(failure, undefined, "Couldn’t apply your device settings.")),
       );
   }, [controller, preferences]);
   useDisposeOnUnmount(controller, (media) => void media.leave());
@@ -411,9 +383,6 @@ export function MeetingSession({
               entry.publication.source === "camera",
           )?.track
         : null;
-    let microphoneEnabled: boolean | undefined;
-    if (local) microphoneEnabled = media.local.microphone.intended;
-    else microphoneEnabled = participant.sources.microphone;
     return {
       id: participant.id,
       name: participant.displayName,
@@ -423,7 +392,7 @@ export function MeetingSession({
       )?.name,
       local,
       host: participant.isHost,
-      microphoneEnabled,
+      microphoneEnabled: local ? media.local.microphone.intended : participant.sources.microphone,
       speaking: media.metrics?.tracks.some(
         (track) =>
           track.speaking &&
@@ -443,6 +412,7 @@ export function MeetingSession({
       video: camera ? <MeetingVideo track={camera} local={local} mirrored={local} /> : undefined,
     };
   });
+  const canModerate = participants.some((participant) => participant.local && participant.host);
   const remoteScreen = media.remote.find(
     (entry) => entry.publication.source === "screen" && entry.publication.enabled !== false,
   );
@@ -581,7 +551,7 @@ export function MeetingSession({
           )
         }
         participants={participants}
-        onVisibleParticipantsChange={onVisibleParticipantsChange}
+        onVisibleParticipantsChange={setCameraQualities}
         onStageVisibleChange={setStageVisible}
         screenShare={screenShare}
         notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
@@ -599,7 +569,7 @@ export function MeetingSession({
         }
         controls={controls}
         endAction={
-          participants.some((participant) => participant.local && participant.host) && (
+          canModerate && (
             <MeetingEndAction
               pending={actions.end.isPending}
               error={
@@ -634,7 +604,7 @@ export function MeetingSession({
         people={
           <MeetingParticipants
             participants={participants}
-            canModerate={participants.some((participant) => participant.local && participant.host)}
+            canModerate={canModerate}
             pending={actions.end.isPending || actions.remove.isPending}
             error={
               moderationError &&

@@ -49,7 +49,10 @@ export function RoutineEndingFields({
       ? dateInZone(Date.parse(draft.expiresAt) - 1, draft.timezone)
       : "";
   const hasDate = ending === "date" || ending === "both";
-  const hasRuns = ending === "runs" || ending === "both";
+  const limit = ending === "duration" ? "expiresInDays" : "maxRuns";
+  const value = draft[limit];
+  const error = errors[limit];
+  const id = fieldId(limit);
   const validDuration =
     Number.isInteger(draft.expiresInDays) &&
     draft.expiresInDays != null &&
@@ -79,33 +82,6 @@ export function RoutineEndingFields({
           });
         }}
       />
-      {ending === "duration" && (
-        <Field data-invalid={!!errors.expiresInDays}>
-          <FieldLabel htmlFor={fieldId("expiresInDays")}>Number of days</FieldLabel>
-          <Input
-            id={fieldId("expiresInDays")}
-            type="number"
-            min={1}
-            max={365_000}
-            step={1}
-            disabled={pending}
-            value={Number.isFinite(draft.expiresInDays) ? (draft.expiresInDays ?? "") : ""}
-            aria-invalid={!!errors.expiresInDays}
-            aria-describedby={`${fieldId("expiresInDays")}-hint`}
-            onChange={(event) => onChange({ expiresInDays: event.target.valueAsNumber })}
-          />
-          {errors.expiresInDays ? (
-            <FieldError
-              id={`${fieldId("expiresInDays")}-hint`}
-              errors={[{ message: errors.expiresInDays }]}
-            />
-          ) : (
-            <FieldDescription id={`${fieldId("expiresInDays")}-hint`}>
-              From when you save. Each day is 24 hours. {preview}
-            </FieldDescription>
-          )}
-        </Field>
-      )}
       {hasDate && (
         <div className="grid min-w-0 gap-2">
           <DateField
@@ -135,26 +111,30 @@ export function RoutineEndingFields({
           </div>
         </div>
       )}
-      {hasRuns && (
-        <Field data-invalid={!!errors.maxRuns}>
-          <FieldLabel htmlFor={fieldId("maxRuns")}>Maximum runs</FieldLabel>
+      {(ending === "duration" || ending === "runs" || ending === "both") && (
+        <Field key={limit} data-invalid={!!error}>
+          <FieldLabel htmlFor={id}>
+            {ending === "duration" ? "Number of days" : "Maximum runs"}
+          </FieldLabel>
           <Input
-            id={fieldId("maxRuns")}
+            id={id}
             type="number"
             min={1}
-            max={2_147_483_647}
+            max={ending === "duration" ? 365_000 : 2_147_483_647}
             step={1}
             disabled={pending}
-            value={Number.isFinite(draft.maxRuns) ? (draft.maxRuns ?? "") : ""}
-            aria-invalid={!!errors.maxRuns}
-            aria-describedby={`${fieldId("maxRuns")}-hint`}
-            onChange={(event) => onChange({ maxRuns: event.target.valueAsNumber })}
+            value={Number.isFinite(value) ? (value ?? "") : ""}
+            aria-invalid={!!error}
+            aria-describedby={`${id}-hint`}
+            onChange={(event) => onChange({ [limit]: event.target.valueAsNumber })}
           />
-          {errors.maxRuns ? (
-            <FieldError id={`${fieldId("maxRuns")}-hint`} errors={[{ message: errors.maxRuns }]} />
+          {error ? (
+            <FieldError id={`${id}-hint`} errors={[{ message: error }]} />
           ) : (
-            <FieldDescription id={`${fieldId("maxRuns")}-hint`}>
-              Total runs started, including failed runs. Pausing and edits do not reset the count.
+            <FieldDescription id={`${id}-hint`}>
+              {ending === "duration"
+                ? `From when you save. Each day is 24 hours. ${preview ?? ""}`
+                : "Total runs started, including failed runs. Pausing and edits do not reset the count."}
               {ending === "both" && " The first limit reached ends the routine."}
             </FieldDescription>
           )}

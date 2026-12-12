@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 
 import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -57,36 +57,26 @@ function uploadStatus(item: AttachmentDraft) {
 }
 type DraftListProps = { uploads: AttachmentUploads; disabled?: boolean };
 
-export function AttachmentDraftList({ uploads, disabled }: DraftListProps) {
-  return (
-    <>
-      {!!uploads.items.length && (
-        <ul aria-label="Selected attachments" className="grid gap-2">
-          {uploads.items.map((item) => (
-            <DraftItem
-              key={item.id}
-              item={item}
-              uploads={uploads}
-              disabled={disabled}
-              media={<AttachmentDraftMedia file={item.file} />}
-              status={uploadStatus(item)}
-            />
-          ))}
-        </ul>
-      )}
-      <FormMessage error={uploads.error} />
-    </>
-  );
+export function ComposerDraftStrip(props: DraftListProps) {
+  return <AttachmentDraftList {...props} compact />;
 }
 
-export function ComposerDraftStrip({ uploads, disabled }: DraftListProps) {
+export function AttachmentDraftList({
+  uploads,
+  disabled,
+  compact = false,
+}: DraftListProps & { compact?: boolean }) {
   return (
     <>
       {!!uploads.items.length && (
         <ul
           aria-label="Selected attachments"
-          tabIndex={0}
-          className="flex h-20 w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          tabIndex={compact ? 0 : undefined}
+          className={
+            compact
+              ? "flex h-20 w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              : "grid gap-2"
+          }
         >
           {uploads.items.map((item) => (
             <DraftItem
@@ -94,9 +84,7 @@ export function ComposerDraftStrip({ uploads, disabled }: DraftListProps) {
               item={item}
               uploads={uploads}
               disabled={disabled}
-              className="w-64 max-w-full shrink-0"
-              media={<AttachmentDraftMedia file={item.file} compact />}
-              status={<span className="block truncate">{uploadStatus(item)}</span>}
+              compact={compact}
             />
           ))}
         </ul>
@@ -110,26 +98,25 @@ function DraftItem({
   item,
   uploads,
   disabled,
-  className,
-  media,
-  status,
-}: {
-  item: AttachmentDraft;
-  uploads: AttachmentUploads;
-  disabled?: boolean;
-  className?: string;
-  media: ReactNode;
-  status: ReactNode;
-}) {
+  compact,
+}: DraftListProps & { item: AttachmentDraft; compact: boolean }) {
+  const status = uploadStatus(item);
   return (
-    <Item asChild variant="outline" size="xs" className={cn("min-w-0 flex-nowrap", className)}>
+    <Item
+      asChild
+      variant="outline"
+      size="xs"
+      className={cn("min-w-0 flex-nowrap", compact && "w-64 max-w-full shrink-0")}
+    >
       <li>
-        {media}
+        <AttachmentDraftMedia file={item.file} compact={compact} />
         <ItemContent className="min-w-0">
           <ItemTitle className="max-w-full">
             <span className="truncate">{item.file.name}</span>
           </ItemTitle>
-          <ItemDescription role="status">{status}</ItemDescription>
+          <ItemDescription role="status">
+            {compact ? <span className="block truncate">{status}</span> : status}
+          </ItemDescription>
         </ItemContent>
         <ItemActions>
           {item.status === "failed" && (

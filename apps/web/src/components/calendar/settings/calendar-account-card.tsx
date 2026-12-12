@@ -5,7 +5,7 @@ import type {
 } from "@substrate/contracts/calendar";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { ProviderIcon } from "../provider-icon";
@@ -15,6 +15,7 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
+import { calendarAccountName } from "@/lib/calendar/groups";
 import {
   calendarActions,
   canSyncNow,
@@ -55,13 +57,14 @@ import {
 } from "lucide-react";
 
 export interface CalendarAccountActions {
-  onRecordsInteractions: (calendar: CalendarView, value: boolean) => void;
-  onPause: (calendar: CalendarView, paused: boolean) => void;
-  onSync: (calendar: CalendarView) => void;
+  onUpdate: (
+    calendar: CalendarView,
+    change: { recordsInteractions: boolean } | { paused: boolean },
+  ) => void;
+  onSync: (calendars: CalendarView[], accountId: string | null) => void;
   onBackfill: (calendar: CalendarView) => void;
   onDisconnect: (calendar: CalendarView) => void;
   onReconnect: (calendar: CalendarView) => void;
-  onSyncAccount: (account: CalendarAccountView) => void;
   onAddCalendars: (account: CalendarAccountView) => void;
   onRemoveAccount: (account: CalendarAccountView) => void;
   onReconnectAccess: () => void;
@@ -126,7 +129,7 @@ export function CalendarAccountCard({
 }) {
   const id = useId();
   const provider = providerLabels[account.provider];
-  const name = account.email ?? `${provider} account`;
+  const name = calendarAccountName(account);
   const access = accountAccess(account);
   const needsAccess = access !== "ok";
   const syncable = account.calendars.filter(canSyncNow);
@@ -159,7 +162,7 @@ export function CalendarAccountCard({
               size="sm"
               pending={syncingAccount}
               disabled={syncable.every((calendar) => calendar.syncing)}
-              onClick={() => actions.onSyncAccount(account)}
+              onClick={() => actions.onSync(syncable, account.credentialAccountId)}
             >
               <RefreshCw aria-hidden />
               Sync now
@@ -172,13 +175,7 @@ export function CalendarAccountCard({
             </Button>
           )}
           <DropdownMenu>
-            <ActionTooltip label="More actions">
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={`More actions for ${name}`}>
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-            </ActionTooltip>
+            <MoreActionsTrigger aria-label={`More actions for ${name}`} />
             <DropdownMenuContent align="end">
               <DropdownMenuItem
                 variant="destructive"
@@ -260,7 +257,6 @@ export function CalendarRow({
   actions?: CalendarAccountActions;
 }) {
   const id = useId();
-  const live = calendar.syncStatus !== "disconnected";
   const summary = syncSummary(calendar, now);
   const allowed = calendarActions(calendar);
   const { label, tone } = calendar.syncing ? syncingLabel : syncStatusLabels[calendar.syncStatus];
@@ -269,6 +265,13 @@ export function CalendarRow({
       ? undefined
       : (toneIcons[tone] ?? neutralIcons[calendar.syncStatus]);
   const on = calendar.recordsInteractions;
+  // The negative margin lines the label up with the text above it.
+  const inlineAction = {
+    variant: "link",
+    size: "xs",
+    className: "-mx-2",
+    disabled: pending,
+  } as const;
   return (
     <li
       aria-label={calendar.name}
@@ -300,19 +303,21 @@ export function CalendarRow({
           {summary.detail && <span className="block text-muted-foreground">{summary.detail}</span>}
         </p>
         {actions && allowed.reconnect && (
-          <InlineAction disabled={pending} onClick={() => actions.onReconnect(calendar)}>
+          <Button {...inlineAction} onClick={() => actions.onReconnect(calendar)}>
             Reconnect
-          </InlineAction>
+          </Button>
         )}
       </div>
-      {actions && live && (
+      {actions && calendar.syncStatus !== "disconnected" && (
         <div className={cn("flex min-w-0 items-start gap-3", columns.interactions)}>
           <Switch
             aria-label="Create contacts and interactions"
             aria-describedby={`${id}-since`}
             checked={on}
             disabled={pending}
-            onCheckedChange={(value) => actions.onRecordsInteractions(calendar, value)}
+            onCheckedChange={(recordsInteractions) =>
+              actions.onUpdate(calendar, { recordsInteractions })
+            }
           />
           <div className="min-w-0 space-y-1 text-xs">
             <p id={`${id}-since`} className="text-muted-foreground">
@@ -322,14 +327,14 @@ export function CalendarRow({
               {on ? `Since ${formatShortDate(calendar.interactionsFrom, now)}` : "Off"}
             </p>
             {pastYearAvailable(calendar, now) && (
-              <InlineAction disabled={pending} onClick={() => actions.onBackfill(calendar)}>
+              <Button {...inlineAction} onClick={() => actions.onBackfill(calendar)}>
                 Include the past year
-              </InlineAction>
+              </Button>
             )}
           </div>
         </div>
       )}
-      {actions && live && (
+      {actions && allowed.disconnect && (
         <div className={columns.menu}>
           <DropdownMenu>
             <ActionTooltip label={`Actions for ${calendar.name}`}>
@@ -348,57 +353,30 @@ export function CalendarRow({
               {allowed.sync && (
                 <DropdownMenuItem
                   disabled={calendar.syncing}
-                  onSelect={() => actions.onSync(calendar)}
+                  onSelect={() => actions.onSync([calendar], null)}
                 >
                   <RefreshCw />
                   Sync now
                 </DropdownMenuItem>
               )}
-              {allowed.pause && (
-                <DropdownMenuItem onSelect={() => actions.onPause(calendar, true)}>
-                  <Pause />
-                  Pause sync
-                </DropdownMenuItem>
-              )}
-              {allowed.resume && (
-                <DropdownMenuItem onSelect={() => actions.onPause(calendar, false)}>
-                  <Play />
-                  Resume sync
-                </DropdownMenuItem>
-              )}
-              {allowed.disconnect && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => actions.onDisconnect(calendar)}
-                  >
-                    <Unlink />
-                    Disconnect calendar
-                  </DropdownMenuItem>
-                </>
-              )}
+              <DropdownMenuItem
+                onSelect={() => actions.onUpdate(calendar, { paused: allowed.pause })}
+              >
+                {allowed.pause ? <Pause /> : <Play />}
+                {allowed.pause ? "Pause sync" : "Resume sync"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => actions.onDisconnect(calendar)}
+              >
+                <Unlink />
+                Disconnect calendar
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       )}
     </li>
-  );
-}
-
-function InlineAction({
-  disabled,
-  onClick,
-  children,
-}: {
-  disabled: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    // The negative margin lines the label up with the text above it.
-    <Button variant="link" size="xs" className="-mx-2" disabled={disabled} onClick={onClick}>
-      {children}
-    </Button>
   );
 }

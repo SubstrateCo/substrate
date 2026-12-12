@@ -29,34 +29,25 @@ export function RemoveMemberDialog({
 }) {
   const { organizationId } = useWorkspaceScope();
   const client = useQueryClient();
-  const remove = useRemoveMember(organizationId, conversationId, member.actorId);
+  const removePerson = useRemoveMember(organizationId, conversationId, member.actorId);
   const removeAgentMember = useMutation({
-    mutationFn: (actorId: string) =>
-      removeAgent({ data: { organizationId, conversationId, actorId } }),
+    mutationFn: () =>
+      removeAgent({ data: { organizationId, conversationId, actorId: member.actorId } }),
     onSuccess: () => invalidateAddedMembers(client, organizationId, conversationId),
   });
-  const removal =
-    member.type === "agent"
-      ? {
-          mutation: removeAgentMember,
-          description: removalCopy.agent,
-          confirm: () => removeAgentMember.mutate(member.actorId, { onSuccess: onClose }),
-        }
-      : {
-          mutation: remove,
-          description: publicChannel ? removalCopy.publicChannel : removalCopy.person,
-          confirm: () => remove.mutate(undefined, { onSuccess: onClose }),
-        };
+  const agent = member.type === "agent";
+  const removal = agent ? removeAgentMember : removePerson;
+  const description = publicChannel ? removalCopy.publicChannel : removalCopy.person;
   return (
     <ConfirmDialog
       destructive
       title={`Remove ${member.name}?`}
-      description={removal.description}
+      description={agent ? removalCopy.agent : description}
       confirmLabel="Remove member"
-      pending={removal.mutation.isPending}
-      error={removal.mutation.error}
+      pending={removal.isPending}
+      error={removal.error}
       errorDescription="This member couldn’t be removed. Try again."
-      onConfirm={removal.confirm}
+      onConfirm={() => removal.mutate(undefined, { onSuccess: onClose })}
       onClose={onClose}
       onRestoreFocus={() => {
         document.querySelector<HTMLElement>(membersButtonSelector)?.focus();

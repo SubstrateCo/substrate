@@ -6,6 +6,8 @@ export function useUnfinishedRecipient(fieldId: string, limit?: string) {
   const [pendingText, setPendingText] = useState("");
   const [refused, setRefused] = useState(false);
   return {
+    id: fieldId,
+    limitText: limit,
     pendingText,
     message: refused ? unfinishedRecipientMessage(pendingText, limit) : undefined,
     onPendingTextChange: (text: string) => {

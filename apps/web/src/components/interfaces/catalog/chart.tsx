@@ -89,22 +89,14 @@ function seriesChart(props: ChartProps, points: ChartPoint[]) {
     !shares && format !== "percent" && points.every((point) => Number.isInteger(point.value));
   const stacked = stack({ order: labels, offset: shares ? "normalize" : "diverging" });
   const key = (point: ChartPoint) => `${point.x}:${point.series}`;
-  const line = lineY(points, {
-    x: "x",
-    y: "value",
-    color: "series",
-    key,
-    strokeWidth: 2,
-    points: categories.length <= 16,
-  });
+  const channels = { x: "x", color: "series", key } as const;
+  const values = { ...channels, y: "value" } as const;
+  const line = lineY(points, { ...values, strokeWidth: 2, points: categories.length <= 16 });
   let marks;
   if (type === "bar")
     marks = [
       barY(points, {
-        x: "x",
-        y: "value",
-        color: "series",
-        key,
+        ...values,
         layout: mode === "grouped" ? group({ padding: 0.1 }) : stacked,
         radius: { end: 3 },
         maxThickness: 56,
@@ -112,21 +104,8 @@ function seriesChart(props: ChartProps, points: ChartPoint[]) {
     ];
   else if (type === "line") marks = [line];
   else if (mode === "grouped")
-    marks = [
-      areaY(points, { x: "x", y1: 0, y2: "value", color: "series", key, fillOpacity: 0.14 }),
-      line,
-    ];
-  else
-    marks = [
-      areaY(points, {
-        x: "x",
-        y: "value",
-        color: "series",
-        key,
-        layout: stacked,
-        fillOpacity: 0.8,
-      }),
-    ];
+    marks = [areaY(points, { ...channels, y1: 0, y2: "value", fillOpacity: 0.14 }), line];
+  else marks = [areaY(points, { ...values, layout: stacked, fillOpacity: 0.8 })];
   return defineChart({
     theme,
     marks,

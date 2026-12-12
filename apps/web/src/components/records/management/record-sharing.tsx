@@ -30,7 +30,7 @@ export function RecordSharing({
       name={name}
       idPrefix={`share-${noun}`}
       description="Share this record, not its linked customer records or discussions. Organization roles do not grant access."
-      people={directory.people.map((person) => ({ ...person, entityId: person.id }))}
+      people={directory.people}
       members={grants.data ?? []}
       loading={directory.pending || grants.isPending}
       loadError={directory.error ?? grants.error}

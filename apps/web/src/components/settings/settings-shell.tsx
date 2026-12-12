@@ -1,7 +1,7 @@
 import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
+import { useLocation, type LinkProps } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
@@ -31,36 +31,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-type SettingsPath =
-  | "/settings/user"
-  | "/settings/user/preferences"
-  | "/settings/user/media"
-  | "/settings/user/notifications"
-  | "/settings/user/invitations"
-  | "/settings/organization"
-  | "/settings/organization/billing"
-  | "/settings/organization/apps"
-  | "/settings/organization/members"
-  | "/settings/organization/invitations"
-  | "/settings/organization/conversations"
-  | "/settings/organization/sharing";
-
-type SettingsNavGroup = {
-  label: string;
-  items: readonly { to: SettingsPath; label: string; icon: LucideIcon }[];
-};
-
-const accountGroup: SettingsNavGroup = {
-  label: "Account",
-  items: [
-    { to: "/settings/user", label: "Profile", icon: UserRound },
-    { to: "/settings/user/preferences", label: "Preferences", icon: SlidersHorizontal },
-    { to: "/settings/user/media", label: "Audio & video", icon: Video },
-    { to: "/settings/user/notifications", label: "Notifications", icon: Bell },
-    { to: "/settings/user/invitations", label: "Your invitations", icon: Mail },
-  ],
-};
-
 export function SettingsShell({
   organizationId,
   children,
@@ -74,40 +44,39 @@ export function SettingsShell({
   );
   const pathname = useLocation({ select: (location) => location.pathname });
   const resourcesPage = pathname === "/settings/organization/conversations";
-  const groups: SettingsNavGroup[] = [accountGroup];
-  if (organizationId)
-    groups.push({
-      label: organization.data?.name || "Organization",
-      items: access.allowed
-        ? [
-            { to: "/settings/organization/apps", label: "Apps", icon: Blocks },
-            { to: "/settings/organization", label: "General", icon: Building2 },
-            ...(access.isOwner
-              ? [
-                  {
-                    to: "/settings/organization/billing" as const,
-                    label: "Billing",
-                    icon: CreditCard,
-                  },
-                ]
-              : []),
-            { to: "/settings/organization/members", label: "Members", icon: Users },
-            { to: "/settings/organization/invitations", label: "Invitations", icon: Send },
-            { to: "/settings/organization/conversations", label: "Resources", icon: Archive },
-            { to: "/settings/organization/sharing", label: "External collaboration", icon: Globe },
-          ]
-        : [{ to: "/settings/organization/apps", label: "Apps", icon: Blocks }],
-    });
-  const navigation = groups.map((group) => ({
-    label: group.label,
-    items: group.items.map(({ to, label, icon }) => ({
-      key: to,
-      label,
-      icon,
-      current: to === pathname,
-      link: { to, activeOptions: { exact: true, includeSearch: false } },
-    })),
-  }));
+  const item = (to: NonNullable<LinkProps["to"]>, label: string, icon: LucideIcon) => ({
+    key: to,
+    label,
+    icon,
+    current: to === pathname,
+    link: { to, activeOptions: { exact: true, includeSearch: false } },
+  });
+  const navigation = [
+    {
+      label: "Account",
+      items: [
+        item("/settings/user", "Profile", UserRound),
+        item("/settings/user/preferences", "Preferences", SlidersHorizontal),
+        item("/settings/user/media", "Audio & video", Video),
+        item("/settings/user/notifications", "Notifications", Bell),
+        item("/settings/user/invitations", "Your invitations", Mail),
+      ],
+    },
+  ];
+  if (organizationId) {
+    const items = [item("/settings/organization/apps", "Apps", Blocks)];
+    if (access.allowed) {
+      items.push(item("/settings/organization", "General", Building2));
+      if (access.isOwner) items.push(item("/settings/organization/billing", "Billing", CreditCard));
+      items.push(
+        item("/settings/organization/members", "Members", Users),
+        item("/settings/organization/invitations", "Invitations", Send),
+        item("/settings/organization/conversations", "Resources", Archive),
+        item("/settings/organization/sharing", "External collaboration", Globe),
+      );
+    }
+    navigation.push({ label: organization.data?.name || "Organization", items });
+  }
   return (
     <PageLayout id="settings" aria-label="Settings">
       <PageSidebar aria-label="Settings">

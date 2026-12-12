@@ -35,82 +35,12 @@ function differentRandomAvatar(current: string) {
   return next;
 }
 
-const bodyLabels: Record<AvatarBody, string> = {
-  circle: "Circle",
-  squircle: "Squircle",
-  pill: "Pill",
-  blob: "Blob",
-  drop: "Drop",
-  hexagon: "Hexagon",
-  prism: "Prism",
-  lumen: "Lumen",
-  heart: "Heart",
-  snowflake: "Snowflake",
-  crystal: "Crystal",
-  cloud: "Cloud",
-  star: "Star",
-  clover: "Clover",
-  shield: "Shield",
-  flower: "Flower",
-  egg: "Egg",
-  diamond: "Diamond",
-  gear: "Gear",
-};
-
-const colorLabels: Record<BodyColorName, string> = {
-  slate: "Slate",
-  ink: "Ink",
-  ocean: "Ocean",
-  teal: "Teal",
-  moss: "Moss",
-  lemon: "Lemon",
-  sunset: "Sunset",
-  rose: "Rose",
-  plum: "Plum",
-  clay: "Clay",
-  cloud: "Cloud",
-};
-
-const eyeColorLabels: Record<EyeColorName, string> = {
-  white: "White",
-  cream: "Cream",
-  mint: "Mint",
-  sky: "Sky",
-  amber: "Amber",
-  ink: "Ink",
-};
-
-function ChoiceTile({
-  value,
-  label,
-  disabled,
-  children,
-}: {
-  value: string;
-  label: string;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      {/* The trigger wraps the item, so the tooltip does not replace its selected state. */}
-      <TooltipTrigger asChild>
-        <span className="inline-flex">
-          <ToggleGroupItem value={value} aria-label={label} disabled={disabled}>
-            {children}
-          </ToggleGroupItem>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 function ChoiceGrid<T extends string>({
   legend,
   options,
   value,
   disabled,
+  readable,
   onChoose,
   renderOption,
 }: {
@@ -118,6 +48,7 @@ function ChoiceGrid<T extends string>({
   options: readonly T[];
   value: T | undefined;
   disabled: boolean;
+  readable?: readonly T[];
   onChoose: (value: T) => void;
   renderOption: (value: T) => ReactNode;
 }) {
@@ -138,7 +69,24 @@ function ChoiceGrid<T extends string>({
           if (option) onChoose(option);
         }}
       >
-        {options.map(renderOption)}
+        {options.map((option) => {
+          const hidden = readable && !readable.includes(option);
+          const name = option.charAt(0).toUpperCase() + option.slice(1);
+          const label = hidden ? `${name} (hard to see)` : name;
+          return (
+            <Tooltip key={option}>
+              {/* Keep the selected state on the item, not the tooltip trigger. */}
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <ToggleGroupItem value={option} aria-label={label} disabled={hidden}>
+                    {renderOption(option)}
+                  </ToggleGroupItem>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{label}</TooltipContent>
+            </Tooltip>
+          );
+        })}
       </ToggleGroup>
     </FieldSet>
   );
@@ -200,11 +148,7 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
             value={look?.body}
             disabled={!look}
             onChoose={(body) => choose({ body })}
-            renderOption={(body) => (
-              <ChoiceTile key={body} value={body} label={bodyLabels[body]}>
-                {preview({ body })}
-              </ChoiceTile>
-            )}
+            renderOption={(body) => preview({ body })}
           />
           <ChoiceGrid<BodyColorName>
             legend="Colour"
@@ -212,11 +156,7 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
             value={BODY_COLOR_NAMES.find((color) => color === look?.color)}
             disabled={!look}
             onChoose={(color) => choose({ color })}
-            renderOption={(color) => (
-              <ChoiceTile key={color} value={color} label={colorLabels[color]}>
-                <Swatch color={BODY_COLORS[color].solid} />
-              </ChoiceTile>
-            )}
+            renderOption={(color) => <Swatch color={BODY_COLORS[color].solid} />}
           />
           <ChoiceGrid<EyeColorName>
             legend="Eye colour"
@@ -224,22 +164,8 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
             value={EYE_COLOR_NAMES.find((eyeColor) => eyeColor === look?.eyeColor)}
             disabled={!look}
             onChoose={(eyeColor) => choose({ eyeColor })}
-            renderOption={(eyeColor) => {
-              const hidden = !readable.includes(eyeColor);
-              return (
-                <ChoiceTile
-                  key={eyeColor}
-                  value={eyeColor}
-                  // The eyes would be hard to see on this body colour.
-                  label={
-                    hidden ? `${eyeColorLabels[eyeColor]} (hard to see)` : eyeColorLabels[eyeColor]
-                  }
-                  disabled={hidden}
-                >
-                  <Swatch color={EYE_COLORS[eyeColor]} />
-                </ChoiceTile>
-              );
-            }}
+            readable={readable}
+            renderOption={(eyeColor) => <Swatch color={EYE_COLORS[eyeColor]} />}
           />
           <FormMessage
             error={save.variables?.id === agent.id ? save.error : null}

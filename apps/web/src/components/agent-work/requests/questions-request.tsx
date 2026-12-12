@@ -85,6 +85,42 @@ export function QuestionsRequest({
   };
   const count = payload.questions.length;
   const shortcuts = Math.min(question.options.length, 9);
+  const selected = new Set(draft?.selected);
+  const options = question.options.map((option, index) => {
+    const optionId = `${id}-${step}-${index}`;
+    return (
+      <FieldLabel key={option.label} htmlFor={optionId}>
+        <Field orientation="horizontal">
+          {question.multiSelect ? (
+            <Checkbox
+              id={optionId}
+              checked={selected.has(option.label)}
+              disabled={pending}
+              onCheckedChange={() => choose(option.label)}
+            />
+          ) : (
+            <RadioGroupItem id={optionId} value={option.label} />
+          )}
+          <FieldContent className="min-w-0 wrap-anywhere">
+            <span>{option.label}</span>
+            {option.description && (
+              <span className="text-xs font-normal text-muted-foreground">
+                {option.description}
+              </span>
+            )}
+          </FieldContent>
+          {index < shortcuts && (
+            <span
+              aria-hidden="true"
+              className="mt-px opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none max-md:hidden"
+            >
+              <Kbd>{index + 1}</Kbd>
+            </span>
+          )}
+        </Field>
+      </FieldLabel>
+    );
+  });
   return (
     <div className="group/question grid min-w-0 grid-cols-1 gap-3" onKeyDown={onKeyDown}>
       <div className="grid min-w-0 grid-cols-1 gap-1">
@@ -111,14 +147,25 @@ export function QuestionsRequest({
           {question.question}
         </p>
       </div>
-      <QuestionOptions
-        question={question}
-        selected={draft?.selected}
-        idPrefix={`${id}-${step}`}
-        labelledBy={`${id}-question`}
-        pending={pending}
-        onChoose={choose}
-      />
+      {question.multiSelect ? (
+        <div
+          role="group"
+          aria-labelledby={`${id}-question`}
+          className="grid min-w-0 grid-cols-1 gap-2"
+        >
+          {options}
+        </div>
+      ) : (
+        <RadioGroup
+          className="min-w-0 grid-cols-1"
+          aria-labelledby={`${id}-question`}
+          value={draft?.selected[0] ?? ""}
+          disabled={pending}
+          onValueChange={choose}
+        >
+          {options}
+        </RadioGroup>
+      )}
       {question.allowCustom && (
         <Input
           aria-label="Your own answer"
@@ -168,91 +215,5 @@ export function QuestionsRequest({
         )}
       </div>
     </div>
-  );
-}
-
-function OptionText({ option }: { option: Question["options"][number] }) {
-  return (
-    <FieldContent className="min-w-0 wrap-anywhere">
-      <span>{option.label}</span>
-      {option.description && (
-        <span className="text-xs font-normal text-muted-foreground">{option.description}</span>
-      )}
-    </FieldContent>
-  );
-}
-
-function OptionShortcut({ index }: { index: number }) {
-  return (
-    index < 9 && (
-      <span
-        aria-hidden="true"
-        className="mt-px opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none max-md:hidden"
-      >
-        <Kbd>{index + 1}</Kbd>
-      </span>
-    )
-  );
-}
-
-function QuestionOptions({
-  question,
-  selected,
-  idPrefix,
-  labelledBy,
-  pending,
-  onChoose,
-}: {
-  question: Question;
-  selected: string[] | undefined;
-  idPrefix: string;
-  labelledBy: string;
-  pending: boolean;
-  onChoose: (label: string) => void;
-}) {
-  const firstSelection = selected?.[0];
-  const secondSelection = selected?.[1];
-  const selectedLabels =
-    question.multiSelect && selected && selected.length > 2 ? new Set(selected) : undefined;
-  if (question.multiSelect)
-    return (
-      <div role="group" aria-labelledby={labelledBy} className="grid min-w-0 grid-cols-1 gap-2">
-        {question.options.map((option, index) => (
-          <FieldLabel key={option.label} htmlFor={`${idPrefix}-${index}`}>
-            <Field orientation="horizontal">
-              <Checkbox
-                id={`${idPrefix}-${index}`}
-                checked={
-                  selectedLabels?.has(option.label) ??
-                  (firstSelection === option.label || secondSelection === option.label)
-                }
-                disabled={pending}
-                onCheckedChange={() => onChoose(option.label)}
-              />
-              <OptionText option={option} />
-              <OptionShortcut index={index} />
-            </Field>
-          </FieldLabel>
-        ))}
-      </div>
-    );
-  return (
-    <RadioGroup
-      className="min-w-0 grid-cols-1"
-      aria-labelledby={labelledBy}
-      value={firstSelection ?? ""}
-      disabled={pending}
-      onValueChange={onChoose}
-    >
-      {question.options.map((option, index) => (
-        <FieldLabel key={option.label} htmlFor={`${idPrefix}-${index}`}>
-          <Field orientation="horizontal">
-            <RadioGroupItem id={`${idPrefix}-${index}`} value={option.label} />
-            <OptionText option={option} />
-            <OptionShortcut index={index} />
-          </Field>
-        </FieldLabel>
-      ))}
-    </RadioGroup>
   );
 }

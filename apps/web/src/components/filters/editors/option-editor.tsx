@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { fieldOperators, isOptionChecked, orderOptions, toggleValue } from "../filter-value";
-import type { FilterClause, FilterOption, OptionFilterField } from "../types";
+import type { FilterEditorProps, FilterOption, OptionFilterField } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -19,12 +19,7 @@ export function OptionEditor({
   clause,
   onChange,
   onDone,
-}: {
-  field: OptionFilterField;
-  clause: FilterClause | undefined;
-  onChange: (clause: FilterClause | undefined) => void;
-  onDone: () => void;
-}) {
+}: FilterEditorProps<OptionFilterField>) {
   const [query, setQuery] = useState("");
   const [chosenOnOpen] = useState(() => clause?.values ?? []);
   const values = clause?.values ?? [];
@@ -37,7 +32,7 @@ export function OptionEditor({
       option.label.toLocaleLowerCase().includes(search) ||
       !!option.detail?.toLocaleLowerCase().includes(search),
   );
-  const groups = [...new Set(options.map((option) => option.group))];
+  const groups = Map.groupBy(options, (option) => option.group);
   const choose = (option: FilterOption) => {
     if (!field.multiple) {
       onChange({ operator, values: [option.value] });
@@ -62,42 +57,40 @@ export function OptionEditor({
       </div>
       <CommandList aria-label={field.label} aria-multiselectable={field.multiple || undefined}>
         {notice && <div className="px-3 py-2">{notice}</div>}
-        {groups.map((group) => (
+        {[...groups].map(([group, items]) => (
           <CommandGroup key={group ?? ""} heading={group}>
-            {options
-              .filter((option) => option.group === group)
-              .map((option) => {
-                const checked = isOptionChecked(field, values, option.value);
-                return (
-                  <CommandItem
-                    key={option.value}
-                    value={option.value}
-                    aria-checked={checked}
-                    onSelect={() => choose(option)}
-                  >
-                    {field.multiple && (
-                      <Checkbox
-                        checked={checked}
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        className="pointer-events-none"
-                      />
-                    )}
-                    {option.icon}
-                    {option.detail ? (
-                      <span className="grid min-w-0 flex-1">
-                        <span className="truncate">{option.label}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {option.detail}
-                        </span>
+            {items.map((option) => {
+              const checked = isOptionChecked(field, values, option.value);
+              return (
+                <CommandItem
+                  key={option.value}
+                  value={option.value}
+                  aria-checked={checked}
+                  onSelect={() => choose(option)}
+                >
+                  {field.multiple && (
+                    <Checkbox
+                      checked={checked}
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      className="pointer-events-none"
+                    />
+                  )}
+                  {option.icon}
+                  {option.detail ? (
+                    <span className="grid min-w-0 flex-1">
+                      <span className="truncate">{option.label}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {option.detail}
                       </span>
-                    ) : (
-                      <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                    )}
-                    {!field.multiple && checked && <Check aria-hidden="true" />}
-                  </CommandItem>
-                );
-              })}
+                    </span>
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  )}
+                  {!field.multiple && checked && <Check aria-hidden="true" />}
+                </CommandItem>
+              );
+            })}
           </CommandGroup>
         ))}
       </CommandList>

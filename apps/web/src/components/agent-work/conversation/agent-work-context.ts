@@ -18,8 +18,6 @@ export type AgentWorkRenderer = {
   work: (message: { id: string; fromAgent: boolean }) => ReactNode;
   status: (messageId: string) => ReactNode;
   badge: (messageId: string) => ReactNode;
-  mood: (messageId: string) => WorkMood | null;
-  pendingReply: (messageId: string) => boolean;
   /** The messages with a pending agent reply, one ID per line, sorted. */
   pendingKey: string;
   /** What one message's slots show; a slot renders again only when its part changes. */

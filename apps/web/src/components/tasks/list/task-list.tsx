@@ -2,16 +2,15 @@ import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
-import { memo, useId, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
 import { TaskSwimlaneControl } from "../board/task-swimlane-control";
-import type { TaskSwimlane } from "../board/task-swimlanes";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
-import type { ProjectDetail, Task } from "../types";
+import type { ProjectDetail } from "../types";
 import {
   clearedFilters,
   defaultTaskFilters,
@@ -21,9 +20,10 @@ import {
   type TaskFilters,
   type TaskView,
 } from "./task-filters";
-import { TaskListItem, TaskListRowPreview, type TaskRowProps } from "./task-list-item";
+import { TaskListItem, TaskListRowPreview, type TaskRowsProps } from "./task-list-item";
 import { TaskFilterLayout, TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
+import { taskStatusGroups } from "./task-status-groups";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageBody } from "@/components/layout/page-layout";
@@ -41,13 +41,6 @@ import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
 import { toast } from "sonner";
-
-type TaskCues = (task: Task) => {
-  labels: ProjectDetail["project"]["taskLabels"];
-  assignee: ProjectDetail["actors"][number] | undefined;
-  parentTitle: string | undefined;
-  blocked: boolean;
-};
 
 const viewOptions = [
   { value: "list", label: "List", icon: ListTodo },
@@ -107,7 +100,6 @@ export function TaskList({
   const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
   const swimlane = usePreference(preferences.taskSwimlane);
   const update = useTaskUpdate(organizationId, detail.project.entityId);
-  const statusPending = update.isPending;
   const mobile = useMediaQuery("(max-width: 767px)");
   const viewControl = (
     <>
@@ -127,10 +119,8 @@ export function TaskList({
       />
     </>
   );
-  const sections = preferences.taskSections(detail.project.entityId);
-  const collapsed = usePreference(sections);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
-  const tasksById = new Map(detail.tasks.map((task) => [task.entityId, task] as const));
+  const taskIds = new Set(detail.tasks.map((task) => task.entityId));
   const parentTitles = new Map(
     [...detail.archivedParents, ...detail.tasks].map((task) => [task.entityId, task.title]),
   );
@@ -140,29 +130,77 @@ export function TaskList({
   const filtered = hasActiveFilters(filters);
   const blocked = blockedTaskIds(detail.links, detail.tasks);
   const tasks = filterTasks(liveTasks, filters, blocked);
-  const cues: TaskCues = (task) => ({
+  const cues: TaskRowsProps["cues"] = (task) => ({
     labels: detail.project.taskLabels,
     assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
     parentTitle: task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined,
     blocked: blocked.has(task.entityId),
   });
-  const onStatusChange = canEdit
-    ? (taskId: string, status: TaskStatus) => {
-        const task = tasksById.get(taskId);
-        if (task)
-          update.mutate(
-            {
-              taskEntityId: task.entityId,
-              status,
-            },
-            { onError: () => toast.error("Couldn't change the status. It was set back.") },
-          );
-      }
-    : undefined;
-  const changeStatus = useLatestCallback((taskId: string, status: TaskStatus) =>
-    onStatusChange?.(taskId, status),
-  );
-  const select = useLatestCallback(onSelect);
+  const changeStatus = useLatestCallback((taskEntityId: string, status: TaskStatus) => {
+    if (!canEdit || !taskIds.has(taskEntityId)) return;
+    update.mutate(
+      { taskEntityId, status },
+      { onError: () => toast.error("Couldn't change the status. It was set back.") },
+    );
+  });
+  const rows: TaskRowsProps = {
+    tasks,
+    cues,
+    selectedId,
+    onSelect: useLatestCallback(onSelect),
+    onCreate,
+    onStatusChange: canEdit ? changeStatus : undefined,
+    statusPending: update.isPending,
+  };
+  let body;
+  if (filtered && !tasks.length) {
+    body = (
+      <ContentNotice
+        icon={SearchX}
+        title="No matching tasks"
+        description="Try a different filter."
+        action={
+          <Button variant="outline" onClick={() => onFiltersChange(clearedFilters(filters))}>
+            Clear filters
+          </Button>
+        }
+      />
+    );
+  } else if (view === "board") {
+    body = (
+      <TaskBoard
+        {...rows}
+        swimlane={swimlane}
+        labels={detail.project.taskLabels}
+        actors={detail.actors}
+      />
+    );
+  } else if (!liveTasks.length) {
+    body = (
+      <EmptyTasks
+        archivedCount={archivedCount}
+        onCreate={onCreate}
+        onShowArchived={onShowArchived}
+      />
+    );
+  } else {
+    body = (
+      <TaskStatusDrag
+        {...rows}
+        vertical
+        renderOverlay={(task) => (
+          <TaskListRowPreview
+            task={task}
+            status={task.status}
+            assignee={cues(task).assignee}
+            variant="lifted"
+          />
+        )}
+      >
+        <TaskStatusGroupRows {...rows} projectId={detail.project.entityId} />
+      </TaskStatusDrag>
+    );
+  }
   return (
     <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody
@@ -187,188 +225,55 @@ export function TaskList({
           )
         }
       >
-        <TaskListBody
-          view={view}
-          swimlane={swimlane}
-          labels={detail.project.taskLabels}
-          actors={detail.actors}
-          empty={!liveTasks.length}
-          archivedCount={archivedCount}
-          onShowArchived={onShowArchived}
-          noMatches={filtered && !tasks.length}
-          tasks={tasks}
-          cues={cues}
-          selectedId={selectedId}
-          onSelect={select}
-          onCreate={onCreate}
-          onStatusChange={onStatusChange && changeStatus}
-          statusPending={statusPending}
-          collapsed={collapsed}
-          onToggle={(status, collapse) => sections.write({ ...collapsed, [status]: collapse })}
-          onClearFilters={() => onFiltersChange(clearedFilters(filters))}
-        />
+        {body}
       </PageBody>
     </section>
   );
 }
 
-function TaskListBody({
-  view,
-  swimlane,
-  labels,
-  actors,
-  empty,
+function EmptyTasks({
   archivedCount,
   onShowArchived,
-  noMatches,
-  tasks,
-  onClearFilters,
   onCreate,
-  collapsed,
-  onToggle,
-  ...rows
-}: TaskStatusGroupsProps & {
-  view: TaskView;
-  swimlane: TaskSwimlane;
-  labels: ProjectDetail["project"]["taskLabels"];
-  actors: ProjectDetail["actors"];
-  empty: boolean;
+}: {
   archivedCount: number;
   onShowArchived?: () => void;
-  noMatches: boolean;
-  onClearFilters: () => void;
+  onCreate?: () => void;
 }) {
-  if (noMatches)
-    return (
-      <ContentNotice
-        icon={SearchX}
-        title="No matching tasks"
-        description="Try a different filter."
-        action={
-          <Button variant="outline" onClick={onClearFilters}>
-            Clear filters
-          </Button>
-        }
-      />
-    );
-  if (view === "board")
-    return (
-      <TaskBoard
-        tasks={tasks}
-        onCreate={onCreate}
-        swimlane={swimlane}
-        labels={labels}
-        actors={actors}
-        {...rows}
-      />
-    );
-  if (empty && archivedCount)
-    return (
-      <ContentNotice
-        icon={Archive}
-        title="No active tasks"
-        description={`${archivedCount === 1 ? "The only task in this project is" : `All ${archivedCount} tasks in this project are`} archived.`}
-        action={
-          onCreate ? (
-            <Button onClick={() => onCreate()}>
-              <Plus aria-hidden />
-              New task
-            </Button>
-          ) : (
-            onShowArchived && (
-              <Button variant="outline" onClick={onShowArchived}>
-                View archived tasks
-              </Button>
-            )
-          )
-        }
-      />
-    );
-  if (empty)
-    return (
-      <ContentNotice
-        icon={ListTodo}
-        title="No tasks yet"
-        description={onCreate ? undefined : "Tasks appear here when a project editor creates them."}
-        action={
-          onCreate && (
-            <Button onClick={() => onCreate()}>
-              <Plus aria-hidden />
-              New task
-            </Button>
-          )
-        }
-      />
-    );
+  let description = onCreate ? undefined : "Tasks appear here when a project editor creates them.";
+  if (archivedCount)
+    description =
+      archivedCount === 1
+        ? "The only task in this project is archived."
+        : `All ${archivedCount} tasks in this project are archived.`;
   return (
-    <TaskStatusDrag
-      tasks={tasks}
-      statusPending={rows.statusPending}
-      onStatusChange={rows.onStatusChange}
-      vertical
-      renderOverlay={(task) => (
-        <TaskListRowPreview
-          task={task}
-          status={task.status}
-          assignee={rows.cues(task).assignee}
-          variant="lifted"
-        />
-      )}
-    >
-      <TaskStatusGroupRows
-        tasks={tasks}
-        onCreate={onCreate}
-        collapsed={collapsed}
-        onToggle={onToggle}
-        {...rows}
-      />
-    </TaskStatusDrag>
+    <ContentNotice
+      icon={archivedCount ? Archive : ListTodo}
+      title={archivedCount ? "No active tasks" : "No tasks yet"}
+      description={description}
+      action={
+        onCreate ? (
+          <Button onClick={() => onCreate()}>
+            <Plus aria-hidden />
+            New task
+          </Button>
+        ) : (
+          !!archivedCount &&
+          onShowArchived && (
+            <Button variant="outline" onClick={onShowArchived}>
+              View archived tasks
+            </Button>
+          )
+        )
+      }
+    />
   );
 }
 
-type TaskStatusGroupsProps = {
-  tasks: Task[];
-  cues: TaskCues;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onCreate?: (status?: TaskStatus) => void;
-  onStatusChange?: (taskId: string, status: TaskStatus) => void;
-  statusPending: boolean;
-  collapsed: Partial<Record<TaskStatus, boolean>>;
-  onToggle: (status: TaskStatus, collapse: boolean) => void;
-};
-
-/**
- * One task row. It takes the task's own values and the list's stable handlers, so a change to
- * another task, such as a patched row, does not render it again.
- */
-const TaskListRow = memo(function TaskListRow({
-  task,
-  onSelect,
-  onStatusChange,
-  ...row
-}: TaskRowProps) {
-  return (
-    <TaskListItem
-      {...row}
-      task={task}
-      onSelect={() => onSelect(task.entityId)}
-      onStatusChange={onStatusChange && ((next) => onStatusChange(task.entityId, next))}
-    />
-  );
-});
-
-function TaskStatusGroupRows({
-  tasks,
-  cues,
-  selectedId,
-  onSelect,
-  onCreate,
-  onStatusChange,
-  statusPending,
-  collapsed,
-  onToggle,
-}: TaskStatusGroupsProps) {
+function TaskStatusGroupRows(props: TaskRowsProps & { projectId: string }) {
+  const { tasks, cues, onCreate, onStatusChange, statusPending, projectId } = props;
+  const sections = preferences.taskSections(projectId);
+  const collapsed = usePreference(sections);
   const listId = useId();
   const dnd = useDndContext();
   const dragging = Boolean(dnd.active);
@@ -376,38 +281,26 @@ function TaskStatusGroupRows({
   const targetStatus = taskStatusValues.find(
     (status) => status === dnd.over?.id && status !== dragged?.status,
   );
-  const tasksByStatus = Object.groupBy(tasks, (task) => task.status);
   return (
     <div className="pb-6">
-      {taskStatusValues.map((status) => {
-        const rows = tasksByStatus[status];
+      {taskStatusGroups(tasks, props, TaskListItem).map(({ status, rows }) => {
         const open = !collapsed[status];
         // Empty groups fold open while a task is dragged, so the rows below glide down. The
         // drop targets are measured again once a fold ends, as it moves every group below.
         return (
-          <Collapsible key={status} open={Boolean(rows) || dragging}>
+          <Collapsible key={status} open={!!rows.length || dragging}>
             <CollapsibleContent onAnimationEnd={() => dnd.measureDroppableContainers([])}>
               <TaskStatusGroup
                 id={`${listId}-${status}`}
                 status={status}
-                count={rows?.length ?? 0}
+                count={rows.length}
                 open={open}
-                onToggle={() => onToggle(status, open)}
+                onToggle={() => sections.write({ ...collapsed, [status]: open })}
                 onCreate={onCreate}
                 dropDisabled={!onStatusChange || statusPending}
                 source={status === dragged?.status}
               >
-                {rows?.map((task) => (
-                  <TaskListRow
-                    key={task.entityId}
-                    task={task}
-                    {...cues(task)}
-                    selected={task.entityId === selectedId}
-                    statusPending={statusPending}
-                    onSelect={onSelect}
-                    onStatusChange={onStatusChange}
-                  />
-                ))}
+                {rows}
                 {/* A slot folds open where the dragged row will land. It goes at once on
                     drop, as the moved row takes its place. */}
                 {dragged && (

@@ -20,7 +20,13 @@ export function screenCaptureError(
   return new Error(messages[failure]);
 }
 
-export function meetingMediaError(error: Error, source?: MediaSource): string {
+export function meetingMediaError(
+  // oxlint-disable-next-line deslop/no-unknown-parameters -- Browser media promises may reject with non-Error values. Narrow them here before reading the message.
+  error: unknown,
+  source?: MediaSource,
+  fallback = "Couldn’t update meeting media.",
+): string {
+  if (!(error instanceof Error)) return fallback;
   let device = "Microphone or camera";
   if (source === "microphone") device = "Microphone";
   if (source === "camera") device = "Camera";

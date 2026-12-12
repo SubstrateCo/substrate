@@ -2,6 +2,7 @@ import type { JsonObject, JsonValue } from "@substrate/contracts/harness-runtime
 import type { InterfaceFetchResponse } from "@substrate/contracts/interfaces/runtime";
 
 import type { FromWorker, ScriptOutcome, ToWorker } from "./protocol";
+import { createStoreListeners } from "@/lib/store-listeners";
 
 /** What a script's host calls reach. The renderer makes each call as the signed-in viewer. */
 export interface ScriptHost {
@@ -27,7 +28,7 @@ function createScriptWorker() {
 export function createScriptRunner(host: ScriptHost, createWorker = createScriptWorker) {
   let worker: Worker | undefined;
   let status: RunStatus = { running: 0, error: null, logs: [] };
-  const listeners = new Set<() => void>();
+  const { subscribe, notify } = createStoreListeners();
   const runs = new Map<
     string,
     { resolve: (outcome: ScriptOutcome) => void; timer: ReturnType<typeof setTimeout> }
@@ -35,7 +36,7 @@ export function createScriptRunner(host: ScriptHost, createWorker = createScript
 
   function report(next: RunStatus) {
     status = next;
-    for (const listener of listeners) listener();
+    notify();
   }
 
   function send(message: ToWorker) {
@@ -111,10 +112,7 @@ export function createScriptRunner(host: ScriptHost, createWorker = createScript
       report({ ...status, error: message });
     },
     status: () => status,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     dispose() {
       stop("The interface was closed.");
     },

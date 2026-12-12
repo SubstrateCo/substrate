@@ -3,13 +3,37 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { coveredReady, testRealtimeCache } from "../test-support";
-import { afterEach, beforeEach, expect, vi, test } from "bun:test";
+import { coveredReady, testChange, testRealtimeCache } from "../test-support";
+import { afterEach, beforeEach, expect, spyOn, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 const loadedEarlier = () => Date.now() - 60_000;
+
+test("ready checks a burst of old access hints without scanning the cache per hint", async () => {
+  const client = new QueryClient();
+  const key = queryKeys.projects("org");
+  client.setQueryData(key, ["current"]);
+  const revalidate = vi.fn(async (_route?: boolean) => {});
+  const cache = testRealtimeCache(client, { revalidate });
+  const scans = spyOn(client.getQueryCache(), "getAll");
+  try {
+    const changes = Array.from({ length: 32 }, () => ({
+      ...testChange({ domain: "access" }),
+      ageMs: 100,
+    }));
+    await cache.receive(coveredReady({ changes }));
+    expect(revalidate.mock.calls).toEqual([[false]]);
+    expect(client.getQueryData(key)).toEqual(["current"]);
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(5);
+  } finally {
+    scans.mockRestore();
+    cache.dispose();
+    client.clear();
+  }
+});
 
 for (const observed of [false, true]) {
   test(`ready starts the ${observed ? "observed" : "unobserved"} session replacement before unrelated refresh completes`, async () => {

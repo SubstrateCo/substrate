@@ -12,10 +12,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { getContact } from "@/api/contacts/requests";
-import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
-import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
-import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
+import { CrmDetail } from "@/components/crm/crm-detail";
+import { useCrmDetail } from "@/components/crm/use-crm-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -26,68 +25,51 @@ import { PublishInteraction } from "@/components/interactions/editor/publish-int
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { InteractionHistory } from "@/components/interactions/timeline/interaction-history";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { Property, RecordSectionAction, recordRows } from "@/components/layout/record-section";
+import { Property, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
-import { RecordActivity } from "@/components/records/activity/record-activity";
-import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";
-import { RecordChangeDialogs } from "@/components/records/changes/record-change-dialogs";
-import { FollowUps } from "@/components/records/detail/follow-ups";
-import {
-  RecordDetailView,
-  RecordDetailLoading,
-} from "@/components/records/detail/record-detail-view";
-import { crmResource } from "@/components/records/detail/record-resource";
-import { useFollowUpIds, useFollowUpsEnabled } from "@/components/records/detail/use-follow-ups";
-import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
-import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
-import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useRecordMutation } from "@/queries/records/mutations";
-import { AtSign, Building2, Mail, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { AtSign, Building2, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 
 type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
 
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
-  const apps = useOrganizationApps();
-  const followUps = useFollowUpsEnabled();
-  const sectionsPending = useRecordSectionsPending(organizationId, entityId, true, true, {
-    discussion: true,
-    relatedContext: true,
-    followUps,
-    meetingsOf: apps.enabled("calendar") ? entityId : undefined,
-  });
-  const followUpIds = useFollowUpIds(entityId);
   const history = useQuery({
     ...interactionsOptions(organizationId, entityId),
     retryOnMount: false,
   });
-  const [dialog, setDialog] = useState<RecordChangeDialog | "interaction" | "affiliation" | null>(
-    null,
+  const { data, fallback, detail } = useCrmDetail(
+    "contacts",
+    organizationId,
+    entityId,
+    query,
+    history.isFetched,
   );
-  const { data, fallback } = crmResource(query, <RecordDetailLoading kind="contacts" />, "contact");
   if (!data) return fallback;
-  if (sectionsPending || !history.isFetched) return <RecordDetailLoading kind="contacts" />;
+  const { dialog, open, close } = detail;
   const { profile, affiliations, level } = data;
   const archived = !!data.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });
   const canChange = capabilities.canEdit;
-  const close = () => setDialog(null);
+  const contact = { contactEntityId: entityId, name: profile.displayName };
   const primary =
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
   return (
     <>
-      <RecordDetailView
-        entityId={entityId}
-        kind="contacts"
+      <CrmDetail
+        {...detail}
+        draft={() => profile}
+        discussionActions={canChange && <PublishInteraction contact={contact} />}
         name={profile.displayName}
         subtitle={
           primary && (
@@ -105,8 +87,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         summary={profile.notes}
         archived={archived}
         capabilities={capabilities}
-        onEdit={() => setDialog("edit")}
-        onArchive={() => setDialog("archive")}
         properties={
           data.urls.length > 0 &&
           data.urls.map((url) => (
@@ -129,21 +109,12 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           structureTitle="Companies and deals"
           // Interaction history lists the contact's interactions.
           excludeStructureTypes={["contact_interaction"]}
-          structureActions={
-            canChange && (
-              <RecordSectionAction label="Link company" onClick={() => setDialog("affiliation")}>
-                <Plus aria-hidden="true" />
-              </RecordSectionAction>
-            )
-          }
-          structureAdd={
-            canChange && (
-              <PanelAddAction
-                label="Link company"
-                icon={<Building2 aria-hidden="true" />}
-                onClick={() => setDialog("affiliation")}
-              />
-            )
+          structureCreate={
+            canChange && {
+              label: "Link company",
+              icon: Building2,
+              onClick: () => open("affiliation"),
+            }
           }
           renderStructureDescription={(record) => {
             const entry = affiliations.find(({ company }) => company.entityId === record.entityId);
@@ -159,49 +130,12 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <InteractionHistory
           contactEntityId={entityId}
           canEdit={canChange}
-          onCreate={canChange ? () => setDialog("interaction") : undefined}
+          onCreate={canChange ? () => open("interaction") : undefined}
         />
         <ContactMeetings contactEntityId={entityId} />
-        <FollowUps entityId={entityId} canCreate={canChange} />
-        <RecordAttachments entityType="contact" entityId={entityId} canEdit={canChange} />
-        <RecordDiscussion entityId={entityId} archived={archived} />
-        <WorkDiscussions
-          entityId={entityId}
-          sourceType="contact"
-          actions={
-            canChange && (
-              <PublishInteraction
-                contact={{ contactEntityId: entityId, name: profile.displayName }}
-              />
-            )
-          }
-        />
-        <RelatedPanel
-          entityId={entityId}
-          show="links"
-          canEdit={canChange}
-          excludeLinkIds={followUpIds}
-        />
-        <RecordActivity entityId={entityId} />
-      </RecordDetailView>
-      {dialog === "interaction" && (
-        <NewInteraction
-          contact={{ contactEntityId: entityId, name: profile.displayName }}
-          onClose={close}
-        />
-      )}
+      </CrmDetail>
+      {dialog === "interaction" && <NewInteraction contact={contact} onClose={close} />}
       {dialog === "affiliation" && <AffiliationEditor contactEntityId={entityId} onClose={close} />}
-      {dialog && dialog !== "interaction" && dialog !== "affiliation" && (
-        <RecordChangeDialogs
-          dialog={dialog}
-          kind="contacts"
-          entityId={entityId}
-          name={profile.displayName}
-          archived={archived}
-          record={profile}
-          onClose={close}
-        />
-      )}
     </>
   );
 }
@@ -295,14 +229,12 @@ function ContactMethods({
     <PanelSection
       id="contactMethods"
       empty={!identifiers.length}
-      add={
-        canEdit && (
-          <PanelAddAction
-            label="Add contact method"
-            icon={<AtSign aria-hidden="true" />}
-            onClick={() => setDialog({ kind: "edit" })}
-          />
-        )
+      create={
+        canEdit && {
+          label: "Add contact method",
+          icon: AtSign,
+          onClick: () => setDialog({ kind: "edit" }),
+        }
       }
       overlay={
         <>
@@ -340,16 +272,6 @@ function ContactMethods({
       }
       aria-label="Contact methods"
       title="Contact methods"
-      actions={
-        canEdit && (
-          <RecordSectionAction
-            label="Add contact method"
-            onClick={() => setDialog({ kind: "edit" })}
-          >
-            <Plus aria-hidden="true" />
-          </RecordSectionAction>
-        )
-      }
     >
       {!identifiers.length && (
         <ContentNotice variant="inline" title="No email addresses or phone numbers added" />

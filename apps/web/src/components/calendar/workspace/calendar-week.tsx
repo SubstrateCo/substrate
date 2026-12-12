@@ -22,7 +22,6 @@ import {
   formatWeekdayShort,
   isSameDay,
 } from "@/lib/format/date";
-import { cva } from "class-variance-authority";
 import { cn } from "cn";
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -71,6 +70,44 @@ export function CalendarWeek({ days, events, now, selectedEventId, eventLink }: 
   const mobileDay = mobile ? weekday : undefined;
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Scroll when the displayed week or phone day changes, not on every refresh of its events.
   useLayoutEffect(() => scrollToStart(), [weekKey, mobileDay]);
+  function eventBlock(event: CalendarEventSummary, height?: number) {
+    const title = eventTitle(event.title);
+    const time = height === undefined ? undefined : formatTimeRange(event.startsAt, event.endsAt);
+    const selected = event.entityId === selectedEventId;
+    const oneLine = height !== undefined && height < oneLineBlockMinutes;
+    return (
+      <Link
+        {...eventLink(event)}
+        aria-current={selected ? "true" : undefined}
+        aria-label={time ? `${title}, ${time}` : undefined}
+        title={time ? `${title} · ${time}` : title}
+        style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+        className={cn(
+          "block size-full overflow-hidden rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/15 px-1.5 py-0.5 text-left text-xs text-foreground transition-colors outline-none hover:bg-(--calendar-color)/25 focus-visible:ring-2 focus-visible:ring-ring",
+          height === undefined && "truncate font-medium",
+          oneLine && "flex gap-1",
+          height !== undefined && height < compactBlockMinutes && "items-center py-0 leading-none",
+          eventEnded(event, now) &&
+            "bg-(--calendar-color)/8 text-muted-foreground hover:bg-(--calendar-color)/15",
+          selected && "ring-2 ring-ring",
+          event.status === "cancelled" && "line-through opacity-60",
+        )}
+      >
+        {time ? (
+          <>
+            <span className={cn("block truncate font-medium", oneLine && "max-w-full shrink-0")}>
+              {title}
+            </span>
+            <span className="block min-w-0 truncate text-muted-foreground">
+              {oneLine ? formatTime(event.startsAt) : time}
+            </span>
+          </>
+        ) : (
+          title
+        )}
+      </Link>
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
       {mobile && (
@@ -130,24 +167,7 @@ export function CalendarWeek({ days, events, now, selectedEventId, eventLink }: 
               {columns.map(({ day, allDay }) => (
                 <ul key={day.getTime()} className="min-w-0 space-y-0.5 border-l p-0.5">
                   {allDay.map((event) => (
-                    <li key={event.entityId}>
-                      <Link
-                        {...eventLink(event)}
-                        aria-current={event.entityId === selectedEventId ? "true" : undefined}
-                        title={eventTitle(event.title)}
-                        style={{ "--calendar-color": event.color ?? "var(--primary)" }}
-                        className={cn(
-                          eventVariants({
-                            density: "chip",
-                            ended: eventEnded(event, now),
-                            selected: event.entityId === selectedEventId,
-                            cancelled: event.status === "cancelled",
-                          }),
-                        )}
-                      >
-                        {eventTitle(event.title)}
-                      </Link>
-                    </li>
+                    <li key={event.entityId}>{eventBlock(event)}</li>
                   ))}
                 </ul>
               ))}
@@ -184,56 +204,20 @@ export function CalendarWeek({ days, events, now, selectedEventId, eventLink }: 
                   {hours.map((hour) => (
                     <li key={hour} aria-hidden="true" className="h-12 border-b border-border/60" />
                   ))}
-                  {placed.map((item) => {
-                    const { event } = item;
-                    const title = eventTitle(event.title);
-                    const time = formatTimeRange(event.startsAt, event.endsAt);
-                    const selected = event.entityId === selectedEventId;
-                    return (
-                      <li
-                        key={event.entityId}
-                        style={{
-                          "--event-top": percent(item.top),
-                          "--event-height": percent(item.height),
-                          "--event-left": `${(item.column / item.columns) * 100}%`,
-                          "--event-width": `${100 / item.columns}%`,
-                        }}
-                        className="absolute top-(--event-top) left-(--event-left) h-(--event-height) w-(--event-width) p-px pr-1"
-                      >
-                        <Link
-                          {...eventLink(event)}
-                          aria-current={selected ? "true" : undefined}
-                          aria-label={`${title}, ${time}`}
-                          title={`${title} · ${time}`}
-                          style={{ "--calendar-color": event.color ?? "var(--primary)" }}
-                          className={cn(
-                            eventVariants({
-                              density: blockDensity(item.height),
-                              ended: eventEnded(event, now),
-                              selected,
-                              cancelled: event.status === "cancelled",
-                            }),
-                          )}
-                        >
-                          {item.height < oneLineBlockMinutes ? (
-                            <>
-                              <span className="max-w-full shrink-0 truncate font-medium">
-                                {title}
-                              </span>
-                              <span className="min-w-0 truncate text-muted-foreground">
-                                {formatTime(event.startsAt)}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="block truncate font-medium">{title}</span>
-                              <span className="block truncate text-muted-foreground">{time}</span>
-                            </>
-                          )}
-                        </Link>
-                      </li>
-                    );
-                  })}
+                  {placed.map((item) => (
+                    <li
+                      key={item.event.entityId}
+                      style={{
+                        "--event-top": percent(item.top),
+                        "--event-height": percent(item.height),
+                        "--event-left": `${(item.column / item.columns) * 100}%`,
+                        "--event-width": `${100 / item.columns}%`,
+                      }}
+                      className="absolute top-(--event-top) left-(--event-left) h-(--event-height) w-(--event-width) p-px pr-1"
+                    >
+                      {eventBlock(item.event, item.height)}
+                    </li>
+                  ))}
                   {isSameDay(day, now) && <NowLine />}
                 </ul>
               ))}
@@ -257,31 +241,4 @@ function NowLine() {
       <span className="absolute -top-1 -left-1 size-2.5 rounded-full bg-primary" />
     </li>
   );
-}
-
-const eventVariants = cva(
-  "block size-full overflow-hidden rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/15 text-left text-xs text-foreground transition-colors outline-none hover:bg-(--calendar-color)/25 focus-visible:ring-2 focus-visible:ring-ring",
-  {
-    variants: {
-      density: {
-        default: "px-1.5 py-0.5",
-        "one-line": "flex gap-1 px-1.5 py-0.5",
-        compact: "flex items-center gap-1 px-1.5 py-0 leading-none",
-        chip: "truncate px-1.5 py-0.5 font-medium",
-      },
-      ended: {
-        true: "bg-(--calendar-color)/8 text-muted-foreground hover:bg-(--calendar-color)/15",
-        false: "",
-      },
-      selected: { true: "ring-2 ring-ring", false: "" },
-      cancelled: { true: "line-through opacity-60", false: "" },
-    },
-    defaultVariants: { density: "default", ended: false, selected: false, cancelled: false },
-  },
-);
-
-function blockDensity(minutes: number) {
-  if (minutes < compactBlockMinutes) return "compact";
-  if (minutes < oneLineBlockMinutes) return "one-line";
-  return "default";
 }

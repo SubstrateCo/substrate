@@ -8,7 +8,6 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { ConfigurationList } from "./configuration-page";
 import { SkillCatalogBrowser } from "./skill-catalog-browser";
 import { SkillSearchPaused } from "@/api/agents/skill-catalog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -18,14 +17,19 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsCard, SettingsRow, SettingsSection } from "@/components/layout/settings-section";
+import {
+  SettingsCard,
+  SettingsList,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useDebouncedValue } from "@/hooks/timing/use-debounced-value";
 import {
-  skillPackageController,
+  type skillPackageController,
   skillSearchOptions,
   skillSourceOptions,
   useSkillPackageMutations,
@@ -38,6 +42,7 @@ export type SkillCatalogView = "installed" | "discover" | "updates";
 export function CatalogSkills({
   agentId,
   harness,
+  controller,
   available,
   packages,
   view,
@@ -45,13 +50,13 @@ export function CatalogSkills({
 }: {
   agentId: string;
   harness: HarnessKind;
+  controller: ReturnType<typeof skillPackageController>;
   available: boolean;
   packages: UseQueryResult<SkillPackages>;
   view: SkillCatalogView;
   onBrowse: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const controller = skillPackageController(agentId, harness, available);
   const mutations = useSkillPackageMutations(userId, organizationId, agentId, harness, controller);
   const [query, setQuery] = useState("");
   // Debounce only query input; TanStack Query owns all fetched state.
@@ -193,7 +198,7 @@ export function CatalogSkills({
             />
           )}
           {!packages.isError && installed.length > 0 && (
-            <ConfigurationList label="Installed catalog skills">
+            <SettingsList label="Installed catalog skills">
               {installed.map((skill) => (
                 <li key={skill.name}>
                   <Item className="group/row">
@@ -219,7 +224,7 @@ export function CatalogSkills({
                   </Item>
                 </li>
               ))}
-            </ConfigurationList>
+            </SettingsList>
           )}
           {!packages.isError && !(available && packages.isPending) && installed.length === 0 && (
             <ContentNotice
@@ -246,10 +251,6 @@ export function CatalogSkills({
             setSelected(value);
             mutations.install.reset();
           }}
-          onBack={() => {
-            setSelected(null);
-            mutations.install.reset();
-          }}
           preview={preview.data}
           previewPending={preview.isFetching}
           previewError={
@@ -261,9 +262,7 @@ export function CatalogSkills({
           onInstall={(source, name) =>
             mutations.install.mutate(
               { source, name },
-              {
-                onSuccess: () => toast.success(`${name} added.`),
-              },
+              { onSuccess: () => toast.success(`${name} added.`) },
             )
           }
         />

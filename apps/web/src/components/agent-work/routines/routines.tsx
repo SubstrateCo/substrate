@@ -3,7 +3,7 @@ import type { MarketplaceRoutineDraft } from "@substrate/contracts/agents/market
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 
 import { WorkRowLoading } from "../work-ui";
 import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
@@ -66,14 +66,6 @@ const filterOptions = [
   { value: "ended", label: "Ended" },
 ] as const satisfies readonly { value: RoutineFilter; label: string }[];
 
-function nextRun(routine: AgentRoutineView) {
-  if (!routine.enabled || !routine.nextFireAt) return undefined;
-  return {
-    text: `Next run ${formatDateTime(routine.nextFireAt)}`,
-    title: `${formatZonedDateTime(routine.nextFireAt, routine.timezone)} in the schedule’s time zone`,
-  };
-}
-
 export type RoutineRowActions = {
   onEdit: (routineId: string) => void;
   onDelete: (routine: AgentRoutineView) => void;
@@ -86,97 +78,41 @@ export type RoutineRowActions = {
 function RoutineRow({
   routine,
   now,
-  detail,
+  onEdit,
+  onDelete,
   onApprove,
   onEnabledChange,
   approvingId,
   togglingId,
-  ...actions
-}: { routine: AgentRoutineView; now: number; detail?: ReactNode } & RoutineRowActions) {
+}: { routine: AgentRoutineView; now: number } & RoutineRowActions) {
   const ended = routineEnded(routine, now);
-  if (!ended && needsApproval(routine))
-    return (
-      <RoutineRowLayout
-        routine={routine}
-        icon={<CalendarClock aria-hidden="true" className="text-muted-foreground" />}
-        tag={
-          <span className="flex items-center gap-2 text-xs text-warning-text">
-            <Hand aria-hidden className="size-3.5 shrink-0" />
-            Approval required before this routine can run
-          </span>
-        }
-        detail={detail}
-        control={
-          <PendingButton
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label={`Approve ${routine.name}`}
-            disabled={!!approvingId}
-            pending={approvingId === routine.id}
-            onClick={() => onApprove(routine)}
-          >
-            Approve
-          </PendingButton>
-        }
-        {...actions}
-      />
-    );
-  const next = ended ? undefined : nextRun(routine);
-  return (
-    <RoutineRowLayout
-      routine={routine}
-      ended={ended}
-      icon={<CalendarClock aria-hidden="true" className="text-muted-foreground" />}
-      tag={ended ? <Tag>Ended</Tag> : undefined}
-      next={next && <ItemDescription title={next.title}>{next.text}</ItemDescription>}
-      detail={detail}
-      control={
-        ended ? null : (
-          <Switch
-            aria-label={`Run ${routine.name} on schedule`}
-            checked={routine.enabled}
-            disabled={togglingId === routine.id}
-            onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
-          />
-        )
-      }
-      {...actions}
-    />
-  );
-}
-
-function RoutineRowLayout({
-  routine,
-  ended = false,
-  icon,
-  tag,
-  next,
-  detail,
-  control,
-  onEdit,
-  onDelete,
-}: {
-  routine: AgentRoutineView;
-  ended?: boolean;
-  icon: ReactNode;
-  tag?: ReactNode;
-  next?: ReactNode;
-  detail?: ReactNode;
-  control: ReactNode;
-} & Pick<RoutineRowActions, "onEdit" | "onDelete">) {
+  const approval = !ended && needsApproval(routine);
+  const next = !ended && !approval && routine.enabled && routine.nextFireAt;
   return (
     <Item asChild size="xs" className="group/row">
       <li>
-        <ItemMedia variant="icon">{icon}</ItemMedia>
+        <ItemMedia variant="icon">
+          <CalendarClock aria-hidden="true" className="text-muted-foreground" />
+        </ItemMedia>
         <ItemContent className="min-w-0">
           <div className="grid min-w-0 gap-2 @3xl/routines:grid-cols-3 @3xl/routines:gap-6">
             <div className="min-w-0 space-y-1 @3xl/routines:col-span-2">
               <ItemTitle className="max-w-full">
                 <span className="truncate">{routine.name}</span>
               </ItemTitle>
-              {detail}
-              {tag && <div className="pt-1">{tag}</div>}
+              <ItemDescription>{routine.prompt}</ItemDescription>
+              {(ended || approval) && (
+                <div className="pt-1">
+                  {ended ? (
+                    <Tag>Ended</Tag>
+                  ) : (
+                    <span className="flex items-center gap-2 text-xs text-warning-text">
+                      <Hand aria-hidden className="size-3.5 shrink-0" />
+                      Approval required before this routine can run
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             <div className="min-w-0 space-y-1">
               <ActionTooltip
@@ -184,7 +120,13 @@ function RoutineRowLayout({
               >
                 <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
               </ActionTooltip>
-              {next}
+              {!!next && (
+                <ItemDescription
+                  title={`${formatZonedDateTime(next, routine.timezone)} in the schedule’s time zone`}
+                >
+                  Next run {formatDateTime(next)}
+                </ItemDescription>
+              )}
               {routine.expiresAt && (
                 <ItemDescription title={formatZonedDateTime(routine.expiresAt, routine.timezone)}>
                   {ended ? "Deadline" : "Ends"}{" "}
@@ -212,7 +154,28 @@ function RoutineRowLayout({
               <Trash2 />
             </RowAction>
           </RowActions>
-          {control}
+          {approval ? (
+            <PendingButton
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`Approve ${routine.name}`}
+              disabled={!!approvingId}
+              pending={approvingId === routine.id}
+              onClick={() => onApprove(routine)}
+            >
+              Approve
+            </PendingButton>
+          ) : (
+            !ended && (
+              <Switch
+                aria-label={`Run ${routine.name} on schedule`}
+                checked={routine.enabled}
+                disabled={togglingId === routine.id}
+                onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
+              />
+            )
+          )}
         </ItemActions>
       </li>
     </Item>
@@ -324,13 +287,7 @@ function RoutineList({
                     label={groupTitles[group]}
                   >
                     {items.map((routine) => (
-                      <RoutineRow
-                        key={routine.id}
-                        routine={routine}
-                        now={now}
-                        detail={<ItemDescription>{routine.prompt}</ItemDescription>}
-                        {...actions}
-                      />
+                      <RoutineRow key={routine.id} routine={routine} now={now} {...actions} />
                     ))}
                   </SettingsList>
                 </div>

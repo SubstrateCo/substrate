@@ -5,12 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { mcpErrorMessage } from "./connection-labels";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
   DialogBody,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -21,14 +18,15 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import type { McpConnectionsController } from "@/lib/desktop/agents/mcp-connections";
 import { mcpConnectionTestOptions } from "@/queries/agents/mcp-connections";
 
-export type SignInState = {
+function SignInBody({
+  name,
+  pending,
+  error,
+}: {
+  name: string;
   pending: boolean;
   error: Error | null;
-  onRetry: () => void;
-  onCancel: () => void;
-};
-
-export function SignInBody({ name, pending, error }: { name: string } & SignInState) {
+}) {
   if (error)
     return (
       <FormMessage
@@ -49,67 +47,47 @@ export function SignInBody({ name, pending, error }: { name: string } & SignInSt
   );
 }
 
-export function SignInFooter({
+export function McpSignIn({
+  name,
+  added,
   pending,
   error,
   onRetry,
-  onCancel,
   onClose,
-}: SignInState & { onClose: () => void }) {
-  return (
-    <DialogFooter>
-      <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row">
-        {pending ? (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-        ) : (
-          <>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Close
-            </Button>
-            {error && (
-              <Button type="button" onClick={onRetry}>
-                Try again
-              </Button>
-            )}
-          </>
-        )}
-      </div>
-    </DialogFooter>
-  );
-}
-
-/** Signing in to a saved connection. Closing the dialog stops a sign-in in progress. */
-export function McpSignInDialog({
-  name,
-  state,
-  onClose,
-  onRestoreFocus,
 }: {
   name: string;
-  state: SignInState;
+  added: boolean;
+  pending: boolean;
+  error: Error | null;
+  onRetry: () => void;
   onClose: () => void;
-  onRestoreFocus?: () => void;
 }) {
-  const close = () => (state.pending ? state.onCancel() : onClose());
-  const modal = modalDialogProps({ onClose: close, onRestoreFocus });
   return (
-    <Dialog {...modal.root}>
-      <DialogContent {...modal.content}>
-        <DialogHeader>
-          <DialogTitle>Sign in to {name}</DialogTitle>
-          <DialogDescription>
-            The agent uses your account to reach {name}. Substrate keeps the sign-in on this
-            desktop.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <SignInBody name={name} {...state} />
-        </DialogBody>
-        <SignInFooter {...state} onClose={onClose} />
-      </DialogContent>
-    </Dialog>
+    <>
+      <DialogHeader>
+        <DialogTitle>Sign in to {name}</DialogTitle>
+        <DialogDescription>
+          {added
+            ? `${name} is added. Sign in so the agent can use it.`
+            : `The agent uses your account to reach ${name}. Substrate keeps the sign-in on this desktop.`}
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <SignInBody name={name} pending={pending} error={error} />
+      </DialogBody>
+      <DialogFooter>
+        <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {pending ? "Cancel" : "Close"}
+          </Button>
+          {!pending && error && (
+            <Button type="button" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+        </div>
+      </DialogFooter>
+    </>
   );
 }
 

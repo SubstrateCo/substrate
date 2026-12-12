@@ -105,13 +105,13 @@ export function TaskDetail({
   });
   const task = listed ?? unlisted.data ?? undefined;
   const parentId = task?.parentTaskEntityId ?? null;
-  const parentKnown =
-    !!parentId &&
-    !!detail &&
-    [...detail.tasks, ...detail.archivedParents].some((row) => row.entityId === parentId);
+  const listedParent =
+    parentId && detail
+      ? [...detail.tasks, ...detail.archivedParents].find((row) => row.entityId === parentId)
+      : undefined;
   const unlistedParent = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, parentId ?? ""),
-    enabled: visible && !!parentId && !parentKnown,
+    enabled: visible && !!parentId && !listedParent,
   });
   const sectionsPending = useRecordSectionsPending(
     organizationId,
@@ -171,13 +171,7 @@ export function TaskDetail({
   };
   const description = taskRead.data?.description;
   const startEditing = canEdit && description !== undefined ? () => setEditing(true) : undefined;
-  const parent = task.parentTaskEntityId
-    ? ([...detail.tasks, ...detail.archivedParents].find(
-        (candidate) => candidate.entityId === task.parentTaskEntityId,
-      ) ??
-      unlistedParent.data ??
-      undefined)
-    : undefined;
+  const parent = listedParent ?? unlistedParent.data;
   const subtasks = detail.tasks.filter(
     (candidate) => candidate.parentTaskEntityId === task.entityId,
   );
@@ -343,7 +337,7 @@ export function TaskDetail({
             <RelatedPanel
               entityId={task.entityId}
               canEdit={canEdit}
-              structure={false}
+              show="links"
               excludeRelations={["blocks", "duplicates"]}
             />
           </TaskContext>
