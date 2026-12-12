@@ -308,7 +308,7 @@ export function AgentsWorkspace({
         activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
       >
         <span className="max-md:grid max-md:size-9 max-md:place-items-center max-md:rounded-lg max-md:bg-muted md:contents">
-          <Icon aria-hidden="true" className="max-md:size-5" />
+          <Icon aria-hidden="true" className="size-4 max-md:size-5" />
         </span>
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         {section === "needs-you" && pendingCount > 0 && (
