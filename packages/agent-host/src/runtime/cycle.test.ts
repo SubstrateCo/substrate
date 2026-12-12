@@ -4,6 +4,33 @@ import { createRuntimeWork, runtimeCall } from "./work.ts";
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 
+test("a synchronous hint during admission waits for the active cycle", async () => {
+  const work = createRuntimeWork(() => {});
+  const release = deferred<void>();
+  let runs = 0;
+  const cycle = createRuntimeCycle(
+    work,
+    Effect.gen(function* () {
+      if (++runs === 1) {
+        cycle.wake();
+        yield* Effect.promise(() => release.promise);
+      }
+    }),
+    () => true,
+    "Could not reconcile.",
+  );
+  try {
+    cycle.wake();
+    expect(runs).toBe(1);
+    release.resolve();
+    await Effect.runPromise(cycle.idle);
+    expect(runs).toBe(2);
+  } finally {
+    release.resolve();
+    await Effect.runPromise(work.close);
+  }
+});
+
 test("wakes during a failed cycle coalesce into one non-overlapping follow-up", async () => {
   const failures: string[] = [];
   const work = createRuntimeWork((message) => failures.push(message));

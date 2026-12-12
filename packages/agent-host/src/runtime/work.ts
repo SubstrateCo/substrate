@@ -1,5 +1,5 @@
 import { isAgentWorkFailure, type AgentWorkFailure } from "./failures.ts";
-import { Cause, Clock, Effect, Fiber, Schema, Scope, Exit, Semaphore } from "effect";
+import { Cause, Clock, Effect, Fiber, FiberSet, Schema, Scope, Exit, Semaphore } from "effect";
 
 export class RuntimeWorkError extends Schema.TaggedError<
   RuntimeWorkError,
@@ -27,8 +27,12 @@ export function runtimeCall<A>(task: () => Promise<A>) {
 /** Promise-backed work must drain: fiber interruption cannot cancel a store write. */
 export function createRuntimeWork(log: (message: string) => void, clock?: Clock.Clock) {
   const scope = Scope.makeUnsafe();
+  const tasks = Effect.runSync(
+    FiberSet.make<void, never>().pipe(Effect.provideService(Scope.Scope, scope)),
+  );
+  const runner = FiberSet.runtime(tasks)();
+  const launch = Effect.runSync(clock ? Effect.provideService(runner, Clock.Clock, clock) : runner);
   let accepting = true;
-  let closing: Promise<void> | undefined;
 
   function fork<A, E>(task: Effect.Effect<A, E>, failure: string) {
     if (!accepting) return;
@@ -36,18 +40,27 @@ export function createRuntimeWork(log: (message: string) => void, clock?: Clock.
       Effect.asVoid,
       Effect.catchCause(() => Effect.sync(() => log(failure))),
     );
-    return Effect.runSync(
-      (clock ? Effect.provideService(handled, Clock.Clock, clock) : handled).pipe(
-        Effect.forkIn(scope, { startImmediately: true, uninterruptible: true }),
-      ),
-    );
+    return launch(handled);
   }
+
+  // Close admission before waiting. Closing the scope first would interrupt pending writes.
+  const close = Effect.runSync(
+    Effect.cached(
+      Effect.gen(function* () {
+        accepting = false;
+        yield* FiberSet.awaitEmpty(tasks);
+        yield* Scope.close(scope, Exit.void);
+      }),
+    ),
+  );
 
   return {
     fork,
-    run<A, E>(task: Effect.Effect<A, E>, failure: string): Promise<void> {
-      const fiber = fork(task, failure);
-      return fiber ? Effect.runPromise(Fiber.join(fiber)) : Promise.resolve();
+    run<A, E>(task: Effect.Effect<A, E>, failure: string) {
+      return Effect.suspend(() => {
+        const fiber = fork(task, failure);
+        return fiber ? Fiber.join(fiber) : Effect.void;
+      });
     },
     serial() {
       const permit = Semaphore.makeUnsafe(1);
@@ -59,10 +72,7 @@ export function createRuntimeWork(log: (message: string) => void, clock?: Clock.
         drain: Effect.suspend(() => (last ? Fiber.join(last) : Effect.void)),
       };
     },
-    close: Effect.promise(() => {
-      accepting = false;
-      return (closing ??= Effect.runPromise(Scope.close(scope, Exit.void)));
-    }),
+    close,
   };
 }
 

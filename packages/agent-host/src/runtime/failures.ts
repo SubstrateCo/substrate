@@ -116,13 +116,16 @@ const outageBackoffMaxMs = 5 * 60_000;
 const outageBackoff = Schedule.exponential(Duration.seconds(5));
 
 /** Exponential outage backoff from 5s, capped at 5 minutes, floored by the server's retry-after. */
-export function retryDelayMs(attempts: number, retryAfterSeconds: number): number {
-  const step = Effect.runSync(Schedule.toStep(outageBackoff));
+export const retryDelayMs = Effect.fnUntraced(function* (
+  attempts: number,
+  retryAfterSeconds: number,
+) {
+  const step = yield* Schedule.toStep(outageBackoff);
   let duration = Duration.zero;
   // A schedule step counts its own calls. The cap binds from the seventh failure on.
-  for (let i = 0; i < Math.min(attempts, 7); i++) [duration] = Effect.runSync(step(0, undefined));
+  for (let i = 0; i < Math.min(attempts, 7); i++) [duration] = yield* step(0, undefined);
   return Math.max(
     Math.min(Duration.toMillis(duration), outageBackoffMaxMs),
     retryAfterSeconds * 1000,
   );
-}
+});

@@ -13,7 +13,8 @@ import {
 
 import type { AgentWorkServer } from "../ports.ts";
 import { AgentWorkOutageError, agentWorkFailure } from "../runtime/failures.ts";
-import { runtimeCall, runRuntime, RuntimeWorkError } from "../runtime/work.ts";
+import type { AgentWorkFailure } from "../runtime/failures.ts";
+import { runtimeCall, runRuntime, type RuntimeWorkError } from "../runtime/work.ts";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -50,63 +51,74 @@ export type ServerCall = <T extends z.ZodType>(
   method?: string,
 ) => Promise<z.output<T>>;
 
-/** One parsed API call. A failure keeps the server's error code. */
-export function createServerCall(options: {
+interface ServerOptions {
   backend: string;
   fetchAPI: Fetch;
   /** The server denied a call: the session or the membership may have changed. */
   onDenied?: () => void;
   onIncompatible?: (policy: CompatibilityPolicy) => void;
   blocked?: () => CompatibilityPolicy | null;
-}): ServerCall {
+}
+
+export function createServerCall(options: ServerOptions): ServerCall {
+  const request = createServerRequest(options);
+  return (path, body, schema, method) => runRuntime(request(path, body, schema, method));
+}
+
+/** One deadline covers both fetching the headers and reading the response body. */
+export function createServerRequest(options: ServerOptions) {
   const fetchAPI = createCompatibilityFetch(
     (input, init) =>
       options.fetchAPI(input instanceof Request ? input.url : input.toString(), init ?? {}),
     options,
   );
-  return (path, body, schema, method = "POST") =>
-    runRuntime(
-      Effect.gen(function* () {
-        const signal = AbortSignal.timeout(30_000);
-        const json = yield* runtimeCall(() =>
-          fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
-            method,
-            headers: { "content-type": "application/json" },
-            body: method === "GET" ? undefined : JSON.stringify(body),
-            redirect: "error",
-            signal,
-          }),
-        ).pipe(
-          Effect.flatMap((response) =>
-            runtimeCall(() => response.json()).pipe(
-              Effect.catch((error) => (signal.aborted ? Effect.fail(error) : Effect.succeed(null))),
-            ),
+  return Effect.fn("agentHost.serverRequest")(function* <T extends z.ZodType>(
+    path: string,
+    body: z.core.util.JSONType | undefined,
+    schema: T,
+    method = "POST",
+  ): Effect.fn.Return<z.output<T>, RuntimeWorkError | AgentWorkFailure> {
+    const json = yield* Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
+      const response = yield* runtimeCall(() =>
+        fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
+          method,
+          headers: { "content-type": "application/json" },
+          body: method === "GET" ? undefined : JSON.stringify(body),
+          redirect: "error",
+          signal,
+        }),
+      );
+      return yield* runtimeCall(() => response.json()).pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.timeoutOrElse({
+        duration: 30_000,
+        orElse: () =>
+          Effect.fail(
+            new AgentWorkOutageError({
+              code: "TIMEOUT",
+              message: "Agent work server request timed out.",
+            }),
           ),
-          Effect.mapError((error) =>
-            signal.aborted
-              ? new AgentWorkOutageError({
-                  code: "TIMEOUT",
-                  message: "Agent work server request timed out.",
-                  cause: error instanceof RuntimeWorkError ? error.cause : error,
-                })
-              : error,
-          ),
-        );
-        const parsed = result.safeParse(json);
-        if (!parsed.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
-        if (!parsed.data.success) {
-          if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
-          return yield* agentWorkFailure(
-            parsed.data.error.code,
-            parsed.data.error.message,
-            parsed.data.error.retryAfterSeconds,
-          );
-        }
-        const data = schema.safeParse(parsed.data.data);
-        if (!data.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
-        return data.data;
       }),
     );
+    const parsed = result.safeParse(json);
+    if (!parsed.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
+    if (!parsed.data.success) {
+      if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
+      return yield* agentWorkFailure(
+        parsed.data.error.code,
+        parsed.data.error.message,
+        parsed.data.error.retryAfterSeconds,
+      );
+    }
+    const data = schema.safeParse(parsed.data.data);
+    if (!data.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
+    return data.data;
+  });
 }
 
 export function createAgentWorkServer(options: {
@@ -119,11 +131,11 @@ export function createAgentWorkServer(options: {
     organizationId,
     installationId: options.installationId,
   });
-  const ignored = z.unknown();
+  const ignored = z.unknown().transform(() => undefined);
 
   return {
-    async register(input) {
-      await call(
+    register(input) {
+      return call(
         "/agent-work/device/register",
         {
           installationId: options.installationId,
@@ -133,36 +145,41 @@ export function createAgentWorkServer(options: {
         ignored,
       );
     },
-    async heartbeat() {
-      await call(
+    heartbeat() {
+      return call(
         "/agent-work/device/heartbeat",
         { installationId: options.installationId },
         ignored,
       );
     },
-    async catalog() {
-      const catalog = await options.catalog();
-      const home = new Set(
-        catalog.runSettings
-          .filter((settings) => settings.homeDevice?.current === true)
-          .map((settings) => settings.agentId),
+    catalog() {
+      return runRuntime(
+        runtimeCall(options.catalog).pipe(
+          Effect.map((catalog) => {
+            const home = new Set(
+              catalog.runSettings
+                .filter((settings) => settings.homeDevice?.current === true)
+                .map((settings) => settings.agentId),
+            );
+            return catalog.agents.map((agent) => ({
+              id: agent.id,
+              organizationId: agent.organizationId,
+              name: agent.name,
+              harness: agent.harness,
+              enabled: agent.enabled,
+              disabledApps: agent.disabledApps,
+              home: home.has(agent.id),
+            }));
+          }),
+        ),
       );
-      return catalog.agents.map((agent) => ({
-        id: agent.id,
-        organizationId: agent.organizationId,
-        name: agent.name,
-        harness: agent.harness,
-        enabled: agent.enabled,
-        disabledApps: agent.disabledApps,
-        home: home.has(agent.id),
-      }));
     },
-    async sources(organizationId, messageIds) {
-      if (!messageIds.length) return { messages: [], inaccessible: [] };
+    sources(organizationId, messageIds) {
+      if (!messageIds.length) return Promise.resolve({ messages: [], inaccessible: [] });
       const input: z.input<typeof sourcesInput> = { ...device(organizationId), messageIds };
       return call("/agent-work/device/sources", input, agentSourcesResult);
     },
-    async threadMessages(organizationId, conversationId, threadId, beforeMessageId) {
+    threadMessages(organizationId, conversationId, threadId, beforeMessageId) {
       const query = new URLSearchParams({ organizationId, conversationId, threadId });
       if (beforeMessageId) query.set("beforeMessageId", beforeMessageId);
       return call(
@@ -172,28 +189,28 @@ export function createAgentWorkServer(options: {
         "GET",
       );
     },
-    async openRequest(input) {
+    openRequest(input) {
       return call(
         "/agent-work/device/requests",
         { ...input, installationId: options.installationId },
         z.object({ id, status: z.enum(agentRequestStatuses) }),
       );
     },
-    async closeRequest(organizationId, requestId, status) {
-      await call(
+    closeRequest(organizationId, requestId, status) {
+      return call(
         "/agent-work/device/requests/close",
         { ...device(organizationId), requestId, status },
         ignored,
       );
     },
-    async requestAnswers(organizationId) {
+    requestAnswers(organizationId) {
       return call(
         "/agent-work/device/requests/answers",
         device(organizationId),
         z.array(agentRequestDelivery),
       );
     },
-    async requestStatus(organizationId, requestId) {
+    requestStatus(organizationId, requestId) {
       const query = new URLSearchParams(device(organizationId));
       return call(
         `/agent-work/device/requests/${encodeURIComponent(requestId)}?${query.toString()}`,

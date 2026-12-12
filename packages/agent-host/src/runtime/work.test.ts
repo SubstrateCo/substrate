@@ -8,7 +8,7 @@ test("closing runtime work drains accepted writes and refuses later work", async
   const work = createRuntimeWork(() => {});
   const release = deferred<void>();
   const written: string[] = [];
-  void work.run(
+  work.fork(
     runtimeCall(async () => {
       await release.promise;
       written.push("accepted");
@@ -20,9 +20,11 @@ test("closing runtime work drains accepted writes and refuses later work", async
     closed = true;
   });
   try {
-    await work.run(
-      Effect.sync(() => written.push("late")),
-      "Could not write.",
+    await Effect.runPromise(
+      work.run(
+        Effect.sync(() => written.push("late")),
+        "Could not write.",
+      ),
     );
     expect(closed).toBe(false);
     expect(written).toEqual([]);

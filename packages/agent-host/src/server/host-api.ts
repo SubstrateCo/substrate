@@ -14,6 +14,11 @@ import type { HostApi, HostFinish, HostProgress } from "../ports.ts";
 import type { ServerCall } from "./agent-work-server.ts";
 import type { z } from "zod";
 
+const created = hostSubmitResult.transform((result) => result.created);
+const status = hostTurnStatusResult.transform((result) => result.status);
+const retry = hostRetryLaterResult.transform((result) => result.result);
+const receipt = hostReceiptResult.transform(() => undefined);
+
 export function createHostApi(options: { call: ServerCall; installationId: string }): HostApi {
   const { call } = options;
   const device = (organizationId: string) => ({
@@ -30,7 +35,7 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
   return {
     async submitReflect(organizationId, input) {
       const body = hostSubmitReflectInput.parse({ ...device(organizationId), ...input });
-      return (await call("/agent-work/host/reflect", body, hostSubmitResult)).created;
+      return call("/agent-work/host/reflect", body, created);
     },
     reconcile(organizationId, input) {
       return call(
@@ -39,48 +44,28 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
         hostReconcileResult,
       );
     },
-    async start(organizationId, turnId, input) {
-      const result = await call(
-        turn(turnId, "start"),
-        { ...device(organizationId), ...input },
-        hostTurnStatusResult,
-      );
-      return result.status;
+    start(organizationId, turnId, input) {
+      return call(turn(turnId, "start"), { ...device(organizationId), ...input }, status);
     },
-    async progress(organizationId, turnId, input) {
-      const result = await call(
-        turn(turnId, "progress"),
-        json(organizationId, input),
-        hostTurnStatusResult,
-      );
-      return result.status;
+    progress(organizationId, turnId, input) {
+      return call(turn(turnId, "progress"), json(organizationId, input), status);
     },
     finish: (organizationId, turnId, input) =>
       call(turn(turnId, "finish"), json(organizationId, input), hostFinishResult),
-    async retryLater(organizationId, turnId, input) {
-      const result = await call(
-        turn(turnId, "retry-later"),
-        { ...device(organizationId), ...input },
-        hostRetryLaterResult,
-      );
-      return result.result;
+    retryLater(organizationId, turnId, input) {
+      return call(turn(turnId, "retry-later"), { ...device(organizationId), ...input }, retry);
     },
     recover: (organizationId, turnId, input) =>
       call(turn(turnId, "recover"), { ...device(organizationId), ...input }, recoveryDecision),
-    async receipt(organizationId, input) {
-      await call(
-        "/agent-work/host/receipts",
-        { ...device(organizationId), ...input },
-        hostReceiptResult,
-      );
+    receipt(organizationId, input) {
+      return call("/agent-work/host/receipts", { ...device(organizationId), ...input }, receipt);
     },
-    async submitEpoch(organizationId, input) {
-      const result = await call(
+    submitEpoch(organizationId, input) {
+      return call(
         "/agent-work/host/items",
         { ...device(organizationId), source: "epoch", ...input },
-        hostSubmitResult,
+        created,
       );
-      return result.created;
     },
   };
 }

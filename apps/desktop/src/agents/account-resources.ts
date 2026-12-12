@@ -1,7 +1,7 @@
 import { createTranscriptRetention, type AgentWorkRuntime } from "@substrate/agent-host";
 import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
 
-import { Clock, Effect, Schema, Scope } from "effect";
+import { Effect, Schema, Scope } from "effect";
 
 class AccountResourceError extends Schema.TaggedError<
   AccountResourceError,
@@ -32,7 +32,6 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
     log: (message: string) => void;
   }) {
     const runSync = Effect.runSyncWith(yield* Effect.context());
-    const clock = yield* Clock.Clock;
     const store = yield* Effect.acquireRelease(accountCall(options.openStore), (store) =>
       Effect.sync(() => store.close()),
     );
@@ -47,8 +46,7 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
     const resetConnections = options.resetConnections;
     if (resetConnections) yield* Effect.addFinalizer(() => Effect.promise(resetConnections));
     const accountScope = yield* Effect.scope;
-    // Stop timers first, drain in-flight work next, then stop runtimes and close their store.
-    const work = yield* Scope.fork(accountScope, "parallel");
+    // Stop scheduled work and drain in-flight writes before closing the account store.
     const timers = yield* Scope.fork(accountScope, "parallel");
     const schedule = (task: Effect.Effect<void>) =>
       runSync(task.pipe(Effect.forkIn(timers, { startImmediately: true })));
@@ -69,34 +67,12 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
           Effect.uninterruptible,
         );
     }).pipe(Effect.forever, Effect.forkIn(timers, { startImmediately: true }));
-    const retention = yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        createTranscriptRetention({
-          store: {
-            events: {
-              pruneFinished: (...args) => {
-                const pending = store.events.pruneFinished(...args);
-                runSync(
-                  accountCall(() => pending).pipe(
-                    Effect.ignore,
-                    // SQLite work cannot be cancelled: keep the store open until it settles.
-                    Effect.uninterruptible,
-                    Effect.forkIn(work, { startImmediately: true }),
-                  ),
-                );
-                return pending;
-              },
-            },
-          },
-          later,
-          now: () => clock.currentTimeMillisUnsafe(),
-          liveTurnIds: () => [...runtimes.values()].flatMap((runtime) => runtime.liveTurnIds()),
-          log: options.log,
-        }),
-      ),
-      (retention) => Effect.sync(() => retention.stop()),
-    );
+    const retention = createTranscriptRetention({
+      store,
+      liveTurnIds: () => [...runtimes.values()].flatMap((runtime) => runtime.liveTurnIds()),
+      log: options.log,
+    });
 
-    return { store, runtimes, every, later, startRetention: () => void retention.start() };
+    return { store, runtimes, every, later, startRetention: () => schedule(retention) };
   },
 );

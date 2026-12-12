@@ -42,9 +42,9 @@ export function createRuntimeTimers(clock: Clock.Clock, timers: RuntimeTimers) {
         ).pipe(Effect.provideService(Scope.Scope, scope)),
       );
     },
-    close() {
+    close: Effect.suspend(() => {
       closed = true;
-      Effect.runSync(Scope.close(scope, Exit.void));
-    },
+      return Scope.close(scope, Exit.void);
+    }),
   };
 }

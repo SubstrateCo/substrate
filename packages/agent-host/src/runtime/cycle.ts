@@ -1,5 +1,5 @@
 import type { RuntimeWork } from "./work.ts";
-import { Effect, Fiber, Option, Queue } from "effect";
+import { Deferred, Effect, Option, Queue } from "effect";
 
 /** One active cycle and at most one follow-up, even when many hints arrive during a run. */
 export function createRuntimeCycle<E>(
@@ -9,22 +9,27 @@ export function createRuntimeCycle<E>(
   failure: string,
 ) {
   const pending = Effect.runSync(Queue.dropping<void>(1));
-  let running: Fiber.Fiber<void> | undefined;
+  let running: Deferred.Deferred<void> | undefined;
   const drain = Effect.gen(function* () {
     while (active() && Option.isSome(yield* Queue.poll(pending))) {
-      const current = work.fork(task, failure);
-      if (current) yield* Fiber.join(current);
+      yield* work.run(task, failure);
     }
   });
   return {
     wake() {
       if (!active()) return;
       Queue.offerUnsafe(pending, undefined);
-      if (!running || running.pollUnsafe()) {
-        running = work.fork(drain, failure);
-      }
+      if (running) return;
+      // A port can synchronously wake us before fork returns its fiber.
+      const done = Deferred.makeUnsafe<void>();
+      running = done;
+      const finish = () => {
+        running = undefined;
+        Deferred.doneUnsafe(done, Effect.void);
+      };
+      if (!work.fork(drain.pipe(Effect.ensuring(Effect.sync(finish))), failure)) finish();
     },
-    busy: () => running !== undefined && running.pollUnsafe() === undefined,
-    idle: Effect.suspend(() => (running ? Fiber.join(running) : Effect.void)),
+    busy: () => running !== undefined,
+    idle: Effect.suspend(() => (running ? Deferred.await(running) : Effect.void)),
   };
 }

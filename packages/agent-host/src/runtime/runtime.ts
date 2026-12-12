@@ -48,9 +48,6 @@ export function createAgentWorkRuntime(
   // Drain control work before native teardown; keep execution open for terminal events.
   const control = createRuntimeWork(base.log, clock);
   const execution = createRuntimeWork(base.log, clock);
-  let starting: Promise<void> | undefined;
-  let shuttingDown: Promise<void> | undefined;
-  let disposal: Promise<void> | undefined;
   let hinted: (() => void) | undefined;
   let reconciledAt = Number.NEGATIVE_INFINITY;
   let deliveredAt = Number.NEGATIVE_INFINITY;
@@ -105,7 +102,7 @@ export function createAgentWorkRuntime(
   let executor: ReturnType<typeof createTurnExecutor>;
   const requests = createRequestBridge(context, {
     report: (live, state) =>
-      void execution.run(
+      execution.fork(
         executor.progress(live, { attempt: live.attempt, state }),
         "Could not report agent request state.",
       ),
@@ -225,62 +222,59 @@ export function createAgentWorkRuntime(
     return now - deliveredAt >= liveBackstopMs;
   }
 
-  function deliver() {
-    if (!active()) return Promise.resolve();
+  const deliver = Effect.suspend(() => {
+    if (!active()) return Effect.void;
     deliveredAt = context.now();
-    return control.run(requests.deliver(), "Could not deliver agent answers.");
-  }
+    return requests.deliver();
+  });
+  const deliveryFailure = "Could not deliver agent answers.";
 
   function pump() {
     cycling.wake();
   }
 
-  function refreshSettings() {
-    if (!active()) return Promise.resolve();
-    return control.run(
-      epochs.refreshSettings(),
-      "Could not refresh agent sessions after a settings change.",
-    );
-  }
+  const refreshSettings = Effect.suspend(() => (active() ? epochs.refreshSettings() : Effect.void));
+  const refreshFailure = "Could not refresh agent sessions after a settings change.";
 
   function hint() {
     if (!active()) return;
     hinted ??= context.later(() => {
       hinted = undefined;
       pump();
-      if (requests.waiting()) void deliver();
+      if (requests.waiting()) control.fork(deliver, deliveryFailure);
     }, hintWindowMs);
   }
 
-  function dispose() {
-    stopped = true;
-    timers.close();
-    requests.dispose();
-    return (disposal ??= Effect.runPromise(
-      Effect.all([control.close, execution.close], { concurrency: "unbounded" }).pipe(
-        Effect.asVoid,
-      ),
-    ));
-  }
+  const dispose = Effect.runSync(
+    Effect.cached(
+      Effect.gen(function* () {
+        stopped = true;
+        yield* timers.close;
+        requests.dispose();
+        yield* Effect.all([control.close, execution.close], {
+          concurrency: "unbounded",
+          discard: true,
+        });
+      }),
+    ),
+  );
 
-  return {
-    start() {
-      if (!active()) return Promise.resolve();
-      return (starting ??= control.run(
+  const start = Effect.runSync(
+    Effect.cached(
+      control.run(
         Effect.gen(function* () {
           yield* runtimeCall(() => context.server.register(options.device)).pipe(
             Effect.catch(() => Effect.sync(() => context.log("Could not register this desktop."))),
           );
           if (!active()) return;
           yield* epochs.rotateOutdatedPolicy().pipe(Effect.ignore);
-          yield* runtimeCall(refreshSettings);
+          yield* control.run(refreshSettings, refreshFailure);
           if (!active()) return;
           timers.every(() => {
             if (!active()) return;
-            if (answersDue()) void deliver();
+            if (answersDue()) control.fork(deliver, deliveryFailure);
             if (!cycleDue()) {
-              if (!cycling.busy())
-                void control.run(reflect(), "Could not check agent memory reviews.");
+              if (!cycling.busy()) control.fork(reflect(), "Could not check agent memory reviews.");
               return;
             }
             pump();
@@ -289,39 +283,42 @@ export function createAgentWorkRuntime(
           yield* cycling.idle;
         }),
         "Could not start agent work.",
-      ));
-    },
-    dispose,
+      ),
+    ),
+  );
+
+  const shutdown = Effect.runSync(
+    Effect.cached(
+      Effect.gen(function* () {
+        draining = true;
+        executor.markStopping("retire");
+        yield* timers.close;
+        yield* control.close;
+        executor.markStopping("retire");
+        yield* executor.end([...executor.live.keys()], "retire", () =>
+          runtimeCall(() => context.harness.closeOrganization(org)).pipe(
+            Effect.catch(() =>
+              Effect.sync(() => context.log("Could not close the organization's agent sessions.")),
+            ),
+          ),
+        );
+        yield* execution.close;
+        yield* receipts.flush();
+        yield* executor.reportEnds();
+      }).pipe(Effect.ensuring(dispose), Effect.orDie),
+    ),
+  );
+
+  return {
+    start: () => runRuntime(active() ? start : Effect.void),
+    dispose: () => runRuntime(dispose),
     /**
      * When the organization or account changes: interrupt and close this organization's native
      * sessions and end their turns. The controller may already serve the new organization, so
      * the sessions close through closeOrganization, not through session commands. Their work
      * resumes when the organization is active again.
      */
-    shutdown() {
-      if (shuttingDown) return shuttingDown;
-      draining = true;
-      executor.markStopping("retire");
-      timers.close();
-      return (shuttingDown = Effect.runPromise(
-        Effect.gen(function* () {
-          yield* control.close;
-          executor.markStopping("retire");
-          yield* executor.end([...executor.live.keys()], "retire", () =>
-            runtimeCall(() => context.harness.closeOrganization(org)).pipe(
-              Effect.catch(() =>
-                Effect.sync(() =>
-                  context.log("Could not close the organization's agent sessions."),
-                ),
-              ),
-            ),
-          );
-          yield* execution.close;
-          yield* receipts.flush();
-          yield* executor.reportEnds();
-        }).pipe(Effect.ensuring(Effect.promise(dispose)), Effect.orDie),
-      ));
-    },
+    shutdown: () => runRuntime(shutdown),
     /**
      * Agents changed, or hints may have been missed: the next turn synchronizes the harness, and
      * sessions of agents whose apps changed rotate.
@@ -329,7 +326,7 @@ export function createAgentWorkRuntime(
     agentsChanged() {
       if (!active()) return;
       executor.unsynchronize();
-      void refreshSettings();
+      control.fork(refreshSettings, refreshFailure);
     },
     /** Reconnects and session or app changes run the cycle, and deliver answers, at once. */
     sync(options: { agentsChanged?: boolean } = {}) {
@@ -337,10 +334,10 @@ export function createAgentWorkRuntime(
         Effect.gen(function* () {
           if (!active()) return;
           if (options.agentsChanged) executor.unsynchronize();
-          yield* runtimeCall(refreshSettings);
+          yield* control.run(refreshSettings, refreshFailure);
           pump();
           yield* cycling.idle;
-          yield* runtimeCall(deliver);
+          yield* control.run(deliver, deliveryFailure);
         }),
       );
     },
@@ -444,19 +441,29 @@ export function createAgentWorkRuntime(
         }),
       );
     },
-    async turnRuns(turnId: string) {
-      return (await context.store.turnRuns.forTurn(org, turnId)).map(turnRunView);
+    turnRuns(turnId: string) {
+      return runRuntime(
+        runtimeCall(() => context.store.turnRuns.forTurn(org, turnId)).pipe(
+          Effect.map((rows) => rows.map(turnRunView)),
+        ),
+      );
     },
-    async homedAgents(): Promise<AgentHomedHere[]> {
+    homedAgents(): Promise<AgentHomedHere[]> {
       const live = [...executor.live.values()];
-      return (await context.agents.all())
-        .filter((agent) => agent.home)
-        .map((agent) => ({
-          userAgentId: agent.id,
-          liveTurnIds: live.flatMap((state) =>
-            state.userAgentId === agent.id ? [state.turnId] : [],
+      return runRuntime(
+        runtimeCall(() => context.agents.all()).pipe(
+          Effect.map((agents) =>
+            agents
+              .filter((agent) => agent.home)
+              .map((agent) => ({
+                userAgentId: agent.id,
+                liveTurnIds: live.flatMap((state) =>
+                  state.userAgentId === agent.id ? [state.turnId] : [],
+                ),
+              })),
           ),
-        }));
+        ),
+      );
     },
     liveTurnIds: () => [...executor.live.keys()],
   };

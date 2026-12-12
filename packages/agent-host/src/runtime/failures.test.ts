@@ -8,6 +8,7 @@ import {
 } from "./failures.ts";
 import { RuntimeWorkError } from "./work.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 test("server codes map to outage, released and definitive failures", () => {
   const outage = agentWorkFailure("RATE_LIMITED", "Try again later.", 30);
@@ -84,9 +85,9 @@ test("classification unwraps runtime work errors to the coded cause", () => {
 });
 
 test("retry delay backs off exponentially, caps, and honours retry-after", () => {
-  expect([1, 2, 3, 4, 5, 6, 7, 8].map((attempts) => retryDelayMs(attempts, 0))).toEqual([
-    5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000,
-  ]);
-  expect(retryDelayMs(1, 30)).toBe(30_000);
-  expect(retryDelayMs(2, 5)).toBe(10_000);
+  expect(
+    [1, 2, 3, 4, 5, 6, 7, 8].map((attempts) => Effect.runSync(retryDelayMs(attempts, 0))),
+  ).toEqual([5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000]);
+  expect(Effect.runSync(retryDelayMs(1, 30))).toBe(30_000);
+  expect(Effect.runSync(retryDelayMs(2, 5))).toBe(10_000);
 });

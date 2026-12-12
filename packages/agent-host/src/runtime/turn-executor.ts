@@ -270,7 +270,7 @@ export function createTurnExecutor(
     }
     const retryAfterSeconds =
       failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0;
-    const delay = retryDelayMs(failures.attempts, retryAfterSeconds);
+    const delay = yield* retryDelayMs(failures.attempts, retryAfterSeconds);
     const result = yield* runtimeCall(() =>
       context.host.retryLater(org, turn.turnId, { attempt: turn.attempt, delayMs: delay }),
     ).pipe(Effect.catch(() => Effect.succeed("kept" as const)));
@@ -972,16 +972,8 @@ export function createTurnExecutor(
       ),
     );
     if (!started) return false;
-    deps.schedule(
-      Effect.sleep(replyRecoveryMs).pipe(
-        Effect.raceFirst(Deferred.await(state.ended)),
-        Effect.andThen(
-          Effect.sync(() => {
-            if (live.get(state.turnId) === state)
-              state.events.run(expireReply(state), "Could not end an unanswered agent turn.");
-          }),
-        ),
-      ),
+    scheduleDeadline(state, replyRecoveryMs, () =>
+      state.events.run(expireReply(state), "Could not end an unanswered agent turn."),
     );
     return true;
   });
@@ -1198,6 +1190,20 @@ export function createTurnExecutor(
     }
   });
 
+  function scheduleDeadline(state: LiveTurn, delay: number, expire: () => void) {
+    return deps.schedule(
+      Deferred.await(state.ended).pipe(
+        Effect.timeoutOrElse({
+          duration: delay,
+          orElse: () =>
+            Effect.sync(() => {
+              if (live.get(state.turnId) === state) expire();
+            }),
+        }),
+      ),
+    );
+  }
+
   const requestStop = Effect.fn("agentHost.requestStop")(function* (
     turnId: string,
     interruption: TurnInterruption,
@@ -1209,17 +1215,10 @@ export function createTurnExecutor(
     }
     if (state.stopping) return;
     state.stopping = interruption;
-    const cancel = deps.schedule(
-      Effect.sleep(stopTimeoutMs).pipe(
-        Effect.raceFirst(Deferred.await(state.ended)),
-        Effect.andThen(
-          Effect.sync(() => {
-            if (context.transportAvailable() && live.get(turnId) === state)
-              deps.work.fork(end([turnId], interruption), "Could not end a stopped agent turn.");
-          }),
-        ),
-      ),
-    );
+    const cancel = scheduleDeadline(state, stopTimeoutMs, () => {
+      if (context.transportAvailable())
+        deps.work.fork(end([turnId], interruption), "Could not end a stopped agent turn.");
+    });
     if ((yield* interrupt(turnId)) === "gone") {
       cancel();
       yield* abandon(turnId, { status: "interrupted" });

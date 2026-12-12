@@ -1,8 +1,8 @@
 import { turnTranscriptRetentionMs } from "@substrate/contracts/agent-work/desktop";
 
-import type { HostStore, RuntimeTimers } from "../ports.ts";
+import type { HostStore } from "../ports.ts";
 import { runtimeCall } from "./work.ts";
-import { Effect, Result } from "effect";
+import { Clock, Effect, Result } from "effect";
 
 const day = 24 * 60 * 60_000;
 /** Owner decision D7: local turn logs go 90 days after the turn finished. */
@@ -17,46 +17,29 @@ const maximumTimerMs = 20 * day;
  * once when the host starts, then with one timer at the time the next turn end crosses the
  * cutoff, at most once a day. Live turns are kept.
  */
-export function createTranscriptRetention(options: {
-  store: { events: Pick<HostStore["events"], "pruneFinished"> };
-  later: RuntimeTimers["later"];
-  now: () => number;
-  /** Turns that run here now. */
-  liveTurnIds: () => string[];
-  log: (message: string) => void;
-}) {
-  let cancel: (() => void) | undefined;
-  let stopped = false;
-
-  function schedule(dueAt: number) {
-    if (stopped) return;
-    const delay = Math.min(Math.max(dueAt - options.now(), minimumIntervalMs), maximumTimerMs);
-    cancel = options.later(() => void Effect.runPromise(prune), delay);
-  }
-
-  const prune = Effect.gen(function* () {
-    cancel = undefined;
-    if (stopped) return;
-    const now = options.now();
+export const createTranscriptRetention = Effect.fn("agentHost.transcriptRetention")(
+  function* (options: {
+    store: { events: Pick<HostStore["events"], "pruneFinished"> };
+    /** Turns that run here now. */
+    liveTurnIds: () => string[];
+    log: (message: string) => void;
+  }) {
+    const now = yield* Clock.currentTimeMillis;
+    // SQLite cannot cancel an accepted prune. Drain it before the account store closes.
     const result = yield* Effect.result(
       runtimeCall(() =>
         options.store.events.pruneFinished(now - transcriptRetentionMs, options.liveTurnIds()),
-      ),
+      ).pipe(Effect.uninterruptible),
     );
     if (Result.isFailure(result)) {
       options.log("Could not remove old agent turn logs.");
       // Try again in a day.
-      schedule(now);
+      yield* Effect.sleep(minimumIntervalMs);
       return;
     }
-    schedule((result.success.nextFinishedAt ?? now) + transcriptRetentionMs);
-  });
-
-  return {
-    start: () => Effect.runPromise(prune),
-    stop() {
-      stopped = true;
-      cancel?.();
-    },
-  };
-}
+    const dueAt = (result.success.nextFinishedAt ?? now) + transcriptRetentionMs;
+    const delay = dueAt - (yield* Clock.currentTimeMillis);
+    yield* Effect.sleep(Math.min(Math.max(delay, minimumIntervalMs), maximumTimerMs));
+  },
+  (task) => Effect.forever(task),
+);

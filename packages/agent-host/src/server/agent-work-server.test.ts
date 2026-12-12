@@ -11,8 +11,10 @@ import {
   AgentWorkReleasedError,
 } from "../runtime/failures.ts";
 import { runtimeFixture } from "../runtime/test-support.ts";
-import { createServerCall } from "./agent-work-server.ts";
+import { createServerCall, createServerRequest } from "./agent-work-server.ts";
 import { expect, spyOn, test } from "bun:test";
+import { Effect, Fiber, Result } from "effect";
+import { TestClock } from "effect/testing";
 import { rejects } from "node:assert/strict";
 import { z } from "zod";
 
@@ -119,67 +121,46 @@ test.each(["UNAUTHENTICATED", "FORBIDDEN", "WORKSPACE_CHANGED", "NOT_FOUND"])(
 test.each(["headers", "body"] as const)(
   "a stalled response %s times out as a retryable network failure",
   async (phase) => {
-    const controller = new AbortController();
-    const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
     let signal: AbortSignal | null | undefined;
-    const waiting = Promise.withResolvers<void>();
-    const call = createServerCall({
+    const request = createServerRequest({
       backend: "https://example.test",
       fetchAPI: async (_url, init) => {
+        if (signal) {
+          init.signal?.throwIfAborted();
+          return Response.json({ success: true, data: { ready: true } });
+        }
         signal = init.signal;
-        const stalled = new Promise<never>((_resolve, reject) => {
-          signal?.addEventListener("abort", () => reject(signal?.reason), { once: true });
-        });
-        waiting.resolve();
+        // Even a transport that ignores abort must release the host cycle.
+        const stalled = new Promise<never>(() => {});
         if (phase === "headers") return stalled;
         const response = new Response();
         spyOn(response, "json").mockReturnValue(stalled);
         return response;
       },
     });
-    try {
-      const pending = call("/agent-work/host/sync", {}, z.unknown());
-      const rejected = rejects(pending, AgentWorkOutageError);
-      await waiting.promise;
-      controller.abort(new DOMException("Timed out", "TimeoutError"));
-      // Reject immediately if no deadline was supplied, rather than hanging the test.
-      expect(signal).toBe(controller.signal);
-      await rejected;
-    } finally {
-      timeout.mockRestore();
-    }
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const call = request("/agent-work/host/sync", {}, z.object({ ready: z.boolean() }));
+        const pending = yield* Effect.result(call).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* TestClock.adjust(29_999);
+        expect(signal?.aborted).toBe(false);
+        yield* TestClock.adjust(1);
+        const outcome = yield* Fiber.join(pending);
+        if (Result.isSuccess(outcome)) throw new Error("Expected a timeout");
+        expect(outcome.failure).toBeInstanceOf(AgentWorkOutageError);
+        expect(outcome.failure).toMatchObject({ code: "TIMEOUT" });
+        expect(signal?.aborted).toBe(true);
+        expect(yield* call).toEqual({ ready: true });
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
   },
 );
 
-test("a request after a timeout can succeed with a fresh deadline", async () => {
-  const controller = new AbortController();
-  controller.abort(new DOMException("Timed out", "TimeoutError"));
-  const timeout = spyOn(AbortSignal, "timeout")
-    .mockReturnValueOnce(controller.signal)
-    .mockReturnValue(new AbortController().signal);
-  const call = createServerCall({
-    backend: "https://example.test",
-    fetchAPI: async (_url, init) => {
-      init.signal?.throwIfAborted();
-      return Response.json({ success: true, data: { ready: true } });
-    },
-  });
-  try {
-    await rejects(call("/agent-work/host/reconcile", {}, z.unknown()), AgentWorkOutageError);
-    expect(await call("/agent-work/host/reconcile", {}, z.object({ ready: z.boolean() }))).toEqual({
-      ready: true,
-    });
-  } finally {
-    timeout.mockRestore();
-  }
-});
-
 test("a stalled reconciliation releases the host cycle so a queued follow-up can start", async () => {
   const f = await runtimeFixture();
-  const controller = new AbortController();
-  const timeout = spyOn(AbortSignal, "timeout")
-    .mockReturnValueOnce(controller.signal)
-    .mockReturnValue(new AbortController().signal);
+  const pending = Promise.withResolvers<Response>();
   try {
     await f.runtime.start();
     const first = await f.message({ body: "Hi" });
@@ -188,13 +169,8 @@ test("a stalled reconciliation releases the host cycle so a queued follow-up can
     let stalled = true;
     const call = createServerCall({
       backend: "https://example.test",
-      fetchAPI: async (_url, init) => {
-        if (stalled)
-          return new Promise<Response>((_resolve, reject) => {
-            init.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
-              once: true,
-            });
-          });
+      fetchAPI: async () => {
+        if (stalled) return pending.promise;
         return Response.json({ success: true, data: null });
       },
     });
@@ -211,12 +187,12 @@ test("a stalled reconciliation releases the host cycle so a queued follow-up can
     await f.tick();
     expect(f.turns().map((entry) => entry.context.turnId)).not.toContain(queued.turn.id);
     stalled = false;
-    controller.abort(new DOMException("Timed out", "TimeoutError"));
+    pending.reject(new TypeError("Network unavailable"));
     await f.settle();
     await f.tick();
     expect(f.turns().map((entry) => entry.context.turnId)).toContain(queued.turn.id);
   } finally {
-    timeout.mockRestore();
+    pending.resolve(Response.json({ success: true, data: null }));
     await f.close();
   }
 });
