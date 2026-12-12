@@ -2,7 +2,9 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
 import { measureDatabaseWork } from "../../../measurement";
+import { agentWorkFixture } from "../../../testing/agent-work/agent-work";
 import { setupDatabase } from "../../../testing/database/database";
+import { createFeedService } from "../../notifications/service";
 import { createMessagingService } from "../service";
 import { endHeldViews, extendHeldViews, heldViewingSeconds } from "./held-views";
 import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
@@ -93,6 +95,29 @@ test("an ended or expired lease stays ended: later messages are unread and alert
   expect(lapsed.hints).toContainEqual(bobAlert());
   expect(await f.messaging("bob").unreadCounts()).toMatchObject([
     { firstUnreadMessageId: lapsed.result.id },
+  ]);
+});
+
+test("after the workspace releases its view, an agent DM alerts its owner and stays unread", async () => {
+  const { alice, agentIdentity, dm, owner } = await agentWorkFixture(f);
+  const prompt = await alice.sendMessage(dm.id, "Check the report");
+  await alice.markRead(dm.id, prompt.id, { viewing: true });
+  expect(await endHeldViews(f.db, [{ actorEntityId: f.alice, conversationId: dm.id }])).toBe(1);
+  const reply = await commit(f.db, (tx) =>
+    createMessagingService(tx, agentIdentity).sendMessage(dm.id, "Report ready"),
+  );
+  expect(reply.hints).toContainEqual({
+    audience: realtimeKeys.actor(f.orgA, f.alice),
+    domain: "notifications",
+  });
+  expect(await alice.unreadCounts()).toMatchObject([{ firstUnreadMessageId: reply.result.id }]);
+  expect(await createFeedService(f.db, owner).list()).toMatchObject([
+    {
+      conversationId: dm.id,
+      messageId: reply.result.id,
+      readAt: null,
+      alert: true,
+    },
   ]);
 });
 

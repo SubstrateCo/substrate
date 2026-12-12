@@ -99,6 +99,7 @@ function RealtimeConnectionContent({
     let socketStatus: RealtimeStatus = "connecting";
     const relay = relayed ? undefined : createRealtimeRelaySource(() => socketStatus);
     const detachPresence = presence?.attach(bridge);
+    presence?.setHidden(document.hidden);
     // The relayed meeting window shows no conversation, so it tells the server nothing.
     const setViewing = bridge.setViewing?.bind(bridge);
     const detachViewing = setViewing
@@ -168,6 +169,7 @@ function RealtimeConnectionContent({
       }
     });
     const onVisibility = () => {
+      presence?.setHidden(document.hidden);
       if (document.visibilityState === "visible") returning.back();
       else returning.leave();
     };
