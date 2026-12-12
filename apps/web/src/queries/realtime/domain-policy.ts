@@ -132,7 +132,9 @@ const domainPolicy = {
   },
   "agent-work": {
     targets: ({ organizationId, scope, workOrganizationId }, userId) => {
-      if (workOrganizationId && workOrganizationId !== organizationId) return [];
+      // Activity includes owner-only device counts across workspaces.
+      if (organizationId && workOrganizationId && workOrganizationId !== organizationId)
+        return [{ queryKey: [...queryKeys.agentWork(userId, organizationId), "activity"] }];
       if ((scope === "activity" || scope === "host") && organizationId)
         return queryKeys
           .agentWorkActivityViews(userId, organizationId)

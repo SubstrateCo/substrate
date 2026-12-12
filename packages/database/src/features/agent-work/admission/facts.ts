@@ -1,18 +1,17 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import { liveTurnStatuses, parseSessionKey, sessionKeys } from "@substrate/contracts/agent-work";
-import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { messageReferences } from "../../../core/text/references";
-import { userAgentTriggers } from "../../agents/triggers.schema";
 import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
+import { createMessagingService } from "../../messaging/service";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
+import { runWorkflow, step, type WorkFailure } from "../workflow";
 import type {
   AdmissionInput,
   MessageTrigger,
@@ -20,167 +19,199 @@ import type {
   RequestTrigger,
   ThreadTurnFacts,
 } from "./admission";
+import { mentionedAgents, type RoutedMessage } from "./messages/addressing";
 import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { Effect } from "effect";
 
 const passiveThread = (trigger: MessageTrigger) =>
   trigger.message.threadId !== null && !isDirectConversation(trigger.conversationKind);
 
-async function threadTurns(db: DatabaseExecutor, rootId: string, userAgentIds: string[]) {
-  const rows = await db
-    .select({
-      userAgentId: agentTurns.userAgentId,
-      id: agentTurns.id,
-      kind: agentTurns.kind,
-      status: agentTurns.status,
-      handoff: agentTurns.handoff,
-      since: sql<Date>`coalesce(${agentTurns.startedAt}, ${agentTurns.createdAt})`.mapWith(
-        agentTurns.createdAt,
-      ),
-      passiveBatches: sql<number>`(
+const threadTurns = Effect.fn("threadTurns")(function* (
+  db: DatabaseExecutor,
+  rootId: string,
+  userAgentIds: string[],
+) {
+  const rows = yield* step(() =>
+    db
+      .select({
+        userAgentId: agentTurns.userAgentId,
+        id: agentTurns.id,
+        kind: agentTurns.kind,
+        status: agentTurns.status,
+        handoff: agentTurns.handoff,
+        since: sql<Date>`coalesce(${agentTurns.startedAt}, ${agentTurns.createdAt})`.mapWith(
+          agentTurns.createdAt,
+        ),
+        passiveBatches: sql<number>`(
         select count(*) from ${agentWorkItems}
         where ${agentWorkItems.turnId} = ${agentTurns.id} and ${agentWorkItems.source} = 'thread_context'
       )`.mapWith(Number),
-    })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .where(
-      and(
-        inArray(agentTurns.userAgentId, userAgentIds),
-        eq(agentSessions.key, sessionKeys.thread(rootId)),
-        inArray(agentTurns.status, [...liveTurnStatuses]),
+      })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .where(
+        and(
+          inArray(agentTurns.userAgentId, userAgentIds),
+          eq(agentSessions.key, sessionKeys.thread(rootId)),
+          inArray(agentTurns.status, [...liveTurnStatuses]),
+        ),
       ),
-    );
+  );
   return new Map<string, ThreadTurnFacts>(
     rows.map(({ userAgentId, ...turn }) => [userAgentId, turn]),
   );
-}
+});
 
-export async function messageInputs(
+export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
   db: DatabaseExecutor,
-  trigger: MessageTrigger,
-): Promise<Extract<AdmissionInput, { type: "message" }>[]> {
+  trigger: RoutedMessage,
+): Effect.fn.Return<Extract<AdmissionInput, { type: "message" }>[], WorkFailure> {
   const { author, message } = trigger;
   const passive = passiveThread(trigger);
   if (author.kind === "agent" && !passive) return [];
-  const rows = await db
-    .select({
-      actorId: actors.entityId,
-      organizationId: actors.organizationId,
-      userAgentId: userAgents.id,
-      ownerUserId: userAgents.userId,
-      disabled: sql<AgentTriggerKind[]>`coalesce((
-        select array_agg(${userAgentTriggers.kind}) from ${userAgentTriggers}
-        where ${userAgentTriggers.userAgentId} = ${userAgents.id} and not ${userAgentTriggers.enabled}
-      ), '{}')`,
-    })
-    .from(messagingParticipants)
-    .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .where(
-      and(
-        liveAgentMember(message.conversationId),
-        trigger.conversationKind === "discussion"
-          ? exists(
-              db
-                .select({ id: messagingConversations.id })
-                .from(messagingConversations)
-                .where(
-                  and(
-                    eq(messagingConversations.id, message.conversationId),
-                    visibleConversations(db, {
-                      userId: userAgents.userId,
-                      organizationId: actors.organizationId,
-                    }),
+  const rows = yield* step(() =>
+    db
+      .select({
+        actorId: actors.entityId,
+        organizationId: actors.organizationId,
+        userAgentId: userAgents.id,
+        ownerUserId: userAgents.userId,
+        activity: userAgents.activity,
+      })
+      .from(messagingParticipants)
+      .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
+      .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      .where(
+        and(
+          liveAgentMember(message.conversationId),
+          trigger.implicitActorId ? eq(actors.entityId, trigger.implicitActorId) : undefined,
+          trigger.conversationKind === "discussion"
+            ? exists(
+                db
+                  .select({ id: messagingConversations.id })
+                  .from(messagingConversations)
+                  .where(
+                    and(
+                      eq(messagingConversations.id, message.conversationId),
+                      visibleConversations(db, {
+                        userId: userAgents.userId,
+                        organizationId: actors.organizationId,
+                      }),
+                    ),
                   ),
-                ),
-            )
-          : undefined,
-        eq(actors.organizationId, trigger.organizationId),
-        author.kind === "agent" ? ne(actors.entityId, author.actorEntityId) : undefined,
-        author.kind === "human" && !passive ? eq(userAgents.userId, author.userId) : undefined,
+              )
+            : undefined,
+          eq(actors.organizationId, trigger.organizationId),
+          author.kind === "agent" ? ne(actors.entityId, author.actorEntityId) : undefined,
+          author.kind === "human" && !passive ? eq(userAgents.userId, author.userId) : undefined,
+        ),
       ),
-    );
+  );
   if (!rows.length) return [];
+  const mentioned = mentionedAgents(message.body);
   const turns =
-    passive && message.threadId
-      ? await threadTurns(
+    passive &&
+    message.threadId &&
+    !trigger.addressing &&
+    !trigger.implicitActorId &&
+    !(author.kind === "human" && mentioned.size)
+      ? yield* threadTurns(
           db,
           message.threadId,
           rows.map((row) => row.userAgentId),
         )
       : new Map<string, ThreadTurnFacts>();
-  const mentioned = new Set(
-    messageReferences(message.body)
-      .filter((reference) => reference.kind === "agent")
-      .map((reference) => reference.id),
-  );
-  return rows.map(({ disabled, ...agent }) => ({
+  return rows.map(({ activity, ...agent }) => ({
     type: "message",
     trigger,
     facts: {
       agent,
-      mentioned: mentioned.has(agent.actorId),
-      disabled,
+      mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
+      addressing: trigger.addressing,
+      disabled: activity === "request" ? ["thread_reply"] : [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },
   }));
+});
+
+export function messageInputs(...args: Parameters<typeof messageInputsEffect>) {
+  return runWorkflow(messageInputsEffect(...args));
 }
 
 /** The responsible agent, and its owner's DM when its owner made the change. */
-export async function recordInputs(
+export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
   db: DatabaseExecutor,
   trigger: RecordTrigger,
-): Promise<Extract<AdmissionInput, { type: "record" }>[]> {
+): Effect.fn.Return<Extract<AdmissionInput, { type: "record" }>[], WorkFailure> {
   const { changedBy, responsible: agent } = trigger;
   const byOwner = changedBy.kind === "human" && changedBy.userId === agent.ownerUserId;
-  const conversationId = byOwner ? await ownerDirectMessage(db, agent) : null;
+  let conversationId = byOwner ? yield* ownerDirectMessageEffect(db, agent) : null;
+  if (byOwner && !conversationId && trigger.entity.type === "task") {
+    const dm = yield* step(() =>
+      createMessagingService(db, {
+        userId: agent.ownerUserId,
+        organizationId: agent.organizationId,
+      }).createConversation({ kind: "agent_dm", agentIds: [agent.userAgentId] }),
+    );
+    conversationId = dm.id;
+  }
   const place = conversationId ? { conversationId, threadId: null } : null;
   return [{ type: "record", trigger, facts: { agent, place } }];
+});
+
+export function recordInputs(...args: Parameters<typeof recordInputsEffect>) {
+  return runWorkflow(recordInputsEffect(...args));
 }
 
 /**
  * The owner's existing DM with their agent. Admission only reads it: opening a conversation is not
  * a side effect of someone's record write.
  */
-export async function ownerDirectMessage(
+export const ownerDirectMessageEffect = Effect.fn("ownerDirectMessageEffect")(function* (
   db: DatabaseExecutor,
   agent: Pick<RecordTrigger["responsible"], "actorId" | "organizationId" | "ownerUserId">,
 ) {
   const owner = alias(messagingParticipants, "owner_participant");
   const ownerActor = alias(actors, "owner_actor");
-  const [row] = await db
-    .select({ id: messagingConversations.id })
-    .from(messagingConversations)
-    .innerJoin(
-      messagingParticipants,
-      and(
-        eq(messagingParticipants.conversationId, messagingConversations.id),
-        eq(messagingParticipants.actorEntityId, agent.actorId),
-        isNull(messagingParticipants.leftAt),
-      ),
-    )
-    .innerJoin(
-      owner,
-      and(eq(owner.conversationId, messagingConversations.id), isNull(owner.leftAt)),
-    )
-    .innerJoin(
-      ownerActor,
-      and(
-        eq(ownerActor.organizationId, agent.organizationId),
-        eq(ownerActor.entityId, owner.actorEntityId),
-        eq(ownerActor.userId, agent.ownerUserId),
-      ),
-    )
-    .where(
-      and(
-        eq(messagingConversations.kind, "agent_dm"),
-        eq(messagingConversations.organizationId, agent.organizationId),
-      ),
-    )
-    .orderBy(asc(messagingConversations.createdAt))
-    .limit(1);
+  const [row] = yield* step(() =>
+    db
+      .select({ id: messagingConversations.id })
+      .from(messagingConversations)
+      .innerJoin(
+        messagingParticipants,
+        and(
+          eq(messagingParticipants.conversationId, messagingConversations.id),
+          eq(messagingParticipants.actorEntityId, agent.actorId),
+          isNull(messagingParticipants.leftAt),
+        ),
+      )
+      .innerJoin(
+        owner,
+        and(eq(owner.conversationId, messagingConversations.id), isNull(owner.leftAt)),
+      )
+      .innerJoin(
+        ownerActor,
+        and(
+          eq(ownerActor.organizationId, agent.organizationId),
+          eq(ownerActor.entityId, owner.actorEntityId),
+          eq(ownerActor.userId, agent.ownerUserId),
+        ),
+      )
+      .where(
+        and(
+          eq(messagingConversations.kind, "agent_dm"),
+          eq(messagingConversations.organizationId, agent.organizationId),
+        ),
+      )
+      .orderBy(asc(messagingConversations.createdAt))
+      .limit(1),
+  );
   return row?.id ?? null;
+});
+
+export function ownerDirectMessage(...args: Parameters<typeof ownerDirectMessageEffect>) {
+  return runWorkflow(ownerDirectMessageEffect(...args));
 }
 
 export function requestPlace(trigger: RequestTrigger): TurnPlace | null {

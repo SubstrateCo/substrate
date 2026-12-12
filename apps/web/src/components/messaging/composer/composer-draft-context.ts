@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 
 import type { createDraftStore } from "./draft-store";
+import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 
 /** The draft of a conversation's composer, or of one of its threads. */
 export function composerDraftKey(
@@ -13,15 +14,22 @@ export function composerDraftKey(
 
 /** Writes a conversation's draft, which its composer shows when it opens. */
 export function useWriteComposerDraft(organizationId: string) {
-  const drafts = useComposerDrafts();
+  const drafts = useContext(ComposerDrafts);
+  if (!drafts) throw new Error("useWriteComposerDraft requires ComposerDraftProvider");
   return (conversationId: string, body: string) =>
     drafts.set(composerDraftKey(organizationId, conversationId), body);
 }
 
-export const ComposerDrafts = createContext<ReturnType<typeof createDraftStore> | null>(null);
-
-export function useComposerDrafts() {
-  const drafts = useContext(ComposerDrafts);
-  if (!drafts) throw new Error("Composer requires ComposerDraftProvider");
-  return drafts;
-}
+export const ComposerDrafts = createContext<Pick<
+  ReturnType<typeof createDraftStore>,
+  "get" | "set" | "capture" | "clear" | "subscribe"
+> | null>(null);
+export const ComposerDraftReferences = createContext<Map<string, WorkspaceReference[]> | null>(
+  null,
+);
+export const ComposerSendRequests = createContext<Map<string, { id: string; body: string }> | null>(
+  null,
+);
+export const ComposerDraftPersistence = createContext<((key: string) => Promise<boolean>) | null>(
+  null,
+);

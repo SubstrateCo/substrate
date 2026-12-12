@@ -153,7 +153,7 @@ test("other members cannot see or assign a user's local agent, but see it on ass
       entityId: actor.entityId,
       name: "Assistant",
       type: "agent",
-      assignable: false,
+      assignable: owner === alice,
       email: null,
       image: null,
       avatar: "100000",

@@ -26,6 +26,7 @@ const parent = {
   archivedAt: "2026-12-01",
 };
 let detail: ProjectDetail;
+const loadedProject = mock(() => ({ resource: { data: detail } }));
 let sectionsPending = false;
 const parentReads: string[][] = [];
 const router = await import("@tanstack/react-router");
@@ -37,7 +38,7 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
 }));
 await mock.module("@/queries/tasks/use-project", () => ({
-  useLoadedProject: () => ({ resource: { data: detail } }),
+  useLoadedProject: loadedProject,
 }));
 await mock.module("@/queries/records/detail-readiness", () => ({
   useRecordSectionsPending: () => sectionsPending,
@@ -132,10 +133,11 @@ await mock.module("@/api/tasks/requests", () => ({
 }));
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
-const { TaskDetail } = await import("./task-detail");
+const { TaskDetail, TaskDetailContent } = await import("./task-detail");
 const { TaskLinks } = await import("../links/task-links");
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 function setup() {
+  loadedProject.mockClear();
   sectionsPending = false;
   parentReads.length = 0;
   detail = {
@@ -217,15 +219,53 @@ test("archived task links retain cached relations but offer no editing until res
       blocking: true,
     },
   ];
-  const ui = render(f.wrap(<TaskLinks task={{ ...task, archivedAt: "2026-12-01" }} />));
+  const ui = render(
+    f.wrap(<TaskLinks task={{ ...task, archivedAt: "2026-12-01" }} detail={detail} />),
+  );
   try {
     expect(ui.getByText("Dependency")).toBeDefined();
     expect(ui.queryByRole("button", { name: "Link a task" })).toBeNull();
     expect(ui.queryByRole("button", { name: "Unlink Dependency" })).toBeNull();
-    ui.rerender(f.wrap(<TaskLinks task={task} />));
+    ui.rerender(f.wrap(<TaskLinks task={task} detail={detail} />));
     expect(ui.getByText("Dependency")).toBeDefined();
     expect(ui.getAllByRole("button", { name: "Link a task" }).length).toBeGreaterThan(0);
     expect(ui.getByRole("button", { name: "Unlink Dependency" })).toBeDefined();
+  } finally {
+    ui.unmount();
+    f.client.clear();
+  }
+});
+
+test("task-local inspector content and linked tasks do not load the full project", async () => {
+  const f = setup();
+  const select = mock(() => {});
+  const local = {
+    project: detail.project,
+    level: detail.level,
+    currentActorEntityId: "actor",
+    actors: detail.actors,
+    tasks: [task, parent],
+    links: detail.links,
+  };
+  const ui = render(
+    f.wrap(
+      <TaskDetailContent
+        detail={local}
+        task={task}
+        taskId={task.entityId}
+        projectEntityId="project"
+        visible
+        onSelectTask={select}
+      />,
+    ),
+  );
+  try {
+    await act(settle);
+    expect(loadedProject).not.toHaveBeenCalled();
+    expect(parentReads).toEqual([]);
+    fireEvent.click(ui.getByRole("button", { name: "Archived parent" }));
+    expect(select).toHaveBeenCalledWith("parent");
+    expect(ui.getByRole("heading", { name: "Child" })).toBeDefined();
   } finally {
     ui.unmount();
     f.client.clear();

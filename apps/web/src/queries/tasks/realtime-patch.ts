@@ -69,12 +69,17 @@ export function createProjectPatcher({
       for (const waiter of waiters) waiter.resolve(false);
       return;
     }
+    const latest = Math.max(...waiters.map((waiter) => waiter.at));
+    // A successful detail read during the batch delay already covers every queued hint.
+    if (query?.state.status === "success" && readStartedAfter(query, latest)) {
+      for (const waiter of waiters) waiter.resolve(true);
+      return;
+    }
     try {
       const read = await load({
         data: { organizationId, projectEntityId: projectId, taskEntityIds: ids },
       });
       const current = client.getQueryCache().find({ queryKey: key, exact: true });
-      const latest = Math.max(...waiters.map((waiter) => waiter.at));
       if (!current || current.state.data === undefined) applied = true;
       else if (readStartedAfter(current, latest)) applied = true;
       else if (current === query && unchangedSince(current, updates)) {

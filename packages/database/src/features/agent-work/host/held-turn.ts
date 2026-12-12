@@ -6,7 +6,7 @@ import { AccessDeniedError, ConflictError } from "../../../errors";
 import { homedAgentIds } from "../device/device";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { and, eq, inArray, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, type SQL } from "drizzle-orm";
 
 export type TurnRow = typeof agentTurns.$inferSelect;
 export const liveStatuses = [...liveTurnStatuses];
@@ -38,10 +38,30 @@ export async function requireDeviceTurn(
   return turn;
 }
 
-export function holds(turn: TurnRow, deviceId: string, attempt: number) {
+export function heldTurnCondition(
+  db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
+  turnId: string,
+  attempt: number,
+  now: Date,
+) {
+  return homedTurn(
+    db,
+    identity,
+    eq(agentTurns.id, turnId),
+    eq(agentTurns.leaseDeviceId, identity.deviceId),
+    gt(agentTurns.leaseExpiresAt, now),
+    eq(agentTurns.attempt, attempt),
+    inArray(agentTurns.status, liveStatuses),
+  );
+}
+
+export function holds(turn: TurnRow, deviceId: string, attempt: number, now = new Date()) {
   return (
     liveStatuses.includes(turn.status) &&
     turn.leaseDeviceId === deviceId &&
+    turn.leaseExpiresAt !== null &&
+    turn.leaseExpiresAt > now &&
     turn.attempt === attempt
   );
 }
@@ -51,6 +71,7 @@ export async function requireHeldTurns(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turns: { turnId: string; attempt: number }[],
+  now = new Date(),
 ) {
   if (!turns.length) return [];
   const rows = await db
@@ -70,7 +91,7 @@ export async function requireHeldTurns(
   return turns.map(({ turnId, attempt }) => {
     const turn = byId.get(turnId);
     if (!turn) throw new AccessDeniedError();
-    if (!holds(turn, identity.deviceId, attempt))
+    if (!holds(turn, identity.deviceId, attempt, now))
       throw new ConflictError("This device no longer runs this turn.");
     return turn;
   });
@@ -82,6 +103,7 @@ export async function requireHeldTurnWithSession(
   identity: ResolvedDeviceIdentity,
   turnId: string,
   attempt: number,
+  now = new Date(),
 ) {
   const [row] = await db
     .select({ turn: agentTurns, session: agentSessions })
@@ -89,7 +111,7 @@ export async function requireHeldTurnWithSession(
     .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
     .where(homedTurn(db, identity, eq(agentTurns.id, turnId)));
   if (!row) throw new AccessDeniedError();
-  if (!holds(row.turn, identity.deviceId, attempt))
+  if (!holds(row.turn, identity.deviceId, attempt, now))
     throw new ConflictError("This device no longer runs this turn.");
   return row;
 }
@@ -99,9 +121,10 @@ export async function requireHeldTurn(
   identity: ResolvedDeviceIdentity,
   turnId: string,
   attempt: number,
+  now = new Date(),
 ) {
   const turn = await requireDeviceTurn(db, identity, turnId);
-  if (!holds(turn, identity.deviceId, attempt))
+  if (!holds(turn, identity.deviceId, attempt, now))
     throw new ConflictError("This device no longer runs this turn.");
   return turn;
 }

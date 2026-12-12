@@ -51,6 +51,7 @@ export function setupDesktopUpdates(options: {
   const install = repository ? updateInstallMode(process.platform, app.isPackaged) : "unavailable";
   const preparations = new Map<WebContents, ReturnType<typeof createInstallPreparation>>();
   async function prepareWindows() {
+    if (preparations.size) throw new Error("Draft confirmation already pending.");
     // Meeting and screen-notification windows use other preloads and hold no workspace drafts.
     const windows = options.getWorkspaceWindows().filter((window) => !window.isDestroyed());
     if (!windows.length) throw new Error("Open the workspace before updating.");
@@ -152,5 +153,5 @@ export function setupDesktopUpdates(options: {
     const reply = updatesIPC.preparationReplySchema.safeParse(value);
     if (reply.success) preparation.prepared(reply.data);
   });
-  return updater;
+  return { start: () => updater.start(), prepareWindows };
 }

@@ -104,6 +104,9 @@ const realtimeScope = z.enum([
 export type RealtimeScope = z.infer<typeof realtimeScope>;
 
 export const realtimeTaskLimit = 50;
+/** A task status changed without changing its content, location, or archive membership. */
+export const taskChangeAspects = ["status"] as const;
+export type TaskChangeAspect = (typeof taskChangeAspects)[number];
 export const recordAspects = [
   "detail",
   "activity",
@@ -136,6 +139,7 @@ export const realtimeDetail = {
   emoji: z.string().min(1).max(messagingLimits.emoji).optional(),
   projectId: identifier.optional(),
   taskIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
+  taskAspects: z.array(z.enum(taskChangeAspects)).min(1).max(taskChangeAspects.length).optional(),
   rowIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
   entityType: z.enum(entityTypes).optional(),
   entityId: identifier.optional(),
@@ -169,7 +173,7 @@ type Audience = { audience: Readonly<RealtimeAudience> };
  */
 export type RealtimeHint =
   | (Audience & { domain: "messaging" } & MessagingDetail)
-  | (Audience & { domain: "tasks"; scope?: never } & WorkDetail)
+  | (Audience & { domain: "tasks"; scope?: never; taskAspects?: TaskChangeAspect[] } & WorkDetail)
   | (Audience & { domain: "context"; scope?: never; messageId?: string } & WorkDetail)
   | (Audience & { domain: "records"; scope?: never } & RecordDetail)
   | (Audience & {

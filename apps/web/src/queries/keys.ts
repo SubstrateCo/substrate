@@ -222,6 +222,13 @@ export const queryKeys = {
   invitations: workspaceKey("invitations"),
   invitation: (invitationId: string) => ["invitations", invitationId] as const,
   tasks: workspaceKey("tasks"),
+  taskInspector: (organizationId: string, projectEntityId: string, taskEntityId?: string) =>
+    [
+      ...queryKeys.tasks(organizationId),
+      "inspector",
+      projectEntityId,
+      ...(taskEntityId ? [taskEntityId] : []),
+    ] as const,
   crm: workspaceKey("crm"),
   contacts: workspaceKey("contacts"),
   calendar: workspaceKey("calendar"),

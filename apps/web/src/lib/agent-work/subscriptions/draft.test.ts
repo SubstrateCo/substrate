@@ -8,6 +8,41 @@ import {
 } from "./draft";
 import { expect, test } from "bun:test";
 
+test("a task status survives edits and clearing it sends an explicit null", () => {
+  const current = subscription({ standing: true, groups: ["progress"], taskStatus: "completed" });
+  const draft = subscriptionDraft(current);
+  expect(subscriptionDraftErrors(draft, current)).toEqual({});
+  expect(subscriptionCreateFields(draft)).toMatchObject({
+    taskStatus: "completed",
+    events: ["progress"],
+  });
+  expect(subscriptionChanges(current, { ...draft, instructions: "Report completion." })).toEqual({
+    instructions: "Report completion.",
+  });
+  expect(subscriptionChanges(current, { ...draft, taskStatus: null })).toEqual({
+    taskStatus: null,
+  });
+  expect(
+    subscriptionDraftErrors({ ...draft, events: ["progress", "comments"] }, current),
+  ).toHaveProperty("events");
+});
+
+test("content filters persist as sets without revising an unchanged brief", () => {
+  const current = subscription({
+    groups: ["content"],
+    standing: true,
+    changedFields: ["title", "priority"],
+  });
+  const draft = subscriptionDraft(current);
+  expect(subscriptionCreateFields(draft)).toMatchObject({ changedFields: ["title", "priority"] });
+  expect(subscriptionChanges(current, { ...draft, changedFields: ["priority", "title"] })).toEqual(
+    {},
+  );
+  expect(subscriptionChanges(current, { ...draft, changedFields: [] })).toEqual({
+    changedFields: [],
+  });
+});
+
 test("a new subscription must name its target, its events and its instructions", () => {
   const blank = blankSubscriptionDraft();
   expect(subscriptionDraftErrors({ ...blank, events: [] })).toEqual({

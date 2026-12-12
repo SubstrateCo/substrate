@@ -32,7 +32,10 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { CallMessage } from "@/components/meetings/conversation/call-message";
-import { ComposerDrafts } from "@/components/messaging/composer/composer-draft-context";
+import {
+  ComposerDrafts,
+  ComposerDraftReferences,
+} from "@/components/messaging/composer/composer-draft-context";
 import { Composer } from "@/components/messaging/composer/composer-view";
 import { createDraftStore } from "@/components/messaging/composer/draft-store";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
@@ -451,22 +454,24 @@ function EditMessageComposer({
   const [drafts] = useState(() => {
     const store = createDraftStore();
     store.set(draftKey, message.body);
-    store.references.set(draftKey, existing);
     return store;
   });
+  const [references] = useState(() => new Map([[draftKey, existing]]));
   const { edit } = useMessageMutations(organizationId, message.conversationId, message.id);
   return (
     <ComposerDrafts value={drafts}>
-      <Composer
-        draftKey={draftKey}
-        label="Edit message"
-        edit={{ original: message.body, onCancel: onClose }}
-        hasAttachments={message.attachments.length > 0}
-        pending={edit.isPending}
-        error={edit.error}
-        conversationId={message.conversationId}
-        onSend={(next) => edit.mutate(next, { onSuccess: onClose })}
-      />
+      <ComposerDraftReferences value={references}>
+        <Composer
+          draftKey={draftKey}
+          label="Edit message"
+          edit={{ original: message.body, onCancel: onClose }}
+          hasAttachments={message.attachments.length > 0}
+          pending={edit.isPending}
+          error={edit.error}
+          conversationId={message.conversationId}
+          onSend={(next) => edit.mutate(next, { onSuccess: onClose })}
+        />
+      </ComposerDraftReferences>
     </ComposerDrafts>
   );
 }

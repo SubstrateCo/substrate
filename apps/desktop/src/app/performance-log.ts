@@ -54,6 +54,7 @@ export function startPerformanceLog(options: {
   metrics: () => ProcessMetric[];
   workspace: () => WorkspaceState;
   meetingWindowOpen: () => boolean;
+  workspaceCache?: () => Record<string, number> | undefined;
 }) {
   const sample = createPerformanceSampler();
   let writing: Promise<void> | undefined;
@@ -68,6 +69,7 @@ export function startPerformanceLog(options: {
       startedAt: options.startedAt,
       workspaceAtSample: options.workspace(),
       meetingWindowOpen: options.meetingWindowOpen(),
+      workspaceCache: options.workspaceCache?.(),
       ...sample(options.metrics(), at),
     };
     const file = await stat(options.path).catch((error: NodeJS.ErrnoException) => {

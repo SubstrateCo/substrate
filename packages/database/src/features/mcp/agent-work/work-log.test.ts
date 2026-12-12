@@ -3,9 +3,10 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import { agentTurns, messagingMessages, messagingParticipants } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
-import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
+import { executeAgentTool, unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { insertTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -62,12 +63,14 @@ test("list_my_work pages only this agent's finished work, with current owner vis
   const [main] = await x.claim();
   await host.start(main!.turn.id, { attempt: 1, droppedItemIds: [] });
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
-  const project = await executeAgentTool(
+  const project = await executeOwnerInstruction(
     f.db,
+    x.owner,
     caller,
     "create_project",
     { requestId: crypto.randomUUID(), name: "Work log output" },
     { turnId: main!.turn.id, attempt: 1 },
+    unexpectedFileReader,
   );
   if ("pending" in project.result) throw new Error("Project waits for approval");
   const reply = await executeAgentTool(

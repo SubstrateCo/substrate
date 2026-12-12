@@ -186,6 +186,7 @@ export function AgentSettings({
   pageLink,
   onDeleted,
   routineId,
+  subscriptionId,
   routineRevision,
   routineDraft,
   onShowAllRoutines,
@@ -197,6 +198,7 @@ export function AgentSettings({
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
   routineId?: string;
+  subscriptionId?: string;
   routineRevision?: number;
   /** A marketplace routine draft to offer, as `<template ID>/<draft ID>`. */
   routineDraft?: string;
@@ -238,7 +240,7 @@ export function AgentSettings({
           />
         );
       case "subscriptions":
-        return <Subscriptions agentId={agent.id} name={agent.name} />;
+        return <Subscriptions agentId={agent.id} name={agent.name} selectedId={subscriptionId} />;
       case "memory":
         return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
       case "skills":

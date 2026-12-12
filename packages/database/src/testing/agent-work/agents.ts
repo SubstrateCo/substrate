@@ -36,6 +36,8 @@ export async function ownedAgent(
       instructions: "",
       avatarCode: "100000",
       harness: "claude",
+      // Exercise the full watch and delivery lifecycle in the shared agent-work fixtures.
+      activity: "proactive",
       homeDeviceId: device.id,
     })
     .returning();

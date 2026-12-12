@@ -367,6 +367,7 @@ test("presence durable preference replay recovers publisher failure and reads la
   const committed = await writePresencePreferences(f.db, s.outsider, { sharing: false });
   if (!committed.outbox) throw new Error("Missing preference outbox");
   let available = false;
+  const published: string[] = [];
   const publish = createRefreshPublisher(
     async (message) => {
       if (!available) throw new Error("Publisher unavailable");
@@ -388,11 +389,12 @@ test("presence durable preference replay recovers publisher failure and reads la
       record: async () => {
         throw new Error("Committed writes already have an outbox");
       },
-      finish: (id) => finishOutbox(f.db, [id]),
+      finish: (id) => published.push(id),
       retry: () => {},
     },
   );
   await publish(committed.hints, committed.outbox);
+  expect(published).toEqual([]);
   expect(
     await f.db.select().from(realtimeOutbox).where(eq(realtimeOutbox.id, committed.outbox.id)),
   ).toHaveLength(1);
@@ -400,6 +402,7 @@ test("presence durable preference replay recovers publisher failure and reads la
   expect(ownerEvents).toEqual([]);
   available = true;
   await publish(committed.hints, committed.outbox);
+  await finishOutbox(f.db, published);
   expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
   expect(ownerEvents.at(-1)).toMatchObject({ type: "change", domain: "presence-preferences" });
   expect(

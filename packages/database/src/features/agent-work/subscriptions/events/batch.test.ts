@@ -81,6 +81,9 @@ test("matched events wait as one item per subscription: debounced, then started 
   expect(await x.reload(subscription)).toMatchObject({
     eventsMatched: 2 + subscriptionLimits.eventIds,
   });
+  await match([second, many.at(-1)!], later);
+  expect((await x.reload(subscription)).eventsMatched).toBe(2 + subscriptionLimits.eventIds);
+  expect((await x.items())[0]!.sourceRef).toMatchObject({ more: 2 });
 });
 
 test("an event four minutes after a project subscription's last run starts after the debounce, not ten minutes after that run", async () => {

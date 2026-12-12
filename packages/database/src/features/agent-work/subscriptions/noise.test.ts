@@ -51,6 +51,7 @@ test("declined proposals keep the subscription active", async () => {
   const spec = x.turnIn(subscription);
   const at = clock();
   for (let index = 0; index < 4; index++) {
+    await x.alice.tasks.update(x.task.entityId, { title: `Revision ${index}` });
     const proposal = await x.propose(
       "delete_records",
       { requestId: crypto.randomUUID(), recordType: "task", recordIds: [x.task.entityId] },

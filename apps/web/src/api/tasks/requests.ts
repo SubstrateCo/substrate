@@ -46,6 +46,19 @@ export async function getProjectArchived({
 }
 export const getTask = get(api.tasks.task.$get);
 export const getTaskLocation = get(api.tasks["task-location"].$get);
+export async function getTaskInspector({
+  data,
+  signal,
+}: ApiInput<{ organizationId: string; projectEntityId: string; taskEntityId: string }>) {
+  const read = await readResult(
+    api.tasks["task-inspector"].$get({ query: data }, { init: { signal } }),
+  );
+  return {
+    ...read,
+    tasks: read.tasks.map((task) => ({ ...task, projectEntityId: data.projectEntityId })),
+    links: read.links.map((link) => expandProjectLink(link, read.project)),
+  };
+}
 export const mutateTasks = jsonRequest(api.tasks.mutations.$post);
 
 export const setProjectPicture = (

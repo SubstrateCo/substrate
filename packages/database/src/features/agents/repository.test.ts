@@ -72,6 +72,9 @@ test("saving an agent writes only its configuration fields", async () => {
 test("a new agent gets its actor in its workspace, even when it starts disabled", async () => {
   for (const enabled of [true, false]) {
     const saved = await agents().saveAgent({ ...agent, name: `Helper ${enabled}`, enabled });
+    expect((await agents().list()).runSettings).toContainEqual(
+      expect.objectContaining({ agentId: saved.id, activity: "assigned", autonomy: "prepare" }),
+    );
     expect(
       await f.db
         .select({ organizationId: actors.organizationId, type: actors.type })
@@ -382,7 +385,7 @@ test("run settings refresh only the owner's agents, not names across the workspa
   const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
   const { hints } = await owner.agents.saveTriggers({
     agentId: agent.agentId,
-    triggers: [{ kind: "mention", enabled: false }],
+    activity: "request",
   });
   // Other members see the agent's name and picture; its triggers show only in the owner's list.
   expect(hints).toEqual([{ audience: realtimeKeys.user("alice"), domain: "agents" }]);

@@ -14,7 +14,7 @@ import { subscriptionFixture } from "../../../../testing/agent-work/subscription
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { recordActivities } from "../../../activity/activity";
-import { updateSubscription } from "../subscriptions";
+import { ensureResponsibleSubscription, updateSubscription } from "../subscriptions";
 import { admitSubscriptionMatches, groupMatches, matchActivities } from "./match";
 import { expect, test } from "bun:test";
 import { and, desc, eq } from "drizzle-orm";
@@ -41,7 +41,7 @@ async function shareWithBob(x: Awaited<ReturnType<typeof subscriptionFixture>>) 
   });
 }
 
-test("an agent never hears its own changes, and other agents' only when its owner includes them", async () => {
+test("a peer opt-in alone cannot turn an observation into an assignment", async () => {
   const x = await subscriptionFixture(f);
   await shareWithBob(x);
   const subscription = await x.subscribe({
@@ -56,16 +56,7 @@ test("an agent never hears its own changes, and other agents' only when its owne
 
   await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
   await f.forActor(other.actorId).tasks.update(x.task.entityId, { title: "Again" });
-  const heard = await lastActivity(x.task.entityId, other.actorId);
-  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
-    {
-      source: "subscription_event",
-      subscriptionId: subscription.id,
-      activityIds: [heard],
-      messageIds: [],
-      more: 0,
-    },
-  ]);
+  expect(await x.items()).toEqual([]);
 });
 
 test("an agent-to-agent chain stops past three hops, and a person's event starts at none", async () => {
@@ -73,6 +64,9 @@ test("an agent-to-agent chain stops past three hops, and a person's event starts
   const subscription = await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
+    standing: true,
+    groups: ["content"],
+    changedFields: ["title"],
     instructions: "Watch the launch task.",
   });
   await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
@@ -88,21 +82,19 @@ test("an agent-to-agent chain stops past three hops, and a person's event starts
     },
   );
   await x.run((tx) =>
-    admitSubscriptionMatches(
-      tx,
-      f.orgA,
-      [
-        {
-          subscription: watched,
-          events: [{ activityId: crypto.randomUUID(), entityId: x.project.entityId }],
-        },
-      ],
-      new Date(),
-      subscriptionLimits.agentHops,
-    ),
+    admitSubscriptionMatches(tx, f.orgA, [
+      {
+        subscription: watched,
+        events: [{ activityId: crypto.randomUUID(), entityId: x.project.entityId }],
+      },
+    ]),
   );
   const [claimed] = await x.claim({}, new Date(Date.now() + 70_000));
   const turnId = claimed!.turn.id;
+  await f.db
+    .update(agentWorkItems)
+    .set({ agentHops: subscriptionLimits.agentHops })
+    .where(eq(agentWorkItems.turnId, turnId));
   const writeInTurn = () =>
     x.run((tx) =>
       recordActivities(
@@ -129,7 +121,135 @@ test("an agent-to-agent chain stops past three hops, and a person's event starts
     .set({ agentHops: subscriptionLimits.agentHops - 1 })
     .where(eq(agentWorkItems.turnId, turnId));
   await writeInTurn();
-  expect((await heard()).map((item) => item.agentHops)).toEqual([subscriptionLimits.agentHops]);
+  expect((await heard()).map((item) => [item.agentHops, item.goalTurnId])).toEqual([
+    [0, null],
+    [subscriptionLimits.agentHops, turnId],
+  ]);
+});
+
+test("a peer response cannot echo back on the same task but can satisfy a separate wait", async () => {
+  const x = await subscriptionFixture(f);
+  const other = await x.alice.tasks.create({
+    projectEntityId: x.project.entityId,
+    title: "Review",
+  });
+  const writer = await x.sibling("Writer");
+  await f.forActor(x.agent.actorId).tasks.update(x.task.entityId, { title: "Draft" });
+  const activityId = await lastActivity(x.task.entityId, x.agent.actorId);
+  const subscription = await x.subscribe(
+    { scope: "record", recordId: x.task.entityId, instructions: "Review changes." },
+    "owner",
+    { ...x.agentRef, userAgentId: writer.agentId, agentActorEntityId: writer.actorId },
+  );
+  await x.run((db) =>
+    admitSubscriptionMatches(db, f.orgA, [
+      { subscription, events: [{ entityId: x.task.entityId, activityId }] },
+    ]),
+  );
+  const [claimed] = await x.claim({}, new Date(Date.now() + 70_000));
+  for (const task of [x.task, other])
+    await x.subscribe({
+      scope: "record",
+      recordId: task.entityId,
+      groups: ["content"],
+      changedFields: ["title"],
+      standing: true,
+      includeAgents: true,
+      instructions: "Record the new title.",
+    });
+  const events = await x.run((db) =>
+    recordActivities(
+      new RepositoryContext(db, {
+        organizationId: f.orgA,
+        actorEntityId: writer.actorId,
+        turnId: claimed!.turn.id,
+      }),
+      [x.task, other].map(({ entityId }) => ({ entityId, action: "title_changed" as const })),
+    ),
+  );
+  const heard = (await x.items()).filter((item) => item.userAgentId === x.agent.agentId);
+  expect(heard.map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ activityIds: [events[1]!.id] }),
+  ]);
+});
+
+test("one source reply advances each responsible task once, even on replay", async () => {
+  const x = await subscriptionFixture(f);
+  const other = await x.alice.tasks.create({ projectEntityId: x.project.entityId, title: "Check" });
+  const subscription = await x.run((db) =>
+    ensureResponsibleSubscription(db, x.agentRef, { conversationId: x.dm.id, threadId: null }),
+  );
+  const messageId = crypto.randomUUID();
+  const events = [x.task, other].map(({ entityId }) => ({
+    entityId,
+    entityType: "task" as const,
+    messageId,
+  }));
+  const match = () =>
+    x.run((db) => admitSubscriptionMatches(db, f.orgA, [{ subscription: subscription!, events }]));
+  await match();
+  await match();
+  const items = await x.items();
+  expect(new Set(items.map((item) => item.sessionId)).size).toBe(2);
+  expect((await x.reload(subscription!)).eventsMatched).toBe(2);
+});
+
+test("an unchanged audit, a fieldless update and an unrequested label edit stay quiet", async () => {
+  const x = await subscriptionFixture(f);
+  const entityId = x.task.entityId;
+  const watch = await x.subscribe({ scope: "record", recordId: entityId, instructions: "Watch." });
+  const write = () =>
+    x.run((db) =>
+      recordActivities(
+        new RepositoryContext(db, { organizationId: f.orgA, actorEntityId: f.alice }),
+        [
+          { entityId, action: "updated" },
+          {
+            entityId,
+            action: "updated",
+            changedFields: ["title"],
+            changes: { before: "A", after: "A" },
+          },
+          { entityId, action: "labels_changed" },
+        ],
+      ),
+    );
+  await write();
+  expect(await x.items()).toEqual([]);
+  await x.run((db) =>
+    updateSubscription(
+      db,
+      watch,
+      { standing: true, groups: ["content"], changedFields: ["labelIds"] },
+      "owner",
+    ),
+  );
+  const events = await write();
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ activityIds: [events[2]!.id] }),
+  ]);
+});
+
+test("distinct standing filters keep their own obligations even with identical action text", async () => {
+  const x = await subscriptionFixture(f);
+  const common = { standing: true, instructions: "Report the change.", recordId: x.task.entityId };
+  const narrow = await x.subscribe({
+    ...common,
+    scope: "record",
+    groups: ["content"],
+    changedFields: ["title"],
+  });
+  const broad = await x.subscribe({
+    ...common,
+    scope: "container",
+    groups: ["content"],
+    allowReport: true,
+  });
+  await x.alice.tasks.update(x.task.entityId, { priority: "high" });
+  expect((await x.reload(narrow)).eventsMatched).toBe(0);
+  await x.alice.tasks.update(x.task.entityId, { title: "Ready" });
+  expect((await x.reload(narrow)).eventsMatched).toBe(1);
+  expect((await x.reload(broad)).eventsMatched).toBe(2);
 });
 
 test("a legacy assignment event wakes the agent once, through its record event", async () => {
@@ -264,6 +384,26 @@ test("a record whose app is off, or a disabled agent, matches nothing", async ()
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, x.agent.agentId));
   await match();
   expect(await x.items()).toHaveLength(1);
+});
+
+test("overlapping watches deliver the same instruction once and preserve a distinct goal", async () => {
+  const x = await subscriptionFixture(f);
+  const instructions = "Summarize the change.";
+  await x.subscribe({ scope: "container", recordId: x.task.entityId, instructions });
+  const narrow = await x.subscribe({ scope: "record", recordId: x.task.entityId, instructions });
+  const other = await x.subscribe({
+    scope: "type",
+    recordTypes: ["task"],
+    instructions: "Check the deadline.",
+  });
+  await x.alice.tasks.update(x.task.entityId, { title: "New title" });
+  expect(
+    (await x.items())
+      .flatMap(({ sourceRef }) =>
+        sourceRef.source === "subscription_event" ? [sourceRef.subscriptionId] : [],
+      )
+      .sort(),
+  ).toEqual([narrow.id, other.id].sort());
 });
 
 test("a container subscription hears only the event groups it chose, and a paused one nothing", async () => {

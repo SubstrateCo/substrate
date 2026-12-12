@@ -13,28 +13,12 @@ function everyKind<const T extends readonly AgentTriggerKind[]>(
 /** One wake per owner message: the first kind here that matches wins. */
 export const agentTriggerPrecedence = everyKind(["mention", "direct_message", "thread_reply"]);
 
-export const agentTriggers: Record<AgentTriggerKind, { title: string; description: string }> = {
-  direct_message: {
-    title: "Direct message",
-    description: "You send a message in your direct conversation with this agent.",
-  },
-  mention: {
-    title: "Mention",
-    description: "You mention this agent in a channel, group, or thread it is a member of.",
-  },
-  thread_reply: {
-    title: "Thread updates",
-    description:
-      "Thread messages provide context during active work. They never wake the agent; mention it to ask for more work.",
-  },
-};
+export const activity = z.enum(["request", "assigned", "proactive"]);
+export const autonomy = z.enum(["suggest", "prepare", "act"]);
 
-export type AgentTriggerSetting = z.output<typeof saveAgentTriggersInput>["triggers"][number];
-
-export const saveAgentTriggersInput = z.strictObject({
-  agentId: z.uuid(),
-  triggers: z
-    .array(z.strictObject({ kind: z.enum(agentTriggerKinds), enabled: z.boolean() }))
-    .max(agentTriggerKinds.length),
-});
+export const saveAgentTriggersInput = z.union([
+  z.strictObject({ agentId: z.uuid(), activity }),
+  z.strictObject({ agentId: z.uuid(), autonomy }),
+  z.strictObject({ agentId: z.uuid(), deviceId: z.uuid(), backgroundPaused: z.boolean() }),
+]);
 export type SaveAgentTriggersInput = z.input<typeof saveAgentTriggersInput>;

@@ -75,7 +75,7 @@ export function createSteering(
     state: LiveTurn,
     messages: AgentSourceMessage[],
   ) {
-    if (state.session.kind !== "thread") return;
+    if (state.isolated || state.session.kind !== "thread") return;
     for (const message of messages)
       yield* runtimeCall(() =>
         context.store.nativeSessions.advanceThreadCursor(
@@ -112,8 +112,17 @@ export function createSteering(
       return;
     }
     for (const item of items) {
+      if (!state.isolated && item.source === "record_event") {
+        yield* reportSteer(state, item.id, "undelivered");
+        continue;
+      }
       const budget = new MemoryBudget(native?.prefix ?? "");
-      const scopedMemory = yield* scopedSnapshot(context, state.userAgentId, budget);
+      const scopedMemory = yield* scopedSnapshot(
+        context,
+        state.userAgentId,
+        budget,
+        state.isolated && !!state.session.destination,
+      );
       const rendered = hidden.has(item.id)
         ? []
         : envelopeItems(item, { sessionKind: state.session.kind, messages });

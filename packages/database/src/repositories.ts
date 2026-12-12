@@ -374,6 +374,7 @@ function standalone(
       "assignableActors",
       "getDetail",
       "getTasks",
+      "getTaskInspector",
       "archivedTasks",
       "list",
       "exportStart",

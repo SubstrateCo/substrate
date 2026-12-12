@@ -129,8 +129,13 @@ function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], remov
 }
 
 /** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
-export function createScopedMemory(context: MemoryContext, agentId: string, budget?: MemoryBudget) {
-  const enrich = Effect.runSync(scopedSnapshot(context, agentId, budget));
+export function createScopedMemory(
+  context: MemoryContext,
+  agentId: string,
+  budget?: MemoryBudget,
+  excludePrivate = false,
+) {
+  const enrich = Effect.runSync(scopedSnapshot(context, agentId, budget, excludePrivate));
   return (source: HostItem, item: EnvelopeItem) => runRuntime(enrich(source, item));
 }
 
@@ -138,10 +143,13 @@ export const scopedSnapshot = Effect.fnUntraced(function* (
   context: MemoryContext,
   agentId: string,
   budget?: MemoryBudget,
+  excludePrivate = false,
 ) {
   const loaded = yield* Effect.cached(
     runtimeCall(() =>
       context.store.memories.list(context.organizationId, agentId, undefined, context.now()),
+    ).pipe(
+      Effect.map((rows) => (excludePrivate ? rows.filter((entry) => !entry.originPrivate) : rows)),
     ),
   );
   const shown = new Set<string>();

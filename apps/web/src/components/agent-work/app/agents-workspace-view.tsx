@@ -86,6 +86,7 @@ function FirstAgent({ onCreate }: { onCreate: () => void }) {
 export function AgentsWorkspace({
   agentId,
   routineId,
+  subscriptionId,
   routineRevision,
   routineDraft,
   turnId,
@@ -98,6 +99,7 @@ export function AgentsWorkspace({
 }: {
   agentId?: string;
   routineId?: string;
+  subscriptionId?: string;
   routineRevision?: number;
   routineDraft?: string;
   turnId?: string;
@@ -255,6 +257,7 @@ export function AgentsWorkspace({
                 })
               }
               routineId={routineId}
+              subscriptionId={subscriptionId}
               routineRevision={routineRevision}
               routineDraft={routineDraft}
               onShowAllRoutines={() =>

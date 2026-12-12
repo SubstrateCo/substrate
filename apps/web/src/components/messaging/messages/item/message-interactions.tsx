@@ -1,5 +1,6 @@
-import { Fragment, useRef, type ReactNode, type RefObject } from "react";
+import { Fragment, useContext, useRef, type ReactNode, type RefObject } from "react";
 
+import { ReplyTarget } from "../../threads/reply-target";
 import type { MessageAction } from "./message-actions";
 import type { Message } from "@/api/messaging/requests";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -21,7 +22,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useOpenedOnce } from "@/hooks/use-opened-once";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Reply } from "lucide-react";
 
 type ReactionProps = {
   message: Message;
@@ -86,6 +87,7 @@ export function MessageToolbar({
   onThread?: (id: string) => void;
   actions?: ReactNode;
 }) {
+  const reply = useContext(ReplyTarget);
   return (
     <div
       role="group"
@@ -93,6 +95,16 @@ export function MessageToolbar({
       className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground opacity-0 shadow-raised transition-opacity duration-100 group-has-focus-visible/message:opacity-100 group-[:hover]/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-md:max-w-full max-md:flex-wrap pointer-coarse:hidden"
     >
       <QuickReactions {...reactions} />
+      {reply && !reactions.message.deletedAt && (
+        <IconAction
+          label="Reply to this message"
+          type="button"
+          size="icon"
+          onClick={() => reply(reactions.message.id)}
+        >
+          <Reply aria-hidden="true" />
+        </IconAction>
+      )}
       {onThread && (
         <IconAction
           label="Reply in thread"

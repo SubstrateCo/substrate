@@ -1,6 +1,5 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import {
-  agentTriggerKinds,
   type SaveAgentTriggersInput,
   type AgentCatalog,
   type AgentConfiguration,
@@ -19,12 +18,14 @@ import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
-import { endMovedLeases } from "../agent-work/host/leases/lease";
+import { discardObservations } from "../agent-work/admission/activity";
+import { endMovedLeasesEffect } from "../agent-work/host/leases/lease";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
+import { failWork, runWorkflow, step } from "../agent-work/workflow";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
-import { userAgentTriggers } from "./triggers.schema";
-import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
@@ -82,16 +83,65 @@ export function createAgentRepository(
   }
   const ownAgent = (id: string) =>
     and(eq(userAgents.id, id), eq(userAgents.userId, userId), isNull(userAgents.deletedAt));
-  async function updateOwnAgent(id: string, values: Partial<typeof userAgents.$inferInsert>) {
-    const [row] = await db
-      .update(userAgents)
-      .set(values)
-      .where(ownAgent(id))
-      .returning({ id: userAgents.id });
-    if (!row) throw new AccessDeniedError();
-    await changed(db, false);
+  const updateOwnAgent = Effect.fn("updateOwnAgent")(function* (
+    id: string,
+    values: Partial<typeof userAgents.$inferInsert>,
+  ) {
+    const [row] = yield* step(() =>
+      db.update(userAgents).set(values).where(ownAgent(id)).returning({ id: userAgents.id }),
+    );
+    if (!row) return yield* failWork(new AccessDeniedError());
+    yield* step(() => changed(db, false));
     return null;
-  }
+  });
+  const setHomeDevice = Effect.fn("setHomeDevice")(function* (id: string) {
+    const device = yield* step(currentDevice);
+    if (!device)
+      return yield* failWork(
+        new ValidationError("Open Substrate on the desktop that should run it."),
+      );
+    yield* updateOwnAgent(id, { homeDeviceId: device.id });
+    yield* endMovedLeasesEffect(db, id, device.id);
+    return null;
+  });
+  const saveTriggers = Effect.fn("saveTriggers")(function* (input: SaveAgentTriggersInput) {
+    if ("autonomy" in input)
+      return yield* updateOwnAgent(input.agentId, { autonomy: input.autonomy });
+    if ("activity" in input) {
+      yield* updateOwnAgent(input.agentId, { activity: input.activity });
+      if (input.activity !== "proactive")
+        yield* step(() => discardObservations(db, ownAgent(input.agentId)));
+      return null;
+    }
+    const [device] = yield* step(() =>
+      db
+        .update(desktopDevices)
+        .set({ backgroundPaused: input.backgroundPaused })
+        .where(
+          and(
+            eq(desktopDevices.id, input.deviceId),
+            eq(desktopDevices.userId, userId),
+            exists(
+              db
+                .select({ id: userAgents.id })
+                .from(userAgents)
+                .where(and(ownAgent(input.agentId), eq(userAgents.homeDeviceId, input.deviceId))),
+            ),
+          ),
+        )
+        .returning({ id: desktopDevices.id }),
+    );
+    if (!device) return yield* failWork(new AccessDeniedError());
+    if (input.backgroundPaused)
+      yield* step(() =>
+        discardObservations(
+          db,
+          and(eq(userAgents.userId, userId), eq(userAgents.homeDeviceId, device.id)),
+        ),
+      );
+    yield* step(() => changed(db, false));
+    return null;
+  });
   /** The agent and its actor are created together, so every agent has its actor. */
   async function createAgent(
     values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
@@ -123,7 +173,12 @@ export function createAgentRepository(
       const rows = await db
         .select({
           agent: userAgents,
-          device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
+          device: {
+            id: desktopDevices.id,
+            name: desktopDevices.name,
+            online: deviceOnline,
+            backgroundPaused: desktopDevices.backgroundPaused,
+          },
         })
         .from(userAgents)
         .leftJoin(
@@ -134,25 +189,14 @@ export function createAgentRepository(
           ),
         )
         .where(and(eq(userAgents.userId, userId), organization, isNull(userAgents.deletedAt)));
-      const ids = rows.map((row) => row.agent.id);
-      const overrides = ids.length
-        ? await db
-            .select()
-            .from(userAgentTriggers)
-            .where(inArray(userAgentTriggers.userAgentId, ids))
-        : [];
       const current = await currentDevice();
       return {
         agents: rows.map((row) => configuration(row.agent)),
         runSettings: rows.map(({ agent, device }) => ({
           agentId: agent.id,
           homeDevice: device?.id ? { ...device, current: device.id === current?.id } : null,
-          triggers: agentTriggerKinds.map((kind) => {
-            const row = overrides.find(
-              (override) => override.userAgentId === agent.id && override.kind === kind,
-            );
-            return { kind, enabled: row?.enabled ?? true };
-          }),
+          activity: agent.activity,
+          autonomy: agent.autonomy,
         })),
       };
     },
@@ -229,32 +273,11 @@ export function createAgentRepository(
      * Moves the agent to the calling desktop. Its folder on the old device is not copied, and
      * its live turns there end now, so that their work resumes here.
      */
-    async setHomeDevice(id: string): Promise<null> {
-      const device = await currentDevice();
-      if (!device) throw new ValidationError("Open Substrate on the desktop that should run it.");
-      await updateOwnAgent(id, { homeDeviceId: device.id });
-      await endMovedLeases(db, id, device.id);
-      return null;
+    setHomeDevice(id: string): Promise<null> {
+      return runWorkflow(setHomeDevice(id));
     },
-    async saveTriggers(input: SaveAgentTriggersInput): Promise<null> {
-      return db.transaction(async (tx) => {
-        const [agent] = await tx
-          .select({ id: userAgents.id })
-          .from(userAgents)
-          .where(ownAgent(input.agentId));
-        if (!agent) throw new AccessDeniedError();
-        const triggers = [...new Map(input.triggers.map((trigger) => [trigger.kind, trigger]))];
-        if (triggers.length)
-          await tx
-            .insert(userAgentTriggers)
-            .values(triggers.map(([, trigger]) => ({ userAgentId: agent.id, ...trigger })))
-            .onConflictDoUpdate({
-              target: [userAgentTriggers.userAgentId, userAgentTriggers.kind],
-              set: { enabled: sql`excluded.enabled`, updatedAt: new Date() },
-            });
-        if (triggers.length) await changed(tx, false);
-        return null;
-      });
+    saveTriggers(input: SaveAgentTriggersInput): Promise<null> {
+      return runWorkflow(saveTriggers(input));
     },
     async setAvatar(id: string, avatar: AgentAvatarCode): Promise<AgentConfiguration> {
       const [row] = await db

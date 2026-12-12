@@ -25,17 +25,35 @@ test("a conversation with exactly one page of messages shows its start after scr
 });
 
 test("scrolling up loads older pages on its own and keeps the reader's place", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   test.setTimeout(60_000);
-  const channel = await conversation(actors.sender);
+  const channel = await conversation(actors.sender, [actors.member.email]);
+  await postAll(
+    actors.member,
+    { conversationId: channel.id },
+    numbered("Paged history", 0, 65, "."),
+  );
   // The trailing period keeps "message 7." from matching "message 70.".
   await postAll(
     actors.sender,
     { conversationId: channel.id },
-    numbered("Paged history", 0, 130, "."),
+    numbered("Paged history", 65, 129, "."),
   );
+  const latest = await post<{ id: string }>(actors.sender, "messaging/messages", {
+    conversationId: channel.id,
+    body: "Paged history 129.",
+  });
+  // Start at the bottom, not at the first unread message from the second writer.
+  const marked = await actors.sender.request.post("/api/v1/messaging/read", {
+    data: {
+      organizationId: actors.sender.organizationId,
+      conversationId: channel.id,
+      messageId: latest.id,
+    },
+  });
+  expect(marked.ok()).toBe(true);
   const viewer = await client(actors.sender);
   const search = new URLSearchParams({
     workspaceId: actors.sender.organizationId,
@@ -131,17 +149,18 @@ test("scrolling up offers a quiet scroll to latest, and only a newer message off
 });
 
 test("sending from a linked older message returns to the newest messages", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   test.setTimeout(60_000);
-  const channel = await conversation(actors.sender);
+  const channel = await conversation(actors.sender, [actors.member.email]);
   const linked = await post<{ id: string }>(actors.sender, "messaging/messages", {
     conversationId: channel.id,
     body: "Linked older message",
   });
   // Many pages after the link, so its window does not reach the newest messages.
-  await postAll(actors.sender, { conversationId: channel.id }, numbered("Paged message", 0, 200));
+  await postAll(actors.member, { conversationId: channel.id }, numbered("Paged message", 0, 100));
+  await postAll(actors.sender, { conversationId: channel.id }, numbered("Paged message", 100, 200));
   const viewer = await client(actors.sender);
   const search = new URLSearchParams({
     workspaceId: actors.sender.organizationId,

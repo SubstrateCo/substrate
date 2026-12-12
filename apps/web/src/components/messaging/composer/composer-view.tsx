@@ -1,6 +1,14 @@
 import { referenceQuery } from "@substrate/contracts/messaging/references";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ReactNode } from "react";
 
 import { ReferencePicker } from "../../context/references/reference-picker";
@@ -11,7 +19,7 @@ import {
   ReferencePickerLink,
   type ReferencePickerHandle,
 } from "../references/reference-picker-context";
-import { useComposerDrafts } from "./composer-draft-context";
+import { ComposerDrafts, ComposerDraftReferences } from "./composer-draft-context";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
@@ -24,6 +32,7 @@ import { cn } from "cn";
 import { Send } from "lucide-react";
 
 const messageMaxLength = 20000;
+const emptyReferences: WorkspaceReference[] = [];
 
 const composerFormats = [
   { key: "b", prefix: "**", suffix: "**" },
@@ -60,7 +69,9 @@ export function Composer({
   hasAttachments?: boolean;
   attachmentsReady?: boolean;
 }) {
-  const drafts = useComposerDrafts();
+  const drafts = useContext(ComposerDrafts);
+  const draftReferences = useContext(ComposerDraftReferences);
+  if (!drafts || !draftReferences) throw new Error("Composer requires ComposerDraftProvider");
   const draft = useSyncExternalStore(
     (listener) => drafts.subscribe(draftKey, listener),
     () => drafts.get(draftKey) ?? "",
@@ -94,9 +105,9 @@ export function Composer({
     draft.length <= messageMaxLength;
   const submit = () => {
     if (!canSend || pending || composing.current) return;
+    const sent = drafts.capture(draftKey);
     onSend(draft.trim(), () => {
-      drafts.clear(draftKey, draft);
-      requestFocus();
+      if (drafts.clear(draftKey, sent)) requestFocus();
     });
   };
   const insert = (prefix: string, suffix = "") => {
@@ -119,8 +130,10 @@ export function Composer({
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   const [caret, setCaret] = useState(draft.length);
-  const [resolvedReferences, setResolvedReferences] = useState(
-    () => drafts.references.get(draftKey) ?? [],
+  // Insertion and revocation update labels before notifying this draft's subscribers.
+  const resolvedReferences = useSyncExternalStore(
+    (listener) => drafts.subscribe(draftKey, listener),
+    () => draftReferences.get(draftKey) ?? emptyReferences,
   );
   const anchor = useRef<HTMLDivElement>(null);
   const limitId = useId();
@@ -143,8 +156,7 @@ export function Composer({
       ),
       reference,
     ];
-    drafts.references.set(draftKey, nextReferences);
-    setResolvedReferences(nextReferences);
+    draftReferences.set(draftKey, nextReferences);
     const nextCaret = activeReference.start + token.length + 1;
     requestFocus(nextCaret);
     setCaret(nextCaret);

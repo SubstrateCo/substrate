@@ -148,6 +148,9 @@ export const messagingMessages = pgTable(
     isRoot: boolean("is_root").generatedAlwaysAs(sql`thread_id IS NULL`),
     threadRoot: boolean("thread_root").default(true).notNull(),
     originTurnId: uuid("origin_turn_id"),
+    attentionDueAt: timestamp("attention_due_at", { withTimezone: true }),
+    replyToMessageId: uuid("reply_to_message_id"),
+    needsMention: boolean("needs_mention").notNull().default(false),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     /** A settled root folds in the timeline. Replies keep it settled until someone reopens it. */
@@ -157,6 +160,21 @@ export const messagingMessages = pgTable(
   },
   (table) => [
     unique("messaging_message_conversation_unique").on(table.conversationId, table.id),
+    index("messaging_reply_target_idx")
+      .on(table.replyToMessageId, table.conversationId)
+      .where(sql`${table.replyToMessageId} is not null`),
+    foreignKey({
+      name: "messaging_reply_target_fk",
+      columns: [table.conversationId, table.replyToMessageId],
+      foreignColumns: [table.conversationId, table.id],
+    }).onUpdate("cascade"),
+    check(
+      "messaging_reply_requires_thread",
+      sql`${table.replyToMessageId} is null or ${table.threadId} is not null`,
+    ),
+    index("messaging_attention_due_idx")
+      .on(table.attentionDueAt)
+      .where(sql`${table.attentionDueAt} IS NOT NULL`),
     unique("messaging_message_author_unique").on(
       table.conversationId,
       table.id,

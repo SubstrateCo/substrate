@@ -227,8 +227,15 @@ async function serviceFixture(
         })),
         runSettings: organizations.map((organization) => ({
           agentId: `agent-${organization}`,
-          homeDevice: { id: "device-1", name: "Laptop", online: true, current: true },
-          triggers: [],
+          homeDevice: {
+            id: "device-1",
+            name: "Laptop",
+            online: true,
+            current: true,
+            backgroundPaused: false,
+          },
+          activity: "assigned",
+          autonomy: "prepare",
         })),
       };
     },

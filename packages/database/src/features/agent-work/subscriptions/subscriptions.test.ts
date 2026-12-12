@@ -16,12 +16,68 @@ import {
   createSubscription,
   includeAgentsRefused,
   updateSubscription,
+  type NewSubscription,
   type SubscriptionRow,
 } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("only the owner can authorize a thread wait or extend it to every new message", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "bob" }, "Review");
+  const condition = { threadId: root.id, standing: true };
+  expect(await rejection(x.subscribeTo(x.channel.id, condition, "agent"))).toBeInstanceOf(
+    ValidationError,
+  );
+  const watch = await x.subscribeTo(x.channel.id, condition);
+  expect(
+    await rejection(x.run((db) => updateSubscription(db, watch, { threadId: null }, "agent"))),
+  ).toBeInstanceOf(ValidationError);
+  await x.post({ userId: "bob" }, "Unrelated");
+  const reply = await x.post({ userId: "bob" }, "Yes", root.id);
+  expect((await x.items()).map(({ sourceRef }) => sourceRef)).toEqual([
+    expect.objectContaining({ messageIds: [reply.id] }),
+  ]);
+  await x.run((db) => updateSubscription(db, watch, { threadId: null }, "owner"));
+  const message = await x.post({ userId: "bob" }, "Another topic");
+  expect(
+    (await x.items()).filter((item) => item.status === "pending").map((item) => item.sourceRef),
+  ).toEqual([expect.objectContaining({ messageIds: [message.id] })]);
+});
+
+test("a status condition matches only transitions to its target and revising it revokes queued work", async () => {
+  const x = await subscriptionFixture(f);
+  const condition = {
+    scope: "record",
+    groups: ["progress"],
+    taskStatus: "completed",
+    instructions: "Summarize the outcome.",
+    standing: true,
+    allowReport: true,
+  } satisfies NewSubscription;
+  expect(
+    await rejection(x.subscribe({ ...condition, recordId: x.project.entityId })),
+  ).toBeInstanceOf(ValidationError);
+  const watch = await x.subscribe({ ...condition, recordId: x.task.entityId });
+  await x.alice.tasks.update(x.task.entityId, { status: "in_progress" });
+  expect(await x.items()).toEqual([]);
+  await x.alice.tasks.update(x.task.entityId, { status: "completed" });
+  await x.alice.tasks.update(x.task.entityId, { status: "completed", title: "Done" });
+  expect((await x.reload(watch)).eventsMatched).toBe(1);
+  const revised = await x.run((db) =>
+    updateSubscription(db, watch, { taskStatus: "in_review" }, "owner"),
+  );
+  expect(revised).toMatchObject({
+    taskStatus: "in_review",
+    revision: watch.revision + 1,
+    allowReport: false,
+  });
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+  await x.alice.tasks.update(x.task.entityId, { status: "in_review" });
+  expect((await x.reload(watch)).eventsMatched).toBe(2);
+});
 
 async function refused(work: Promise<unknown>, message: string) {
   const error = await rejection(work);

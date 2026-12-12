@@ -257,7 +257,7 @@ export function TaskEditForm({
   onDone,
   onDirtyChange,
 }: {
-  detail: ProjectDetail;
+  detail: Pick<ProjectDetail, "actors" | "project">;
   task: DescribedTask;
   onDone: () => void;
   onDirtyChange: (dirty: boolean) => void;

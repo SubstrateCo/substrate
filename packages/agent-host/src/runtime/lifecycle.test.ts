@@ -268,7 +268,11 @@ test("when the worker exits after finished tools, the turn continues once as its
   expect(continued.context).toEqual({ turnId: sent.turnId, attempt: 2 });
   expect(continued.input.text).toContain(`<resume turn="${sent.turnId}" previous_attempt="1">`);
   expect(continued.input.text).toContain("Finished: search");
-  expect(opens(f).at(-1)).toMatchObject({ requireResume: true, epoch: native.epoch });
+  expect(opens(f).at(-1)).toMatchObject({
+    mcpServers: [],
+    requireResume: false,
+    epoch: native.epoch,
+  });
   expect((await f.runtime.turnRuns(sent.turnId)).map((run) => run.attempt)).toEqual([1, 2]);
 });
 
@@ -327,7 +331,11 @@ test("after an app restart, a turn that died with the app recovers with the loca
   ]);
   const continued = f.turns().at(-1)!;
   expect(continued).toMatchObject({ turnId: sent.turnId, context: { attempt: 2 } });
-  expect(opens(f).at(-1)).toMatchObject({ requireResume: true, nativeSessionId: "native-1" });
+  expect(opens(f).at(-1)).toMatchObject({
+    requireResume: false,
+    mcpServers: [],
+  });
+  expect(opens(f).at(-1)?.nativeSessionId).toBeUndefined();
 });
 
 test("after an app restart, blocking requests of the dead turn are closed as orphaned", async () => {
@@ -493,7 +501,7 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
   expect(next.input.text).toContain("References: doc-1");
 });
 
-test("a new working folder rotates the epoch: the handoff keeps the old folder, the next epoch opens in the new one", async () => {
+test("a workspace rotation omits the workspace from the handoff and opens the new one in the next epoch", async () => {
   await mkdir(join(tmpdir(), "opencode"), { recursive: true });
   const before = await mkdtemp(join(tmpdir(), "opencode", "agent-project-"));
   const after = await mkdtemp(join(tmpdir(), "opencode", "agent-project-"));
@@ -515,7 +523,10 @@ test("a new working folder rotates the epoch: the handoff keeps the old folder, 
     await f.hint();
     const handoff = f.turns().at(-1)!;
     expect(f.control.turns.get(handoff.turnId)!.turn.handoff).toBe(true);
-    expect(opens(f).at(-1)).toMatchObject({ epoch: 0, workspace: before });
+    const handoffOpen = opens(f).at(-1)!;
+    expect(handoffOpen).toMatchObject({ epoch: 0, mcpServers: [] });
+    expect(handoffOpen.workspace).toBeUndefined();
+    expect(handoffOpen.nativeSessionId).toBeUndefined();
     await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
 
     await f.message({ conversationId: sent.conversationId });

@@ -248,6 +248,81 @@ test("a task change patches the cached project from one read of that task, not t
   }
 });
 
+test("a project refresh completed after a queued hint needs no additional task read", async () => {
+  const changed = task(7, { title: "Refreshed title" });
+  const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+  const key = queryKeys.project("org", projectId);
+  try {
+    await fixture.cache.receive(tasksHint([changed.entityId]));
+    const fresh = detail(
+      Array.from({ length: 100 }, (_, index) => (index === 7 ? changed : task(index))),
+    );
+    await fixture.client.query({
+      queryKey: key,
+      queryFn: async () => fresh,
+      staleTime: 0,
+    });
+    await advanceTimersAsync(100);
+    expect(fixture.current()).toEqual(fresh);
+    expect(fixture.reads.full).toBe(1);
+    expect(fixture.reads.named).toEqual([]);
+    expect(fixture.reads.bytes).toBe(0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("a cancelled project refresh cannot suppress a queued task update", async () => {
+  const changed = task(7, { title: "Latest title" });
+  const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+  const key = queryKeys.project("org", projectId);
+  try {
+    await fixture.cache.receive(tasksHint([changed.entityId]));
+    const pending = fixture.client
+      .query({
+        queryKey: key,
+        queryFn: async () => fixture.current(),
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+    await fixture.client.cancelQueries({ queryKey: key });
+    await pending;
+    await advanceTimersAsync(100);
+    expect(fixture.current().tasks.find((row) => row.entityId === changed.entityId)).toEqual(
+      changed,
+    );
+    expect(fixture.reads.named).toEqual([[changed.entityId]]);
+  } finally {
+    fixture.close();
+  }
+});
+
+for (const refresh of ["before the hint", "before the last hint"] as const) {
+  test(`a project refresh ${refresh} cannot suppress the queued task read`, async () => {
+    const changed = task(7, { title: "Latest title" });
+    const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+    const key = queryKeys.project("org", projectId);
+    try {
+      if (refresh === "before the last hint")
+        await fixture.cache.receive(tasksHint([changed.entityId]));
+      await fixture.client.query({
+        queryKey: key,
+        queryFn: async () => detail(Array.from({ length: 100 }, (_, index) => task(index))),
+        staleTime: 0,
+      });
+      await fixture.cache.receive(tasksHint([changed.entityId]));
+      await advanceTimersAsync(100);
+      expect(fixture.current().tasks.find((row) => row.entityId === changed.entityId)).toEqual(
+        changed,
+      );
+      expect(fixture.reads.full).toBe(1);
+      expect(fixture.reads.named).toEqual([[changed.entityId]]);
+    } finally {
+      fixture.close();
+    }
+  });
+}
+
 test("hints for several tasks of one project share one read, and links that touch them are replaced", async () => {
   const link = {
     id: "03000000-0000-7000-8000-000000000001",

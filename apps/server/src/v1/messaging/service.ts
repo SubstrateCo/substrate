@@ -179,6 +179,7 @@ export function createMessagingService({
             input.threadId,
             input.requestId,
             input.attachmentFileIds,
+            input.replyToMessageId,
           ),
         );
         return (await messaging.sentMessageRow(sent).catch(() => undefined)) ?? sent;

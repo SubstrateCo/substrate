@@ -213,11 +213,13 @@ test("changes forward their record identifiers, which the client contract accept
     domain: "tasks",
     projectId: "project",
     taskIds: ["task"],
+    taskAspects: ["status"],
   });
   expect(realtimeEvent.parse(viewer.events[2])).toMatchObject({
     domain: "tasks",
     projectId: "project",
     taskIds: ["task"],
+    taskAspects: ["status"],
   });
   expect(elsewhere.events).toMatchObject([{ version: 1, type: "ready" }]);
   await f.hub.publish({

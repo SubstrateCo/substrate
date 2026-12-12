@@ -22,7 +22,7 @@ export function TaskProperties({
   currentActor,
 }: {
   task: Task;
-  detail: ProjectDetail;
+  detail: Pick<ProjectDetail, "actors" | "project">;
   canEdit: boolean;
   pending: boolean;
   onChange: (patch: Partial<TaskDraft>) => void;
@@ -49,9 +49,7 @@ export function TaskProperties({
             canEdit ? (assigneeActorEntityId) => onChange({ assigneeActorEntityId }) : undefined
           }
           action={
-            canEdit &&
-            currentActor?.assignable &&
-            !task.assigneeActorEntityId ? (
+            canEdit && currentActor?.assignable && !task.assigneeActorEntityId ? (
               <Button
                 type="button"
                 variant="outline"

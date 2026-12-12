@@ -6,6 +6,7 @@ import {
   type SubscriptionStatus,
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
+import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { entities } from "../../../core/entities/schema";
 import { idColumn } from "../../../core/ids";
@@ -47,8 +48,12 @@ export const agentSubscriptions = pgTable(
     groups: jsonb("groups").$type<EventGroup[]>().notNull(),
     /** Narrows content events to changes of any of these fields. Empty: every content event. */
     changedFields: jsonb("changed_fields").$type<ActivityField[]>().notNull().default([]),
+    taskStatus: text("task_status").$type<TaskStatus>(),
     /** Events made by other agents match only when the owner allowed it. */
     includeAgents: boolean("include_agents").notNull().default(false),
+    standing: boolean("standing").notNull().default(false),
+    allowReport: boolean("allow_report").notNull().default(false),
+    revision: integer("revision").notNull().default(1),
     status: text("status").$type<SubscriptionStatus>().notNull(),
     pauseReason: text("pause_reason").$type<SubscriptionPauseReason>(),
     createdBy: text("created_by").$type<SubscriptionCreator>().notNull(),

@@ -365,12 +365,27 @@ export async function organizationPurgeFixture(f: Fixture) {
     await approveFixtureParticipants(db, id);
 
   const rootInA = await chatA.sendMessage(hostedByA.id, "A root");
-  await chatB.sendMessage(hostedByA.id, "B reply in A", rootInA.id);
+  await chatB.sendMessage(
+    hostedByA.id,
+    "B reply in A",
+    rootInA.id,
+    crypto.randomUUID(),
+    [],
+    rootInA.id,
+  );
   const rootOfBInA = await chatB.sendMessage(hostedByA.id, "B root in A");
   const rootOfAInB = await chatA.sendMessage(hostedByB.id, "A root in B");
   await chatB.sendMessage(hostedByB.id, "B reply to A in B", rootOfAInB.id);
   const rootInB = await chatB.sendMessage(hostedByB.id, "B root");
   const replyOfAInB = await chatA.sendMessage(hostedByB.id, "A reply in B", rootInB.id);
+  await chatB.sendMessage(
+    hostedByB.id,
+    "Still here",
+    rootInB.id,
+    crypto.randomUUID(),
+    [],
+    replyOfAInB.id,
+  );
   const settledInB = await chatB.sendMessage(hostedByB.id, "B settled by A");
   const keptInB = await chatB.sendMessage(hostedByB.id, "B kept");
   await db

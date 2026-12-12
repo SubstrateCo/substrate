@@ -311,11 +311,15 @@ export function createTurnExecutor(
     native: NativeSessionRow,
     agent: CatalogAgent,
     handoff: boolean,
-    main: boolean,
+    isolated: boolean,
     profileAndNotes: RuntimeTask<MemoryEntry[]>,
   ) {
     // A session keeps its prefix bytes across policy versions that do not rotate it.
-    if (native.prefix && (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW))
+    if (
+      !isolated &&
+      native.prefix &&
+      (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW)
+    )
       return {
         value: native.prefix,
         policyVersion: native.policyVersion ?? POLICY_VERSION,
@@ -329,10 +333,9 @@ export function createTurnExecutor(
       agentId: native.userAgentId,
       organizationId: org,
       enabledApps: enabledApps && agentApps(enabledApps, agent),
-      profileEntries: main
-        ? (yield* profileAndNotes).filter((entry) => entry.scope.kind === "profile")
-        : [],
+      profileEntries: (yield* profileAndNotes).filter((entry) => entry.scope.kind === "profile"),
     });
+    if (isolated) return { value, policyVersion: POLICY_VERSION, workspace: null };
     const workspace = native.prefix
       ? native.workspace
       : yield* runtimeCall(() => context.store.workspaces.get(org, native.userAgentId));
@@ -469,6 +472,10 @@ export function createTurnExecutor(
     const agent = found.success;
     if (!agent?.enabled)
       return yield* needsAttention(ref, "failed", "The agent is not set up on this desktop.");
+    const recovery = turn.attempt > 1 || turn.resumesTurnId !== null || turn.recoveries > 0;
+    const direct = turn.kind === "interactive" && !recovery && !turn.handoff;
+    // Limit the context the host supplies. Native permissions belong to the harness.
+    const isolated = !direct || hostTurn.items.some((item) => item.source === "record_event");
     const native = yield* nativeSession(hostTurn, agent.harness);
     const main = session.kind !== "memory";
     if (session.kind === "memory") {
@@ -479,7 +486,9 @@ export function createTurnExecutor(
         (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!,
       );
     }
-    const batch = yield* Effect.result(input(hostTurn, native));
+    const batch = yield* Effect.result(
+      input(hostTurn, isolated ? { ...native, threadCursor: null } : native),
+    );
     if (Result.isFailure(batch)) return yield* retryLater(ref, batch.failure);
     const loaded = batch.success;
     let resume: EnvelopeResumeNote | null = null;
@@ -496,19 +505,24 @@ export function createTurnExecutor(
         context.store.memories.list(
           org,
           agent.id,
-          [{ kind: "profile" }, { kind: "notes" }],
+          isolated ? [{ kind: "profile" }] : [{ kind: "profile" }, { kind: "notes" }],
           memoryAt,
         ),
+      ).pipe(
+        Effect.map((rows) => (isolated ? rows.filter((entry) => !entry.originPrivate) : rows)),
       ),
     );
     const managed =
       session.kind === "memory"
         ? { value: "", policyVersion: POLICY_VERSION, workspace: null }
-        : yield* prefix(native, agent, turn.handoff, main, profileAndNotes);
-    const previous = yield* runtimeCall(() =>
-      context.store.turnRuns.firstMemoryCursor(org, turn.id),
-    );
-    const memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
+        : yield* prefix(native, agent, turn.handoff, isolated, profileAndNotes);
+    let memoryCursor = null;
+    if (!isolated) {
+      const previous = yield* runtimeCall(() =>
+        context.store.turnRuns.firstMemoryCursor(org, turn.id),
+      );
+      memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
+    }
     const prepared = yield* Effect.result(
       Effect.gen(function* () {
         if (!main) return [];
@@ -522,7 +536,12 @@ export function createTurnExecutor(
           profileAndNotes,
           budget,
         );
-        const scopedMemory = yield* scopedSnapshot(context, turn.userAgentId, budget);
+        const scopedMemory = yield* scopedSnapshot(
+          context,
+          turn.userAgentId,
+          budget,
+          isolated && !!session.destination,
+        );
         const sources = new Map(loaded.remaining.map((item) => [item.id, item]));
         for (let index = 0; index < loaded.items.length; index++) {
           const item = loaded.items[index]!;
@@ -545,7 +564,7 @@ export function createTurnExecutor(
       session: session.kind,
       kind: turn.kind,
       attempt: turn.attempt,
-      changes: [...(yield* changes(native, turn.handoff)), ...prepared.success],
+      changes: [...(isolated ? [] : yield* changes(native, turn.handoff)), ...prepared.success],
       items: loaded.items,
       resume,
     });
@@ -594,7 +613,6 @@ export function createTurnExecutor(
       ),
     );
     const laterEpoch = native.epoch > 0;
-    const recovery = turn.attempt > 1 || turn.resumesTurnId !== null;
     const requireResume =
       Boolean(native.nativeSessionId) && (laterEpoch || turn.handoff || recovery);
     const open: Extract<HarnessCommand, { type: "open" }> = {
@@ -604,19 +622,34 @@ export function createTurnExecutor(
       agentId: session.userAgentId,
       folder: folderOf(session),
       epoch: native.epoch,
-      requireResume,
+      requireResume: !isolated && requireResume,
       prefix: managed.value,
       mcpServers:
-        session.kind === "memory"
+        isolated || session.kind === "memory"
           ? []
           : yield* runtimeCall(() =>
               context.store.mcpConnections.forAgent(org, session.userAgentId),
             ),
     };
-    if (managed.workspace) open.workspace = managed.workspace;
-    if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
+    if (!isolated) {
+      if (managed.workspace) open.workspace = managed.workspace;
+      if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
+    }
     if (!context.transportAvailable()) return;
-    const connection = yield* Effect.result(runtimeCall(() => context.harness.execute(open)));
+    const connection = yield* Effect.result(
+      Effect.gen(function* () {
+        // Omitting the resume ID alone still lets the worker reuse an idle session.
+        if (isolated && main)
+          yield* runtimeCall(() =>
+            context.harness.execute({
+              type: "close",
+              organizationId: org,
+              sessionId: session.id,
+            }),
+          );
+        return yield* runtimeCall(() => context.harness.execute(open));
+      }),
+    );
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
@@ -641,7 +674,7 @@ export function createTurnExecutor(
       );
     }
     const opened = connection.success;
-    if (session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)
+    if (!isolated && session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)
       yield* runtimeCall(() =>
         context.store.nativeSessions.opened(
           org,
@@ -660,6 +693,7 @@ export function createTurnExecutor(
       folderKey: turn.folderKey,
       harness: agent.harness,
       kind: turn.kind,
+      isolated,
       generation: turn.generation,
       autoContinue: turn.autoContinue,
       ownerDm:
@@ -728,11 +762,11 @@ export function createTurnExecutor(
       return yield* needsAttention(ref, "failed", "The agent's turn could not start.");
     }
     backoff.delete(session.id);
-    if (main)
+    if (main && !isolated)
       yield* runtimeCall(() =>
         context.store.nativeSessions.advanceMemoryCursor(org, session.id, memoryAt, context.now()),
       );
-    if (unreadPolicy(native, turn.handoff) !== null)
+    if (!isolated && unreadPolicy(native, turn.handoff) !== null)
       yield* runtimeCall(() =>
         context.store.nativeSessions.readPolicyChanges(
           org,
@@ -742,7 +776,7 @@ export function createTurnExecutor(
         ),
       );
     const seenAt = loaded.threadSeenAt;
-    if (seenAt)
+    if (!isolated && seenAt)
       yield* runtimeCall(() =>
         context.store.nativeSessions.advanceThreadCursor(org, session.id, seenAt, context.now()),
       );
@@ -797,7 +831,8 @@ export function createTurnExecutor(
     pending?.cancel();
     reports.delete(state.turnId);
     yield* deps.requests.closeTurn(state.turnId);
-    if (state.handoff || state.session.kind === "memory") yield* closeNative(state.sessionId);
+    if (state.isolated || state.handoff || state.session.kind === "memory")
+      yield* closeNative(state.sessionId);
     const note = state.handoff ? null : interruptionNote(state.stopping);
     const resume = options.resume ?? note;
     const input: HostFinish = {

@@ -1,14 +1,16 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import { TaskDetail, TaskSheet } from "./task-detail";
+import type { ReactNode } from "react";
+
+import { TaskDetailContent, TaskSheet } from "./task-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink } from "@/lib/navigation/record-links";
-import { useProject } from "@/queries/tasks/use-project";
-import { useProjectTask } from "@/queries/tasks/use-project-task";
+import { resourceState } from "@/lib/resource-state";
+import { useTaskInspector } from "@/queries/tasks/use-task-inspector";
 import { Unlink } from "lucide-react";
 
 export type TaskRecord = { projectEntityId: string; taskEntityId: string };
@@ -32,21 +34,29 @@ export function TaskRecordSheet({
 export function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const { query, resource } = useProject(organizationId, projectEntityId);
-  const opened = useProjectTask(organizationId, projectEntityId, resource.data, taskEntityId);
-  const task = resource.data ? opened : undefined;
-  if (task?.state.status !== "ready") {
-    const status = task?.state.status ?? resource.status;
+  const query = useTaskInspector(organizationId, projectEntityId, taskEntityId);
+  const resource = resourceState(query);
+  const unavailable = "This task was removed or you no longer have access.";
+  const detail = resource.data;
+  const task = detail?.tasks.find((row) => row.entityId === taskEntityId);
+  if (!detail || !task) {
+    if (resource.status === "loading")
+      return (
+        <TaskRecordState>
+          <LoadingState label="Loading task" />
+        </TaskRecordState>
+      );
+    if (resource.status === "unavailable") return <UnavailableTask description={unavailable} />;
     return (
-      <OpenedTaskState
-        status={status === "loading" || status === "unavailable" ? status : "error"}
-        description="This task was removed or you no longer have access."
-        onRetry={task?.refetch ?? (() => void query.refetch())}
-      />
+      <TaskRecordState>
+        <ErrorState title="Couldn’t load task" onRetry={() => void query.refetch()} />
+      </TaskRecordState>
     );
   }
   return (
-    <TaskDetail
+    <TaskDetailContent
+      detail={detail}
+      task={task}
       visible
       projectEntityId={projectEntityId}
       taskId={taskEntityId}
@@ -63,6 +73,15 @@ export function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord)
   );
 }
 
+function TaskRecordState({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <PageSheetHeader title="Task" />
+      <PageSheetBody className="flex flex-col">{children}</PageSheetBody>
+    </>
+  );
+}
+
 /** A task that is not open yet: loading, unavailable, or failed to load. */
 export function OpenedTaskState({
   status,
@@ -74,16 +93,22 @@ export function OpenedTaskState({
   description: string;
   onRetry: () => void;
 }) {
+  if (status === "unavailable") return <UnavailableTask description={description} />;
   return (
-    <>
-      <PageSheetHeader title="Task" />
-      <PageSheetBody className="flex flex-col">
-        {status === "unavailable" && (
-          <ContentNotice icon={Unlink} title="Task unavailable" description={description} />
-        )}
-        {status === "loading" && <LoadingState label="Loading task" />}
-        {status === "error" && <ErrorState title="Couldn’t load task" onRetry={onRetry} />}
-      </PageSheetBody>
-    </>
+    <TaskRecordState>
+      {status === "loading" ? (
+        <LoadingState label="Loading task" />
+      ) : (
+        <ErrorState title="Couldn’t load task" onRetry={onRetry} />
+      )}
+    </TaskRecordState>
+  );
+}
+
+function UnavailableTask({ description }: { description: string }) {
+  return (
+    <TaskRecordState>
+      <ContentNotice icon={Unlink} title="Task unavailable" description={description} />
+    </TaskRecordState>
   );
 }

@@ -29,8 +29,10 @@ import { createScopes } from "./shared/scope/scope";
 import { createWakeLoop } from "./shared/wake-loop";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
+import { decisionModel } from "./v1/agent-work/decision-gateway";
 import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
 import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
+import { createThreadDecisions } from "./v1/agent-work/thread-decisions";
 import { createOrganizationDeletion } from "./v1/billing/deletion";
 import { createOrganizationDeletionLoop } from "./v1/billing/deletion-loop";
 import { createStripeBillingWork } from "./v1/billing/stripe-billing";
@@ -129,7 +131,12 @@ const program = runServer(
           queueAgentWork: (userIds) => runSync(push.queueAgentWork(userIds)),
         },
         routines: { wake: () => runSync(routineScheduler.wake()) },
+        threadDecisions: { wake: () => runSync(threadDecisions.wake()) },
       });
+      const gateway = decisionModel(environment.decisionGateway);
+      const threadDecisions = yield* createThreadDecisions({ db, model: gateway, publish }).pipe(
+        Effect.provideService(Scope.Scope, lifecycle.workers),
+      );
       const stripeClient = environment.stripe ? createStripeBilling(environment.stripe) : undefined;
       const stripe = stripeClient && {
         client: stripeClient,

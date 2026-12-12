@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { ValidationError } from "../../../errors";
-import { messagingMessages } from "../../../schema";
+import { agentSubscriptions, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn, routineTurn, threadTurn, type TurnSpec } from "../../../testing/agent-work/turns";
@@ -115,20 +115,18 @@ test("each routine run posts a new top-level message, in a channel or the direct
   const x = await mcpFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "Reports" });
   for (const conversationId of [channel.id, x.dm.id]) {
-    const firstRun = routineTurn({ conversationId, threadId: null });
+    const firstRun = { ...routineTurn({ conversationId, threadId: null }), approvedReport: true };
     const report = await x.call(
       "reply",
       { requestId: crypto.randomUUID(), body: "Monday" },
       firstRun,
     );
     expect(report).toMatchObject({ conversationId, threadId: null });
-    // Later replies of the same run go under its report.
-    const more = await x.call(
-      "reply",
-      { requestId: crypto.randomUUID(), body: "Detail" },
-      firstRun,
+    // A new request ID cannot spend the same report permission twice.
+    const more = await rejection(
+      x.call("reply", { requestId: crypto.randomUUID(), body: "Detail" }, firstRun),
     );
-    expect(more).toMatchObject({ conversationId, threadId: report.messageId });
+    expect(more).toBeInstanceOf(ValidationError);
     // The next run of the same routine session is a new turn, with a new top-level report.
     const nextRun = { ...firstRun };
     const next = await x.call(
@@ -139,7 +137,6 @@ test("each routine run posts a new top-level message, in a channel or the direct
     expect(next).toMatchObject({ conversationId, threadId: null });
     expect(await places(conversationId)).toEqual([
       ["Monday", null],
-      ["Detail", report.messageId],
       ["Tuesday", null],
     ]);
   }
@@ -147,8 +144,23 @@ test("each routine run posts a new top-level message, in a channel or the direct
 
 test("a subscription's reports stay in the thread its first report started", async () => {
   const x = await mcpFixture(f);
+  const [source] = await f.db
+    .insert(agentSubscriptions)
+    .values({
+      organizationId: f.orgA,
+      userAgentId: x.agent.agentId,
+      ownerUserId: "alice",
+      agentActorEntityId: x.agent.actorId,
+      scope: "type",
+      entityTypes: ["task"],
+      groups: ["progress"],
+      status: "active",
+      createdBy: "owner",
+      destinationConversationId: x.dm.id,
+    })
+    .returning();
   const first: TurnSpec = {
-    key: sessionKeys.subscription(crypto.randomUUID()),
+    key: sessionKeys.subscription(source!.id),
     kind: "unattended",
     origin: null,
     destination: { conversationId: x.dm.id, threadId: null },

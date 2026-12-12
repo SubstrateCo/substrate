@@ -10,7 +10,7 @@ import {
 } from "../../features/agent-work/host/claims/execution-slots";
 import { leaseUntil } from "../../features/agent-work/host/leases/lease-time";
 import { ensureSession } from "../../features/agent-work/queue/sessions";
-import { agentTurns } from "../../schema";
+import { agentTurns, agentRoutines, agentSessions, agentSubscriptions } from "../../schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 export interface TurnSpec {
@@ -21,6 +21,7 @@ export interface TurnSpec {
   handoff?: boolean;
   installationId?: string;
   leaseDeviceId?: string;
+  approvedReport?: boolean;
 }
 
 export const dmTurn = (conversationId: string, kind: TurnKind = "interactive"): TurnSpec => ({
@@ -65,6 +66,43 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
     { key: spec.key, kind, origin: spec.origin, destination: spec.destination ?? null },
     now,
   );
+  if (kind === "subscription") {
+    const [source] = await db
+      .select()
+      .from(agentSubscriptions)
+      .where(
+        and(
+          eq(agentSubscriptions.id, parseSessionKey(spec.key)!.id),
+          eq(agentSubscriptions.userAgentId, agent.agentId),
+        ),
+      );
+    if (source)
+      await db
+        .update(agentSessions)
+        .set({ sourceRevision: source.revision })
+        .where(eq(agentSessions.id, session.id));
+  }
+  if (spec.approvedReport && spec.destination) {
+    await db
+      .insert(agentRoutines)
+      .values({
+        ...ref,
+        id: parseSessionKey(spec.key)!.id,
+        name: "Scheduled report",
+        prompt: "Post one report.",
+        cron: "0 9 * * *",
+        timezone: "UTC",
+        approvedRevision: 1,
+        allowReport: true,
+        destinationConversationId: spec.destination.conversationId,
+        destinationThreadId: spec.destination.threadId,
+      })
+      .onConflictDoNothing();
+    await db
+      .update(agentSessions)
+      .set({ sourceRevision: 1 })
+      .where(eq(agentSessions.id, session.id));
+  }
   // Each fixture call represents the next turn in this conversation.
   await db
     .update(agentTurns)
@@ -80,6 +118,7 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
     .values({
       ...ref,
       sessionId: session.id,
+      reportSent: spec.approvedReport || kind === "subscription" ? false : null,
       executionSlot: (await availableAgentSlots(db, agent.agentId))[0] ?? 0,
       deviceSlot: (await availableDeviceSlots(db, spec.leaseDeviceId ?? agent.device.id))[0] ?? 0,
       folderKey: `test:${crypto.randomUUID()}`,

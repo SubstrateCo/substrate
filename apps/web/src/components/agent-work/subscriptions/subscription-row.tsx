@@ -4,6 +4,7 @@ import type { EntityType } from "@substrate/contracts/records";
 
 import { Link } from "@tanstack/react-router";
 
+import { SourceWarning } from "../source-warning";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
@@ -17,6 +18,7 @@ import {
   describeEventGroups,
   describeNextRun,
   subscriptionCreatorLabel,
+  subscriptionSource,
   subscriptionStatusLabel,
   subscriptionTarget,
   subscriptionTargetText,
@@ -116,6 +118,7 @@ export function SubscriptionRow({
   onDelete,
   onPausedChange,
   togglingId,
+  selected,
 }: {
   subscription: SubscriptionView;
   agentName: string;
@@ -124,15 +127,22 @@ export function SubscriptionRow({
   onDelete: (subscription: SubscriptionView) => void;
   onPausedChange: (subscription: SubscriptionView, paused: boolean) => void;
   togglingId?: string;
+  selected?: boolean;
 }) {
   const target = subscriptionTarget(subscription);
   const name = subscriptionTargetText(target);
+  if (target.kind === "hidden")
+    return (
+      <Item asChild size="xs">
+        <li>{name}</li>
+      </Item>
+    );
   const paused = subscription.status === "paused";
   const creators = { system: "Built in", owner: "You", agent: agentName };
   return (
     <Item asChild size="xs" className="group/row">
       <li>
-        <Collapsible className="w-full min-w-0">
+        <Collapsible defaultOpen={selected} className="w-full min-w-0">
           <div className="grid min-w-0 gap-1">
             <div className="flex min-w-0 items-center gap-2">
               <ItemMedia variant="icon">
@@ -172,6 +182,7 @@ export function SubscriptionRow({
               </ItemActions>
             </div>
             <div className="grid min-w-0 gap-1 pl-6">
+              <SourceWarning source={subscriptionSource(subscription)} />
               <p className="text-sm text-muted-foreground">
                 {subscription.scope === "conversation"
                   ? "New messages"

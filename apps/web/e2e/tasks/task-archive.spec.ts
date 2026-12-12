@@ -61,11 +61,11 @@ test("archive a task from its details, find it under Archived, and restore it", 
   const { page } = owner;
   await visit(owner, undefined, "/tasks", { projectId: created.entityId });
   const list = page.getByRole("region", { name: "Project tasks", exact: true });
-  await expect(list.getByRole("button", { name: /^In progress: Draft launch/ })).toBeVisible();
+  await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
   await expect(list.getByRole("button", { name: /Retire the legacy signup flow/ })).toHaveCount(0);
   await captureScreenshot(page, "task-archive-01-task-list");
 
-  await list.getByRole("button", { name: /^In progress: Draft launch/ }).click();
+  await list.getByRole("link", { name: /^In progress: Draft launch/ }).click();
   const inspector = page.getByRole("region", { name: "Task details", exact: true });
   await inspector.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Archive task", exact: true })).toBeVisible();
@@ -78,10 +78,10 @@ test("archive a task from its details, find it under Archived, and restore it", 
   await expect(
     page.locator("[data-sonner-toast]").filter({ hasText: "Task archived" }),
   ).toBeVisible();
-  await expect(list.getByRole("button", { name: /^In progress: Draft launch/ })).toHaveCount(0);
+  await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toHaveCount(0);
   // The open subtask stays in the list and still names its archived parent.
   await expect(
-    list.getByRole("button", {
+    list.getByRole("link", {
       name: /^Not started: Proofread announcement copy\s*, subtask of Draft launch announcement/,
     }),
   ).toBeVisible();
@@ -89,23 +89,21 @@ test("archive a task from its details, find it under Archived, and restore it", 
 
   await page.getByRole("tab", { name: "Archived", exact: true }).click();
   const archived = page.getByRole("region", { name: "Archived tasks", exact: true });
-  await expect(archived.getByRole("button", { name: /^In progress: Draft launch/ })).toBeVisible();
-  await expect(
-    archived.getByRole("button", { name: /^Canceled: Retire the legacy/ }),
-  ).toBeVisible();
+  await expect(archived.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
+  await expect(archived.getByRole("link", { name: /^Canceled: Retire the legacy/ })).toBeVisible();
   await captureScreenshot(page, "task-archive-04-archived-tab");
 
   await archived
     .getByRole("button", { name: "Restore Draft launch announcement", exact: true })
     .click();
-  await expect(archived.getByRole("button", { name: /^In progress: Draft launch/ })).toHaveCount(0);
+  await expect(archived.getByRole("link", { name: /^In progress: Draft launch/ })).toHaveCount(0);
   await expect(
     page.locator("[data-sonner-toast]").filter({ hasText: "Task restored" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Tasks", exact: true }).click();
-  await expect(list.getByRole("button", { name: /^In progress: Draft launch/ })).toBeVisible();
+  await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
   await page.reload();
-  await expect(list.getByRole("button", { name: /^In progress: Draft launch/ })).toBeVisible();
+  await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
 });
 
 test("viewers read archived tasks without restore controls, and empty states say when every task is archived and when nothing is", async ({
@@ -122,11 +120,9 @@ test("viewers read archived tasks without restore controls, and empty states say
     const { page } = viewer;
     await visit(viewer, undefined, "/tasks", { projectId: created.entityId, tab: "archived" });
     const archived = page.getByRole("region", { name: "Archived tasks", exact: true });
-    await expect(
-      archived.getByRole("button", { name: /^Not started: Old research/ }),
-    ).toBeVisible();
+    await expect(archived.getByRole("link", { name: /^Not started: Old research/ })).toBeVisible();
     await expect(archived.getByRole("button", { name: /^Restore / })).toHaveCount(0);
-    await archived.getByRole("button", { name: /^Not started: Old research/ }).click();
+    await archived.getByRole("link", { name: /^Not started: Old research/ }).click();
     const inspector = page.getByRole("region", { name: "Task details", exact: true });
     await expect(inspector.getByRole("status").filter({ hasText: "read-only" })).toBeVisible();
     await expect(inspector.getByRole("button", { name: "Restore task" })).toHaveCount(0);

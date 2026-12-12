@@ -238,4 +238,5 @@ export const sessionKindLabels = {
   routine: "Routine",
   subscription: "Subscription",
   memory: "Memory review",
+  task: "Task assignment",
 };

@@ -1,5 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { clearSavedDrafts } from "@/lib/saved-drafts";
+
 export async function signOutAndClear(
   client: QueryClient,
   signOut: () => Promise<void>,
@@ -15,5 +17,6 @@ export async function signOutAndClear(
   }
   await client.cancelQueries();
   client.clear();
+  await clearSavedDrafts();
   return { revocationError };
 }

@@ -7,8 +7,9 @@ import { applicationServerKey } from "../lib/push/support";
 import { shareDrafts } from "../lib/sharing/browser-store";
 import { createWorkerCompatibility } from "./compatibility";
 import { createPushNotifications } from "./push-notifications";
+import { rotateBuilds } from "./rotate-builds";
 import { receiveShare, shareTargetPath } from "./share-target";
-import { setCacheNameDetails } from "workbox-core";
+import { cacheNames, setCacheNameDetails } from "workbox-core";
 import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { z } from "zod";
@@ -24,6 +25,23 @@ const compatibility = createWorkerCompatibility(fetch, (policy) => {
 });
 const apiFetch = compatibility.fetch;
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "ROTATE_BUILDS" && event.data.build === __SUBSTRATE_BUILD__) {
+    const source = event.source;
+    if (source && "id" in source)
+      event.waitUntil(
+        rotateBuilds(caches, cacheNames.precache, async () => {
+          const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+          return (
+            tabs.length === 1 &&
+            tabs[0]?.id === source.id &&
+            !self.registration.installing &&
+            !self.registration.waiting
+          );
+        }).catch(() => {
+          // Storage may be unavailable. Retry on the next app launch.
+        }),
+      );
+  }
   if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
   if (event.data?.type === "CLIENT_INCOMPATIBLE") {
     const policy = compatibilityPolicySchema.safeParse(event.data.policy);

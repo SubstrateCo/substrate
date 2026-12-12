@@ -220,9 +220,15 @@ export function ConversationAgentWork({
           (item) => item.status === "uncertain",
         );
         const empty = [placed, requestCards, waiting].every((list) => !list.length);
-        if (empty) return null;
+        const needsMention = work.data?.needsMentionMessageIds?.includes(message.id);
+        if (empty && !needsMention) return null;
         return (
           <>
+            {needsMention && (
+              <p className="pr-4 pl-16 text-sm text-muted-foreground">
+                No agent was selected. Reply with an @mention to choose one.
+              </p>
+            )}
             {waiting.map((item) => {
               const agentId = agentOf(item);
               const sameAgent = itemsByAgent.get(agentId) ?? [];

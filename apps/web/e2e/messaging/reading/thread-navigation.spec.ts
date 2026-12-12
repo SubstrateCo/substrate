@@ -1,7 +1,7 @@
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("timeline thread navigation opens before target confirmation and cached navigation restores the right draft", async ({
+test("timeline thread navigation reuses the loaded root and cached navigation restores the right draft", async ({
   actors,
   client,
 }) => {
@@ -26,41 +26,21 @@ test("timeline thread navigation opens before target confirmation and cached nav
   const composer = thread.getByRole("textbox", { name: "Reply in thread", exact: true });
   let pane;
   let bounds;
+  const lookups: string[] = [];
+  user.page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/context/message-targets")
+      lookups.push(request.postData() ?? "");
+  });
   for (const [index, body] of ["First thread", "Second thread"].entries()) {
-    const ready = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const delivered = Promise.withResolvers<void>();
-    await user.page.route("**/api/v1/context/message-targets", async (route) => {
-      const response = await route.fetch();
-      ready.resolve();
-      await release.promise;
-      try {
-        await route.fulfill({ response });
-      } finally {
-        delivered.resolve();
-      }
-    });
     const root = user.page.getByRole("article").filter({
       has: user.page.getByText(body, { exact: true }),
     });
     await root.getByRole("button", { name: /^1 reply(?:, \d+ new)?$/ }).click();
-    await ready.promise;
-    try {
-      await expect(thread).toBeVisible();
-      await expect(thread.getByText(`${body} reply`, { exact: true })).toBeVisible();
-      await expect(composer).toBeVisible();
-      if (pane) {
-        expect(await pane.evaluate((element) => element.isConnected)).toBe(true);
-        expect(await thread.boundingBox()).toEqual(bounds);
-      }
-    } finally {
-      release.resolve();
-      await delivered.promise;
-      await user.page.unroute("**/api/v1/context/message-targets");
-    }
+    await expect(thread).toBeVisible();
     await expect(thread.getByText(`${body} reply`, { exact: true })).toBeVisible();
     await expect(thread.getByText(body, { exact: true })).toBeVisible();
     await expect(composer).toBeVisible();
+    expect(lookups).toEqual([]);
     expect(await thread.evaluate((element) => getComputedStyle(element).animationName)).toBe(
       "none",
     );

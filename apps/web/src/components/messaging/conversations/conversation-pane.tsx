@@ -64,7 +64,6 @@ import { messageThreadId } from "@/lib/messaging/message-navigation";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { messageLocationOptions } from "@/queries/context/links";
-import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
 import { useConversationTarget } from "@/queries/messaging/use-conversation-target";
@@ -168,7 +167,10 @@ export function ConversationPane({
   const view = subject ? "discussion" : "open";
   const title = unavailable ? "Conversation unavailable" : conversationName(conversation);
   const agentMembers = conversation.members.filter((member) => member.type === "agent");
-  const members = useConversationMembers(organizationId, conversation);
+  const channel =
+    conversation.kind === "channel"
+      ? { organizationId, conversationId: conversation.id, count: conversation.memberCount }
+      : undefined;
   const memberRemoval = (member: HeaderMember) =>
     canRemoveMember(conversation, userId, member)
       ? {
@@ -187,8 +189,10 @@ export function ConversationPane({
       <UserPlus />
     </IconAction>
   );
-  const headerMembers = members ?? agentMembers;
+  const headerMembers = conversation.members;
+  const count = channel?.count ?? headerMembers.length;
   const people = {
+    channel,
     members: headerMembers,
     organizations: conversation.organizations,
     memberRemoval,
@@ -200,13 +204,11 @@ export function ConversationPane({
   const onLinkMessage = (id: string) => navigateConversation({ messageId: id });
   const menuItems = (
     <>
-      {compact && headerMembers.length > 0 && !direct && (
+      {compact && count > 0 && !direct && (
         <DropdownMenuItem onSelect={() => setPanel("members")}>
           <Users />
           Members{" "}
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-            {headerMembers.length}
-          </span>
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>
         </DropdownMenuItem>
       )}
       {compact && canAddMembers && direct && (

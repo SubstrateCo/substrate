@@ -1,7 +1,7 @@
 import { user } from "../authentication/schema";
 import { idColumn } from "../ids";
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 export const desktopDevices = pgTable(
   "desktop_devices",
@@ -13,6 +13,8 @@ export const desktopDevices = pgTable(
     installationId: uuid("installation_id").notNull(),
     name: text("name").notNull(),
     platform: text("platform").notNull(),
+    backgroundPaused: boolean("background_paused").notNull().default(false),
+    automaticFullAt: timestamp("automatic_full_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
   },

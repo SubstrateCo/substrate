@@ -10,7 +10,9 @@ test("channel resource migration preserves IDs, history, membership and cross-or
     const dm = crypto.randomUUID();
     const message = crypto.randomUUID();
     const content = async () => ({
-      messages: [...(await sql`SELECT * FROM messaging_messages ORDER BY id`)],
+      messages: [
+        ...(await sql`SELECT id, conversation_id, author_actor_entity_id, author_organization_id, body, created_at, edited_at, deleted_at FROM messaging_messages ORDER BY id`),
+      ],
       participants: [
         ...(await sql`SELECT * FROM messaging_participants ORDER BY conversation_id, actor_entity_id`),
       ],

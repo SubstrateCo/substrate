@@ -26,6 +26,7 @@ export function registerServiceWorker() {
     .register("/sw.js", { updateViaCache: "none" })
     .then((worker) => {
       registration = worker;
+      worker.active?.postMessage({ type: "ROTATE_BUILDS", build: __SUBSTRATE_BUILD__ });
       const waiting = () => {
         if (worker.waiting && navigator.serviceWorker.controller) publish("ready");
       };

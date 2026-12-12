@@ -11,6 +11,7 @@ import * as meetingAlertIPC from "@substrate/contracts/desktop/meeting-alert-ipc
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 import * as windowIPC from "@substrate/contracts/desktop/window-ipc";
+import * as cacheIPC from "@substrate/contracts/desktop/workspace-cache-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import * as interfacesIPC from "@substrate/contracts/interfaces/ipc";
 import {
@@ -82,6 +83,10 @@ if (isTrustedFrame()) {
     ipcRenderer.invoke.bind(ipcRenderer),
   );
   contextBridge.exposeInMainWorld("substrateDesktopSettings", settings);
+  contextBridge.exposeInMainWorld(
+    "substrateWorkspaceCache",
+    exposeBridge(cacheIPC.channel, cacheIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+  );
   const compatibility: compatibilityIPC.DesktopCompatibilityAPI = {
     ...exposeBridge(
       compatibilityIPC.channel,

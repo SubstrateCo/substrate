@@ -79,6 +79,7 @@ test("editing inserts a workspace reference, canceling and saving preserve a thr
   await expect(
     thread.getByText("Remove this reply when the root is deleted", { exact: true }),
   ).toBeVisible();
+  const threadURL = page.url();
   await thread.getByRole("button", { name: "Close thread", exact: true }).click();
   await updated.getByRole("button", { name: "More message actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete message", exact: true }).click();
@@ -88,7 +89,9 @@ test("editing inserts a workspace reference, canceling and saving preserve a thr
     .click();
   const deleted = page.getByRole("article").filter({ hasText: "Message deleted" });
   await expect(deleted).toBeVisible();
-  await deleted.getByRole("button", { name: /^1 reply(?:, \d+ new)?$/ }).click();
+  // Deleted rows have no actions. A saved thread link must still redact both messages.
+  await expect(deleted.getByRole("button", { name: /^1 reply/ })).toHaveCount(0);
+  await page.goto(threadURL);
   await expect(
     thread.getByText("Remove this reply when the root is deleted", { exact: true }),
   ).toHaveCount(0);

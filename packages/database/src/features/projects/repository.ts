@@ -174,7 +174,10 @@ export function projectRepository(context: RepositoryContext) {
     const listed = and(activeActorCondition(), visibleActorCondition(scope));
     const assignable = and(
       listed,
-      eq(actors.type, "human"),
+      or(
+        eq(actors.type, "human"),
+        sql`${permissionActorEntityId({ organizationId: scope.organizationId, actorEntityId: actors.entityId })} = ${scope.actorEntityId}::uuid`,
+      ),
       sql`${permissionActorEntityId({ organizationId: scope.organizationId, actorEntityId: actors.entityId })} IN (${entityReaders(scope.organizationId, projectEntityId)})`,
     );
     const assignedAgents = db
@@ -460,6 +463,46 @@ export function projectRepository(context: RepositoryContext) {
     },
     /** The workspace's actors as this project lists them, each marked assignable or not. */
     listedActors,
+    /** The opened task's local neighborhood, without the project's task/member collections. */
+    async getTaskInspector(projectEntityId: string, taskEntityId: string) {
+      const opened = alias(tasks, "inspector_task");
+      const selected = db
+        .select({ parentTaskEntityId: opened.parentTaskEntityId })
+        .from(opened)
+        .where(
+          and(
+            eq(opened.organizationId, scope.organizationId),
+            eq(opened.projectEntityId, projectEntityId),
+            eq(opened.entityId, taskEntityId),
+            context.readable(opened.entityId, "view", "task"),
+          ),
+        );
+      const [row] = await selectWithLevel(projectEntityId, {
+        actors: scalar(availableActors(projectEntityId)),
+        tasks: scalar(
+          projectTasks(
+            projectEntityId,
+            or(
+              eq(tasks.entityId, taskEntityId),
+              and(eq(tasks.parentTaskEntityId, taskEntityId), isNull(taskHeader.archivedAt)),
+              inArray(tasks.entityId, selected),
+            ),
+          ),
+        ),
+        links: namedTaskLinkRows(context, projectEntityId, [taskEntityId]),
+      });
+      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
+      if (!row.tasks.some((task) => task.entityId === taskEntityId))
+        return context.deny(taskEntityId, "view", { type: "task" });
+      return {
+        project: row.project,
+        level: row.level!,
+        currentActorEntityId: scope.actorEntityId,
+        actors: withPictures(row.actors),
+        tasks: row.tasks,
+        links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
+      };
+    },
     async getDetail(projectEntityId: string) {
       const [row] = await selectWithLevel(projectEntityId, {
         members: scalar(members(projectEntityId)),

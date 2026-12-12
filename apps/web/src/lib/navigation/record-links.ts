@@ -90,6 +90,8 @@ export function agentLink(
     messageId?: string;
     section?: AgentSection;
     routineDraft?: string;
+    routineId?: string;
+    subscriptionId?: string;
   },
 ) {
   const { view, section, ...rest } = target ?? {};

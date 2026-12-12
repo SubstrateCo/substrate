@@ -40,12 +40,18 @@ export const messagePageOptions = (
         // Refetch every ID, retaining only this page's rows for structural sharing.
         for (const row of current) previous.set(row.messageId, row);
       } else {
+        const wanted = new Set<unknown>(messageIds);
         const pages = client
           .getQueryCache()
-          .findAll({ queryKey: queryKeys.messagePages(organizationId, conversationId) })
+          .findAll({
+            queryKey: queryKeys.messagePages(organizationId, conversationId),
+            predicate: ({ queryKey: key }) =>
+              queryKeys.messagePageIds(key).some((id) => wanted.has(id)),
+          })
           .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
         for (const page of pages) {
           for (const row of messagePageCache.read(page) ?? []) {
+            if (!wanted.has(row.messageId)) continue;
             previous.set(row.messageId, row);
             if (page.state.status === "success" && !page.state.isInvalidated)
               cached.set(row.messageId, row);

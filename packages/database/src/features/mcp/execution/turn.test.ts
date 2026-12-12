@@ -1,21 +1,107 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
-import { createDatabase } from "../../../client";
-import type { DatabaseExecutor } from "../../../core/executor";
-import { AccessDeniedError, ConflictError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
-import { agentTurns, messagingMessages, userAgents } from "../../../schema";
+import { agentRoutines, agentTurns, messagingMessages, userAgents } from "../../../schema";
+import { hostWork } from "../../../testing/agent-work/agent-work";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { hostFixture } from "../../../testing/agent-work/host";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
-import { executeAgentTool, executeUserAgentTool } from "../../../testing/agent-work/tool-execution";
-import { dmTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
+import {
+  executeAgentTool,
+  executeUserAgentTool,
+  unexpectedFileReader,
+} from "../../../testing/agent-work/tool-execution";
+import { dmTurn, insertTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
-import { testDatabaseURL } from "../../../testing/database/environment";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { executeOwnerInstruction } from "./execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("one owner operation at Suggest does not authorize the next agent write on the same turn", async () => {
+  const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ autonomy: "suggest" })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await x.alice.sendMessage(x.dm.id, "Make a project");
+  const [claimed] = await x.claim();
+  const turn = { turnId: claimed!.turn.id, attempt: 1 };
+  await (
+    await hostWork(f.db, x.agent.identity)
+  ).start(turn.turnId, { attempt: 1, droppedItemIds: [] });
+  const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
+  const input = { name: "Only this project", requestId: crypto.randomUUID() };
+  const run = (owner: typeof x.owner) =>
+    executeOwnerInstruction(
+      f.db,
+      owner,
+      caller,
+      "create_project",
+      input,
+      turn,
+      unexpectedFileReader,
+    );
+  expect(await rejection(run({ ...x.owner, userId: "bob" }))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(run(x.agentIdentity))).toBeInstanceOf(AccessDeniedError);
+  const created = await run(x.owner);
+  expect(created.result).toMatchObject({ output: { name: input.name } });
+  expect((await run(x.owner)).result).toEqual(created.result);
+  const next = await executeAgentTool(
+    f.db,
+    caller,
+    "create_project",
+    { name: "Another", requestId: crypto.randomUUID() },
+    turn,
+  );
+  expect(next.result).toHaveProperty("pending");
+  expect(await rejection(executeAgentTool(f.db, caller, "list_projects", {}, turn))).toBeInstanceOf(
+    ValidationError,
+  );
+});
+
+test("a stopping turn or an expired lease cannot publish even with the current attempt", async () => {
+  const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Question");
+  for (const change of [{ leaseExpiresAt: new Date(0) }, { status: "stopping" as const }]) {
+    const turn = threadTurn(x.dm.id, root.id);
+    const context = await x.turn(turn);
+    await f.db.update(agentTurns).set(change).where(eq(agentTurns.id, context.turnId));
+    expect(
+      await rejection(x.call("reply", { requestId: crypto.randomUUID(), body: "Late" }, turn)),
+    ).toBeInstanceOf(ConflictError);
+  }
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
+  ).toEqual([]);
+});
+
+test("disabling the originating routine blocks further calls on a running peer turn", async () => {
+  const x = await mcpFixture(f);
+  const origin = await ownedAgent(f, "alice", "Scheduler");
+  const channel = await x.alice.createConversation({ kind: "channel", name: "reports" });
+  const root = await insertTurn(f.db, origin, {
+    ...routineTurn({ conversationId: channel.id, threadId: null }),
+    approvedReport: true,
+  });
+  const peer = dmTurn(x.dm.id, "unattended");
+  const context = await x.turn(peer);
+  await f.db
+    .update(agentTurns)
+    .set({ goalTurnId: root.id })
+    .where(eq(agentTurns.id, context.turnId));
+  const reply = () => x.call("reply", { requestId: crypto.randomUUID(), body: "Update" }, peer);
+  expect((await reply()).conversationId).toBe(x.dm.id);
+  await f.db
+    .update(agentRoutines)
+    .set({ enabled: false })
+    .where(eq(agentRoutines.userAgentId, origin.agentId));
+  expect(await rejection(reply())).toBeInstanceOf(AccessDeniedError);
+});
 
 test("every call, read or write, needs a live server turn of the agent", async () => {
   const x = await mcpFixture(f);
@@ -71,24 +157,34 @@ test("the server turn decides the session, places, mode and handoff, not the hos
   const channel = await x.alice.createConversation({ kind: "channel", name: "general" });
   const root = await x.alice.sendMessage(channel.id, "Reports here");
   const question = await x.alice.sendMessage(x.dm.id, "Please help");
-  const routine = routineTurn({ conversationId: channel.id, threadId: root.id });
+  const routine = {
+    ...routineTurn({ conversationId: channel.id, threadId: root.id }),
+    approvedReport: true,
+  };
   const sent = await x.call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
   expect(sent.conversationId).toBe(channel.id);
-  const elsewhere = await x.call(
-    "reply",
-    {
-      requestId: crypto.randomUUID(),
-      body: "Elsewhere",
-      to: { conversationId: x.dm.id, threadId: question.id },
-    },
-    routine,
+  const elsewhere = await rejection(
+    x.call(
+      "reply",
+      {
+        requestId: crypto.randomUUID(),
+        body: "Elsewhere",
+        to: { conversationId: x.dm.id, threadId: question.id },
+      },
+      routine,
+    ),
   );
-  expect(elsewhere.conversationId).toBe(x.dm.id);
+  expect(elsewhere).toBeInstanceOf(ValidationError);
 });
 
 test("an owner's agent call resolves its agent, workspace and turn in one read", async () => {
-  const x = await mcpFixture(f);
-  const context = await x.turn(dmTurn(x.dm.id));
+  const x = await hostFixture(f);
+  await x.alice.sendMessage(x.dm.id, "List my projects");
+  const [claimed] = await x.claim();
+  const context = { turnId: claimed!.turn.id, attempt: 1 };
+  await (
+    await hostWork(f.db, x.agent.identity)
+  ).start(context.turnId, { attempt: 1, droppedItemIds: [] });
   const owner = {
     ...x.owner,
     userAgentId: x.agent.agentId,
@@ -102,7 +198,7 @@ test("an owner's agent call resolves its agent, workspace and turn in one read",
   expect("output" in result && result.output).toMatchObject({ items: [] });
   const identityReads = recorded.queries.filter(
     (query) =>
-      query.includes('"agent_turns"') ||
+      (query.startsWith("select") && query.includes('"agent_turns"')) ||
       query.includes('from "user"') ||
       query.startsWith('select "actors".'),
   );
@@ -110,8 +206,8 @@ test("an owner's agent call resolves its agent, workspace and turn in one read",
   expect(identityReads).toHaveLength(1);
   // The same read gives the enabled apps that list_projects needs.
   expect(recorded.queries.filter((query) => query.startsWith('select "app_id"'))).toEqual([]);
-  // BEGIN, the identity read, the projects page and COMMIT. Baseline: 5, with an apps read.
-  expect(measured.statements).toBe(4);
+  // BEGIN, identity and apps, budget reservation, projects page, COMMIT.
+  expect(measured.statements).toBe(5);
 
   // The agent's workspace fails first, also for an ended turn or input it cannot parse.
   await f.db
@@ -129,66 +225,25 @@ test("an owner's agent call resolves its agent, workspace and turn in one read",
     ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("audited read-only tools run outside a transaction on read-only connections; others in one", async () => {
+test("interactive reads and writes share the budget and a replay costs no extra call", async () => {
   const x = await mcpFixture(f);
-  const context = await x.turn(dmTurn(x.dm.id));
+  const root = await x.alice.sendMessage(x.dm.id, "Question");
+  const spec = threadTurn(x.dm.id, root.id);
+  const context = await x.turn(spec);
   const owner = {
     ...x.owner,
     userAgentId: x.agent.agentId,
     installationId: x.agent.identity.installationId,
   };
-  const readOnly = createDatabase({
-    connectionString: testDatabaseURL().href,
-    maxConnections: 1,
-    readOnly: true,
-  });
-  let transactions = 0;
-  const counted = (db: DatabaseExecutor) =>
-    new Proxy(db, {
-      get(target, property: keyof DatabaseExecutor) {
-        if (property === "transaction") transactions++;
-        return target[property];
-      },
-    });
-  try {
-    const listed = await measureDatabaseWork(() =>
-      executeUserAgentTool(
-        counted(f.db),
-        owner,
-        "list_projects",
-        {},
-        context,
-        undefined,
-        counted(readOnly.db),
-      ),
-    );
-    expect("output" in listed.result.result && listed.result.result.output).toMatchObject({
-      items: [],
-    });
-    expect(listed.result.hints).toEqual([]);
-    expect(transactions).toBe(0);
-    // The identity read and the projects page. Baseline: 4, with BEGIN and COMMIT.
-    expect(listed.statements).toBe(2);
-
-    // A tool that is not on the audited list keeps its transaction.
-    await executeUserAgentTool(
-      counted(f.db),
-      owner,
-      "list_my_work",
-      {},
-      context,
-      undefined,
-      counted(readOnly.db),
-    );
-    expect(transactions).toBe(1);
-
-    // A write on those connections fails instead of running outside a transaction.
-    const write = readOnly.db.update(userAgents).set({ name: "Changed" });
-    // 25006: read_only_sql_transaction.
-    expect((await rejection(write)).cause).toMatchObject({ code: "25006" });
-  } finally {
-    await readOnly.close();
-  }
+  await executeUserAgentTool(f.db, owner, "get_me", {}, context, undefined, f.db);
+  const input = { requestId: crypto.randomUUID(), body: "Answer" };
+  const sent = await x.call("reply", input, spec);
+  expect((await x.call("reply", input, spec)).messageId).toBe(sent.messageId);
+  const [session] = await f.db
+    .select({ calls: agentTurns.goalToolCalls })
+    .from(agentTurns)
+    .where(eq(agentTurns.id, context.turnId));
+  expect(session?.calls).toBe(2);
 });
 
 test("a turn leased by another device, or called from one, is refused", async () => {

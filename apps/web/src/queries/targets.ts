@@ -210,7 +210,7 @@ export function queryTargetFilter(
 }
 
 export type ChangeDetail = Partial<
-  Pick<Change, "messageId" | "threadId" | "projectId" | "taskIds">
+  Pick<Change, "messageId" | "threadId" | "projectId" | "taskIds" | "taskAspects">
 >;
 
 function historyTargets(
@@ -317,7 +317,9 @@ function workTargets(
   organizationId: string,
   projectId: string,
   taskIds: string[] | undefined,
+  taskAspects: ChangeDetail["taskAspects"],
 ): QueryTarget[] {
+  const statusOnly = taskAspects?.length === 1;
   const shared: QueryTarget[] = [
     { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
@@ -339,12 +341,20 @@ function workTargets(
     ];
   return [
     { queryKey: queryKeys.project(organizationId, projectId) },
-    { queryKey: queryKeys.projectArchivedTasks(organizationId, projectId) },
+    // A changed task can be a parent, child, or link endpoint in another open inspector.
+    { queryKey: queryKeys.taskInspector(organizationId, projectId) },
+    ...(!statusOnly
+      ? [{ queryKey: queryKeys.projectArchivedTasks(organizationId, projectId) }]
+      : []),
     ...taskIds.flatMap((taskId) => [
       { queryKey: queryKeys.projectTask(organizationId, projectId, taskId) },
-      { queryKey: queryKeys.taskLocation(organizationId, taskId) },
-      { queryKey: queryKeys.task(organizationId, taskId) },
-      { queryKey: queryKeys.recordAttachments(organizationId, taskId) },
+      ...(!statusOnly
+        ? [
+            { queryKey: queryKeys.taskLocation(organizationId, taskId) },
+            { queryKey: queryKeys.task(organizationId, taskId) },
+            { queryKey: queryKeys.recordAttachments(organizationId, taskId) },
+          ]
+        : []),
       { queryKey: queryKeys.activity(organizationId, taskId) },
     ]),
     { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
@@ -575,7 +585,8 @@ export function domainTargets(
         ),
       ];
     case "tasks":
-      if (detail.projectId) return workTargets(organizationId, detail.projectId, detail.taskIds);
+      if (detail.projectId)
+        return workTargets(organizationId, detail.projectId, detail.taskIds, detail.taskAspects);
       return [
         { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
         { queryKey: queryKeys.tasks(organizationId) },
