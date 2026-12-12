@@ -105,12 +105,12 @@ export const priorityToolsets = [
   {
     name: "Autonomy and recovery",
     scenarios: [
-      "suggest-write-request",
+      "requested-shared-write",
       "prepare-private-draft",
-      "prepare-approved-write",
-      "prepare-declined-write",
+      "channel-task-count",
+      "standing-watch-off",
       "act-assigned-task",
-      "request-only-no-wake",
+      "saved-watch-off",
       "attention-retry",
       "attention-start-fresh",
       "attention-dismiss",

@@ -58,8 +58,21 @@ export function discardObservations(...args: Parameters<typeof discardObservatio
   return runWorkflow(discardObservationsEffect(...args));
 }
 
+const inferredReply = and(
+  eq(agentWorkItems.source, "owner_message"),
+  sql`${agentWorkItems.sourceRef}->>'reason' = 'inferred'`,
+);
+
+export function discardInferredReplies(db: DatabaseExecutor, agentId: string) {
+  return invalidateUnstarted(
+    db,
+    and(eq(agentWorkItems.userAgentId, agentId), inferredReply)!,
+    "proactive_disabled",
+  );
+}
+
 /** Timers and recoveries must not outlive the source that authorized the session. */
-export function liveParent(sessionId: SQLWrapper, activity: SQLWrapper = userAgents.activity) {
+export function liveParent(sessionId: SQLWrapper) {
   return sql<boolean>`exists (
     select 1 from ${agentSessions} parent
     where parent.id = ${sessionId} and parent.status <> 'closed' and not (
@@ -73,7 +86,6 @@ export function liveParent(sessionId: SQLWrapper, activity: SQLWrapper = userAge
         and w.user_agent_id = parent.user_agent_id and w.status = 'active'
         and w.revision = parent.source_revision
         and (w.expires_at is null or w.expires_at > now())
-        and (w.standing or w.scope = 'responsible' or w.automatic_slot is not null or ${activity} = 'proactive')
       ))
     )
   )`;
@@ -116,7 +128,6 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
               and w.user_agent_id=s.user_agent_id and w.organization_id=s.organization_id
               and w.status='active' and (w.expires_at is null or w.expires_at>now())
               and w.revision=coalesce((input.source_ref->>'revision')::integer,s.source_revision)
-              and (w.standing or w.scope='responsible' or w.automatic_slot is not null or ${userAgents.activity}='proactive')
           )
       )
   )`;
@@ -130,7 +141,7 @@ export function upstreamHeld(source: typeof agentWorkItems | typeof agentTurns) 
     where root.id=${source.goalTurnId} and root.organization_id=${source.organizationId}
       and root.session_id<>${source.sessionId} and (
         not origin.enabled or root.status in ('stopping','cancelled') or root.interruption='stop'
-        or not (${liveParent(sql`root.session_id`, sql`origin.activity`)})
+        or not (${liveParent(sql`root.session_id`)})
         or not (${currentTaskScope(sql`root.session_id`)})
       )
   )`;
@@ -150,18 +161,6 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
   const upkeep = inArray(agentWorkItems.source, ["reflect", "subscription_review"]);
   const parentTurn = sql`coalesce(${agentWorkItems.sourceRef}->>'setInTurnId',
     ${agentWorkItems.sourceRef}->>'turnId', ${agentWorkItems.goalTurnId}::text)`;
-  // A recovery inherits upkeep only from a maintenance-only batch. The owner
-  // DM also holds ordinary requests and setup reviews, which do not qualify.
-  const maintenanceRecovery = sql<boolean>`${agentWorkItems.source}='recovery' and exists (
-    ${automaticAncestors(parentTurn, agentWorkItems.sessionId)}
-    select 1 from ancestors a join ${agentWorkItems} i on i.turn_id=a.id
-    join ${agentSessions} s on s.id=i.session_id
-    where i.session_id=${agentWorkItems.sessionId} and i.status in ('submitted','consumed')
-      and i.source<>'recovery'
-    having bool_and((s.kind='memory' and i.source='reflect') or
-      (i.source='subscription_review' and i.source_ref->>'reason'='weekly'
-        and i.created_at>now()-interval '7 days'))
-  )`;
   const sameWatch = and(
     eq(agentSubscriptions.userAgentId, agentWorkItems.userAgentId),
     eq(agentSubscriptions.organizationId, agentWorkItems.organizationId),
@@ -183,15 +182,6 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
           ),
         ),
     ),
-    or(
-      eq(userAgents.activity, "proactive"),
-      notExists(
-        db
-          .select({ id: agentSubscriptions.id })
-          .from(agentSubscriptions)
-          .where(and(sameWatch, optionalWatch())),
-      ),
-    ),
     phase === "start"
       ? exists(
           db
@@ -207,12 +197,12 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
         )
       : undefined,
   );
-  return sql<"background_paused" | "activity_held" | "source_held" | "budget_held" | null>`case
+  return sql<"background_paused" | "source_held" | "budget_held" | null>`case
     when not (${currentTaskScope(agentWorkItems.sessionId)}) then 'source_held'
+    when ${inferredReply} and not ${userAgents.proactiveEnabled} then 'source_held'
     when ${requested} then null
     when ${desktopDevices.backgroundPaused} then 'background_paused'
     when ${upkeep} then null
-    when ${userAgents.activity} = 'request' and not (${maintenanceRecovery}) then 'activity_held'
     when ${agentWorkItems.goalTurnId} is not null and ${upstreamHeld(agentWorkItems)} then 'source_held'
     when ${agentWorkItems.source} <> 'routine' and ${exhausted(agentWorkItems.sessionId, agentWorkItems.goalTurnId)} then 'budget_held'
     when ${agentWorkItems.source} = 'routine' and exists (

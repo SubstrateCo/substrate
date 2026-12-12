@@ -234,8 +234,7 @@ async function serviceFixture(
             current: true,
             backgroundPaused: false,
           },
-          activity: "assigned",
-          autonomy: "prepare",
+          proactiveEnabled: true,
         })),
       };
     },

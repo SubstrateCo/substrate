@@ -67,7 +67,7 @@ test("resume refreshes weekly evidence and start rejects a withdrawn match", asy
       .where(eq(desktopDevices.id, x.identity.deviceId));
   await f.db
     .update(userAgents)
-    .set({ activity: "request" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   await pause(true);
   await x.heard(new Date());

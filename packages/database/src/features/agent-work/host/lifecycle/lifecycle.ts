@@ -252,7 +252,6 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
       db
         .select({
           enabled: userAgents.enabled,
-          activity: userAgents.activity,
           paused: desktopDevices.backgroundPaused,
           scope: currentTaskScope(sql`${turn.sessionId}::uuid`),
           parent: liveParent(sql`${turn.sessionId}::uuid`),
@@ -262,19 +261,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
         .innerJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
         .where(and(eq(userAgents.id, turn.userAgentId), eq(desktopDevices.id, identity.deviceId))),
     );
-    const maintenance =
-      inputs.length > 0 &&
-      inputs.every(
-        (item) =>
-          (item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "weekly") ||
-          item.source === "reflect" ||
-          (item.source === "recovery" && !item.held),
-      );
-    const held =
-      automatic &&
-      (policy?.paused ||
-        (policy?.activity === "request" && !maintenance) ||
-        inputs.some((item) => item.held));
+    const held = automatic && (policy?.paused || inputs.some((item) => item.held));
     const allowed = policy?.enabled && policy.scope && policy.parent;
     if (!allowed || held || staleReview) return yield* defer;
     // A requested turn can occupy the last slot. Its unattended retry must

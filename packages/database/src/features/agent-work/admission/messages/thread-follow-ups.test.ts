@@ -1,3 +1,4 @@
+import { createRepositories } from "../../../../repositories";
 import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../../schema";
 import {
   agentWorkFixture,
@@ -41,6 +42,27 @@ async function council(size = 2) {
     prompts: async () => (await owner.conversationWork(channel.id)).needsMentionMessageIds,
   };
 }
+
+test("disabling proactive assistance drops only inferred replies and rechecks in-flight decisions", async () => {
+  const x = await council();
+  const first = await x.send("Revise");
+  const decision = await claimThreadReply(f.db);
+  const index = decision!.packet!.agents.indexOf("Research");
+  await decision!.complete(index);
+  expect(await messageWakes(first.id)).toMatchObject([
+    { status: "pending", sourceRef: { reason: "inferred" } },
+  ]);
+  const direct = await x.send(`@[agent:${x.agent.actorId}] Help`);
+  const next = await x.send("Shorter");
+  const pending = await claimThreadReply(f.db);
+  const { agents } = await createRepositories(f.db).forOwnerSession(x.owner);
+  await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
+  await pending!.complete(index);
+  expect(await messageWakes(first.id)).toMatchObject([{ status: "dropped" }]);
+  expect(await messageWakes(direct.id)).toMatchObject([{ status: "pending" }]);
+  expect(await messageWakes(next.id)).toEqual([]);
+  expect(await x.prompts()).toContain(next.id);
+});
 
 test("a decision that ages out in flight prompts once without delivery or another assessment", async () => {
   const x = await council();

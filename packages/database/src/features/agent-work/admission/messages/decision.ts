@@ -175,10 +175,10 @@ const completeReply = Effect.fn("completeReply")(function* (
   ) {
     if (selected === "none") return "quiet" as const;
     const target = selected !== null && Number.isInteger(selected) && current.agents[selected];
-    if (target) {
+    if (target && target.proactiveEnabled) {
       const { hints, items } = yield* admitEffect(
         tx,
-        [{ ...current.trigger, implicitActorId: target.actorId, overhead }],
+        [{ ...current.trigger, implicitActorId: target.actorId, inferred: true, overhead }],
         finished,
       );
       for (const hint of hints) effectsFor(tx).hint(hint);

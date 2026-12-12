@@ -30,7 +30,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 
 const f = setupDatabase();
 
-test("activity explains the same device and agent holds that prevent delivery", async () => {
+test("activity explains the same device holds that prevent delivery", async () => {
   const x = await views();
   const agentId = x.agent.agentId;
   const { agents } = await createRepositories(f.db).forOwnerSession(x.agent.identity);
@@ -45,9 +45,7 @@ test("activity explains the same device and agent holds that prevent delivery", 
   const due = new Date(Date.parse(result.nextFireAt!) + 1000);
   await x.run((tx) => fireDueRoutines(tx, due));
   const reason = async () => (await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason;
-  await agents.saveTriggers({ agentId, activity: "request" });
-  expect(await reason()).toBe("activity_held");
-  expect(await x.claim({}, due)).toEqual([]);
+  await agents.saveTriggers({ agentId, proactiveEnabled: false });
   await agents.saveTriggers({ agentId, deviceId: x.identity.deviceId, backgroundPaused: true });
   expect(await reason()).toBe("background_paused");
   expect(await x.claim({}, due)).toEqual([]);

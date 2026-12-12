@@ -49,11 +49,11 @@ test("a paused standing instruction keeps its obligation, but a new brief invali
   expect(await x.claim({}, due)).toEqual([]);
 });
 
-test("Assigned work counts observations for review but only runs a standing instruction", async () => {
+test("saved watches and standing instructions run with proactive assistance off", async () => {
   const x = await subscriptionFixture(f);
   await f.db
     .update(userAgents)
-    .set({ activity: "assigned" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   const watch = await x.subscribe({
     scope: "record",
@@ -61,8 +61,7 @@ test("Assigned work counts observations for review but only runs a standing inst
     instructions: "Report when this changes.",
   });
   await x.alice.tasks.update(x.task.entityId, { title: "Edited" });
-  expect(await x.items()).toEqual([]);
-  expect(await x.reload(watch)).toMatchObject({ eventsSkipped: 1, eventsMatched: 0 });
+  expect(await x.reload(watch)).toMatchObject({ eventsSkipped: 0, eventsMatched: 1 });
   const other = await x.alice.tasks.create({ projectEntityId: x.project.entityId, title: "Next" });
   const approved = await x.subscribe({
     scope: "record",
@@ -74,6 +73,7 @@ test("Assigned work counts observations for review but only runs a standing inst
   await x.alice.tasks.update(other.entityId, { title: "Approved edit" });
   const claims = await x.claim({}, new Date(Date.now() + 600_000));
   expect(claims.flatMap((row) => row.items.map((item) => item.sourceRef))).toEqual([
+    expect.objectContaining({ subscriptionId: watch.id }),
     expect.objectContaining({ subscriptionId: approved.id }),
   ]);
 });
@@ -156,7 +156,7 @@ async function subscriptionTurn() {
   return { ...x, execute, projectTasks };
 }
 
-test("Prepare permits private reports but defers a shared write until approval", async () => {
+test("a saved watch can report privately and file a task", async () => {
   const x = await subscriptionTurn();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "launch" });
@@ -183,13 +183,16 @@ test("Prepare permits private reports but defers a shared write until approval",
     projectId: x.project.entityId,
     title: "Follow up",
   });
-  expect("pending" in result).toBe(true);
-  expect(await x.projectTasks()).toHaveLength(1);
+  expect("output" in result).toBe(true);
+  expect(await x.projectTasks()).toHaveLength(2);
 });
 
-test("Act permits a private reply but a watch does not authorize creating a task", async () => {
+test("a watch can create tasks with proactive assistance off", async () => {
   const x = await subscriptionTurn();
-  await f.db.update(userAgents).set({ autonomy: "act" }).where(eq(userAgents.id, x.agent.agentId));
+  await f.db
+    .update(userAgents)
+    .set({ proactiveEnabled: false })
+    .where(eq(userAgents.id, x.agent.agentId));
   expect(await x.execute("reply", { requestId: crypto.randomUUID(), body: "Done." })).toMatchObject(
     { tool: "reply" },
   );
@@ -199,11 +202,9 @@ test("Act permits a private reply but a watch does not authorize creating a task
       projectId: x.project.entityId,
       title: "Follow up",
     }),
-  ).toMatchObject({ tool: "create_task", pending: expect.anything() });
-  expect(await x.projectTasks()).toHaveLength(1);
-  expect(await f.db.select().from(agentRequests)).toEqual([
-    expect.objectContaining({ kind: "proposal", status: "pending" }),
-  ]);
+  ).toMatchObject({ tool: "create_task", output: expect.anything() });
+  expect(await x.projectTasks()).toHaveLength(2);
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
 });
 
 test("a deletion in a subscription turn still waits for the owner", async () => {

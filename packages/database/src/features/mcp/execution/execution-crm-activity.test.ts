@@ -200,7 +200,7 @@ test("CRM MCP contact writes retain committed context invalidation hints", async
   expect(updated.hints).toContainEqual(expected);
 });
 
-test("CRM MCP proposes unattended writes and blocks writes from another desktop", async () => {
+test("CRM MCP allows ordinary unattended writes only from the leased desktop", async () => {
   const { identity } = await fixture();
   const input = { requestId: crypto.randomUUID(), name: "Northwind" };
   expect(
@@ -216,9 +216,9 @@ test("CRM MCP proposes unattended writes and blocks writes from another desktop"
     ...turn,
     kind: "unattended",
   });
-  expect(background).toHaveProperty("pending");
-  expect(await f.forActor(f.alice).companies.listCompanies()).toEqual([]);
-  expect(await f.db.select().from(agentRequests)).toHaveLength(1);
+  expect(background).toHaveProperty("output");
+  expect(await f.forActor(f.alice).companies.listCompanies()).toHaveLength(1);
+  expect(await f.db.select().from(agentRequests)).toHaveLength(0);
 });
 
 test("CRM interaction retries preserve a single manual interaction", async () => {

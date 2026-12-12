@@ -179,11 +179,11 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(await deliveries(none.id)).toEqual([]);
   });
 
-  test("paused at On request: solo and explicit replies bypass Jev, a shared reply delivers once", async () => {
+  test("with proactive assistance off, solo and explicit replies work but Jev cannot start either agent", async () => {
     const { x, editor, send, deliveries, addEditor, channel, root } = await thread();
     await f.db
       .update(userAgents)
-      .set({ activity: "request" })
+      .set({ proactiveEnabled: false })
       .where(inArray(userAgents.id, [x.agent.agentId, editor.agentId]));
     await f.db
       .update(desktopDevices)
@@ -207,15 +207,23 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(events).toEqual([]);
     const reply = await send("Can you finish?");
     expect(await deliveries(reply.id)).toEqual([]);
+    await resolve();
+    expect(model.calls).toHaveLength(0);
+    expect(await deliveries(reply.id)).toEqual([]);
+    await f.db
+      .update(userAgents)
+      .set({ proactiveEnabled: true })
+      .where(inArray(userAgents.id, [x.agent.agentId, editor.agentId]));
+    const retry = await send("Can you finish now?");
     await Promise.all([resolve(), resolve()]);
     await resolve();
     expect(model.calls).toHaveLength(1);
     expect(events.filter((e) => e.event === "agent_gateway_decision")).toMatchObject([
-      { properties: { source_message_id: reply.id, disposition: "admitted" } },
+      { properties: { source_message_id: retry.id, disposition: "admitted" } },
     ]);
     expect(events.some((e) => e.event === "agent_work_admitted")).toBe(true);
     const winner = [x.agent, editor].sort((a, b) => a.actorId.localeCompare(b.actorId))[1]!;
-    expect(await deliveries(reply.id)).toMatchObject([
+    expect(await deliveries(retry.id)).toMatchObject([
       { userAgentId: winner.agentId, source: "owner_message" },
     ]);
     await x.bob.sendMessage(channel.id, "I'll help", root.id);

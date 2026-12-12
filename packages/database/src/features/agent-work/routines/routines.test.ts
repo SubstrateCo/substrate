@@ -57,12 +57,12 @@ test("the owner's routine is approved as saved and posts to the owner's DM with 
 });
 
 for (const permission of ["approved", "ask", "revoked"]) {
-  test(`Suggest enforces the scheduled report permission: ${permission}`, async () => {
+  test(`scheduled reports with proactive assistance off: ${permission}`, async () => {
     const allowReport = permission === "approved";
     const x = await routines();
     await f.db
       .update(userAgents)
-      .set({ autonomy: "suggest" })
+      .set({ proactiveEnabled: false })
       .where(eq(userAgents.id, x.agent.agentId));
     const { result } = await x.repository.createRoutine(x.agent.agentId, { ...daily, allowReport });
     const due = new Date(Date.parse(result.nextFireAt!) + 1000);

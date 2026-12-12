@@ -1,4 +1,4 @@
-import type { AgentOptionalAppId, AgentRunSettings } from "@substrate/contracts/agents";
+import type { AgentOptionalAppId } from "@substrate/contracts/agents";
 
 import { user } from "../authentication/schema";
 import { desktopDevices } from "../devices/schema";
@@ -38,8 +38,7 @@ export const userAgents = pgTable(
     maxConcurrentTurns: integer("max_concurrent_turns").notNull().default(3),
     avatarCode: text("avatar_code").notNull(),
     enabled: boolean("enabled").notNull().default(true),
-    activity: text("activity").$type<AgentRunSettings["activity"]>().notNull().default("assigned"),
-    autonomy: text("autonomy").$type<AgentRunSettings["autonomy"]>().notNull().default("prepare"),
+    proactiveEnabled: boolean("proactive_enabled").notNull().default(true),
     disabledApps: jsonb("disabled_apps").$type<AgentOptionalAppId[]>().notNull().default([]),
     substrateGuide: boolean("substrate_guide").notNull().default(true),
     homeDeviceId: uuid("home_device_id"),

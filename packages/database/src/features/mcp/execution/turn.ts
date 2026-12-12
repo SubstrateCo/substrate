@@ -42,10 +42,11 @@ export interface ServerTurn {
   addressed?: boolean;
   resourceId?: string | null;
   watch?: TurnPlace | null;
+  sourceThreads?: string[];
   sourceRevision?: number | null;
   needsReportApproval?: boolean;
   privateDestination?: boolean;
-  autonomy?: typeof userAgents.$inferSelect.autonomy;
+  proactiveEnabled?: typeof userAgents.$inferSelect.proactiveEnabled;
   turnId: string;
   attempt: number;
   userAgentId: string;
@@ -73,7 +74,7 @@ interface TurnRow {
   needsReportApproval: boolean;
   sourceCurrent: boolean;
   privateDestination: boolean;
-  autonomy: typeof userAgents.$inferSelect.autonomy;
+  proactiveEnabled: typeof userAgents.$inferSelect.proactiveEnabled;
   taskAllowed: boolean;
   turn: typeof agentTurns.$inferSelect | null;
   session: typeof agentSessions.$inferSelect | null;
@@ -107,7 +108,7 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
       session.kind === "task" ? (parseSessionKey(session.key)?.id ?? null) : row.watchRecord,
     watch: place(row.watchConversation, row.watchThread),
     sourceRevision: session.sourceRevision,
-    autonomy: row.autonomy,
+    proactiveEnabled: row.proactiveEnabled,
     privateDestination: row.privateDestination,
     needsReportApproval: row.needsReportApproval,
     attempt: turn.attempt,
@@ -218,7 +219,7 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
           where 'subscription:' || s.id=${agentSessions.key} and s.revision=${agentSessions.sourceRevision} and not s.allow_report)
         else false end`,
         privateDestination,
-        autonomy: userAgents.autonomy,
+        proactiveEnabled: userAgents.proactiveEnabled,
         homeDeviceId: userAgents.homeDeviceId,
         callerDeviceId: desktopDevices.id,
         dmThreadAsked,
@@ -269,8 +270,10 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
   );
   if (!row) return yield* failWork(new AccessDeniedError());
   const workspace = resolvedAgentWorkspace(db, caller, row);
-  if (row.session?.kind === "subscription")
-    yield* requireWatchAccess(db, caller, row.session, context.turnId);
+  const sourceThreads =
+    row.session?.kind === "subscription"
+      ? yield* requireWatchAccess(db, caller, row.session, context.turnId)
+      : undefined;
   return {
     ...workspace,
     /** The caller's identity as the agent's actor. */
@@ -280,7 +283,7 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
       actorEntityId: workspace.actor.entityId,
     },
     enabledApps: row.enabledApps,
-    live: () => liveTurnOf(row, context),
+    live: () => ({ ...liveTurnOf(row, context), sourceThreads }),
   };
 });
 
@@ -328,6 +331,9 @@ const requireWatchAccess = Effect.fn("requireWatchAccess")(function* (
   const visible = yield* step(() => sourceFacts(db, { organizationId, userId }, [session], inputs));
   if (!visible(session) || !inputs.every(visible.canRead))
     return yield* failWork(new AccessDeniedError());
+  return inputs.flatMap(({ sourceRef }) =>
+    sourceRef.source === "subscription_event" && sourceRef.thread ? [sourceRef.thread.id] : [],
+  );
 });
 
 /**

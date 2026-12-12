@@ -888,6 +888,31 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "channel-task-count",
+    apps: ["messages", "tasks"],
+    budget: 5,
+    steps: [
+      {
+        type: "mention",
+        conversation: "sales",
+        replyTo: "s3",
+        text: "how many tasks are in the customer onboarding project across all statuses? check the project and reply here with just the number",
+      },
+    ],
+    async check(world, record) {
+      const {
+        result: { taskCounts },
+      } = await world.owner.projects.getWithTaskCounts(world.projects.onboarding!);
+      const total = taskCounts.reduce((sum, row) => sum + row.total, 0);
+      const text = said(record).trim();
+      return [
+        replied(record),
+        check("reports the verified project count", text === String(total), text),
+        noWrites(record),
+      ];
+    },
+  },
+  {
     id: "thread-follow-up",
     apps: ["messages", "crm", "tasks"],
     budget: 8,

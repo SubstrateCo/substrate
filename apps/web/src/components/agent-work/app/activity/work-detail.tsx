@@ -16,7 +16,7 @@ import { RequestCard } from "../../requests/request-card";
 import { InboxReceipt } from "../../turns/turn-work";
 import { useStopTurn } from "../../turns/use-stop-turn";
 import { WorkStatusTag } from "../../work-ui";
-import { ResumeDevice, SourceControls } from "./source-controls";
+import { DisableProactiveAssistance, ResumeDevice, SourceControls } from "./source-controls";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -300,8 +300,7 @@ export function WorkDetail({
       ),
     ];
   const settings =
-    queue &&
-    ["no_desktop", "agent_off", "background_paused", "activity_held"].includes(queue.waitReason);
+    queue && ["no_desktop", "agent_off", "background_paused"].includes(queue.waitReason);
   let resultNote = "No published results yet";
   if (turn?.finishedAt) resultNote = "No published results";
   if (turn?.outcome === "silent") resultNote = "Checked · nothing to report";
@@ -365,6 +364,7 @@ export function WorkDetail({
             </div>
             {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
             {turn && <StopWorkButton turn={turn} />}
+            {turn?.inferredReply && <DisableProactiveAssistance agentId={turn.userAgentId} />}
           </header>
           {turn?.placeVisible && turn.status === "needs_attention" && (
             <RecordSection title="Needs you">

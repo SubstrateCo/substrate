@@ -22,7 +22,7 @@ export interface ScenarioAgent {
 
 export type ExternalServer = { id: string; name: string; transport: "http"; url: string };
 export type McpToolName = keyof typeof mcpTools;
-type Settings = Partial<Pick<AgentRunSettings, "activity" | "autonomy">>;
+type Settings = Partial<Pick<AgentRunSettings, "proactiveEnabled">>;
 
 /** Something that happens in the workspace without the agent: a teammate or the owner acts. */
 export type Change = (world: World, agent: ScenarioAgent) => Promise<void>;

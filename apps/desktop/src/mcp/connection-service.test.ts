@@ -49,8 +49,7 @@ const agent = (id: string): AgentCatalog["agents"][number] => ({
 const home = (agentId: string, current: boolean): AgentCatalog["runSettings"][number] => ({
   agentId,
   homeDevice: { id: "device-1", name: "Desktop", online: true, current, backgroundPaused: false },
-  activity: "assigned",
-  autonomy: "prepare",
+  proactiveEnabled: true,
 });
 /** agent-1 runs on this desktop; agent-2 runs on another one. */
 const catalog: AgentCatalog = {

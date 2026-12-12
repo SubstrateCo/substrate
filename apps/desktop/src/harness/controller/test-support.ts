@@ -121,8 +121,7 @@ export function fixture(
               current: !options.homedElsewhere?.includes(agent.id),
               backgroundPaused: false,
             },
-            activity: "assigned",
-            autonomy: "prepare",
+            proactiveEnabled: true,
           })),
         },
       });

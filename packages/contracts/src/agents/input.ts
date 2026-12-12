@@ -1,6 +1,5 @@
 import { harnessKinds } from "../harness-runtime/kinds.ts";
 import { agentAvatarCode } from "./avatar.ts";
-import { activity, autonomy } from "./triggers.ts";
 import { z } from "zod";
 
 const id = z.uuid();
@@ -74,8 +73,7 @@ const agentRunSettings = z.object({
       backgroundPaused: z.boolean(),
     })
     .nullable(),
-  activity,
-  autonomy,
+  proactiveEnabled: z.boolean(),
 });
 export type AgentRunSettings = z.infer<typeof agentRunSettings>;
 export const agentCatalogSchema = z.object({

@@ -8,7 +8,7 @@ const interactive = {
   sessionKind: "dm",
   addressed: true,
   privateDestination: true,
-  autonomy: "prepare",
+  proactiveEnabled: true,
 } as const;
 const unattended = {
   ...interactive,
@@ -17,23 +17,20 @@ const unattended = {
   privateDestination: false,
 } as const;
 
-test("independent subscription work obeys current autonomy without relaxing mandatory approvals", () => {
-  const watch = {
-    ...unattended,
-    sessionKind: "subscription",
-    resourceId: crypto.randomUUID(),
-  } as const;
-  const read = { recordId: watch.resourceId };
-  expect(decideToolCall({ ...watch, autonomy: "suggest" }, "get_record", false, read).type).toBe(
-    "refuse",
-  );
-  expect(decideToolCall(watch, "get_record", false, read).type).toBe("execute");
-  expect(decideToolCall(watch, "get_record", false, { recordId: crypto.randomUUID() }).type).toBe(
-    "refuse",
-  );
-  expect(decideToolCall({ ...watch, autonomy: "prepare" }, "create_task").type).toBe("propose");
-  expect(decideToolCall({ ...watch, autonomy: "act" }, "create_task").type).toBe("propose");
-  expect(decideToolCall({ ...watch, autonomy: "act" }, "delete_records").type).toBe("propose");
+test("saved work can investigate and file tickets without bypassing mandatory approvals", () => {
+  for (const sessionKind of ["subscription", "routine", "task"] as const) {
+    const turn = { ...unattended, sessionKind, proactiveEnabled: false };
+    for (const tool of [
+      "read_thread",
+      "search",
+      "list_tasks",
+      "create_task",
+      "update_task",
+      "wake_me",
+    ] as const)
+      expect(decideToolCall(turn, tool).type).toBe("execute");
+    expect(decideToolCall(turn, "delete_records").type).toBe("propose");
+  }
 });
 
 test("a handoff refuses writes but permits reads", () => {
@@ -54,41 +51,27 @@ test("memory reviews refuse server tools, including reads", () => {
     });
 });
 
-test("an automatic DM or thread continuation has no blanket write or publication grant", () => {
-  for (const sessionKind of ["dm", "thread"] as const) {
-    const automatic = { ...unattended, sessionKind };
-    for (const tool of ["reply", "create_task", "update_company"] as const)
-      expect(decideToolCall(automatic, tool)).toEqual({ type: "propose" });
-    expect(decideToolCall({ ...automatic, privateDestination: true }, "reply").type).toBe(
-      "execute",
-    );
-    expect(decideToolCall(automatic, "reply", true).type).toBe("refuse");
-    expect(decideToolCall(automatic, "subscribe").type).toBe("refuse");
+test("only self-initiated watches and timers need proactive assistance", () => {
+  for (const tool of ["subscribe", "wake_me"] as const) {
+    expect(decideToolCall({ ...unattended, proactiveEnabled: false }, tool).type).toBe("refuse");
+    expect(decideToolCall(unattended, tool).type).toBe("execute");
+    expect(decideToolCall({ ...interactive, proactiveEnabled: false }, tool).type).toBe("execute");
   }
-  expect(decideToolCall(unattended, "delete_records")).toEqual({ type: "propose" });
-  for (const tool of ["attach_file", "share_record"] as const) {
+  for (const tool of ["attach_file", "share_record"] as const)
     expect(decideToolCall(unattended, tool)).toEqual({ type: "refuse", message: needsLiveTurn });
-  }
   expect(decideToolCall(unattended, "create_routine").type).toBe("refuse");
-  expect(decideToolCall(interactive, "create_routine").type).toBe("refuse");
 });
 
-test("addressing grants an in-place response, not arbitrary interactive initiative", () => {
-  for (const tool of [
-    "delete_records",
-    "delete_table_rows",
-    "move_messages",
-    "create_task",
-    "archive_record",
-  ] as const)
-    expect(decideToolCall(interactive, tool)).toEqual({ type: "propose" });
-  const suggest = { ...interactive, autonomy: "suggest" } as const;
-  expect(decideToolCall(suggest, "reply").type).toBe("execute");
-  expect(decideToolCall(suggest, "reply", true).type).toBe("propose");
-  expect(decideToolCall(suggest, "search").type).toBe("refuse");
-  expect(decideToolCall(suggest, "upload_file").type).toBe("refuse");
-  expect(decideToolCall({ ...suggest, sessionKind: "routine" }, "reply").type).toBe("report");
-  expect(decideToolCall({ ...suggest, sessionKind: "routine" }, "search").type).toBe("refuse");
+test("a channel request can investigate and act with proactive assistance off", () => {
+  const channel = {
+    ...interactive,
+    sessionKind: "thread",
+    privateDestination: false,
+    proactiveEnabled: false,
+  } as const;
+  for (const tool of ["search", "list_tasks", "create_task", "reply"] as const)
+    expect(decideToolCall(channel, tool).type).toBe("execute");
+  expect(decideToolCall(channel, "delete_records").type).toBe("propose");
 });
 
 test("a private watch suggestion cannot bypass a standing report's single-use reservation", () => {
@@ -97,37 +80,9 @@ test("a private watch suggestion cannot bypass a standing report's single-use re
   expect(decideToolCall({ ...watch, needsReportApproval: false }, "reply").type).toBe("report");
 });
 
-test("only the assigned task's progress can change independently at Act", () => {
-  const task = {
-    ...interactive,
-    autonomy: "act",
-    sessionKind: "task",
-    resourceId: crypto.randomUUID(),
-  } as const;
-  const update = {
-    taskId: task.resourceId,
-    requestId: crypto.randomUUID(),
-    changes: { status: "in_progress" },
-  } as const;
-  expect(decideToolCall(task, "update_task", false, update).type).toBe("execute");
-  expect(
-    decideToolCall(task, "update_task", false, { ...update, taskId: crypto.randomUUID() }).type,
-  ).toBe("propose");
-  expect(
-    decideToolCall(task, "update_task", false, {
-      ...update,
-      changes: { ...update.changes, projectId: crypto.randomUUID() },
-    }).type,
-  ).toBe("propose");
-  expect(decideToolCall({ ...task, autonomy: "prepare" }, "update_task", false, update).type).toBe(
-    "propose",
-  );
-});
-
-test("weekly upkeep permits subscription edits and only the private digest at Suggest", () => {
+test("weekly upkeep permits subscription edits and only the private digest", () => {
   const review = {
     ...unattended,
-    autonomy: "suggest",
     review: "weekly",
     privateDestination: true,
   } as const;
@@ -146,8 +101,9 @@ test("weekly upkeep permits subscription edits and only the private digest at Su
     "upload_file",
   ] as const)
     expect(decideToolCall(review, tool).type).toBe("refuse");
+  expect(decideToolCall({ ...review, proactiveEnabled: false }, "subscribe").type).toBe("refuse");
   expect(decideToolCall(review, "reply").type).toBe("digest");
-  expect(decideToolCall(review, "reply", true).type).toBe("refuse");
+  expect(decideToolCall(review, "reply", { topLevel: true }).type).toBe("refuse");
   expect(decideToolCall({ ...review, privateDestination: false }, "reply").type).toBe("refuse");
   expect(decideToolCall({ ...review, review: "setup" }, "list_notifications").type).toBe("execute");
 });

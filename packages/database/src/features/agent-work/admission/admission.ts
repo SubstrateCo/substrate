@@ -51,6 +51,7 @@ export type MessageTrigger = {
   overhead?: { tokens: number; elapsedMs: number };
   /** Resolved by server-side thread addressing, never supplied by the sender. */
   implicitActorId?: string;
+  inferred?: boolean;
   organizationId: string;
   author: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
   message: {
@@ -311,6 +312,7 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       : undefined;
   if (kind) {
     const key = wakeSessionKey(conversationKind, message);
+    const reason = kind === "mention" ? "mention" : "direct_message";
     return {
       type: "admit",
       source: "owner_message",
@@ -320,7 +322,7 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,
-        reason: kind === "mention" ? "mention" : "direct_message",
+        reason: trigger.inferred ? "inferred" : reason,
       },
       session: {
         key,

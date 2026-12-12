@@ -45,51 +45,19 @@ type PolicyTurn = Pick<
   | "handoff"
   | "kind"
   | "sessionKind"
-  | "autonomy"
+  | "proactiveEnabled"
   | "privateDestination"
   | "needsReportApproval"
   | "review"
   | "addressed"
-  | "resourceId"
   | "watch"
-> &
-  Partial<Pick<ServerTurn, "origin">>;
+  | "sourceThreads"
+>;
 
-const outOfScope = {
+const reviewOnly = {
   type: "refuse",
-  message:
-    "This operation is outside the current instruction. Ask your owner for a specific request.",
+  message: "A review can only maintain subscriptions and send a private digest.",
 } as const;
-
-function scopedRead(turn: PolicyTurn, tool: ServerToolName, input?: McpInput<ServerToolName>) {
-  if (tool === "get_me") return true;
-  if (turn.autonomy === "suggest" || !input) return false;
-  if (tool === "get_record" || tool === "list_activity")
-    return !!turn.resourceId && "recordId" in input && input.recordId === turn.resourceId;
-  const source = turn.sessionKind === "subscription" ? turn.watch : turn.origin;
-  if (!source) return false;
-  if (tool === "read_thread")
-    return !!source.threadId && "messageId" in input && input.messageId === source.threadId;
-  if (tool === "read_conversation")
-    return (
-      !source.threadId &&
-      "conversationId" in input &&
-      input.conversationId === source.conversationId
-    );
-  return false;
-}
-
-// An assignment permits progress on the assigned task, never a move, reassignment,
-// or change to its audience. Watches and approved reports grant no record writes.
-function taskProgress(turn: PolicyTurn, input?: McpInput<ServerToolName>) {
-  if (turn.autonomy !== "act" || turn.sessionKind !== "task" || !input) return false;
-  const { taskId, changes } = mcpTools.update_task.input.parse(input);
-  return (
-    taskId === turn.resourceId &&
-    Object.keys(changes).length === 1 &&
-    (changes.status === "in_progress" || changes.status === "in_review")
-  );
-}
 
 export type ToolDecision =
   | { type: "execute" }
@@ -102,10 +70,10 @@ export type ToolDecision =
 export function decideToolCall(
   turn: PolicyTurn,
   tool: ServerToolName,
-  redirected = false,
-  input?: McpInput<ServerToolName>,
-  instruction?: { tool: ServerToolName; input: McpInput<ServerToolName> },
+  reply?: Pick<McpInput<"reply">, "to" | "topLevel">,
+  ownerInstruction = false,
 ): ToolDecision {
+  const redirected = reply?.to || reply?.topLevel;
   const definition: ToolDefinition = mcpTools[tool];
   if (turn.sessionKind === "memory" || !definition.readOnly) {
     const blocked = writeGate(turn, tool);
@@ -113,51 +81,37 @@ export function decideToolCall(
   }
   if (turn.review) {
     if (tool === "reply")
-      return turn.privateDestination && !redirected ? { type: "digest" } : outOfScope;
+      return turn.privateDestination && !redirected ? { type: "digest" } : reviewOnly;
     if (
       tool === "list_subscriptions" ||
-      subscriptionEdits.has(tool) ||
+      (subscriptionEdits.has(tool) &&
+        (tool !== "subscribe" || turn.review === "setup" || turn.proactiveEnabled !== false)) ||
       (turn.review === "setup" && definition.readOnly)
     )
       return { type: "execute" };
-    return outOfScope;
+    return reviewOnly;
   }
   if (toolCallPolicy(tool, "agent") === "approval") return { type: "propose" };
-  const automation = turn.sessionKind === "routine" || turn.sessionKind === "subscription";
-  if (automation && tool === "reply") {
+  const savedWork = turn.sessionKind === "routine" || turn.sessionKind === "subscription";
+  const requested = savedWork || turn.sessionKind === "task" || turn.addressed || ownerInstruction;
+  if (!requested && turn.proactiveEnabled === false && (tool === "subscribe" || tool === "wake_me"))
+    return {
+      type: "refuse",
+      message: "Proactive assistance is off. Your owner can request a watch or follow-up directly.",
+    };
+  if (tool === "reply" && savedWork) {
+    // A conversation watch can answer the report in its original thread.
+    const to = reply?.to;
+    const watched = turn.watch && to?.conversationId === turn.watch.conversationId;
+    if (watched && to.threadId && turn.sourceThreads?.includes(to.threadId))
+      return { type: "execute" };
     if (redirected)
       return { type: "refuse", message: "Reports must use the saved destination and thread." };
     if (turn.sessionKind === "subscription" && turn.privateDestination && turn.needsReportApproval)
       return { type: "execute" };
     return { type: "report" };
   }
-  // Only the authenticated owner's command passes its own parsed input here.
-  // No authority is stored on the turn or inherited by the next call.
-  const interactive =
-    turn.kind === "interactive" && (turn.sessionKind === "dm" || turn.sessionKind === "thread");
-  if (interactive && instruction?.tool === tool && instruction.input === input)
-    return { type: "execute" };
-  const direct = interactive && turn.addressed;
-  const privatePreparation = direct && turn.privateDestination && turn.autonomy !== "suggest";
-  if (tool === "reply") {
-    if (redirected && !direct) return outOfScope;
-    const attachments = input && "attachments" in input && input.attachments?.length;
-    if (attachments && !privatePreparation) return outOfScope;
-    if (!redirected && (turn.privateDestination || direct)) return { type: "execute" };
-    return { type: "propose" };
-  }
-  if (definition.readOnly) {
-    if (privatePreparation) return { type: "execute" };
-    return scopedRead(turn, tool, input) ? { type: "execute" } : outOfScope;
-  }
-  if (definition.ownWork || routineWrites.has(tool)) {
-    if (turn.autonomy === "suggest") return outOfScope;
-    if (tool === "wake_me" || tool === "cancel_wake") return { type: "execute" };
-    return outOfScope;
-  }
-  // Upload only stages a private file. Publishing or attaching it is a separate operation.
-  if (tool === "upload_file" && privatePreparation) return { type: "execute" };
-  if (definition.liveTurnOnly) return outOfScope;
-  if (tool === "update_task" && taskProgress(turn, input)) return { type: "execute" };
-  return { type: "propose" };
+  if (tool === "reply" && redirected && turn.kind === "unattended")
+    return { type: "refuse", message: "Reply in the current conversation and thread." };
+  return { type: "execute" };
 }

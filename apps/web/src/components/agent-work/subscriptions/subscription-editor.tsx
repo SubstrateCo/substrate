@@ -295,8 +295,8 @@ export function SubscriptionEditor({
           <FieldContent>
             <FieldLabel htmlFor={fieldId("standing")}>Standing instruction</FieldLabel>
             <FieldDescription>
-              Run on each matching event at Assigned work or Proactive. Set the trigger above. The
-              instructions describe what to do.
+              Keep matching events queued while background activity is paused. The instructions
+              describe what to do when work resumes.
             </FieldDescription>
           </FieldContent>
           <Switch

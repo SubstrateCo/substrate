@@ -269,6 +269,12 @@ async function turnViews(
       handoff: turn.handoff,
       itemIds: shown ? inputs.map((item) => item.id) : [],
       wakeReasons: shown ? visible.reasons(inputs) : [],
+      inferredReply:
+        shown &&
+        inputs.some(
+          ({ sourceRef }) =>
+            sourceRef.source === "owner_message" && sourceRef.reason === "inferred",
+        ),
       deviceName: shown ? (turn.deviceName ?? undefined) : undefined,
       subscriptionIds: shown ? [...new Set(subscriptions)] : [],
       matchedMessages: shown ? visible.matchedMessages(inputs) : [],

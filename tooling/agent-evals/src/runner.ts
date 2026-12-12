@@ -332,17 +332,7 @@ export async function runScenario(
     record.agentId = agent.id;
     await ownerSession.agents.saveTriggers({
       agentId: agent.id,
-      activity:
-        scenario.settings?.activity ??
-        (scenario.steps.some(
-          (entry) => entry.type === "event" || entry.type === "subscription-setup",
-        )
-          ? "proactive"
-          : "assigned"),
-    });
-    await ownerSession.agents.saveTriggers({
-      agentId: agent.id,
-      autonomy: scenario.settings?.autonomy ?? "prepare",
+      proactiveEnabled: scenario.settings?.proactiveEnabled ?? true,
     });
     const device = await repositories.forDeviceSession({ userId, organizationId, installationId });
     const agentActor = await userAgentActor(db, {
@@ -1043,9 +1033,10 @@ export async function runScenario(
     }
     const step = async (entry: Step) => {
       if (entry.type === "settings") {
-        const { activity, autonomy } = entry.settings;
-        if (activity) await ownerSession.agents.saveTriggers({ agentId: agent.id, activity });
-        if (autonomy) await ownerSession.agents.saveTriggers({ agentId: agent.id, autonomy });
+        await ownerSession.agents.saveTriggers({
+          agentId: agent.id,
+          proactiveEnabled: entry.settings.proactiveEnabled ?? true,
+        });
         return null;
       }
       if (entry.type === "assignment") {

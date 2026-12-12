@@ -18,7 +18,7 @@ import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
-import { discardObservations } from "../agent-work/admission/activity";
+import { discardInferredReplies, discardObservations } from "../agent-work/admission/activity";
 import { endMovedLeasesEffect } from "../agent-work/host/leases/lease";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { failWork, runWorkflow, step } from "../agent-work/workflow";
@@ -114,12 +114,9 @@ export function createAgentRepository(
     return null;
   });
   const saveTriggers = Effect.fn("saveTriggers")(function* (input: SaveAgentTriggersInput) {
-    if ("autonomy" in input)
-      return yield* updateOwnAgent(input.agentId, { autonomy: input.autonomy });
-    if ("activity" in input) {
-      yield* updateOwnAgent(input.agentId, { activity: input.activity });
-      if (input.activity !== "proactive")
-        yield* step(() => discardObservations(db, ownAgent(input.agentId)));
+    if ("proactiveEnabled" in input) {
+      yield* updateOwnAgent(input.agentId, { proactiveEnabled: input.proactiveEnabled });
+      if (!input.proactiveEnabled) yield* step(() => discardInferredReplies(db, input.agentId));
       return null;
     }
     const [device] = yield* step(() =>
@@ -224,8 +221,7 @@ export function createAgentRepository(
         runSettings: rows.map(({ agent, device }) => ({
           agentId: agent.id,
           homeDevice: device?.id ? { ...device, current: device.id === current?.id } : null,
-          activity: agent.activity,
-          autonomy: agent.autonomy,
+          proactiveEnabled: agent.proactiveEnabled,
         })),
       };
     },

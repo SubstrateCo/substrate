@@ -219,7 +219,7 @@ test("routines change only in interactive turns, and the agent's routines wait f
     ...routineTurn({ conversationId: x.dm.id, threadId: null }),
     approvedReport: true,
   });
-  expect(await rejection(x.call("list_routines", {}, background))).toBeInstanceOf(ValidationError);
+  expect((await x.call("list_routines", {}, background)).items).toContainEqual(updated);
   const refused = await rejection(
     x.call("delete_routine", { routineId: created.routineId }, background),
   );

@@ -14,6 +14,7 @@ import {
 import { agentLink } from "@/lib/navigation/record-links";
 import { useRoutineActions, useSubscriptionActions } from "@/queries/agent-work/mutations";
 import { routinesOptions, subscriptionsOptions } from "@/queries/agent-work/server";
+import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAgentRunSettingsMutations } from "@/queries/agents/mutations";
 import { toast } from "sonner";
 
@@ -92,6 +93,34 @@ export function SourceControls({
         </Button>
       )}
     </div>
+  );
+}
+
+export function DisableProactiveAssistance({ agentId }: { agentId: string }) {
+  const { userId } = useWorkspaceScope();
+  const catalog = useQuery(agentCatalogQueryOptions(userId));
+  const { triggers } = useAgentRunSettingsMutations(userId, agentId);
+  if (!catalog.data?.runSettings.find((row) => row.agentId === agentId)?.proactiveEnabled)
+    return null;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="w-fit"
+      disabled={triggers.isPending}
+      onClick={() =>
+        triggers.mutate(
+          { agentId, proactiveEnabled: false },
+          {
+            onSuccess: () => toast.success("Proactive assistance disabled."),
+            onError: (error) =>
+              toast.error(actionErrorMessage(error, "Could not disable proactive assistance.")),
+          },
+        )
+      }
+    >
+      Disable proactive assistance
+    </Button>
   );
 }
 

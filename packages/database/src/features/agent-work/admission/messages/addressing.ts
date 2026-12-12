@@ -107,6 +107,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
       .select({
         actorId: actors.entityId,
         homeDeviceId: userAgents.homeDeviceId,
+        proactiveEnabled: userAgents.proactiveEnabled,
         name: userAgents.name,
       })
       .from(messagingParticipants)
@@ -130,7 +131,8 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
   );
   if (
     eligible.length !== ids.length ||
-    (ids.length > 1 && eligible.some((agent) => !agent.homeDeviceId))
+    (ids.length > 1 && eligible.some((agent) => !agent.homeDeviceId)) ||
+    (ids.length > 1 && !eligible.some((agent) => agent.proactiveEnabled))
   )
     return { kind: "blocked" as const, agents: eligible };
   return {

@@ -85,57 +85,16 @@ test("automatic recovery of a direct turn waits during pause and resumes once", 
   expect(await x.claim()).toEqual([]);
 });
 
-test("On request + Act holds a due schedule, timer and interrupted request while new requests run", async () => {
+test("turning off proactive assistance still delivers scheduled work", async () => {
   const x = await hostFixture(f);
   await f.db
     .update(userAgents)
-    .set({ activity: "request", autonomy: "act" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   const ref = routineRef();
   const routine = await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) });
   await x.item(routine, ref);
-  await x.alice.sendMessage(x.dm.id, "Investigate");
-  const [first] = await x.claim();
-  const id = first!.turn.id;
-  const start = (attempt: number) =>
-    x.run((tx) => startTurn(tx, x.identity, id, { attempt, droppedItemIds: [] }));
-  expect((await start(1)).status).toBe("running");
-  const dm = await x.session({ kind: "dm", key: sessionKeys.dm(x.dm.id) });
-  await x.item(dm, { source: "self_wake", setInTurnId: id });
-  await x.run((tx) => recoverHeldTurn(tx, x.identity, id, { attempt: 1, unfinishedTool: false }));
-  expect((await start(2)).status).toBe("interrupted");
-  expect(await x.claim()).toEqual([]);
-  await x.alice.sendMessage(x.dm.id, "Separate question");
-  const fresh = await x.claim();
-  expect(fresh.flatMap((turn) => turn.items.map((item) => item.source))).toEqual(["owner_message"]);
-  expect(
-    (await x.items())
-      .filter((item) => item.status === "pending")
-      .map((item) => item.source)
-      .sort(),
-  ).toEqual(["recovery", "routine", "self_wake"]);
-});
-
-test("On request permits a setup review but not its unattended retry", async () => {
-  const x = await hostFixture(f);
-  await f.db
-    .update(userAgents)
-    .set({ activity: "request", autonomy: "suggest" })
-    .where(eq(userAgents.id, x.agent.agentId));
-  const dm = await x.session({
-    kind: "dm",
-    key: sessionKeys.dm(x.dm.id),
-    origin: { conversationId: x.dm.id, threadId: null },
-  });
-  await x.item(dm, { source: "subscription_review", reason: "setup", period: "setup" });
-  const [claimed] = await x.claim();
-  const id = claimed!.turn.id;
-  const start = (attempt: number) =>
-    x.run((tx) => startTurn(tx, x.identity, id, { attempt, droppedItemIds: [] }));
-  expect((await start(1)).status).toBe("running");
-  await x.run((tx) => recoverHeldTurn(tx, x.identity, id, { attempt: 1, unfinishedTool: false }));
-  expect((await start(2)).status).toBe("interrupted");
-  expect(await x.claim()).toEqual([]);
+  expect((await x.claim()).map((row) => row.session.kind)).toEqual(["routine"]);
 });
 
 test("an automatic retry cannot take the device slot reserved for direct requests", async () => {
@@ -167,7 +126,7 @@ test("an automatic retry cannot take the device slot reserved for direct request
   ).toHaveLength(1);
 });
 
-test("weekly review stays eligible at On request, setup alone can join a paused owner request", async () => {
+test("weekly review stays eligible with proactive assistance off, setup alone can join a paused owner request", async () => {
   const x = await hostFixture(f);
   const dm = await x.session({
     kind: "dm",
@@ -176,7 +135,7 @@ test("weekly review stays eligible at On request, setup alone can join a paused 
   });
   await f.db
     .update(userAgents)
-    .set({ activity: "request", autonomy: "suggest" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   await f.db
     .update(desktopDevices)
@@ -198,17 +157,12 @@ test("weekly review stays eligible at On request, setup alone can join a paused 
   ).toEqual([expect.objectContaining({ reason: "weekly" })]);
 });
 
-test("on request keeps upkeep autonomous, while a device pause holds even a claimed review", async () => {
+test("disabling proactive assistance keeps upkeep autonomous, while a device pause holds even a claimed review", async () => {
   const x = await hostFixture(f);
   await f.db
     .update(userAgents)
-    .set({ activity: "request", autonomy: "suggest" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
-  const routine = await x.session({
-    kind: "routine",
-    key: sessionKeys.routine(crypto.randomUUID()),
-  });
-  await x.item(routine, routineRef());
   const memory = await x.session({ kind: "memory", key: sessionKeys.memory(x.agent.agentId) });
   await x.item(memory, { source: "reflect", through: "1" });
   const claimed = await x.claim();

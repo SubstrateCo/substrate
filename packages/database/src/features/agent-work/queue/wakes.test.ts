@@ -157,7 +157,7 @@ test("a later instruction revision cannot revive a task timer from an earlier co
   expect(await x.claim({}, new Date(timer.availableAt.getTime() + 1000))).toEqual([]);
 });
 
-test("weekly recovery can run on request but must wait for device resume", async () => {
+test("weekly recovery runs with proactive assistance off but waits for device resume", async () => {
   const x = await subscriptionFixture(f);
   const watch = await x.subscribe({
     scope: "record",
@@ -170,7 +170,7 @@ test("weekly recovery can run on request but must wait for device resume", async
     .where(eq(agentSubscriptions.id, watch.id));
   await f.db
     .update(userAgents)
-    .set({ activity: "request" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   await x.run((tx) => fireDueReviews(tx));
   const [weekly] = await x.claim();

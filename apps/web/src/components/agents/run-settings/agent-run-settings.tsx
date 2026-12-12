@@ -10,7 +10,6 @@ import { useState, type ReactNode } from "react";
 import { DesktopPicker } from "@/components/agents/device/desktop-picker";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { SegmentedControl } from "@/components/forms/segmented-control";
 import {
   SettingsCard,
   SettingsRow,
@@ -53,7 +52,7 @@ export function TriggersGroup({ children }: { children: ReactNode }) {
   return (
     <RunSettingsGroup
       title="Agent behavior"
-      description="Memory and subscription reviews run at every activity level."
+      description="Memory reviews, assignments, saved routines and subscriptions work with either setting."
     >
       {children}
     </RunSettingsGroup>
@@ -83,8 +82,8 @@ export function AgentRunSettings({
   const { home, triggers } = useAgentRunSettingsMutations(userId, settings.agentId);
   const { save } = useAgentMutations(userId);
   const pending = triggers.isPending ? triggers.variables : null;
-  const activity = pending && "activity" in pending ? pending.activity : settings.activity;
-  const autonomy = pending && "autonomy" in pending ? pending.autonomy : settings.autonomy;
+  const proactiveEnabled =
+    pending && "proactiveEnabled" in pending ? pending.proactiveEnabled : settings.proactiveEnabled;
   const saving = triggers.isPending || save.isPending;
   const homeDevice = settings.homeDevice;
   const devices = useQuery(agentDevicesOptions(userId));
@@ -164,51 +163,14 @@ export function AgentRunSettings({
         errorDescription="We couldn’t assign this desktop. Check your selection and try again."
       />
       <TriggersGroup>
-        <SettingsRow
-          label="Activity"
-          description={
-            {
-              request: "Only when you ask. Schedules and automatic follow-ups wait.",
-              assigned: "Also continue assigned work and run approved schedules.",
-              proactive: "Also watch for opportunities in authorized sources.",
-            }[activity]
-          }
-          control={
-            <SegmentedControl<AgentRunSettingsData["activity"]>
-              aria-label="Activity"
-              value={activity}
-              disabled={saving}
-              options={[
-                { value: "request", label: "On request" },
-                { value: "assigned", label: "Assigned work" },
-                { value: "proactive", label: "Proactive" },
-              ]}
-              onValueChange={(activity) => triggers.mutate({ agentId: agent.id, activity })}
-            />
-          }
-        />
-        <SettingsRow
-          label="Autonomy"
-          description={`${
-            {
-              suggest: "Recommend next steps using the evidence you supply.",
-              prepare:
-                "Investigate approved resources and draft privately. Ask before other shared changes or sends.",
-              act: "Make changes only for the purpose, resources and audience you allow.",
-            }[autonomy]
-          } Actions you explicitly approved, including scheduled sends, can still run at any level. Mandatory approvals still apply.`}
-          control={
-            <SegmentedControl<AgentRunSettingsData["autonomy"]>
-              aria-label="Autonomy"
-              value={autonomy}
-              disabled={saving}
-              options={[
-                { value: "suggest", label: "Suggest" },
-                { value: "prepare", label: "Prepare" },
-                { value: "act", label: "Act" },
-              ]}
-              onValueChange={(autonomy) => triggers.mutate({ agentId: agent.id, autonomy })}
-            />
+        <SettingsToggle
+          id="agent-proactive"
+          label="Proactive assistance"
+          description="Let Jev choose this agent for ambiguous thread replies and let the agent start work on its own. You can always message or mention it directly."
+          checked={proactiveEnabled}
+          disabled={saving}
+          onCheckedChange={(proactiveEnabled) =>
+            triggers.mutate({ agentId: agent.id, proactiveEnabled })
           }
         />
       </TriggersGroup>

@@ -3,7 +3,10 @@ import { createRepositories } from "../../../repositories";
 import { entityGrants, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
-import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
+import {
+  conversationSubscriptionFixture,
+  subscriptionFixture,
+} from "../../../testing/agent-work/subscriptions";
 import {
   executeUserAgentTool,
   unexpectedFileReader,
@@ -32,11 +35,57 @@ async function start(
   return { caller, turn, posts };
 }
 
-test("On request + Act permits direct reads, in-place replies and the owner's exact write", async () => {
+test("an agent-created Bugs watch can read, file and reply in the triggering thread with proactive assistance off", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const { agents } = await createRepositories(f.db).forOwnerSession(x.owner);
+  await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
+  const other = await x.post({ userId: "alice" }, "Unrelated");
+  await x.subscribeTo(
+    x.channel.id,
+    { instructions: "File a ticket for each bug and reply in its thread." },
+    "agent",
+  );
+  const root = await x.post({ userId: "alice" }, "Save button fails");
+  const { caller, turn, posts } = await start(x, new Date(Date.now() + 600_000));
+  const read = await executeUserAgentTool(
+    f.db,
+    caller,
+    "read_thread",
+    { messageId: root.id },
+    turn,
+  );
+  expect(read.result).toHaveProperty("output");
+  const ticket = await executeUserAgentTool(
+    f.db,
+    caller,
+    "create_task",
+    { requestId: crypto.randomUUID(), projectId: x.project.entityId, title: "Save button fails" },
+    turn,
+  );
+  expect(ticket.result).toHaveProperty("output");
+  const reply = (threadId: string) =>
+    executeUserAgentTool(
+      f.db,
+      caller,
+      "reply",
+      {
+        requestId: crypto.randomUUID(),
+        body: "Filed",
+        to: { conversationId: x.channel.id, threadId },
+      },
+      turn,
+    );
+  expect(await rejection(reply(other.id))).toBeInstanceOf(ValidationError);
+  await reply(root.id);
+  expect(await posts()).toMatchObject([
+    { conversationId: x.channel.id, threadId: root.id, body: "Filed" },
+  ]);
+});
+
+test("ordinary writes, reads and replies work with proactive assistance off", async () => {
   const x = await hostFixture(f);
   const { agents } = await createRepositories(f.db).forOwnerSession(x.owner);
-  await agents.saveTriggers({ agentId: x.agent.agentId, activity: "request" });
-  await agents.saveTriggers({ agentId: x.agent.agentId, autonomy: "act" });
+  await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
   const request = await x.alice.sendMessage(x.dm.id, "Create the Launch project.");
   const { caller, turn, posts } = await start(x, new Date(Date.now() + 5000));
   const input = { requestId: crypto.randomUUID(), name: "Launch" };
@@ -56,9 +105,16 @@ test("On request + Act permits direct reads, in-place replies and the owner's ex
     { requestId: crypto.randomUUID(), name: "Extra" },
     turn,
   );
-  expect(extra.result).toHaveProperty("pending");
+  expect(extra.result).toHaveProperty("output");
   const projects = await executeUserAgentTool(f.db, caller, "list_projects", {}, turn);
-  expect(projects.result).toMatchObject({ output: { items: [{ name: "Launch" }] } });
+  expect(projects.result).toMatchObject({
+    output: {
+      items: expect.arrayContaining([
+        expect.objectContaining({ name: "Launch" }),
+        expect.objectContaining({ name: "Extra" }),
+      ]),
+    },
+  });
   await executeUserAgentTool(
     f.db,
     caller,
@@ -71,7 +127,7 @@ test("On request + Act permits direct reads, in-place replies and the owner's ex
   ]);
 });
 
-test("Prepare limits a proactive watch to its record and private draft, and rechecks source access", async () => {
+test("a watch can investigate and update accessible records and rechecks source access", async () => {
   const x = await subscriptionFixture(f);
   const owner = await ownerAgentWork(f.db, x.owner);
   await owner.createSubscription({
@@ -99,7 +155,7 @@ test("Prepare limits a proactive watch to its record and private draft, and rech
       turn,
     );
   expect((await read(x.task.entityId)).result).toHaveProperty("output");
-  expect(await rejection(read(x.project.entityId))).toBeInstanceOf(ValidationError);
+  expect((await read(x.project.entityId)).result).toHaveProperty("output");
   const update = () =>
     executeUserAgentTool(
       f.db,
@@ -112,8 +168,8 @@ test("Prepare limits a proactive watch to its record and private draft, and rech
       },
       turn,
     );
-  expect((await update()).result).toHaveProperty("pending");
-  expect((await x.alice.tasks.get(x.task.entityId)).status).toBe(x.task.status);
+  expect((await update()).result).toHaveProperty("output");
+  expect((await x.alice.tasks.get(x.task.entityId)).status).toBe("completed");
   expect(
     await rejection(
       executeUserAgentTool(
@@ -165,10 +221,10 @@ test("a type-wide watch loses its send when access to the matched task is revoke
 });
 
 for (const approved of [true, false]) {
-  test(`Suggest binds a due shared report to the saved thread, approval: ${approved}`, async () => {
+  test(`the scheduler binds a due shared report to the saved thread, approval: ${approved}`, async () => {
     const x = await hostFixture(f);
     const { agents } = await createRepositories(f.db).forOwnerSession(x.owner);
-    await agents.saveTriggers({ agentId: x.agent.agentId, autonomy: "suggest" });
+    await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
     const owner = await ownerAgentWork(f.db, x.owner);
     const channel = await x.alice.createConversation({ kind: "channel", name: "launch" });
     const root = await x.alice.sendMessage(channel.id, "Daily reports");

@@ -142,9 +142,8 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const decision = decideToolCall(
     live,
     tool,
-    !!(replyInput?.to || replyInput?.topLevel),
-    input,
-    instruction,
+    replyInput,
+    instruction?.tool === tool && instruction.input === input,
   );
   if (decision.type === "refuse") return yield* failWork(new ValidationError(decision.message));
   if (decision.type !== "execute" && (replyInput?.ask || replyInput?.attachments?.length))

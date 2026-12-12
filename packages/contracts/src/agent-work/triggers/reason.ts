@@ -18,6 +18,7 @@ const sourceReasons: Record<InboxSource, string> = {
 /** Server-owned reasons contain no record names or private message text. */
 export function wakeReason(ref: InboxSourceRef): string {
   if (ref.source === "owner_message") {
+    if (ref.reason === "inferred") return "Jev selected this agent for a thread reply";
     if (ref.reason === "mention") return "Owner mentioned the agent";
     if (ref.reason === "direct_message") return "Owner sent a direct message";
   }

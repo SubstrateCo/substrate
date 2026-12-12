@@ -153,7 +153,7 @@ function subscriptionsWithActivity(db: DatabaseExecutor) {
   return db
     .select({
       ...getTableColumns(agentSubscriptions),
-      observationSuppressed: sql<boolean>`${userAgents.activity} <> 'proactive' or coalesce(${desktopDevices.backgroundPaused}, false)`,
+      observationSuppressed: sql<boolean>`coalesce(${desktopDevices.backgroundPaused}, false)`,
     })
     .from(agentSubscriptions)
     .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))

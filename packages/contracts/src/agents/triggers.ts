@@ -13,12 +13,8 @@ function everyKind<const T extends readonly AgentTriggerKind[]>(
 /** One wake per owner message: the first kind here that matches wins. */
 export const agentTriggerPrecedence = everyKind(["mention", "direct_message", "thread_reply"]);
 
-export const activity = z.enum(["request", "assigned", "proactive"]);
-export const autonomy = z.enum(["suggest", "prepare", "act"]);
-
 export const saveAgentTriggersInput = z.union([
-  z.strictObject({ agentId: z.uuid(), activity }),
-  z.strictObject({ agentId: z.uuid(), autonomy }),
+  z.strictObject({ agentId: z.uuid(), proactiveEnabled: z.boolean() }),
   z.strictObject({ agentId: z.uuid(), deviceId: z.uuid(), backgroundPaused: z.boolean() }),
 ]);
 export type SaveAgentTriggersInput = z.input<typeof saveAgentTriggersInput>;

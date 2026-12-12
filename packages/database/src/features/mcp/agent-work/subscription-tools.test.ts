@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("a weekly DM review at Suggest can maintain watches and send one private digest", async () => {
+test("a weekly DM review can maintain watches and send one private digest with proactive assistance off", async () => {
   const x = await subscriptionFixture(f);
   const watch = await x.subscribe({
     scope: "record",
@@ -24,7 +24,7 @@ test("a weekly DM review at Suggest can maintain watches and send one private di
   });
   await f.db
     .update(userAgents)
-    .set({ activity: "request", autonomy: "suggest" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   await f.db
     .update(agentSubscriptions)
@@ -355,7 +355,7 @@ test("a subscription created from a DM replies in its explicit destination threa
   ).toBeInstanceOf(ValidationError);
   await f.db
     .update(userAgents)
-    .set({ autonomy: "suggest" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   const sent = await x.call(
     "reply",

@@ -25,7 +25,7 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
         elapsedMs: z.number().int().nonnegative(),
       })
       .optional(),
-    reason: z.enum(["mention", "direct_message"]).optional(),
+    reason: z.enum(["mention", "direct_message", "inferred"]).optional(),
     messageId: ref,
     conversationId: ref,
     threadId: ref.nullable(),

@@ -22,11 +22,11 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("one owner operation at Suggest does not authorize the next agent write on the same turn", async () => {
+test("owner operations verify identity and ordinary agent calls work with proactive assistance off", async () => {
   const x = await hostFixture(f);
   await f.db
     .update(userAgents)
-    .set({ autonomy: "suggest" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   await x.alice.sendMessage(x.dm.id, "Make a project");
   const [claimed] = await x.claim();
@@ -58,9 +58,9 @@ test("one owner operation at Suggest does not authorize the next agent write on 
     { name: "Another", requestId: crypto.randomUUID() },
     turn,
   );
-  expect(next.result).toHaveProperty("pending");
-  expect(await rejection(executeAgentTool(f.db, caller, "list_projects", {}, turn))).toBeInstanceOf(
-    ValidationError,
+  expect(next.result).toHaveProperty("output");
+  expect((await executeAgentTool(f.db, caller, "list_projects", {}, turn)).result).toHaveProperty(
+    "output",
   );
 });
 

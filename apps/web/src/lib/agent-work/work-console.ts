@@ -76,7 +76,6 @@ export const queueReasons: Record<AgentQueueWaitReason, string> = {
   budget_held: "Automatic work reached its limit. Review the work before starting a new goal.",
   task_held: "Waiting for the task to be available. Check its blockers, assignment and access.",
   background_paused: "Background activity is paused on this computer. Resume it in agent settings.",
-  activity_held: "On request holds this work. Choose Assigned work or Proactive to resume.",
   source_held:
     "Check the source below. Resume it if paused, or review its current instructions and expiry.",
   agent_off: "Enable the agent in Running to resume this work.",

@@ -53,6 +53,7 @@ export interface AgentWorkTurnView {
   itemIds: string[];
   /** Reasons for admitted work, including later input; empty when its place is hidden. */
   wakeReasons: string[];
+  inferredReply?: boolean;
   /** The leased desktop, when still recorded. Never inferred from the current home. */
   deviceName?: string;
   subscriptionIds?: string[];
@@ -96,7 +97,6 @@ export interface AgentWorkItemView {
 
 export type AgentQueueWaitReason =
   | "background_paused"
-  | "activity_held"
   | "source_held"
   | "task_held"
   | "budget_held"

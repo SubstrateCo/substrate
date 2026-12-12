@@ -269,7 +269,7 @@ test("a quiet handoff turn cannot publish but can read", async () => {
   ).toBeInstanceOf(ValidationError);
   expect(await messagesIn(dm.id)).toEqual([]);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
-  expect(await rejection(call("list_projects", {}, handoff))).toBeInstanceOf(ValidationError);
+  expect((await call("list_projects", {}, handoff)).items).toMatchObject([{ name: "Work" }]);
   expect((await call("read_conversation", { conversationId: dm.id }, handoff)).items).toEqual([]);
 });
 

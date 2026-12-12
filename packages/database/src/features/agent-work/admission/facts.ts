@@ -77,7 +77,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
         organizationId: actors.organizationId,
         userAgentId: userAgents.id,
         ownerUserId: userAgents.userId,
-        activity: userAgents.activity,
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
@@ -85,6 +84,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       .where(
         and(
           liveAgentMember(message.conversationId),
+          trigger.inferred ? eq(userAgents.proactiveEnabled, true) : undefined,
           trigger.implicitActorId ? eq(actors.entityId, trigger.implicitActorId) : undefined,
           trigger.conversationKind === "discussion"
             ? exists(
@@ -122,14 +122,14 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
           rows.map((row) => row.userAgentId),
         )
       : new Map<string, ThreadTurnFacts>();
-  return rows.map(({ activity, ...agent }) => ({
+  return rows.map((agent) => ({
     type: "message",
     trigger,
     facts: {
       agent,
       mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
       addressing: trigger.addressing,
-      disabled: activity === "request" ? ["thread_reply"] : [],
+      disabled: [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },
   }));

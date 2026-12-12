@@ -40,8 +40,7 @@ describe("desktop harness local configuration", () => {
           current: i % 2 === 0,
           backgroundPaused: false,
         },
-        activity: "assigned" as const,
-        autonomy: "prepare" as const,
+        proactiveEnabled: true,
       }))
       .reverse();
     expect(homedAgents({ agents, runSettings })).toEqual(agents.filter((_, i) => i % 2 === 0));
