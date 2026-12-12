@@ -18,6 +18,7 @@ import {
 import type { CommittedPublisher } from "../../shared/committed";
 import type { IdentityScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
+import { createFlagAdmin } from "./feature-flags";
 
 export function createOperatorService(deps: { db: Database; publish: CommittedPublisher }) {
   async function authorize(scope: IdentityScope, requireMfa = true): Promise<OperatorIdentity> {
@@ -70,6 +71,7 @@ export function createOperatorService(deps: { db: Database; publish: CommittedPu
     };
   }
   return {
+    flags: createFlagAdmin(deps, authorize),
     me: (scope: IdentityScope) => serviceResult(() => authorize(scope, false)),
     lookup: (scope: IdentityScope, query: string) =>
       serviceResult(async () => {

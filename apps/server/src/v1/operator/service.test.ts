@@ -9,6 +9,32 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+test("feature flags require MFA and the expected operator, including member lookup", async () => {
+  const scope = await operator(false);
+  const api = service().flags;
+  const denied = { success: false, error: { code: "FORBIDDEN" } };
+  expect(await api.list(scope)).toMatchObject(denied);
+  expect(await api.organization(scope, f.orgA)).toMatchObject(denied);
+  const input = {
+    expectedUserId: "alice",
+    reason: "Pilot",
+    change: { action: "create", name: "Timeline", description: "", defaultEnabled: false },
+  } as const;
+  expect(await api.write(scope, "tasks.timeline", input)).toMatchObject(denied);
+  await f.db
+    .update(session)
+    .set({ operatorMfaVerifiedAt: new Date() })
+    .where(eq(session.userId, "alice"));
+  expect(
+    await api.write(scope, "tasks.timeline", { ...input, expectedUserId: "bob" }),
+  ).toMatchObject(denied);
+  expect(await api.list(scope)).toEqual({ success: true, data: [] });
+  expect(await api.write(scope, "tasks.timeline", input)).toMatchObject({ success: true });
+  expect(await api.list(scope)).toMatchObject({
+    success: true,
+    data: [{ key: "tasks.timeline", memberCount: 0, organizationCount: 0 }],
+  });
+});
 const service = () =>
   createOperatorService({
     db: f.db,

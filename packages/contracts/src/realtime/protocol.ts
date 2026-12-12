@@ -94,7 +94,7 @@ const meetingScopes = ["call"] as const;
  * `invitations`: a workspace invitation was sent, changed or ended. Only the workspace's admins,
  * who see its invitations, and the invited person hear it; nobody's membership changed.
  */
-const organizationScopes = ["invitations"] as const;
+const organizationScopes = ["invitations", "feature-flags"] as const;
 const realtimeScope = z.enum([
   ...messagingScopes,
   ...agentWorkScopes,

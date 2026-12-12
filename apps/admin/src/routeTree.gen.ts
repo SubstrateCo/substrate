@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as FeatureFlagsRouteImport } from './routes/feature-flags'
 import { Route as OrganizationsOrganizationIdRouteImport } from './routes/organizations/$organizationId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeatureFlagsRoute = FeatureFlagsRouteImport.update({
+  id: '/feature-flags',
+  path: '/feature-flags',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrganizationsOrganizationIdRoute =
@@ -26,27 +32,31 @@ const OrganizationsOrganizationIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/feature-flags': typeof FeatureFlagsRoute
   '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/feature-flags': typeof FeatureFlagsRoute
   '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/feature-flags': typeof FeatureFlagsRoute
   '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/organizations/$organizationId'
+  fullPaths: '/' | '/feature-flags' | '/organizations/$organizationId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/organizations/$organizationId'
-  id: '__root__' | '/' | '/organizations/$organizationId'
+  to: '/' | '/feature-flags' | '/organizations/$organizationId'
+  id: '__root__' | '/' | '/feature-flags' | '/organizations/$organizationId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  FeatureFlagsRoute: typeof FeatureFlagsRoute
   OrganizationsOrganizationIdRoute: typeof OrganizationsOrganizationIdRoute
 }
 
@@ -57,6 +67,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feature-flags': {
+      id: '/feature-flags'
+      path: '/feature-flags'
+      fullPath: '/feature-flags'
+      preLoaderRoute: typeof FeatureFlagsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/organizations/$organizationId': {
@@ -71,6 +88,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  FeatureFlagsRoute: FeatureFlagsRoute,
   OrganizationsOrganizationIdRoute: OrganizationsOrganizationIdRoute,
 }
 export const routeTree = rootRouteImport

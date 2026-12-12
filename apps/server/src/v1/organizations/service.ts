@@ -6,10 +6,21 @@ import type { manageResource } from "@substrate/contracts/organizations/resource
 import type { CommittedPublisher } from "../../shared/committed";
 import type { SettingsScope, WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
+import { FeatureFlags, withFeatureFlags } from "../feature-flags/service";
+import { Effect } from "effect";
 import type { z } from "zod";
 
 export function createOrganizationService(deps: { apiURL: string; publish: CommittedPublisher }) {
   return {
+    featureFlags(scope: WorkspaceScope) {
+      return withFeatureFlags(
+        scope,
+        Effect.gen(function* () {
+          const service = yield* FeatureFlags;
+          return { organizationId: scope.organizationId, flags: yield* service.snapshot };
+        }),
+      );
+    },
     resources(scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.resources.list());
     },

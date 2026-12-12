@@ -26,6 +26,9 @@ export function AdminShell({
         <Button asChild variant="ghost">
           <Link to="/">Substrate admin</Link>
         </Button>
+        <Button asChild variant="ghost">
+          <Link to="/feature-flags">Feature flags</Link>
+        </Button>
         <span className="col-span-2 row-start-2 truncate text-sm text-muted-foreground sm:ml-auto">
           {email}
         </span>

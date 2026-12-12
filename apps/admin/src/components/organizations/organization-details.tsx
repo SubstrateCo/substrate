@@ -77,6 +77,11 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
         }
         actions={
           <>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/feature-flags" search={{ organizationId }}>
+                Feature flags
+              </Link>
+            </Button>
             <Button
               variant="outline"
               size="sm"

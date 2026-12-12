@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AppsContext } from "./organization-apps-context";
 import { organizationAppsOptions } from "@/queries/organizations/apps/apps";
 import { clearAppData } from "@/queries/organizations/apps/cache";
+import { FlagsContext, useWorkspaceFlags } from "@/queries/organizations/feature-flags";
 import { useRealtimeLive } from "@/queries/realtime/health";
 
 export function OrganizationAppsProvider({
@@ -20,6 +21,7 @@ export function OrganizationAppsProvider({
 }) {
   const client = useQueryClient();
   const live = useRealtimeLive(organizationId);
+  const flags = useWorkspaceFlags(organizationId, userId, live);
   const settings = useQuery(organizationAppsOptions(organizationId, userId, live));
   const signature = settings.data?.enabledApps.slice().sort().join(",");
   const [applied, setApplied] = useState(signature);
@@ -48,7 +50,7 @@ export function OrganizationAppsProvider({
         retry: () => void settings.refetch(),
       }}
     >
-      {children}
+      <FlagsContext.Provider value={flags ?? {}}>{children}</FlagsContext.Provider>
     </AppsContext.Provider>
   );
 }
