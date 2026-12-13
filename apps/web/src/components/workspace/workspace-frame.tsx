@@ -215,6 +215,7 @@ export function WorkspaceFrame({
                   apps={visibleApps}
                   badges={badges}
                   inboxBadge={inboxBadge}
+                  switcher={switcher}
                   userMenu={userMenu}
                   searchable={showSearch}
                 />

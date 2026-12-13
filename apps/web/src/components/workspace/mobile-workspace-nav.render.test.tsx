@@ -2,6 +2,7 @@ import "@/components/test-support";
 import type { ReactNode } from "react";
 
 import { appProviders } from "@/components/test-support";
+import { Button } from "@/components/ui/button";
 import { act, fireEvent, render, within } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
@@ -61,6 +62,7 @@ function Navigation({ searchable = false }: { searchable?: boolean }) {
         apps={workspaceApps}
         badges={{}}
         inboxBadge={{ unread: false }}
+        switcher={<Button>Switch workspace</Button>}
         userMenu={null}
         searchable={searchable}
       />
@@ -139,6 +141,19 @@ test("Apps restores the same saved view as a tab without reopening a temporary r
       view.rerender(<Navigation />);
     });
     expect(calendarDestination()).toEqual({ workspaceId: "second" });
+  } finally {
+    view.unmount();
+  }
+});
+
+test("phone workspace switching is available inside the Apps panel", () => {
+  location = { pathname: "/messages", search: { workspaceId: "first" } };
+  const view = render(<Navigation />);
+  try {
+    expect(view.queryByRole("button", { name: "Switch workspace" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "All apps" }));
+    const panel = within(view.getByRole("dialog"));
+    expect(panel.getByRole("button", { name: "Switch workspace" })).toBeTruthy();
   } finally {
     view.unmount();
   }

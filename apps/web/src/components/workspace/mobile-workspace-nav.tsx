@@ -88,12 +88,14 @@ export function MobileWorkspaceNav({
   apps,
   badges,
   inboxBadge,
+  switcher,
   userMenu,
   searchable,
 }: {
   apps: readonly App[];
   badges: Partial<Record<WorkspaceAppId, AppBadge>>;
   inboxBadge: AppBadge;
+  switcher: ReactNode;
   userMenu: ReactNode;
   searchable: boolean;
 }) {
@@ -206,6 +208,7 @@ export function MobileWorkspaceNav({
           </DialogHeader>
           <DialogBody className="@container grid-cols-1">
             <div className="flex items-center justify-end gap-1 border-b pb-4">
+              <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
               <Button variant="ghost" size="selection" asChild>
                 <Link
                   to="/settings/user"
