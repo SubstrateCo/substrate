@@ -21,7 +21,6 @@ import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { agentStatus, turnLabel } from "@/lib/agent-work/status";
 import { formatDuration } from "@/lib/agent-work/time";
 import { workspaceTurnLocation } from "@/lib/agent-work/workspace-location";
-import { windowBridge } from "@/lib/desktop/bridges";
 import { agentActivityOptions, agentStatusOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
@@ -161,6 +160,7 @@ function ActiveAgentRow({
 
 export function WorkspaceActivity({
   mobileTarget,
+  desktopTarget,
   compact,
   userId,
   organizationId,
@@ -168,6 +168,7 @@ export function WorkspaceActivity({
   owner,
 }: {
   mobileTarget?: HTMLElement | null;
+  desktopTarget?: HTMLElement | null;
   compact: boolean;
   userId: string;
   organizationId: string;
@@ -209,21 +210,26 @@ export function WorkspaceActivity({
     });
   const ownIds = new Set(agents.map((agent) => agent.id));
   const activeAgents = [...agents, ...presence.filter((agent) => !ownIds.has(agent.id))];
+  const desktopActivity = (
+    <div
+      data-workspace-status-bar
+      className="flex min-w-0 shrink-0 items-center justify-center bg-rail text-rail-foreground"
+    >
+      <HeaderActivity agents={activeAgents} surface="rail" />
+    </div>
+  );
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
       {mobileTarget &&
         activeAgents.length > 0 &&
         createPortal(<HeaderActivity agents={activeAgents} compact={compact} />, mobileTarget)}
-      {mobileTarget === undefined && activeAgents.length > 0 && (
-        <DesktopTitleBarContent>
-          <div
-            data-workspace-status-bar
-            className="flex min-w-0 shrink-0 items-center justify-center"
-          >
-            <HeaderActivity agents={activeAgents} surface={windowBridge() ? "rail" : "surface"} />
-          </div>
-        </DesktopTitleBarContent>
-      )}
+      {mobileTarget === undefined &&
+        activeAgents.length > 0 &&
+        (desktopTarget === undefined ? (
+          <DesktopTitleBarContent>{desktopActivity}</DesktopTitleBarContent>
+        ) : (
+          desktopTarget && createPortal(desktopActivity, desktopTarget)
+        ))}
       {transcript && (
         <PageSheet
           open
