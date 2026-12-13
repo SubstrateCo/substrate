@@ -22,7 +22,7 @@ export function useRollupReady(organizationId: string, entityId: string) {
   }).isFetched;
 }
 
-export function useCrmDetail<T>(
+export function useRecordDetail<T>(
   kind: CrmKind,
   organizationId: string,
   entityId: string,

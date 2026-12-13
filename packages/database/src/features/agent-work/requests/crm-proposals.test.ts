@@ -82,8 +82,8 @@ test("a proposed deletion rejects IDs that do not match its record type", async 
   expect(await deletedAt(ada.entityId)).toBeNull();
 });
 
-test("sharing a deal runs only in a live turn and never waits for approval", async () => {
-  const { propose } = await proposals();
+test("a proposed deal share grants access only after approval", async () => {
+  const { propose, work } = await proposals();
   const alice = f.forActor(f.alice);
   const buyer = await alice.contacts.create({ displayName: "Buyer" });
   const [stage] = await alice.crm.ensurePipeline();
@@ -92,19 +92,24 @@ test("sharing a deal runs only in a live turn and never waits for approval", asy
     contactEntityIds: [buyer.entityId],
     stageId: stage!.id,
   });
-  const error = await rejection(
-    propose("share_record", { recordId: northwind.entityId, actorId: f.bob, level: "view" }),
-  );
-  expect(error).toBeInstanceOf(ValidationError);
-  expect(error.message).toBe("This tool cannot wait for approval.");
-  expect(await f.db.select().from(agentRequests)).toEqual([]);
-  const grants = await f.db
-    .select()
-    .from(entityGrants)
-    .where(
-      and(eq(entityGrants.entityId, northwind.entityId), eq(entityGrants.actorEntityId, f.bob)),
-    );
-  expect(grants).toEqual([]);
+  const proposalId = await propose("share_record", {
+    recordId: northwind.entityId,
+    actorId: f.bob,
+    level: "view",
+  });
+  const grants = () =>
+    f.db
+      .select({ level: entityGrants.level })
+      .from(entityGrants)
+      .where(
+        and(eq(entityGrants.entityId, northwind.entityId), eq(entityGrants.actorEntityId, f.bob)),
+      );
+  expect(await grants()).toEqual([]);
+  expect((await work.approveProposal(proposalId)).result.outcome).toMatchObject({
+    status: "executed",
+    result: { recordId: northwind.entityId, actorId: f.bob, level: "view" },
+  });
+  expect(await grants()).toEqual([{ level: "view" }]);
 });
 
 test("an approval fails when the record changed after it was proposed", async () => {

@@ -28,6 +28,7 @@ const shell = [
   "GET /api/v1/messaging/unread",
   // It carries the app settings too.
   "GET /api/v1/organizations/current",
+  "POST /api/v1/agents/list",
 ];
 
 test("messaging stays within its request budget and reuses loaded data", async ({
@@ -75,15 +76,12 @@ test("messaging stays within its request budget and reuses loaded data", async (
         ...shell,
         "GET /api/v1/messaging/unread",
         "GET /api/v1/agent-work/conversations/:id/work",
-        "GET /api/v1/agent-work/status",
         "GET /api/v1/connections",
         "GET /api/v1/meetings/snapshot",
+        "GET /api/v1/meetings/summaries",
         "GET /api/v1/messaging/conversations",
-        // A channel's members load on demand, not with the conversation list.
-        "GET /api/v1/messaging/conversations/members",
         "GET /api/v1/messaging/messages",
         "GET /api/v1/messaging/sidebar/sections",
-        "POST /api/v1/agents/list",
         "POST /api/v1/context/message-page",
         // The first read starts the viewing lease; one renewal follows when realtime becomes live.
         "POST /api/v1/messaging/read",
@@ -99,7 +97,8 @@ test("messaging stays within its request budget and reuses loaded data", async (
     expect(await requests.take("messaging-next-conversation")).toEqual([
       "GET /api/v1/agent-work/conversations/:id/work",
       "GET /api/v1/meetings/snapshot",
-      "GET /api/v1/messaging/conversations/members",
+      // Keep the live latest page and open a separate window around the first unread message.
+      "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",

@@ -292,7 +292,14 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
             : undefined,
         leaseExpiresAt: leaseUntil(now),
       });
-    if (automatic || turn.collaborationRootTurnId) {
+    const collaborationCharge =
+      turn.collaborationRootTurnId &&
+      !(
+        turn.collaborationRootTurnId === turn.id &&
+        turn.attempt === 1 &&
+        turn.kind === "interactive"
+      );
+    if (automatic || collaborationCharge) {
       const tick =
         automatic && turn.attempt === 1
           ? inputs.find((item) => item.source === "routine")

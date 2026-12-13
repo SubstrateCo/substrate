@@ -23,6 +23,7 @@ await resetDatabase(connectionString);
 // Every server uses the local catalog, and never looks up or fetches the public pages that
 // specs link to.
 const catalog = startSkillsCatalogStub();
+const realtimeChannel = `${process.env.REALTIME_CHANNEL}:e2e:${crypto.randomUUID()}`;
 const servers = apiURLs.map((apiURL, index) =>
   Bun.spawn(["bun", "src/main.ts"], {
     cwd: `${import.meta.dir}/..`,
@@ -33,6 +34,8 @@ const servers = apiURLs.map((apiURL, index) =>
       SERVER_PORT: new URL(apiURL).port,
       SUBSTRATE_API_URL: apiURL,
       SUBSTRATE_WEB_URL: webURLs[index],
+      SUBSTRATE_CLIENT_IP_SOURCE: "railway",
+      REALTIME_CHANNEL: realtimeChannel,
       SKILLS_CATALOG_URL: catalog.url.origin,
       SUBSTRATE_FETCH_LINK_TITLES: "0",
     },

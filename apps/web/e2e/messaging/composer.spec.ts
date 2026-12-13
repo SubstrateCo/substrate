@@ -107,7 +107,7 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
       await editor.fill(sent);
       await editor.press("Enter");
       await started;
-      await expect(editor).toHaveAttribute("contenteditable", "false");
+      await expect(editor).toHaveAttribute("contenteditable", "true");
       await conversationButton(page, other.name).click();
       await expect(editor).toBeEmpty();
       await editor.fill("other destination");

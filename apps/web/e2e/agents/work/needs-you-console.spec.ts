@@ -142,3 +142,38 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
     inbox.getByRole("heading", { name: "Nothing needs you", exact: true }),
   ).toBeVisible();
 });
+
+test("reviewing another agent's decision in Needs you preserves the message draft", async ({
+  account,
+  client,
+}) => {
+  const chief = await work(account, "ChiefBot", "Prepare the launch announcement");
+  await callTool(account, chief.turn, "reply", {
+    body: "One decision before I continue.",
+    ask: { question: "Send the announcement?", options: [{ label: "Yes" }, { label: "Not yet" }] },
+  });
+  await finishTurn(account, chief.turn, { status: "completed", outcome: "asked" });
+  const writer = await work(account, "Writer", "Draft the launch note");
+  await finishTurn(account, writer.turn, { status: "completed" });
+  const user = await client(account);
+  await visit(user, undefined, "/agents", { agentId: writer.agent.id });
+  const editor = user.page.getByRole("textbox", { name: "Message Writer", exact: true });
+  const draft = "Keep this draft while I review the announcement.";
+  await editor.fill(draft);
+  await user.page
+    .getByRole("navigation", { name: "Agent views", exact: true })
+    .getByRole("link", { name: /^Needs you/ })
+    .click();
+  const inbox = user.page.getByRole("region", { name: "Needs you inbox", exact: true });
+  await inbox.getByRole("button", { name: /Send the announcement/ }).click();
+  await inbox.getByRole("radio", { name: "Yes", exact: true }).check();
+  await inbox.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(
+    inbox.getByRole("heading", { name: "Nothing needs you", exact: true }),
+  ).toBeVisible();
+  await user.page
+    .getByRole("region", { name: "Your agents", exact: true })
+    .getByRole("link", { name: "Writer", exact: true })
+    .click();
+  await expect(editor).toHaveText(draft);
+});

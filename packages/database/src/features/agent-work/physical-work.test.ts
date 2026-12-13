@@ -331,7 +331,7 @@ test("owner views check each conversation's visibility and read turn sources onc
           query.includes('from "messaging_conversations"')),
     );
   const sourceReads = (queries: string[]) =>
-    queries.filter((query) => query.includes('from "agent_turn_source_messages"'));
+    queries.filter((query) => query.startsWith('select "agent_turn_source_messages"."turn_id"'));
   const recorded = recordQueries();
   const ctx = new RepositoryContext(recorded.db, {
     organizationId: f.orgA,

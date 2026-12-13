@@ -99,6 +99,12 @@ export function ReferenceEditor({
           "min-h-8 max-h-[25dvh] overflow-y-auto px-3 py-1 text-base whitespace-pre-wrap wrap-anywhere outline-none md:text-sm [&_p]:m-0",
       },
       handleDOMEvents: {
+        keydown: (_view, event) => {
+          if (event.key !== "Escape") return false;
+          // Composer popups and edits own Escape; otherwise let the enclosing pane handle it.
+          onKeyDown(event);
+          return true;
+        },
         beforeinput: (view, event) => {
           // Mobile keyboards can deliver images through beforeinput without a paste event.
           if (!view.editable || !onPasteFiles || !event.cancelable) return false;

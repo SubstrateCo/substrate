@@ -4,10 +4,11 @@ import { expect } from "@playwright/test";
 
 test("project exports enforce access and tenant boundaries and include all task pages", async ({
   actors,
+  account,
   workspace,
   request: anonymous,
 }) => {
-  const [owner, member] = await workspace(actors.owner, actors.member);
+  const [owner, member] = await workspace(account, actors.member);
   const projectEntityId = await tasks.create(owner, {
     action: "createProject",
     name: "Export project",

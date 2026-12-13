@@ -218,7 +218,9 @@ export async function readPublicPageMetadata(
         const redditUrl = redditMetadataUrl(target.url);
         const metadataUrl = postUrl ?? redditUrl ?? youtubeMetadataUrl(target.url);
         if (metadataUrl) {
-          embed = postUrl ? "X" : redditUrl ? "Reddit" : "YouTube";
+          if (postUrl) embed = "X";
+          else if (redditUrl) embed = "Reddit";
+          else embed = "YouTube";
           target = await resolvePublicUrl(metadataUrl, options.resolve);
           if (!target) return null;
         }

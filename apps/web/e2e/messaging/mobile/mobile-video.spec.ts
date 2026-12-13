@@ -44,7 +44,9 @@ test("phone videos open in a closable player without leaving the conversation", 
   });
   await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
   await zone.getByRole("button", { name: "Send", exact: true }).click();
-  const launcher = page.getByRole("link", { name: "Open Launch review.webm", exact: true });
+  const launcher = page
+    .getByRole("log", { name: "Messages", exact: true })
+    .getByRole("link", { name: "Play Launch review.webm", exact: true });
   await expect(launcher).toBeVisible();
   const originalUrl = page.url();
   const composer = zone.getByRole("textbox");

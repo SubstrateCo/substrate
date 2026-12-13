@@ -229,10 +229,10 @@ export function createNotificationGroups(
           WHERE group_key = ${groupKey}
         ), updated AS (
           UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}
-          WHERE ${notifications.id} IN (
+          WHERE ${notifications.id} = ANY(ARRAY(
             SELECT id FROM eligible WHERE ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
               AND (created_at, id) <= (${at}::timestamptz, ${id}::uuid)
-          ) RETURNING ${notifications.messageId}
+          )) RETURNING ${notifications.messageId}
         ), newest AS (
           SELECT ${messagingMessages.conversationId} AS conversation_id, ${messagingMessages.id} AS id
           FROM ${messagingMessages}

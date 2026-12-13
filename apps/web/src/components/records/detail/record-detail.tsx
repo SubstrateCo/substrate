@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useRef, type ReactNode } from "react";
 
-import { interactionScope, type useCrmDetail } from "./use-crm-detail";
+import { interactionScope, type useRecordDetail } from "./use-record-detail";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
@@ -32,7 +32,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { directoryLink } from "@/lib/navigation/record-links";
 import { Archive, RotateCcw } from "lucide-react";
 
-type DetailProps = ReturnType<typeof useCrmDetail>["detail"] & {
+type DetailProps = ReturnType<typeof useRecordDetail>["detail"] & {
   name: string;
   subtitle?: ReactNode;
   summary?: string | null;
@@ -46,7 +46,7 @@ type DetailProps = ReturnType<typeof useCrmDetail>["detail"] & {
   draft: () => RecordDraft;
 };
 
-export function CrmDetail({
+export function RecordDetail({
   children,
   discussionActions,
   followUps,

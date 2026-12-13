@@ -42,7 +42,9 @@ test("queued work follows its claim, is removed from details or the list, and ru
       user,
       work,
       waiting: work.getByRole("list", { name: "Waiting work" }),
-      details: work.getByRole("region", { name: "Work details", exact: true }),
+      details: user.page
+        .getByRole("dialog", { name: "Work details", exact: true })
+        .getByRole("region", { name: "Work details", exact: true }),
       confirm: user.page.getByRole("dialog", { name: "Remove this work from the queue?" }),
     };
   };

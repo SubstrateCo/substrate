@@ -56,6 +56,9 @@ test("contact sheets dismiss back to their opener without closed-state entries",
         const base = page.url();
         await page.getByRole("link", { name: "Double close", exact: true }).click();
         await expect(sheet).toBeVisible();
+        await expect(
+          sheet.getByRole("heading", { name: "Double close", exact: true }),
+        ).toBeVisible();
         await sheet
           .getByRole("button", { name: "Close contact", exact: true })
           .evaluate((button) => {

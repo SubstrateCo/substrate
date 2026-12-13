@@ -158,6 +158,10 @@ async function serve() {
     async fetch(request, serverInstance) {
       const url = new URL(request.url);
       if (isProxyPath(url.pathname)) {
+        const identity = createHash("sha256")
+          .update(request.headers.get("cookie") ?? "anonymous")
+          .digest("hex");
+        const clientIp = `fd00:${identity.slice(0, 4)}:${identity.slice(4, 8)}:${identity.slice(8, 12)}::1`;
         if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
           const wsTarget = new URL(url.pathname + url.search, apiURL);
           wsTarget.protocol = wsTarget.protocol === "https:" ? "wss:" : "ws:";
@@ -166,6 +170,7 @@ async function serve() {
           const origin = request.headers.get("origin");
           if (cookie) headers.cookie = cookie;
           if (origin) headers.origin = origin;
+          headers["x-real-ip"] = clientIp;
           const upgraded = serverInstance.upgrade(request, {
             data: { url: wsTarget.toString(), headers, upstream: null, pending: [] },
           });
@@ -175,6 +180,7 @@ async function serve() {
         const target = new URL(url.pathname + url.search, apiURL);
         const headers = new Headers(request.headers);
         headers.delete("host");
+        headers.set("x-real-ip", clientIp);
         try {
           const upstream = await fetch(target, {
             method: request.method,
@@ -204,12 +210,13 @@ async function serve() {
         return new Response(Bun.file(staticFile), { headers });
       }
 
-      return new Response(indexHtml, {
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          "cache-control": "no-cache",
-        },
+      const headers = new Headers({
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-cache",
       });
+      if (!request.headers.get("cookie")?.includes("e2e-client="))
+        headers.set("set-cookie", `e2e-client=${crypto.randomUUID()}; Path=/; SameSite=Lax`);
+      return new Response(indexHtml, { headers });
     },
     websocket: {
       open(client) {

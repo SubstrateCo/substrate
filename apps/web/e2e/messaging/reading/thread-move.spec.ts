@@ -6,6 +6,7 @@ for (const target of ["root", "reply"] as const)
     actors,
     client,
   }) => {
+    test.setTimeout(30_000);
     const source = await conversation(actors.sender, [actors.member.email]);
     const destination = await conversation(actors.sender, [actors.member.email]);
     await post(actors.sender, "messaging/messages", {

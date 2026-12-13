@@ -213,7 +213,6 @@ test("only the home desktop's turn runs tools, and a left conversation's request
     cron: "0 */6 * * *",
     timezone: "UTC",
   };
-  expect((await call(home, "create_routine", schedule)).status()).toBe(400);
   const createdRoutine = await owner.post("/api/v1/agent-work/routines", {
     headers: { origin },
     data: {

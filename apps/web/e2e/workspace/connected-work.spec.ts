@@ -29,7 +29,7 @@ test("follow existing message-task links and find the task in search", async ({
   await expect(sourceMessage).toBeVisible();
   await expect(sourceMessage.getByRole("link", { name: new RegExp(title) })).toHaveCount(0);
   const searchInput = sender.page.getByRole("combobox", { name: "Search workspace", exact: true });
-  await searchInput.click();
+  await sender.page.getByRole("button", { name: "Search", exact: true }).click();
   await searchInput.fill(title);
   await sender.page
     .getByRole("region", { name: "Workspace search", exact: true })

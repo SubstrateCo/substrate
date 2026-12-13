@@ -533,7 +533,7 @@ for (const theme of reviewThemes("dark")) {
       await visit(host);
       await host.page
         .getByRole("complementary", { name: "Conversations", exact: true })
-        .getByRole("button", { name: "New channel", exact: true })
+        .getByRole("button", { name: "Create channel or section", exact: true })
         .click();
       const name = "Product review";
       await host.page.getByLabel("Channel name", { exact: true }).fill(name);

@@ -248,6 +248,7 @@ test("marking a single group read keeps unrelated alerts out of the shared eligi
       plan,
       (node) => node["Node Type"] === "CTE Scan" && !!node.Alias?.startsWith("eligible"),
     ),
+    JSON.stringify(plan),
   ).toBeLessThanOrEqual(2);
 });
 

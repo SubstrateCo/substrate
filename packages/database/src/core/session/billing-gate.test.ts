@@ -13,10 +13,10 @@ const f = setupDatabase();
 const day = 24 * 60 * 60_000;
 const alice = () => ({ userId: "alice", organizationId: f.orgA });
 
-async function trialEndingIn(days: number, organizationId = f.orgA) {
+async function trialEndingIn(days: number, organizationId = f.orgA, now = Date.now()) {
   await f.db
     .insert(organizationBilling)
-    .values({ organizationId, trialEndsAt: new Date(Date.now() + days * day) });
+    .values({ organizationId, trialEndsAt: new Date(now + days * day) });
 }
 
 test("a locked workspace refuses its members, and billing still resolves it", async () => {
@@ -60,8 +60,8 @@ test("an expired workspace without a billing row is blocked before any billing r
 test("a cached workspace locks when its trial ends, without being read again", async () => {
   await f.verifyEmails();
   let now = Date.now();
-  await trialEndingIn(1);
-  const repositories = createRepositories(f.db, { workspaceCacheMs: 30_000, now: () => now });
+  await trialEndingIn(1, f.orgA, now);
+  const repositories = createRepositories(f.db, { workspaceCacheMs: 30 * day, now: () => now });
   await repositories.forSession(alice());
   now += day;
   expect(await rejection(repositories.forSession(alice()))).toBeInstanceOf(BillingRequiredError);

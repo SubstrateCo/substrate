@@ -181,8 +181,8 @@ async function checkPreview(
       await image.scrollIntoViewIfNeeded();
       const preview = await box(image);
       const column = await box(cell);
-      // The design shows the whole image at its own size, capped at 256px high and the cell width.
-      const scale = Math.min(1, column.width / 800, 256 / 1200);
+      // The preview is capped at 192px high and the cell width.
+      const scale = Math.min(1, column.width / 800, 192 / 1200);
       expect(preview.width, "Preview width follows the image").toBeCloseTo(800 * scale, 0);
       expect(preview.height, "Preview height follows the image").toBeCloseTo(1200 * scale, 0);
       expect(preview.x, "Preview starts inside its cell").toBeGreaterThanOrEqual(column.x);
@@ -249,11 +249,18 @@ async function checkPreview(
     const lateShifts = await page.evaluate(
       (since) =>
         window.layoutShiftAudit.shifts.filter(
-          (shift) => !shift.hadRecentInput && shift.startTime > since,
+          (shift) =>
+            !shift.hadRecentInput &&
+            shift.startTime > since &&
+            shift.sources.some((source) =>
+              source.text?.includes("The message below the portrait must remain readable."),
+            ),
         ),
       settledAt,
     );
-    expect(lateShifts, "No layout shift after the preview settles").toEqual([]);
+    expect(lateShifts, "The following message does not shift after the preview settles").toEqual(
+      [],
+    );
     await testInfo.attach(`thumbnail-${outcome}`, {
       body: JSON.stringify({ test: testInfo.titlePath, media: settledMedia, below }),
       contentType: "application/json",

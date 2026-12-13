@@ -10,6 +10,7 @@ import {
   provisionAuthRequest,
   provisionVerifiedAccount,
 } from "../../../server/integration/test-support/auth";
+import { testClientHeaders } from "../../../server/integration/test-support/client-ip";
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { protocolRequest } from "./protocol-request";
@@ -66,7 +67,10 @@ export function isolateContext(page: Page) {
   changedContexts.add(page.context());
 }
 
-const trustedOrigin = () => ({ origin: process.env.PLAYWRIGHT_BASE_URL! });
+const trustedOrigin = () => ({
+  origin: process.env.PLAYWRIGHT_BASE_URL!,
+  ...testClientHeaders(),
+});
 
 export async function inviteMember(
   actor: Actor,
@@ -125,8 +129,10 @@ export const test = base.extend<
     account: Actor;
     historyActors: Pick<Actors, "sender" | "member">;
     freshSession: (actor: Actor) => Promise<Actor>;
+    workspaceIdentity: Actor;
+    actors: Actors;
   },
-  { actors: Actors; contextPool: ContextPool; workspaceIdentity: Actor }
+  { contextPool: ContextPool }
 >({
   actors: [
     async ({ playwright }, use, workerInfo) => {
@@ -155,7 +161,7 @@ export const test = base.extend<
         await Promise.all(requests.map((request) => request.dispose()));
       }
     },
-    { scope: "worker", timeout: 30_000 },
+    { timeout: 30_000 },
   ],
 
   workspaceIdentity: [
@@ -176,7 +182,7 @@ export const test = base.extend<
         await request.dispose();
       }
     },
-    { scope: "worker", timeout: 30_000 },
+    { timeout: 30_000 },
   ],
 
   request: async ({ playwright }, use) => {
@@ -301,6 +307,16 @@ export const test = base.extend<
         }
         const page = await context.newPage();
         pages.push(page);
+        // Reused contexts must not carry saved drafts or staged shares into another test.
+        const storage = await context.newCDPSession(page);
+        try {
+          await storage.send("Storage.clearDataForOrigin", {
+            origin: process.env.PLAYWRIGHT_BASE_URL!,
+            storageTypes: "indexeddb,local_storage,cache_storage",
+          });
+        } finally {
+          await storage.detach();
+        }
         if (reducedMotion) await page.emulateMedia({ reducedMotion });
         if (record) recordings.push(page);
         await page.addInitScript(() => {

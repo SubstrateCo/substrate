@@ -84,22 +84,12 @@ function data(result: Awaited<ReturnType<Awaited<ReturnType<typeof fixture>>["ca
   return result.data;
 }
 
-test("an owner instruction can edit a routine but the revised schedule still waits for approval", async () => {
+test("interactive routine edits still wait for approval before the schedule runs", async () => {
   const { call, instruct } = await fixture();
   const input = { name: "Digest", prompt: "Summarize.", cron: "0 9 * * 1-5", timezone: "UTC" };
-  expect(await call("create_routine", input)).toMatchObject({
-    success: false,
-    error: { code: "INVALID_INPUT" },
-  });
-  const created = mcpTools.create_routine.output.parse(
-    data(await instruct("create_routine", input)),
-  );
+  const created = mcpTools.create_routine.output.parse(data(await call("create_routine", input)));
   expect(created.approval).toMatchObject({ status: "pending", revision: 1 });
   const edit = { routineId: created.routineId, changes: { cron: "0 10 * * 1-5" } };
-  expect(await call("update_routine", edit)).toMatchObject({
-    success: false,
-    error: { code: "INVALID_INPUT" },
-  });
   expect(data(await instruct("update_routine", edit))).toMatchObject({
     approved: false,
     cron: edit.changes.cron,
@@ -195,13 +185,7 @@ test("an unpublished upload can go directly to a record and not to another agent
     ),
   );
   const input = { requestId: crypto.randomUUID(), recordId: task.id, file: uploaded.file };
-  expect(await owner.call("attach_file", input)).toMatchObject({
-    success: false,
-    error: { code: "INVALID_INPUT" },
-  });
-  const attached = mcpTools.attach_file.output.parse(
-    data(await owner.instruct("attach_file", input)),
-  );
+  const attached = mcpTools.attach_file.output.parse(data(await owner.call("attach_file", input)));
   expect(attached.changed).toBe(true);
   expect(data(await owner.instruct("attach_file", input))).toEqual(attached);
   expect(
