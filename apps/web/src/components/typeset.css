@@ -445,11 +445,18 @@
   .typeset-message {
     --typeset-flow: 0.75em;
 
+    article & > :where(h1, h2, h3, h4, h5, h6) {
+      & ~ :where(p, ul, ol, blockquote) {
+        margin-inline: clamp(var(--spacing), 2%, calc(4 * var(--spacing)));
+      }
+      @media (min-width: 48rem) {
+        & ~ .typeset-scroll {
+          margin-inline: clamp(var(--spacing), 2%, calc(4 * var(--spacing)));
+        }
+      }
+    }
     & [data-slot="markdown-diagram"] {
       min-width: min(100%, var(--container-md));
-    }
-    & > :where(p, blockquote, ul, ol, h1, h2, h3, h4, h5, h6, hr) {
-      max-inline-size: var(--container-2xl);
     }
     & :where(h1, h2, h3, h4, h5, h6, strong, b) {
       font-weight: var(--font-weight-semibold);
