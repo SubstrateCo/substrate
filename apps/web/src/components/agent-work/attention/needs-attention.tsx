@@ -1,6 +1,7 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
 import { TechnicalDetails } from "../work-ui";
+import { DecisionActions } from "./decision-actions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -56,30 +57,32 @@ export function NeedsAttention({
         {attentionReasonText(turn.attentionReason, agentName)}
       </p>
       {error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
-      {failure && (
-        <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
-          <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-          {failure}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {(uncertain ? uncertainActions : stoppedActions).map(({ action, label, variant }) => (
-          <PendingButton
-            key={action}
-            type="button"
-            size="sm"
-            touchTarget="coarse"
-            variant={variant}
-            disabled={!!pending}
-            pending={pending === action}
-            onClick={() =>
-              attempt.mutate({ kind: action, ids: uncertain ? uncertainItemIds : [turn.id] })
-            }
-          >
-            {label}
-          </PendingButton>
-        ))}
-      </div>
+      <DecisionActions>
+        {failure && (
+          <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+            <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+            {failure}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {(uncertain ? uncertainActions : stoppedActions).map(({ action, label, variant }) => (
+            <PendingButton
+              key={action}
+              type="button"
+              size="sm"
+              touchTarget="coarse"
+              variant={variant}
+              disabled={!!pending}
+              pending={pending === action}
+              onClick={() =>
+                attempt.mutate({ kind: action, ids: uncertain ? uncertainItemIds : [turn.id] })
+              }
+            >
+              {label}
+            </PendingButton>
+          ))}
+        </div>
+      </DecisionActions>
     </>
   );
 }

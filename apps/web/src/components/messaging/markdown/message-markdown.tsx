@@ -1,7 +1,4 @@
-import { parseRoutineApprovalPath } from "@substrate/contracts/agent-work";
 import { referenceKindOf } from "@substrate/contracts/messaging/references";
-
-import { Link } from "@tanstack/react-router";
 
 import { createContext, useContext, type ReactNode } from "react";
 
@@ -35,17 +32,6 @@ function ReferenceSpan({ node, children }: ExtraProps & { children?: ReactNode }
   );
 }
 
-function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
-  const approval = parseRoutineApprovalPath(href);
-  if (approval)
-    return (
-      <Link to="/agents" search={approval} className="text-primary underline underline-offset-3">
-        {children}
-      </Link>
-    );
-  return <DomainLink href={href}>{children}</DomainLink>;
-}
-
 type TextNode = { value?: string; children?: TextNode[] };
 const textOf = (node: TextNode | undefined): string =>
   node?.value ?? (node?.children ?? []).map(textOf).join("");
@@ -56,7 +42,7 @@ const components = {
     const hrefs = node?.properties["data-link-previews"];
     return hrefs ? <LinkPreviewGroup hrefs={JSON.parse(String(hrefs))} /> : <div>{children}</div>;
   },
-  a: ({ children, href }) => <MarkdownLink href={href}>{children}</MarkdownLink>,
+  a: ({ children, href }) => <DomainLink href={href}>{children}</DomainLink>,
   table: ({ children }) => (
     <div className="typeset-scroll" role="region" aria-label="Message table" tabIndex={0}>
       {/* oxlint-disable-next-line design/no-native-element -- Markdown tables are authored content, not application data for AppTable. */}

@@ -11,8 +11,6 @@ import { alertsAllowed } from "@substrate/contracts/notifications/alerts";
 
 import { userAgents } from "../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../core/executor";
-import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
-import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { queryNeedsYou } from "../agent-work/status/needs-you";
 import { statusViews } from "../agent-work/status/status";
 import {
@@ -90,7 +88,7 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
   );
   if (!workspaces.length) return [];
   const organizationIds = workspaces.map((workspace) => workspace.organizationId);
-  const [lists, routines, [account], workspacePreferences] = await Promise.all([
+  const [lists, [account], workspacePreferences] = await Promise.all([
     Promise.all(
       organizationIds.map(async (organizationId) => {
         const identity = { userId, organizationId };
@@ -98,15 +96,14 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
           queryNeedsYou(db, identity),
           statusViews(db, identity),
         ]);
-        return { organizationId, list: needsYouItems(needsYou, statuses) };
+        return {
+          organizationId,
+          list: needsYouItems(needsYou, statuses),
+          limits: needsYou.limits ?? [],
+          routines: needsYou.routines ?? [],
+        };
       }),
     ),
-    routinesAwaitingApproval(db, userId, organizationIds, {
-      organizationId: agentRoutines.organizationId,
-      name: agentRoutines.name,
-      agentName: userAgents.name,
-      updatedAt: agentRoutines.updatedAt,
-    }),
     db.select(accountColumns).from(notificationPreferences).where(accountJoin(userId)),
     db
       .select({
@@ -132,48 +129,48 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
       workspace: toWorkspace(ownWorkspaces.get(organizationId)),
       now,
     });
-  const rows = [
-    ...lists.flatMap(({ organizationId, list }) =>
-      [
-        ...list.requests.map(requestAlert),
-        ...list.collaborations.map((chain) =>
-          recovery(
-            `collaboration:${chain.id}:${chain.revision}`,
-            chain.agent.name,
-            "Review paused agent collaboration",
-            chain.createdAt,
-          ),
+  const rows = lists.flatMap(({ organizationId, list, limits, routines }) =>
+    [
+      ...list.requests.map(requestAlert),
+      ...routines.map(({ routine, agent, updatedAt }): Alert => ({
+        key: `routine:${routine.id}`,
+        kind: "routine",
+        agentName: agent.name,
+        title: `${agent.name} changed a routine`,
+        body: routine.name,
+        createdAt: updatedAt,
+      })),
+      ...limits.map((held) =>
+        recovery(`limit:${held.id}`, held.agent.name, "Review an execution limit", held.createdAt),
+      ),
+      ...list.collaborations.map((chain) =>
+        recovery(
+          `collaboration:${chain.id}:${chain.revision}`,
+          chain.agent.name,
+          "Review paused agent collaboration",
+          chain.createdAt,
         ),
-        ...list.turns.map((turn) =>
-          recovery(
-            `turn:${turn.id}`,
-            turn.agent.name,
-            recoverySubject(turn.attentionReason),
-            turn.finishedAt ?? turn.createdAt,
-          ),
+      ),
+      ...list.turns.map((turn) =>
+        recovery(
+          `turn:${turn.id}`,
+          turn.agent.name,
+          recoverySubject(turn.attentionReason),
+          turn.finishedAt ?? turn.createdAt,
         ),
-        ...list.items.map((item) =>
-          recovery(`item:${item.id}`, item.agent.name, uncertainItemSubject, item.createdAt),
+      ),
+      ...list.items.map((item) =>
+        recovery(`item:${item.id}`, item.agent.name, uncertainItemSubject, item.createdAt),
+      ),
+      ...list.agents.map((status) =>
+        recovery(
+          `agent:${status.userAgentId}`,
+          status.agent.name,
+          stoppedAgentSubject,
+          status.updatedAt,
         ),
-        ...list.agents.map((status) =>
-          recovery(
-            `agent:${status.userAgentId}`,
-            status.agent.name,
-            stoppedAgentSubject,
-            status.updatedAt,
-          ),
-        ),
-      ].map((row) => ({ ...row, organizationId })),
-    ),
-    ...routines.map((routine): Omit<AgentAlert, "alert"> => ({
-      key: `routine:${routine.id}`,
-      organizationId: routine.organizationId,
-      kind: "routine",
-      agentName: routine.agentName,
-      title: `${routine.agentName} changed a routine`,
-      body: routine.name,
-      createdAt: routine.updatedAt.toISOString(),
-    })),
-  ];
+      ),
+    ].map((row) => ({ ...row, organizationId })),
+  );
   return rows.map((row) => ({ ...row, alert: allowed(row.organizationId) }));
 }

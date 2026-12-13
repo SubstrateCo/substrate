@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
 import { AgentHeaderStatus } from "../agent-header-status";
-import { RequestCard } from "../requests/request-card";
 import { TurnStatus } from "../turns/turn-work";
 import { WorkIndicator } from "../work-ui";
 import {
@@ -17,7 +16,7 @@ import { createAgentWorkStore } from "./agent-work-store";
 import { ExecutionLimit } from "./execution-limit";
 import { WorkspacePresence } from "./workspace-presence";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { requestPlacements, turnPlacements } from "@/lib/agent-work/conversation/placement";
+import { turnPlacements } from "@/lib/agent-work/conversation/placement";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { agentHeaderStatus, turnMood, turnTone } from "@/lib/agent-work/status";
@@ -111,31 +110,18 @@ export function ConversationAgentWork({
     messageIds?: ReadonlySet<string>,
     threadId?: string | null,
   ): MessageRenderer {
-    const { placements, anchors } = turnPlacements(
-      turns,
-      conversation.id,
-      items,
-      messageIds,
-      threadId,
-    );
-    const cards = requestPlacements(requests.data ?? [], anchors, conversation.id);
+    const { placements } = turnPlacements(turns, conversation.id, items, messageIds, threadId);
     const replyTurn = (messageId: string) =>
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
 
     return {
-      work: (message) => [
-        ...(limits.get(message.id) ?? []).map((warning, index) => (
+      work: (message) =>
+        (limits.get(message.id) ?? []).map((warning, index) => (
           <ExecutionLimit
             key={warning.owner?.itemId ?? `${warning.name}:${index}`}
-            warning={warning}
+            warning={{ name: warning.name }}
           />
         )),
-        ...(cards.get(message.id) ?? []).map((request) => (
-          <div key={request.id} className="min-w-0 px-4 sm:pl-16">
-            <RequestCard request={request} />
-          </div>
-        )),
-      ],
       status: (messageId) =>
         placements
           .get(messageId)
@@ -154,7 +140,7 @@ export function ConversationAgentWork({
         if (!turn) return null;
         return <WorkIndicator tone={turnTone(turn, openRequest(turn.id))} />;
       },
-      pendingKey: [...cards.keys(), ...limits.keys()].sort().join("\n"),
+      pendingKey: [...limits.keys()].sort().join("\n"),
       // Every value that `work`, `status`, `badge` and `mood` read for the message, so a message
       // whose values did not change keeps its slots as they are.
       view: (messageId) => {
@@ -168,7 +154,7 @@ export function ConversationAgentWork({
             onTranscript,
             ...placed.flatMap((entry) => [entry, openRequest(entry.id)]),
           ],
-          work: [organizationId, ...(cards.get(messageId) ?? []), ...(limits.get(messageId) ?? [])],
+          work: [organizationId, ...(limits.get(messageId) ?? [])],
         };
       },
     };

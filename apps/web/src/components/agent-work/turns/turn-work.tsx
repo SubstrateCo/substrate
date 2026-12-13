@@ -7,6 +7,7 @@ import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
 import { useState } from "react";
 
+import { DecisionActions } from "../attention/decision-actions";
 import { useLocalTranscript } from "../transcript/use-local-transcript";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -158,7 +159,7 @@ export function InboxReceiptView({
         </Button>
       )}
       {uncertain && (
-        <>
+        <DecisionActions>
           <Button
             type="button"
             size="xs"
@@ -179,7 +180,7 @@ export function InboxReceiptView({
           >
             Discard
           </Button>
-        </>
+        </DecisionActions>
       )}
       {confirming && onSendNow && (
         <ConfirmDialog

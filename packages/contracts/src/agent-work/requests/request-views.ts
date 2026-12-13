@@ -1,6 +1,8 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
+import type { AgentRoutineView } from "../routines/routines.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
+import type { AgentExecutionLimit } from "../sessions/work-views.ts";
 import type { AgentStatusView } from "../status.ts";
 import type { ProposalAction, ProposalOutcome } from "./proposals.ts";
 import type {
@@ -113,12 +115,29 @@ export interface AgentUncertainItemView {
  * list (`needsYouItems(data, statuses)`), which clients already read.
  */
 export interface AgentNeedsYou {
+  routines?: AgentRoutineApprovalView[];
+  limits?: AgentHeldReplyView[];
   collaborations?: AgentCollaborationCheckpoint[];
   requests: AgentRequestView[];
   turns: AgentAttentionTurnView[];
   items: AgentUncertainItemView[];
   /** In how many milliseconds, from the response, the list changes by time alone. */
   refreshInMs: number | null;
+}
+
+export interface AgentRoutineApprovalView {
+  routine: AgentRoutineView;
+  agent: AgentStatusView["agent"];
+  updatedAt: string;
+}
+
+export interface AgentHeldReplyView {
+  id: string;
+  userAgentId: string;
+  agent: AgentStatusView["agent"];
+  warning: Omit<AgentExecutionLimit, "anchorMessageId">;
+  place: AgentWorkPlace;
+  createdAt: string;
 }
 
 export interface AgentCollaborationCheckpoint {

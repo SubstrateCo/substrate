@@ -14,7 +14,6 @@ export * from "./requests/proposals.ts";
 export * from "./requests/request-views.ts";
 export * from "./requests/requests.ts";
 export { agentRequestResponse, type AgentRequestResponse } from "../harness-runtime/requests.ts";
-export * from "./routines/routine-links.ts";
 export * from "./routines/routines.ts";
 export * from "./status.ts";
 export * from "./subscriptions.ts";

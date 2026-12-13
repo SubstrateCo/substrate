@@ -1,5 +1,6 @@
 import type { AgentExecutionLimit } from "@substrate/contracts/agent-work";
 
+import { DecisionActions } from "../attention/decision-actions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { InlineNotice } from "@/components/feedback/inline-notice";
@@ -9,39 +10,49 @@ import { TriangleAlert } from "lucide-react";
 
 const units = { starts: "starts", tools: "tool calls", minutes: "minutes" };
 
-export function ExecutionLimit({ warning }: { warning: AgentExecutionLimit }) {
+export function ExecutionLimit({
+  warning,
+  compact = false,
+  canContinue = true,
+}: {
+  warning: Pick<AgentExecutionLimit, "name" | "owner">;
+  compact?: boolean;
+  canContinue?: boolean;
+}) {
   const { name, owner } = warning;
   const { userId, organizationId } = useWorkspaceScope();
   const resume = useContinueItem(userId, organizationId);
   const dismiss = useDiscardItem(userId, organizationId);
   const error = resume.error ?? dismiss.error;
   return (
-    <div className="min-w-0 px-4 py-1 sm:pl-16">
+    <div className={compact ? "min-w-0" : "min-w-0 px-4 py-1 sm:pl-16"}>
       <InlineNotice
         tone="warning"
         icon={TriangleAlert}
         error={error && actionErrorMessage(error, "Couldn’t update this request. Try again.")}
         action={
           owner && (
-            <div className="flex flex-wrap gap-2">
-              <PendingButton
-                size="sm"
-                pending={resume.isPending}
-                disabled={dismiss.isPending}
-                onClick={() => resume.mutate(owner.itemId)}
-              >
-                Continue anyway
-              </PendingButton>
-              <PendingButton
-                size="sm"
-                variant="ghost"
-                pending={dismiss.isPending}
-                disabled={resume.isPending}
-                onClick={() => dismiss.mutate(owner.itemId)}
-              >
-                Dismiss
-              </PendingButton>
-            </div>
+            <DecisionActions>
+              <div className="flex flex-wrap gap-2">
+                <PendingButton
+                  size="sm"
+                  pending={resume.isPending}
+                  disabled={dismiss.isPending || !canContinue}
+                  onClick={() => resume.mutate(owner.itemId)}
+                >
+                  Continue anyway
+                </PendingButton>
+                <PendingButton
+                  size="sm"
+                  variant="ghost"
+                  pending={dismiss.isPending}
+                  disabled={resume.isPending}
+                  onClick={() => dismiss.mutate(owner.itemId)}
+                >
+                  Dismiss
+                </PendingButton>
+              </div>
+            </DecisionActions>
           )
         }
       >

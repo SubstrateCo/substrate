@@ -38,13 +38,23 @@ export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string
 
 // Only public thread follows have a shared warning. Private watches, timers and
 // other work must never reveal their existence to a conversation reader.
-export function heldReplies(db: DatabaseExecutor, conversationId: string) {
+export function heldReplies(
+  db: DatabaseExecutor,
+  conversationId?: string,
+  identity?: SessionIdentity,
+) {
+  const conversation = conversationId ?? agentSubscriptions.scopeConversationId;
   return db
     .select({
       itemId: sql<string>`${agentWorkItems.id}`.as("itemId"),
       ownerId: sql<string>`${agentWorkItems.ownerUserId}`.as("ownerId"),
       organizationId: sql<string>`${agentWorkItems.organizationId}`.as("organizationId"),
       name: userAgents.name,
+      userAgentId: userAgents.id,
+      agentActorId: agentWorkItems.agentActorEntityId,
+      createdAt: agentWorkItems.createdAt,
+      conversationId: agentSubscriptions.scopeConversationId,
+      threadId: agentSubscriptions.scopeThreadId,
       limits: sql<typeof userAgents.$inferSelect.executionLimits>`${userAgents.executionLimits}`.as(
         "limits",
       ),
@@ -61,7 +71,7 @@ export function heldReplies(db: DatabaseExecutor, conversationId: string) {
       and(
         eq(agentSubscriptions.userAgentId, userAgents.id),
         sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
-        eq(agentSubscriptions.scopeConversationId, conversationId),
+        conversationId ? eq(agentSubscriptions.scopeConversationId, conversationId) : undefined,
         isNotNull(agentSubscriptions.automaticSlot),
         eq(agentSubscriptions.status, "active"),
         sql`${agentSubscriptions.revision} = (${agentWorkItems.sourceRef}->>'revision')::integer`,
@@ -71,7 +81,7 @@ export function heldReplies(db: DatabaseExecutor, conversationId: string) {
     .innerJoin(
       messagingParticipants,
       and(
-        eq(messagingParticipants.conversationId, conversationId),
+        eq(messagingParticipants.conversationId, conversation),
         eq(messagingParticipants.actorEntityId, agentSubscriptions.agentActorEntityId),
         isNull(messagingParticipants.leftAt),
       ),
@@ -79,7 +89,7 @@ export function heldReplies(db: DatabaseExecutor, conversationId: string) {
     .innerJoin(
       messagingMessages,
       and(
-        eq(messagingMessages.conversationId, conversationId),
+        eq(messagingMessages.conversationId, conversation),
         eq(messagingMessages.threadId, agentSubscriptions.scopeThreadId),
         sql`${messagingMessages.id} = (${agentWorkItems.sourceRef}->'messageIds'->>-1)::uuid`,
         isNull(messagingMessages.deletedAt),
@@ -88,6 +98,8 @@ export function heldReplies(db: DatabaseExecutor, conversationId: string) {
     .where(
       and(
         eq(agentWorkItems.status, "pending"),
+        identity ? eq(agentWorkItems.ownerUserId, identity.userId) : undefined,
+        identity ? eq(agentWorkItems.organizationId, identity.organizationId) : undefined,
         isNull(agentWorkItems.turnId),
         eq(agentWorkItems.source, "subscription_event"),
         eq(agentWorkItems.agentHops, 0),

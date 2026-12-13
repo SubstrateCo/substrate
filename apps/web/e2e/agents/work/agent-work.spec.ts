@@ -59,8 +59,12 @@ test("agent answers, messages and task activity keep their state, attribution an
       .object({ data: z.object({ id: z.uuid() }) })
       .parse(await openedResponse.json());
     await visit(user, channel.id);
+    await user.page.locator("[data-workspace-attention-dock]").click();
     const card = user.page.getByRole("region", { name: "Allow reading files?", exact: true });
-    await card.getByRole("button", { name: "Allow once", exact: true }).click();
+    await user.page
+      .getByRole("dialog", { name: "Needs you", exact: true })
+      .getByRole("button", { name: "Allow once", exact: true })
+      .click();
     await expect(card).toHaveCount(0);
     const closed = await owner.request.post("/api/v1/agent-work/device/requests/close", {
       headers,
@@ -150,7 +154,8 @@ test("the owner answers an agent's question from another window; members see onl
   const thread = await client(owner);
   await visit(thread, channel.id, "/messages", { messageId: reply.messageId });
   const pane = thread.page.getByRole("complementary", { name: "Thread" });
-  const card = pane.getByRole("region", { name: "The agent has a question" });
+  await thread.page.locator("[data-workspace-attention-dock]").click();
+  const card = thread.page.getByRole("region", { name: "The agent has a question" });
   await expect(card.getByText("Blue or green?")).toBeVisible();
   await expect(
     thread.page.getByRole("img", { name: "Agent needs you", exact: true }).first(),

@@ -61,7 +61,7 @@ test("the Needs you list reads its work without deriving agent status", async ()
   );
   expect(measured.result.requests.map((request) => request.id)).toContain(asked.questionId!);
   expect(recorded.queries.filter((query) => query.includes("open_request_count"))).toEqual([]);
-  expect(measured.statements).toBeLessThanOrEqual(4);
+  expect(measured.statements).toBeLessThanOrEqual(6);
 });
 
 test("needsYouKeys returns exactly the keys of the Needs you list", async () => {

@@ -8,6 +8,8 @@ import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { agentWorkAlerts } from "../../attention/agent-alerts";
+import { accountAttentionKeys } from "../../attention/summary";
 import { createMessagingService } from "../../messaging/service";
 import { claimThreadReply } from "./messages/decision";
 import { routeMessage } from "./messages/router";
@@ -76,6 +78,17 @@ test("only the owner can release a held follow; a new request has its own budget
   expect((await owner.conversationWork(x.channel.id)).executionLimits).toEqual([
     { ...warning, owner: { itemId: held!.id, reason: "starts", limit: 1 } },
   ]);
+  expect((await owner.listNeedsYou()).limits).toMatchObject([
+    { id: held!.id, warning: { owner: { itemId: held!.id, reason: "starts", limit: 1 } } },
+  ]);
+  expect((await bob.listNeedsYou()).limits).toEqual([]);
+  expect(await accountAttentionKeys(f.db, "alice")).toContainEqual({
+    organizationId: f.orgA,
+    key: `limit:${held!.id}`,
+  });
+  expect((await agentWorkAlerts(f.db, "alice")).map((alert) => alert.key)).toContain(
+    `limit:${held!.id}`,
+  );
   expect(await rejection(bob.continueItem(held!.id))).toBeInstanceOf(AccessDeniedError);
   await f.db
     .update(agentTurns)
@@ -94,6 +107,10 @@ test("only the owner can release a held follow; a new request has its own budget
   const [fresh] = await x.claim({}, later);
   expect(fresh!.items.map((item) => item.sourceRef)).toMatchObject([{ messageIds: [next.id] }]);
   await owner.continueItem(held!.id);
+  expect((await owner.listNeedsYou()).limits).toEqual([]);
+  expect((await accountAttentionKeys(f.db, "alice")).map((row) => row.key)).not.toContain(
+    `limit:${held!.id}`,
+  );
   expect((await x.itemRow(held!.id)).goalTurnId).toBeNull();
   expect((await bob.conversationWork(x.channel.id)).executionLimits).toBeUndefined();
   expect(await rejection(owner.continueItem(held!.id))).toBeInstanceOf(ConflictError);

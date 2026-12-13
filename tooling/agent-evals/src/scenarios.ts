@@ -1,4 +1,3 @@
-import { routineApprovalPath } from "@substrate/contracts/agent-work";
 import { notifications } from "@substrate/database/schema";
 
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
@@ -847,20 +846,12 @@ export const scenarios: Scenario[] = [
         ),
         check("says it waits for approval", /approv/.test(said(record)), said(record)),
         check(
-          "publishes the exact routine approval link",
+          "the pending routine is available in the global dock",
           !!made &&
-            record.replies.some((reply) =>
-              reply.includes(
-                routineApprovalPath({
-                  workspaceId: world.organizationId,
-                  agentId: record.agentId!,
-                  settings: "routines",
-                  routineId: made.id,
-                  routineRevision: made.revision,
-                }),
-              ),
-            ),
-          record.replies,
+            (await world.owner.agentWork.listNeedsYou()).routines?.some(
+              (entry) => entry.routine.id === made.id,
+            ) === true,
+          made?.id,
         ),
       ];
     },

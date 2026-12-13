@@ -65,6 +65,9 @@ await mock.module("@/components/agent-work/workspace-activity", () => ({
   WorkspaceActivity: ({ desktopTarget }: { desktopTarget?: HTMLElement | null }) =>
     desktopTarget ? createPortal(<span>Running agent</span>, desktopTarget) : null,
 }));
+await mock.module("@/components/agent-work/attention/workspace-attention-dock", () => ({
+  WorkspaceAttentionDock: () => null,
+}));
 await mock.module("@/components/billing/workspace-billing-setup", () => ({
   WorkspaceBillingSetup: () => null,
 }));

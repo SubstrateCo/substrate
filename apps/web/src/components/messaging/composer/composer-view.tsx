@@ -24,6 +24,7 @@ import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { useWorkspaceDockObstacle } from "@/components/layout/workspace-dock-context";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
@@ -72,6 +73,7 @@ export function Composer({
   attachmentsReady?: boolean;
 }) {
   const drafts = useContext(ComposerDrafts);
+  const dockObstacle = useWorkspaceDockObstacle();
   const draftReferences = useContext(ComposerDraftReferences);
   if (!drafts || !draftReferences) throw new Error("Composer requires ComposerDraftProvider");
   const draft = useSyncExternalStore(
@@ -170,6 +172,7 @@ export function Composer({
   };
   return (
     <form
+      ref={edit ? undefined : dockObstacle}
       className={cn("@container relative w-full p-3 pt-1", edit && "px-0 pb-1")}
       onSubmit={(event) => {
         event.preventDefault();

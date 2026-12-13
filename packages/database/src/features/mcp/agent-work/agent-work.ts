@@ -1,7 +1,6 @@
 import { eventGroupMeanings, eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
-import { routineApprovalPath } from "@substrate/contracts/agent-work";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -61,13 +60,6 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
     approval: {
       status: routineApproved(row) ? "approved" : "pending",
       revision: row.revision,
-      url: routineApprovalPath({
-        workspaceId: row.organizationId,
-        agentId: row.userAgentId,
-        settings: "routines",
-        routineId: row.id,
-        routineRevision: row.revision,
-      }),
     },
     nextFireAt: iso(row.nextFireAt),
     lastFiredAt: iso(row.lastFiredAt),

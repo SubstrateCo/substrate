@@ -4,6 +4,7 @@ import {
   type CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 
+import { DecisionActions } from "./decision-actions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -39,14 +40,16 @@ export function CollaborationCheckpoint({ chain }: { chain: AgentCollaborationCh
           : `Reported usage: at least ${chain.reportedTokens.toLocaleString()} tokens. `}
         This checkpoint enforces execution steps, not an exact spending ceiling.
       </p>
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={decision.isPending} onClick={() => decide("continue")}>
-          Continue
-        </Button>
-        <Button variant="outline" disabled={decision.isPending} onClick={() => decide("stop")}>
-          Stop
-        </Button>
-      </div>
+      <DecisionActions>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={decision.isPending} onClick={() => decide("continue")}>
+            Continue
+          </Button>
+          <Button variant="outline" disabled={decision.isPending} onClick={() => decide("stop")}>
+            Stop
+          </Button>
+        </div>
+      </DecisionActions>
     </div>
   );
 }

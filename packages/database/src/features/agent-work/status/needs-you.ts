@@ -11,10 +11,14 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { collaborationCheckpointCondition } from "../owner/collaboration";
+import { executionWarnings, heldReplies } from "../owner/execution-limits";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { answerableBy, requestViews } from "../requests/request-views";
 import { agentRequests } from "../requests/requests.schema";
+import { routinesAwaitingApproval } from "../routines/awaiting-approval";
+import { routineView } from "../routines/routines";
+import { agentRoutines } from "../routines/routines.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { visibleAmong, workPlace } from "./status";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -191,21 +195,43 @@ export async function queryNeedsYou(
   identity: SessionIdentity,
 ): Promise<AgentNeedsYou> {
   const now = Date.now();
-  const [requests, work, items] = await Promise.all([
+  const [requests, work, items, routines, limits] = await Promise.all([
     requestViews(db, identity, answerableBy("answer")),
     attentionTurns(db, identity),
     uncertainItems(db, identity),
+    routinesAwaitingApproval(db, identity.userId, [identity.organizationId], {
+      routine: agentRoutines,
+      agent: { name: userAgents.name, actorId: agentRoutines.agentActorEntityId },
+    })
+      .orderBy(desc(agentRoutines.updatedAt), desc(agentRoutines.id))
+      .limit(100),
+    heldReplies(db, undefined, identity).limit(100),
   ]);
   const turns = work.filter((row) => !row.collaboration);
   const visible = await visibleAmong(
     db,
     identity,
-    [...work, ...items].flatMap(({ session }) => [
-      session.originConversationId,
-      session.destinationConversationId,
-    ]),
+    [...work, ...items]
+      .flatMap(({ session }) => [session.originConversationId, session.destinationConversationId])
+      .concat(limits.map((row) => row.conversationId)),
   );
   return {
+    routines: routines.map(({ routine, agent }) => ({
+      routine: routineView(routine),
+      agent,
+      updatedAt: routine.updatedAt.toISOString(),
+    })),
+    limits: limits.map((row) => ({
+      id: row.itemId,
+      userAgentId: row.userAgentId,
+      agent: { actorId: row.agentActorId, name: row.name },
+      warning: { name: row.name, owner: executionWarnings(identity, [row])[0]!.owner },
+      place:
+        row.conversationId && visible.has(row.conversationId)
+          ? { conversationId: row.conversationId, threadId: row.threadId }
+          : null,
+      createdAt: row.createdAt.toISOString(),
+    })),
     collaborations: work.flatMap(({ collaboration, session, turn, agent }) =>
       collaboration
         ? [
@@ -240,10 +266,13 @@ export async function queryNeedsYou(
       place: workPlace(session, "interactive", visible),
       createdAt: item.createdAt.toISOString(),
     })),
-    refreshInMs: earliestRefresh(
-      requests.map((request) =>
+    refreshInMs: earliestRefresh([
+      ...requests.map((request) =>
         request.expiresAt ? Math.max(0, Date.parse(request.expiresAt) - now) : null,
       ),
-    ),
+      ...routines.map(({ routine }) =>
+        routine.expiresAt ? Math.max(0, routine.expiresAt.getTime() - now) : null,
+      ),
+    ]),
   };
 }

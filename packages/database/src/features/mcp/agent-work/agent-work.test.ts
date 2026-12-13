@@ -1,6 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
-import { maxPendingWakes, parseRoutineApprovalPath } from "@substrate/contracts/agent-work";
+import { maxPendingWakes } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
@@ -197,13 +197,7 @@ test("routines change only in interactive turns, and the agent's routines wait f
     enabled: true,
     destination: { conversationId: x.dm.id, threadId: null },
   });
-  expect(created.approval.status).toBe("pending");
-  expect(parseRoutineApprovalPath(created.approval.url)).toMatchObject({
-    agentId: x.main.claimed.turn.userAgentId,
-    routineId: created.routineId,
-    routineRevision: 1,
-    settings: "routines",
-  });
+  expect(created.approval).toEqual({ status: "pending", revision: 1 });
   expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([created]);
   const updated = await x.call(
     "update_routine",
@@ -211,10 +205,6 @@ test("routines change only in interactive turns, and the agent's routines wait f
     x.main.context,
   );
   expect(updated.approval).toMatchObject({ status: "pending", revision: 2 });
-  expect(parseRoutineApprovalPath(updated.approval.url)).toMatchObject({
-    routineId: created.routineId,
-    routineRevision: 2,
-  });
   const background = await x.turn({
     ...routineTurn({ conversationId: x.dm.id, threadId: null }),
     approvedReport: true,

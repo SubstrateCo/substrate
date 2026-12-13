@@ -60,11 +60,6 @@ const routine = z.object({
   approval: z.object({
     status: z.enum(["pending", "approved"]),
     revision: z.number().int().positive(),
-    url: z
-      .string()
-      .describe(
-        "Verified in-app destination for this routine revision. When pending, include it in reply as [Open approval](url). Use the returned URL unchanged; never invent one. Opening it does not approve anything. Refresh stale status with list_routines.",
-      ),
   }),
   nextFireAt: timestamp.nullable(),
   lastFiredAt: timestamp.nullable(),
@@ -263,7 +258,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Create routine",
     description:
-      "Create a routine for scheduled work. It runs from its next scheduled time once your owner approves it. Include the returned approval.url in your reply as [Open approval](url), unchanged. Check list_routines first so you do not create a duplicate. Interactive turns only.",
+      "Create a routine for scheduled work. It runs from its next scheduled time once your owner approves it in the global Needs you dock. The app presents the approval automatically; do not add an approval link or a separate approval question to your reply. Check list_routines first so you do not create a duplicate. Interactive turns only.",
     readOnly: false,
     liveTurnOnly: true,
     input: z
@@ -279,7 +274,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update routine",
     description:
-      "Change only the fields you supply. Changes apply from the next run; changes to instructions, schedule, limits or destination wait for your owner's approval. Set expiresAt or maxRuns to null to remove that limit; omitted limits stay unchanged. Run counts never reset. When approval.status is pending, include the returned approval.url in your reply as [Open approval](url), unchanged. Use enabled to pause or resume. Interactive turns only.",
+      "Change only the fields you supply. Changes apply from the next run; changes to instructions, schedule, limits or destination wait for your owner's approval in the global Needs you dock. The app presents it automatically; do not add an approval link or a separate approval question to your reply. Set expiresAt or maxRuns to null to remove that limit; omitted limits stay unchanged. Run counts never reset. Use enabled to pause or resume. Interactive turns only.",
     readOnly: false,
     destructive: true,
     liveTurnOnly: true,
