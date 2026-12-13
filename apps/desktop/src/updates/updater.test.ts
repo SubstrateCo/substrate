@@ -414,16 +414,16 @@ describe("checks", () => {
     updater.stop();
   });
 
-  test("checks at start and then hourly", async () => {
+  test("checks at start and then every ten minutes", async () => {
     vi.useFakeTimers();
     const { engine, updater } = setup("automatic");
     updater.start();
     await advanceTimersAsync();
     expect(engine.checks).toBe(1);
-    vi.advanceTimersByTime(updateCheckIntervalMs / 2);
+    vi.advanceTimersByTime(9 * 60 * 1000);
     await advanceTimersAsync();
     expect(engine.checks).toBe(1);
-    vi.advanceTimersByTime(updateCheckIntervalMs / 2);
+    vi.advanceTimersByTime(60 * 1000);
     await advanceTimersAsync();
     expect(engine.checks).toBe(2);
     updater.stop();
@@ -458,7 +458,7 @@ describe("checks", () => {
     expect(power.listenerCount("resume")).toBe(0);
   });
 
-  test("a found update stops the hourly checks until it fails", async () => {
+  test("a found update stops periodic checks until it fails", async () => {
     vi.useFakeTimers();
     const { engine, updater } = setup("automatic");
     updater.start();
