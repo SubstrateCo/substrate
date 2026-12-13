@@ -265,6 +265,7 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
   );
   return {
     through,
+    entries,
     sources: new Map([...memorySources(entries), ...turns]),
     private:
       entries.some((entry) => entry.originPrivate) ||

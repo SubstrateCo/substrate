@@ -193,8 +193,21 @@ export function memoryRepository(run: RunTransaction) {
       operations: readonly MemoryWriteOperation[],
       origin: MemoryOrigin,
       now: number,
+      expectedEntries?: readonly MemoryEntry[],
     ) =>
       run(async (tx) => {
+        if (expectedEntries) {
+          const rows = await tx
+            .select()
+            .from(memories)
+            .where(and(ofAgent(organizationId, userAgentId), liveAt(now)))
+            .orderBy(asc(memories.createdAt), asc(memories.id))
+            .all();
+          if (JSON.stringify(rows.map(view)) !== JSON.stringify(expectedEntries))
+            throw new Error(
+              "Memory changed since this review began. End this review without further writes; a fresh review is needed.",
+            );
+        }
         applies++;
         purgeDue = undefined;
         const createdIds: string[] = [];
@@ -275,6 +288,10 @@ export function memoryRepository(run: RunTransaction) {
               .update(memories)
               .set({
                 text: operation.text,
+                expiresAt:
+                  operation.expiresAt === undefined
+                    ? row.expiresAt
+                    : expiry(view(row).scope, operation.expiresAt, now),
                 originTurnId: origin.turnId,
                 originConversationId: origin.conversationId,
                 originThreadId: origin.threadId,

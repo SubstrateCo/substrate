@@ -754,6 +754,7 @@ export function createTurnExecutor(
       reflection: loaded.reflection
         ? {
             through: loaded.reflection.through,
+            entries: loaded.reflection.entries,
             sources: loaded.reflection.sources,
             private: loaded.reflection.private,
             committed: false,

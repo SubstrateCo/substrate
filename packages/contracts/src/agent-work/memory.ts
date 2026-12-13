@@ -63,6 +63,10 @@ export const memoryOperationSchema = z.discriminatedUnion("op", [
     op: z.literal("replace"),
     id: z.uuid(),
     text: memoryText,
+    expiresAt: z.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe("Omit to keep the current expiry."),
     sources: memorySourceReferencesSchema.optional(),
   }),
   z.strictObject({ op: z.literal("remove"), id: z.uuid() }),

@@ -11,7 +11,7 @@ export const localTools = {
   search_memory: {
     title: "Search memory",
     description:
-      "Retrieve stored memory left out of context. Search entry text with query, filter by scope, or pass an id to read one entry. With no filters, browse all live entries. Results are bounded to 4,000 reference tokens; continue with nextCursor and the same filters. An oversized entry is split: offset counts Unicode code points, and complete=false means its text continues on the next page. Private entries remain private: never quote them where other people can read.",
+      "Retrieve stored memory left out of context. query matches every whitespace-separated term in entry text, in any order and without case sensitivity. Filter by scope, or pass an id to read one entry. With no filters, browse all live entries. Results are bounded to 4,000 reference tokens; continue with nextCursor and the same filters. An oversized entry is split: offset counts Unicode code points, and complete=false means its text continues on the next page. Private entries remain private: never quote them where other people can read.",
     readOnly: true,
     idempotent: true,
     input: z.strictObject({
@@ -66,7 +66,7 @@ export const localTools = {
   update_memory: {
     title: "Update memory",
     description:
-      "Apply your background review to memory in one transaction. Every add or replace must name at least one source shown in this review: {kind: 'memory', id} for a memory entry or {kind: 'turn', id} for a transcript turn. The host validates sources, preserves their provenance, and keeps writes private when the review includes private context. Keep owner preferences in profile, expiring work state in notes, and scoped learning in its subscription or routine. Facts about a record belong in that record. If full, merge or replace entries first. An empty operations list records that no changes are needed.",
+      "Apply your background review to memory in one transaction. Every add or replace must name at least one source shown in this review: {kind: 'memory', id} for a memory entry or {kind: 'turn', id} for a transcript turn. The host validates sources, preserves their provenance, and keeps writes private when the review includes private context. Keep owner preferences in profile, expiring work state in notes, and scoped learning in its subscription or routine. On replace, set expiresAt to renew an expiry; omit it to keep the current expiry. Facts about a record belong in that record. If full, merge or replace entries first. An empty operations list records that no changes are needed. If memory changed since the review began, the whole batch is rejected; end the review without further writes so a fresh review can run.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({ operations: z.array(memoryReviewOperationSchema) }),

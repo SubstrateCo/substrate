@@ -633,6 +633,7 @@ export async function runScenario(
       const review = reflection
         ? {
             through: reflection.through,
+            entries: reflection.entries,
             sources: reflection.sources,
             private: reflection.private,
             committed: false,

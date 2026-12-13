@@ -153,3 +153,122 @@ test.each(["missing", "unknown-memory", "unknown-turn"] as const)(
   },
 );
 import type { LocalToolRequest } from "@substrate/contracts/agent-tools/mcp";
+
+test.each(["replace", "remove"] as const)(
+  "review rejects a stale %s after the owner corrects memory",
+  async (op) => {
+    const f = await runtimeFixture();
+    try {
+      await f.runtime.start();
+      const { createdIds } = await f.store.memories.apply(
+        organizationId,
+        agentId,
+        [{ op: "add", scope: { kind: "profile" }, text: "Original rule." }],
+        { turnId: null, conversationId: null, threadId: null },
+        f.now(),
+      );
+      const id = createdIds[0]!;
+      const first = await f.message();
+      await f.completeWithReply(first.turnId);
+      await f.advance(reflectionIdleMs);
+      await f.tick();
+      const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
+      await f.runtime.memoryUpdate(id, "Owner correction.");
+      const result = await f.runtime.handleLocalTool({
+        organizationId,
+        agentId,
+        sessionId: keeper.session.id,
+        turn: { turnId: keeper.turn.id, attempt: 1 },
+        tool: "update_memory",
+        input: {
+          operations: [
+            {
+              op: "add",
+              scope: { kind: "notes" },
+              text: "Must not be saved.",
+              sources: [{ kind: "turn", id: first.turnId }],
+            },
+            ...(op === "replace"
+              ? [
+                  {
+                    op,
+                    id,
+                    text: "Stale rule.",
+                    sources: [{ kind: "memory", id }],
+                  },
+                ]
+              : [{ op, id }]),
+          ],
+        },
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: {
+          code: "INVALID_INPUT",
+          message: expect.stringContaining("changed since this review"),
+        },
+      });
+      const entries = await f.runtime.memoryList(agentId);
+      expect(entries).toMatchObject([{ id, text: "Owner correction." }]);
+      expect(entries).toHaveLength(1);
+      const empty = await f.runtime.handleLocalTool({
+        organizationId,
+        agentId,
+        sessionId: keeper.session.id,
+        turn: { turnId: keeper.turn.id, attempt: 1 },
+        tool: "update_memory",
+        input: { operations: [] },
+      });
+      expect(empty).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+      await f.emit(keeper.turn.id, { type: "turn.completed", result: { status: "completed" } });
+      expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeUndefined();
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test("review replacement renews expiry through the local tool", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const { createdIds } = await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "add", scope: { kind: "notes" }, text: "Owner asked about Acme." }],
+      { turnId: null, conversationId: null, threadId: null },
+      f.now(),
+    );
+    const id = createdIds[0]!;
+    const first = await f.message();
+    await f.completeWithReply(first.turnId);
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
+    const expiresAt = new Date(f.now() + 14 * 24 * 60 * 60_000).toISOString();
+    const result = await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: keeper.session.id,
+      turn: { turnId: keeper.turn.id, attempt: 1 },
+      tool: "update_memory",
+      input: {
+        operations: [
+          {
+            op: "replace",
+            id,
+            text: "Owner asked about Acme again.",
+            expiresAt,
+            sources: [{ kind: "turn", id: first.turnId }],
+          },
+        ],
+      },
+    });
+    expect(result).toMatchObject({ success: true, data: { applied: 1 } });
+    expect(await f.runtime.memoryList(agentId)).toMatchObject([
+      { id, text: "Owner asked about Acme again.", expiresAt },
+    ]);
+  } finally {
+    await f.close();
+  }
+});
