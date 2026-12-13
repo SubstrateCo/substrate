@@ -1,11 +1,21 @@
+import { mermaidTheme, type DiagramTheme } from "./diagram-theme";
 import mermaid from "mermaid";
 
-export async function renderMermaid(source: string, dark: boolean): Promise<string> {
+export async function renderMermaid(source: string, theme: DiagramTheme): Promise<string> {
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "strict",
     suppressErrorRendering: true,
-    theme: dark ? "dark" : "neutral",
+    theme: "base",
+    fontFamily: theme.fontFamily,
+    themeVariables: mermaidTheme(theme),
+    flowchart: {
+      nodeSpacing: 28,
+      rankSpacing: 36,
+      padding: 12,
+      curve: "linear",
+    },
+    themeCSS: ".node rect{rx:6;ry:6}.nodeLabel,.edgeLabel{font-weight:400}",
     htmlLabels: false,
     maxTextSize: 12_000,
     maxEdges: 300,
@@ -20,6 +30,9 @@ export async function renderMermaid(source: string, dark: boolean): Promise<stri
       "htmlLabels",
       "themeCSS",
       "themeVariables",
+      "theme",
+      "fontFamily",
+      "flowchart",
     ],
   });
   const id = `diagram-${crypto.randomUUID()}`;

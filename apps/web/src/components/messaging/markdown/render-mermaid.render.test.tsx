@@ -11,6 +11,15 @@ await mock.module("mermaid", () => ({
   },
 }));
 const { renderMermaid } = await import("./render-mermaid");
+const theme = {
+  dark: false,
+  text: "#111111",
+  muted: "#666666",
+  surface: "#eeeeee",
+  node: "#ffffff",
+  border: "#cccccc",
+  fontFamily: "Geist Variable",
+};
 
 test("image bounds use the completed diagram and explicit dimensions rather than the early serialized viewport", async () => {
   const prototype = window.SVGSVGElement.prototype;
@@ -21,7 +30,7 @@ test("image bounds use the completed diagram and explicit dimensions rather than
   });
   const children = document.body.childElementCount;
   try {
-    const result = await renderMermaid("flowchart LR\nA-->B", false);
+    const result = await renderMermaid("flowchart LR\nA-->B", theme);
     const image = new DOMParser().parseFromString(result, "image/svg+xml").querySelector("svg")!;
     expect(image.getAttribute("viewBox")).toBe("-8 -8 570 81");
     expect(image.getAttribute("width")).toBe("570");

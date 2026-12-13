@@ -41,6 +41,8 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === language && query.queryKey[3] === resolvedTheme ? previous : undefined,
   });
   let content = (
     <p className="text-muted-foreground" role="status">
@@ -56,7 +58,14 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
   } else if (diagram.data) {
     content = (
       <div className="typeset-scroll" role="region" aria-label={`${language} diagram`} tabIndex={0}>
-        <Image src={diagram.data} alt={`${language} diagram`} className="mx-auto max-w-full" />
+        <Image
+          src={diagram.data}
+          alt={`${language} diagram`}
+          className="mx-auto max-w-full"
+          onLoad={({ currentTarget }) => {
+            currentTarget.style.minWidth = `${Math.round(currentTarget.naturalWidth * 0.85)}px`;
+          }}
+        />
       </div>
     );
   }
@@ -77,7 +86,13 @@ export function MarkdownCodeBlock({
   const [showSource, setShowSource] = useState(false);
   return (
     <CodeBlock size="sm">
-      <div className="flex justify-end border-b px-1 pointer-coarse:[&_button]:min-h-11">
+      <div
+        className={
+          language && !showSource
+            ? "absolute top-1 right-1 z-10 flex rounded-md bg-popover px-1 opacity-0 shadow-xs transition-opacity group-focus-within/code-block:opacity-100 group-hover/code-block:opacity-100 pointer-coarse:opacity-100 pointer-coarse:[&_button]:min-h-11"
+            : "flex justify-end border-b px-1 pointer-coarse:[&_button]:min-h-11"
+        }
+      >
         {language && (
           <Button variant="ghost" size="xs" onClick={() => setShowSource(!showSource)}>
             {showSource ? "View diagram" : "View source"}
