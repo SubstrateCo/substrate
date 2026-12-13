@@ -70,6 +70,23 @@ async function connected(page: Page) {
     .toBe(true);
 }
 
+// Compare against a post-toggle sample rather than the lifetime frame count.
+async function expectVideoProgress(page: Page, direction: "inbound" | "outbound" = "inbound") {
+  const frames = async () => {
+    const { peers } = await readMediaDiagnostics(page);
+    return peers.reduce((total, { current }) => {
+      if (current.connectionState !== "connected") return total;
+      return direction === "inbound"
+        ? current.inbound.reduce((sum, track) => sum + (track.framesDecoded ?? 0), total)
+        : current.outbound.reduce((sum, track) => sum + (track.framesEncoded ?? 0), total);
+    }, 0);
+  };
+  const baseline = await frames();
+  await expect
+    .poll(frames, { message: `Fresh ${direction} video after the toggle`, timeout: 18_000 })
+    .toBeGreaterThanOrEqual(baseline + 3);
+}
+
 async function captureTracks(page: Page) {
   return page
     .getByLabel("Your camera preview", { exact: true })
@@ -231,7 +248,7 @@ test("a receive-first transport survives stopping the anchor camera and toggling
   await guest.getByRole("button", { name: "Stop sharing", exact: true }).click();
   await guest.getByRole("button", { name: "Turn camera on", exact: true }).click();
   await expect(host.getByLabel("Participant video", { exact: true })).toHaveCount(1);
-  await guest.waitForTimeout(18_000);
+  await expectVideoProgress(host);
   await assertContinuous(guest, before);
 });
 
@@ -269,7 +286,7 @@ test("starting and stopping screen share does not reconnect an established audio
       0,
     );
   }
-  await host.waitForTimeout(18_000);
+  await Promise.all([expectVideoProgress(host), expectVideoProgress(guest)]);
   await assertContinuous(host, before);
   await assertContinuous(guest, guestBefore);
 });
@@ -298,11 +315,13 @@ test("a screen-only first publication survives stop and restart without replacin
   const before = await readMediaDiagnostics(host);
   const guestBefore = await readMediaDiagnostics(guest);
   await host.getByRole("button", { name: "Stop sharing", exact: true }).click();
-  await host.waitForTimeout(18_000);
+  // With no camera or microphone, only the screen fallback can produce these frames.
+  await expectVideoProgress(host, "outbound");
   await assertContinuous(host, before);
   await assertContinuous(guest, guestBefore);
   await host.getByRole("button", { name: "Share screen", exact: true }).click();
   await expect(guest.getByText(`${actors.sender.name} is sharing`, { exact: true })).toBeVisible();
+  await expectVideoProgress(guest);
   await assertContinuous(host, before);
   await assertContinuous(guest, guestBefore);
 });
@@ -336,7 +355,7 @@ test("starting a local share while the first received screen owns the transport 
         ),
     )
     .toBe(true);
-  await guest.waitForTimeout(18_000);
+  await expectVideoProgress(host);
   await assertContinuous(guest, before);
 });
 
