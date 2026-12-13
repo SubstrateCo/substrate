@@ -17,6 +17,8 @@ export async function createAcpAdapter(
     respond: (...args) => runLifecycle(adapter.respond(...args)),
     disconnect: () => runLifecycle(adapter.disconnect()),
     closed: adapter.closed && runLifecycle(adapter.closed),
+    inspect: adapter.inspect && (() => runLifecycle(adapter.inspect!())),
+    cancelWork: adapter.cancelWork && ((target) => runLifecycle(adapter.cancelWork!(target))),
     ...(adapter.steer && { steer: (input) => runLifecycle(adapter.steer!(input)) }),
     compact: adapter.compact && (() => runLifecycle(adapter.compact!())),
   };

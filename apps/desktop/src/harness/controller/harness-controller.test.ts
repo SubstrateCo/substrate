@@ -141,6 +141,50 @@ describe("desktop harness authority", () => {
     const installed = agent.managedSkills.filter((skill) => skill.installed);
     expect(installed.map((skill) => skill.id)).not.toContain("substrate-tasks");
   });
+  test("the worker gets the retry's local tools but cannot receive workspace tools as local ones", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent] });
+    await f.controller.run("synchronize");
+    const turnId = crypto.randomUUID();
+    const command = {
+      type: "turn" as const,
+      organizationId: "org-1",
+      sessionId: "session-1",
+      turnId,
+      generation: 1,
+      mode: "interactive" as const,
+      input: { inputIds: ["item-1"], text: "<turn></turn>" },
+      context: { turnId, attempt: 2, localTools: ["search_memory"] },
+    };
+    await f.controller.execute(command);
+    expect(f.calls.at(-1)).toEqual({ method: "execute", value: command });
+    await rejects(
+      f.controller.execute({ ...command, context: { ...command.context, localTools: ["reply"] } }),
+      { code: "invalid-command" },
+    );
+    expect(f.calls.filter(({ method }) => method === "execute")).toHaveLength(1);
+  });
+  test("selective cancellation rejects incomplete targets and unserved organizations before dispatch", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent] });
+    await f.controller.run("synchronize");
+    const command = {
+      type: "cancel-work" as const,
+      organizationId: "org-1",
+      sessionId: "session-1",
+      turnId: crypto.randomUUID(),
+      target: { type: "terminal" as const, sessionId: "native-1", terminalId: "term" },
+    };
+    await rejects(
+      f.controller.execute({ ...command, target: { ...command.target, terminalId: "" } }),
+      { code: "invalid-command" },
+    );
+    await rejects(f.controller.execute({ ...command, organizationId: "org-2" }), {
+      code: "organization-unavailable",
+    });
+    await f.controller.execute(command);
+    expect(f.calls.filter(({ method }) => method === "execute")).toEqual([
+      { method: "execute", value: command },
+    ]);
+  });
   test("a turn command without a server turn context never reaches the worker", async () => {
     const f = fixture(undefined, [], { agents: [catalogAgent] });
     await f.controller.run("synchronize");

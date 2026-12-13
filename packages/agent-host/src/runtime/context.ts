@@ -66,6 +66,7 @@ export interface LiveTurn {
   harness: HarnessKind;
   kind: TurnKind;
   isolated: boolean;
+  ownerRecovery: boolean;
   ownerDm: boolean;
   attempt: number;
   generation: number;

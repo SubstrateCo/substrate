@@ -21,6 +21,7 @@ function fakePeer(methods: AcpAuthMethod[], options: { logout?: boolean } = {}) 
       close: false,
       delete: false,
       sessionOptions: false,
+      sessionStatus: false,
       additionalDirectories: false,
       systemPrompt: { append: false, override: false },
       mcp: { http: false, sse: false, stdio: false, acp: false },
@@ -29,6 +30,7 @@ function fakePeer(methods: AcpAuthMethod[], options: { logout?: boolean } = {}) 
       authStatus: false,
     },
     authMethods: methods,
+    sessionStatus: () => expect.unreachable("session/status is not advertised"),
     probeConfigOptions: () => Effect.succeed([]),
     authStatus: () => Effect.succeed({ state: "unknown" as const }),
     authenticate: (methodId: string) =>

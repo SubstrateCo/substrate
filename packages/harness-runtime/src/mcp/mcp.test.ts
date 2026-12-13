@@ -52,9 +52,10 @@ async function connected(
   handle?: Parameters<typeof testToolProvider>[0],
   options = leaseOptions(),
   discovery?: ToolProvider["discovery"],
+  available?: ToolProvider<TestBinding>["available"],
 ) {
   const tools = testToolProvider(handle);
-  const host = await runLifecycle(createStartupMcp({ ...tools.provider, discovery }));
+  const host = await runLifecycle(createStartupMcp({ ...tools.provider, discovery, available }));
   const lease = host.issue(options);
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
@@ -126,6 +127,38 @@ test("discovery returns previews, then exact schemas, and dispatches only leased
     const bounded = await mcp.client.callTool({ name: "find", arguments: { limit: 2 } });
     expect(bounded.structuredContent).toMatchObject({ total: 6, truncated: true });
     expect(JSON.parse(text(bounded)).items).toHaveLength(2);
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("rebinding filters discovery, cached calls and direct tools for just that attempt", async () => {
+  const mcp = await connected(
+    undefined,
+    leaseOptions(),
+    discovery,
+    (name, current) =>
+      current.attempt !== 2 || (name !== "list_projects" && name !== "read_private"),
+  );
+  const find = () => mcp.client.callTool({ name: "find", arguments: { name: "list_projects" } });
+  try {
+    mcp.lease.bind(turn);
+    expect((await find()).structuredContent).toMatchObject({ tool: { name: "list_projects" } });
+    mcp.lease.unbind();
+    mcp.lease.bind({ ...turn, binding: { ...binding, attempt: 2 } });
+    expect((await find()).isError).toBe(true);
+    expect((await mcp.client.listTools()).tools.map((tool) => tool.name)).not.toContain(
+      "read_private",
+    );
+    expect(
+      (await mcp.client.callTool({ name: "run", arguments: { name: "list_projects", input: {} } }))
+        .isError,
+    ).toBe(true);
+    expect(mcp.calls).toHaveLength(0);
+    mcp.lease.unbind();
+    mcp.lease.bind({ ...turn, binding: { ...binding, attempt: 3 } });
+    expect((await find()).structuredContent).toMatchObject({ tool: { name: "list_projects" } });
+    expect((await mcp.client.listTools()).tools.map((tool) => tool.name)).toContain("read_private");
   } finally {
     await mcp.close();
   }

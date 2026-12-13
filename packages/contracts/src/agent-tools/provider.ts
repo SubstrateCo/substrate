@@ -7,10 +7,11 @@ import {
   type ToolProvider,
 } from "../harness-runtime/mcp/tools.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
+import { toolBindingSchema, type ToolBinding } from "./tool-binding.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
 import { mcpTools, type LocalToolName, type McpToolName } from "./tools/registry.ts";
 import type { ToolDefinition } from "./tools/shared.ts";
-import { turnContextSchema, type TurnContext } from "./turn-context.ts";
+import type { TurnContext } from "./turn-context.ts";
 import { z, ZodObject } from "zod";
 
 const server = {
@@ -39,8 +40,9 @@ function errorHint(code: string) {
     case "CONFLICT":
       return "Read the error message. If a record or schema version is stale, read it again and reconcile your changes before retrying. If requestId was reused with different input, use a new requestId. A corrected action needs a new requestId; an identical retry keeps the original.";
     case "UNAUTHENTICATED":
-    case "FORBIDDEN":
       return "Stop. Tell your owner to sign in to Substrate in this workspace and start a new run.";
+    case "FORBIDDEN":
+      return "This operation is not allowed in the current scope. Follow the error message. Do not retry or use another tool to bypass the restriction. Continue with permitted work.";
     case "NO_TURN":
       return "Do not retry. Substrate tools work only while a turn is running.";
     case "APP_DISABLED":
@@ -183,7 +185,7 @@ interface AgentToolHandlers {
 }
 
 /** Substrate's tools for the harness runtime. A turn binds its server TurnContext. */
-export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvider<TurnContext> {
+export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvider<ToolBinding> {
   return {
     server,
     discovery: {
@@ -207,12 +209,21 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       };
     },
     bind(context, turnId) {
-      const turn = turnContextSchema.parse(context);
+      const turn = toolBindingSchema.parse(context);
       if (turn.turnId !== turnId) throw new Error("Turn context belongs to another turn.");
       return turn;
     },
-    async call({ tool, input, organizationId, agentId, sessionId, binding: turn, readFile }) {
+    available(tool, binding) {
+      return (
+        !isToolName(tool) ||
+        !isLocalTool(tool) ||
+        binding.localTools === undefined ||
+        binding.localTools.includes(tool)
+      );
+    },
+    async call({ tool, input, organizationId, agentId, sessionId, binding, readFile }) {
       if (!isToolName(tool)) throw new Error("Unknown tool");
+      const turn: TurnContext = { turnId: binding.turnId, attempt: binding.attempt };
       let result: WorkspaceApiResult;
       if (tool === "upload_file") {
         const upload = uploadFilePathInput.parse(input);

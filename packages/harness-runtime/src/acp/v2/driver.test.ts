@@ -204,7 +204,41 @@ test("an idle that lists a running subagent keeps the turn open for the agent's 
   await f.live.close();
 });
 
-test("a cancel ends the turn at its idle even while a subagent is listed", async () => {
+test("root idle waits for a grandchild still running under an idle child", async () => {
+  const d = driven();
+  const f = await connect(
+    {
+      protocolVersions: dual,
+      defaultTurn: [
+        { child: { sessionId: "parent", running: true } },
+        { child: { sessionId: "nested", parent: "parent", running: true } },
+        { child: { sessionId: "parent", running: false } },
+        { state: { state: "idle", stopReason: "end_turn", background: [] } },
+        { text: "waiting" },
+        { waitForRelease: true },
+        { child: { sessionId: "nested", parent: "parent", running: false } },
+        { state: { state: "running" } },
+        { text: "done", messageId: "report" },
+      ],
+    },
+    d.handlers,
+  );
+  try {
+    const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+    const done = runLifecycle(f.connection.prompt(opened.sessionId, "go"));
+    await d.seen((update) => update.type === "text" && update.text === "waiting");
+    await f.agent().until((record) => record.waits.includes("waitForRelease"));
+    const waits = d.diagnostics.filter(({ event }) => event === "acp.turn.waiting");
+    f.agent().release();
+    expect(await done).toMatchObject({ stopReason: "end_turn" });
+    expect(waits.at(-1)?.fields.reason).toBe("subagents");
+    expect(textOf(d.updates)).toBe("waitingdone");
+  } finally {
+    await f.live.close();
+  }
+});
+
+test("a cancelled idle with a listed child signals unsettled work to the adapter", async () => {
   const f = await connect(
     {
       protocolVersions: dual,
@@ -217,11 +251,11 @@ test("a cancel ends the turn at its idle even while a subagent is listed", async
   const done = runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   await f.agent().until((record) => record.waits.includes("waitForCancel"));
   await runLifecycle(f.connection.cancel(opened.sessionId));
-  expect(await done).toMatchObject({ stopReason: "cancelled" });
+  await rejects(done, { code: "request-cancelled" });
   await f.live.close();
 });
 
-test("a cancel after the foreground idle ends a turn held for a subagent", async () => {
+test("a cancel after foreground idle signals unsettled work instead of success", async () => {
   const f = await connect(
     {
       protocolVersions: dual,
@@ -243,7 +277,7 @@ test("a cancel after the foreground idle ends a turn held for a subagent", async
   const done = runLifecycle(f.connection.prompt(opened.sessionId, "go"));
   await f.agent().until((record) => record.waits.includes("waitForRelease"));
   await runLifecycle(f.connection.cancel(opened.sessionId));
-  expect(await done).toEqual({ stopReason: "end_turn" });
+  await rejects(done, { code: "request-cancelled" });
   await f.live.close();
 });
 

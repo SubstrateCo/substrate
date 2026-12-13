@@ -33,6 +33,8 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
     close: session.close != null,
     delete: session.delete != null,
     sessionOptions: session.options != null,
+    // SDK dist/v1/unstable/schema/types.gen.d.ts:1700, SessionCapabilities.status.
+    sessionStatus: session.status != null,
     additionalDirectories: session.additionalDirectories != null,
     systemPrompt: {
       append: session.systemPrompt != null,
@@ -77,6 +79,8 @@ export function peerCapabilitiesV2(initialized: InitializeResponseV2): AcpPeerCa
     close: session != null,
     delete: session?.delete != null,
     sessionOptions: session?.options != null,
+    // SDK dist/v2/unstable/schema/types.gen.d.ts:1946, SessionCapabilities.status.
+    sessionStatus: session?.status != null,
     additionalDirectories: session?.additionalDirectories != null,
     systemPrompt: {
       append: session?.systemPrompt != null,

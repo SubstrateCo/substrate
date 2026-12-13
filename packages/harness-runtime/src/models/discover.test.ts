@@ -39,6 +39,7 @@ function agents(probe: () => Promise<AcpConfigOption[]>, status?: () => Promise<
       close: false,
       delete: false,
       sessionOptions: false,
+      sessionStatus: false,
       additionalDirectories: false,
       systemPrompt: { append: false, override: false },
       mcp: { http: false, sse: false, stdio: false, acp: false },
@@ -56,6 +57,7 @@ function agents(probe: () => Promise<AcpConfigOption[]>, status?: () => Promise<
       },
     ],
     probeConfigOptions: () => nativeCall(probe),
+    sessionStatus: () => expect.unreachable("session/status is not advertised"),
     authStatus: () =>
       nativeCall(status ?? (async () => expect.unreachable("auth/status is not advertised"))),
     authenticate: () => Effect.void,

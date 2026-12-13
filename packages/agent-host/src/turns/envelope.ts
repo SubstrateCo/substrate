@@ -113,7 +113,7 @@ export function localTime(
 }
 
 export const unsentAnswerNudge =
-  "Finish the owner's unanswered request. Pending delegation is not a blocker. Collect the subagent result without posting progress. If you have the answer or a confirmed blocker, send it now with the reply tool, omitting to. Never repeat completed work or a sent reply.";
+  "Check completed tool results, subagent results and published replies. If the result was published elsewhere, send only a brief in-place confirmation with reply, omitting to and topLevel; do not duplicate the publication. Otherwise finish the request and send the answer or a confirmed blocker with reply in the current conversation, following the owner's requested placement. Never repeat completed work.";
 
 const replyReminder =
   "Your owner reads only what you send with the reply tool. Plain text is not sent.";

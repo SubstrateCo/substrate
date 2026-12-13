@@ -1,9 +1,11 @@
 import type {
   AdapterCapabilities,
+  HarnessCancellationTarget,
   TurnInput,
   TurnResult,
   Usage,
 } from "@substrate/contracts/harness-runtime";
+import { harnessSessionInspectionSchema } from "@substrate/contracts/harness-runtime";
 
 import { PendingRequests } from "../adapters/requests.ts";
 import type { AdapterContext, SessionAdapter, TurnOptions } from "../adapters/types.ts";
@@ -28,7 +30,7 @@ import type {
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
 import { AcpTranscript } from "./transcript.ts";
-import { Effect, Result, type Scope } from "effect";
+import { Deferred, Effect, Result, type Scope } from "effect";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
   commandsWaitMs?: number;
@@ -120,6 +122,7 @@ class AcpAdapter {
   private readonly compactions = new Set<string>();
   private contextUsage: Usage | undefined;
   private closed = false;
+  private readonly retired = Deferred.makeUnsafe<void>();
   private tools: { server: AcpToolServer; registration?: AcpMcpRegistration } | undefined;
 
   constructor(private readonly context: AdapterContext) {
@@ -251,6 +254,7 @@ class AcpAdapter {
       yield* this.client.openSession({
         setup,
         resumeId: options.resumeId,
+        replayFrom: options.replayFrom,
         model: context.model,
         commandsWaitMs: deps.commandsWaitMs,
       });
@@ -336,19 +340,34 @@ class AcpAdapter {
         }),
       );
       const outcome = yield* Effect.result(
-        this.connection.prompt(this.client.sessionId, input.text),
+        this.connection.prompt(this.client.sessionId, input.text, input.submissionId),
       );
       this.flush();
       if (Result.isFailure(outcome)) {
-        if (turn.interrupted) return { status: "interrupted", consumedInputIds: turn.consumed };
         const error = outcome.failure.cause;
+        if (
+          error instanceof HarnessError &&
+          (error.code === "request-cancelled" || error.code === "timeout")
+        ) {
+          // A cancelled foreground does not stop delegated work. Never bind this
+          // endpoint to another turn; let the host perform its normal native close.
+          this.closed = true;
+          this.requests.cancel();
+          this.context.lease?.revoke();
+          Deferred.doneUnsafe(this.retired, Effect.void);
+        }
+        if (
+          turn.interrupted ||
+          (error instanceof HarnessError && error.code === "request-cancelled")
+        )
+          return { status: "interrupted", consumedInputIds: turn.consumed };
         return {
           status: "failed",
           error: error instanceof Error ? error.message : "ACP turn failed.",
         };
       }
       const response = outcome.success;
-      const stopReason = response.stopReason;
+      const stopReason = turn.interrupted ? "cancelled" : response.stopReason;
       const result: TurnResult = isEarlyStop(stopReason)
         ? {
             status: "failed",
@@ -360,6 +379,7 @@ class AcpAdapter {
             status: stopReason === "cancelled" ? "interrupted" : "completed",
             consumedInputIds: turn.consumed,
           };
+      if (response.duplicate) return result;
       const usage = { ...response.usage, ...turn.usage };
       const model = this.client.currentModel;
       if (model) usage.model = model;
@@ -370,11 +390,16 @@ class AcpAdapter {
 
   private readonly steer = Effect.fnUntraced(
     { self: this },
-    function* (input: { inputId: string; text: string }) {
+    function* (input: { inputId: string; text: string; submissionId?: string }) {
       const turn = this.turnState;
       if (!turn)
         return yield* Effect.fail(new HarnessError("turn-not-live", "No turn is running."));
-      const outcome = yield* this.connection.steer(this.client.sessionId, input.text);
+      const outcome = yield* this.connection.steer(
+        this.client.sessionId,
+        input.text,
+        input.submissionId,
+      );
+      if (outcome === "duplicate") return;
       if (outcome === "promptRequired")
         return yield* Effect.fail(
           new HarnessError("turn-not-live", "The turn ended before the input arrived."),
@@ -390,6 +415,7 @@ class AcpAdapter {
             "The turn ended before the agent confirmed the input.",
           ),
         );
+      if (turn.consumed.includes(input.inputId)) return;
       turn.consumed.push(input.inputId);
       this.context.emit({ type: "input.consumed", inputId: input.inputId }, "turn");
     },
@@ -410,6 +436,40 @@ class AcpAdapter {
       this.compacting = false;
     }
   });
+
+  private readonly inspect = Effect.fnUntraced({ self: this }, function* () {
+    if (this.closed)
+      return yield* Effect.fail(
+        new HarnessError("disconnected", "The ACP agent connection ended."),
+      );
+    const status = yield* this.client.sessionStatus();
+    // Allowlist fields at the adapter boundary; native cursor anchors can contain metadata.
+    return yield* Effect.try({
+      try: () =>
+        harnessSessionInspectionSchema.parse({
+          status,
+          recoveryStatus: this.client.recoveryStatus,
+          cursors: this.client.sessionCursors,
+          cancellable: this.connection.cancellable?.(this.client.sessionId) ?? [],
+        }),
+      catch: (cause) => new NativeLifecycleError({ cause }),
+    });
+  });
+
+  private readonly cancelWork = Effect.fnUntraced(
+    { self: this },
+    function* (target: HarnessCancellationTarget) {
+      if (this.closed)
+        return yield* Effect.fail(
+          new HarnessError("disconnected", "The ACP agent connection ended."),
+        );
+      if (!this.connection.cancelWork)
+        return yield* Effect.fail(
+          new HarnessError("unsupported-capability", "Selective cancellation is not supported."),
+        );
+      yield* this.connection.cancelWork(this.client.sessionId, target);
+    },
+  );
 
   private readonly interrupt = Effect.fnUntraced({ self: this }, function* () {
     this.requests.cancel();
@@ -435,6 +495,8 @@ class AcpAdapter {
       nativeSessionId: this.client.sessionId,
       turn: (input, options) => this.turn(input, options),
       compact: () => this.compact(),
+      inspect: () => this.inspect(),
+      cancelWork: (target) => this.cancelWork(target),
       interrupt: () => this.interrupt(),
       respond: (requestId, response) =>
         Effect.try({
@@ -442,7 +504,10 @@ class AcpAdapter {
           catch: (cause) => new NativeLifecycleError({ cause }),
         }),
       disconnect,
-      closed: Effect.promise(() => connection.closed),
+      closed: Effect.raceFirst(
+        Effect.promise(() => connection.closed),
+        Deferred.await(this.retired),
+      ),
     };
     if (connection.capabilities.steering !== "none") adapter.steer = (input) => this.steer(input);
     return adapter;

@@ -9,6 +9,7 @@ import {
 import type { AcpProtocolVersion } from "./acp/api.ts";
 import type { AcpDiagnosticFields } from "./acp/connection/diagnostics.ts";
 import { openAcpPeerWith } from "./acp/connection/peer.ts";
+import { createAcpAdapter } from "./acp/test-support.ts";
 import { v1Driver } from "./acp/v1/driver.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFileMinAgeMs, prefixFilePath } from "./agent-folder/prefix-files.ts";
@@ -368,6 +369,127 @@ test("catalog packages cannot take a managed skill name even while it is disable
       (await f.host.scanConfiguration({ organizationId: "org-a", agentId, harness: "codex" }))
         .skills,
     ).toEqual([]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("the host can stop one listed terminal without interrupting its parent or accepting stale controls", async () => {
+  const target = { type: "terminal" as const, sessionId: "fake-session-1", terminalId: "logs" };
+  const peer = startFakeAgent({
+    protocolVersions: [2],
+    defaultTurn: [
+      {
+        v2Update: {
+          sessionUpdate: "terminal_update",
+          terminalId: "logs",
+          capabilities: { cancel: {} },
+        },
+      },
+      { state: { state: "running", background: [{ type: "terminal", terminalId: "logs" }] } },
+      { waitForRelease: true },
+      { state: { state: "running", background: [] } },
+      { text: "Finished normally" },
+    ],
+  });
+  const f = await host({
+    connect: async (harness, adapterContext) =>
+      createAcpAdapter(
+        {
+          launch: { harness, command: "fake", args: [], version: "1" },
+          prefixChannel: "instructions",
+          prefix: "",
+          context: adapterContext,
+        },
+        { spawn: () => peer, cache: new Map<string, AcpProtocolVersion>(), commandsWaitMs: 0 },
+      ),
+  });
+  const scope = { organizationId: turn.organizationId, sessionId: turn.sessionId };
+  const command = { type: "cancel-work" as const, ...scope, turnId, target };
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    await peer.until((record) => record.waits.includes("waitForRelease"));
+    const inspect = { type: "inspect-session" as const, ...scope };
+    expect(await f.host.execute(inspect)).toMatchObject({ turnId, cancellable: [target] });
+    await rejects(f.host.execute({ ...command, organizationId: "org-b" }), {
+      code: "not-connected",
+    });
+    await rejects(f.host.execute({ ...command, turnId: crypto.randomUUID() }), {
+      code: "turn-not-live",
+    });
+    await rejects(f.host.execute({ ...command, target: { ...target, sessionId: "foreign" } }), {
+      code: "unsupported-capability",
+    });
+    await f.host.execute(command);
+    expect((await f.host.execute(inspect)).cancellable).toEqual([]);
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    peer.release();
+    expect(await completed).toMatchObject({ result: { status: "completed" } });
+    await rejects(f.host.execute(command), { code: "turn-not-live" });
+    expect(peer.record.calls.filter((call) => call.method.endsWith("/cancel"))).toEqual([
+      {
+        method: "terminal/cancel",
+        params: { sessionId: target.sessionId, terminalId: target.terminalId },
+      },
+    ]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("inspection reads only the open session in its own organization", async () => {
+  const native = fakeNative();
+  let probes = 0;
+  const f = await host({
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      inspect: async () => {
+        probes++;
+        return {
+          status: { status: "open" as const, state: { state: "running" as const } },
+          turnId,
+          cancellable: [{ type: "subagent" as const, sessionId: "stale" }],
+          cursors: [],
+        };
+      },
+    }),
+  });
+  const inspect = {
+    type: "inspect-session" as const,
+    organizationId: open.organizationId,
+    sessionId: open.sessionId,
+  };
+  try {
+    await rejects(f.host.execute(inspect), { code: "not-connected" });
+    await f.host.execute(open);
+    await rejects(f.host.execute({ ...inspect, organizationId: "org-b" }), {
+      code: "not-connected",
+    });
+    expect(await f.host.execute(inspect)).toEqual({
+      status: { status: "open", state: { state: "running" } },
+      cancellable: [],
+      cursors: [],
+    });
+    expect(probes).toBe(1);
+    expect(f.events.some((event) => event.type === "turn.completed")).toBe(false);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("explicit replay requires an existing native session and never creates a substitute", async () => {
+  const f = await host();
+  const replay = { ...open, replayFrom: "start" as const };
+  try {
+    await rejects(f.host.execute({ ...replay, nativeSessionId: "lost" }));
+    expect(f.native.state.resumes).toEqual(["lost"]);
+    await f.host.execute({ ...replay, nativeSessionId: "existing" });
+    expect(f.native.state.context?.replayFrom).toBe("start");
+    await rejects(f.host.execute({ ...replay, nativeSessionId: "existing" }), {
+      code: "session-conflict",
+    });
+    expect(f.native.state.resumes).toEqual(["lost", "existing"]);
   } finally {
     await f.host.dispose();
   }

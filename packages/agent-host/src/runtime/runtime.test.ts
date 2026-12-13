@@ -38,7 +38,7 @@ test("a claimed turn runs with its server turn context, records its transcript a
     sessionId: sent.sessionId,
     mode: "interactive",
   });
-  expect(turn.context).toEqual({ turnId: sent.turnId, attempt: 1 });
+  expect(turn.context).toMatchObject({ turnId: sent.turnId, attempt: 1 });
   expect(turn.input.text).toContain(">Status?</item>");
   expect(f.hostCalls("start").map((call) => call.body)).toEqual([
     {
@@ -1092,6 +1092,44 @@ test("creating a record does not count as answering the owner", async () => {
   expect(f.finished(sent.turnId)?.outcome).toBe("replied");
 });
 
+test("an explicit top-level answer in the owner's channel finishes without a duplicate reply", async () => {
+  const f = await started();
+  const sent = await f.message({ threadId: crypto.randomUUID() });
+  await f.runtime.observeToolCall(
+    {
+      organizationId,
+      agentId,
+      turn: { turnId: sent.turnId, attempt: 1 },
+      tool: "reply",
+      input: { requestId: crypto.randomUUID(), body: "Added Cookout", topLevel: true },
+    },
+    {
+      success: true,
+      data: {
+        messageId: crypto.randomUUID(),
+        conversationId: sent.conversationId,
+        threadId: null,
+        questionId: null,
+        createdAt: new Date().toISOString(),
+      },
+    },
+  );
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "completed", outcome: "replied" });
+  expect(f.turns()).toHaveLength(1);
+});
+
+test("publishing in another channel still requires confirmation in the owner's thread", async () => {
+  const f = await started();
+  const sent = await f.message({ threadId: crypto.randomUUID() });
+  await f.reply(sent.turnId, { conversationId: crypto.randomUUID(), threadId: null });
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.finished(sent.turnId)).toBeUndefined();
+  expect(f.turnCommand(sent.turnId).input.text).toContain("do not duplicate the publication");
+  await f.completeWithReply(sent.turnId);
+  expect(f.finished(sent.turnId)?.outcome).toBe("replied");
+});
+
 test("a message in another thread does not answer the owner's request", async () => {
   const f = await started();
   const sent = await f.message({ threadId: crypto.randomUUID() });
@@ -1124,7 +1162,7 @@ test("an owner's turn that ends with text but no reply is asked once to send its
   expect(f.finished(turn.turnId)).toBeUndefined();
   expect(f.turns()).toHaveLength(2);
   expect(f.turns()[1]).toMatchObject({ turnId: turn.turnId, context: turn.context });
-  expect(f.turns()[1]!.input.text).toContain("send it now with the reply tool");
+  expect(f.turns()[1]!.input.text).toContain("send the answer or a confirmed blocker with reply");
 
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.turns()).toHaveLength(2);

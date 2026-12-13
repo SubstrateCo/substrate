@@ -1,9 +1,5 @@
 import { AgentWorkStore } from "@substrate/client-storage/agent-work";
-import {
-  agentToolProvider,
-  harnessConfiguration,
-  turnContextSchema,
-} from "@substrate/contracts/agent-tools";
+import { agentToolProvider, harnessConfiguration } from "@substrate/contracts/agent-tools";
 import {
   liveTurnStatuses,
   sessionKeys,
@@ -755,12 +751,13 @@ export async function runtimeFixture(
     runtime.onHarnessEvent(event);
   }
 
+  const tools = agentToolProvider({ local: (request) => runtime.handleLocalTool(request) });
   async function startHost() {
     host = await createHarnessHost({
       accountDirectory,
       connect,
       clock: { now: () => now, later },
-      tools: agentToolProvider({ local: (request) => runtime.handleLocalTool(request) }),
+      tools,
     });
     unsubscribe = host.subscribe(deliver);
     await host.configure(
@@ -939,12 +936,13 @@ export async function runtimeFixture(
     const { session, items } = control.turns.get(turnId)!;
     const place = to ?? session.destination ?? session.origin!;
     const owner = items.findLast((item) => item.source === "owner_message")?.sourceRef;
+    const { attempt } = tools.bind(turnCommand(turnId).context, turnId);
     await runtime.observeToolCall(
       {
         tool: "reply",
         organizationId,
         agentId: session.userAgentId,
-        turn: turnContextSchema.parse(turnCommand(turnId).context),
+        turn: { turnId, attempt },
         input: { requestId: crypto.randomUUID(), body: "Done", ...(to && { to }) },
       },
       {
@@ -1053,7 +1051,7 @@ export async function runtimeFixture(
     turns: () =>
       commands.flatMap((command) =>
         command.type === "turn"
-          ? [{ ...command, context: turnContextSchema.parse(command.context) }]
+          ? [{ ...command, context: tools.bind(command.context, command.turnId) }]
           : [],
       ),
     turnCommand,

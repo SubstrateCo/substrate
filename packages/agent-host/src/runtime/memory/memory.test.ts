@@ -282,6 +282,7 @@ test("unattended work can save only its own scoped note and cannot search ambien
     sessionId: session.id,
     turn: { turnId: turn.turn.id, attempt: 1 },
   };
+  expect(f.turnCommand(turn.turn.id).context).toMatchObject({ localTools: ["remember"] });
   const rejected = await f.runtime.handleLocalTool({
     ...request,
     tool: "remember",
@@ -301,7 +302,10 @@ test("unattended work can save only its own scoped note and cannot search ambien
   });
   expect(other).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
   const search = await f.runtime.handleLocalTool({ ...request, tool: "search_memory", input: {} });
-  expect(search).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(search).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN", message: expect.stringMatching(/memory search/i) },
+  });
   const handoff = await f.runtime.handleLocalTool({
     ...request,
     tool: "save_handoff",
@@ -592,7 +596,7 @@ test("an automatic retry cannot read or consume the next direct turn's memory de
   );
   await f.emit(second.turnId, { type: "session.closed", reason: "worker_exited" });
   await f.tick();
-  expect(f.turnCommand(second.turnId).context).toEqual({ turnId: second.turnId, attempt: 2 });
+  expect(f.turnCommand(second.turnId).context).toMatchObject({ turnId: second.turnId, attempt: 2 });
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Changed &amp; &lt;new&gt;.");
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Keep across attempts.");
   const attempts = await f.store.turnRuns.forTurn(organizationId, second.turnId);

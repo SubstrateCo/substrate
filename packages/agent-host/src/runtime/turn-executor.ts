@@ -25,6 +25,7 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import type { CatalogAgent, HostFinish, HostProgress } from "../ports.ts";
+import { availableLocalTools } from "../tools/available-local-tools.ts";
 import {
   envelopeItem,
   handoffChange,
@@ -492,6 +493,20 @@ export function createTurnExecutor(
     );
     if (Result.isFailure(batch)) return yield* retryLater(ref, batch.failure);
     const loaded = batch.success;
+    const ownerRecovery =
+      recovery &&
+      turn.kind === "interactive" &&
+      !turn.handoff &&
+      hostTurn.items.length > 0 &&
+      hostTurn.items.every((item) => {
+        if (item.source !== "owner_message" || item.sourceRef.source !== "owner_message")
+          return false;
+        const source = loaded.messages.get(item.sourceRef.messageId);
+        return (
+          source?.author.kind === "owner" &&
+          source.conversationId === session.origin?.conversationId
+        );
+      });
     let resume: EnvelopeResumeNote | null = null;
     if (turn.attempt > 1) resume = yield* resumeNote(turn.id, turn.attempt - 1);
     else if (turn.resumesTurnId) {
@@ -635,6 +650,11 @@ export function createTurnExecutor(
     if (!isolated) {
       if (managed.workspace) open.workspace = managed.workspace;
       if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
+    } else if (ownerRecovery) {
+      const workspace = native.prefix
+        ? native.workspace
+        : yield* runtimeCall(() => context.store.workspaces.get(org, session.userAgentId));
+      if (workspace) open.workspace = workspace;
     }
     if (!context.transportAvailable()) return;
     const connection = yield* Effect.result(
@@ -695,6 +715,7 @@ export function createTurnExecutor(
       harness: agent.harness,
       kind: turn.kind,
       isolated,
+      ownerRecovery,
       generation: turn.generation,
       autoContinue: turn.autoContinue,
       ownerDm:
@@ -748,8 +769,16 @@ export function createTurnExecutor(
           turnId: turn.id,
           generation: turn.generation,
           mode: turn.kind,
-          input: { inputIds: loaded.remaining.map((item) => item.id), text: envelope },
-          context: { turnId: turn.id, attempt: turn.attempt },
+          input: {
+            inputIds: loaded.remaining.map((item) => item.id),
+            text: envelope,
+            submissionId: `${turn.id}:${turn.attempt}`,
+          },
+          context: {
+            turnId: turn.id,
+            attempt: turn.attempt,
+            localTools: availableLocalTools(state),
+          },
         }),
       ),
     );
@@ -967,7 +996,11 @@ export function createTurnExecutor(
           generation: state.generation,
           mode: state.kind,
           input: { inputIds: state.items.map((item) => item.id), text: unsentAnswerNudge },
-          context: { turnId: state.turnId, attempt: state.attempt },
+          context: {
+            turnId: state.turnId,
+            attempt: state.attempt,
+            localTools: availableLocalTools(state),
+          },
         }),
       ),
     );

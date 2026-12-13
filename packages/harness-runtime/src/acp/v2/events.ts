@@ -84,6 +84,25 @@ export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
   return result;
 }
 
+/** Child output is progress only; never reduce it through the parent's message buffer. */
+export function childUpdateV2(update: SessionUpdate): AcpUpdate | undefined {
+  if (SessionUpdate.isToolCallUpdate(update))
+    return {
+      type: "tool",
+      toolCallId: update.toolCallId,
+      created: false,
+      kind: update.kind,
+      status: update.status === null ? "pending" : toolStatus(update.status),
+    };
+  if (SessionUpdate.isPlanUpdate(update)) {
+    const plan = progressPlan(update.plan);
+    return plan ? { type: "plan", plan } : undefined;
+  }
+  if (SessionUpdate.isPlanRemoved(update))
+    return { type: "plan", plan: { id: update.planId, steps: [] } };
+  return undefined;
+}
+
 const blockText = (block: ContentBlock) => (ContentBlock.isText(block) ? block.text : "");
 
 /** v2 adds cancelled and paused, and the enum is open (types.gen.d.ts:239). */

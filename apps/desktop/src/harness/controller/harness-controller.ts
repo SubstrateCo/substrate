@@ -1,4 +1,4 @@
-import { harnessConfiguration, turnContextSchema } from "@substrate/contracts/agent-tools";
+import { harnessConfiguration, toolBindingSchema } from "@substrate/contracts/agent-tools";
 import {
   workspaceApiResult,
   type LocalToolProxy,
@@ -17,6 +17,7 @@ import {
   harnessSessionRefSchema,
   harnessSignInStateSchema,
   commandSchema,
+  harnessSessionInspectionSchema,
   interruptReceiptSchema,
   skillPackagesSchema,
   skillSourcePreviewSchema,
@@ -566,7 +567,7 @@ export function createHarnessController(options: {
       let parsed: HarnessCommand;
       try {
         parsed = commandSchema.parse(command);
-        if (parsed.type === "turn") turnContextSchema.parse(parsed.context);
+        if (parsed.type === "turn") toolBindingSchema.parse(parsed.context);
       } catch {
         throw new HarnessCommandError("invalid-command");
       }
@@ -579,6 +580,10 @@ export function createHarnessController(options: {
       if (parsed.type === "interrupt") {
         // SAFETY: an interrupt command's result is the receipt parsed here.
         return interruptReceiptSchema.parse(result ?? {}) as HarnessCommandResult<C>;
+      }
+      if (parsed.type === "inspect-session") {
+        // SAFETY: this command returns the session inspection parsed here.
+        return harnessSessionInspectionSchema.parse(result) as HarnessCommandResult<C>;
       }
       // SAFETY: every other command resolves to void.
       return undefined as HarnessCommandResult<C>;

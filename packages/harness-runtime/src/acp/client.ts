@@ -1,3 +1,5 @@
+import type { HarnessSessionStatus } from "@substrate/contracts/harness-runtime";
+
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import type { AcpConfigOption, AcpLaunch } from "./api.ts";
@@ -13,6 +15,7 @@ import type {
   AcpDriverHandlers,
   AcpOutput,
   AcpSessionOpened,
+  AcpSessionCursor,
   AcpSessionSetup,
   AcpUpdate,
 } from "./driver.ts";
@@ -36,6 +39,7 @@ function setupCall<A>(run: (signal: AbortSignal) => DriverCall<A>) {
 interface OpenSessionOptions {
   setup: AcpSessionSetup;
   resumeId?: string;
+  replayFrom?: "start";
   model?: string;
   commandsWaitMs?: number;
 }
@@ -47,11 +51,13 @@ export class AcpClient {
   private receivedCommands = false;
   private early: { sessionId: string; update: AcpUpdate }[] | undefined = [];
   private configOptions: AcpConfigOption[] = [];
+  private readonly cursors = new Map<string, AcpSessionCursor>();
   private replaying = false;
   private resuming: string | undefined;
   private id: string | undefined;
   private live: AcpConnection | undefined;
   private disconnected = false;
+  private statusSnapshot: HarnessSessionStatus | undefined;
 
   constructor(private readonly onUpdate: (update: AcpOutput) => void) {}
 
@@ -70,6 +76,23 @@ export class AcpClient {
       (entry) => entry.category === "model" && entry.type === "select",
     );
     return modelId.safeParse(option?.currentValue).data;
+  }
+
+  get sessionCursors(): readonly AcpSessionCursor[] {
+    return structuredClone([...this.cursors.values()]);
+  }
+
+  /** Last recovery observation. It is not a live activity or turn-completion signal. */
+  get recoveryStatus() {
+    return this.statusSnapshot;
+  }
+
+  sessionStatus() {
+    return Effect.gen({ self: this }, function* () {
+      const connection = this.connection;
+      if (!connection.capabilities.sessionStatus) return undefined;
+      return yield* setupCall((signal) => connection.sessionStatus(this.sessionId, signal));
+    });
   }
 
   owns(sessionId: string | undefined) {
@@ -102,6 +125,7 @@ export class AcpClient {
             Effect.tap(() =>
               Effect.sync(() => {
                 this.disconnected = true;
+                this.statusSnapshot = undefined;
               }),
             ),
             Effect.forkScoped,
@@ -123,6 +147,8 @@ export class AcpClient {
       this.receivedCommands = true;
       Deferred.doneUnsafe(this.commandsSeen, Effect.void);
     } else if (update.type === "config") this.configOptions = update.options;
+    else if (update.type === "cursor") this.cursors.set(update.cursor.cursorId, update.cursor);
+    else if (update.type === "cursors.reset") this.cursors.clear();
     else if (!this.replaying) this.onUpdate(update);
   }
 
@@ -130,6 +156,10 @@ export class AcpClient {
     return Effect.gen({ self: this }, function* () {
       const { setup, resumeId, model } = options;
       const connection = this.connection;
+      if (options.replayFrom && (!resumeId || connection.protocolVersion !== 2))
+        return yield* Effect.fail(
+          new HarnessError("unsupported-capability", "History replay requires an ACP v2 resume."),
+        );
       let opened: AcpSessionOpened;
       if (resumeId) {
         if (!connection.capabilities.resume && !connection.capabilities.loadSession)
@@ -143,7 +173,7 @@ export class AcpClient {
         opened = yield* setupCall((signal) =>
           this.replaying
             ? connection.loadSession(resumeId, setup, signal)
-            : connection.resumeSession(resumeId, setup, signal),
+            : connection.resumeSession(resumeId, setup, signal, options.replayFrom),
         ).pipe(
           Effect.ensuring(
             Effect.sync(() => {
@@ -195,6 +225,19 @@ export class AcpClient {
           deadlineMs: wait,
         });
         yield* Deferred.await(this.commandsSeen).pipe(Effect.raceFirst(Effect.sleep(wait)));
+      }
+      if (resumeId) {
+        // Observe once at recovery, not before every prompt. Never feed a snapshot
+        // into update/turn handling or turn its idle/usage fields into completion.
+        this.statusSnapshot = yield* this.sessionStatus().pipe(
+          Effect.catch(() => {
+            this.live?.log("acp.session.status.unavailable", {
+              level: "info",
+              nativeSessionId: this.sessionId,
+            });
+            return Effect.succeed(undefined);
+          }),
+        );
       }
       this.live?.log("acp.session.ready", {
         level: "info",

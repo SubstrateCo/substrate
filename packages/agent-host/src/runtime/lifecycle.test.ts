@@ -266,7 +266,7 @@ test("when the worker exits after finished tools, the turn continues once as its
   ]);
   const continued = f.turns().at(-1)!;
   expect(continued).toMatchObject({ turnId: sent.turnId, generation: 2 });
-  expect(continued.context).toEqual({ turnId: sent.turnId, attempt: 2 });
+  expect(continued.context).toMatchObject({ turnId: sent.turnId, attempt: 2 });
   expect(continued.input.text).toContain(`<resume turn="${sent.turnId}" previous_attempt="1">`);
   expect(continued.input.text).toContain("Finished: search");
   expect(opens(f).at(-1)).toMatchObject({
@@ -275,6 +275,80 @@ test("when the worker exits after finished tools, the turn continues once as its
     epoch: native.epoch,
   });
   expect((await f.runtime.turnRuns(sent.turnId)).map((run) => run.attempt)).toEqual([1, 2]);
+});
+
+test("a fresh owner retry keeps the workspace and memory access but rejects the stale attempt", async () => {
+  const f = await started();
+  const workspace = await mkdtemp(join(tmpdir(), "agent-retry-"));
+  try {
+    await f.store.workspaces.set(organizationId, agentId, workspace, 0);
+    await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "add", scope: { kind: "notes" }, text: "Comparison baseline" }],
+      { turnId: null, conversationId: null, threadId: null },
+      f.now(),
+    );
+    const { turnId, sessionId } = await f.message();
+    const request = {
+      organizationId,
+      agentId,
+      sessionId,
+      tool: "search_memory" as const,
+      input: {},
+      turn: { turnId, attempt: 1 },
+    };
+    await f.emit(turnId, { type: "session.closed", reason: "worker_exited" });
+    expect(opens(f).at(-1)).toMatchObject({ workspace, requireResume: false });
+    expect(f.turns().at(-1)?.context.localTools).toEqual(["search_memory"]);
+    expect(await f.runtime.handleLocalTool(request)).toMatchObject({
+      success: false,
+      error: { code: "FORBIDDEN" },
+    });
+    expect(
+      await f.runtime.handleLocalTool({ ...request, turn: { turnId, attempt: 2 } }),
+    ).toMatchObject({ success: true, data: { entries: [{ text: "Comparison baseline" }] } });
+    expect(
+      await f.runtime.handleLocalTool({
+        ...request,
+        turn: { turnId, attempt: 2 },
+        tool: "remember",
+        input: { scope: { kind: "profile" }, text: "Do not persist this" },
+      }),
+    ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("an owner message mixed with a subscription cannot grant memory search on recovery", async () => {
+  const f = await started();
+  const { session, item } = f.ownerItem();
+  const event = f.control.item(
+    session.id,
+    {
+      source: "subscription_event",
+      subscriptionId: crypto.randomUUID(),
+      activityIds: [],
+      messageIds: [],
+      more: 0,
+    },
+    "Activity",
+  );
+  const { turn } = f.control.queueTurn({ session, items: [item, event] });
+  await f.hint();
+  await f.emit(turn.id, { type: "session.closed", reason: "worker_exited" });
+  expect(f.turnCommand(turn.id).context).toMatchObject({ attempt: 2, localTools: ["remember"] });
+  expect(
+    await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: session.id,
+      turn: { turnId: turn.id, attempt: 2 },
+      tool: "search_memory",
+      input: {},
+    }),
+  ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
 });
 
 test("a worker exit during a tool call reports the unfinished tool, and the turn needs the owner", async () => {
@@ -315,7 +389,7 @@ test("a worker exit during a Substrate tool call continues, and the resume note 
     unfinishedToolReplayable: true,
   });
   const continued = f.turns().at(-1)!;
-  expect(continued.context).toEqual({ turnId: sent.turnId, attempt: 2 });
+  expect(continued.context).toMatchObject({ turnId: sent.turnId, attempt: 2 });
   expect(continued.input.text).toContain(
     "Not confirmed: Create task. Check whether it took effect before you run it again.",
   );

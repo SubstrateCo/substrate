@@ -7,6 +7,10 @@ import type {
   HarnessLocalScope,
   HarnessSessionRef,
 } from "@substrate/contracts/harness-runtime";
+import {
+  harnessCancellationTargetSchema,
+  harnessSessionInspectionSchema,
+} from "@substrate/contracts/harness-runtime";
 
 import { diagnosticError } from "../acp/connection/diagnostics.ts";
 import type { HostTools } from "../adapters/tool-label.ts";
@@ -86,6 +90,9 @@ function injectedConnector(connect: ConnectNative): typeof connectHarness {
             respond: (id, response) => nativeCall(() => adapter.respond(id, response)),
             steer: adapter.steer && ((input) => nativeCall(() => adapter.steer!(input))),
             compact: adapter.compact && (() => nativeCall(() => adapter.compact!())),
+            inspect: adapter.inspect && (() => nativeCall(() => adapter.inspect!())),
+            cancelWork:
+              adapter.cancelWork && ((target) => nativeCall(() => adapter.cancelWork!(target))),
             closed: adapter.closed && nativeCall(() => adapter.closed!),
           }) satisfies SessionAdapter,
       ),
@@ -289,20 +296,27 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     );
   });
 
-  const session = Effect.fnUntraced(function* (command: {
-    organizationId: string;
-    sessionId: string;
-  }) {
+  const session = Effect.fnUntraced(function* (
+    command: { organizationId: string; sessionId: string },
+    touch = true,
+  ) {
     const live = sessions.get(command.sessionId);
     if (!live || live.ref.organizationId !== command.organizationId || live.state === "closing")
       return yield* Effect.fail(new HarnessError("not-connected", "Open the session first."));
-    live.idleSince = clock.now();
+    if (touch) live.idleSince = clock.now();
     return live;
   });
 
   const openSession = Effect.fnUntraced(function* (
     command: Extract<HarnessCommand, { type: "open" }>,
   ) {
+    if (command.replayFrom && !command.nativeSessionId)
+      return yield* Effect.fail(
+        new HarnessError(
+          "unsupported-capability",
+          "History replay requires a native session to resume.",
+        ),
+      );
     for (;;) {
       yield* assertOpen();
       const pending = opening.get(command.sessionId);
@@ -321,6 +335,13 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       )
         return yield* Effect.fail(
           new HarnessError("session-conflict", "Session belongs to another agent folder."),
+        );
+      if (command.replayFrom)
+        return yield* Effect.fail(
+          new HarnessError(
+            "session-conflict",
+            "Close the open session before resuming with replay.",
+          ),
         );
       const stale =
         existing.epoch !== command.epoch ||
@@ -510,7 +531,11 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
             return yield* Effect.fail(
               new HarnessError("steer-unsupported", "This harness cannot steer a live turn."),
             );
-          yield* live.adapter.steer({ inputId: command.inputId, text: command.text });
+          yield* live.adapter.steer({
+            inputId: command.inputId,
+            text: command.text,
+            submissionId: command.submissionId,
+          });
           return;
         }
         case "interrupt": {
@@ -538,6 +563,47 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           if (live.turn)
             return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
           yield* live.adapter.compact();
+          return;
+        }
+        case "inspect-session": {
+          const live = yield* session(command, false);
+          const turn = live.turn;
+          const inspection = live.adapter.inspect ? yield* live.adapter.inspect() : { cursors: [] };
+          return yield* Effect.try({
+            try: () => {
+              const result = harnessSessionInspectionSchema.parse(inspection);
+              const cancellable = result.cancellable ?? [];
+              result.cancellable = [];
+              delete result.turnId;
+              const active = live.state === "running" || live.state === "draining";
+              if (turn && live.turn === turn && active) {
+                result.turnId = turn.turnId;
+                if (live.adapter.cancelWork) result.cancellable = cancellable;
+              }
+              return result;
+            },
+            catch: (cause) => new NativeLifecycleError({ cause }),
+          });
+        }
+        case "cancel-work": {
+          const live = yield* session(command);
+          if (live.turn?.turnId !== command.turnId)
+            return yield* Effect.fail(
+              new HarnessError("turn-not-live", "That turn is not running."),
+            );
+          if (!live.adapter.cancelWork)
+            return yield* Effect.fail(
+              new HarnessError(
+                "unsupported-capability",
+                "This harness cannot cancel individual work.",
+              ),
+            );
+          const target = harnessCancellationTargetSchema.safeParse(command.target);
+          if (!target.success)
+            return yield* Effect.fail(
+              new HarnessError("invalid-command", "The cancellation target is invalid."),
+            );
+          yield* live.adapter.cancelWork(target.data);
           return;
         }
         case "close": {

@@ -7,6 +7,7 @@ export { createTranscriptRetention, transcriptRetentionMs } from "./runtime/rete
 export { createAgentWorkRuntime, type AgentWorkRuntime } from "./runtime/runtime.ts";
 export { createAgentWorkServer, createServerCall } from "./server/agent-work-server.ts";
 export { createHostApi } from "./server/host-api.ts";
+export { availableLocalTools } from "./tools/available-local-tools.ts";
 export {
   createLocalTools,
   type LocalToolContext,

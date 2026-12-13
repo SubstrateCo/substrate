@@ -1,5 +1,7 @@
 import type {
+  HarnessCancellationTarget,
   HarnessPlan,
+  HarnessSessionStatus,
   HarnessEventBody,
   McpTransport,
   NativeRequestKind,
@@ -20,6 +22,7 @@ import type {
 } from "./api.ts";
 import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
 import type { McpServerAdapter } from "@agentclientprotocol/sdk/experimental/mcp-server";
+import type { CursorAnchor } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import type { Effect } from "effect";
 
 export interface AcpTransport {
@@ -75,6 +78,13 @@ export interface AcpSessionOpened {
   configOptions: AcpConfigOption[];
 }
 
+export interface AcpSessionCursor {
+  /** Agent-owned, opaque ID. Not a replay cursor. */
+  readonly cursorId: string;
+  readonly anchor: Readonly<CursorAnchor>;
+  readonly capabilities: { readonly fork: boolean };
+}
+
 export type AcpUpdate =
   | { type: "text"; text: string; messageId?: string }
   | {
@@ -98,9 +108,14 @@ export type AcpUpdate =
       message: string;
     }
   | { type: "commands"; names: string[] }
-  | { type: "config"; options: AcpConfigOption[] };
+  | { type: "config"; options: AcpConfigOption[] }
+  | { type: "cursor"; cursor: AcpSessionCursor }
+  | { type: "cursors.reset" };
 
-export type AcpOutput = Exclude<AcpUpdate, { type: "commands" | "config" }>;
+export type AcpOutput = Exclude<
+  AcpUpdate,
+  { type: "commands" | "config" | "cursor" | "cursors.reset" }
+>;
 
 export interface AcpClientRequest<R> {
   kind: NativeRequestKind;
@@ -126,13 +141,16 @@ export interface AcpPromptResult {
   /** "cancelled" means the turn ended because of session/cancel. */
   stopReason: string;
   usage?: Usage;
+  /** The message's outcome was already reported; do not bill its usage again. */
+  duplicate?: boolean;
 }
 
 /**
  * injected: the text joined the running turn. promptRequired: no turn was running, so the
- * agent did not take the text. Other values are agent-specific.
+ * agent did not take the text. duplicate: insertion was already confirmed, so emit no
+ * second consumption event. Other values are agent-specific.
  */
-export type AcpSteerOutcome = "injected" | "promptRequired" | (string & {});
+export type AcpSteerOutcome = "injected" | "duplicate" | "promptRequired" | (string & {});
 
 export type DriverCall<A> = Effect.Effect<A, NativeLifecycleError>;
 
@@ -152,6 +170,8 @@ export interface AcpDriverConnection {
     sessionId: string,
     setup: AcpSessionSetup,
     signal: AbortSignal,
+    /** v2 only. Omit to resume without history replay. */
+    replayFrom?: "start",
   ): DriverCall<AcpSessionOpened>;
   closeSession(sessionId: string, signal: AbortSignal): DriverCall<void>;
   deleteSession(sessionId: string, signal: AbortSignal): DriverCall<void>;
@@ -162,13 +182,17 @@ export interface AcpDriverConnection {
     value: AcpConfigValue,
     signal: AbortSignal,
   ): DriverCall<AcpConfigOption[]>;
-  prompt(sessionId: string, text: string): DriverCall<AcpPromptResult>;
+  prompt(sessionId: string, text: string, submissionId?: string): DriverCall<AcpPromptResult>;
   cancel(sessionId: string): DriverCall<void>;
-  steer(sessionId: string, text: string): DriverCall<AcpSteerOutcome>;
+  cancellable?(sessionId: string): HarnessCancellationTarget[];
+  cancelWork?(sessionId: string, target: HarnessCancellationTarget): DriverCall<void>;
+  steer(sessionId: string, text: string, submissionId?: string): DriverCall<AcpSteerOutcome>;
   authenticate(methodId: string, signal: AbortSignal): DriverCall<void>;
   logout(signal: AbortSignal): DriverCall<void>;
   /** auth/status. Call only when capabilities.authStatus. */
   authStatus(signal: AbortSignal): DriverCall<AcpAuthStatus>;
+  /** session/status. Call only when capabilities.sessionStatus. Never emits completion. */
+  sessionStatus(sessionId: string, signal: AbortSignal): DriverCall<HarnessSessionStatus>;
   /**
    * MCP-over-ACP provider side (RFD mcp-over-acp, Draft). Registers a server that answers the
    * agent's `mcp/message` requests on this connection; the driver routes each request to the

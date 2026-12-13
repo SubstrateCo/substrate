@@ -1,4 +1,5 @@
 import {
+  availableLocalTools,
   createLocalTools,
   createScopedMemory,
   handoffInstruction,
@@ -26,7 +27,7 @@ import {
   agentToolProvider,
   harnessConfiguration,
   managedPrefix,
-  type TurnContext,
+  type ToolBinding,
 } from "@substrate/contracts/agent-tools";
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
@@ -486,7 +487,7 @@ export async function runScenario(
       workspace,
       local: (request) => record_(request.tool, request.input, () => localTools(request)),
     });
-    const host = await createHarnessHost<TurnContext>({
+    const host = await createHarnessHost<ToolBinding>({
       accountDirectory: directory,
       tools: provider,
     });
@@ -816,7 +817,7 @@ export async function runScenario(
           mcpServers: scenarioAgent.servers ?? [],
         });
         const place = session.destination ?? session.origin;
-        live.set(turn.id, {
+        const localTurn: LocalToolTurn = {
           turnId: turn.id,
           attempt: turn.attempt,
           released: false,
@@ -829,7 +830,9 @@ export async function runScenario(
           conversationId: place?.conversationId ?? null,
           threadId: place?.threadId ?? null,
           reflection: review,
-        });
+          items: loaded.batch,
+        };
+        live.set(turn.id, localTurn);
         const { during } = around;
         midTurn = during
           ? () => arrive(hostTurn, turnRecord, opened.capabilities.steer, during)
@@ -843,7 +846,11 @@ export async function runScenario(
             generation: turn.generation,
             mode: turn.kind,
             input: { inputIds: loaded.batch.map((item) => item.id), text },
-            context: { turnId: turn.id, attempt: turn.attempt },
+            context: {
+              turnId: turn.id,
+              attempt: turn.attempt,
+              localTools: availableLocalTools(localTurn),
+            },
           });
         await prompt(envelope);
         native.memoryCursor = memoryAt;

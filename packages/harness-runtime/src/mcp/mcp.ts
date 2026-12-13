@@ -200,6 +200,7 @@ function callTool<Binding>(
           },
         ],
       };
+    if (provider.available && !provider.available(name, turn.binding)) return unavailable;
     const result = yield* nativeCall(() =>
       provider.call({
         tool: name,
@@ -368,7 +369,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
       const token = randomBytes(leaseTokenBytes).toString("hex");
-      const discovery = toolDiscovery(provider, options.tools);
+      let discovery = toolDiscovery(provider, options.tools);
       const tools = [...discovery.operations.keys()];
       const live = () => leases.get(token) === state && valid(state);
       const state: LeaseState<Binding> = {
@@ -377,7 +378,9 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
         outputs: new Map<string, number>(),
         endpoint: {
           server: provider.server,
-          tools: [...discovery.publicTools.keys()],
+          get tools() {
+            return [...discovery.publicTools.keys()];
+          },
           config(name) {
             const tool = discovery.publicTools.get(name);
             if (!tool) throw new Error("Unknown tool");
@@ -434,6 +437,10 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
         sessionId: options.sessionId,
         endpoint: state.endpoint,
         bind(context) {
+          discovery = toolDiscovery(
+            provider,
+            tools.filter((name) => provider.available?.(name, context.binding) ?? true),
+          );
           state.context = context;
           state.outputs = new Map<string, number>();
         },

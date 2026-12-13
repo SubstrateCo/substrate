@@ -96,6 +96,7 @@ export const connectHarness = Effect.fn("harness.connect")(function* (
     prefixChannel: definition.prefixChannel,
     prefix,
     resumeId,
+    replayFrom: context.replayFrom,
     context,
     launchEnvironment,
   });

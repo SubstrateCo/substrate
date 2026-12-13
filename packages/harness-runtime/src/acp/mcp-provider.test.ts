@@ -44,7 +44,12 @@ beforeEach(async () => {
     return { success: true, data: { items: [], nextCursor: null } };
   });
   calls = tools.calls;
-  host = await runLifecycle(createStartupMcp(tools.provider));
+  host = await runLifecycle(
+    createStartupMcp({
+      ...tools.provider,
+      available: (name, current) => name !== "read_private" || current.attempt === 1,
+    }),
+  );
 });
 afterEach(async () => {
   await runLifecycle(host.close());
@@ -237,6 +242,41 @@ test("MCP-over-ACP discovery preserves preload metadata within the lease", async
     await f.adapter.disconnect();
   }
 });
+
+test.each([1, 2])(
+  "v%i MCP-over-ACP refreshes the catalog when a session gets a restricted turn",
+  async (version) => {
+    const lease = host.issue({
+      organizationId: "org-a",
+      agentId: "agent-a",
+      sessionId: "session-a",
+      tools: ["read_private", "list_projects"],
+      folder,
+    });
+    const f = await open(
+      {
+        protocolVersions: [version],
+        agentCapabilities: { mcpCapabilities: { acp: true } },
+        v2: { capabilities: { session: { mcp: { acp: {} } } } },
+        defaultTurn: [{ mcp: { server: testServer.name, method: "tools/list" } }],
+      },
+      lease,
+    );
+    try {
+      lease.bind(turn);
+      await f.run();
+      lease.unbind();
+      lease.bind({ ...turn, binding: { ...binding, attempt: 2 } });
+      await f.run();
+      expect(
+        f.record.mcp.map((reply) => toolList.parse(reply).result.tools.map((tool) => tool.name)),
+      ).toEqual([["read_private", "list_projects"], ["list_projects"]]);
+    } finally {
+      lease.unbind();
+      await f.adapter.disconnect();
+    }
+  },
+);
 
 test("an image result reaches an MCP-over-ACP agent as an image block", async () => {
   const file = "bug";

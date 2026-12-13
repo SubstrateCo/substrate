@@ -9,4 +9,5 @@ export * from "./mcp/tools.ts";
 export * from "./models.ts";
 export * from "./requests.ts";
 export * from "./runtime.ts";
+export * from "./session-inspection.ts";
 export * from "./skill-packages.ts";

@@ -44,6 +44,8 @@ const commandTimeoutMs: Record<HarnessCommand["type"], number> = {
   interrupt: sessionCommandTimeoutMs,
   respond: sessionCommandTimeoutMs,
   compact: compactionTimeoutMs,
+  "inspect-session": sessionCommandTimeoutMs,
+  "cancel-work": sessionCommandTimeoutMs,
   close: sessionCommandTimeoutMs,
 };
 

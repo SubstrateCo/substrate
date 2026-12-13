@@ -1,0 +1,77 @@
+import { toolCallLabel } from "../adapters/tool-label.ts";
+import type { AcpUpdate } from "./driver.ts";
+import { progressSummary } from "./progress.ts";
+import { z } from "zod";
+
+const childId = (sessionId: string, kind: string, id: string) =>
+  `acp:child:${JSON.stringify([sessionId, kind, id])}`;
+
+const childState = z.object({
+  state: z.string(),
+  stopReason: z.string().nullish().catch(undefined),
+  background: z.array(z.unknown()).nullish().catch(undefined),
+});
+
+/** Only display metadata and work state cross the child-session boundary. */
+export class ChildProgress {
+  private readonly titles = new Map<string, string>();
+
+  association(update: {
+    sessionId: string;
+    title?: string | null;
+    state?: { state: string } | null;
+  }): AcpUpdate {
+    if (update.title !== undefined) {
+      if (update.title) this.titles.set(update.sessionId, progressSummary(update.title));
+      else this.titles.delete(update.sessionId);
+    }
+    const progress: Extract<AcpUpdate, { type: "tool" }> = {
+      type: "tool",
+      toolCallId: childId(update.sessionId, "session", update.sessionId),
+      created: false,
+      kind: "subagent",
+      title: this.title(update.sessionId),
+    };
+    const parsed = childState.safeParse(update.state);
+    const state = parsed.success ? parsed.data : undefined;
+    if (update.state === null) progress.status = "pending";
+    else if (state?.state === "running" || (state?.state === "idle" && state.background?.length))
+      progress.status = "in_progress";
+    else if (state?.state === "requires_action") progress.status = "paused";
+    else if (state?.state === "unknown") progress.status = "pending";
+    else if (state?.state === "idle") {
+      if (state.stopReason === "end_turn") progress.status = "completed";
+      else if (state.stopReason === "cancelled") progress.status = "cancelled";
+      else if (state.stopReason === "error") progress.status = "failed";
+      else progress.status = "paused";
+    }
+    return progress;
+  }
+
+  update(sessionId: string, update: AcpUpdate | undefined): AcpUpdate | undefined {
+    if (update?.type === "tool") {
+      const progress: Extract<AcpUpdate, { type: "tool" }> = {
+        type: "tool",
+        toolCallId: childId(sessionId, "tool", update.toolCallId),
+        created: update.created,
+        // Keep attribution intact when the transcript derives the display label.
+        kind: "other",
+        title: `${this.title(sessionId)} · ${toolCallLabel({ kind: update.kind ?? undefined, input: {} })}`,
+      };
+      if (update.status) progress.status = update.status;
+      return progress;
+    }
+    if (update?.type === "plan") {
+      const plan = { ...update.plan, id: childId(sessionId, "plan", update.plan.id) };
+      if (plan.steps.length || plan.summary)
+        plan.summary = `${this.title(sessionId)}${plan.summary ? ` · ${plan.summary}` : ""}`;
+      return { type: "plan", plan };
+    }
+    return undefined;
+  }
+
+  private title(sessionId: string) {
+    const title = this.titles.get(sessionId);
+    return title ? `Subagent · ${title}` : `Subagent · ${progressSummary(sessionId)}`;
+  }
+}

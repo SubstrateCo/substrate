@@ -96,3 +96,22 @@ export function updateV1(update: SessionUpdate): AcpUpdate | undefined {
       return undefined;
   }
 }
+
+/** Child messages, tool arguments/results, paths and metadata are not parent output. */
+export function childUpdateV1(update: SessionUpdate): AcpUpdate | undefined {
+  if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update")
+    return {
+      type: "tool",
+      toolCallId: update.toolCallId,
+      created: update.sessionUpdate === "tool_call",
+      kind: update.kind,
+      status: update.status ?? undefined,
+    };
+  if (
+    update.sessionUpdate === "plan" ||
+    update.sessionUpdate === "plan_update" ||
+    update.sessionUpdate === "plan_removed"
+  )
+    return updateV1(update);
+  return undefined;
+}

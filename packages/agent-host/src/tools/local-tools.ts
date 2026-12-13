@@ -26,7 +26,7 @@ export type LocalToolTurn = Pick<
   | "threadId"
   | "reflection"
 > &
-  Partial<Pick<LiveTurn, "stopping" | "handoff" | "isolated" | "items">>;
+  Partial<Pick<LiveTurn, "stopping" | "handoff" | "isolated" | "ownerRecovery" | "items">>;
 
 class ToolError extends Error {
   readonly code: string;
@@ -56,7 +56,17 @@ export function createLocalTools(
     const live = liveTurn(request);
     const keeper = live.session.kind === "memory";
     const restricted = live.kind === "unattended" || live.isolated;
-    if (restricted && !keeper && !(live.handoff && request.tool === "save_handoff")) {
+    const recoverySearch =
+      live.ownerRecovery === true &&
+      live.kind === "interactive" &&
+      request.tool === "search_memory";
+    const restrictedMemory = restricted && !keeper && !recoverySearch;
+    if (restrictedMemory && request.tool === "search_memory")
+      throw new ToolError(
+        "FORBIDDEN",
+        "Memory search is not available in unattended or isolated turns. Use only the context supplied to this turn.",
+      );
+    if (restrictedMemory && !(live.handoff && request.tool === "save_handoff")) {
       const note = request.tool === "remember" && mcpTools.remember.input.parse(request.input);
       const scoped =
         note &&
@@ -84,17 +94,16 @@ export function createLocalTools(
     if (request.tool !== "save_handoff") {
       if (keeper !== (request.tool === "update_memory"))
         throw new ToolError("FORBIDDEN", "This memory tool is not available in this folder.");
-      const entries =
-        restricted && !keeper
-          ? []
-          : yield* runtimeCall(() =>
-              context.store.memories.list(
-                context.organizationId,
-                live.userAgentId,
-                undefined,
-                context.now(),
-              ),
-            );
+      const entries = restrictedMemory
+        ? []
+        : yield* runtimeCall(() =>
+            context.store.memories.list(
+              context.organizationId,
+              live.userAgentId,
+              undefined,
+              context.now(),
+            ),
+          );
       liveTurn(request);
       if (request.tool === "search_memory")
         return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));

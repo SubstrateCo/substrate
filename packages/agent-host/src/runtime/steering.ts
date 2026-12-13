@@ -52,6 +52,7 @@ export function createSteering(
           turnId: state.turnId,
           inputId: itemId,
           text,
+          submissionId: `${state.turnId}:${state.attempt}:${itemId}`,
         }),
       ),
     );

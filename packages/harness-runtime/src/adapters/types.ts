@@ -1,7 +1,9 @@
 import type {
   AdapterCapabilities,
   HarnessAgent,
+  HarnessCancellationTarget,
   HarnessEventBody,
+  HarnessSessionInspection,
   InterruptReceipt,
   McpTransport,
   TurnInput,
@@ -42,6 +44,8 @@ export type ResolvedMcpServer =
 
 export interface AdapterContext {
   log?: AcpDiagnosticLog;
+  /** Explicit history resynchronization for a resumed session. */
+  replayFrom?: "start";
   model?: HarnessAgent["model"];
   directory: string;
   /**
@@ -74,8 +78,11 @@ export interface NativeAdapter {
   readonly nativeSessionId: string;
   /** Resolves when the native turn ends. Events stream through AdapterContext.emit meanwhile. */
   turn(input: TurnInput, options: TurnOptions): Promise<TurnResult>;
-  steer?(input: { inputId: string; text: string }): Promise<void>;
+  steer?(input: { inputId: string; text: string; submissionId?: string }): Promise<void>;
   compact?(): Promise<void>;
+  /** Read-only, on-demand native status and timeline positions. */
+  inspect?(): Promise<HarnessSessionInspection>;
+  cancelWork?(target: HarnessCancellationTarget): Promise<void>;
   interrupt(): Promise<InterruptReceipt>;
   /** The host has checked that the response is JSON. The adapter parses its shape. */
   respond(requestId: string, response: JsonValue | undefined): Promise<void>;
@@ -92,8 +99,10 @@ export interface SessionAdapter {
   readonly capabilities: AdapterCapabilities;
   readonly nativeSessionId: string;
   turn(input: TurnInput, options: TurnOptions): Lifecycle<TurnResult>;
-  steer?(input: { inputId: string; text: string }): Lifecycle<void>;
+  steer?(input: { inputId: string; text: string; submissionId?: string }): Lifecycle<void>;
   compact?(): Lifecycle<void>;
+  inspect?(): Lifecycle<HarnessSessionInspection>;
+  cancelWork?(target: HarnessCancellationTarget): Lifecycle<void>;
   interrupt(): Lifecycle<InterruptReceipt>;
   respond(requestId: string, response: JsonValue | undefined): Lifecycle<void>;
   disconnect(): Lifecycle<void>;

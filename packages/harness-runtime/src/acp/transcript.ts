@@ -96,6 +96,13 @@ export class AcpTranscript {
       state.shown = shown;
       this.context.emit(progress, this.scope());
     }
+    // Exposed children can return to running after an idle snapshot.
+    if (
+      update.status === "pending" ||
+      update.status === "in_progress" ||
+      update.status === "paused"
+    )
+      state.finished = false;
     if (
       (update.status === "completed" ||
         update.status === "failed" ||

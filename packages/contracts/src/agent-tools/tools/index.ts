@@ -7,6 +7,7 @@ export {
   type McpInput,
   type McpOutput,
   type ServerToolName,
+  type LocalToolName,
 } from "./registry.ts";
 export { contactDetailActions } from "./contacts.ts";
 export { fileTextPage } from "./files.ts";

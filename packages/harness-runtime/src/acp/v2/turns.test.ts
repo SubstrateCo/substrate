@@ -6,7 +6,99 @@ import { Effect, Fiber, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { rejects } from "node:assert/strict";
 
-const { quietGraceMs } = runtimeLimits.acp;
+const { quietGraceMs, insertionGraceMs } = runtimeLimits.acp;
+
+test("a duplicate receipt reuses the observed stop reason without requiring a second idle or billing twice", async () => {
+  const turns = new SessionTurns(() => {});
+  const send = async () => ({ messageId: "same" });
+  const first = Effect.runPromise(turns.runPrompt(send, true));
+  turns.onUserMessage("same");
+  turns.onState({ state: "running" });
+  turns.onState({
+    state: "idle",
+    stopReason: "max_tokens",
+    usage: { totalTokens: 9, inputTokens: 7, outputTokens: 2 },
+  });
+  expect(await first).toMatchObject({ stopReason: "max_tokens", usage: { totalTokens: 9 } });
+  expect(await Effect.runPromise(turns.runPrompt(send, true))).toEqual({
+    stopReason: "max_tokens",
+    duplicate: true,
+  });
+});
+
+test("a retained receipt without evidence of execution cannot turn a resume snapshot into success", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurns(() => {});
+      turns.resume();
+      turns.onState({ state: "idle", stopReason: "end_turn" });
+      const done = yield* turns
+        .runPrompt(async () => ({ messageId: "retained" }), true)
+        .pipe(Effect.result, Effect.forkChild({ startImmediately: true }));
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust(insertionGraceMs + 1);
+      const outcome = yield* Fiber.join(done);
+      expect(Result.isFailure(outcome) && outcome.failure.message).toContain("unknown");
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("a confirmed new insertion can wait for a busy agent to start work", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurns(() => {});
+      turns.resume();
+      const done = yield* turns
+        .runPrompt(async () => ({ messageId: "new" }), true)
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      turns.onUserMessage("new");
+      yield* TestClock.adjust(insertionGraceMs * 2);
+      expect(done.pollUnsafe()).toBeUndefined();
+      turns.onState({ state: "running" });
+      turns.onState({ state: "idle", stopReason: "end_turn" });
+      expect(yield* Fiber.join(done)).toEqual({ stopReason: "end_turn" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("a resumed prompt accepts a late message update after the receipt and terminal idle", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurns(() => {});
+      turns.resume();
+      const done = yield* turns
+        .runPrompt(async () => ({ messageId: "new" }), true)
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* TestClock.adjust(1);
+      turns.onState({ state: "running" });
+      turns.onState({ state: "idle", stopReason: "end_turn" });
+      turns.onUserMessage("new");
+      expect(yield* Fiber.join(done)).toEqual({ stopReason: "end_turn" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test.each(["receipt", "message"])(
+  "a fast run ending before both acknowledgements keeps its idle when the %s arrives first",
+  (first) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const turns = new SessionTurns(() => {});
+        turns.resume();
+        turns.onState({ state: "idle" });
+        const answer = Promise.withResolvers<PromptResponse>();
+        const done = yield* turns
+          .runPrompt(() => answer.promise, true)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        turns.onState({ state: "running" });
+        turns.onState({ state: "idle", stopReason: "max_tokens" });
+        if (first === "message") turns.onUserMessage("late");
+        answer.resolve({ messageId: "late" });
+        yield* TestClock.adjust(1);
+        if (first === "receipt") turns.onUserMessage("late");
+        yield* TestClock.adjust(insertionGraceMs);
+        expect(done.pollUnsafe()).toBeDefined();
+        expect(yield* Fiber.join(done)).toMatchObject({ stopReason: "max_tokens" });
+      }).pipe(Effect.provide(TestClock.layer())),
+    ),
+);
 
 test("an auth rejection is recoverable and releases the failed turn for retry", async () => {
   const turns = new SessionTurns(() => {});
@@ -149,21 +241,22 @@ test("a steer sent during the follow-up wait keeps the turn open until the steer
     }).pipe(Effect.provide(TestClock.layer())),
   ));
 
-test("a repeated idle does not replace the foreground stop reason", async () => {
-  const turns = new SessionTurns(() => {});
-  const done = Effect.runPromise(turns.runPrompt(async () => ({ messageId: "u1" })));
-  turns.onUserMessage("u1");
-  await Bun.sleep(0);
-  turns.onState({ state: "running" });
-  turns.onState({
-    state: "idle",
-    stopReason: "end_turn",
-    background: [{ type: "subagent", sessionId: "child-1" }],
-  });
-  turns.onState({ state: "idle", stopReason: "max_tokens", background: [] });
-  turns.cancel();
-  expect(await done).toEqual({ stopReason: "end_turn" });
-});
+test("a repeated idle does not replace the foreground stop reason", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurns(() => {});
+      const done = yield* startPrompt(turns);
+      turns.onState({ state: "running" });
+      turns.onState({
+        state: "idle",
+        stopReason: "end_turn",
+        background: [{ type: "subagent", sessionId: "child-1" }],
+      });
+      turns.onState({ state: "idle", stopReason: "max_tokens", background: [] });
+      yield* TestClock.adjust(quietGraceMs);
+      expect(yield* Fiber.join(done)).toEqual({ stopReason: "end_turn" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
 
 test("a background follow-up ends at its own idle without a second grace period", async () => {
   const turns = new SessionTurns(() => {});

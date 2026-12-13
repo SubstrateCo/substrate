@@ -149,7 +149,11 @@ test("server tools reach the workspace API and local tools the desktop, with the
     data: { items: [], nextCursor: null },
   });
   const input = { archived: "active", limit: 25 };
-  expect(await tools.call({ ...scope, tool: "list_projects", input })).toEqual({
+  const binding = tools.bind({ ...turn, localTools: ["remember"] }, turn.turnId);
+  expect(tools.available?.("search_memory", binding)).toBe(false);
+  expect(tools.available?.("remember", binding)).toBe(true);
+  expect(tools.available?.("list_projects", binding)).toBe(true);
+  expect(await tools.call({ ...scope, binding, tool: "list_projects", input })).toEqual({
     success: true,
     data: { items: [], nextCursor: null },
   });
@@ -294,7 +298,8 @@ test("an upload that fails for another reason is not reported as bad input", asy
 
 test("error hints tell the agent when to stop instead of retrying", () => {
   const { tools } = provider();
-  expect(tools.errorHint("FORBIDDEN")).toContain("start a new run");
+  expect(tools.errorHint("UNAUTHENTICATED")).toContain("sign in");
+  expect(tools.errorHint("FORBIDDEN")).not.toMatch(/sign in|start a new run/i);
   expect(tools.errorHint("APP_DISABLED")).toContain("Do not retry");
   expect(tools.errorHint("APPROVAL_PENDING")).toContain("Do not retry or work around it");
   expect(tools.errorHint("NO_TURN")).toContain("only while a turn is running");

@@ -119,6 +119,8 @@ export interface ToolProvider<Binding = unknown> {
   describe(tool: string): ToolDescriptor | undefined;
   /** Validates a turn command's context for the turn. Throws when it does not belong to it. */
   bind(context: JsonValue, turnId: string): Binding;
+  /** Further restricts leased tools for a bound turn, including discovery and execution. */
+  available?(tool: string, binding: Binding): boolean;
   /** Runs one call. A thrown error reaches the agent as an unavailable operation. */
   call(call: ToolCall<Binding>): Promise<ToolCallResult>;
   outputPolicy(tool: string): ToolOutputPolicy;

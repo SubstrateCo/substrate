@@ -1,6 +1,7 @@
 export { startupInstructions } from "./defaults.ts";
 export { startupSkillIds, startupSkills } from "./skills/registry.ts";
 export { turnContextSchema, type TurnContext, type TurnPlace } from "./turn-context.ts";
+export { toolBindingSchema, type ToolBinding } from "./tool-binding.ts";
 export {
   POLICY_ROTATE_BELOW,
   POLICY_VERSION,

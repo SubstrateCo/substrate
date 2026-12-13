@@ -107,6 +107,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       .pipe(Scope.provide(lifecycle.credentials));
     const context: AdapterContext = {
       log,
+      replayFrom: command.replayFrom,
       authChanged: () => {
         if (!options.isDisposed() && lifecycle.state !== "closing")
           options.authChanged(agent.harness);
@@ -137,6 +138,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
         ...diagnosticError(error),
         nativeSessionId: command.nativeSessionId,
       });
+      if (command.replayFrom) return yield* Effect.fail(connection.failure);
       if (command.requireResume)
         return yield* Effect.fail(
           new HarnessError("resume-failed", "The native session could not be resumed.", {
