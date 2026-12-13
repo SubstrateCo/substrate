@@ -5,6 +5,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useId, useState } from "react";
 
+import { ExecutionLimitFields } from "./execution-limit-fields";
 import { InstructionsField } from "./instructions-field";
 import { ModelPicker } from "@/components/agents/model-picker/model-picker";
 import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
@@ -22,7 +23,7 @@ import {
 } from "@/components/layout/settings-section";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { agentFields } from "@/lib/agents/agent-fields";
+import { agentFields, limitsChanged } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
 
@@ -44,6 +45,7 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
     (values.memoryModel ?? undefined) !== (saved.memoryModel ?? undefined) ||
     values.instructions !== saved.instructions ||
     values.maxConcurrentTurns !== saved.maxConcurrentTurns ||
+    limitsChanged(values.executionLimits, saved.executionLimits) ||
     (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
   );
 }
@@ -114,6 +116,7 @@ export function AgentForm({
   const defaultValues: SaveAgentInput = {
     ...savedAgentInput(agent, {}),
     memoryModel: agent.memoryModel,
+    executionLimits: agent.executionLimits,
   };
   const form = useForm({
     defaultValues,
@@ -158,7 +161,7 @@ export function AgentForm({
             />
             <UnsavedChangesGuard
               dirty={dirty}
-              description="Your changes to this agent’s name, runtime, model, or instructions aren’t saved."
+              description="Your changes to this agent’s settings aren’t saved."
               name={`Agent settings: ${agent.name}`}
               shouldBlock={({ next }) =>
                 next.routeId !== "/_authenticated/_frame/_workspace/agents" ||
@@ -311,6 +314,16 @@ export function AgentForm({
                     )}
                   </form.Field>
                 </SettingsDetail>
+                <form.Field name="executionLimits">
+                  {(field) => (
+                    <ExecutionLimitFields
+                      limits={field.state.value ?? agent.executionLimits}
+                      onChange={field.handleChange}
+                      onBlur={field.handleBlur}
+                      disabled={busy}
+                    />
+                  )}
+                </form.Field>
               </fieldset>
             </SettingsCard>
           </div>

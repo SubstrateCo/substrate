@@ -207,6 +207,7 @@ export function FilesWorkspace({
           </div>
         )}
         <PageHeader
+          mobileSearch
           title={title}
           actions={
             <>

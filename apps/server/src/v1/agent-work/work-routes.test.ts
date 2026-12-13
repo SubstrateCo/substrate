@@ -44,6 +44,7 @@ test("each turn and item command reaches its own repository command with the pat
     "/turns/:id/dismiss": "dismissTurn",
     "/turns/:id/start-fresh": "startFresh",
     "/items/:id/send-now": "sendNow",
+    "/items/:id/continue": "continueItem",
     "/items/:id/resend": "resendItem",
     "/items/:id/discard": "discardItem",
     "/items/:id/cancel-wake": "cancelWake",

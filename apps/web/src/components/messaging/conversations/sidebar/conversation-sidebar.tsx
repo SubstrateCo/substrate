@@ -186,6 +186,7 @@ export function ConversationSidebar({
         className="max-md:bg-surface"
       >
         <PageSidebarHeader
+          mobileSearch
           className="max-md:pointer-coarse:[&_button[data-size^=icon]]:size-11"
           title={archived ? "Archived channels" : title}
           leading={
@@ -238,7 +239,7 @@ export function ConversationSidebar({
           </PageSidebarContent>
         )}
         {mobile && showList && !archived && (
-          <div role="group" aria-label="Chat views" className="flex gap-1 px-3 py-1">
+          <div role="group" aria-label="Chat views" className="grid grid-cols-3 gap-1 px-3 py-1">
             {(["All", "Unread", "Recent"] as const).map((name) => (
               <Button
                 key={name}

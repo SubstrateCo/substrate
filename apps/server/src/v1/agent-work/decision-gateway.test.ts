@@ -69,6 +69,25 @@ test("one decision across all candidates keeps conversation data out of system i
   });
 });
 
+test("a continuation keeps the recipient and the existing goal", async () => {
+  const model = mockDecision("continue_agent_1");
+  expect(await Effect.runPromise(decideAddressee(model, packet))).toMatchObject({
+    decision: "selected",
+    target: 1,
+    continuation: true,
+  });
+});
+
+test("joint continuations require an explicitly named group", async () => {
+  const model = mockDecision("continue_multiple");
+  expect((await Effect.runPromise(decideAddressee(model, packet))).target).toBeNull();
+  const joint = { ...packet, named: [0, 1], reply: "Editor and Planner, both keep going." };
+  expect(await Effect.runPromise(decideAddressee(model, joint))).toMatchObject({
+    target: "multiple",
+    continuation: true,
+  });
+});
+
 for (const [scenario, output] of [
   ["unclear reply", "uncertain"],
   ["unknown index", "agent_2"],

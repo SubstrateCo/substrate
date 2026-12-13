@@ -6,6 +6,31 @@ const id = z.uuid();
 const name = z.string().trim().min(1).max(200);
 /** Null allows unlimited parallel sessions. */
 const concurrentTurns = z.int32().positive().nullable();
+const count = z.int32().positive().nullable();
+export const executionLimits = z
+  .strictObject({
+    starts: count,
+    tools: count,
+    minutes: z.int().positive().max(35_791).nullable(),
+    proposals: count,
+    reviewedProposals: count,
+  })
+  .refine(
+    ({ proposals, reviewedProposals }) =>
+      reviewedProposals === null || (proposals !== null && reviewedProposals >= proposals),
+    {
+      path: ["reviewedProposals"],
+      message: "The total after approvals must be at least the initial limit.",
+    },
+  );
+export type ExecutionLimits = z.infer<typeof executionLimits>;
+export const defaultExecutionLimits = {
+  starts: 24,
+  tools: 128,
+  minutes: 60,
+  proposals: 4,
+  reviewedProposals: 8,
+} satisfies ExecutionLimits;
 /** Optional apps whose Substrate skill and tools an agent can go without. */
 export const agentOptionalAppIds = ["tasks", "crm"] as const;
 export type AgentOptionalAppId = (typeof agentOptionalAppIds)[number];
@@ -23,6 +48,7 @@ export const saveAgentInput = z.strictObject({
   model: z.string().trim().min(1).max(500).optional(),
   memoryModel: z.string().trim().min(1).max(500).optional(),
   maxConcurrentTurns: concurrentTurns.default(3),
+  executionLimits: executionLimits.optional(),
   enabled: z.boolean(),
   /** Apps whose Substrate skill and tools the agent does not get, even when they are enabled. */
   disabledApps: disabledApps.default([]),
@@ -58,6 +84,7 @@ const agentConfiguration = z.object({
   model: z.string().optional(),
   memoryModel: z.string().optional(),
   maxConcurrentTurns: concurrentTurns,
+  executionLimits,
   enabled: z.boolean(),
   disabledApps: z.array(z.enum(agentOptionalAppIds)),
   substrateGuide: z.boolean(),

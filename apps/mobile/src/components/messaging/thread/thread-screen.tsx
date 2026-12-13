@@ -5,7 +5,7 @@ import { Composer } from "../composer/composer";
 import { ProfileSheet } from "../conversation/profile-sheet";
 import { MessageItem, type MessageNavigation } from "../messages/message-item";
 import { MessageTimeline } from "../messages/message-timeline";
-import { keyboardBehavior } from "../shared/keyboard";
+import { keyboardBehavior, keyboardScreenStyle } from "../shared/keyboard";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -75,7 +75,7 @@ export function ThreadScreen({
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top", "bottom"]} testID="thread-screen">
       <KeyboardAvoidingView
-        className="flex-1"
+        style={keyboardScreenStyle}
         behavior={keyboardBehavior}
         keyboardVerticalOffset={insets.top}
       >

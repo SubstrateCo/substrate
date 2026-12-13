@@ -1,22 +1,26 @@
 import { useMatches } from "@tanstack/react-router";
 
-import type { ReactNode, Ref } from "react";
+import type { Ref } from "react";
 
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import { Search } from "lucide-react";
 
-/** Workspace controls stay in reach without adding a sixth phone tab. */
-export function MobileWorkspaceHeader({
-  activityRef,
-  switcher,
-  searchable,
-}: {
-  activityRef?: Ref<HTMLDivElement>;
-  switcher: ReactNode;
-  searchable: boolean;
-}) {
+export function MobileWorkspaceSearch() {
   const search = useWorkspaceSearch();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Search workspace"
+      onClick={() => search.openSearch("all")}
+    >
+      <Search aria-hidden="true" />
+    </Button>
+  );
+}
+
+export function MobileWorkspaceHeader({ activityRef }: { activityRef?: Ref<HTMLElement> }) {
   // The URL can change while the previous app is still visible. Follow the rendered pane.
   const focused = useMatches({
     select: (matches) => {
@@ -36,22 +40,9 @@ export function MobileWorkspaceHeader({
   if (focused) return null;
   return (
     <header
+      ref={activityRef}
       data-slot="mobile-workspace-header"
-      className="flex shrink-0 items-center gap-2 border-b bg-surface px-3 py-1"
-    >
-      <div className="min-w-0 flex-1 [&>div]:max-w-full">{switcher}</div>
-      <div ref={activityRef} className="shrink-0 empty:hidden" />
-      {searchable && (
-        <Button
-          variant="ghost"
-          size="selection"
-          aria-label="Search workspace"
-          onClick={() => search.openSearch("all")}
-        >
-          <Search aria-hidden="true" />
-          Search
-        </Button>
-      )}
-    </header>
+      className="flex h-12 shrink-0 items-center justify-center border-b bg-surface empty:hidden"
+    />
   );
 }

@@ -1,4 +1,4 @@
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -19,6 +19,7 @@ const agent: AgentConfiguration = {
   disabledApps: [],
   substrateGuide: true,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 };

@@ -57,6 +57,8 @@ export const getTurn = ({
   );
 
 export type TurnCommand = "stop" | "retry" | "dismiss" | "start-fresh";
+export type ItemCommand = "send-now" | "continue" | "resend" | "discard" | "cancel-wake";
+
 export const decideCollaboration = ({
   data: { rootId, organizationId, revision, action },
   signal,
@@ -70,7 +72,6 @@ export const decideCollaboration = ({
       { init: { signal } },
     ),
   );
-export type ItemCommand = "send-now" | "resend" | "discard" | "cancel-wake";
 
 export const runTurnCommand = ({
   data: { turnId: id, command, organizationId },

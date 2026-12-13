@@ -16,6 +16,7 @@ import { decideCollaboration } from "./owner/collaboration";
 import {
   cancelWakeItem,
   discardItem,
+  continueItem,
   dismissTurn,
   newTopic,
   ownedItem,
@@ -107,6 +108,10 @@ export function createAgentWorkReadRepository(
     startFresh: turnCommand((tx, scope, id) => startFresh(tx, scope, id)),
     async sendNow(itemId: string): Promise<AgentItemCommandResult> {
       return itemResult(itemId, await sendNow(db, identity, itemId));
+    },
+    async continueItem(itemId: string): Promise<AgentItemCommandResult> {
+      await continueItem(db, identity, itemId);
+      return itemResult(itemId, null);
     },
     async resendItem(itemId: string): Promise<AgentItemCommandResult> {
       await resendItem(db, identity, itemId);

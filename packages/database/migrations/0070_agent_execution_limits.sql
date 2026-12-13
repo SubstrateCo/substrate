@@ -1,0 +1,1 @@
+ALTER TABLE "user_agents" ADD COLUMN "execution_limits" jsonb DEFAULT '{"starts":24,"tools":128,"minutes":60,"proposals":4,"reviewedProposals":8}'::jsonb NOT NULL;

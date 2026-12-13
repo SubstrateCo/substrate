@@ -86,19 +86,12 @@ export function DirectMessageCreateMenu({
         <PopoverTrigger asChild>
           <Button
             ref={trigger}
-            size={onNewChannel ? "selection" : "icon-xs"}
+            size={onNewChannel ? "icon-sm" : "icon-xs"}
             variant="ghost"
             className={onNewChannel ? undefined : sectionActionClass}
             aria-label="New message"
           >
-            {onNewChannel ? (
-              <>
-                <Plus />
-                New message
-              </>
-            ) : (
-              <Plus />
-            )}
+            <Plus aria-hidden="true" />
           </Button>
         </PopoverTrigger>
       </ActionTooltip>

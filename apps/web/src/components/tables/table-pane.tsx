@@ -224,6 +224,7 @@ export function TablePane({
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4" aria-label={table.name}>
       <PageHeader
+        mobileSearch
         title={table.name}
         description={rowCountCaption(table.rowCount)}
         actions={

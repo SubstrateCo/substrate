@@ -1,8 +1,15 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../../errors";
-import { agentTurns, agentWorkItems, messagingMessages, notifications } from "../../../schema";
+import {
+  agentTurns,
+  agentWorkItems,
+  messagingMessages,
+  notifications,
+  userAgents,
+} from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { insertTurn, threadTurn } from "../../../testing/agent-work/turns";
@@ -114,6 +121,30 @@ test("a same-owner handoff and callback wake exactly their targets without anoth
   const [callback] = await x.claim();
   expect(callback?.turn.userAgentId).toBe(x.agent.agentId);
   expect((await x.turnRow(callback!.turn.id)).collaborationRootTurnId).toBe(x.turnId);
+});
+
+test("peer tools respect the root agent's current limit and roll back rejected charges", async () => {
+  const x = await fixture();
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review`);
+  await x.finish(x.turnId);
+  const [claim] = await x.claim();
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  const peer = await x.turnRow(claim!.turn.id);
+  const setTools = (tools: number | null) =>
+    f.db
+      .update(userAgents)
+      .set({ executionLimits: { ...defaultExecutionLimits, tools } })
+      .where(eq(userAgents.id, x.agent.agentId));
+  const charge = () => x.run((tx) => chargeTool(tx, peer.sessionId, false, false, x.turnId));
+  await setTools(1);
+  await charge();
+  expect(await rejection(charge())).toBeInstanceOf(ConflictError);
+  expect((await x.turnRow(peer.id)).goalToolCalls).toBe(1);
+  await setTools(null);
+  await charge();
+  expect((await x.turnRow(x.turnId)).goalToolCalls).toBe(2);
 });
 
 test("missing provenance, foreign owners and quoted mentions cannot delegate work", async () => {

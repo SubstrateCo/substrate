@@ -1,5 +1,5 @@
 {
-  "id": "a3d4a2cf-080b-4d81-8b54-82c142f97ea2",
+  "id": "3031d8d3-c785-4099-958b-d1c3263c01cf",
   "prevId": "c8c44144-bd13-4f78-b24b-d8d8e8a3ee9c",
   "version": "7",
   "dialect": "postgresql",
@@ -2137,6 +2137,13 @@
           "primaryKey": false,
           "notNull": false,
           "default": 3
+        },
+        "execution_limits": {
+          "name": "execution_limits",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{\"starts\":24,\"tools\":128,\"minutes\":60,\"proposals\":4,\"reviewedProposals\":8}'::jsonb"
         },
         "avatar_code": {
           "name": "avatar_code",
@@ -9971,46 +9978,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "collaboration_root_turn_id": {
-          "name": "collaboration_root_turn_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "collaboration_state": {
-          "name": "collaboration_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "collaboration_steps": {
-          "name": "collaboration_steps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "collaboration_limit": {
-          "name": "collaboration_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 10
-        },
-        "collaboration_deliveries": {
-          "name": "collaboration_deliveries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "collaboration_revision": {
-          "name": "collaboration_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "report_sent": {
           "name": "report_sent",
           "type": "boolean",
@@ -10195,22 +10162,6 @@
         }
       },
       "indexes": {
-        "agent_turns_collaboration_idx": {
-          "name": "agent_turns_collaboration_idx",
-          "columns": [
-            {
-              "expression": "collaboration_root_turn_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"agent_turns\".\"collaboration_root_turn_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "agent_turns_goal_idx": {
           "name": "agent_turns_goal_idx",
           "columns": [
@@ -10369,21 +10320,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "agent_turns_collaboration_fk": {
-          "name": "agent_turns_collaboration_fk",
-          "tableFrom": "agent_turns",
-          "tableTo": "agent_turns",
-          "columnsFrom": [
-            "organization_id",
-            "collaboration_root_turn_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "agent_turns_goal_fk": {
           "name": "agent_turns_goal_fk",
           "tableFrom": "agent_turns",
@@ -10507,12 +10443,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "collaboration_root_turn_id": {
-          "name": "collaboration_root_turn_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "source": {
           "name": "source",
           "type": "text",
@@ -10604,22 +10534,6 @@
         }
       },
       "indexes": {
-        "agent_work_items_collaboration_idx": {
-          "name": "agent_work_items_collaboration_idx",
-          "columns": [
-            {
-              "expression": "collaboration_root_turn_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"agent_work_items\".\"collaboration_root_turn_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "agent_work_items_goal_idx": {
           "name": "agent_work_items_goal_idx",
           "columns": [
@@ -10659,12 +10573,6 @@
             },
             {
               "expression": "coalesce(\"goal_turn_id\", \"session_id\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "coalesce(\"collaboration_root_turn_id\", \"session_id\")",
               "asc": true,
               "isExpression": true,
               "nulls": "last"
@@ -10827,21 +10735,6 @@
             "organization_id",
             "entity_id",
             "user_agent_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "agent_work_items_collaboration_fk": {
-          "name": "agent_work_items_collaboration_fk",
-          "tableFrom": "agent_work_items",
-          "tableTo": "agent_turns",
-          "columnsFrom": [
-            "organization_id",
-            "collaboration_root_turn_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"

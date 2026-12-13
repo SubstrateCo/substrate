@@ -344,6 +344,7 @@ export function admitSubscriptionMatches(
 type MatchOptions = {
   addressedAgents?: ReadonlySet<string>;
   directActors?: ReadonlySet<string>;
+  newRequest?: boolean;
   renewAutomatic?: boolean;
 };
 
@@ -486,6 +487,7 @@ function groupDeliveries(
       const trigger: SubscriptionTrigger = {
         type: "subscription",
         addressed: options.directActors?.has(subscription.agentActorEntityId),
+        newRequest: options.newRequest,
         observationSuppressed:
           subscription.automaticSlot === null &&
           subscription.scope !== "responsible" &&

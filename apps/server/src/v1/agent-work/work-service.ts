@@ -23,7 +23,7 @@ import type { z } from "zod";
 
 type Repository = WorkspaceScope["repositories"]["agentWork"];
 type TurnCommand = "stopTurn" | "retryTurn" | "dismissTurn" | "startFresh";
-type ItemCommand = "sendNow" | "resendItem" | "discardItem" | "cancelWake";
+type ItemCommand = "sendNow" | "continueItem" | "resendItem" | "discardItem" | "cancelWake";
 
 export function createWorkService({
   publish,

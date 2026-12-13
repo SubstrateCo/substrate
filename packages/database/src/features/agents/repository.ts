@@ -20,6 +20,7 @@ import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
 import { discardInferredReplies, discardObservations } from "../agent-work/admission/activity";
 import { endMovedLeasesEffect } from "../agent-work/host/leases/lease";
+import { refreshLimitWarnings } from "../agent-work/owner/execution-limits";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { failWork, runWorkflow, step } from "../agent-work/workflow";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
@@ -39,6 +40,7 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
     disabledApps: row.disabledApps,
     substrateGuide: row.substrateGuide,
     maxConcurrentTurns: row.maxConcurrentTurns,
+    executionLimits: row.executionLimits,
   };
   if (row.model !== null) result.model = row.model;
   if (row.memoryModel !== null) result.memoryModel = row.memoryModel;
@@ -236,6 +238,7 @@ export function createAgentRepository(
         model: input.model ?? null,
         memoryModel: input.memoryModel ?? null,
         maxConcurrentTurns: input.maxConcurrentTurns,
+        executionLimits: input.executionLimits,
         enabled: input.enabled,
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,
@@ -255,9 +258,18 @@ export function createAgentRepository(
               ...getTableColumns(userAgents),
               previousName: sql<string>`old.name`,
               previousEnabled: sql<boolean>`old.enabled`,
+              limitsChanged: sql<boolean>`old.execution_limits is distinct from new.execution_limits`,
             });
           if (updated) {
-            const { previousName, previousEnabled, ...current } = updated;
+            const { previousName, previousEnabled, limitsChanged, ...current } = updated;
+            if (limitsChanged) {
+              effectsFor(db).hint({
+                audience: realtimeKeys.user(userId),
+                domain: "agent-work",
+                workOrganizationId: current.organizationId,
+              });
+              await refreshLimitWarnings(db, current.id);
+            }
             shown = previousName !== current.name || previousEnabled !== current.enabled;
             enabledChanged = previousEnabled !== current.enabled;
             row = current;

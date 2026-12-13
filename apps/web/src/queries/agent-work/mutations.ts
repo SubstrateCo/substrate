@@ -101,6 +101,9 @@ const itemCommand = (organizationId: string, command: ItemCommand) => (itemId: s
 export const useSendNow = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, itemCommand(organizationId, "send-now"));
 
+export const useContinueItem = (userId: string, organizationId: string) =>
+  useWorkAction(userId, organizationId, itemCommand(organizationId, "continue"));
+
 export const useResendItem = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, itemCommand(organizationId, "resend"));
 

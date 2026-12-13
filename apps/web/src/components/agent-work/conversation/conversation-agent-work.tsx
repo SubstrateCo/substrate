@@ -14,6 +14,7 @@ import {
   type AgentWorkRenderer,
 } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
+import { ExecutionLimit } from "./execution-limit";
 import { WorkspacePresence } from "./workspace-presence";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { requestPlacements, turnPlacements } from "@/lib/agent-work/conversation/placement";
@@ -81,6 +82,7 @@ export function ConversationAgentWork({
     if (!statusByAgent.has(status.userAgentId)) statusByAgent.set(status.userAgentId, status);
   const turns = work.data?.turns ?? [];
   const items = work.data?.items ?? [];
+  const limits = Map.groupBy(work.data?.executionLimits ?? [], (entry) => entry.anchorMessageId);
   const openRequests = new Map<string, AgentRequestView>();
   for (const request of requests.data ?? [])
     if (isOpenRequest(request) && !openRequests.has(request.turnId))
@@ -122,12 +124,19 @@ export function ConversationAgentWork({
 
     return {
       // oxlint-disable-next-line react/no-unstable-nested-components -- The slot calls this render callback directly; React never mounts it as a component.
-      work: (message) =>
-        cards.get(message.id)?.map((request) => (
+      work: (message) => [
+        ...(limits.get(message.id) ?? []).map((warning, index) => (
+          <ExecutionLimit
+            key={warning.owner?.itemId ?? `${warning.name}:${index}`}
+            warning={warning}
+          />
+        )),
+        ...(cards.get(message.id) ?? []).map((request) => (
           <div key={request.id} className="min-w-0 px-4 sm:pl-16">
             <RequestCard request={request} />
           </div>
         )),
+      ],
       status: (messageId) =>
         placements
           .get(messageId)
@@ -146,7 +155,7 @@ export function ConversationAgentWork({
         if (!turn) return null;
         return <WorkIndicator tone={turnTone(turn, openRequest(turn.id))} />;
       },
-      pendingKey: [...cards.keys()].sort().join("\n"),
+      pendingKey: [...cards.keys(), ...limits.keys()].sort().join("\n"),
       // Every value that `work`, `status`, `badge` and `mood` read for the message, so a message
       // whose values did not change keeps its slots as they are.
       view: (messageId) => {
@@ -160,7 +169,7 @@ export function ConversationAgentWork({
             onTranscript,
             ...placed.flatMap((entry) => [entry, openRequest(entry.id)]),
           ],
-          work: [organizationId, ...(cards.get(messageId) ?? [])],
+          work: [organizationId, ...(cards.get(messageId) ?? []), ...(limits.get(messageId) ?? [])],
         };
       },
     };

@@ -1,10 +1,13 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { registerDevice } from "../../../core/devices/repository";
-import { agentWorkItems, messagingMessages } from "../../../schema";
+import { AccessDeniedError, ConflictError } from "../../../errors";
+import { agentTurns, agentWorkItems, messagingMessages, userAgents } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
 import { createMessagingService } from "../../messaging/service";
 import { claimThreadReply } from "./messages/decision";
 import { routeMessage } from "./messages/router";
@@ -37,6 +40,65 @@ async function liveThreadTurn() {
   const passive = async () => (await x.items()).filter((item) => item.source === "thread_context");
   return { ...x, channel, root, claimed: claimed!, host, passive };
 }
+
+test("only the owner can release a held follow; a new request has its own budget", async () => {
+  const x = await liveThreadTurn();
+  await createMessagingService(f.db, x.agentIdentity).sendMessage(
+    x.channel.id,
+    "First draft",
+    x.root.id,
+  );
+  await x.host.finish(x.claimed.turn.id, {
+    attempt: 1,
+    status: "completed",
+    outcome: "replied",
+    error: null,
+    attentionReason: null,
+    interruption: null,
+    consumedItemIds: [],
+    stillQueuedItemIds: [],
+    usage: null,
+  });
+  const setStarts = (starts: number | null) =>
+    f.db
+      .update(userAgents)
+      .set({ executionLimits: { ...defaultExecutionLimits, starts } })
+      .where(eq(userAgents.id, x.agent.agentId));
+  await setStarts(1);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const bob = await ownerAgentWork(f.db, { userId: "bob", organizationId: f.orgA });
+  const message = await x.bob.sendMessage(x.channel.id, "Continue the draft", x.root.id);
+  const decision = await claimThreadReply(f.db);
+  await decision!.complete(0, new Date(), undefined, true);
+  const [held] = (await x.items()).filter((item) => item.source === "subscription_event");
+  const warning = { name: "Research", anchorMessageId: message.id };
+  expect((await bob.conversationWork(x.channel.id)).executionLimits).toEqual([warning]);
+  expect((await owner.conversationWork(x.channel.id)).executionLimits).toEqual([
+    { ...warning, owner: { itemId: held!.id, reason: "starts", limit: 1 } },
+  ]);
+  expect(await rejection(bob.continueItem(held!.id))).toBeInstanceOf(AccessDeniedError);
+  await f.db
+    .update(agentTurns)
+    .set({ collaborationState: "active", collaborationSteps: 10 })
+    .where(eq(agentTurns.id, x.claimed.turn.id));
+  expect((await owner.conversationWork(x.channel.id)).executionLimits).toBeUndefined();
+  expect(await rejection(owner.continueItem(held!.id))).toBeInstanceOf(ConflictError);
+  await owner.decideCollaboration(x.claimed.turn.id, 0, "continue");
+  const later = new Date(Date.now() + 120_000);
+  expect(await x.claim({}, later)).toEqual([]);
+  await setStarts(null);
+  expect((await owner.conversationWork(x.channel.id)).executionLimits).toBeUndefined();
+  await setStarts(1);
+  const next = await x.bob.sendMessage(x.channel.id, "Send a screenshot", x.root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
+  const [fresh] = await x.claim({}, later);
+  expect(fresh!.items.map((item) => item.sourceRef)).toMatchObject([{ messageIds: [next.id] }]);
+  await owner.continueItem(held!.id);
+  expect((await x.itemRow(held!.id)).goalTurnId).toBeNull();
+  expect((await bob.conversationWork(x.channel.id)).executionLimits).toBeUndefined();
+  expect(await rejection(owner.continueItem(held!.id))).toBeInstanceOf(ConflictError);
+  expect((await x.turnRow(x.claimed.turn.id)).goalStarts).toBe(1);
+});
 
 test("other people's and other agents' thread messages join the live thread turn as passive context", async () => {
   const x = await liveThreadTurn();

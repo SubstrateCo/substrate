@@ -1,3 +1,4 @@
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
 import type { Committed } from "@substrate/database";
 
 import { ServiceError } from "../../shared/service-result";
@@ -13,6 +14,7 @@ const input = {
   disabledApps: [],
   substrateGuide: true,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
 };
 
 test("agent reads and avatar changes use the resolved owner repository without a workspace", async () => {

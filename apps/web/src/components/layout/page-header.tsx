@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
+import { MobileWorkspaceControls } from "./mobile-workspace-controls";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -76,6 +77,7 @@ export function PageHeader({
   description,
   icon,
   actions,
+  mobileSearch,
   variant = "page",
   bordered = true,
   className,
@@ -85,12 +87,14 @@ export function PageHeader({
   description?: ReactNode;
   icon?: ReactNode;
   actions?: ReactNode;
+  mobileSearch?: boolean;
   variant?: NonNullable<VariantProps<typeof pageHeaderVariants>["variant"]>;
   bordered?: boolean;
   className?: string;
   leading?: ReactNode;
 }) {
   const page = variant === "page";
+  const search = useContext(MobileWorkspaceControls).search;
   return (
     <header
       data-slot="page-header"
@@ -110,7 +114,12 @@ export function PageHeader({
           <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
         )}
       </div>
-      {actions && <div className={pageHeaderActionsVariants({ variant })}>{actions}</div>}
+      {(actions || (mobileSearch && search)) && (
+        <div className={pageHeaderActionsVariants({ variant })}>
+          {mobileSearch && search}
+          {actions}
+        </div>
+      )}
     </header>
   );
 }

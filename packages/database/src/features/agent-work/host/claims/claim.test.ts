@@ -1,17 +1,17 @@
 import { inboxLaneAgingMs, sessionKeys } from "@substrate/contracts/agent-work";
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { registerDevice } from "../../../../core/devices/repository";
 import { agentTurns, userAgents, desktopDevices } from "../../../../schema";
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
-import { goalLimits } from "../../admission/goal-budget";
 import { finishHeldTurn, recoverHeldTurn, startTurn } from "../lifecycle/lifecycle";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("a timer shares the original token budget and cannot piggyback on a fresh owner request", async () => {
+test("a timer shares the original start budget and cannot piggyback on a fresh owner request", async () => {
   const x = await hostFixture(f);
   await x.alice.sendMessage(x.dm.id, "Investigate");
   const [first] = await x.claim();
@@ -27,11 +27,15 @@ test("a timer shares the original token budget and cannot piggyback on a fresh o
       error: null,
       attentionReason: null,
       interruption: null,
-      usage: { totalTokens: goalLimits.tokens },
+      usage: null,
       consumedItemIds: [],
       stillQueuedItemIds: [],
     }),
   );
+  await f.db
+    .update(agentTurns)
+    .set({ goalStarts: defaultExecutionLimits.starts })
+    .where(eq(agentTurns.id, id));
   expect(await x.claim()).toEqual([]);
   await x.alice.sendMessage(x.dm.id, "New goal");
   const fresh = await x.claim();

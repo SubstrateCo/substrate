@@ -6,12 +6,12 @@ import { Link } from "@tanstack/react-router";
 import { createContext, useContext, type ReactNode } from "react";
 
 import { EntityReference, type WorkspaceReference } from "../references/entity-reference";
+import { diagramLanguage } from "./diagram-source";
+import { MarkdownCodeBlock } from "./markdown-code-block";
 import { remarkLinkPreviews } from "./remark/remark-link-previews";
 import { remarkMessageLinks } from "./remark/remark-message-links";
 import { remarkWorkspaceReferences } from "./remark/remark-workspace-references";
-import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { DomainLink, LinkPreviewGroup } from "@/components/links/domain-link";
-import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { referenceKey } from "@/lib/messaging/reference-token";
 import ReactMarkdown, { type ExtraProps, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -65,19 +65,13 @@ const components = {
   ),
   pre: ({ node }) => {
     const code = textOf(node).replace(/\n$/, "");
-    return (
-      <CodeBlock size="sm">
-        <div className="flex justify-end border-b px-1 pointer-coarse:[&_button]:min-h-11">
-          <CopyButton
-            labelled
-            label="Copy code"
-            successMessage="Code copied"
-            onCopy={() => navigator.clipboard.writeText(code)}
-          />
-        </div>
-        <CodeBlockContent>{code}</CodeBlockContent>
-      </CodeBlock>
+    const child = node?.children.find((item) => item.type === "element" && item.tagName === "code");
+    const language = diagramLanguage(
+      child?.type === "element"
+        ? child.properties.className?.toString().replaceAll(",", " ")
+        : undefined,
     );
+    return <MarkdownCodeBlock code={code} language={language} />;
   },
   img: ({ alt }) => <span className="text-muted-foreground">[Image: {alt || "attachment"}]</span>,
 } satisfies Options["components"];

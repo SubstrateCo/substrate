@@ -130,6 +130,7 @@ export type RecordTrigger = {
 export type SubscriptionTrigger = {
   type: "subscription";
   addressed?: boolean;
+  newRequest?: boolean;
   originTurnId?: string;
   responsibleTaskId?: string;
   observationSuppressed?: boolean;
@@ -792,7 +793,9 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
               ? (trigger.message.originTurnId ?? undefined)
               : parentOf(trigger),
           followThreadId:
-            trigger.type === "subscription" && trigger.subscription.automaticSlot != null
+            trigger.type === "subscription" &&
+            !trigger.newRequest &&
+            trigger.subscription.automaticSlot != null
               ? trigger.thread?.id
               : undefined,
           source: decision.source,

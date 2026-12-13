@@ -1,0 +1,119 @@
+import type { AgentExecutionLimit } from "@substrate/contracts/agent-work";
+
+import { userAgents } from "../../../core/actors/user-agents.schema";
+import { desktopDevices } from "../../../core/devices/schema";
+import type { DatabaseExecutor } from "../../../core/executor";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { messagingMessages, messagingParticipants } from "../../messaging/schema";
+import { attentionHold } from "../admission/activity";
+import { collaborationHeld } from "../admission/collaboration";
+import { hintPresence } from "../presence/presence";
+import { agentWorkItems } from "../queue/work-items.schema";
+import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
+import { agentTurns } from "../turns/turns.schema";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+
+export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string) {
+  const pending = await db
+    .selectDistinct({
+      originConversationId: agentSubscriptions.scopeConversationId,
+      destinationConversationId: agentSubscriptions.destinationConversationId,
+    })
+    .from(agentWorkItems)
+    .innerJoin(
+      agentSubscriptions,
+      sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
+    )
+    .where(
+      and(
+        eq(agentWorkItems.userAgentId, agentId),
+        eq(agentWorkItems.status, "pending"),
+        eq(agentWorkItems.source, "subscription_event"),
+        isNotNull(agentWorkItems.goalTurnId),
+        isNotNull(agentSubscriptions.automaticSlot),
+      ),
+    );
+  hintPresence(db, pending);
+}
+
+// Only public thread follows have a shared warning. Private watches, timers and
+// other work must never reveal their existence to a conversation reader.
+export function heldReplies(db: DatabaseExecutor, conversationId: string) {
+  return db
+    .select({
+      itemId: sql<string>`${agentWorkItems.id}`.as("itemId"),
+      ownerId: sql<string>`${agentWorkItems.ownerUserId}`.as("ownerId"),
+      organizationId: sql<string>`${agentWorkItems.organizationId}`.as("organizationId"),
+      name: userAgents.name,
+      limits: sql<typeof userAgents.$inferSelect.executionLimits>`${userAgents.executionLimits}`.as(
+        "limits",
+      ),
+      anchorMessageId: sql<string>`${messagingMessages.id}`.as("anchorMessageId"),
+      starts: sql<number>`${agentTurns.goalStarts}`.as("starts"),
+      tools: sql<number>`${agentTurns.goalToolCalls}`.as("tools"),
+    })
+    .from(agentWorkItems)
+    .innerJoin(agentTurns, eq(agentTurns.id, agentWorkItems.goalTurnId))
+    .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
+    .innerJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
+    .innerJoin(
+      agentSubscriptions,
+      and(
+        eq(agentSubscriptions.userAgentId, userAgents.id),
+        sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
+        eq(agentSubscriptions.scopeConversationId, conversationId),
+        isNotNull(agentSubscriptions.automaticSlot),
+        eq(agentSubscriptions.status, "active"),
+        sql`${agentSubscriptions.revision} = (${agentWorkItems.sourceRef}->>'revision')::integer`,
+        sql`(${agentSubscriptions.expiresAt} is null or ${agentSubscriptions.expiresAt} > now())`,
+      ),
+    )
+    .innerJoin(
+      messagingParticipants,
+      and(
+        eq(messagingParticipants.conversationId, conversationId),
+        eq(messagingParticipants.actorEntityId, agentSubscriptions.agentActorEntityId),
+        isNull(messagingParticipants.leftAt),
+      ),
+    )
+    .innerJoin(
+      messagingMessages,
+      and(
+        eq(messagingMessages.conversationId, conversationId),
+        eq(messagingMessages.threadId, agentSubscriptions.scopeThreadId),
+        sql`${messagingMessages.id} = (${agentWorkItems.sourceRef}->'messageIds'->>-1)::uuid`,
+        isNull(messagingMessages.deletedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(agentWorkItems.status, "pending"),
+        isNull(agentWorkItems.turnId),
+        eq(agentWorkItems.source, "subscription_event"),
+        eq(agentWorkItems.agentHops, 0),
+        sql`not ${collaborationHeld(agentWorkItems.collaborationRootTurnId)}`,
+        eq(userAgents.enabled, true),
+        isNull(userAgents.deletedAt),
+        sql`${attentionHold(db, "start")} = 'budget_held'`,
+      ),
+    );
+}
+
+export function executionWarnings(
+  identity: SessionIdentity,
+  rows: Awaited<ReturnType<typeof heldReplies>>,
+) {
+  return rows.map(
+    ({ itemId, name, anchorMessageId, ownerId, organizationId, starts, tools, limits }) => {
+      const warning: AgentExecutionLimit = { name, anchorMessageId };
+      if (identity.userId !== ownerId || identity.organizationId !== organizationId) return warning;
+      if (limits.starts !== null && starts >= limits.starts)
+        warning.owner = { itemId, reason: "starts", limit: limits.starts };
+      else if (limits.tools !== null && tools >= limits.tools)
+        warning.owner = { itemId, reason: "tools", limit: limits.tools };
+      else if (limits.minutes !== null)
+        warning.owner = { itemId, reason: "minutes", limit: limits.minutes };
+      return warning;
+    },
+  );
+}

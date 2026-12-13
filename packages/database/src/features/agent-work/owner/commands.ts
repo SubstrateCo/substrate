@@ -24,6 +24,7 @@ import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { leaseUntil } from "../host/leases/lease-time";
 import { settleUncertainTurnEffect } from "../host/lifecycle/uncertain";
 import { inStates } from "../machine-sql";
+import { hintPresence } from "../presence/presence";
 import { claimableStatuses, setItemStatusEffect } from "../queue/items";
 import { setSessionStatus } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
@@ -33,6 +34,7 @@ import { visibleAmong } from "../status/status";
 import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
 import { failWork, runWorkflow, step, WorkFailure } from "../workflow";
+import { heldReplies } from "./execution-limits";
 import { ownedBy } from "./views";
 import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
@@ -354,6 +356,42 @@ const sendNowEffect = Effect.fn("sendNow")(function* (
   return stopped?.id ?? null;
 });
 
+export async function continueItem(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  itemId: string,
+) {
+  const item = await ownedItem(db, identity, itemId);
+  const ref = item.sourceRef;
+  if (ref.source !== "subscription_event" || !ref.thread || !item.goalTurnId)
+    throw new ConflictError("This reply is no longer waiting for a new budget.");
+  const [session] = await db
+    .select()
+    .from(agentSessions)
+    .where(eq(agentSessions.id, item.sessionId));
+  const conversationId = session?.destinationConversationId;
+  if (!conversationId || !(await visibleAmong(db, identity, [conversationId])).size)
+    throw new AccessDeniedError();
+  const held = heldReplies(db, conversationId).as("held");
+  // Seal this exact batch. Later observations must not borrow the owner's override.
+  const [released] = await db
+    .update(agentWorkItems)
+    .set({ goalTurnId: null, sourceRef: { ...ref, thread: { ...ref.thread, sealed: true } } })
+    .where(
+      and(
+        eq(agentWorkItems.id, item.id),
+        eq(agentWorkItems.status, "pending"),
+        eq(agentWorkItems.goalTurnId, item.goalTurnId),
+        eq(agentWorkItems.sourceRef, ref),
+        inArray(agentWorkItems.id, db.select({ id: held.itemId }).from(held)),
+      ),
+    )
+    .returning({ id: agentWorkItems.id });
+  if (!released) throw new ConflictError("This reply changed. Refresh and try again.");
+  changed(db, identity);
+  hintPresence(db, [session]);
+}
+
 export function resendItem(...args: Parameters<typeof resendItemEffect>) {
   return runWorkflow(resendItemEffect(...args));
 }
@@ -391,6 +429,12 @@ const discardItemEffect = Effect.fn("discardItem")(function* (
       new ConflictError("This item no longer waits. Refresh to see its current work."),
     );
   if (item.turnId) yield* settleUncertainTurnEffect(db, item.turnId, now);
+  if (item.goalTurnId && item.source === "subscription_event") {
+    const [session] = yield* step(() =>
+      db.select().from(agentSessions).where(eq(agentSessions.id, item.sessionId)),
+    );
+    if (session) hintPresence(db, [session]);
+  }
   changed(db, identity);
 });
 

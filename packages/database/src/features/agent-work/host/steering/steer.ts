@@ -11,7 +11,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { AccessDeniedError } from "../../../../errors";
 import { deliverable } from "../../admission/activity";
-import { goalLimits } from "../../admission/goal-budget";
+import { addGoalTime, addGoalTokens, timeAvailable } from "../../admission/goal-budget";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
@@ -36,7 +36,7 @@ import {
 } from "../held-turn";
 import { settleUncertainTurnEffect } from "../lifecycle/uncertain";
 import { hostItems } from "../views";
-import { and, eq, exists, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, lte, ne, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 /**
@@ -289,16 +289,10 @@ const steerHeldTurn = Effect.fn("steerHeldTurn")(function* (
       db
         .update(agentTurns)
         .set({
-          goalTokens: sql`${agentTurns.goalTokens}+${tokens}`,
-          goalElapsedMs: sql`${agentTurns.goalElapsedMs}+${elapsed}`,
+          goalTokens: addGoalTokens(tokens),
+          goalElapsedMs: addGoalTime(elapsed),
         })
-        .where(
-          and(
-            eq(agentTurns.id, turn.goalTurnId ?? turn.id),
-            lt(agentTurns.goalTokens, goalLimits.tokens - tokens),
-            lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs - elapsed),
-          ),
-        )
+        .where(and(eq(agentTurns.id, turn.goalTurnId ?? turn.id), timeAvailable(elapsed)))
         .returning({ id: agentTurns.id }),
     );
     const ids = decisions.map(({ id }) => id);

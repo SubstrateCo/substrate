@@ -154,8 +154,16 @@ export interface AgentPresenceView {
   status: TurnProgressState;
 }
 
+export interface AgentExecutionLimit {
+  name: string;
+  anchorMessageId: string;
+  /** Only the agent owner in this workspace may inspect or release this request. */
+  owner?: { itemId: string; reason: "starts" | "tools" | "minutes"; limit: number };
+}
+
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */
 export interface AgentConversationWorkView {
+  executionLimits?: AgentExecutionLimit[];
   needsMentionMessageIds?: string[];
   conversationId: string;
   /** Sessions that come from or post to this conversation. */

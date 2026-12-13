@@ -1,5 +1,7 @@
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
+
 import { ValidationError } from "../../../errors";
-import { agentRequests, agentTurns } from "../../../schema";
+import { agentRequests, agentTurns, userAgents } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
@@ -9,6 +11,37 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("editing execution limits changes live tool and proposal checks without resetting usage", async () => {
+  const x = await agentWorkFixture(f);
+  const request = await x.propose(
+    "create_project",
+    { requestId: crypto.randomUUID(), name: "Plan" },
+    dmTurn(x.dm.id),
+  );
+  const [turn] = await f.db
+    .select({ session: agentTurns.sessionId })
+    .from(agentTurns)
+    .innerJoin(agentRequests, eq(agentRequests.turnId, agentTurns.id))
+    .where(eq(agentRequests.id, request));
+  const charge = (proposal = false) => chargeTool(f.db, turn!.session, proposal, false);
+  const limits = (tools: number | null, proposals: number | null) =>
+    f.db
+      .update(userAgents)
+      .set({
+        executionLimits: { ...defaultExecutionLimits, tools, proposals, reviewedProposals: null },
+      })
+      .where(eq(userAgents.id, x.agent.agentId));
+  await limits(2, 1);
+  await charge(true);
+  expect(await rejection(charge(true))).toBeInstanceOf(ValidationError);
+  await charge();
+  expect(await rejection(charge())).toBeInstanceOf(ValidationError);
+  await limits(null, null);
+  await charge(true);
+  await limits(3, 2);
+  expect(await rejection(charge())).toBeInstanceOf(ValidationError);
+});
 
 test("only executed approvals replenish private proposal slots, up to eight per goal", async () => {
   const x = await agentWorkFixture(f);
