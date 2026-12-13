@@ -22,6 +22,99 @@ async function commitReview(f: Fixture) {
   await f.emit(review.turn.id, { type: "turn.completed", result: { status: "completed" } });
 }
 
+test("reflection retains owner corrections submitted during an active turn in order", async () => {
+  const f = await runtimeFixture({ capabilities: { steer: true, steerEvidence: true } });
+  try {
+    await f.runtime.start();
+    const first = await f.message({ body: "Use ORIGINAL_FORMAT for reports." });
+    const correction = f.ownerItem({
+      dmReplyTo: first,
+      body: "Actually use CORRECTED_FORMAT for reports.",
+    });
+    f.control.waiting.push(correction.item);
+    await f.hint();
+    await f.emit(first.turnId, { type: "input.consumed", inputId: correction.item.id });
+    await f.completeWithReply(first.turnId);
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    const input = f.turnCommand(keeper(f).turn.id).input.text;
+    expect(input).toContain("ORIGINAL_FORMAT");
+    expect(input).toContain("Actually use CORRECTED_FORMAT for reports.");
+    expect(input.indexOf("ORIGINAL_FORMAT")).toBeLessThan(input.indexOf("CORRECTED_FORMAT"));
+  } finally {
+    await f.close();
+  }
+});
+
+test("steering recalls current memory but persists only the original source input", async () => {
+  const f = await runtimeFixture({ capabilities: { steer: true, steerEvidence: true } });
+  try {
+    await f.runtime.start();
+    const first = await f.message({ body: "Initial source input." });
+    await f.advance(1);
+    const { createdIds } = await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "add", scope: { kind: "notes" }, text: "Acme INJECTED_RECALLED_MEMORY" }],
+      { turnId: null, conversationId: null, threadId: null },
+      f.now(),
+    );
+    const next = f.ownerItem({ dmReplyTo: first, body: "What is the Acme status?" });
+    f.control.waiting.push(next.item);
+    await f.hint();
+    expect(
+      f.commands.find((command) => command.type === "steer" && command.inputId === next.item.id),
+    ).toMatchObject({ text: expect.stringContaining("INJECTED_RECALLED_MEMORY") });
+    await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "remove", id: createdIds[0]! }],
+      { turnId: null, conversationId: null, threadId: null },
+      f.now(),
+    );
+    await f.completeWithReply(first.turnId);
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    const text = f.turnCommand(keeper(f).turn.id).input.text;
+    expect(text).toContain("What is the Acme status?");
+    expect(text).not.toContain("INJECTED_RECALLED_MEMORY");
+    expect(text).toContain("not proof of consumption");
+  } finally {
+    await f.close();
+  }
+});
+
+test("a memory budget failure reports live input undelivered instead of losing its receipt", async () => {
+  const f = await runtimeFixture({ capabilities: { steer: true, steerEvidence: true } });
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    await f.advance(1);
+    await f.store.memories.apply(
+      organizationId,
+      agentId,
+      Array.from({ length: 8 }, () => ({
+        op: "add" as const,
+        scope: { kind: "profile" as const },
+        text: "界".repeat(500),
+      })),
+      { turnId: null, conversationId: null, threadId: null },
+      f.now(),
+    );
+    const next = f.ownerItem({ dmReplyTo: first, body: "Please correct the report." });
+    f.control.waiting.push(next.item);
+    await f.hint();
+    expect(
+      f.commands.filter((command) => command.type === "steer" && command.inputId === next.item.id),
+    ).toEqual([]);
+    expect(f.hostCalls("receipt").at(-1)?.body).toMatchObject({
+      receipt: { kind: "item", id: next.item.id, result: "undelivered" },
+    });
+  } finally {
+    await f.close();
+  }
+});
+
 test.each(["missing", "rejected"] as const)(
   "a completed review with a %s memory update does not acknowledge its transcript",
   async (update) => {

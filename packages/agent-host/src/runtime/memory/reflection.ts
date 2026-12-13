@@ -92,6 +92,10 @@ function evidence(event: TurnEventView): string | null {
       return `error: ${JSON.stringify(event.data)}`;
     case "turn_finished":
       return `finished: ${[event.data.status, event.data.outcome].filter(Boolean).join(", ")}`;
+    case "input_submitted":
+      return event.data.text
+        ? `additional input submitted (not proof of consumption or completed work): ${JSON.stringify(reviewEnvelope(event.data.text))}`
+        : null;
     case "text":
     case "tool_started":
     case "tool_completed":
@@ -100,7 +104,6 @@ function evidence(event: TurnEventView): string | null {
     case "turn_started":
     case "activity":
     case "request_resolved":
-    case "input_submitted":
     case "input_consumed":
     case "usage":
       return null;

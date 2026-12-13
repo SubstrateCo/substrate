@@ -4,6 +4,7 @@ import {
   createScopedMemory,
   handoffInstruction,
   memoryChanges,
+  memoryQuery,
   reflectInput,
   MemoryBudget,
   type LocalToolTurn,
@@ -664,6 +665,7 @@ export async function runScenario(
             { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
             undefined,
             budget,
+            memoryQuery(loaded.items),
           );
       if (!keeper) {
         const scopedMemory = createScopedMemory({ organizationId, now, store }, agent.id, budget);

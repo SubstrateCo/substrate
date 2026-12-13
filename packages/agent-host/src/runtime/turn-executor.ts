@@ -41,6 +41,7 @@ import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { prepareReflection } from "./memory/reflection.ts";
+import { memoryQuery } from "./memory/relevance.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { runtimeCall, type RuntimeTask, type RuntimeWork, RuntimeWorkError } from "./work.ts";
@@ -555,6 +556,7 @@ export function createTurnExecutor(
           { ...native, prefix: managed.value, memoryCursor },
           profileAndNotes,
           budget,
+          memoryQuery(loaded.items),
         );
         const scopedMemory = yield* scopedSnapshot(
           context,
