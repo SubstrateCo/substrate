@@ -8,6 +8,7 @@ import { messagingConversations, messagingMessages } from "../../../messaging/sc
 import { runWorkflow, step } from "../../workflow";
 import { admitEffect, lockedWorkspaces, type MessageTrigger } from "../admission";
 import { addressedText, namesAgent, threadAddressEffect } from "./addressing";
+import { bareAgentMention, fragment } from "./focus";
 import { admitConversationMessages } from "./router";
 import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -15,12 +16,16 @@ import { Effect } from "effect";
 export type AddressPacket = {
   senderKind?: "agent";
   agents: string[];
+  relationships?: ("own" | "colleague")[];
+  owners?: string[];
+  unavailable?: number[];
+  focused?: number[];
   named?: number[];
   context: { speaker: number | "sender" | "other"; text: string }[];
   reply: string;
 };
 
-type Selection = number | "multiple" | "none" | "unavailable" | null;
+type Selection = number | number[] | "multiple" | "none" | "unavailable" | null;
 
 // Keep older fragments pending until the newest decision commits, including during lease recovery.
 const laterFragment = sql`exists (
@@ -30,6 +35,15 @@ const laterFragment = sql`exists (
     and newer.author_actor_entity_id = ${messagingMessages.authorActorEntityId}
     and newer.origin_turn_id is not distinct from ${messagingMessages.originTurnId}
     and newer.attention_due_at is not null
+    and newer.body ~* ${fragment.source}
+    and not exists (
+      select 1 from ${messagingMessages} between_posts
+      where between_posts.thread_id=newer.thread_id and between_posts.deleted_at is null
+        and (between_posts.created_at,between_posts.id)>(${messagingMessages.createdAt},${messagingMessages.id})
+        and (between_posts.created_at,between_posts.id)<(newer.created_at,newer.id)
+        and (between_posts.author_actor_entity_id<>newer.author_actor_entity_id
+          or between_posts.attention_due_at is null or between_posts.body !~* ${fragment.source})
+    )
     and (newer.created_at, newer.id) > (${messagingMessages.createdAt}, ${messagingMessages.id})
     and newer.created_at <= ${messagingMessages.createdAt} + interval '2 seconds'
 )`;
@@ -89,11 +103,11 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
       .where(
         and(
           eq(messagingMessages.conversationId, message.conversationId),
-          row.agent
-            ? sql`(${messagingMessages.originTurnId} is null or
-            (${messagingMessages.createdAt}, ${messagingMessages.id}) <=
-            (select created_at, id from ${messagingMessages} where id=${message.id}))`
-            : undefined,
+          sql`((${messagingMessages.createdAt}, ${messagingMessages.id}) <=
+            (select created_at, id from ${messagingMessages} where id=${message.id})
+            or (${messagingMessages.authorActorEntityId}=${message.authorActorEntityId}
+              and ((${messagingMessages.replyToMessageId} is not null and ${messagingMessages.body}=${message.body})
+                or ${messagingMessages.body} ~ ${bareAgentMention})))`,
           isNull(messagingMessages.deletedAt),
           or(eq(messagingMessages.threadId, threadId), eq(messagingMessages.id, threadId)),
         ),
@@ -101,10 +115,11 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
       .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
       .limit(9),
   );
-  // Human replies supersede older decisions. Parallel agents can return independent results.
+  // An explicit targeted resend can replace the same input. Other speakers cannot.
   if (history[0]?.id !== message.id) return;
   const messages = [message];
   for (const prior of history.slice(1)) {
+    if (!fragment.test(messages[0]!.body)) break;
     if (!prior.attentionDueAt || prior.editedAt || prior.threadId !== message.threadId) break;
     if (
       prior.authorActorEntityId !== message.authorActorEntityId ||
@@ -130,6 +145,16 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
   const packet: AddressPacket = {
     ...(row.agent && { senderKind: "agent" as const }),
     agents: address.agents.map((agent) => agent.name),
+    owners: address.agents.map((agent) => agent.ownerName),
+    unavailable: address.agents.flatMap((agent, index) =>
+      agent.proactiveEnabled && agent.homeDeviceId ? [] : [index],
+    ),
+    relationships: address.agents.map((agent) =>
+      agent.ownerUserId === row.userId ? "own" : "colleague",
+    ),
+    focused: address.agents.flatMap((agent, index) =>
+      address.assigned?.includes(agent.actorId) ? [index] : [],
+    ),
     context: history
       .slice(messages.length)
       .reverse()
@@ -139,9 +164,14 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
         );
         const role = item.authorActorEntityId === message.authorActorEntityId ? "sender" : "other";
         const speaker = index >= 0 ? index : role;
-        return { speaker, text: item.body.slice(0, 512) };
+        const body = item.body.replace(/@\[agent:([^\]]+)\]/g, (_, actorId: string) => {
+          const target = address.agents.findIndex((agent) => agent.actorId === actorId);
+          return target < 0 ? "@other" : `@agent_${target}`;
+        });
+        const text = body.length > 512 ? `${body.slice(0, 255)}…${body.slice(-256)}` : body;
+        return { speaker, text };
       }),
-    reply: reply.slice(0, 1024),
+    reply: reply.length > 1024 ? `${reply.slice(0, 511)}…${reply.slice(-512)}` : reply,
   };
   if (named.length > 1 && named.length <= 4) packet.named = named;
   return {
@@ -261,8 +291,9 @@ const completeReply = Effect.fn("completeReply")(function* (
             ),
           ),
       );
+    const indices = selected === "multiple" ? packet.named : selected;
     const targets = agents.filter((_, index) =>
-      selected === "multiple" ? packet.named?.includes(index) : index === selected,
+      Array.isArray(indices) ? indices.includes(index) : index === indices,
     );
     const peer = trigger.author.kind === "agent";
     const ambient = selected === "none";
@@ -275,7 +306,8 @@ const completeReply = Effect.fn("completeReply")(function* (
       ambient ||
       fallback ||
       (targets.length &&
-        targets.every((agent) => agent.proactiveEnabled && (!peer || agent.homeDeviceId)))
+        (!peer || continuation || targets.every((agent) => agent.ownerUserId === owner)) &&
+        targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
     ) {
       const own = targets.filter((agent) => agent.ownerUserId === owner);
       const others = new Set(
@@ -289,6 +321,7 @@ const completeReply = Effect.fn("completeReply")(function* (
           implicitActorId: agent.actorId,
           resolvedPeer: current.origin,
           inferred: true,
+          continuation,
           overhead: !recipient && !index ? overhead : undefined,
         }));
       });
@@ -308,13 +341,20 @@ const completeReply = Effect.fn("completeReply")(function* (
             messages,
             writer,
             addressedAgents,
-            others.size ? { kind: "direct", actors: others, continuation } : route,
+            others.size
+              ? {
+                  kind: "direct",
+                  actors: others,
+                  continuation,
+                  peerMentions: peer ? others : undefined,
+                }
+              : route,
           )),
         );
       }
       for (const hint of hints) effectsFor(tx).hint(hint);
       if (hints.length) return "admitted" as const;
-      if (ambient || others.size) return "quiet" as const;
+      if (ambient) return "quiet" as const;
     }
   }
   if (before.trigger.author.kind === "agent") return "quiet" as const;

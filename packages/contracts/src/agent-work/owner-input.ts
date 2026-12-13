@@ -12,6 +12,13 @@ const id = z.uuid();
  * /subscriptions/:id.
  */
 export const ownerScopeInput = z.strictObject({ organizationId });
+export const clarifyRecipientsInput = z.strictObject({
+  organizationId,
+  actorIds: z
+    .array(id)
+    .max(4)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
 export const collaborationDecisionInput = z.strictObject({
   organizationId,
   revision: z.number().int().nonnegative(),

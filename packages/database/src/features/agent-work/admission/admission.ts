@@ -53,6 +53,7 @@ export type MessageTrigger = {
   /** Resolved by server-side thread addressing, never supplied by the sender. */
   implicitActorId?: string;
   inferred?: boolean;
+  continuation?: boolean;
   organizationId: string;
   author: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
   message: {
@@ -755,6 +756,17 @@ export function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
   return (organizationId: string) => runWorkflow(locked(organizationId));
 }
 
+function continuationThread(trigger: AdmissionTrigger) {
+  if (trigger.type === "message" && trigger.continuation && trigger.author.kind === "human")
+    return trigger.message.threadId ?? undefined;
+  if (
+    trigger.type === "subscription" &&
+    !trigger.newRequest &&
+    trigger.subscription.automaticSlot != null
+  )
+    return trigger.thread?.id;
+}
+
 function parentOf(trigger: AdmissionTrigger) {
   if (trigger.type === "request") return trigger.request.turnId;
   if (trigger.type === "subscription") return trigger.originTurnId;
@@ -801,12 +813,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
             trigger.type === "message" && decision.source === "agent_message"
               ? (trigger.message.originTurnId ?? undefined)
               : parentOf(trigger),
-          followThreadId:
-            trigger.type === "subscription" &&
-            !trigger.newRequest &&
-            trigger.subscription.automaticSlot != null
-              ? trigger.thread?.id
-              : undefined,
+          followThreadId: continuationThread(trigger),
           source: decision.source,
           sourceRef: decision.sourceRef,
           dedupeKey: decision.dedupeKey,

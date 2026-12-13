@@ -1,5 +1,6 @@
 import {
   agentActivityInput,
+  clarifyRecipientsInput,
   collaborationDecisionInput,
   approveRoutineInput,
   listSubscriptionsInput,
@@ -21,6 +22,21 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
   const command = <P extends string>(path: P) =>
     [path, v("param", workParams), v("json", ownerScopeInput), scopes.workspace("json")] as const;
   return new Hono<ScopeEnv>()
+    .post(
+      "/messages/:id/recipients",
+      v("param", workParams),
+      v("json", clarifyRecipientsInput),
+      scopes.workspace("json"),
+      async (c) =>
+        respond(
+          c,
+          await work.clarifyRecipients(
+            c.var.scope,
+            c.req.valid("param").id,
+            c.req.valid("json").actorIds,
+          ),
+        ),
+    )
     .post(
       "/collaborations/:id/decide",
       v("param", workParams),

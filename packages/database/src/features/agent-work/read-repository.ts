@@ -26,6 +26,7 @@ import {
   startFresh,
   stopTurn,
 } from "./owner/commands";
+import { clarifyRecipients } from "./owner/recipients";
 import {
   listOwnerSubscriptions,
   ownerCreateSubscription,
@@ -81,6 +82,10 @@ export function createAgentWorkReadRepository(
     interruptedTurnId,
   });
   return {
+    async clarifyRecipients(messageId: string, actorIds: string[]) {
+      await clarifyRecipients(db, identity, messageId, actorIds);
+      return null;
+    },
     async decideCollaboration(rootId: string, revision: number, action: CollaborationDecision) {
       await decideCollaboration(db, identity, rootId, revision, action);
       return null;

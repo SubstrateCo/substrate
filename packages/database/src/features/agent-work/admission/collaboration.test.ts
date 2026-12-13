@@ -311,6 +311,39 @@ async function followedPeer() {
   return { ...x, chief, device, follow, ask };
 }
 
+test("a peer can clarify a received request without a new mention, using the reverse follow", async () => {
+  const x = await followedPeer();
+  await x.ask();
+  await x.finish(x.turnId);
+  const [claim] = await x.claim({}, undefined, x.device);
+  const id = claim!.turn.id;
+  await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
+  const reply = await x.send(x.chief.actorId, id, "Which environment?", x.root.id, x.device);
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
+  await decision!.complete(0, new Date(), undefined, true);
+  const [callback] = await x.claim();
+  expect(await x.itemRow(callback!.items[0]!.id)).toMatchObject({
+    agentHops: 2,
+    ownerUserId: "alice",
+    source: "subscription_event",
+    sourceRef: { messageIds: [reply.id] },
+  });
+});
+
+test("an established peer exchange cannot authorize new unmentioned work across owners", async () => {
+  const x = await followedPeer();
+  await x.ask();
+  await x.finish(x.turnId);
+  const [claim] = await x.claim({}, undefined, x.device);
+  const id = claim!.turn.id;
+  await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
+  await x.send(x.chief.actorId, id, "Start a different project.", x.root.id, x.device);
+  const decision = await claimThreadReply(f.db);
+  expect((await decision!.complete(0)).result).toBe("quiet");
+  expect(await x.claim()).toEqual([]);
+});
+
 test("a cross-owner mention and callback use each recipient's own thread follow and budget", async () => {
   const x = await followedPeer();
   const message = await x.ask();

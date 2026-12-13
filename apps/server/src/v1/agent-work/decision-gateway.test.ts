@@ -88,6 +88,25 @@ test("joint continuations require an explicitly named group", async () => {
   });
 });
 
+test("a joint instruction can exclude a named source and continue a known pair", async () => {
+  const named = {
+    ...packet,
+    agents: [...packet.agents, "Researcher"],
+    named: [0, 1, 2],
+    reply: "Editor and Planner, use Researcher's findings.",
+  };
+  expect(
+    (await Effect.runPromise(decideAddressee(mockDecision("group_0_1"), named))).target,
+  ).toEqual([0, 1]);
+  expect(
+    (await Effect.runPromise(decideAddressee(mockDecision("group_0_3"), named))).target,
+  ).toBeNull();
+  const pair = { ...packet, focused: [0, 1], reply: "Can both of you continue?" };
+  expect(
+    (await Effect.runPromise(decideAddressee(mockDecision("continue_group_0_1"), pair))).target,
+  ).toEqual([0, 1]);
+});
+
 for (const [scenario, output] of [
   ["unclear reply", "uncertain"],
   ["unknown index", "agent_2"],
@@ -166,7 +185,7 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect((await deliveries(sent.id)).map((item) => item.userAgentId)).toEqual([editor.agentId]);
   });
 
-  test("uncertainty prompts for a mention, a clear none stays quiet and supersedes the prompt", async () => {
+  test("uncertainty prompts for a mention and an unrelated note stays quiet without hiding it", async () => {
     const { x, channel, send, addEditor, deliveries } = await thread();
     await addEditor();
     const owner = await ownerAgentWork(f.db, x.owner);
@@ -194,7 +213,7 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(await deliveries(unclear.id)).toEqual([]);
     const none = await send("Note to self");
     await Effect.runPromise(work(mockDecision("none")));
-    expect(await prompts()).toEqual([]);
+    expect(await prompts()).toEqual([unclear.id]);
     expect(await deliveries(none.id)).toEqual([]);
   });
 
@@ -245,11 +264,15 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(await deliveries(retry.id)).toMatchObject([
       { userAgentId: winner.agentId, source: "owner_message" },
     ]);
-    await x.bob.sendMessage(channel.id, "I'll help", root.id);
+    const teammate = await x.bob.sendMessage(channel.id, "I'll help", root.id);
     const shared = await send("Can you finish?");
     await resolve();
     await resolve();
-    expect(model.calls).toHaveLength(2);
+    expect(
+      events.flatMap((event) =>
+        event.event === "agent_gateway_decision" ? [event.properties.source_message_id] : [],
+      ),
+    ).toEqual([retry.id, teammate.id, shared.id]);
     expect(await deliveries(shared.id)).toMatchObject([
       { userAgentId: winner.agentId, source: "owner_message" },
     ]);
@@ -322,7 +345,10 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(valid.calls).toHaveLength(1);
     expect(await deliveries(changed.id)).toEqual([]);
     const owner = await ownerAgentWork(f.db, x.owner);
-    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([changed.id]);
+    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([
+      changed.id,
+      invalid.id,
+    ]);
     const blocked = await send("Still there?");
     await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, editor.agentId));
     await Effect.runPromise(work(valid));

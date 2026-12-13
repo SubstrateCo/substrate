@@ -36,6 +36,7 @@ import { turnRequestAnchors, turnSourceMessages } from "../turns/turn-sources";
 import { agentTurns } from "../turns/turns.schema";
 import { activitySubjects, queueBlocker, sourceFacts } from "./activity-context";
 import { executionWarnings, heldReplies } from "./execution-limits";
+import { currentRecipientPrompt } from "./recipients";
 import {
   and,
   asc,
@@ -47,7 +48,6 @@ import {
   inArray,
   isNull,
   not,
-  notExists,
   or,
   sql,
 } from "drizzle-orm";
@@ -660,22 +660,13 @@ export async function conversationWork(
     .select({ id: messagingMessages.id })
     .from(messagingMessages)
     .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+    .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
     .where(
       and(
         eq(messagingMessages.conversationId, conversationId),
-        eq(actors.userId, identity.userId),
+        or(eq(actors.userId, identity.userId), eq(userAgents.userId, identity.userId)),
         eq(messagingMessages.authorOrganizationId, identity.organizationId),
-        eq(messagingMessages.needsMention, true),
-        isNull(messagingMessages.deletedAt),
-        isNull(messagingMessages.editedAt),
-        notExists(
-          db
-            .select({ id: sql`1` })
-            .from(sql`${messagingMessages} newer`)
-            .where(
-              sql`newer.thread_id=coalesce(${messagingMessages.threadId},${messagingMessages.id}) and newer.deleted_at is null and (newer.created_at,newer.id)>(${messagingMessages.createdAt},${messagingMessages.id})`,
-            ),
-        ),
+        currentRecipientPrompt(),
       ),
     )
     .orderBy(desc(messagingMessages.createdAt))

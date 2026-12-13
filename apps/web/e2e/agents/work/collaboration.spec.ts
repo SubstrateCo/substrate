@@ -7,8 +7,42 @@ import {
   finishTurn,
   startTurn,
 } from "../../test-support/agents/agent-work";
-import { post, test, visit } from "../../test-support/fixtures";
+import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
+
+test("only the sender can reroute an undelivered mention without reposting the request", async ({
+  actors,
+  client,
+}) => {
+  const owner = actors.sender;
+  const channel = await conversation(owner, [actors.member.email]);
+  const engineer = await createAgent(owner, "Engineer");
+  const reviewer = await createAgent(actors.member, "Reviewer");
+  await addAgent(owner, channel.id, engineer.id);
+  await addAgent(actors.member, channel.id, reviewer.id);
+  const mention = await agentMention(actors.member, channel.id, reviewer.id);
+  const message = await post<{ id: string }>(owner, "messaging/messages", {
+    conversationId: channel.id,
+    body: `${mention} Check the release notes`,
+  });
+  const sender = await client(owner);
+  const reader = await client(actors.member);
+  await visit(sender, channel.id);
+  await visit(reader, channel.id);
+  await expect(reader.page.getByText("Who should handle this?")).toHaveCount(0);
+  const prompt = sender.page.getByRole("status").filter({ hasText: "Who should handle this?" });
+  await prompt.getByRole("button", { name: "Engineer", exact: true }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(
+    sender.page.getByRole("article").filter({ hasText: "Check the release notes" }),
+  ).toHaveCount(1);
+  const turn = await claimTurn(owner, engineer, {
+    id: message.id,
+    conversationId: channel.id,
+    threadId: null,
+  });
+  await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
+});
 
 test("a loop checkpoint preserves its queued callback and only an explicit owner continuation releases it", async ({
   actors,

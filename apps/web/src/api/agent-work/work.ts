@@ -25,6 +25,16 @@ const read = <T>(response: Promise<unknown>) =>
 
 type Scoped<T> = ApiInput<T & { organizationId: string }>;
 
+export const clarifyRecipients = ({
+  data: { messageId, organizationId, actorIds },
+}: Scoped<{ messageId: string; actorIds: string[] }>) =>
+  read<null>(
+    routes.messages[":id"].recipients.$post({
+      param: { id: messageId },
+      json: { organizationId, actorIds },
+    }),
+  );
+
 export const getAgentActivity = ({
   data: { agentId, organizationId, cursor, since, sessionKind },
   signal,

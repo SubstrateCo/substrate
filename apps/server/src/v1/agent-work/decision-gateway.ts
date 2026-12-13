@@ -30,14 +30,35 @@ Distinguish speaking to an agent from discussing it. "Can you check, Planner?" a
 
 Choose "agent_N" for a new request, including a new deliverable based on prior work (such as screenshots of examples). Choose "continue_agent_N" for feedback, answers or instructions to continue the same task without a new deliverable.
 
-Choose "none" when no agent is addressed. Choose "uncertain" when the recipient is ambiguous or no choice matches the exact recipients. Choose "multiple" for new work or "continue_multiple" for the same task only when available and every agent in "named" is directly asked to act.`;
+The "owners" and "relationships" arrays identify whose agents these are. "focused" identifies recently assigned agents, not a default recipient. @agent_N in context is a historical mention. Never substitute another recipient for an unavailable candidate. Use unique short names in direct address, including at the end of a request. If ownership or names are ambiguous, do not guess.
+
+Choose "none" when no agent is addressed. Choose "uncertain" when the recipient is ambiguous or no choice matches the exact recipients. Choose "multiple" or "continue_multiple" only when every agent in "named" is directly asked to act. Use a group choice for an exact subset or an explicitly requested pair ("both of you"). Exclude anyone whose work is merely discussed.`;
+
+function recipientGroups(packet: AddressPacket) {
+  const groups = new Map<string, number[]>();
+  const named = packet.named ?? [];
+  if (named.length > 2 && named.length <= 4) {
+    for (let mask = 1; mask < (1 << named.length) - 1; mask++) {
+      const group = named.filter((_, i) => mask & (1 << i));
+      if (group.length > 1) groups.set(`group_${group.join("_")}`, group);
+    }
+  }
+  if (!named.length && packet.focused?.length === 2 && /\bboth\b/i.test(packet.reply))
+    groups.set(`group_${packet.focused.join("_")}`, packet.focused);
+  return groups;
+}
 
 export const decideAddressee = Effect.fn("decideAddressee")(
   function* (model: Experimental_DecisionModel, packet: AddressPacket) {
     const candidates = packet.agents.map((_, index) => `agent_${index}`);
+    const groups = recipientGroups(packet);
     const criteria = Object.fromEntries([
       ["none", "The sender is not addressing any candidate agent."],
       ["uncertain", "The intended recipients are unclear or no choice covers the exact set."],
+      ...Array.from(groups).flatMap(([key, group]) => [
+        [key, `Only agents ${group.join(", ")} are asked for new work.`],
+        [`continue_${key}`, `Only agents ${group.join(", ")} should continue their work.`],
+      ]),
       ...(packet.named
         ? [
             [
@@ -82,6 +103,8 @@ export const decideAddressee = Effect.fn("decideAddressee")(
     const index = candidates.indexOf(recipient);
     const { usage } = result;
     if (choice === "none") return { target: "none", decision: "none", usage } as const;
+    const group = groups.get(recipient);
+    if (group) return { target: group, decision: "multiple", usage, continuation } as const;
     if (recipient === "multiple" && packet.named)
       return { target: "multiple", decision: "multiple", usage, continuation } as const;
     if (index < 0) return { target: null, decision: "uncertain", usage } as const;

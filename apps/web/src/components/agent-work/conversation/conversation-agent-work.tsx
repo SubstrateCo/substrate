@@ -14,7 +14,9 @@ import {
 } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
 import { ExecutionLimit } from "./execution-limit";
+import { RecipientClarification } from "./recipient-clarification";
 import { WorkspacePresence } from "./workspace-presence";
+import { InlineNotice } from "@/components/feedback/inline-notice";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { turnPlacements } from "@/lib/agent-work/conversation/placement";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
@@ -29,6 +31,7 @@ import {
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
+import { MessageCircleWarning } from "lucide-react";
 
 type MessageRenderer = Omit<AgentWorkRenderer, "forMessages">;
 
@@ -82,6 +85,7 @@ export function ConversationAgentWork({
   const turns = work.data?.turns ?? [];
   const items = work.data?.items ?? [];
   const limits = Map.groupBy(work.data?.executionLimits ?? [], (entry) => entry.anchorMessageId);
+  const prompts = new Set(work.data?.needsMentionMessageIds);
   const openRequests = new Map<string, AgentRequestView>();
   for (const request of requests.data ?? [])
     if (isOpenRequest(request) && !openRequests.has(request.turnId))
@@ -115,13 +119,26 @@ export function ConversationAgentWork({
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
 
     return {
-      work: (message) =>
-        (limits.get(message.id) ?? []).map((warning, index) => (
+      work: (message) => [
+        prompts.has(message.id) &&
+          (message.fromAgent ? (
+            <InlineNotice key={message.id} icon={MessageCircleWarning} tone="warning">
+              No agent accepted this handoff. Check that the recipient is following this thread.
+            </InlineNotice>
+          ) : (
+            <RecipientClarification
+              key={message.id}
+              conversation={conversation}
+              messageId={message.id}
+            />
+          )),
+        ...(limits.get(message.id) ?? []).map((warning, index) => (
           <ExecutionLimit
             key={warning.owner?.itemId ?? `${warning.name}:${index}`}
             warning={{ name: warning.name }}
           />
         )),
+      ],
       status: (messageId) =>
         placements
           .get(messageId)
@@ -140,7 +157,7 @@ export function ConversationAgentWork({
         if (!turn) return null;
         return <WorkIndicator tone={turnTone(turn, openRequest(turn.id))} />;
       },
-      pendingKey: [...limits.keys()].sort().join("\n"),
+      pendingKey: [...limits.keys(), ...prompts].sort().join("\n"),
       // Every value that `work`, `status`, `badge` and `mood` read for the message, so a message
       // whose values did not change keeps its slots as they are.
       view: (messageId) => {
@@ -154,7 +171,11 @@ export function ConversationAgentWork({
             onTranscript,
             ...placed.flatMap((entry) => [entry, openRequest(entry.id)]),
           ],
-          work: [organizationId, ...(limits.get(messageId) ?? [])],
+          work: [
+            organizationId,
+            prompts.has(messageId) ? conversation : null,
+            ...(limits.get(messageId) ?? []),
+          ],
         };
       },
     };

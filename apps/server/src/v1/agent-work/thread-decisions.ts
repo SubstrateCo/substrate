@@ -43,7 +43,22 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
       result && "continuation" in result ? result.continuation : false,
     ),
   );
+  if (
+    committed.result === "needs_mention" ||
+    result?.decision === "timeout" ||
+    result?.decision === "unavailable"
+  ) {
+    // Railway diagnostics must never include message text, candidate names or provider payloads.
+    console.info("Thread routing decision", {
+      messageId: claim.messageId,
+      decision: result?.decision ?? "ineligible",
+      disposition: committed.result,
+      candidates: claim.candidateIds.length,
+      elapsedMs,
+    });
+  }
   if (result) {
+    const indices = result.target === "multiple" ? claim.packet?.named : result.target;
     committed.analytics = [
       ...(committed.analytics ?? []),
       {
@@ -56,9 +71,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
           source_message_ids: claim.sourceIds,
           candidate_actor_ids: claim.candidateIds,
           selected_actor_ids: claim.candidateIds.filter((_, index) =>
-            result.target === "multiple"
-              ? claim.packet?.named?.includes(index)
-              : result.target === index,
+            Array.isArray(indices) ? indices.includes(index) : indices === index,
           ),
           disposition: committed.result,
           decision: result.decision,

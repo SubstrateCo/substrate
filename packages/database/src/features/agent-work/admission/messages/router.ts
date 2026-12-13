@@ -30,9 +30,11 @@ import { admitEffect } from "../admission";
 import {
   addressedText,
   mentionedAgents,
+  mentionsPerson,
   threadAddressEffect,
   type RoutedMessage,
 } from "./addressing";
+import { withdrawPending } from "./focus";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { Clock, Effect } from "effect";
 
@@ -55,7 +57,12 @@ const replyTarget = Effect.fn("replyTarget")(function* (
   message: Message,
 ) {
   const id = message.replyToMessageId;
-  if (!id || scope.actorEntityId) return;
+  if (
+    !id ||
+    scope.actorEntityId ||
+    (mentionsPerson(message.body) && !mentionedAgents(message.body).size)
+  )
+    return;
   const [target, other] = yield* step(() =>
     db
       .select({ actorId: messagingMessages.authorActorEntityId, request: agentRequests })
@@ -348,6 +355,15 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   const author = scope.actorEntityId
     ? ({ kind: "agent", actorEntityId: scope.actorEntityId } as const)
     : ({ kind: "human", userId: scope.userId } as const);
+  const ordinaryReply = author.kind === "human" && message.threadId && !message.replyToMessageId;
+  if (
+    ordinaryReply &&
+    /^(?:actually,? )?(?:don['’]t|never ?mind|cancel that|ignore that)[.! ]*$/i.test(
+      message.body.trim(),
+    )
+  ) {
+    if (yield* step(() => withdrawPending(db, message))) return [];
+  }
   const reply = yield* replyTarget(db, scope, message);
   const trigger: RoutedMessage = {
     type: "message",
@@ -358,14 +374,27 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     conversationKind,
   };
   const address = checkAddress ? yield* threadAddressEffect(db, trigger, true) : undefined;
-  if (address?.kind === "direct") trigger.implicitActorId = address.agents[0]!.actorId;
-  else if (address?.kind !== "human-only") trigger.addressing = address?.kind;
+  const ambient =
+    address?.kind === "ambient" ||
+    (!!message.replyToMessageId &&
+      !reply &&
+      !mentionedAgents(message.body).size &&
+      (conversationKind === "channel" || conversationKind === "group"));
+  if (address?.kind === "direct") {
+    trigger.implicitActorId = address.agents[0]!.actorId;
+    trigger.inferred = address.inferred;
+    trigger.continuation = address.continuation;
+  } else if (address?.kind !== "human-only" && address?.kind !== "ambient")
+    trigger.addressing = address?.kind;
   const {
     hints,
     suppressFollows: addressed,
     peerMentions,
     pendingAddress,
-  } = yield* admitEffect(db, reply?.answered || address?.kind === "human-only" ? [] : [trigger]);
+  } = yield* admitEffect(
+    db,
+    ambient || reply?.answered || address?.kind === "human-only" ? [] : [trigger],
+  );
   if (reply?.answered) addressed.add(reply.answered);
   if (pendingAddress) {
     if (threadDiscussionOrganizationId && address?.kind === "decide" && address.shared)
@@ -388,21 +417,7 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     effectsFor(db).threadDecisionDue();
     return hints;
   }
-  if (trigger.addressing) {
-    // No eligible candidate (including when every participant has left or was disabled).
-    yield* step(() =>
-      db
-        .update(messagingMessages)
-        .set({ needsMention: true })
-        .where(eq(messagingMessages.id, message.id)),
-    );
-    hints.push({
-      audience: realtimeKeys.user(scope.userId),
-      domain: "agent-work",
-      workOrganizationId: scope.organizationId,
-    });
-    return hints;
-  }
+  if (trigger.addressing) return yield* requestRecipient(db, message, scope);
   const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
   if (conversationKind === "discussion")
     hints.push(...(yield* admitComment(db, scope.organizationId, message, writer, addressed)));
@@ -416,20 +431,43 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
         addressed,
       )),
     );
-  if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
+  if (conversationKind === "channel" || conversationKind === "group") {
     const directActors = mentionedAgents(message.body);
     if (trigger.implicitActorId) directActors.add(trigger.implicitActorId);
-    hints.push(
-      ...(yield* admitConversationMessages(
-        db,
-        [message],
-        writer,
-        addressed,
-        directActors.size
-          ? { kind: "direct", actors: directActors, peerMentions }
-          : { kind: "observe" },
-      )),
-    );
+    if (subscribed)
+      hints.push(
+        ...(yield* admitConversationMessages(
+          db,
+          [message],
+          writer,
+          addressed,
+          directActors.size
+            ? { kind: "direct", actors: directActors, peerMentions }
+            : { kind: ambient ? "ambient" : "observe" },
+        )),
+      );
+    if (directActors.size && !addressed.size && !hints.length)
+      return yield* requestRecipient(db, message, scope);
   }
   return hints;
+});
+
+const requestRecipient = Effect.fn("requestRecipient")(function* (
+  db: DatabaseExecutor,
+  message: Message,
+  scope: SessionIdentity,
+) {
+  yield* step(() =>
+    db
+      .update(messagingMessages)
+      .set({ needsMention: true })
+      .where(eq(messagingMessages.id, message.id)),
+  );
+  return [
+    {
+      audience: realtimeKeys.user(scope.userId),
+      domain: "agent-work",
+      workOrganizationId: scope.organizationId,
+    },
+  ] satisfies RealtimeHint[];
 });
