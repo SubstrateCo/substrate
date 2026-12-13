@@ -61,6 +61,13 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 - Prove a reduction with a test that states the work budget and the behaviour and fails on the old code.
 - Use the `reducing-physical-work` skill for the method.
 
+## Testing
+
+- Start with the smallest existing test that covers the change. If coverage is missing, add a focused regression test to the appropriate suite. Reuse its fixtures and helpers.
+- Use the root test commands and their filters. For example, run `bun run test:e2e -- -- e2e/crm/` for CRM or `bun run test:e2e` to reuse cached groups. Use `--force` only when you need fresh execution.
+- Use a custom script or inline probe only when the existing tools cannot answer a specific question. State the gap first. Keep temporary scripts untracked and remove them when done. Put lasting regression coverage in the standard suite.
+- In Playwright, wait for observable results such as a response, a saved value, or new media frames. Use the browser clock for timer logic. Wait in real time only when elapsed time is part of the behavior under test.
+
 ## Scripts
 
 - Do not build any part of the app, including `bun run build`, unless the user explicitly asks for a build.
@@ -74,6 +81,8 @@ bun run lint       # Run type-aware linting and apply fixes.
 bun run format     # Format files in place.
 bun run typecheck  # Run Bun and workspace type checks.
 bun run test       # Run workspace tests.
+bun run test:integration  # Run server HTTP tests.
+bun run test:e2e          # Run browser workflows.
 ```
 
 <!-- BEGIN:turborepo-agent-rules -->
