@@ -2,6 +2,7 @@ import type { InboxSource, InboxSourceRef } from "../sessions/turns.ts";
 
 const sourceReasons: Record<InboxSource, string> = {
   owner_message: "Owner message",
+  agent_message: "Delegated work or result from your owner's agent",
   answer: "Owner answered a question",
   approval_result: "Owner decided on a proposal",
   routine: "Approved routine",

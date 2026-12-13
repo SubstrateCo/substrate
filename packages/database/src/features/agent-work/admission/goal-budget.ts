@@ -42,7 +42,11 @@ export function addGoalTokens(tokens: number) {
 export function compatibleGoalItems(items: ItemRow[]) {
   const first = items.find((item) => item.lane === "owner") ?? items[0];
   if (!first) return [];
-  return items.filter((item) => item.goalTurnId === first.goalTurnId);
+  return items.filter(
+    (item) =>
+      item.goalTurnId === first.goalTurnId &&
+      item.collaborationRootTurnId === first.collaborationRootTurnId,
+  );
 }
 
 function currentGoal(sessionId: SQLWrapper) {
@@ -74,7 +78,10 @@ export const chargeStartEffect = Effect.fn("chargeStartEffect")(function* (
   const decisions =
     attempt === 1
       ? items.flatMap(({ sourceRef }) =>
-          sourceRef.source === "owner_message" && sourceRef.overhead ? [sourceRef.overhead] : [],
+          (sourceRef.source === "owner_message" || sourceRef.source === "agent_message") &&
+          sourceRef.overhead
+            ? [sourceRef.overhead]
+            : [],
         )
       : [];
   const tokens = decisions.reduce((sum, item) => sum + item.tokens, 0);
@@ -142,7 +149,8 @@ export const chargeStartEffect = Effect.fn("chargeStartEffect")(function* (
 
 export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
   db: DatabaseExecutor,
-  turn: Pick<typeof agentTurns.$inferSelect, "id" | "goalTurnId" | "startedAt" | "status">,
+  turn: Pick<typeof agentTurns.$inferSelect, "id" | "goalTurnId" | "startedAt" | "status"> &
+    Partial<Pick<typeof agentTurns.$inferSelect, "collaborationRootTurnId">>,
   now: Date,
   usage: Usage | null,
 ) {
@@ -156,15 +164,45 @@ export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
         goalTokens: addGoalTokens(tokens),
         goalElapsedMs: addGoalTime(elapsed),
       })
-      .where(eq(agentTurns.id, turn.goalTurnId ?? turn.id)),
+      .where(
+        sql`(${agentTurns.id}=${turn.goalTurnId ?? turn.id} or
+          (${agentTurns.id}=${turn.collaborationRootTurnId ?? turn.goalTurnId ?? turn.id}
+            and ${agentTurns.collaborationState}='active'))`,
+      ),
   );
 });
+
+function toolAvailable(sessionId: string) {
+  return permitted(sql`${agentTurns.goalToolCalls}<${limit("tools")}
+    and ${agentTurns.goalElapsedMs} + (select greatest(0,extract(epoch from (now()-child.started_at))*1000)
+      from ${agentTurns} child where child.session_id=${sessionId}
+      and child.status in ('running','waiting')) < ${timeLimit}`);
+}
+
+async function chargeCollaborationTool(db: DatabaseExecutor, rootId: string, sessionId: string) {
+  const [charged] = await db
+    .update(agentTurns)
+    .set({
+      goalToolCalls: sql`case when ${agentTurns.collaborationState}='active'
+      then ${agentTurns.goalToolCalls}+1 else ${agentTurns.goalToolCalls} end`,
+    })
+    .where(
+      and(
+        eq(agentTurns.id, rootId),
+        sql`(${agentTurns.collaborationState} is null or
+          (${agentTurns.collaborationState}='active' and ${toolAvailable(sessionId)}))`,
+      ),
+    )
+    .returning({ id: agentTurns.id });
+  if (!charged) throw new ConflictError("This collaboration has reached its resource allowance.");
+}
 
 export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   db: DatabaseExecutor,
   sessionId: string,
   proposal: boolean,
   report: boolean,
+  collaborationRootId?: string,
 ) {
   const [spent] = yield* step(() =>
     db
@@ -181,10 +219,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
             from ${agentTurns} child where child.session_id=${sessionId}
             and child.status in ('running','waiting') and child.lease_expires_at > now())`,
           ),
-          permitted(sql`${agentTurns.goalToolCalls}<${limit("tools")}
-            and ${agentTurns.goalElapsedMs} + (select greatest(0,extract(epoch from (now()-child.started_at))*1000)
-              from ${agentTurns} child where child.session_id=${sessionId}
-              and child.status in ('running','waiting')) < ${timeLimit}`),
+          toolAvailable(sessionId),
           proposal
             ? permitted(sql`(${agentTurns.goalProposals} < ${limit("proposals")} or (
             ${agentTurns.goalProposals} < ${limit("reviewedProposals")}
@@ -205,6 +240,8 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   );
   if (!spent)
     return yield* failWork(new ValidationError("This goal has reached its automatic work limit."));
+  if (collaborationRootId)
+    yield* step(() => chargeCollaborationTool(db, collaborationRootId, sessionId));
   if (!report) return;
   const [reserved] = yield* step(() =>
     db

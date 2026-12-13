@@ -71,6 +71,29 @@ test("a command that lost a race is a conflict", async () => {
   expect(await response.json()).toMatchObject({ success: false, error: { code: "CONFLICT" } });
 });
 
+test("collaboration decisions require a revision and cannot accept a client-supplied allowance or identity", async () => {
+  const decideCollaboration = mock(async () => committed(null));
+  const routed = app({ decideCollaboration });
+  const invalid: Body[] = [
+    { organizationId: "org", action: "continue" },
+    { organizationId: "org", revision: -1, action: "continue" },
+    { organizationId: "org", revision: 0, action: "continue", limit: 1000 },
+    { organizationId: "org", revision: 0, action: "continue", ownerUserId: "other" },
+  ];
+  for (const body of invalid)
+    expect((await routed.request(`/collaborations/${id}/decide`, post(body))).status).toBe(400);
+  expect(decideCollaboration).not.toHaveBeenCalled();
+  expect(
+    (
+      await routed.request(
+        `/collaborations/${id}/decide`,
+        post({ organizationId: "org", revision: 3, action: "continue" }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(decideCollaboration).toHaveBeenCalledWith(id, 3, "continue");
+});
+
 test("routines are created, changed, approved and deleted for the caller's workspace", async () => {
   // SAFETY: the routes pass each routine result through unchanged.
   const routine = committed({ id }) as never;

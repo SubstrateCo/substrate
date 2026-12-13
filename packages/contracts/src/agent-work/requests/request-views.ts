@@ -113,11 +113,27 @@ export interface AgentUncertainItemView {
  * list (`needsYouItems(data, statuses)`), which clients already read.
  */
 export interface AgentNeedsYou {
+  collaborations?: AgentCollaborationCheckpoint[];
   requests: AgentRequestView[];
   turns: AgentAttentionTurnView[];
   items: AgentUncertainItemView[];
   /** In how many milliseconds, from the response, the list changes by time alone. */
   refreshInMs: number | null;
+}
+
+export interface AgentCollaborationCheckpoint {
+  id: string;
+  userAgentId: string;
+  agent: AgentStatusView["agent"];
+  place: AgentWorkPlace;
+  revision: number;
+  steps: number;
+  limit: number;
+  pending: number;
+  completed: number;
+  reportedTokens: number | null;
+  reason: "step_limit" | "queue_limit";
+  createdAt: string;
 }
 
 const ref = z.string().min(1);

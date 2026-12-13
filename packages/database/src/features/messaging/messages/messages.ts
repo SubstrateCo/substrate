@@ -16,12 +16,14 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { storedFiles } from "../../../core/storage/schema";
+import { messageReferences } from "../../../core/text/references";
 import {
   AccessDeniedError,
   ConflictError,
   isForeignKeyViolation,
   ValidationError,
 } from "../../../errors";
+import { mentionedAgents, addressedText } from "../../agent-work/admission/messages/addressing";
 import { routeMessage } from "../../agent-work/admission/messages/router";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { conversationSubscribed } from "../../agent-work/subscriptions/events/match";
@@ -280,7 +282,7 @@ export async function sendMessageAs(
       subscribed: conversationSubscribed(),
       checkAddress:
         threadId || actor.type === "agent"
-          ? sql<boolean>`${actor.type !== "agent"}::boolean`
+          ? sql<boolean>`${actor.type !== "agent" || !!(threadId && originTurnId)}::boolean`
           : sql<boolean>`exists (
         select 1 from ${messagingParticipants} p join ${actors} a on a.entity_id=p.actor_entity_id
         where p.conversation_id=${messagingConversations.id} and p.left_at is null and a.type='agent'
@@ -434,7 +436,14 @@ export async function sendMessageAs(
     fileIds,
   );
   const seenBy = await readForViewers(tx, created);
-  const effects = await applyMessageEffects(ctx, scope, created, conversation, { seenBy });
+  const peerAttention =
+    actor.type === "agent" &&
+    mentionedAgents(body).size > 0 &&
+    !messageReferences(addressedText(body)).some((reference) => reference.kind === "person");
+  const effects = await applyMessageEffects(ctx, scope, created, conversation, {
+    seenBy,
+    delivery: !peerAttention,
+  });
   trackMessages(ctx, "message_sent", [created], conversation, {
     attachmentCount: attachments.length,
     referencedAgentIds: effects.referencedAgentIds,

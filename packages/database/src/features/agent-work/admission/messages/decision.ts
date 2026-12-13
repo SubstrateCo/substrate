@@ -1,6 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../../core/actors/schema";
+import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../../core/executor";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
@@ -12,6 +13,7 @@ import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export type AddressPacket = {
+  senderKind?: "agent";
   agents: string[];
   named?: number[];
   context: { speaker: number | "sender" | "other"; text: string }[];
@@ -26,6 +28,7 @@ const laterFragment = sql`exists (
   where newer.thread_id = ${messagingMessages.threadId}
     and newer.conversation_id = ${messagingMessages.conversationId}
     and newer.author_actor_entity_id = ${messagingMessages.authorActorEntityId}
+    and newer.origin_turn_id is not distinct from ${messagingMessages.originTurnId}
     and newer.attention_due_at is not null
     and (newer.created_at, newer.id) > (${messagingMessages.createdAt}, ${messagingMessages.id})
     and newer.created_at <= ${messagingMessages.createdAt} + interval '2 seconds'
@@ -37,7 +40,8 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
       .select({
         message: messagingMessages,
         kind: messagingConversations.kind,
-        userId: actors.userId,
+        userId: sql<string | null>`coalesce(${actors.userId}, ${userAgents.userId})`,
+        agent: actors.userAgentId,
       })
       .from(messagingMessages)
       .innerJoin(
@@ -45,6 +49,7 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
         eq(messagingConversations.id, messagingMessages.conversationId),
       )
       .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+      .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
       .where(
         and(
           eq(messagingMessages.id, id),
@@ -58,7 +63,9 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
   const trigger = {
     type: "message",
     message,
-    author: { kind: "human", userId: row.userId },
+    author: row.agent
+      ? { kind: "agent", actorEntityId: message.authorActorEntityId }
+      : { kind: "human", userId: row.userId },
     organizationId: message.authorOrganizationId,
     conversationKind: row.kind,
   } satisfies MessageTrigger;
@@ -82,6 +89,11 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
       .where(
         and(
           eq(messagingMessages.conversationId, message.conversationId),
+          row.agent
+            ? sql`(${messagingMessages.originTurnId} is null or
+            (${messagingMessages.createdAt}, ${messagingMessages.id}) <=
+            (select created_at, id from ${messagingMessages} where id=${message.id}))`
+            : undefined,
           isNull(messagingMessages.deletedAt),
           or(eq(messagingMessages.threadId, threadId), eq(messagingMessages.id, threadId)),
         ),
@@ -89,13 +101,14 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
       .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
       .limit(9),
   );
-  // Never let a late decision answer over a newer reply.
+  // Human replies supersede older decisions. Parallel agents can return independent results.
   if (history[0]?.id !== message.id) return;
   const messages = [message];
   for (const prior of history.slice(1)) {
     if (!prior.attentionDueAt || prior.editedAt || prior.threadId !== message.threadId) break;
     if (
       prior.authorActorEntityId !== message.authorActorEntityId ||
+      prior.originTurnId !== message.originTurnId ||
       message.createdAt.getTime() - prior.createdAt.getTime() > 2_000
     )
       break;
@@ -115,6 +128,7 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     namesAgent(reply.slice(0, 1024), agent.name) ? [index] : [],
   );
   const packet: AddressPacket = {
+    ...(row.agent && { senderKind: "agent" as const }),
     agents: address.agents.map((agent) => agent.name),
     context: history
       .slice(messages.length)
@@ -123,14 +137,21 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
         const index = address.agents.findIndex(
           (agent) => agent.actorId === item.authorActorEntityId,
         );
-        const human = item.authorActorEntityId === message.authorActorEntityId ? "sender" : "other";
-        const speaker = index < 0 ? human : index;
+        const role = item.authorActorEntityId === message.authorActorEntityId ? "sender" : "other";
+        const speaker = index >= 0 ? index : role;
         return { speaker, text: item.body.slice(0, 512) };
       }),
     reply: reply.slice(0, 1024),
   };
   if (named.length > 1 && named.length <= 4) packet.named = named;
-  return { trigger, packet, agents: address.agents, owner: row.userId, messages };
+  return {
+    trigger,
+    packet,
+    agents: address.agents,
+    owner: row.userId,
+    messages,
+    origin: address.origin,
+  };
 });
 
 /** Only the source message is pending. No executable work exists until revalidation. */
@@ -166,10 +187,11 @@ const claimReply = Effect.fn("claimReply")(function* (db: Database, now: Date) {
         id: messagingMessages.id,
         due: messagingMessages.attentionDueAt,
         organizationId: messagingMessages.authorOrganizationId,
-        userId: actors.userId,
+        userId: sql<string | null>`coalesce(${actors.userId}, ${userAgents.userId})`,
       })
       .from(messagingMessages)
       .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+      .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
       .where(and(lte(messagingMessages.attentionDueAt, now), sql`not ${laterFragment}`))
       .orderBy(messagingMessages.attentionDueAt)
       .limit(1),
@@ -242,15 +264,18 @@ const completeReply = Effect.fn("completeReply")(function* (
     const targets = agents.filter((_, index) =>
       selected === "multiple" ? packet.named?.includes(index) : index === selected,
     );
+    const peer = trigger.author.kind === "agent";
     const ambient = selected === "none";
     const fallback =
+      !peer &&
       selected === "unavailable" &&
       agents.length === 1 &&
       namesAgent(packet.reply, agents[0]!.name);
     if (
       ambient ||
       fallback ||
-      (targets.length && targets.every((agent) => agent.proactiveEnabled))
+      (targets.length &&
+        targets.every((agent) => agent.proactiveEnabled && (!peer || agent.homeDeviceId)))
     ) {
       const own = targets.filter((agent) => agent.ownerUserId === owner);
       const others = new Set(
@@ -262,19 +287,21 @@ const completeReply = Effect.fn("completeReply")(function* (
           ...trigger,
           message,
           implicitActorId: agent.actorId,
+          resolvedPeer: current.origin,
           inferred: true,
           overhead: !recipient && !index ? overhead : undefined,
         }));
       });
       const { hints, suppressFollows: addressedAgents } = yield* admitEffect(tx, inputs, finished);
-      if (ambient || fallback || others.size) {
+      const observe = peer || ambient;
+      if (observe || fallback || others.size) {
         const writer = {
           actorEntityId: trigger.message.authorActorEntityId,
-          kind: "human" as const,
+          kind: trigger.author.kind,
         };
         const route = fallback
           ? { kind: "fallback" as const, actor: agents[0]!.actorId }
-          : { kind: "ambient" as const };
+          : { kind: peer ? ("observe" as const) : ("ambient" as const) };
         hints.push(
           ...(yield* admitConversationMessages(
             tx,
@@ -290,6 +317,7 @@ const completeReply = Effect.fn("completeReply")(function* (
       if (ambient || others.size) return "quiet" as const;
     }
   }
+  if (before.trigger.author.kind === "agent") return "quiet" as const;
   yield* step(() =>
     tx
       .update(messagingMessages)

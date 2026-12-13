@@ -9,7 +9,23 @@ export const ref = z.string().min(1);
 /** The most message IDs in one passive thread_context item. */
 export const threadContextBatchLimit = 20;
 
+const decisionOverhead = z
+  .strictObject({
+    tokens: z.number().int().nonnegative(),
+    elapsedMs: z.number().int().nonnegative(),
+  })
+  .optional();
+
 const inboxSourceRefSchema = z.discriminatedUnion("source", [
+  z.strictObject({
+    source: z.literal("agent_message"),
+    reason: z.literal("inferred").optional(),
+    overhead: decisionOverhead,
+    messageId: ref,
+    conversationId: ref,
+    threadId: ref.nullable(),
+    senderTurnId: ref,
+  }),
   z.strictObject({
     source: z.literal("thread_context"),
     messageIds: z.array(ref).min(1).max(threadContextBatchLimit),
@@ -19,12 +35,7 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
   }),
   z.strictObject({
     source: z.literal("owner_message"),
-    overhead: z
-      .strictObject({
-        tokens: z.number().int().nonnegative(),
-        elapsedMs: z.number().int().nonnegative(),
-      })
-      .optional(),
+    overhead: decisionOverhead,
     reason: z.enum(["mention", "direct_message", "inferred"]).optional(),
     messageId: ref,
     conversationId: ref,

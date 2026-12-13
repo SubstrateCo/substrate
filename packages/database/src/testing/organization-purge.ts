@@ -9,6 +9,7 @@ import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
 import { fileUploads, organizationStorage, storedFiles } from "../core/storage/schema";
+import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
@@ -82,6 +83,10 @@ async function fillRecordDetails(
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
     WHERE r.organization_id = ${org} LIMIT 1`);
   const turn = await insertTurn(db, x.agent, dmTurn(x.hostedByA));
+  await db
+    .update(agentTurns)
+    .set({ collaborationRootTurnId: turn.id, collaborationState: "active" })
+    .where(eq(agentTurns.id, turn.id));
   const { agentId, actorId } = x.agent;
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
   await db.execute(sql`
@@ -158,9 +163,9 @@ async function fillRecordDetails(
     ), work_item AS (
       INSERT INTO agent_work_items (organization_id, user_agent_id, agent_actor_entity_id,
         owner_user_id, session_id, source, source_ref, lane, dedupe_key, available_at,
-        deadline_at, turn_id)
+        deadline_at, turn_id, collaboration_root_turn_id)
       VALUES (${org}, ${agentId}, ${actorId}, 'alice', ${turn.sessionId}, 'message', '{}',
-        'interactive', ${crypto.randomUUID()}, now(), ${day}, ${turn.id})
+        'interactive', ${crypto.randomUUID()}, now(), ${day}, ${turn.id}, ${turn.id})
     ), push AS (
       INSERT INTO agent_pushes (organization_id, user_id, key) VALUES (${org}, 'alice', 'push')
     ), invite AS (

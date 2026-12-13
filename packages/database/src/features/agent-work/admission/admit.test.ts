@@ -3,7 +3,7 @@ import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { registerDevice } from "../../../core/devices/repository";
 import { AccessDeniedError, ConflictError } from "../../../errors";
-import { agentWorkItems, messagingMessages, userAgents } from "../../../schema";
+import { agentTurns, agentWorkItems, messagingMessages, userAgents } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
@@ -77,6 +77,13 @@ test("only the owner can release a held follow; a new request has its own budget
     { ...warning, owner: { itemId: held!.id, reason: "starts", limit: 1 } },
   ]);
   expect(await rejection(bob.continueItem(held!.id))).toBeInstanceOf(AccessDeniedError);
+  await f.db
+    .update(agentTurns)
+    .set({ collaborationState: "active", collaborationSteps: 10 })
+    .where(eq(agentTurns.id, x.claimed.turn.id));
+  expect((await owner.conversationWork(x.channel.id)).executionLimits).toBeUndefined();
+  expect(await rejection(owner.continueItem(held!.id))).toBeInstanceOf(ConflictError);
+  await owner.decideCollaboration(x.claimed.turn.id, 0, "continue");
   const later = new Date(Date.now() + 120_000);
   expect(await x.claim({}, later)).toEqual([]);
   await setStarts(null);

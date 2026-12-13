@@ -44,18 +44,51 @@ async function requestsOf(db: DatabaseExecutor, items: ItemRow[]) {
 export async function hostItems(db: DatabaseExecutor, items: ItemRow[]): Promise<HostItem[]> {
   const requests = await requestsOf(db, items);
   const subscriptionBodies = await subscriptionEventBodies(db, items);
+  const roots = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.source === "agent_message" ? (item.collaborationRootTurnId ?? []) : [],
+      ),
+    ),
+  ];
+  const budgets = roots.length
+    ? await db
+        .select({
+          id: agentTurns.id,
+          ownerUserId: agentTurns.ownerUserId,
+          used: agentTurns.collaborationSteps,
+          limit: agentTurns.collaborationLimit,
+        })
+        .from(agentTurns)
+        .where(inArray(agentTurns.id, roots))
+    : [];
   return items.map((item) => {
     const ref = item.sourceRef;
     const request =
       ref.source === "answer" || ref.source === "approval_result"
         ? requests.get(ref.requestId)
         : undefined;
+    const budget = budgets.find(
+      (root) => root.id === item.collaborationRootTurnId && root.ownerUserId === item.ownerUserId,
+    );
+    let body = subscriptionBodies.get(item.id) ?? item.body;
+    if (budget) {
+      const left = Math.max(0, budget.limit - budget.used);
+      const warning =
+        left <= 2 ? " Consolidate results; the next checkpoint needs your owner." : "";
+      body = [
+        body,
+        `Collaboration allowance at delivery: ${left} automatic starts remain, including this run.${warning}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
     return {
       id: item.id,
       sessionId: item.sessionId,
       source: item.source,
       sourceRef: item.sourceRef,
-      body: subscriptionBodies.get(item.id) ?? item.body,
+      body,
       lane: item.lane,
       status: item.status,
       steered: item.steered,

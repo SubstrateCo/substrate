@@ -14,6 +14,7 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { deliverable, discardObservations, liveParent } from "../../admission/activity";
+import { chargeCollaborationStart } from "../../admission/collaboration-budget";
 import { reserveAutomaticStart } from "../../admission/device-budget";
 import { chargeStartEffect, exhausted } from "../../admission/goal-budget";
 import { currentTaskScope } from "../../admission/task-scope";
@@ -48,6 +49,10 @@ class ConcurrentStart extends Schema.TaggedError<
   ConcurrentStart,
   { readonly brand: unique symbol }
 >()("ConcurrentStart", {}) {}
+class UnreservedCollaboration extends Schema.TaggedError<
+  UnreservedCollaboration,
+  { readonly brand: unique symbol }
+>()("UnreservedCollaboration", {}) {}
 class UnreservedTick extends Schema.TaggedError<
   UnreservedTick,
   { readonly brand: unique symbol }
@@ -65,14 +70,16 @@ function reserveStart(
   now: Date,
   run: (tx: DatabaseExecutor) => Promise<TurnRow["status"] | null>,
   tick?: Pick<typeof agentWorkItems.$inferSelect, "id" | "sourceRef">,
+  automatic = true,
 ) {
   return Effect.tryPromise({
     try: () =>
       db.transaction(async (tx) => {
-        if (!(await reserveAutomaticStart(tx, identity.deviceId, now)))
+        if (automatic && !(await reserveAutomaticStart(tx, identity.deviceId, now)))
           return { kind: "defer" } as const;
         const status = await run(tx);
         if (!status) throw new ConcurrentStart();
+        if (!(await chargeCollaborationStart(tx, turn))) throw new UnreservedCollaboration();
         const ref = tick?.sourceRef;
         if (tick && ref?.source === "routine") {
           const reserved = await reserveRoutineRun(
@@ -89,13 +96,16 @@ function reserveStart(
         return { kind: "started", status } as const;
       }),
     catch: (cause) =>
-      cause instanceof ConcurrentStart || cause instanceof UnreservedTick
+      cause instanceof ConcurrentStart ||
+      cause instanceof UnreservedTick ||
+      cause instanceof UnreservedCollaboration
         ? cause
         : new WorkFailure({ cause }),
   }).pipe(
     Effect.uninterruptible,
     Effect.catchTags({
       ConcurrentStart: () => Effect.succeed({ kind: "lost" } as const),
+      UnreservedCollaboration: () => Effect.succeed({ kind: "defer" } as const),
       UnreservedTick: ({ itemId, reason }) => Effect.succeed({ kind: reason, itemId } as const),
     }),
   );
@@ -282,10 +292,12 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
             : undefined,
         leaseExpiresAt: leaseUntil(now),
       });
-    if (automatic) {
+    if (automatic || turn.collaborationRootTurnId) {
       const tick =
-        turn.attempt === 1 ? inputs.find((item) => item.source === "routine") : undefined;
-      const reservation = yield* reserveStart(db, identity, turn, now, run, tick);
+        automatic && turn.attempt === 1
+          ? inputs.find((item) => item.source === "routine")
+          : undefined;
+      const reservation = yield* reserveStart(db, identity, turn, now, run, tick, automatic);
       switch (reservation.kind) {
         case "defer":
           return yield* defer;

@@ -1,4 +1,4 @@
-import { hiddenConversation } from "@substrate/contracts/agent-work";
+import { hiddenConversation, type AgentWorkPlace } from "@substrate/contracts/agent-work";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
@@ -101,7 +101,10 @@ export function NeedsYou({
         link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
       };
     }
-    const place = entry.kind === "turn" ? entry.turn.place : entry.item.place;
+    let place: AgentWorkPlace;
+    if (entry.kind === "collaboration") place = entry.collaboration.place;
+    else if (entry.kind === "turn") place = entry.turn.place;
+    else place = entry.item.place;
     const conversation = resourceState(conversations).data?.find(
       (conversation) => conversation.id === place?.conversationId,
     );
@@ -149,6 +152,7 @@ export function NeedsYou({
     if (selected.kind === "request") turnId = selected.request.turnId;
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
+    if (selected.kind === "collaboration") turnId = selected.collaboration.id;
     detail = (
       <section
         key={selected.id}

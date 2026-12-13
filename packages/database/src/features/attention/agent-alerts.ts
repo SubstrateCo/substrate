@@ -136,6 +136,14 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
     ...lists.flatMap(({ organizationId, list }) =>
       [
         ...list.requests.map(requestAlert),
+        ...list.collaborations.map((chain) =>
+          recovery(
+            `collaboration:${chain.id}:${chain.revision}`,
+            chain.agent.name,
+            "Review paused agent collaboration",
+            chain.createdAt,
+          ),
+        ),
         ...list.turns.map((turn) =>
           recovery(
             `turn:${turn.id}`,

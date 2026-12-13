@@ -3,6 +3,7 @@ import {
   agentSubscriptions as subscriptions,
   agentWorkItems,
   messagingMessages,
+  userAgents,
 } from "@substrate/database/schema";
 import { userAgentActor } from "@substrate/database/trusted";
 
@@ -114,6 +115,72 @@ async function tomsAgentPosts(world: World, conversation: string, body: string) 
 }
 
 export const agentWorkScenarios: Scenario[] = [
+  {
+    id: "bounded-peer-handoff",
+    area: "agent-work",
+    apps: ["agents", "messages"],
+    budget: 5,
+    async setup(world) {
+      const identity = { userId: world.users.priya.userId, organizationId: world.organizationId };
+      const installationId = crypto.randomUUID();
+      const owner = await createRepositories(world.db).forOwnerSession({
+        ...identity,
+        installationId,
+      });
+      await owner.devices.register({ installationId, name: "Review desktop", platform: "win32" });
+      const { result: peer } = await owner.agents.saveAgent({
+        name: "Review colleague",
+        instructions: "Review answers for missing steps. Return a useful result to the delegator.",
+        harness: "claude",
+        enabled: true,
+        disabledApps: [],
+        substrateGuide: true,
+        maxConcurrentTurns: 1,
+      });
+      await world.owner.messaging.addAgent(world.conversations.website!, peer.id);
+    },
+    steps: [
+      {
+        type: "mention",
+        conversation: "website",
+        replyTo: "w2",
+        text: "Ask Review colleague to check the staging answer for missing access steps. Just hand it off in this thread; don't do the review yourself or wait for its answer. They can reply here with any questions.",
+      },
+    ],
+    async check(world, record) {
+      const deliveries = await world.db
+        .select({ item: agentWorkItems })
+        .from(agentWorkItems)
+        .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
+        .where(
+          and(
+            eq(agentWorkItems.organizationId, world.organizationId),
+            eq(agentWorkItems.source, "agent_message"),
+            eq(userAgents.name, "Review colleague"),
+          ),
+        );
+      return [
+        check(
+          "queues one targeted handoff",
+          deliveries.length === 1 && deliveries[0]?.item.status === "pending",
+        ),
+        check(
+          "inherits a bounded collaboration root",
+          !!deliveries[0]?.item.collaborationRootTurnId,
+        ),
+        check(
+          "starts with a direct handoff rather than relying on inferred attention",
+          deliveries[0]?.item.sourceRef.source === "agent_message" &&
+            !deliveries[0].item.sourceRef.reason,
+        ),
+        check(
+          "does not poll or schedule a replacement wait",
+          !calls(record).some((call) => call.tool === "wake_me"),
+        ),
+        noWrites(record, "reply"),
+      ];
+    },
+  },
   {
     id: "check-back-later",
     area: "agent-work",

@@ -86,6 +86,37 @@ function row(id: string, createdAt: number, overrides: Partial<HostItem> = {}): 
   };
 }
 
+test("delegated messages retain agent authorship and disappear when their source is inaccessible", () => {
+  const source: AgentSourceMessage = {
+    ...message,
+    author: { actorId: "peer", name: "Editor", kind: "agent" },
+  };
+  const item = row("delegation", 0, {
+    source: "agent_message",
+    sourceRef: {
+      source: "agent_message",
+      senderTurnId: "sender",
+      messageId: source.id,
+      conversationId: "c1",
+      threadId: null,
+    },
+    lane: "background",
+    body: "Collaboration allowance at delivery: 2 automatic starts remain, including this run.",
+  });
+  expect(
+    envelopeItem(item, { sessionKind: "thread", messages: new Map([[source.id, source]]) }),
+  ).toMatchObject({
+    source: "agent_message",
+    authorKind: "agent",
+    author: "Editor",
+    messageId: source.id,
+    body: `${source.body}\n${item.body}`,
+  });
+  expect(
+    envelopeItem(item, { sessionKind: "thread", messages: new Map<string, AgentSourceMessage>() }),
+  ).toBeNull();
+});
+
 function render(rows: HostItem[]) {
   const messages = new Map([[message.id, message]]);
   return renderEnvelope({

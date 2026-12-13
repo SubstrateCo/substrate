@@ -20,6 +20,7 @@ import {
   liveParent,
   upstreamHeld,
 } from "../../agent-work/admission/activity";
+import { collaborationLive, liveDelegation } from "../../agent-work/admission/collaboration";
 import { currentTaskScope } from "../../agent-work/admission/task-scope";
 import { sourceFacts } from "../../agent-work/owner/activity-context";
 import { requirePlace } from "../../agent-work/place";
@@ -38,6 +39,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export interface ServerTurn {
+  collaborationRootTurnId?: string;
+  goalTurnId?: string | null;
   review?: "weekly" | "setup" | null;
   addressed?: boolean;
   resourceId?: string | null;
@@ -101,6 +104,10 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
   if (!row.taskAllowed || !row.sourceCurrent) throw new AccessDeniedError();
   const origin = place(session.originConversationId, session.originThreadId);
   return {
+    ...(turn.collaborationRootTurnId && {
+      collaborationRootTurnId: turn.collaborationRootTurnId,
+      goalTurnId: turn.goalTurnId,
+    }),
     turnId: turn.id,
     addressed: row.addressed,
     review: row.review,
@@ -211,7 +218,10 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
         taskAllowed: currentTaskScope(agentTurns.sessionId),
         sourceCurrent: sql<boolean>`${liveParent(agentTurns.sessionId)}
         and ${activeLineage(agentTurns.id, agentTurns.sessionId)}
-        and not ${upstreamHeld(agentTurns)}`,
+         and not ${upstreamHeld(agentTurns)}
+         and ${collaborationLive(db, agentTurns.collaborationRootTurnId)}
+         and not exists (select 1 from ${agentWorkItems}
+           where ${activeInput} and ${agentWorkItems.source}='agent_message' and not (${liveDelegation(db)}))`,
         needsReportApproval: sql<boolean>`case ${agentSessions.kind}
         when 'routine' then exists (select 1 from ${agentRoutines} r
           where 'routine:' || r.id=${agentSessions.key} and r.revision=${agentSessions.sourceRevision} and not r.allow_report)

@@ -37,6 +37,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { ensureThreadFollowEffect } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { openCollaboration } from "./collaboration";
 import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -61,6 +62,7 @@ export type MessageTrigger = {
     replyToMessageId?: string | null;
     body: string;
     createdAt: Date;
+    originTurnId?: string | null;
   };
   conversationKind: ConversationKind;
 };
@@ -193,6 +195,7 @@ export type ThreadTurnFacts = {
 };
 
 export type MessageFacts = {
+  delegation?: { ownerUserId: string; rootId: string; senderTurnId: string } | null;
   addressing?: "blocked" | "decide";
   agent: AdmissionAgent;
   mentioned: boolean;
@@ -308,6 +311,34 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
   const { author, message, conversationKind } = trigger;
   if (author.kind === "agent" && author.actorEntityId === facts.agent.actorId)
     return { type: "deny", reason: "own_message" };
+  if (
+    author.kind === "agent" &&
+    facts.mentioned &&
+    facts.delegation?.ownerUserId === facts.agent.ownerUserId
+  ) {
+    return {
+      type: "admit",
+      source: "agent_message",
+      sourceRef: {
+        source: "agent_message",
+        ...(trigger.inferred && { reason: "inferred" as const, overhead: trigger.overhead }),
+        messageId: message.id,
+        conversationId: message.conversationId,
+        threadId: message.threadId,
+        senderTurnId: facts.delegation.senderTurnId,
+      },
+      session: {
+        key: wakeSessionKey(conversationKind, message),
+        kind: isDirectConversation(conversationKind) ? "dm" : "thread",
+        origin: {
+          conversationId: message.conversationId,
+          threadId: message.threadId ?? message.id,
+        },
+      },
+      dedupeKey: wakeDedupeKeys.message(message.id),
+      body: null,
+    };
+  }
   const kind =
     author.kind === "human" && author.userId === facts.agent.ownerUserId
       ? messageKind(trigger, facts)
@@ -752,11 +783,16 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
       // A replay still owns its route even when the queue inserts nothing.
       if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
+      if (input.type === "message" && decision.source === "agent_message" && input.facts.delegation)
+        yield* step(() => openCollaboration(db, input.facts.delegation!));
       const item = yield* enqueueEffect(
         db,
         {
           session,
-          parentTurnId: parentOf(trigger),
+          parentTurnId:
+            trigger.type === "message" && decision.source === "agent_message"
+              ? (trigger.message.originTurnId ?? undefined)
+              : parentOf(trigger),
           followThreadId:
             trigger.type === "subscription" &&
             !trigger.newRequest &&

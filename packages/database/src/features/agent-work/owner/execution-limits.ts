@@ -6,6 +6,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messagingMessages, messagingParticipants } from "../../messaging/schema";
 import { attentionHold } from "../admission/activity";
+import { collaborationHeld } from "../admission/collaboration";
 import { hintPresence } from "../presence/presence";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
@@ -90,6 +91,7 @@ export function heldReplies(db: DatabaseExecutor, conversationId: string) {
         isNull(agentWorkItems.turnId),
         eq(agentWorkItems.source, "subscription_event"),
         eq(agentWorkItems.agentHops, 0),
+        sql`not ${collaborationHeld(agentWorkItems.collaborationRootTurnId)}`,
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
         sql`${attentionHold(db, "start")} = 'budget_held'`,

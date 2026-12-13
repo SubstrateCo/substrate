@@ -5,6 +5,7 @@ import type {
   ownerUpdateSubscriptionInput,
   ProposalAction,
   UpdateRoutineInput,
+  CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 import { createRoutineInput, updateRoutineInput } from "@substrate/contracts/agent-work";
 
@@ -30,7 +31,12 @@ import {
   requestSubscriptionReview,
   updateSubscription,
 } from "@/api/agent-work/subscriptions";
-import { runItemCommand, runTurnCommand, type ItemCommand } from "@/api/agent-work/work";
+import {
+  decideCollaboration,
+  runItemCommand,
+  runTurnCommand,
+  type ItemCommand,
+} from "@/api/agent-work/work";
 import type { z } from "zod";
 
 export type RequestAction =
@@ -110,6 +116,14 @@ export const useCancelWake = (userId: string, organizationId: string) =>
 export const useStop = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, (turnId: string) =>
     runTurnCommand({ data: { organizationId, turnId, command: "stop" } }),
+  );
+
+export const useCollaborationDecision = (userId: string, organizationId: string) =>
+  useWorkAction(
+    userId,
+    organizationId,
+    (input: { rootId: string; revision: number; action: CollaborationDecision }) =>
+      decideCollaboration({ data: { organizationId, ...input } }),
   );
 
 export type AttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";

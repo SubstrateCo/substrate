@@ -2,6 +2,7 @@ import type { AgentUncertainItemView } from "@substrate/contracts/agent-work";
 
 import { RequestCard } from "../requests/request-card";
 import { InboxReceiptView } from "../turns/turn-work";
+import { CollaborationCheckpoint } from "./collaboration-checkpoint";
 import { NeedsAttention } from "./needs-attention";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -37,6 +38,8 @@ function UncertainInput({ item }: { item: AgentUncertainItemView }) {
 }
 
 export function AttentionEntryBody({ entry }: { entry: AttentionEntry }) {
+  if (entry.kind === "collaboration")
+    return <CollaborationCheckpoint chain={entry.collaboration} />;
   if (entry.kind === "request") return <RequestCard request={entry.request} inline />;
   if (entry.kind === "turn")
     return (

@@ -295,7 +295,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
   message: (item, context) => {
     const ref = item.sourceRef;
     const base = itemBase(item);
-    if (ref.source !== "owner_message") return null;
+    if (ref.source !== "owner_message" && ref.source !== "agent_message") return null;
     const message = context.messages.get(ref.messageId);
     if (!message) return null;
     return {
@@ -305,7 +305,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       conversationId: message.conversationId,
       threadId: message.threadId,
       messageId: ref.messageId,
-      body: message.body,
+      body: [message.body, item.body].filter(Boolean).join("\n"),
       attachments: message.attachments,
     };
   },

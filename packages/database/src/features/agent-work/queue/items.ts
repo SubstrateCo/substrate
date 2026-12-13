@@ -12,6 +12,7 @@ import {
 import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import { refundDelivery, reserveDelivery } from "../admission/collaboration-budget";
 import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
 import { agentTurns } from "../turns/turns.schema";
@@ -164,6 +165,7 @@ const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
   ref: SubscriptionRef,
   now: Date,
   goalTurnId: string | null,
+  collaborationRootTurnId: string | null,
 ) {
   for (;;) {
     const [open] = yield* step(() =>
@@ -173,6 +175,9 @@ const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
         .where(
           and(
             eq(agentWorkItems.sessionId, item.session.id),
+            collaborationRootTurnId
+              ? eq(agentWorkItems.collaborationRootTurnId, collaborationRootTurnId)
+              : isNull(agentWorkItems.collaborationRootTurnId),
             goalTurnId
               ? eq(agentWorkItems.goalTurnId, goalTurnId)
               : isNull(agentWorkItems.goalTurnId),
@@ -294,6 +299,7 @@ const inheritedGoal = Effect.fn("inheritedGoal")(function* (
   item: NewWorkItem,
 ) {
   const { session, followThreadId, sourceRef: ref } = item;
+  if (ref.source === "agent_message") return null;
   const taskUpdate = session.kind === "task" && ref.source === "subscription_event";
   // The peer is evidence, not a new budget for an existing assignment.
   const parentTurnId = taskUpdate ? undefined : item.parentTurnId;
@@ -335,9 +341,50 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
   now: Date,
 ) {
   const ref = item.sourceRef;
+  if (ref.source === "thread_context") item = { ...item, parentTurnId: ref.targetTurnId };
   for (;;) {
     const goalTurnId = yield* inheritedGoal(db, item);
     if (goalTurnId === undefined) return;
+    const [parent] =
+      item.parentTurnId || goalTurnId
+        ? yield* step(() =>
+            db
+              .select({ root: agentTurns.collaborationRootTurnId })
+              .from(agentTurns)
+              .where(
+                and(
+                  eq(agentTurns.id, item.parentTurnId ?? goalTurnId!),
+                  eq(agentTurns.organizationId, item.session.organizationId),
+                  eq(agentTurns.ownerUserId, item.session.ownerUserId),
+                ),
+              ),
+          )
+        : [];
+    let collaborationRootTurnId = parent?.root ?? null;
+    if (!collaborationRootTurnId && ref.source === "owner_message") {
+      const [current] = yield* step(() =>
+        db
+          .select({ root: agentTurns.collaborationRootTurnId })
+          .from(agentTurns)
+          .where(
+            and(
+              eq(agentTurns.sessionId, item.session.id),
+              sql`exists (select 1 from ${agentTurns} chain
+                where chain.id=${agentTurns.collaborationRootTurnId}
+                  and chain.collaboration_state is distinct from 'stopped'
+                  and (${agentTurns.status} in ('assigned','running','waiting','stopping') or
+                    (chain.collaboration_state='active' and exists (
+                      select 1 from ${agentWorkItems} pending
+                      where pending.collaboration_root_turn_id=chain.id
+                        and pending.status in ('pending','submitted','confirmed_unconsumed','uncertain')
+                    ))))`,
+            ),
+          )
+          .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
+          .limit(1),
+      );
+      collaborationRootTurnId = current?.root ?? null;
+    }
     const passive = ref.source === "thread_context";
     if (passive) {
       const merged = yield* mergeThreadContext(db, ref, now);
@@ -346,9 +393,21 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
       if (merged) return merged;
     }
     if (ref.source === "subscription_event") {
-      const merged = yield* mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
+      const merged = yield* mergeSubscriptionEvents(
+        db,
+        item,
+        ref,
+        now,
+        goalTurnId,
+        collaborationRootTurnId,
+      );
       if (merged) return merged;
     }
+    const delivery =
+      collaborationRootTurnId && !passive && ref.source !== "owner_message"
+        ? yield* step(() => reserveDelivery(db, collaborationRootTurnId, ref.source))
+        : "free";
+    if (delivery === "refused") return;
     let availableAt = item.availableAt ?? now;
     let deadlineAt = availableAt;
     if (passive) {
@@ -363,6 +422,7 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
           ...agentColumns(item.session),
           sessionId: item.session.id,
           goalTurnId,
+          collaborationRootTurnId,
           source: item.source,
           sourceRef: item.sourceRef,
           body: item.body ?? null,
@@ -378,8 +438,17 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
         .returning(),
     );
     if (row) trackWorkAdmitted(db, row, now);
+    if (!row && delivery === "charged" && collaborationRootTurnId)
+      yield* step(() => refundDelivery(db, collaborationRootTurnId));
     if (!row && ref.source === "subscription_event" && ref.thread) {
-      const merged = yield* mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
+      const merged = yield* mergeSubscriptionEvents(
+        db,
+        item,
+        ref,
+        now,
+        goalTurnId,
+        collaborationRootTurnId,
+      );
       if (merged) return merged;
       const [duplicate] = yield* step(() =>
         db

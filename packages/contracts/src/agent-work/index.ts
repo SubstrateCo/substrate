@@ -2,6 +2,8 @@ export { canonicalJson, type JsonValue } from "../json.ts";
 export { knownTimeZone } from "../timestamps.ts";
 export * from "./device-input.ts";
 export * from "./caller.ts";
+export * from "./collaboration.ts";
+export * from "./machines/collaboration.ts";
 export * from "./sessions/envelope.ts";
 export * from "./sessions/activity-thread.ts";
 export * from "./machines/index.ts";

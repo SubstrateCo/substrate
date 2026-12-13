@@ -32,6 +32,7 @@ export const agentWorkItems = pgTable(
     ...agentWorkColumns(),
     sessionId: uuid("session_id").notNull(),
     goalTurnId: uuid("goal_turn_id"),
+    collaborationRootTurnId: uuid("collaboration_root_turn_id"),
     source: text("source").$type<InboxSource>().notNull(),
     sourceRef: jsonb("source_ref").$type<InboxSourceRef>().notNull(),
     body: text("body"),
@@ -51,6 +52,14 @@ export const agentWorkItems = pgTable(
   (table) => [
     ...agentWorkForeignKeys(table, "agent_work_items"),
     foreignKey({
+      name: "agent_work_items_collaboration_fk",
+      columns: [table.organizationId, table.collaborationRootTurnId],
+      foreignColumns: [agentTurns.organizationId, agentTurns.id],
+    }).onDelete("cascade"),
+    index("agent_work_items_collaboration_idx")
+      .on(table.collaborationRootTurnId)
+      .where(sql`${table.collaborationRootTurnId} is not null`),
+    foreignKey({
       name: "agent_work_items_goal_fk",
       columns: [table.organizationId, table.goalTurnId],
       foreignColumns: [agentTurns.organizationId, agentTurns.id],
@@ -69,6 +78,7 @@ export const agentWorkItems = pgTable(
         table.sessionId,
         sql`(${table.sourceRef}->'thread'->>'id')`,
         sql`coalesce(${table.goalTurnId}, ${table.sessionId})`,
+        sql`coalesce(${table.collaborationRootTurnId}, ${table.sessionId})`,
       )
       .where(
         sql`${table.source} = 'subscription_event' AND ${table.status} = 'pending' AND ${table.turnId} IS NULL AND ${table.sourceRef}->'thread' IS NOT NULL AND ${table.sourceRef}->'thread'->>'sealed' IS NULL`,

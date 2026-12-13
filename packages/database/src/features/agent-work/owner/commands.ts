@@ -17,6 +17,7 @@ import {
   ValidationError,
   violatedConstraint,
 } from "../../../errors";
+import { collaborationHeld } from "../admission/collaboration";
 import { homeDeviceOf } from "../device/home";
 import { availableAgentSlotsEffect } from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
@@ -115,6 +116,20 @@ const rerun = Effect.fn("rerun")(function* (
   now: Date,
   resetGeneration?: number,
 ) {
+  if (turn.collaborationRootTurnId) {
+    const [chain] = yield* step(() =>
+      db
+        .select({
+          held: collaborationHeld(sql`${turn.collaborationRootTurnId}::uuid`),
+        })
+        .from(agentTurns)
+        .where(eq(agentTurns.id, turn.collaborationRootTurnId!)),
+    );
+    if (!chain || chain.held)
+      return yield* failWork(
+        new ConflictError("Use the collaboration checkpoint to continue this work."),
+      );
+  }
   const [agent] = yield* step(() =>
     db
       .select({ enabled: userAgents.enabled })

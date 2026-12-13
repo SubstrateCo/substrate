@@ -5,6 +5,7 @@ import type {
   AgentItemCommandResult,
   AgentTurnCommandResult,
   AgentWorkTurnView,
+  CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
@@ -57,6 +58,20 @@ export const getTurn = ({
 
 export type TurnCommand = "stop" | "retry" | "dismiss" | "start-fresh";
 export type ItemCommand = "send-now" | "continue" | "resend" | "discard" | "cancel-wake";
+
+export const decideCollaboration = ({
+  data: { rootId, organizationId, revision, action },
+  signal,
+}: Scoped<{ rootId: string; revision: number; action: CollaborationDecision }>) =>
+  read<null>(
+    routes.collaborations[":id"].decide.$post(
+      {
+        param: { id: rootId },
+        json: { organizationId, revision, action },
+      },
+      { init: { signal } },
+    ),
+  );
 
 export const runTurnCommand = ({
   data: { turnId: id, command, organizationId },

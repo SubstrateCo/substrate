@@ -170,7 +170,15 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const propose = decision.type === "propose" || !!proposeReport;
   if (!existing)
     yield* step(() =>
-      chargeTool(tx, live.sessionId, propose, decision.type === "report" && !propose),
+      chargeTool(
+        tx,
+        live.sessionId,
+        propose,
+        decision.type === "report" && !propose,
+        live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
+          ? live.collaborationRootTurnId
+          : undefined,
+      ),
     );
   if (!existing && decision.type === "digest") {
     // chargeTool serializes calls on the same goal, including recovery turns.
