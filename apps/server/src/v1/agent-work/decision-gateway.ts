@@ -26,7 +26,9 @@ An agent can be addressed by name without @, even at the end of a request. Witho
 
 Distinguish speaking to an agent from discussing it. "Can you check, Planner?" addresses Planner; "Can someone check Planner's work?" does not address Planner. Do not infer a request from human discussion, agreement on a plan, or a task a person has taken on. Being helpful or speaking last is not enough.
 
-Choose "none" when no agent is addressed. Choose "uncertain" when the recipient is ambiguous or no choice matches the exact recipients. Choose "multiple" only when available and every agent in "named" is directly asked to act.`;
+Choose "agent_N" for a new request, including a new deliverable based on prior work (such as screenshots of examples). Choose "continue_agent_N" for feedback, answers or instructions to continue the same task without a new deliverable.
+
+Choose "none" when no agent is addressed. Choose "uncertain" when the recipient is ambiguous or no choice matches the exact recipients. Choose "multiple" for new work or "continue_multiple" for the same task only when available and every agent in "named" is directly asked to act.`;
 
 export const decideAddressee = Effect.fn("decideAddressee")(
   function* (model: Experimental_DecisionModel, packet: AddressPacket) {
@@ -38,14 +40,21 @@ export const decideAddressee = Effect.fn("decideAddressee")(
         ? [
             [
               "multiple",
-              "The sender directly requests work from ALL and ONLY the agents in named. A reference to someone else's work is not a request to them.",
+              "The sender directly requests new work from ALL and ONLY the agents in named.",
+            ],
+            [
+              "continue_multiple",
+              "The sender asks ALL and ONLY the agents in named to continue their existing work.",
             ],
           ]
         : []),
-      ...candidates.map(
-        (key, index) =>
-          [key, `The sender clearly addresses only the agent at index ${index}.`] as const,
-      ),
+      ...candidates.flatMap((key, index) => [
+        [key, `The sender asks only agent ${index} for new work.`],
+        [
+          `continue_${key}`,
+          `The sender addresses only agent ${index} about continuing its existing task.`,
+        ],
+      ]),
     ]);
     const result = yield* Effect.tryPromise({
       try: (signal) =>
@@ -66,13 +75,15 @@ export const decideAddressee = Effect.fn("decideAddressee")(
         new DecisionUnavailable({ invalid: InvalidResponseDataError.isInstance(cause) }),
     });
     const choice = result.answers.target.choice;
-    const index = candidates.indexOf(choice);
+    const continuation = choice.startsWith("continue_");
+    const recipient = choice.replace(/^continue_/, "");
+    const index = candidates.indexOf(recipient);
     const { usage } = result;
     if (choice === "none") return { target: "none", decision: "none", usage } as const;
-    if (choice === "multiple" && packet.named)
-      return { target: "multiple", decision: "multiple", usage } as const;
+    if (recipient === "multiple" && packet.named)
+      return { target: "multiple", decision: "multiple", usage, continuation } as const;
     if (index < 0) return { target: null, decision: "uncertain", usage } as const;
-    return { target: index, decision: "selected", usage } as const;
+    return { target: index, decision: "selected", usage, continuation } as const;
   },
   Effect.timeout("8 seconds"),
   // Provider errors can contain thread text. Fail closed without logging the payload.

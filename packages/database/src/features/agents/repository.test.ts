@@ -233,7 +233,13 @@ test("owners cannot read or change each other's agents", async () => {
   const owner = agents();
   const other = agents("bob");
   const saved = await owner.saveAgent(agent);
-  expect(saved).toMatchObject({ disabledApps: [], substrateGuide: true });
+  expect(saved).toMatchObject({
+    disabledApps: [],
+    substrateGuide: true,
+    executionLimits: { starts: 24, minutes: 60, tools: 128, proposals: 4, reviewedProposals: 8 },
+  });
+  const executionLimits = { ...saved.executionLimits, starts: 2, tools: null };
+  await rejection(other.saveAgent({ ...agent, id: saved.id, executionLimits }));
   expect((await other.list()).agents).toEqual([]);
   await rejection(other.saveAgent({ ...agent, id: saved.id, name: "Changed" }));
   await rejection(other.deleteAgent(saved.id));
@@ -246,6 +252,7 @@ test("owners cannot read or change each other's agents", async () => {
     memoryModel: "memory-model",
     enabled: false,
     maxConcurrentTurns: 2,
+    executionLimits,
     disabledApps: ["crm"],
     substrateGuide: false,
   });
@@ -261,6 +268,7 @@ test("owners cannot read or change each other's agents", async () => {
   expect((await owner.list()).agents[0]).toMatchObject({
     memoryModel: "memory-model",
     maxConcurrentTurns: 2,
+    executionLimits,
     disabledApps: ["crm"],
     substrateGuide: false,
   });

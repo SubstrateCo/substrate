@@ -40,6 +40,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
         : (result?.target ?? null),
       new Date(finished),
       result ? { tokens, elapsedMs } : undefined,
+      result && "continuation" in result ? result.continuation : false,
     ),
   );
   if (result) {

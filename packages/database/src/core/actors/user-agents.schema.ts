@@ -1,4 +1,8 @@
-import type { AgentOptionalAppId } from "@substrate/contracts/agents";
+import {
+  defaultExecutionLimits,
+  type ExecutionLimits,
+  type AgentOptionalAppId,
+} from "@substrate/contracts/agents";
 
 import { user } from "../authentication/schema";
 import { desktopDevices } from "../devices/schema";
@@ -36,6 +40,10 @@ export const userAgents = pgTable(
     model: text("model"),
     memoryModel: text("memory_model"),
     maxConcurrentTurns: integer("max_concurrent_turns").default(3),
+    executionLimits: jsonb("execution_limits")
+      .$type<ExecutionLimits>()
+      .notNull()
+      .default(defaultExecutionLimits),
     avatarCode: text("avatar_code").notNull(),
     enabled: boolean("enabled").notNull().default(true),
     proactiveEnabled: boolean("proactive_enabled").notNull().default(true),

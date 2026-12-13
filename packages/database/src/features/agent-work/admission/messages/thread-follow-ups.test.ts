@@ -1,3 +1,5 @@
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
+
 import { createRepositories } from "../../../../repositories";
 import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../../schema";
 import {
@@ -11,7 +13,6 @@ import { threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
 import { reportSteer, steerTurn } from "../../host/steering/steer";
-import { goalLimits } from "../goal-budget";
 import { claimThreadReply } from "./decision";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -217,7 +218,7 @@ test("only resolved decisions steer a live turn and each charges the goal once w
   expect(await x.turnRow(id)).toMatchObject(budget);
   await f.db
     .update(agentTurns)
-    .set({ goalTokens: goalLimits.tokens - 1 })
+    .set({ goalElapsedMs: defaultExecutionLimits.minutes * 60_000 - 1 })
     .where(eq(agentTurns.id, id));
   const last = await x.alice.sendMessage(channel.id, "And the subtitle", root.id);
   const blocked = await claimThreadReply(f.db);
@@ -229,7 +230,7 @@ test("only resolved decisions steer a live turn and each charges the goal once w
   expect(await messageWakes(last.id)).toMatchObject([
     { status: "pending", turnId: null, sourceRef: { overhead: { tokens: 42, elapsedMs: 200 } } },
   ]);
-  expect((await x.turnRow(id)).goalTokens).toBe(goalLimits.tokens - 1);
+  expect((await x.turnRow(id)).goalElapsedMs).toBe(defaultExecutionLimits.minutes * 60_000 - 1);
 });
 
 test("two agent authors: one decision for the reply, no early work, no stale or duplicate delivery", async () => {

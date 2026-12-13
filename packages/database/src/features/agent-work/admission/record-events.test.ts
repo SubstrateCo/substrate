@@ -1,3 +1,5 @@
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
+
 import { AccessDeniedError } from "../../../errors";
 import { agentSubscriptions, agentTurns, agentWorkItems } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
@@ -10,7 +12,6 @@ import { rejection } from "../../../testing/rejection";
 import { finishTurn } from "../host/lifecycle/finish";
 import { startTurn } from "../host/lifecycle/lifecycle";
 import { admit } from "./admission";
-import { goalLimits } from "./goal-budget";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -91,7 +92,10 @@ test("a peer update cannot lend its allowance to an exhausted assignment", async
   const [assignment] = await x.claim();
   const id = assignment!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
-  await f.db.update(agentTurns).set({ goalStarts: goalLimits.starts }).where(eq(agentTurns.id, id));
+  await f.db
+    .update(agentTurns)
+    .set({ goalStarts: defaultExecutionLimits.starts })
+    .where(eq(agentTurns.id, id));
   const peer = await agentWorkFixture(f, "Peer");
   const parent = await peer.turn(dmTurn(peer.dm.id));
   const [watch] = await f.db

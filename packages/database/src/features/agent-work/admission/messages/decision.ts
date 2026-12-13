@@ -142,9 +142,12 @@ export async function claimThreadReply(db: Database, now = new Date()) {
     selected: Selection,
     finished = new Date(),
     overhead?: { tokens: number; elapsedMs: number },
+    continuation = false,
   ) =>
     commit(db, (tx) =>
-      runWorkflow(completeReply(tx, messageId, lease, before, selected, finished, overhead)),
+      runWorkflow(
+        completeReply(tx, messageId, lease, before, selected, finished, overhead, continuation),
+      ),
     );
   return {
     packet: before?.packet,
@@ -199,6 +202,7 @@ const completeReply = Effect.fn("completeReply")(function* (
   selected: Selection,
   finished: Date,
   overhead?: { tokens: number; elapsedMs: number },
+  continuation = false,
 ) {
   if (finished >= lease) return "stale" as const;
   const [owned] = yield* step(() =>
@@ -277,7 +281,7 @@ const completeReply = Effect.fn("completeReply")(function* (
             messages,
             writer,
             addressedAgents,
-            others.size ? { kind: "direct", actors: others } : route,
+            others.size ? { kind: "direct", actors: others, continuation } : route,
           )),
         );
       }

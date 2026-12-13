@@ -1,5 +1,5 @@
 import type { LocalToolProxy } from "@substrate/contracts/agent-tools/mcp";
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type {
   HarnessErrorCode,
   HarnessMcpServer,
@@ -41,6 +41,7 @@ export const catalogAgent: AgentConfiguration = {
   disabledApps: [],
   substrateGuide: true,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 };

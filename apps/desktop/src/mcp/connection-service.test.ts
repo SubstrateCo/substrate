@@ -1,5 +1,5 @@
 import { AgentWorkStore, oauthStateKey } from "@substrate/client-storage/agent-work";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentCatalog } from "@substrate/contracts/agents";
 import {
   mcpCatalog,
   mcpCatalogEntry,
@@ -43,6 +43,7 @@ const agent = (id: string): AgentCatalog["agents"][number] => ({
   disabledApps: [],
   substrateGuide: true,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 });

@@ -9,6 +9,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import { messageEntityReferences } from "../../../context/schema";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
+import { hintPresence } from "../../presence/presence";
 import { respondToRequestInTransaction } from "../../requests/decisions";
 import { answerableBy, ownedRequests } from "../../requests/request-views";
 import { agentRequests } from "../../requests/requests.schema";
@@ -232,7 +233,7 @@ const admitSourceThreadComment = Effect.fn("admitSourceThreadComment")(function*
  */
 type ConversationRoute =
   | { kind: "observe" | "ambient" }
-  | { kind: "direct"; actors: ReadonlySet<string> }
+  | { kind: "direct"; actors: ReadonlySet<string>; continuation?: boolean }
   | { kind: "fallback"; actor: string };
 
 export const admitConversationMessages = Effect.fn("admitConversationMessages")(function* (
@@ -285,9 +286,14 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
       ...(yield* admitSubscriptionMatchesEffect(db, organizationId, group, undefined, hops, {
         addressedAgents,
         directActors: route.kind === "direct" ? route.actors : undefined,
+        newRequest: writer.kind === "human" && route.kind === "direct" && !route.continuation,
         renewAutomatic: writer.kind === "human",
       })),
     );
+  if (hints.length && route.kind === "direct" && route.continuation)
+    hintPresence(db, [
+      { originConversationId: message.conversationId, destinationConversationId: null },
+    ]);
   return hints;
 });
 

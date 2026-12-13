@@ -2,7 +2,7 @@ import { createAgentWorkRuntime } from "@substrate/agent-host";
 import { agentId, organizationId, runtimeFixture } from "@substrate/agent-host/testing";
 import { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import type { LocalToolRequest } from "@substrate/contracts/agent-tools/mcp";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentCatalog } from "@substrate/contracts/agents";
 import type { RealtimeDomain, RealtimeUpdate } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -223,6 +223,7 @@ async function serviceFixture(
           disabledApps: [],
           substrateGuide: true,
           maxConcurrentTurns: 3,
+          executionLimits: defaultExecutionLimits,
           avatar: "100000",
         })),
         runSettings: organizations.map((organization) => ({

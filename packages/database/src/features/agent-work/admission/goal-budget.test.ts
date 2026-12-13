@@ -47,12 +47,12 @@ test("a later owner request cannot lend its budget to a timer in the same DM", a
   await x.run((tx) =>
     setWake(tx, session, original, { requestId: crypto.randomUUID(), at, note: "Check" }),
   );
-  await finish(original, 300);
+  await finish(original, 16_688_097);
   await x.alice.sendMessage(x.dm.id, "Separate request");
   const other = await start();
   await finish(other, 40);
   const timer = await start(at);
   await finish(timer, 12, at);
-  expect(await x.turnRow(original)).toMatchObject({ goalStarts: 2, goalTokens: 312 });
+  expect(await x.turnRow(original)).toMatchObject({ goalStarts: 2, goalTokens: 16_688_109 });
   expect(await x.turnRow(other)).toMatchObject({ goalStarts: 1, goalTokens: 40 });
 });

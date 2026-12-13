@@ -64,6 +64,9 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     .post(...command("/items/:id/send-now"), async (c) =>
       respond(c, await work.itemCommand(c.var.scope, "sendNow", c.req.valid("param").id)),
     )
+    .post(...command("/items/:id/continue"), async (c) =>
+      respond(c, await work.itemCommand(c.var.scope, "continueItem", c.req.valid("param").id)),
+    )
     .post(...command("/items/:id/resend"), async (c) =>
       respond(c, await work.itemCommand(c.var.scope, "resendItem", c.req.valid("param").id)),
     )

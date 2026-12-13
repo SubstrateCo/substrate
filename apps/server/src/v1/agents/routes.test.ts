@@ -1,3 +1,5 @@
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
+
 import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
@@ -26,6 +28,7 @@ test("agent avatar changes accept only stored avatar codes", async () => {
         disabledApps: [],
         substrateGuide: true,
         maxConcurrentTurns: 3,
+        executionLimits: defaultExecutionLimits,
       },
     };
   };
