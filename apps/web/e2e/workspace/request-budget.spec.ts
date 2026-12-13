@@ -71,7 +71,12 @@ test("messaging stays within its request budget and reuses loaded data", async (
   await test.step("a cold load reads the shell and conversation, then refreshes unread state", async () => {
     await visit(window, open.id);
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
-    expect(await requests.take("messaging-cold-load")).toEqual(
+    const cold = await requests.take("messaging-cold-load");
+    const messageReads = cold.filter((path) => path === "GET /api/v1/messaging/messages");
+    // The first unread message can reuse a fast latest-page response; otherwise it needs its own window.
+    expect(messageReads.length).toBeGreaterThanOrEqual(1);
+    expect(messageReads.length).toBeLessThanOrEqual(2);
+    expect(cold.filter((path) => path !== "GET /api/v1/messaging/messages")).toEqual(
       [
         ...shell,
         "GET /api/v1/messaging/unread",
@@ -80,7 +85,6 @@ test("messaging stays within its request budget and reuses loaded data", async (
         "GET /api/v1/meetings/snapshot",
         "GET /api/v1/meetings/summaries",
         "GET /api/v1/messaging/conversations",
-        "GET /api/v1/messaging/messages",
         "GET /api/v1/messaging/sidebar/sections",
         "POST /api/v1/context/message-page",
         // The first read starts the viewing lease; one renewal follows when realtime becomes live.

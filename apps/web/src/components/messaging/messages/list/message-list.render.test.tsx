@@ -1,7 +1,7 @@
 import type { Message } from "@/api/messaging/requests";
 import type { MessageContextState } from "@/components/context/references/use-message-references";
 import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
 
 const { preferences } = await import("@/lib/device-preferences");
@@ -124,6 +124,33 @@ function List({
 
 test("the message list is the compiled production component", () => {
   expect(isCompiled(MessageList)).toBe(true);
+});
+
+test("finishing an older history page restores the anchor before measuring the ready view", () => {
+  const view = render(<List messages={history.slice(20, 50)} />);
+  try {
+    const log = view.getByRole("log");
+    Object.defineProperties(log, {
+      clientHeight: { value: 200 },
+      scrollHeight: { get: () => log.querySelectorAll("article").length * 20 },
+    });
+    log.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    for (const row of log.querySelectorAll("article")) {
+      row.getBoundingClientRect = () => {
+        const top = [...log.querySelectorAll("article")].indexOf(row) * 20 - log.scrollTop;
+        return new DOMRect(0, top, 300, 20);
+      };
+    }
+    fireEvent.scroll(log);
+    log.scrollTop = 0;
+    fireEvent.scroll(log);
+    view.rerender(<List messages={history.slice(0, 50)} positionReady={false} />);
+    view.rerender(<List messages={history.slice(0, 50)} />);
+    expect(log.scrollTop).toBe(400);
+    expect(view.getByText("Message 20").getBoundingClientRect().top).toBe(0);
+  } finally {
+    view.unmount();
+  }
 });
 
 test("100 message toolbars share one preference snapshot and follow shortcut changes", () => {

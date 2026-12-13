@@ -181,8 +181,11 @@ export function MessageList({
         node.scrollTop +=
           lastRow.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
       else node.scrollTop = node.scrollHeight;
-    } else if (follow.current) node.scrollTop = node.scrollHeight;
-    else if (!olderPage && !showedOlderPage.current) setUnseen(true);
+    } else {
+      // A history page can become ready before ResizeObserver restores its previous anchor.
+      restorePosition();
+      if (!follow.current && !olderPage && !showedOlderPage.current) setUnseen(true);
+    }
     // Setting the same scroll position fires no scroll event, so measure here too.
     measure();
   });
