@@ -777,6 +777,7 @@ export function createTurnExecutor(
             inputIds: loaded.remaining.map((item) => item.id),
             text: envelope,
             submissionId: `${turn.id}:${turn.attempt}`,
+            awaitFollowUp: needsReply(state),
           },
           context: {
             turnId: turn.id,
@@ -999,7 +1000,11 @@ export function createTurnExecutor(
           turnId: state.turnId,
           generation: state.generation,
           mode: state.kind,
-          input: { inputIds: state.items.map((item) => item.id), text: unsentAnswerNudge },
+          input: {
+            inputIds: state.items.map((item) => item.id),
+            text: unsentAnswerNudge,
+            awaitFollowUp: needsReply(state),
+          },
           context: {
             turnId: state.turnId,
             attempt: state.attempt,

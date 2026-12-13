@@ -138,6 +138,8 @@ export const commandSchema = z.discriminatedUnion("type", [
       text,
       /** Reuse only when retransmitting the same submission after an uncertain result. */
       submissionId: z.string().min(1).max(255).optional(),
+      /** Allow a bounded wait for delegated work to resume the foreground. */
+      awaitFollowUp: z.boolean().optional(),
     }),
     /** The host's binding for this turn's tool calls. The tool provider validates it. */
     context: z.json(),

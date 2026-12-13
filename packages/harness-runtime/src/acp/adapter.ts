@@ -340,7 +340,12 @@ class AcpAdapter {
         }),
       );
       const outcome = yield* Effect.result(
-        this.connection.prompt(this.client.sessionId, input.text, input.submissionId),
+        this.connection.prompt(
+          this.client.sessionId,
+          input.text,
+          input.submissionId,
+          input.awaitFollowUp,
+        ),
       );
       this.flush();
       if (Result.isFailure(outcome)) {

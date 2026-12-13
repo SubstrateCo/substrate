@@ -533,7 +533,7 @@ function connectionV2(
         return configOptionsV2(updated.configOptions);
       }),
     // The turn ends with the idle state_update, not the prompt response (see turns.ts).
-    prompt: (sessionId, text, submissionId) =>
+    prompt: (sessionId, text, submissionId, awaitFollowUp) =>
       Effect.suspend(() =>
         sessions.run(
           sessionId,
@@ -542,6 +542,7 @@ function connectionV2(
             .turns.runPrompt(
               prompt(sessionId, text, "prompt", submissionId),
               submissionId !== undefined,
+              awaitFollowUp,
             ),
         ),
       ).pipe(

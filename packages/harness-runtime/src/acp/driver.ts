@@ -182,7 +182,12 @@ export interface AcpDriverConnection {
     value: AcpConfigValue,
     signal: AbortSignal,
   ): DriverCall<AcpConfigOption[]>;
-  prompt(sessionId: string, text: string, submissionId?: string): DriverCall<AcpPromptResult>;
+  prompt(
+    sessionId: string,
+    text: string,
+    submissionId?: string,
+    awaitFollowUp?: boolean,
+  ): DriverCall<AcpPromptResult>;
   cancel(sessionId: string): DriverCall<void>;
   cancellable?(sessionId: string): HarnessCancellationTarget[];
   cancelWork?(sessionId: string, target: HarnessCancellationTarget): DriverCall<void>;
