@@ -108,7 +108,7 @@ export function AssignedWork({ today }: { today: string }) {
       ) : (
         <ContentNotice icon={CheckCheck} title="Nothing assigned to you" />
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-md:empty:hidden">
         {tasks?.hasMore && filter !== "deal" && (
           <Button variant="ghost" size="sm" asChild>
             <Link to="/tasks" search={{ workspaceId: organizationId }}>

@@ -217,7 +217,10 @@ export function ConversationSidebar({
           />
         </ControlTarget>
         {showList && archived && (
-          <PageSidebarContent onKeyDown={moveBetweenConversations}>
+          <PageSidebarContent
+            onKeyDown={moveBetweenConversations}
+            className={cn(!loading && !conversations.length && "max-md:grid max-md:items-center")}
+          >
             <section aria-label="Archived channels">
               <div className="mt-1 flex flex-col gap-0.5">
                 {loading && <ConversationSidebarLoadingRow />}
@@ -257,7 +260,11 @@ export function ConversationSidebar({
           </div>
         )}
         {showList && filter !== "All" && (
-          <PageSidebarContent ref={ref} onKeyDown={moveBetweenConversations}>
+          <PageSidebarContent
+            ref={ref}
+            onKeyDown={moveBetweenConversations}
+            className={cn(!loading && !results.length && "grid items-center")}
+          >
             {results.map((conversation) => (
               <ConversationSidebarItem
                 key={conversation.id}
