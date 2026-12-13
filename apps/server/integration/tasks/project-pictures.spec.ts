@@ -57,7 +57,7 @@ test("project icon uploads and downloads enforce live project permissions, works
   const readable = await member.get(url);
   expect(readable.ok()).toBe(true);
   expect(readable.headers()["content-type"]).toMatch(/^image\//);
-  const nativeURL = `/api/mobile/files/pictures/project-icon/${project.id}/bytes`;
+  const nativeURL = `/api/v1/files/pictures/project-icon/${project.id}/bytes`;
   const native = await member.get(nativeURL, { maxRedirects: 0 });
   expect(native.status()).toBe(200);
   expect(native.headers()["location"]).toBeUndefined();

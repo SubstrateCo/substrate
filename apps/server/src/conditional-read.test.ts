@@ -93,15 +93,6 @@ describe.each(paths)("conditional GET /api/v1%s", (path) => {
     expect(response.headers.get("ETag")).toBeNull();
     expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
   });
-
-  test("does not change the mobile alias", async () => {
-    const response = await createClientApp(fixture()).request(`/api/mobile${path}?${query}`, {
-      headers: { ...cacheHeaders, "If-None-Match": "*" },
-    });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("ETag")).toBeNull();
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-  });
 });
 
 test("validator generation has a zero-clone and zero-response-read work budget", async () => {

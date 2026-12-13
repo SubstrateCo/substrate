@@ -12,7 +12,7 @@ const participant = new URLSearchParams({
   participantId: "33333333-3333-4333-8333-333333333333",
 });
 
-describe.each(["/api/v1", "/api/mobile"])("%s PartyTracks transport", (prefix) => {
+describe.each(["/api/v1"])("%s PartyTracks transport", (prefix) => {
   test.each([
     ["compatibility", 409, "CLIENT_INCOMPATIBLE"],
     ["body limit", 413, "PAYLOAD_TOO_LARGE"],

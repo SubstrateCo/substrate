@@ -129,7 +129,7 @@ test("presence socket validates untrusted payloads before the typed presence por
   expect(messages).toBe(1);
 });
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s rejects incompatible websocket connections before reserving a slot",
   async (prefix) => {
     const f = fixture();
@@ -162,7 +162,7 @@ test.each(["/api/v1", "/api/mobile"])(
   },
 );
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s Bun transport upgrades, reconnects, and filters delivery",
   async (prefix) => {
     const f = fixture();
@@ -217,7 +217,7 @@ test.each(["/api/v1", "/api/mobile"])(
   },
 );
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s rejects untrusted origins, unauthenticated cookies, and subscription input",
   async (prefix) => {
     const f = fixture();

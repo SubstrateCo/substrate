@@ -223,7 +223,7 @@ clients: drift usually sits in files that no single stack visits.
   - Two clients disagree with each other or with the server, for example
     on archived records, the last owner, or who is assignable.
 - Search: `level === "edit"`, `level === "owner"`, `canEdit(`,
-  `canManage`, label maps for levels, in `apps/web` and `apps/mobile`.
+  `canManage`, label maps for levels, in `apps/web`.
 - Fix: one shared capability helper in contracts. Add a server flag where
   the client lacks a fact the rule needs, such as another actor's access.
   For each disagreement, write which side is right before you change code.

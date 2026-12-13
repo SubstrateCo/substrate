@@ -47,23 +47,6 @@ export default {
       // Keep the copied shadcn catalog available as the operator UI grows.
       ignore: ["src/components/ui/**"],
     },
-    "apps/mobile": {
-      // Metro picks `.web` files over their native siblings when it bundles for web.
-      // NativeWind's Metro wrapper reads tailwind.config from the working directory, so knip
-      // cannot load metro.config.js as a plugin; it reads its imports as an entry instead.
-      entry: ["src/**/*.web.{ts,tsx}", "metro.config.js"],
-      project: ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.{js,ts}", "*.css"],
-      metro: false,
-      // Vendored React Native Reusables components retain their upstream exports.
-      ignore: ["src/components/ui/**"],
-      ignoreDependencies: [
-        // babel.config.js resolves NativeWind's Babel plugins from this app at runtime.
-        "react-native-css-interop",
-        "@babel/plugin-transform-react-jsx",
-        // Knip's Expo plugin assumes OTA updates; this app does not use them.
-        "expo-updates",
-      ],
-    },
     // Package entry points come from each package.json exports map.
     "packages/agent-avatars": {
       project: ["src/**/*.{ts,tsx}", "playground/**/*.{ts,tsx}"],

@@ -15,16 +15,8 @@
     "dev:web": "bun run --filter @substrate/web dev",
     "dev:admin": "bun run --filter @substrate/admin dev",
     "dev:avatars": "bun run --filter @substrate/agent-avatars dev",
-    "dev:mobile": "bun run --filter @substrate/mobile dev",
-    "dev:mobile:android": "bun run --filter @substrate/mobile dev:android",
-    "dev:mobile:ios": "bun run --filter @substrate/mobile dev:ios",
-    "dev:mobile:web": "bun run --filter @substrate/mobile dev:web",
-    "typecheck:mobile": "turbo run typecheck --filter=@substrate/mobile",
-    "test:mobile": "turbo run test --filter=@substrate/mobile",
-    "capture:mobile": "turbo run capture --filter=@substrate/mobile --",
     "tokens:generate": "bun tooling/design-tokens/src/cli.ts",
     "tokens:check": "bun tooling/design-tokens/src/cli.ts --check",
-    "test:mobile-tooling": "turbo run test --filter=@substrate/design-token-tooling --filter=@substrate/mobile-lint",
     "build": "bun run --filter @substrate/desktop build",
     "build:admin": "turbo run build --filter=@substrate/admin",
     "build:web": "turbo run build --filter=@substrate/web --filter=@substrate/admin",
@@ -79,7 +71,6 @@
     "@types/bun": "catalog:tooling",
     "ai-deslop": "^0.8.1",
     "effect": "^4.2.1",
-    "eslint-plugin-react-native": "^5.0.0",
     "jscpd": "^5",
     "knip": "^6.44.2",
     "oxfmt": "catalog:tooling",
@@ -109,7 +100,6 @@
       "oxlint": "1.97.0"
     },
     "auth": {
-      "@better-auth/expo": "1.7.18",
       "@better-auth/drizzle-adapter": "^1.7.18",
       "@better-auth/electron": "^1.7.18",
       "better-auth": "^1.7.18"

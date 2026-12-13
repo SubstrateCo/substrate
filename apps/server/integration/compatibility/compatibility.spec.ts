@@ -10,7 +10,7 @@ import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("public compatibility policy and strict admission cover both product API aliases", async ({
+test("public compatibility policy and strict admission cover the product API", async ({
   playwright,
   baseURL,
 }) => {
@@ -20,7 +20,7 @@ test("public compatibility policy and strict admission cover both product API al
     expect(policy.status()).toBe(200);
     expect(await policy.json()).toEqual(compatibilityPolicy);
     expect(policy.headers()["cache-control"]).toBe("no-store");
-    for (const prefix of ["/api/v1", "/api/mobile"]) {
+    for (const prefix of ["/api/v1"]) {
       for (const protocol of [
         undefined,
         "0",

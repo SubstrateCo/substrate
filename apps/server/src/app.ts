@@ -51,7 +51,7 @@ export function createApp({
   app.use(
     "/api/*",
     except(
-      ["/api/v1/realtime", "/api/mobile/realtime"],
+      ["/api/v1/realtime"],
       cors({
         origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
         credentials: true,
@@ -65,7 +65,6 @@ export function createApp({
   // Bun only receives its websocket callbacks in main.ts.
   if (realtime) {
     app.route("/api/v1", realtime.app);
-    app.route("/api/mobile", realtime.app);
   }
   if (measureWork) {
     app.use("/api/*", async (c, next) => {
@@ -89,19 +88,12 @@ export function createApp({
         return c.json(compatibilityPolicy);
       })
       .use("/api/v1/*", conditionalRead(compress()))
-      .use("/api/mobile/*", compress())
       .use("/api/v1/meetings/partytracks/*", partytracksErrors)
-      .use("/api/mobile/meetings/partytracks/*", partytracksErrors)
       .use("/api/*", requireCompatibleClient)
       .use(
         "/api/*",
         except(
-          [
-            "/api/v1/files/pictures/:purpose",
-            "/api/mobile/files/pictures/:purpose",
-            "/api/v1/mcp/call",
-            "/api/mobile/mcp/call",
-          ],
+          ["/api/v1/files/pictures/:purpose", "/api/v1/mcp/call"],
           bodyLimit({
             maxSize: 1024 * 1024,
             onError: (c) =>
@@ -114,7 +106,6 @@ export function createApp({
         await next();
       })
       .use("/api/v1/*", trustedOrigin(trustedOrigins))
-      .use("/api/mobile/*", trustedOrigin(trustedOrigins))
       .use("/api/auth/sign-out", async (c, next) => {
         await next();
         // Image previews stay in the browser cache for a day (D13); the next person on this browser
@@ -132,7 +123,6 @@ export function createApp({
       .route("/api/webhooks/stripe", createStripeWebhookRoutes(services.billing))
       .route("/api/v1", products)
       .route("/api/v1/operator", createOperatorRoutes(services.operator, scopes))
-      .route("/api/mobile", products)
       .notFound((c) => respond(c, publicFailure("NOT_FOUND", "Endpoint not found.")))
       .onError((error, c) => {
         if (

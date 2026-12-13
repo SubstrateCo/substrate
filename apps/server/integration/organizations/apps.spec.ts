@@ -44,13 +44,6 @@ for (const prefix of ["/api/v1"]) {
         "files",
         "crm",
       ]);
-      const alias = prefix === "/api/v1" ? "/api/mobile" : "/api/v1";
-      const shared = await owner.request.get(`${alias}/organizations/apps`, { params });
-      expect(shared.status()).toBe(200);
-      expect((await shared.json()).data).toEqual({
-        ...params,
-        enabledApps: ["messages", "contacts", "interactions", "agents", "files", "crm"],
-      });
       expect((await outsider.request.get(path, { params })).status()).toBe(403);
       expect((await request.get(path, { params })).status()).toBe(401);
       const invalid = await owner.request.patch(path, {
