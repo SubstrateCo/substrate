@@ -72,7 +72,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
   const passive = passiveThread(trigger);
   const mentioned = mentionedAgents(message.body);
   const now = author.kind === "agent" ? new Date(yield* Clock.currentTimeMillis) : null;
-  const delegation =
+  const origin =
     author.kind === "agent" && mentioned.size > 0
       ? yield* step(() =>
           delegationOrigin(
@@ -81,10 +81,14 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
             author.actorEntityId,
             message.originTurnId,
             now!,
+            "publish",
+            message.requestId,
           ),
         )
       : (trigger.resolvedPeer ?? null);
+  const delegation = origin?.approvedOnly ? null : origin;
   if (author.kind === "agent" && !passive && !delegation) return [];
+  const peerSender = origin && !origin.held ? origin.ownerUserId : null;
   const rows = yield* step(() =>
     db
       .select({
@@ -92,6 +96,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
         organizationId: actors.organizationId,
         userAgentId: userAgents.id,
         ownerUserId: userAgents.userId,
+        proactiveEnabled: userAgents.proactiveEnabled,
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
@@ -138,12 +143,17 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
           rows.map((row) => row.userAgentId),
         )
       : new Map<string, ThreadTurnFacts>();
-  return rows.map((agent) => ({
+  return rows.map(({ proactiveEnabled, ...agent }) => ({
     type: "message",
     trigger,
     facts: {
       agent,
       delegation,
+      peerMention:
+        peerSender !== null &&
+        peerSender !== agent.ownerUserId &&
+        proactiveEnabled &&
+        mentioned.has(agent.actorId),
       mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
       addressing: trigger.addressing,
       disabled: [],

@@ -8,10 +8,11 @@ import {
 } from "../../messaging/schema";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
+import { agentRequests } from "../requests/requests.schema";
 import { agentTurns, agentTurnSourceMessages } from "../turns/turns.schema";
 import { liveParent } from "./activity";
 import { currentTaskScope } from "./task-scope";
-import { and, eq, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 
 /** Validate the live sender at publication. A pending decision may outlast its turn. */
 export async function delegationOrigin(
@@ -21,10 +22,30 @@ export async function delegationOrigin(
   turnId: string | null | undefined,
   now: Date,
   phase: "publish" | "decision" = "publish",
+  requestId?: string | null,
 ) {
   if (!turnId) return null;
+  // A saved report may publish after completion. Only its executing approval
+  // transaction can use the completed sender, and only for a peer follow.
+  const approvedReport = requestId
+    ? exists(
+        db
+          .select({ id: agentRequests.id })
+          .from(agentRequests)
+          .where(
+            and(
+              eq(agentRequests.id, requestId),
+              eq(agentRequests.turnId, turnId),
+              eq(agentRequests.agentActorEntityId, actorId),
+              eq(agentRequests.kind, "proposal"),
+              eq(agentRequests.status, "executing"),
+            ),
+          ),
+      )
+    : sql`false`;
   const [sender] = await db
     .select({
+      status: agentTurns.status,
       ownerUserId: agentTurns.ownerUserId,
       root: agentTurns.collaborationRootTurnId,
       goal: agentTurns.goalTurnId,
@@ -42,7 +63,10 @@ export async function delegationOrigin(
             eq(agentTurns.leaseDeviceId, userAgents.homeDeviceId),
             sql`${agentTurns.leaseExpiresAt} > ${now.toISOString()}::timestamptz`,
           ),
-          phase === "decision" ? eq(agentTurns.status, "completed") : undefined,
+          and(
+            eq(agentTurns.status, "completed"),
+            phase === "decision" ? undefined : approvedReport,
+          ),
         ),
         eq(agentTurns.handoff, false),
         sql`${agentTurns.interruption} is distinct from 'stop'`,
@@ -53,24 +77,33 @@ export async function delegationOrigin(
   if (!sender) return null;
   const rootId = sender.root ?? sender.goal ?? turnId;
   const [root] = await db
-    .select({ ownerUserId: agentTurns.ownerUserId })
+    .select({ ownerUserId: agentTurns.ownerUserId, held: collaborationHeld(agentTurns.id) })
     .from(agentTurns)
     .where(
       and(
         eq(agentTurns.id, rootId),
         eq(agentTurns.organizationId, organizationId),
         eq(agentTurns.ownerUserId, sender.ownerUserId),
-        phase === "decision" ? collaborationLive(db, agentTurns.id) : undefined,
+        phase === "decision" || sender.status === "completed"
+          ? collaborationLive(db, agentTurns.id)
+          : undefined,
         sql`${agentTurns.interruption} is distinct from 'stop'`,
         sql`${agentTurns.collaborationState} is distinct from 'stopped'`,
       ),
     );
-  return root ? { ownerUserId: root.ownerUserId, rootId, senderTurnId: turnId } : null;
+  if (!root) return null;
+  return {
+    ownerUserId: root.ownerUserId,
+    rootId,
+    senderTurnId: turnId,
+    held: root.held,
+    approvedOnly: phase === "publish" && sender.status === "completed",
+  };
 }
 
 export async function openCollaboration(
   db: DatabaseExecutor,
-  origin: NonNullable<Awaited<ReturnType<typeof delegationOrigin>>>,
+  origin: { rootId: string; senderTurnId: string },
 ) {
   await db
     .update(agentTurns)

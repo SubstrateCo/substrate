@@ -1,4 +1,4 @@
-import { sessionKeys } from "@substrate/contracts/agent-work";
+import { sessionKeys, subscriptionLimits } from "@substrate/contracts/agent-work";
 import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { workspaceContext } from "../../../core/session/workspace";
@@ -11,8 +11,10 @@ import {
   notifications,
   userAgents,
 } from "../../../schema";
+import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeUserAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -22,6 +24,7 @@ import { decideCollaboration } from "../owner/collaboration";
 import { retryTurn } from "../owner/commands";
 import { setWake } from "../queue/wakes";
 import { queryNeedsYou, needsYouKeys } from "../status/needs-you";
+import { ensureThreadFollow } from "../subscriptions/automatic";
 import { admit } from "./admission";
 import { chargeCollaborationStart } from "./collaboration-budget";
 import { chargeTool } from "./goal-budget";
@@ -47,9 +50,10 @@ async function fixture() {
     turnId: string | undefined,
     body: string,
     threadId = root.id,
+    owner = x.owner,
   ) =>
     x.run(async (tx) => {
-      const identity = { ...x.owner, actorEntityId: actorId };
+      const identity = { ...owner, actorEntityId: actorId };
       const resolved = await workspaceContext(tx, identity);
       return sendMessageAs(
         resolved.context,
@@ -63,9 +67,9 @@ async function fixture() {
         },
       );
     });
-  const finish = (turnId: string) =>
+  const finish = (turnId: string, identity = x.identity) =>
     x.run((tx) =>
-      finishHeldTurn(tx, x.identity, turnId, {
+      finishHeldTurn(tx, identity, turnId, {
         attempt: 1,
         status: "completed",
         outcome: "replied",
@@ -282,6 +286,132 @@ test("peer tools respect the root agent's current limit and roll back rejected c
   await setTools(null);
   await charge();
   expect((await x.turnRow(x.turnId)).goalToolCalls).toBe(2);
+});
+
+async function followedPeer() {
+  const x = await fixture();
+  const chief = await ownedAgent(f, "bob", "Chief");
+  const device = { ...chief.identity, deviceId: chief.device.id };
+  await x.bob.addAgent(x.channel.id, chief.agentId);
+  const follow = await x.run((tx) =>
+    ensureThreadFollow(
+      tx,
+      {
+        organizationId: f.orgA,
+        ownerUserId: "bob",
+        userAgentId: chief.agentId,
+        agentActorEntityId: chief.actorId,
+      },
+      x.channel.id,
+      x.root.id,
+    ),
+  );
+  const ask = () =>
+    x.send(x.agent.actorId, x.turnId, `@[agent:${chief.actorId}] Review these findings`);
+  return { ...x, chief, device, follow, ask };
+}
+
+test("a cross-owner mention and callback use each recipient's own thread follow and budget", async () => {
+  const x = await followedPeer();
+  const message = await x.ask();
+  await x.finish(x.turnId);
+  const [claim] = await x.claim({}, undefined, x.device);
+  expect(claim?.items).toMatchObject([
+    {
+      source: "subscription_event",
+      sourceRef: { subscriptionId: x.follow!.id, messageIds: [message.id] },
+    },
+  ]);
+  const id = claim!.turn.id;
+  expect(await x.turnRow(id)).toMatchObject({
+    ownerUserId: "bob",
+    goalTurnId: null,
+    collaborationRootTurnId: id,
+    kind: "unattended",
+  });
+  await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
+  const { result } = await executeUserAgentTool(
+    f.db,
+    { ...x.device, userAgentId: x.chief.agentId },
+    "reply",
+    { requestId: crypto.randomUUID(), body: `@[agent:${x.agent.actorId}] Here are my findings` },
+    { turnId: id, attempt: 1 },
+  );
+  if (!("pending" in result)) throw new Error("Expected Chief's owner to review the reply");
+  await x.finish(id, x.device);
+  expect(await x.claim()).toEqual([]);
+  const work = await ownerAgentWork(f.db, x.device);
+  await work.approveProposal(result.pending.requestId);
+  const [answer] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.originTurnId, id));
+  const [callback] = await x.claim();
+  expect(callback?.items).toMatchObject([
+    {
+      source: "subscription_event",
+      sourceRef: { messageIds: [answer!.id] },
+    },
+  ]);
+  expect(await x.itemRow(callback!.items[0]!.id)).toMatchObject({
+    agentHops: 2,
+    ownerUserId: "alice",
+  });
+});
+
+test("an explicit callback cannot exceed the peer hop limit", async () => {
+  const x = await followedPeer();
+  await x.ask();
+  await x.finish(x.turnId);
+  const [claim] = await x.claim({}, undefined, x.device);
+  const id = claim!.turn.id;
+  await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
+  await f.db
+    .update(agentWorkItems)
+    .set({ agentHops: subscriptionLimits.agentHops })
+    .where(eq(agentWorkItems.turnId, id));
+  await x.send(x.chief.actorId, id, `@[agent:${x.agent.actorId}] Again`, x.root.id, x.device);
+  expect(await x.claim()).toEqual([]);
+  // Passing the request to another agent of Bob's must not reset the chain.
+  const editor = await ownedAgent(f, "bob", "Second reviewer");
+  await x.bob.addAgent(x.channel.id, editor.agentId);
+  await x.send(x.chief.actorId, id, `@[agent:${editor.actorId}] Check this`, x.root.id, x.device);
+  const device = { ...editor.identity, deviceId: editor.device.id };
+  const [peer] = await x.claim({}, undefined, device);
+  await x.run((tx) => startTurn(tx, device, peer!.turn.id, { attempt: 1, droppedItemIds: [] }));
+  await x.send(
+    editor.actorId,
+    peer!.turn.id,
+    `@[agent:${x.agent.actorId}] Again`,
+    x.root.id,
+    device,
+  );
+  expect(await x.claim()).toEqual([]);
+});
+
+test("a queued peer follow cannot start after proactive assistance is revoked", async () => {
+  const x = await followedPeer();
+  await x.ask();
+  await f.db
+    .update(userAgents)
+    .set({ proactiveEnabled: false })
+    .where(eq(userAgents.id, x.chief.agentId));
+  expect(await x.claim({}, undefined, x.device)).toEqual([]);
+});
+
+test("a peer follow requires a live explicit mention and proactive permission", async () => {
+  const x = await followedPeer();
+  await x.send(x.agent.actorId, undefined, `@[agent:${x.chief.actorId}] Missing turn`);
+  await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.chief.actorId}] Quoted`);
+  await x.send(x.agent.actorId, x.turnId, "Chief, review this");
+  await f.db
+    .update(userAgents)
+    .set({ proactiveEnabled: false })
+    .where(eq(userAgents.id, x.chief.agentId));
+  await x.ask();
+  expect(
+    await f.db.select().from(agentWorkItems).where(eq(agentWorkItems.userAgentId, x.chief.agentId)),
+  ).toEqual([]);
 });
 
 test("missing provenance, foreign owners and quoted mentions cannot delegate work", async () => {

@@ -245,7 +245,12 @@ const admitSourceThreadComment = Effect.fn("admitSourceThreadComment")(function*
  */
 type ConversationRoute =
   | { kind: "observe" | "ambient" }
-  | { kind: "direct"; actors: ReadonlySet<string>; continuation?: boolean }
+  | {
+      kind: "direct";
+      actors: ReadonlySet<string>;
+      continuation?: boolean;
+      peerMentions?: ReadonlySet<string>;
+    }
   | { kind: "fallback"; actor: string };
 
 export const admitConversationMessages = Effect.fn("admitConversationMessages")(function* (
@@ -256,6 +261,7 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
   route: ConversationRoute,
 ) {
   const message = messages[0]!;
+  const peerFollows = new Set<string>();
   const matches = (yield* step(() => conversationCandidates(db, message.conversationId)))
     .filter((subscription) => {
       switch (route.kind) {
@@ -269,12 +275,22 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
           return true;
       }
     })
-    .filter(
-      (subscription) =>
-        hearsMessage(subscription, writer, addressedAgents) &&
-        (subscription.scopeThreadId === null ||
-          subscription.scopeThreadId === (message.threadId ?? message.id)),
-    )
+    .filter((subscription) => {
+      if (
+        subscription.scopeThreadId &&
+        subscription.scopeThreadId !== (message.threadId ?? message.id)
+      )
+        return false;
+      if (
+        route.kind === "direct" &&
+        subscription.automaticSlot !== null &&
+        route.peerMentions?.has(subscription.agentActorEntityId)
+      ) {
+        peerFollows.add(subscription.id);
+        return true;
+      }
+      return hearsMessage(subscription, writer, addressedAgents);
+    })
     .map((subscription) => ({
       subscription,
       events: messages.map(({ id, conversationId, threadId }) => ({
@@ -297,6 +313,7 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
     hints.push(
       ...(yield* admitSubscriptionMatchesEffect(db, organizationId, group, undefined, hops, {
         addressedAgents,
+        peerFollows,
         directActors: route.kind === "direct" ? route.actors : undefined,
         newRequest: writer.kind === "human" && route.kind === "direct" && !route.continuation,
         renewAutomatic: writer.kind === "human",
@@ -346,6 +363,7 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   const {
     hints,
     suppressFollows: addressed,
+    peerMentions,
     pendingAddress,
   } = yield* admitEffect(db, reply?.answered || address?.kind === "human-only" ? [] : [trigger]);
   if (reply?.answered) addressed.add(reply.answered);
@@ -407,7 +425,9 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
         [message],
         writer,
         addressed,
-        directActors.size ? { kind: "direct", actors: directActors } : { kind: "observe" },
+        directActors.size
+          ? { kind: "direct", actors: directActors, peerMentions }
+          : { kind: "observe" },
       )),
     );
   }

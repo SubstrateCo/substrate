@@ -60,6 +60,7 @@ export type MessageTrigger = {
     conversationId: string;
     threadId: string | null;
     replyToMessageId?: string | null;
+    requestId?: string | null;
     body: string;
     createdAt: Date;
     originTurnId?: string | null;
@@ -195,6 +196,7 @@ export type ThreadTurnFacts = {
 };
 
 export type MessageFacts = {
+  peerMention?: boolean;
   delegation?: { ownerUserId: string; rootId: string; senderTurnId: string } | null;
   addressing?: "blocked" | "decide";
   agent: AdmissionAgent;
@@ -243,6 +245,7 @@ type AdmissionDenial =
   | "billing_required";
 
 export type AdmissionDecision =
+  | { type: "check_thread_follow" }
   | { type: "deny"; reason: AdmissionDenial }
   | {
       type: "admit";
@@ -339,6 +342,8 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       body: null,
     };
   }
+  // A different owner's agent can only be asked through its own thread follow.
+  if (author.kind === "agent" && facts.peerMention) return { type: "check_thread_follow" };
   const kind =
     author.kind === "human" && author.userId === facts.agent.ownerUserId
       ? messageKind(trigger, facts)
@@ -765,6 +770,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   now = new Date(),
 ) {
   const suppressFollows = new Set<string>();
+  const peerMentions = new Set<string>();
   let pendingAddress = false;
   const items: ItemRow[] = [];
   const locked = workspaceLocks(db, now);
@@ -774,6 +780,10 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         ...input,
         locked: yield* locked(agent.organizationId),
       });
+      if (decision.type === "check_thread_follow") {
+        peerMentions.add(agent.agentActorEntityId);
+        continue;
+      }
       if (decision.type !== "admit") {
         if (decision.reason === "pending_address") pendingAddress = true;
         if (decision.reason === "pending_address" || decision.reason === "blocked_address")
@@ -830,6 +840,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   return {
     items,
     suppressFollows,
+    peerMentions,
     pendingAddress,
     hints: items.map<RealtimeHint>((item) => ({
       audience: realtimeKeys.user(item.ownerUserId),

@@ -28,11 +28,16 @@ flowchart TD
   Event["Registered event"] --> Facts["Authenticate and load current facts"]
   Facts --> Check{"Control, replay or self-echo?"}
   Check -->|Yes| End["Apply control or skip"]
-  Check -->|No| Address{"Ambiguous owner-only thread?"}
+  Check -->|No| Peer{"Agent explicitly mentions another agent?"}
+  Peer -->|Same owner| Policy
+  Peer -->|Different owners| Follow{"Eligible automatic thread follow?"}
+  Follow -->|Yes| Policy
+  Follow -->|No| Other["Check independent standing instructions only"]
+  Peer -->|No| Address{"Needs an addressee decision?"}
   Address -->|Yes| Model["One Vercel AI Gateway decision"]
   Model -->|Nobody| Quiet["No implicit wake"]
   Model -->|Unclear or unavailable| Ask["Ask the owner for an explicit mention"]
-  Model -->|One recipient| Policy
+  Model -->|Selected recipients| Policy
   Address -->|No| Policy["Common admission and current settings"]
   Policy -->|Held or skipped| Wait["Wait or finish quietly"]
   Policy -->|Eligible| Queue["Steer, merge, or queue a new turn"]
@@ -47,15 +52,26 @@ flowchart TD
 3. **Reuse execution.** Only steer compatible live turns. Batch related pending updates without mixing unrelated sessions or including held work. The registry sets lane, mode and start eligibility. The server leases turns to the home computer and reserves device capacity for interactive work.
 4. **Check effects separately.** The host executes work; it does not determine authorization. A finished turn is not proof that a task was completed.
 
+## Agent-to-agent requests
+
+An agent can ask another agent for help with an explicit `@mention`. The server verifies the sender's turn and the recipient's membership. The mention identifies the recipient; it does not grant access.
+
+- **Same owner:** A live sender can delegate directly. Both agents share a collaboration checkpoint. Jev can infer follow-ups between agents already working together in that thread.
+- **Different owners:** In a channel or group in the same workspace, the recipient must be enabled, have proactive assistance on, and already have an active automatic follow for that exact thread. The recipient's owner must be able to read the conversation. A plain name, quoted mention, or channel watch alone does not qualify. An independent standing instruction can still apply under its own rules.
+
+For example, if Substrate Engineer asks `@Chief` to review findings, Chief receives a subscription event, not an owner instruction. Chief runs on its own home computer with its own limits and permissions. If the reply requires approval, Chief's owner must approve the exact message. An approved `@Substrate Engineer` reply can trigger the return trip even after Chief's turn ends, provided the same checks pass in reverse.
+
+The [subscription hop limit](../packages/contracts/src/agent-work/subscriptions.ts) allows three successive agent-to-agent subscription deliveries. The request counts as one and the return as two. A same-owner handoff does not reset this count. The server checks the follow, membership and proactive setting again before delivery. Replaying a message cannot deliver the same subscription event twice.
+
 ## Replies without a mention
 
 Use **Reply to this message** to target a specific post in a thread. The server checks the target belongs to the visible conversation and thread. An owner reply to an open text question can settle that question once, without Jev. It cannot approve a proposed action. An explicit mention takes precedence over inferring the recipient from a reply target. Quoted history and code examples do not count as explicit mentions.
 
 Otherwise use actual authors in the channel or group thread, including its root. Channel membership alone does not count. An owner chatting with one of their agents can say "Make it shorter" without another `@mention`. Another human or another owner's agent returns the thread to normal routing. The root ID groups messages; it does not identify the intended recipient.
 
-When several of the owner's agents have spoken, the server sends one bounded question to **Vercel AI Gateway**: which agent, if any, was addressed? Only participant names, recent speaker-labelled excerpts and the new reply are needed. The model returns a candidate index or no selection. The source message stores a pending marker; there is no executable work to claim or steer while deciding.
+For ambiguous human messages, the server asks **Jev** which agents the sender addressed. Candidates include agents who spoke and eligible members named in the message. The server can group consecutive fragments from the same sender in one thread into a single decision. Jev sees candidate names, recent speaker-labelled excerpts and the new text. It can select one agent, all explicitly named candidates when offered, nobody, or uncertain.
 
-The server rechecks membership, visibility, billing and freshness after the call, then admits at most one owner message. A clear “nobody” stays quiet. For an unresolved decision, the owner sees an explicit-mention prompt under the latest reply. Editing, deleting or superseding the reply hides the prompt. Addressing an owner reply is interactive even when background activity is paused.
+The server rechecks membership, visibility, billing and freshness after the call. Each selected agent needs its own authorization. A clear “nobody” does not trigger automatic follows. An unresolved decision can prompt the sender to explicitly mention an agent. Editing, deleting or superseding the reply hides the prompt. Addressing an owner reply is interactive even when background activity is paused.
 
 The [Effect worker](../apps/server/src/v1/agent-work/thread-decisions.ts) wakes after the message commits. It claims a 30-second lease, then calls the Vercel AI SDK outside the transaction. After eight seconds it aborts the model request and resolves without a recipient. A recovery scan picks up abandoned leases. Replies older than five minutes expire without inference.
 
@@ -67,7 +83,7 @@ An owner assignment opens a task session with a private result destination. Resp
 
 An automatic retry rechecks background controls even if the original request was direct. A timer-started turn can schedule one follow-up at least twice as far out. That follow-up cannot extend the chain. Stopping a turn cancels its pending timers. Newer routine ticks and weekly reviews replace older pending ones.
 
-The server charges starts, tool calls, proposals, reported tokens and elapsed time to the first turn of each goal. A task update, retry or self-wake uses the remaining allowance, even if another request has started in the same conversation. A new owner request, assignment, scheduled occurrence or maintenance run starts a new allowance. [Goal limits](../packages/database/src/features/agent-work/admission/goal-budget.ts) and the [device burst limit](../packages/database/src/features/agent-work/admission/device-budget.ts) are engineering defaults. Usage checks limit subsequent starts and tool calls. They do not interrupt a native model mid-call.
+The server tracks starts, tool calls, proposals and elapsed time against the first turn of each goal. Reported tokens are telemetry, not a start limit. A task update, retry or self-wake uses the remaining allowance, even if another request has started in the same conversation. A new owner request, assignment, scheduled occurrence or maintenance run starts a new allowance. The server checks the agent's [execution limits](../packages/database/src/features/agent-work/admission/goal-budget.ts) and the [device burst limit](../packages/database/src/features/agent-work/admission/device-budget.ts). These checks do not interrupt a native model mid-call.
 
 ## Autonomy and maintenance
 

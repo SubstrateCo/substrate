@@ -283,7 +283,14 @@ export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* 
   const inputs = yield* step(() =>
     db
       .select({
-        hops: agentWorkItems.agentHops,
+        // A same-owner delegation or approval can outlive the subscription
+        // turn that brought this collaboration across the owner boundary.
+        hops: sql<number>`greatest(${agentWorkItems.agentHops}, (
+          select max(root_input.agent_hops) from ${agentWorkItems} root_input
+          where root_input.turn_id=${agentTurns.collaborationRootTurnId}
+            and root_input.turn_id<>${agentTurns.id}
+            and root_input.owner_user_id=${agentTurns.ownerUserId}
+        ), 0)`.mapWith(Number),
         upstream: sql<string[]>`to_jsonb(array(
         select m.author_actor_entity_id || ':' || coalesce(c.subject_entity_id, m.thread_id, m.id)
         from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'messageIds') ids
@@ -308,7 +315,7 @@ export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* 
   );
   if (!inputs.length) return { agentHops: 1 };
   return {
-    agentHops: Math.max(...inputs.map((input) => input.hops ?? 0)) + 1,
+    agentHops: Math.max(...inputs.map((input) => input.hops)) + 1,
     originTurnId: turnId,
     upstream: new Set(inputs.flatMap((input) => input.upstream)),
   };
@@ -342,6 +349,7 @@ export function admitSubscriptionMatches(
 }
 
 type MatchOptions = {
+  peerFollows?: ReadonlySet<string>;
   addressedAgents?: ReadonlySet<string>;
   directActors?: ReadonlySet<string>;
   newRequest?: boolean;
@@ -419,9 +427,10 @@ function eligibleMatches(
       subscription,
       events: visible.filter(
         (event) =>
-          !upstream?.has(
-            `${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`,
-          ) &&
+          (options.peerFollows?.has(subscription.id) ||
+            !upstream?.has(
+              `${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`,
+            )) &&
           (!subscription.standing ||
             subscription.scopeThreadId === null ||
             event.threadId === subscription.scopeThreadId),
@@ -484,10 +493,12 @@ function groupDeliveries(
       return undefined;
     });
     for (const [threadId, events] of groups) {
+      // Only hop depth crosses the owner boundary, never another owner's goal or controls.
+      const peerFollow = options.peerFollows?.has(subscription.id);
       const trigger: SubscriptionTrigger = {
         type: "subscription",
         addressed: options.directActors?.has(subscription.agentActorEntityId),
-        newRequest: options.newRequest,
+        newRequest: peerFollow || options.newRequest,
         observationSuppressed:
           subscription.automaticSlot === null &&
           subscription.scope !== "responsible" &&
@@ -503,7 +514,7 @@ function groupDeliveries(
         activityIds: events.flatMap((event) => event.activityId ?? []),
         messageIds: events.flatMap((event) => event.messageId ?? []),
         agentHops,
-        originTurnId,
+        originTurnId: peerFollow ? undefined : originTurnId,
       };
       if (threadId && subscription.scope === "responsible") trigger.responsibleTaskId = threadId;
       else if (threadId)
