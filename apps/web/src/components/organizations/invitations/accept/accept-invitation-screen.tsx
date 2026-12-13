@@ -3,11 +3,11 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { AuthFrame } from "../../../auth/auth-frame";
 import { AuthNavLink } from "../../../auth/auth-link";
-import { PendingButton } from "../../../feedback/actions/pending-button";
 import { ErrorState } from "../../../feedback/states/error-state";
 import { WorkspaceTile } from "../../workspace-tile";
 import { isInvitationUnavailable } from "@/api/access-failure";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";

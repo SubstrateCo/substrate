@@ -21,13 +21,8 @@ export function MoreActionsTrigger({
         <Button
           ref={triggerRef}
           variant="ghost"
-          size={size}
+          size={size === "icon-xs" ? "icon-section" : size}
           aria-label={label}
-          className={
-            size === "icon-xs"
-              ? "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5"
-              : undefined
-          }
           {...button}
         >
           <Ellipsis aria-hidden="true" />

@@ -13,8 +13,8 @@ import { useState } from "react";
 
 import { NeedsAttention } from "../../attention/needs-attention";
 import { RequestCard } from "../../requests/request-card";
-import { InboxReceipt } from "../../turns/turn-work";
 import { useLocalTranscript } from "../../transcript/use-local-transcript";
+import { InboxReceipt } from "../../turns/turn-work";
 import { useStopTurn } from "../../turns/use-stop-turn";
 import { WorkStatusTag } from "../../work-ui";
 import { DisableProactiveAssistance, ResumeDevice, SourceControls } from "./source-controls";
@@ -49,8 +49,8 @@ export function StopWorkButton({ turn }: { turn: AgentWorkTurnView }) {
     <Button
       variant="outline"
       size="sm"
-      // oxlint-disable-next-line shadcn/no-restyle -- Keep work controls easy to tap without changing desktop density.
-      className="w-fit [@media(pointer:coarse)]:min-h-11"
+      className="w-fit"
+      touchTarget="coarse"
       disabled={stopping}
       onClick={onStop}
     >
@@ -76,8 +76,8 @@ export function RemoveQueuedWork({
         type="button"
         variant="destructive-ghost"
         size="sm"
-        // oxlint-disable-next-line shadcn/no-restyle -- Keep queue removal easy to tap without changing desktop density.
-        className="w-fit [@media(pointer:coarse)]:min-h-11"
+        className="w-fit"
+        touchTarget="coarse"
         disabled={remove.isPending}
         onClick={() => {
           remove.reset();
@@ -126,8 +126,7 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
         type="button"
         variant="outline"
         size="sm"
-        // oxlint-disable-next-line shadcn/no-restyle -- Keep wake cancellation easy to tap without changing desktop density.
-        className="[@media(pointer:coarse)]:min-h-11"
+        touchTarget="coarse"
         disabled={cancel.isPending}
         onClick={() =>
           cancel.mutate(item.id, {
@@ -337,7 +336,8 @@ export function WorkDetail({
       <PageSheetHeader
         title="Work details"
         actions={
-          turn && local && (
+          turn &&
+          local && (
             <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
               <FileText aria-hidden="true" />
             </IconAction>

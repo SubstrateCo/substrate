@@ -188,8 +188,7 @@ export function QuestionsRequest({
           <Button
             type="button"
             size="sm"
-            // oxlint-disable-next-line shadcn/no-restyle -- Keep question navigation easy to tap without changing desktop density.
-            className="[@media(pointer:coarse)]:min-h-11"
+            touchTarget="coarse"
             variant="ghost"
             disabled={pending}
             onClick={() => goTo(step - 1)}
@@ -200,8 +199,7 @@ export function QuestionsRequest({
         <PendingButton
           type="button"
           size="sm"
-          // oxlint-disable-next-line shadcn/no-restyle -- Match the Back action's touch target.
-          className="[@media(pointer:coarse)]:min-h-11"
+          touchTarget="coarse"
           variant={skipping ? "outline" : "default"}
           disabled={!ready}
           pending={pending}

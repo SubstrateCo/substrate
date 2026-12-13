@@ -1,3 +1,4 @@
+import { singleUseVariants, type Variant } from "./variant-usage.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -63,8 +64,6 @@ function valueAt(body: string, index: number) {
   return body[index + brace] === "{" ? block(body, index + brace) : "";
 }
 
-type Variant = { file: string; group: string; value: string };
-
 function variants(): Variant[] {
   const result: Variant[] = [];
   for (const file of files.filter(({ path }) => path.startsWith(ui))) {
@@ -110,4 +109,15 @@ void test("every variant of a components/ui primitive has a use in the renderer"
     [],
     "Delete a variant when its last use goes (apps/web/AGENTS.md). If a use passes the value through a variable, add it to INDIRECT with its source.",
   );
+});
+
+void test("report single-use primitive variants for review", (context) => {
+  const warnings = singleUseVariants(
+    variants().filter((variant) => !INDIRECT[`${variant.file} ${variant.group}=${variant.value}`]),
+    files.map(({ path, text }) => ({ path: name(path), text })),
+  );
+  for (const { variant, consumer } of warnings)
+    context.diagnostic(
+      `Warning: ${variant.file} ${variant.group}=${variant.value} has one direct use (${consumer}). Prefer local composition unless this visible difference is shared (apps/web/AGENTS.md).`,
+    );
 });

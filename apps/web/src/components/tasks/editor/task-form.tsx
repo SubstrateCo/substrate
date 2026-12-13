@@ -7,7 +7,6 @@ import { useRouter } from "@tanstack/react-router";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { PendingButton } from "../../feedback/actions/pending-button";
 import { TaskLabelPicker } from "../labels/task-label-picker";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
@@ -15,6 +14,7 @@ import { TaskDiscussionPicker } from "./task-discussion-picker";
 import { changedTaskFields } from "./task-patch";
 import { AttachFilesButton, AttachmentDraftList } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { DateField } from "@/components/forms/date-field";

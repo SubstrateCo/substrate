@@ -4,6 +4,11 @@ export const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-97 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive dark:focus-visible:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
+      touchTarget: {
+        coarse: "pointer-coarse:min-h-11",
+        "coarse-square": "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        medium: "max-md:min-h-11",
+      },
       variant: {
         default: "bg-primary bg-clip-border text-primary-foreground hover:bg-primary/90",
         outline:
@@ -36,6 +41,7 @@ export const buttonVariants = cva(
       size: {
         default:
           "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        wrap: "h-auto min-h-8 max-w-full gap-1.5 px-2.5 py-1 wrap-anywhere whitespace-normal has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         xs: "h-6 gap-1 rounded-md px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-7 gap-1 rounded-md px-2.5 text-sm in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         "sm-wrap":
@@ -46,7 +52,11 @@ export const buttonVariants = cva(
           "size-6 rounded-md in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-7 rounded-md in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        "icon-touch": "size-11",
+        "icon-section":
+          "size-6 rounded-md in-data-[slot=button-group]:rounded-lg pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5",
         selection: "h-auto min-h-12 gap-x-2 px-3 py-2",
+        "selection-nav": "h-auto min-h-12 gap-x-2 px-1 py-2",
         chip: "h-auto min-h-6 gap-1 rounded-md px-2 py-1 text-left text-xs whitespace-normal [&_svg:not([class*='size-'])]:size-3",
       },
     },

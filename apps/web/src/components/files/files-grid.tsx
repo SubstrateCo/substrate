@@ -127,10 +127,7 @@ function FileTile({
         {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
         <Timestamp value={item.updatedAt} />
       </p>
-      <RowActions
-        label={`Actions for ${item.name}`}
-        className="absolute end-4 top-4 z-10 rounded-md bg-surface shadow-surface"
-      >
+      <RowActions floating label={`Actions for ${item.name}`} className="absolute end-4 top-4 z-10">
         {actions}
       </RowActions>
     </BoardCard>

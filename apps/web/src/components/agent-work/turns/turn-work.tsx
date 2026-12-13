@@ -93,8 +93,7 @@ export function TurnActions({
         <IconAction
           label="Open transcript"
           size={size}
-          // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Stop action's touch target without enlarging desktop bylines.
-          className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          touchTarget="coarse-square"
           onClick={() => onTranscript(turn.id)}
         >
           <FileText aria-hidden="true" />
@@ -107,7 +106,8 @@ export function TurnActions({
             size={size}
             variant="destructive-ghost"
             // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and provide a full touch target without enlarging desktop bylines.
-            className="data-[size^=icon]:text-destructive [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+            className="data-[size^=icon]:text-destructive"
+            touchTarget="coarse-square"
             aria-label="Stop run"
             pending={stopping}
             onClick={onStop}
@@ -149,8 +149,7 @@ export function InboxReceiptView({
         <Button
           type="button"
           size="xs"
-          // oxlint-disable-next-line shadcn/no-restyle -- Keep queue controls tappable in message bylines.
-          className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          touchTarget="coarse-square"
           variant="link"
           disabled={sending}
           onClick={() => setConfirming(true)}
@@ -163,8 +162,7 @@ export function InboxReceiptView({
           <Button
             type="button"
             size="xs"
-            // oxlint-disable-next-line shadcn/no-restyle -- Keep recovery controls tappable in message bylines.
-            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+            touchTarget="coarse-square"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onResend}
@@ -174,8 +172,7 @@ export function InboxReceiptView({
           <Button
             type="button"
             size="xs"
-            // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Resend action's touch target.
-            className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+            touchTarget="coarse-square"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onDiscard}

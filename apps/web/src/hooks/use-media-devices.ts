@@ -20,7 +20,6 @@ export function useMediaDevices() {
   useEffect(() => {
     if (!supported) return;
     const scan = () => void refresh().catch(() => {});
-    // oxlint-disable-next-line react/set-state-in-effect -- Enumerate external hardware asynchronously; this does not start capture.
     scan();
     navigator.mediaDevices.addEventListener("devicechange", scan);
     return () => navigator.mediaDevices.removeEventListener("devicechange", scan);

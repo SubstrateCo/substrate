@@ -53,7 +53,12 @@ function Destination({
   const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   const Icon = app.icon;
   return (
-    <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col text-center" asChild>
+    <Button
+      variant="rail"
+      size="selection-nav"
+      className="min-w-0 flex-1 flex-col text-center"
+      asChild
+    >
       <Link
         to={app.to}
         search={search}
@@ -136,7 +141,7 @@ export function MobileWorkspaceNav({
     searchable && (
       <Button
         variant="rail"
-        size="selection"
+        size="selection-nav"
         className="min-w-0 flex-col"
         aria-label="Search workspace"
         onClick={openSearch}
@@ -152,7 +157,7 @@ export function MobileWorkspaceNav({
     <nav
       data-slot="mobile-workspace-nav"
       aria-label="Apps"
-      className="z-20 flex shrink-0 items-center border-t bg-rail pb-safe-0 text-rail-foreground [&>[data-slot=button]]:px-1"
+      className="z-20 flex shrink-0 items-center border-t bg-rail pb-safe-0 text-rail-foreground"
     >
       {primary.map((app) => (
         <Destination
@@ -180,7 +185,7 @@ export function MobileWorkspaceNav({
         <DialogTrigger asChild>
           <Button
             variant="rail"
-            size="selection"
+            size="selection-nav"
             className="min-w-0 flex-1 flex-col"
             aria-label="All apps"
             aria-current={secondaryActive ? "page" : undefined}

@@ -1,8 +1,8 @@
 import * as React from "react";
 
-import { PhoneOverlay } from "@/components/pwa/phone-overlay";
 import { Button } from "@/components/ui/button";
 import { ComboboxPortalContainer, isComboboxEscape } from "@/components/ui/combobox";
+import { OverlayAccessory } from "@/components/ui/overlay-accessory";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
@@ -105,7 +105,7 @@ function DialogContent({
         }}
         {...props}
       >
-        <PhoneOverlay draggable={showCloseButton} />
+        <OverlayAccessory draggable={showCloseButton} />
         <ComboboxPortalContainer value={container}>{children}</ComboboxPortalContainer>
         <div ref={setContainer} data-slot="dialog-popups" className="contents" />
         {showCloseButton && (

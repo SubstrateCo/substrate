@@ -340,7 +340,7 @@ export function AgentsWorkspace({
         }
         onMobileBack={() => go({})}
       >
-        <PageSidebar aria-label="Agents" className="max-md:bg-surface">
+        <PageSidebar aria-label="Agents" mobileSurface="surface">
           <PageSidebarHeader
             mobileSearch
             title="Agents"

@@ -338,6 +338,7 @@
       "devDependencies": {
         "@substrate/architecture-lint": "workspace:*",
         "@types/node": "catalog:tooling",
+        "oxc-parser": "0.148.0",
         "oxlint": "catalog:tooling",
       },
     },

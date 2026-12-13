@@ -92,9 +92,10 @@ export function FormDialog({
                 {status}
               </p>
             )}
-            <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap [&_button]:h-auto [&_button]:max-w-full [&_button]:py-1 [&_button]:wrap-anywhere [&_button]:whitespace-normal sm:[&_button]:min-h-8">
+            <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
               <Button
                 type="button"
+                size="wrap"
                 variant="outline"
                 disabled={pending}
                 onPointerDown={keepFocusOnPointerDown}
@@ -102,7 +103,7 @@ export function FormDialog({
               >
                 Cancel
               </Button>
-              <PendingButton type="submit" disabled={disabled} pending={pending}>
+              <PendingButton type="submit" size="wrap" disabled={disabled} pending={pending}>
                 {saveLabel}
               </PendingButton>
             </div>

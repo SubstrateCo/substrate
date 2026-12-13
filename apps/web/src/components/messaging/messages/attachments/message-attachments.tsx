@@ -286,7 +286,6 @@ function ImageViewer({
   useEffect(() => () => clearTimeout(idleTimer.current), []);
 
   const controlsClass = cn(
-    // oxlint-disable-next-line design/no-custom-motion -- Viewer chrome fades only after image-viewing inactivity.
     "relative z-10 transition-opacity duration-200 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none",
     idle && "pointer-events-none opacity-0",
   );
@@ -345,7 +344,7 @@ function ImageViewer({
           className={cn(
             controlsClass,
             "flex shrink-0 items-center justify-between gap-4 p-6",
-            phone && "gap-3 px-3 pt-safe-2 pb-2 [&_button]:size-11",
+            phone && "gap-3 px-3 pt-safe-2 pb-2",
           )}
         >
           <div className="flex min-w-0 items-center gap-3">
@@ -370,7 +369,7 @@ function ImageViewer({
             </div>
           </div>
           <DialogClose asChild>
-            <IconAction label="Close image viewer">
+            <IconAction label="Close image viewer" size={phone ? "icon-touch" : "icon-sm"}>
               <X aria-hidden="true" />
             </IconAction>
           </DialogClose>
@@ -432,8 +431,7 @@ function ImageViewer({
           className={cn(
             controlsClass,
             "flex shrink-0 flex-wrap items-center justify-between gap-4 p-6",
-            phone &&
-              "gap-0 p-1 [&_a]:size-11 [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:px-0",
+            phone && "gap-0 p-1",
           )}
         >
           <div
@@ -443,6 +441,7 @@ function ImageViewer({
           >
             <IconAction
               label="Rotate image"
+              size={phone ? "icon-touch" : "icon-sm"}
               disabled={status !== "ready"}
               onClick={() => updateView((current) => ({ rotation: (current.rotation + 90) % 360 }))}
             >
@@ -450,6 +449,7 @@ function ImageViewer({
             </IconAction>
             <IconAction
               label="Zoom out"
+              size={phone ? "icon-touch" : "icon-sm"}
               disabled={status !== "ready" || zoom <= 1}
               onClick={() => updateView((current) => ({ zoom: Math.max(1, current.zoom - 0.5) }))}
             >
@@ -457,7 +457,7 @@ function ImageViewer({
             </IconAction>
             <Button
               variant="ghost"
-              size="sm"
+              size={phone ? "icon-touch" : "sm"}
               aria-label="Reset zoom"
               disabled={status !== "ready"}
               onClick={() => updateView(() => ({ zoom: 1 }))}
@@ -466,6 +466,7 @@ function ImageViewer({
             </Button>
             <IconAction
               label="Zoom in"
+              size={phone ? "icon-touch" : "icon-sm"}
               disabled={status !== "ready" || zoom >= 4}
               onClick={() => updateView((current) => ({ zoom: Math.min(4, current.zoom + 0.5) }))}
             >
@@ -481,7 +482,11 @@ function ImageViewer({
                 phone && "order-first w-full items-center justify-center",
               )}
             >
-              <IconAction label="Previous image" onClick={onPrevious}>
+              <IconAction
+                label="Previous image"
+                size={phone ? "icon-touch" : "icon-sm"}
+                onClick={onPrevious}
+              >
                 <ChevronLeft aria-hidden="true" />
               </IconAction>
               {phone && (
@@ -489,7 +494,11 @@ function ImageViewer({
                   {position + 1} / {count}
                 </span>
               )}
-              <IconAction label="Next image" onClick={onNext}>
+              <IconAction
+                label="Next image"
+                size={phone ? "icon-touch" : "icon-sm"}
+                onClick={onNext}
+              >
                 <ChevronRight aria-hidden="true" />
               </IconAction>
             </div>
@@ -500,12 +509,17 @@ function ImageViewer({
             className={cn("ml-auto flex", !phone && "gap-0.5")}
           >
             {actions.map(({ label, icon: Icon, onSelect }) => (
-              <IconAction key={label} label={label} onClick={onSelect}>
+              <IconAction
+                key={label}
+                label={label}
+                size={phone ? "icon-touch" : "icon-sm"}
+                onClick={onSelect}
+              >
                 <Icon aria-hidden="true" />
               </IconAction>
             ))}
             <ActionTooltip label="Open original image">
-              <Button asChild variant="ghost" size="icon-sm">
+              <Button asChild variant="ghost" size={phone ? "icon-touch" : "icon-sm"}>
                 <a
                   href={src}
                   target="_blank"

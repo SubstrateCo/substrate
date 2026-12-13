@@ -68,8 +68,7 @@ export function NeedsAttention({
             key={action}
             type="button"
             size="sm"
-            // oxlint-disable-next-line shadcn/no-restyle -- Recovery decisions need full touch targets, with compact desktop controls.
-            className="[@media(pointer:coarse)]:min-h-11"
+            touchTarget="coarse"
             variant={variant}
             disabled={!!pending}
             pending={pending === action}

@@ -143,21 +143,33 @@ export function ShareForm({
         </Field>
       )}
       <FormMessage error={error} />
-      <div className="flex flex-wrap justify-end gap-2 max-md:[&>button]:min-h-11">
-        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          touchTarget="medium"
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={onCancel}
+        >
           Cancel
         </Button>
         {error && (
-          <Button type="button" variant="outline" disabled={pending} onClick={onReload}>
+          <Button
+            touchTarget="medium"
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={onReload}
+          >
             Reload
           </Button>
         )}
         {needsSwitch ? (
-          <PendingButton type="button" pending={pending} onClick={onSwitch}>
+          <PendingButton touchTarget="medium" type="button" pending={pending} onClick={onSwitch}>
             Switch workspace to continue
           </PendingButton>
         ) : (
-          <PendingButton type="submit" pending={pending} disabled={!canSend}>
+          <PendingButton touchTarget="medium" type="submit" pending={pending} disabled={!canSend}>
             {locked ? "Retry send" : "Send message"}
           </PendingButton>
         )}

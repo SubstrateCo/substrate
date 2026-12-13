@@ -1,8 +1,9 @@
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { ItemButton } from "@/components/layout/item-button";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { Heading } from "@/components/ui/heading";
-import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { conversationLabel } from "@/lib/messaging/conversations";
 import { ChevronRight } from "lucide-react";
 
@@ -55,32 +56,29 @@ export function RecentChannels({
         <ul className="-mx-2.5 space-y-0.5">
           {channels.map((channel) => (
             <li key={`${channel.organizationId}:${channel.conversationId}`}>
-              <Item asChild size="xs">
-                <button
-                  type="button"
-                  className="text-left hover:bg-row-hover disabled:pointer-events-none disabled:opacity-60 aria-pressed:bg-row-selected aria-pressed:text-row-selected-foreground"
-                  aria-label={`Choose ${channel.name} in ${channel.organizationName}`}
-                  aria-pressed={
-                    workspaceId === channel.organizationId &&
-                    conversationId === channel.conversationId
-                  }
-                  disabled={disabled}
-                  onClick={() => onSelect(channel)}
-                >
-                  <ConversationKindIcon kind="channel" private={channel.private} />
-                  <ItemContent>
-                    <ItemTitle>{conversationLabel({ ...channel, kind: "channel" })}</ItemTitle>
-                    <ItemDescription>
-                      {channel.organizationName}
-                      {channel.external ? " · External" : ""}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground"
-                  />
-                </button>
-              </Item>
+              <ItemButton
+                size="xs"
+                aria-label={`Choose ${channel.name} in ${channel.organizationName}`}
+                aria-pressed={
+                  workspaceId === channel.organizationId &&
+                  conversationId === channel.conversationId
+                }
+                disabled={disabled}
+                onClick={() => onSelect(channel)}
+              >
+                <ConversationKindIcon kind="channel" private={channel.private} />
+                <ItemContent>
+                  <ItemTitle>{conversationLabel({ ...channel, kind: "channel" })}</ItemTitle>
+                  <ItemDescription>
+                    {channel.organizationName}
+                    {channel.external ? " · External" : ""}
+                  </ItemDescription>
+                </ItemContent>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+              </ItemButton>
             </li>
           ))}
         </ul>

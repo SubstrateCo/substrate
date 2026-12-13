@@ -148,7 +148,6 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
   const state = task ? taskStatusLabels[item.record.status] : item.record.stageName;
   return (
     <li className="min-w-0">
-      {/* oxlint-disable-next-line shadcn/no-restyle -- Columns stay on one line; narrow screens drop them. */}
       <Item size="xs" asChild className="flex-nowrap">
         <Link {...link} data-inbox-row>
           <ItemMedia>

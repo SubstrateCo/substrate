@@ -26,7 +26,6 @@ export function MeetingVideo({
       video.srcObject = null;
     };
   }, [track]);
-  // oxlint-disable-next-line jsx-a11y/media-has-caption -- Live meeting video has no caption track.
   return (
     <video
       ref={ref}
@@ -116,7 +115,6 @@ function MeetingAudioTrack({
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Reapply speaker routing when this element receives a replacement track.
   }, [onOutputError, speakerId, track]);
-  // oxlint-disable-next-line jsx-a11y/media-has-caption -- Live meeting audio has no caption track.
   return <audio ref={ref} autoPlay />;
 }
 

@@ -159,7 +159,7 @@ export function SubscriptionRow({
                 </ItemTitle>
               </ItemContent>
               <ItemActions className="shrink-0">
-                <RowActions label={`Actions for ${name}`} className="opacity-100">
+                <RowActions label={`Actions for ${name}`} alwaysVisible>
                   <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
                     <Pencil />
                   </RowAction>

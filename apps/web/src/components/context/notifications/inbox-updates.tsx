@@ -157,7 +157,6 @@ export function InboxUpdateRow({
       >
         <Item
           data-unread={!item.read || undefined}
-          // oxlint-disable-next-line shadcn/no-restyle -- The row link stretches over the whole update.
           className="group/row relative flex-nowrap items-start"
         >
           <ItemMedia>

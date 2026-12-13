@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PageToolbar, PageToolbarActions } from "./page-body";
+import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout/page-body";
 import { Input } from "@/components/ui/input";
 
 type CollectionSearch = {

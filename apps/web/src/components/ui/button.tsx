@@ -9,6 +9,7 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  touchTarget,
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> &
@@ -22,7 +23,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, touchTarget, className }))}
       {...props}
     />
   );

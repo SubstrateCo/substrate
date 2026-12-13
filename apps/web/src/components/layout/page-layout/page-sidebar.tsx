@@ -13,12 +13,14 @@ export function PageSidebar({
   className,
   defaultWidth = width.default,
   mobileNavigation,
+  mobileSurface = "sidebar",
   "aria-label": label,
   ...props
 }: ComponentProps<"aside"> & {
   "aria-label": string;
   defaultWidth?: number;
   mobileNavigation?: ReactNode;
+  mobileSurface?: "sidebar" | "surface";
 }) {
   const layout = usePageLayout("PageSidebar");
   const [saved] = useState(() =>
@@ -44,6 +46,7 @@ export function PageSidebar({
           aria-hidden={covered || undefined}
           className={cn(
             "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground",
+            mobileSurface === "surface" && "max-md:bg-surface",
             layout.mobileView === undefined &&
               "max-md:h-auto max-md:max-h-1/2 max-md:shrink-0 max-md:border-b",
             layout.mobileView === "sidebar" && "max-md:h-auto max-md:flex-1",

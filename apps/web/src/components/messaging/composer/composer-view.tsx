@@ -12,7 +12,6 @@ import {
 import type { ReactNode } from "react";
 
 import { ReferencePicker } from "../../context/references/reference-picker";
-import { PendingButton } from "../../feedback/actions/pending-button";
 import type { WorkspaceReference } from "../references/entity-reference";
 import { ReferenceEditor, type ReferenceEditorHandle } from "../references/reference-editor";
 import {
@@ -23,8 +22,10 @@ import { ComposerDrafts, ComposerDraftReferences } from "./composer-draft-contex
 import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -312,84 +313,86 @@ export function Composer({
               )}
               {attachmentDrafts}
               <InputGroupAddon align="block-end">
-                <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
-                  {phone && attachmentControls}
-                  <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
-                  {!phone && attachmentControls}
-                  {dictation && (
-                    <DictationControl
-                      disabled={pending}
-                      onCapture={() => {
-                        const target = editor.current;
-                        const selection = target?.getSelection();
-                        const original = draft;
-                        return (text) =>
-                          Boolean(
-                            target &&
-                            editor.current === target &&
-                            selection &&
-                            target.insertDictation(original, selection, text),
-                          );
-                      }}
-                    />
-                  )}
-                  <span
-                    className={cn(
-                      "ml-auto min-w-0 items-center gap-3 pl-2",
-                      nearLimit ? "contents @lg:flex" : "flex",
-                    )}
-                  >
-                    {nearLimit && (
-                      <span
-                        id={limitId}
-                        aria-live="polite"
-                        className={cn(
-                          "order-last w-full pt-1 text-xs font-normal tabular-nums @lg:order-none @lg:w-auto @lg:truncate @lg:pt-0",
-                          overBy > 0 ? "text-destructive" : "text-muted-foreground",
-                        )}
-                      >
-                        {overBy > 0
-                          ? `Remove ${overBy.toLocaleString("en-US")} ${overBy === 1 ? "character" : "characters"} to send`
-                          : `${(messageMaxLength - draft.length).toLocaleString("en-US")} characters left`}
-                      </span>
-                    )}
-                    {edit && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
+                <ControlTarget asChild mode="coarse-square">
+                  <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
+                    {phone && attachmentControls}
+                    <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
+                    {!phone && attachmentControls}
+                    {dictation && (
+                      <DictationControl
                         disabled={pending}
-                        onClick={edit.onCancel}
-                      >
-                        Cancel
-                      </Button>
+                        onCapture={() => {
+                          const target = editor.current;
+                          const selection = target?.getSelection();
+                          const original = draft;
+                          return (text) =>
+                            Boolean(
+                              target &&
+                              editor.current === target &&
+                              selection &&
+                              target.insertDictation(original, selection, text),
+                            );
+                        }}
+                      />
                     )}
-                    <PendingButton
-                      type="submit"
-                      size={coarsePointer ? "lg" : "sm"}
-                      className={cn("min-w-16", nearLimit && "ml-auto @lg:ml-0")}
-                      aria-describedby={nearLimit ? limitId : undefined}
-                      disabled={!canSend}
-                      pending={pending}
-                      onPointerDown={(event) => {
-                        if (
-                          !phone &&
-                          event.pointerType === "touch" &&
-                          anchor.current?.contains(document.activeElement)
-                        )
-                          event.preventDefault();
-                      }}
-                      onMouseDown={(event) => {
-                        // Keep the keyboard open without cancelling WebKit's touch-generated click.
-                        if (phone && anchor.current?.contains(document.activeElement))
-                          event.preventDefault();
-                      }}
+                    <span
+                      className={cn(
+                        "ml-auto min-w-0 items-center gap-3 pl-2",
+                        nearLimit ? "contents @lg:flex" : "flex",
+                      )}
                     >
-                      <Send aria-hidden="true" />
-                      {edit ? "Save" : "Send"}
-                    </PendingButton>
-                  </span>
-                </div>
+                      {nearLimit && (
+                        <span
+                          id={limitId}
+                          aria-live="polite"
+                          className={cn(
+                            "order-last w-full pt-1 text-xs font-normal tabular-nums @lg:order-none @lg:w-auto @lg:truncate @lg:pt-0",
+                            overBy > 0 ? "text-destructive" : "text-muted-foreground",
+                          )}
+                        >
+                          {overBy > 0
+                            ? `Remove ${overBy.toLocaleString("en-US")} ${overBy === 1 ? "character" : "characters"} to send`
+                            : `${(messageMaxLength - draft.length).toLocaleString("en-US")} characters left`}
+                        </span>
+                      )}
+                      {edit && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={edit.onCancel}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                      <PendingButton
+                        type="submit"
+                        size={coarsePointer ? "lg" : "sm"}
+                        className={cn("min-w-16", nearLimit && "ml-auto @lg:ml-0")}
+                        aria-describedby={nearLimit ? limitId : undefined}
+                        disabled={!canSend}
+                        pending={pending}
+                        onPointerDown={(event) => {
+                          if (
+                            !phone &&
+                            event.pointerType === "touch" &&
+                            anchor.current?.contains(document.activeElement)
+                          )
+                            event.preventDefault();
+                        }}
+                        onMouseDown={(event) => {
+                          // Keep the keyboard open without cancelling WebKit's touch-generated click.
+                          if (phone && anchor.current?.contains(document.activeElement))
+                            event.preventDefault();
+                        }}
+                      >
+                        <Send aria-hidden="true" />
+                        {edit ? "Save" : "Send"}
+                      </PendingButton>
+                    </span>
+                  </div>
+                </ControlTarget>
               </InputGroupAddon>
             </InputGroup>
           </div>

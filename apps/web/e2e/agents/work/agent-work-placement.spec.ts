@@ -28,6 +28,15 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
     name: "Agents working",
     exact: true,
   });
+  const runs = pending.getByRole("list", { name: `Work by ${agent.name}`, exact: true });
+  const run = runs.getByRole("listitem", {
+    name: `${channel.name} › Please check this.`,
+    exact: true,
+  });
+  const expectOneRun = async () => {
+    await expect(runs.getByRole("listitem")).toHaveCount(1);
+    await expect(run.getByRole("button", { name: "Stop run", exact: true })).toBeVisible();
+  };
   const headers = { "x-substrate-installation": agent.installationId };
   const device = { organizationId: account.organizationId, installationId: agent.installationId };
   const claimed = z.object({
@@ -48,13 +57,13 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
     })
     .toBe(true);
   await activity.click();
-  await expect(pending.getByText(/^Starting/)).toBeVisible();
+  await expectOneRun();
   const started = await account.request.post(`/api/v1/agent-work/host/turns/${turn!.id}/start`, {
     headers,
     data: { ...device, attempt: turn!.attempt },
   });
   expect(started.ok()).toBe(true);
-  await expect(pending.getByText(/^Working ·/)).toBeVisible();
+  await expectOneRun();
   const progress = await account.request.post(
     `/api/v1/agent-work/host/turns/${turn!.id}/progress`,
     {
@@ -84,8 +93,7 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
     },
   );
   // Moving work into a thread must not remove or duplicate its workspace control.
-  await expect(pending.getByRole("button", { name: "Stop run", exact: true })).toBeVisible();
-  await expect(activity).toHaveCount(1);
+  await expectOneRun();
   await visit(user, channel.id, "/messages", { messageId: source.id });
   await expect(
     user.page
@@ -93,11 +101,6 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
       .getByRole("article")
       .filter({ hasText: "I checked it." }),
   ).toBeVisible();
-  await expect(activity).toHaveCount(1);
   await activity.click();
-  await expect(
-    user.page
-      .getByRole("dialog", { name: "Agents working", exact: true })
-      .getByRole("button", { name: "Stop run", exact: true }),
-  ).toBeVisible();
+  await expectOneRun();
 });

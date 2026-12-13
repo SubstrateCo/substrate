@@ -160,24 +160,11 @@ export function NeedsYou({
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            // oxlint-disable-next-line shadcn/no-restyle -- Keep inbox navigation easy to tap without changing desktop density.
-            className="[@media(pointer:coarse)]:min-h-11"
-            onClick={onBack}
-          >
+          <Button type="button" variant="ghost" size="sm" touchTarget="coarse" onClick={onBack}>
             <ArrowLeft aria-hidden="true" />
             Back to inbox
           </Button>
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Back action's touch target.
-            className="[@media(pointer:coarse)]:min-h-11"
-          >
+          <Button asChild variant="ghost" size="sm" touchTarget="coarse">
             <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
               Open agent
               <ArrowRight aria-hidden="true" />

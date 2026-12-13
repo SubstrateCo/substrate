@@ -42,7 +42,7 @@ function QuickReactions({
 }: ReactionProps & { touch?: boolean }) {
   const quickReactions = useQuickReactions();
   if (!onReact || message.deletedAt) return null;
-  const size = touch ? "icon-lg" : "icon";
+  const size = touch ? "icon-touch" : "icon";
   return (
     <>
       {quickReactions.map(({ emoji, name }) => {
@@ -56,7 +56,6 @@ function QuickReactions({
             type="button"
             variant="ghost"
             size={size}
-            className={touch ? "size-11" : undefined}
             aria-label={label}
             aria-pressed={touch ? reacted : undefined}
             disabled={pending}
@@ -78,7 +77,12 @@ function QuickReactions({
           </ActionTooltip>
         );
       })}
-      <EmojiPicker label="React to message" size={size} onSelect={onReact} disabled={pending} />
+      <EmojiPicker
+        label="React to message"
+        size={touch ? "icon-lg" : "icon"}
+        onSelect={onReact}
+        disabled={pending}
+      />
     </>
   );
 }

@@ -19,6 +19,7 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -207,117 +208,121 @@ export function NotificationList() {
   };
   return (
     <PageLayout id="notifications" aria-label="Inbox">
-      <PageContent className="max-md:pointer-coarse:[&_[data-size^=icon]]:min-w-11 max-md:pointer-coarse:[&_[data-slot=button]]:min-h-11 max-md:pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11">
-        <WorkConsoleLayout
-          label="Inbox queue"
-          header={
-            <>
-              <div className="flex shrink-0 items-center gap-2 border-b max-md:flex-col max-md:items-stretch max-md:gap-0">
-                <PageHeader variant="pane" bordered={false} title="Inbox" mobileSearch />
-                <Tabs
-                  value={section}
-                  onValueChange={(value) => {
-                    if (value === "focus" || value === "updates" || value === "assigned") {
-                      setSection(value);
-                      back();
-                    }
-                  }}
-                >
-                  <TabsList variant="line" aria-label="Inbox views">
-                    <TabsTrigger value="focus">
-                      Focus {count > 0 && <span className="tabular-nums">{count}</span>}
-                    </TabsTrigger>
-                    <TabsTrigger value="updates" aria-label="Updates">
-                      Updates
-                      {!unread.error && (unread.data?.unread ?? false) && (
-                        <span
-                          role="img"
-                          aria-label="Unread updates"
-                          className="size-1.5 shrink-0 rounded-full bg-primary"
-                        />
-                      )}
-                    </TabsTrigger>
-                    <TabsTrigger value="assigned">Assigned</TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              </div>
-              {section === "updates" && (
-                <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
-                  <SegmentedControl
-                    aria-label="Update status"
-                    value={filters.status?.values[0] ?? "all"}
-                    options={statuses}
-                    onValueChange={(value) =>
-                      onFilters({
-                        ...filters,
-                        status: value === "all" ? undefined : { operator: "is", values: [value] },
-                      })
-                    }
-                  />
-                  {/* Narrow screens put the type filter on its own scrolling row, below status and Read all. */}
-                  <div className="order-last w-full overflow-x-auto md:order-none md:w-auto">
+      <ControlTarget asChild mode="phone">
+        <PageContent>
+          <WorkConsoleLayout
+            label="Inbox queue"
+            header={
+              <>
+                <div className="flex shrink-0 items-center gap-2 border-b max-md:flex-col max-md:items-stretch max-md:gap-0">
+                  <PageHeader variant="pane" bordered={false} title="Inbox" mobileSearch />
+                  <Tabs
+                    value={section}
+                    onValueChange={(value) => {
+                      if (value === "focus" || value === "updates" || value === "assigned") {
+                        setSection(value);
+                        back();
+                      }
+                    }}
+                  >
+                    <TabsList variant="line" aria-label="Inbox views">
+                      <TabsTrigger value="focus">
+                        Focus {count > 0 && <span className="tabular-nums">{count}</span>}
+                      </TabsTrigger>
+                      <TabsTrigger value="updates" aria-label="Updates">
+                        Updates
+                        {!unread.error && (unread.data?.unread ?? false) && (
+                          <span
+                            role="img"
+                            aria-label="Unread updates"
+                            className="size-1.5 shrink-0 rounded-full bg-primary"
+                          />
+                        )}
+                      </TabsTrigger>
+                      <TabsTrigger value="assigned">Assigned</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </div>
+                {section === "updates" && (
+                  <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
                     <SegmentedControl
-                      aria-label="Update type"
-                      value={filters.type?.values[0] ?? "all"}
-                      options={types}
+                      aria-label="Update status"
+                      value={filters.status?.values[0] ?? "all"}
+                      options={statuses}
                       onValueChange={(value) =>
                         onFilters({
                           ...filters,
-                          type: value === "all" ? undefined : { operator: "is", values: [value] },
+                          status: value === "all" ? undefined : { operator: "is", values: [value] },
                         })
                       }
                     />
+                    {/* Narrow screens put the type filter on its own scrolling row, below status and Read all. */}
+                    <div className="order-last w-full overflow-x-auto md:order-none md:w-auto">
+                      <SegmentedControl
+                        aria-label="Update type"
+                        value={filters.type?.values[0] ?? "all"}
+                        options={types}
+                        onValueChange={(value) =>
+                          onFilters({
+                            ...filters,
+                            type: value === "all" ? undefined : { operator: "is", values: [value] },
+                          })
+                        }
+                      />
+                    </div>
+                    <PendingButton
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto"
+                      aria-label="Mark all as read"
+                      pending={readAll.isPending}
+                      disabled={!(unread.data?.unread ?? false)}
+                      onClick={() =>
+                        readAll.mutate(null, {
+                          onError: (error) =>
+                            toast.error(
+                              actionErrorMessage(error, "Couldn’t mark updates as read."),
+                            ),
+                        })
+                      }
+                    >
+                      <CheckCheck aria-hidden="true" />
+                      <span className="hidden sm:inline">Mark all as read</span>
+                      <span className="sm:hidden">Read all</span>
+                    </PendingButton>
                   </div>
-                  <PendingButton
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto"
-                    aria-label="Mark all as read"
-                    pending={readAll.isPending}
-                    disabled={!(unread.data?.unread ?? false)}
-                    onClick={() =>
-                      readAll.mutate(null, {
+                )}
+              </>
+            }
+            list={list}
+            detail={
+              section === "focus" &&
+              focused && (
+                <FocusDetail
+                  key={focusItemId(focused)}
+                  item={focused}
+                  organizationId={organizationId}
+                  completing={complete.isPending}
+                  onComplete={(work) =>
+                    complete.mutate(
+                      { taskEntityId: work.entityId, status: "completed" },
+                      {
+                        onSuccess: () => {
+                          back();
+                          void refreshFocus();
+                        },
                         onError: (error) =>
-                          toast.error(actionErrorMessage(error, "Couldn’t mark updates as read.")),
-                      })
-                    }
-                  >
-                    <CheckCheck aria-hidden="true" />
-                    <span className="hidden sm:inline">Mark all as read</span>
-                    <span className="sm:hidden">Read all</span>
-                  </PendingButton>
-                </div>
-              )}
-            </>
-          }
-          list={list}
-          detail={
-            section === "focus" &&
-            focused && (
-              <FocusDetail
-                key={focusItemId(focused)}
-                item={focused}
-                organizationId={organizationId}
-                completing={complete.isPending}
-                onComplete={(work) =>
-                  complete.mutate(
-                    { taskEntityId: work.entityId, status: "completed" },
-                    {
-                      onSuccess: () => {
-                        back();
-                        void refreshFocus();
+                          toast.error(actionErrorMessage(error, "Couldn’t complete the task.")),
                       },
-                      onError: (error) =>
-                        toast.error(actionErrorMessage(error, "Couldn’t complete the task.")),
-                    },
-                  )
-                }
-                onBack={back}
-              />
-            )
-          }
-        />
-      </PageContent>
+                    )
+                  }
+                  onBack={back}
+                />
+              )
+            }
+          />
+        </PageContent>
+      </ControlTarget>
     </PageLayout>
   );
 }

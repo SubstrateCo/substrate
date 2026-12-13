@@ -149,6 +149,12 @@
       "mayImport": ["contracts", "renderer-desktop", "renderer-api", "renderer-lib"]
     },
     {
+      "name": "renderer-ui",
+      "files": ["apps/{web,admin}/src/components/ui/**"],
+      "specifiers": ["^@/components/ui(?:/|$)"],
+      "mayImport": []
+    },
+    {
       "name": "renderer",
       "files": ["apps/{web,admin}/src/**"],
       "specifiers": ["^@/"],
@@ -157,7 +163,8 @@
         "renderer-desktop",
         "renderer-api",
         "renderer-lib",
-        "renderer-queries"
+        "renderer-queries",
+        "renderer-ui"
       ]
     }
   ],
@@ -310,7 +317,14 @@
     {
       "id": "W1",
       "tag": "upward",
-      "layer": ["renderer", "renderer-queries", "renderer-lib", "renderer-api", "renderer-desktop"],
+      "layer": [
+        "renderer",
+        "renderer-ui",
+        "renderer-queries",
+        "renderer-lib",
+        "renderer-api",
+        "renderer-desktop"
+      ],
       "forbidImports": ["/^@substrate\\/server/"],
       "allowTypeOnly": true,
       "message": "renderer imports server runtime code ({match})",
@@ -319,7 +333,14 @@
     {
       "id": "W2",
       "tag": "bypass",
-      "layer": ["renderer", "renderer-queries", "renderer-lib", "renderer-api", "renderer-desktop"],
+      "layer": [
+        "renderer",
+        "renderer-ui",
+        "renderer-queries",
+        "renderer-lib",
+        "renderer-api",
+        "renderer-desktop"
+      ],
       "forbidImports": [
         "database",
         "database-core",
@@ -333,7 +354,14 @@
     {
       "id": "W3",
       "tag": "move",
-      "layer": ["renderer", "renderer-queries", "renderer-lib", "renderer-api", "renderer-desktop"],
+      "layer": [
+        "renderer",
+        "renderer-ui",
+        "renderer-queries",
+        "renderer-lib",
+        "renderer-api",
+        "renderer-desktop"
+      ],
       "forbidSyntax": ["ImportExpression"],
       "message": "renderer uses a dynamic import()",
       "fix": "Use a static import; fix the dependency injection, server-only boundary, or import configuration instead of bypassing it"
@@ -341,7 +369,7 @@
     {
       "id": "W4",
       "tag": "move",
-      "layer": ["renderer", "renderer-lib", "renderer-api", "renderer-desktop"],
+      "layer": ["renderer", "renderer-ui", "renderer-lib", "renderer-api", "renderer-desktop"],
       "forbidCalls": ["{queryOptions,infiniteQueryOptions}"],
       "message": "{target} defines query options (`{match}()`)",
       "fix": "Put reusable query option factories in src/queries/<domain>/ and use the shared query-key factory"
@@ -349,7 +377,7 @@
     {
       "id": "W5",
       "tag": "bypass",
-      "layer": ["renderer", "renderer-queries", "renderer-lib", "renderer-desktop"],
+      "layer": ["renderer", "renderer-ui", "renderer-queries", "renderer-lib", "renderer-desktop"],
       "forbidImports": ["/^hono\\/client$/"],
       "forbidCalls": ["hc"],
       "message": "{target} builds an RPC client ({match})",

@@ -72,12 +72,13 @@ export function ConfirmDialog({
               {status}
             </p>
           )}
-          <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:py-1 [&_button]:wrap-anywhere [&_button]:whitespace-normal sm:[&_button]:min-h-8">
-            <Button variant="outline" disabled={pending} onClick={onClose}>
+          <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            <Button size="wrap" variant="outline" disabled={pending} onClick={onClose}>
               {confirmLabel ? cancelLabel : "Close"}
             </Button>
             {confirmLabel && (
               <PendingButton
+                size="wrap"
                 variant={destructive ? "destructive" : "default"}
                 disabled={confirmDisabled}
                 pending={pending}

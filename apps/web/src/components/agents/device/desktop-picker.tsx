@@ -41,7 +41,8 @@ export function DesktopPicker({
       <FieldLabel htmlFor={id}>Home desktop</FieldLabel>
       <NativeSelect
         id={id}
-        className="w-full max-md:[&_select]:min-h-11"
+        touchTarget="medium"
+        className="w-full"
         disabled={disabled}
         value={selected?.id ?? ""}
         onChange={(event) => onChange(event.target.value)}

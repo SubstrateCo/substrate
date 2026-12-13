@@ -246,7 +246,6 @@ function useNarrowContainer(container: RefObject<HTMLElement | null>, enabled: b
       const root = getComputedStyle(element.ownerDocument.documentElement);
       setNarrow(width < mobileBelowRem * (Number.parseFloat(root.fontSize) || 16));
     };
-    // oxlint-disable-next-line react/set-state-in-effect -- The width is known only after layout; measuring before paint avoids mounting both layouts.
     measure(element.clientWidth);
     // One observed element: every callback reports its size.
     const observer = new ResizeObserver(() => measure(element.clientWidth));
@@ -419,8 +418,8 @@ function withRowActions<TData extends RowData>(
       cell: ({ row, column }) => (
         <RowActions
           label={rowActions.label(row.original)}
-          alwaysVisible={rowActions.alwaysVisible}
-          className={cn("justify-end", column.getIsPinned() && "opacity-100")}
+          alwaysVisible={rowActions.alwaysVisible || !!column.getIsPinned()}
+          className="justify-end"
         >
           {rowActions.render(row.original)}
         </RowActions>

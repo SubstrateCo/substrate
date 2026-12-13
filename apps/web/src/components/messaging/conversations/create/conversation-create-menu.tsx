@@ -21,9 +21,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
 import { Hash, MessageCircle, Plus, Users } from "lucide-react";
 
-// Section tools stay small beside a label, but a finger needs a larger target.
-const sectionActionClass = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
-
 type Choice =
   | { kind: "channel" }
   | { kind: "create"; conversation: StartableConversationKind }
@@ -86,9 +83,8 @@ export function DirectMessageCreateMenu({
         <PopoverTrigger asChild>
           <Button
             ref={trigger}
-            size={onNewChannel ? "icon-sm" : "icon-xs"}
+            size={onNewChannel ? "icon-sm" : "icon-section"}
             variant="ghost"
-            className={onNewChannel ? undefined : sectionActionClass}
             aria-label="New message"
           >
             <Plus aria-hidden="true" />
@@ -99,11 +95,7 @@ export function DirectMessageCreateMenu({
         align={onNewChannel ? "end" : "start"}
         variant="reference"
         collisionPadding={16}
-        className={
-          onNewChannel
-            ? "max-h-(--radix-popover-content-available-height) [&_[cmdk-item]]:min-h-11"
-            : "w-80"
-        }
+        className={onNewChannel ? "max-h-(--radix-popover-content-available-height)" : "w-80"}
         onCloseAutoFocus={(event) => {
           const choice = chosen.current;
           chosen.current = null;
@@ -132,13 +124,18 @@ export function DirectMessageCreateMenu({
             {onNewChannel && !search && (
               <CommandGroup>
                 <CommandItem
+                  size="touch"
                   value="new-group"
                   onSelect={() => choose({ kind: "create", conversation: "group" })}
                 >
                   <Users />
                   New group message
                 </CommandItem>
-                <CommandItem value="new-channel" onSelect={() => choose({ kind: "channel" })}>
+                <CommandItem
+                  size="touch"
+                  value="new-channel"
+                  onSelect={() => choose({ kind: "channel" })}
+                >
                   <Hash />
                   New channel or section
                 </CommandItem>
@@ -147,6 +144,7 @@ export function DirectMessageCreateMenu({
             <CommandGroup heading="People">
               {matches.map((person) => (
                 <CommandItem
+                  size={onNewChannel ? "touch" : "default"}
                   key={person.id}
                   value={`person-${person.id}`}
                   onSelect={() => choose({ kind: "person", person })}
@@ -162,6 +160,7 @@ export function DirectMessageCreateMenu({
                 const actor = actorIdentity({ ...agent, type: "agent" });
                 return (
                   <CommandItem
+                    size={onNewChannel ? "touch" : "default"}
                     key={agent.id}
                     value={`agent-${agent.id}`}
                     aria-label={actorLabel(actor)}
@@ -179,6 +178,7 @@ export function DirectMessageCreateMenu({
             <div className="border-t">
               <CommandGroup>
                 <CommandItem
+                  size={onNewChannel ? "touch" : "default"}
                   value="new-direct-message"
                   onSelect={() => choose({ kind: "create", conversation: "dm" })}
                 >

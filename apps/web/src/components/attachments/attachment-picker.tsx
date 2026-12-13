@@ -4,6 +4,7 @@ import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -180,26 +181,28 @@ function DraftItem({
             {compact ? <span className="block truncate">{status}</span> : status}
           </ItemDescription>
         </ItemContent>
-        <ItemActions className="max-md:pointer-coarse:[&_button]:size-11">
-          {item.status === "failed" && (
+        <ControlTarget asChild mode="phone-icons">
+          <ItemActions>
+            {item.status === "failed" && (
+              <IconAction
+                type="button"
+                label={`Retry ${item.file.name}`}
+                disabled={disabled}
+                onClick={() => uploads.retry(item.id)}
+              >
+                <RefreshCw />
+              </IconAction>
+            )}
             <IconAction
               type="button"
-              label={`Retry ${item.file.name}`}
+              label={`Remove ${item.file.name}`}
               disabled={disabled}
-              onClick={() => uploads.retry(item.id)}
+              onClick={() => uploads.remove(item.id)}
             >
-              <RefreshCw />
+              <X />
             </IconAction>
-          )}
-          <IconAction
-            type="button"
-            label={`Remove ${item.file.name}`}
-            disabled={disabled}
-            onClick={() => uploads.remove(item.id)}
-          >
-            <X />
-          </IconAction>
-        </ItemActions>
+          </ItemActions>
+        </ControlTarget>
       </li>
     </Item>
   );

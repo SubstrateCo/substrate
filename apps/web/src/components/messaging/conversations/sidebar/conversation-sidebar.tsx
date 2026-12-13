@@ -23,6 +23,7 @@ import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { RowActions } from "@/components/layout/actions/row-actions";
 import {
   PageSidebar,
   PageSidebarContent,
@@ -36,6 +37,7 @@ import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -148,7 +150,7 @@ export function ConversationSidebar({
   onCreate?: () => void;
 }) {
   const showList = state !== "unavailable" && state !== "error";
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = useMediaQuery("(width < 48rem)");
   const title = mobile ? "Chat" : "Messages";
   const rowContext = { ...links, mobile };
   const { organizationId, userId } = useWorkspaceScope();
@@ -183,36 +185,37 @@ export function ConversationSidebar({
         id={sidebarId}
         aria-label="Conversations"
         aria-busy={loading}
-        className="max-md:bg-surface"
+        mobileSurface="surface"
       >
-        <PageSidebarHeader
-          mobileSearch
-          className="max-md:pointer-coarse:[&_button[data-size^=icon]]:size-11"
-          title={archived ? "Archived channels" : title}
-          leading={
-            archived &&
-            onBackToMessages && (
-              <IconAction label="Back to messages" onClick={onBackToMessages}>
-                <ArrowLeft />
-              </IconAction>
-            )
-          }
-          actions={
-            showList &&
-            !archived && (
-              <>
-                {mobile ? (
-                  renderSectionActions("dm")
-                ) : (
-                  <NewConversationAction
-                    onCreate={onCreate ?? (() => links.organizer.onCreate())}
-                  />
-                )}
-                {onShowArchived && <MessagesSidebarMenu onArchived={onShowArchived} />}
-              </>
-            )
-          }
-        />
+        <ControlTarget asChild mode="phone-icons">
+          <PageSidebarHeader
+            mobileSearch
+            title={archived ? "Archived channels" : title}
+            leading={
+              archived &&
+              onBackToMessages && (
+                <IconAction label="Back to messages" onClick={onBackToMessages}>
+                  <ArrowLeft />
+                </IconAction>
+              )
+            }
+            actions={
+              showList &&
+              !archived && (
+                <>
+                  {mobile ? (
+                    renderSectionActions("dm")
+                  ) : (
+                    <NewConversationAction
+                      onCreate={onCreate ?? (() => links.organizer.onCreate())}
+                    />
+                  )}
+                  {onShowArchived && <MessagesSidebarMenu onArchived={onShowArchived} />}
+                </>
+              )
+            }
+          />
+        </ControlTarget>
         {showList && archived && (
           <PageSidebarContent onKeyDown={moveBetweenConversations}>
             <section aria-label="Archived channels">
@@ -387,9 +390,9 @@ function ConversationSection({
               {trigger}
             </Heading>
             {group.section ? (
-              <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100">
+              <RowActions label={`${label} actions`} revealGroup="section">
                 {actions}
-              </span>
+              </RowActions>
             ) : (
               actions
             )}
@@ -545,9 +548,13 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
               />
             </Link>
           </Button>
-          <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none max-md:static max-md:shrink-0 max-md:opacity-100 any-pointer-coarse:opacity-100">
+          <RowActions
+            label="Conversation actions"
+            alwaysVisible={mobile}
+            className="absolute inset-y-0 right-1 max-md:static"
+          >
             {menuButton}
-          </div>
+          </RowActions>
           <RowDropEdge conversationId={conversation.id} />
         </div>
       )}

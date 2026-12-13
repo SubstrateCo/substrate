@@ -52,7 +52,7 @@ await mock.module("@/api/messaging/requests", () => ({
   },
 }));
 
-const { PageLayout } = await import("./page-layout");
+const { PageLayout } = await import("@/components/layout/page-layout");
 const { ProjectSidebar } = await import("@/components/tasks/workspace/project-sidebar");
 const { ConversationSidebar } =
   await import("@/components/messaging/conversations/sidebar/conversation-sidebar");

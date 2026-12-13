@@ -71,7 +71,7 @@ function ActivityList({ groups }: { groups: Map<string, AgentGroup> }) {
     <ul
       ref={list}
       tabIndex={-1}
-      className="relative max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1 [&_[data-slot=item]]:py-1.5"
+      className="relative max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1"
     >
       {[...groups].flatMap(([key, { owner, agents }]) =>
         owner
@@ -171,7 +171,6 @@ export function HeaderActivity({
           size={compact ? "selection" : "default"}
           aria-label={label}
           data-workspace-agent-activity
-          // oxlint-disable-next-line shadcn/no-restyle -- Extend only the touch hit area, never the original compact button background.
           className={
             compact
               ? "min-w-11"

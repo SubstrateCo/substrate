@@ -30,7 +30,7 @@ export default defineConfig({
     ...designConfig.jsPlugins,
     ...architectureConfig.jsPlugins,
   ],
-  options: configs.recommended.options,
+  options: { ...configs.recommended.options, reportUnusedDisableDirectives: "error" },
   settings: designConfig.settings,
   rules: {
     ...configs.recommended.rules,

@@ -219,7 +219,7 @@ function ArchivedProjects({
                   fill
                 />
                 {projectCapabilities({ level: project.level, archived: true }).canArchive && (
-                  <RowActions label={`Actions for ${project.name}`} className="pr-1">
+                  <RowActions label={`Actions for ${project.name}`} className="mr-1">
                     <RowAction
                       label={`Restore ${project.name}`}
                       disabled={restoringId === project.entityId}

@@ -123,7 +123,6 @@ export function ConversationAgentWork({
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
 
     return {
-      // oxlint-disable-next-line react/no-unstable-nested-components -- The slot calls this render callback directly; React never mounts it as a component.
       work: (message) => [
         ...(limits.get(message.id) ?? []).map((warning, index) => (
           <ExecutionLimit
