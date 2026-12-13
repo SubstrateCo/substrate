@@ -426,7 +426,11 @@ export function createTurnExecutor(
       session.kind === "memory" ? yield* prepareReflection(context, hostTurn) : null;
     if (reflection) for (const item of items) item.body = reflection.text;
     let threadSeenAt: string | null = null;
-    if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
+    if (
+      (session.kind === "thread" || session.kind === "dm") &&
+      !turn.handoff &&
+      session.origin?.threadId
+    ) {
       const { conversationId, threadId } = session.origin;
       const page = yield* runtimeCall(() =>
         context.server.threadMessages(org, conversationId, threadId),

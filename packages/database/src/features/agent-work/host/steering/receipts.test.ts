@@ -13,11 +13,11 @@ const f = setupDatabase();
 
 test("delivery receipts cannot requeue an item from an older attempt", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Start");
+  const root = await x.alice.sendMessage(x.dm.id, "Start");
   const [claimed] = await x.claim();
   const turnId = claimed!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, turnId, { attempt: 1, droppedItemIds: [] }));
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   const item = await x.item(session, {
     source: "owner_message",
     messageId: crypto.randomUUID(),
@@ -44,9 +44,9 @@ test("delivery receipts cannot requeue an item from an older attempt", async () 
 
 test("a repeated inline approval receipt consumes only its own decision", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Start");
+  const root = await x.alice.sendMessage(x.dm.id, "Start");
   const [claimed] = await x.claim();
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   const requestId = crypto.randomUUID();
   const item = await x.item(session, {
     source: "approval_result",
@@ -65,11 +65,11 @@ test("a repeated inline approval receipt consumes only its own decision", async 
 
 test("an inline approval receipt received after the turn ends prevents its decision from starting another turn", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Start");
+  const root = await x.alice.sendMessage(x.dm.id, "Start");
   const [claimed] = await x.claim();
   const turnId = claimed!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, turnId, { attempt: 1, droppedItemIds: [] }));
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   const requestId = crypto.randomUUID();
   const item = await x.item(session, {
     source: "approval_result",

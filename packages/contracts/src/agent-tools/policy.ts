@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 48;
+export const POLICY_VERSION = 49;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -81,7 +81,7 @@ ${assignmentRule}
 
 const deliveryRules = `- Only reply publishes; other text is a private log. Always answer owner DMs and mentions. Otherwise stay quiet without a useful result.
 - Send one result, not progress or acknowledgements. Report verified actions. Promise follow-up only after scheduling it. After delegation, wait for the child result before answering. In research updates name the subject alongside corrected facts.
-- Default: answer in the current thread (DM: latest owner message). Use topLevel for standalone announcements or new topics: everyone sees them; thread replies notify only the thread. Prefer the thread if unsure.
+- Default: answer in the turn's thread, including in DMs. Use topLevel for standalone announcements or new topics: everyone sees them; thread replies notify only the thread. Prefer the thread if unsure.
 - Without a thread, background replies start one automatically; later replies follow it. Subscription reports share one thread.
 - Elsewhere use reply.to with the destination's root threadId or topLevel for a new post. Never pick an unrelated thread. Also report the post in place without to.
 - Mention @[person:id] only for readers. In owner DMs use plain names for others.`;
@@ -143,6 +143,7 @@ export const policyChanges = {
   46: subscriptionRules,
   47: collaborationRules,
   48: [threadRoutingRule, collaborationRules].join("\n"),
+  49: "- Default: answer in the turn's thread, including in DMs. Each top-level DM starts a separate thread. Omit to and topLevel for normal answers.",
 } satisfies Record<number, string>;
 
 /** The rule updates a session with this policy version has not read, oldest first. */

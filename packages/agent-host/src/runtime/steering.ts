@@ -76,7 +76,7 @@ export function createSteering(
     state: LiveTurn,
     messages: AgentSourceMessage[],
   ) {
-    if (state.isolated || state.session.kind !== "thread") return;
+    if (state.isolated || !state.session.origin?.threadId) return;
     for (const message of messages)
       yield* runtimeCall(() =>
         context.store.nativeSessions.advanceThreadCursor(

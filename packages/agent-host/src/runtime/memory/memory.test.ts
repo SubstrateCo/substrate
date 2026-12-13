@@ -35,7 +35,7 @@ test("profile prefix is stable and notes and deltas arrive once", async () => {
   expect(f.turnCommand(first.turnId).input.text).toContain("(notes, expires");
   await f.completeWithReply(first.turnId);
   await f.advance(1);
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Memory changed:");
   expect(f.commands.filter((command) => command.type === "open").at(-1)).toMatchObject({
     prefix: opened?.type === "open" ? opened.prefix : "",
@@ -582,7 +582,7 @@ test("an automatic retry cannot read or consume the next direct turn's memory de
     origin,
     f.now(),
   );
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(second.turnId).input.text).toContain(
     `+ [${added.createdIds[0]}] (notes, expires`,
   );
@@ -602,7 +602,7 @@ test("an automatic retry cannot read or consume the next direct turn's memory de
   const attempts = await f.store.turnRuns.forTurn(organizationId, second.turnId);
   expect(attempts[1]?.memoryCursor).toBeNull();
   await f.completeWithReply(second.turnId);
-  const third = await f.message({ conversationId: first.conversationId });
+  const third = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(third.turnId).input.text).not.toContain("Keep across attempts.");
   expect(f.turnCommand(third.turnId).input.text).toContain("Changed &amp; &lt;new&gt;.");
 });
@@ -659,10 +659,10 @@ test("removed IDs arrive once", async () => {
     origin,
     f.now(),
   );
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(second.turnId).input.text).toContain(`- [${added.createdIds[1]}]`);
   await f.completeWithReply(second.turnId);
-  const third = await f.message({ conversationId: first.conversationId });
+  const third = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(third.turnId).input.text).not.toContain(`- [${added.createdIds[1]}]`);
 });
 

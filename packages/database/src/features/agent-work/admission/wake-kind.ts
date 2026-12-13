@@ -20,7 +20,6 @@ export function wakeSessionKey(
   conversationKind: ConversationKind,
   message: { id: string; conversationId: string; threadId: string | null },
 ) {
-  return isDirectConversation(conversationKind)
-    ? sessionKeys.dm(message.conversationId)
-    : sessionKeys.thread(message.threadId ?? message.id);
+  const root = message.threadId ?? message.id;
+  return isDirectConversation(conversationKind) ? sessionKeys.dm(root) : sessionKeys.thread(root);
 }

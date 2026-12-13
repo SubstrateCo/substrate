@@ -252,7 +252,7 @@ test("a review shows the text of what the agent replied", async () => {
         data: {
           messageId,
           conversationId: first.conversationId,
-          threadId: null,
+          threadId: first.messageId,
           questionId: null,
           createdAt: new Date().toISOString(),
         },

@@ -388,8 +388,7 @@ export function createAgentWorkRuntime(
           const state = executor.live.get(found.turnId);
           if (!state || state.attempt !== request.turn.attempt) return;
           const createdAt = new Date(context.now()).toISOString();
-          // For a DM the server picks the latest owner's thread at call time, including
-          // steered messages. A thread answer can deliberately start a top-level message
+          // A thread answer can deliberately start a top-level message
           // in its origin channel, but a post to another thread or destination is not an answer.
           if (request.tool === "reply") {
             const origin = state.session.origin ?? state.session.destination;
@@ -397,7 +396,10 @@ export function createAgentWorkRuntime(
               (output) =>
                 output.kind === "message" &&
                 output.conversationId === origin?.conversationId &&
-                ((state.session.kind === "dm" && !request.input.to && !request.input.topLevel) ||
+                ((state.session.kind === "dm" &&
+                  !origin.threadId &&
+                  !request.input.to &&
+                  !request.input.topLevel) ||
                   (origin.threadId !== null && output.threadId === origin.threadId) ||
                   (state.session.kind === "thread" &&
                     request.input.topLevel === true &&

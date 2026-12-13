@@ -59,7 +59,7 @@ test("list_my_work pages only this agent's finished work, with current owner vis
     .update(agentTurns)
     .set({ status: "completed", finishedAt: new Date() })
     .where(eq(agentTurns.id, siblingTurn.id));
-  await x.alice.sendMessage(x.dm.id, "Reply here");
+  const dmRoot = await x.alice.sendMessage(x.dm.id, "Reply here");
   const [main] = await x.claim();
   await host.start(main!.turn.id, { attempt: 1, droppedItemIds: [] });
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
@@ -114,7 +114,7 @@ test("list_my_work pages only this agent's finished work, with current owner vis
       sessionKind: "dm",
       status: "completed",
       outcome: "asked",
-      place: { conversationId: x.dm.id, threadId: null },
+      place: { conversationId: x.dm.id, threadId: dmRoot.id },
       outputs: expect.arrayContaining([
         expect.objectContaining({ kind: "message", id: reply.result.output.messageId }),
         expect.objectContaining({ kind: "request", id: reply.result.output.questionId }),

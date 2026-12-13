@@ -54,7 +54,7 @@ test("activity explains the same device holds that prevent delivery", async () =
 test("activity exposes the full pending batch before a desktop claims it and explains offline work", async () => {
   const x = await views();
   const first = await x.alice.sendMessage(x.dm.id, "Summarize customer feedback");
-  const second = await x.alice.sendMessage(x.dm.id, "Include the renewal risks");
+  const second = await x.alice.sendMessage(x.dm.id, "Include the renewal risks", first.id);
   await f.db
     .update(desktopDevices)
     .set({ lastSeenAt: new Date(0) })
@@ -98,8 +98,8 @@ test("activity says when scheduled work stops waiting, and nothing for other wai
 
 test("the message batching window stays pickup work, while a later deadline is scheduled", async () => {
   const x = await views();
-  await x.alice.sendMessage(x.dm.id, "Now");
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const root = await x.alice.sendMessage(x.dm.id, "Now");
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   const [item] = await x.items();
   const device = (await x.owner.listStatus())[0]!.device;
   const now = new Date();
@@ -165,13 +165,13 @@ test("device counts follow the home across workspaces and exclude work after mem
 
 test("current work remains visible when newer history fills a page and queue links to its blocker", async () => {
   const x = await views();
-  await x.alice.sendMessage(x.dm.id, "Review the launch plan");
+  const root = await x.alice.sendMessage(x.dm.id, "Review the launch plan");
   const [claimed] = await x.claim();
   await f.db
     .update(agentTurns)
     .set({ status: "needs_attention", leaseDeviceId: null, leaseExpiresAt: null })
     .where(eq(agentTurns.id, claimed!.turn.id));
-  await x.alice.sendMessage(x.dm.id, "Then send the update");
+  await x.alice.sendMessage(x.dm.id, "Then send the update", root.id);
   for (let index = 0; index <= activityPageSize; index++) {
     const turn = await insertTurn(f.db, x.agent, {
       key: sessionKeys.dm(x.dm.id),
@@ -287,7 +287,7 @@ async function views() {
 
 test("a turn's outputs are the replies and requests it made; the conversation shows its work", async () => {
   const x = await views();
-  await x.alice.sendMessage(x.dm.id, "Ask me something");
+  const root = await x.alice.sendMessage(x.dm.id, "Ask me something");
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
@@ -311,10 +311,10 @@ test("a turn's outputs are the replies and requests it made; the conversation sh
   ]);
   expect(turn).toMatchObject({ status: "running", placeVisible: true, sessionKind: "dm" });
   expect(turn.wakeReasons).toEqual(["Owner sent a direct message"]);
-  await x.alice.sendMessage(x.dm.id, "And then");
+  await x.alice.sendMessage(x.dm.id, "And then", root.id);
   const work = await x.owner.conversationWork(x.dm.id);
   expect(work.sessions.map((session) => [session.key, session.placeVisible])).toEqual([
-    [sessionKeys.dm(x.dm.id), true],
+    [sessionKeys.dm(root.id), true],
   ]);
   expect(work.turns.map((row) => row.id)).toEqual([claimed!.turn.id]);
   expect(work.items.map((item) => [item.source, item.status])).toEqual([

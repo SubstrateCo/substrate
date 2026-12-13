@@ -380,7 +380,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Publish results in the current thread (DM: latest owner message). Omit to and topLevel for normal answers, assignments and background reports. For one owner question set ask, then stop. For a new topic set topLevel. Elsewhere use to.conversationId or to.recordId plus to.threadId (root) or topLevel. Fixed channel discussions require to.recordId alone; channel audience applies. Record posts need comment access. Separate discussions reach all record readers; cite the source channel thread as @[thread:<root id>]. Attach files only in interactive turns on explicit request for this audience: all readers can open them.",
+      "Publish results in the turn's thread, including in DMs. Omit to and topLevel for normal answers, assignments and background reports. For one owner question set ask, then stop. For a new topic set topLevel. Elsewhere use to.conversationId or to.recordId plus to.threadId (root) or topLevel. Fixed channel discussions require to.recordId alone; channel audience applies. Record posts need comment access. Separate discussions reach all record readers; cite the source channel thread as @[thread:<root id>]. Attach files only in interactive turns on explicit request for this audience: all readers can open them.",
     readOnly: false,
     idempotent: true,
     input: z

@@ -21,9 +21,9 @@ export const agentSessionKinds = [
 ] as const;
 export type AgentSessionKind = (typeof agentSessionKinds)[number];
 
-/** One rolling session per DM conversation, and one per root thread elsewhere. */
+/** Message sessions use the thread root. Unthreaded DM work uses the conversation. */
 export const sessionKeys = {
-  dm: (conversationId: string) => `dm:${conversationId}`,
+  dm: (rootMessageOrConversationId: string) => `dm:${rootMessageOrConversationId}`,
   thread: (rootMessageId: string) => `thread:${rootMessageId}`,
   task: (taskId: string) => `task:${taskId}`,
   routine: (routineId: string) => `routine:${routineId}`,

@@ -30,11 +30,7 @@ import { agentRoutines } from "../../agent-work/routines/routines.schema";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { runWorkflow, step, failWork } from "../../agent-work/workflow";
-import {
-  messagingConversations,
-  messagingMessages,
-  messagingParticipants,
-} from "../../messaging/schema";
+import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -83,7 +79,6 @@ interface TurnRow {
   session: typeof agentSessions.$inferSelect | null;
   homeDeviceId: string | null;
   callerDeviceId: string | null;
-  dmThreadAsked: string | null;
 }
 
 /**
@@ -124,10 +119,7 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
     sessionKey: session.key,
     sessionKind: session.kind,
     kind: turn.kind,
-    origin:
-      session.kind === "dm" && turn.kind === "interactive" && origin
-        ? { ...origin, threadId: row.dmThreadAsked ?? origin.threadId }
-        : origin,
+    origin,
     destination: place(session.destinationConversationId, session.destinationThreadId),
     handoff: turn.handoff,
   };
@@ -147,25 +139,6 @@ const privateDestination = sql<boolean>`exists (select 1 from ${messagingConvers
   and c.id=case when ${agentTurns.kind}='unattended' or ${agentSessions.kind} in ('routine','subscription')
     then coalesce(${agentSessions.destinationConversationId},${agentSessions.originConversationId})
     else coalesce(${agentSessions.originConversationId},${agentSessions.destinationConversationId}) end)`;
-
-/**
- * Reply under the latest owner message in a DM turn, using the message itself when it starts a
- * topic. Read within the call's own statement, and only for an interactive DM turn.
- */
-const dmThreadAsked = sql<string | null>`CASE
-  WHEN ${agentSessions.kind} = 'dm' AND ${agentTurns.kind} = 'interactive' THEN (
-    SELECT COALESCE(${messagingMessages.threadId}, ${messagingMessages.id})::text
-    FROM ${agentWorkItems}
-    INNER JOIN ${messagingMessages} ON ${messagingMessages.id} = (CASE
-      WHEN ${agentWorkItems.source} = 'owner_message'
-      THEN ${agentWorkItems.sourceRef}->>'messageId'
-      ELSE ${agentWorkItems.sourceRef}->>'anchorMessageId' END)::uuid
-    WHERE ${activeInput}
-      AND ${inArray(agentWorkItems.source, ["owner_message", "answer", "approval_result"])}
-      AND ${messagingMessages.conversationId} = ${agentSessions.originConversationId}
-    ORDER BY ${agentWorkItems.createdAt} DESC, ${agentWorkItems.id} DESC
-    LIMIT 1
-  ) END`;
 
 export type AgentCaller = {
   organizationId: string;
@@ -232,7 +205,6 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
         proactiveEnabled: userAgents.proactiveEnabled,
         homeDeviceId: userAgents.homeDeviceId,
         callerDeviceId: desktopDevices.id,
-        dmThreadAsked,
         enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
       })
       .from(user)

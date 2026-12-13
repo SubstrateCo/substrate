@@ -199,6 +199,25 @@ test("a thread turn adds only the thread messages its session has not seen", asy
   expect(f.turnCommand(third.turnId).input.text).toContain(">Earlier reply</item>");
 });
 
+test("a fresh DM session restores only its own thread, including follow-ups", async () => {
+  const f = await started();
+  const first = await f.message({ body: "First topic" });
+  await f.completeWithReply(first.turnId);
+  const other = await f.message({ conversationId: first.conversationId, body: "Other topic" });
+  expect(other.sessionId).not.toBe(first.sessionId);
+  await f.completeWithReply(other.turnId);
+  await f.advance(1_000);
+  const followUp = await f.message({ dmReplyTo: first, body: "Include risks" });
+  expect(followUp.sessionId).toBe(first.sessionId);
+  await f.completeWithReply(followUp.turnId);
+  await f.store.nativeSessions.rotate(organizationId, first.sessionId, f.now());
+  const next = await f.message({ dmReplyTo: first, body: "Try again" });
+  const text = f.turnCommand(next.turnId).input.text;
+  expect(text).toContain(">First topic</item>");
+  expect(text).toContain(">Include risks</item>");
+  expect(text).not.toContain("Other topic");
+});
+
 test("a thread turn reports only its input messages as sources, not thread context", async () => {
   const f = await started();
   const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
@@ -233,7 +252,7 @@ test("an open session keeps its context across a policy update and reads the upd
     f.now(),
   );
 
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   for (const update of policyChangesSince(POLICY_ROTATE_BELOW))
     expect(f.turnCommand(second.turnId).input.text).toContain(update.split("\n")[0]!);
   expect(await f.store.nativeSessions.get(organizationId, first.sessionId)).toMatchObject({
@@ -244,7 +263,7 @@ test("an open session keeps its context across a policy update and reads the upd
   });
   await f.completeWithReply(second.turnId);
 
-  const third = await f.message({ conversationId: first.conversationId });
+  const third = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(third.turnId).input.text).not.toContain("Updates to your rules");
   expect(f.hostCalls("submitEpoch")).toEqual([]);
 });
@@ -274,7 +293,7 @@ test("the host omits connected servers and the direct session ID for an assignme
   await f.store.mcpConnections.setAgent(organizationId, agentId, server.id, true, 7);
   const sent = await f.message();
   await f.completeWithReply(sent.turnId);
-  const session = f.control.session("dm", sent.conversationId);
+  const session = sent.session;
   const assignment = f.control.item(
     session.id,
     { source: "record_event", entityId: crypto.randomUUID(), activityId: crypto.randomUUID() },
@@ -333,7 +352,7 @@ test("OpenCode runs a direct message and an unattended wake without a native pro
   await f.completeWithReply(sent.turnId);
   expect(f.status(sent.turnId)).toBe("completed");
 
-  const session = f.control.session("dm", sent.conversationId);
+  const session = sent.session;
   const wake = f.control.item(
     session.id,
     { source: "self_wake", setInTurnId: crypto.randomUUID() },
@@ -406,7 +425,8 @@ test("a new message for the live session is steered, delivered, and read", async
   const f = await started({ capabilities: { steer: true, steerEvidence: true } });
   const sent = await f.message();
   const turn = f.turns()[0]!;
-  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Also this" });
+  await f.advance(1_000);
+  const next = f.ownerItem({ dmReplyTo: sent, body: "Also this" });
   f.control.waiting.push(next.item);
   await f.hint();
   const steer = f.commands.find((command) => command.type === "steer");
@@ -428,6 +448,8 @@ test("a new message for the live session is steered, delivered, and read", async
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ consumedItemIds: [next.item.id] });
   await f.completeWithReply(turn.turnId);
   expect(f.status(turn.turnId)).toBe("completed");
+  const followUp = await f.message({ dmReplyTo: sent, body: "What's left?" });
+  expect(f.turnCommand(followUp.turnId).input.text).not.toContain("Also this");
 });
 
 test("a turn start reconciles again only when a cycle ran while it started", async () => {
@@ -442,10 +464,10 @@ test("a turn start reconciles again only when a cycle ran while it started", asy
   const opening = deferred<void>();
   f.hooks.command = (command, next) =>
     command.type === "open" ? opening.promise.then(next) : undefined;
-  const second = f.ownerItem({ conversationId: sent.conversationId, body: "Next" });
+  const second = f.ownerItem({ dmReplyTo: sent, body: "Next" });
   const queued = f.control.queueTurn({ session: second.session, items: [second.item] });
   await f.hint();
-  const late = f.ownerItem({ conversationId: sent.conversationId, body: "Also this" });
+  const late = f.ownerItem({ dmReplyTo: sent, body: "Also this" });
   f.control.waiting.push(late.item);
   await f.hint();
   expect(f.commands.some((command) => command.type === "steer")).toBe(false);
@@ -493,8 +515,8 @@ test("a slow steer in one agent does not hold up another agent's owner message",
   });
   const first = await f.message();
   const second = await f.message({ userAgentId: otherId });
-  const slow = f.ownerItem({ conversationId: first.conversationId });
-  const fast = f.ownerItem({ userAgentId: otherId, conversationId: second.conversationId });
+  const slow = f.ownerItem({ dmReplyTo: first });
+  const fast = f.ownerItem({ userAgentId: otherId, dmReplyTo: second });
   const gate = Promise.withResolvers<void>();
   f.hooks.command = (command) =>
     command.type === "steer" && command.turnId === first.turnId ? gate.promise : undefined;
@@ -532,7 +554,7 @@ test("a steer refused before delivery puts the message back for the next turn", 
   const turn = f.turns()[0]!;
   f.hooks.command = (command) =>
     command.type === "steer" ? Promise.reject(new CodeError("steer-unsupported")) : undefined;
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   await f.hint();
   expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({ receipt: { result: "undelivered" } });
@@ -547,7 +569,7 @@ test("a steer that may have been delivered is reported uncertain and never sent 
   const turn = f.turns()[0]!;
   f.hooks.command = (command) =>
     command.type === "steer" ? Promise.reject(new CodeError("harness-error")) : undefined;
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   await f.hint();
   expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({ receipt: { result: "uncertain" } });
@@ -575,7 +597,7 @@ test("consumption evidence that arrives while the steer command runs still count
     });
     return Promise.resolve();
   };
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   await f.hint();
   await f.completeWithReply(turn.turnId);
@@ -586,7 +608,7 @@ test("consumption evidence that arrives while the steer command runs still count
 test("a source hidden before its steer is dropped instead of sent", async () => {
   const f = await started({ capabilities: { steer: true } });
   const sent = await f.message();
-  const next = f.ownerItem({ conversationId: sent.conversationId, visible: false });
+  const next = f.ownerItem({ dmReplyTo: sent, visible: false });
   f.control.waiting.push(next.item);
   await f.hint();
   expect(f.commands.some((command) => command.type === "steer")).toBe(false);
@@ -598,7 +620,7 @@ test("a source hidden before its steer is dropped instead of sent", async () => 
 test("a failed delivery receipt is retried without delivering the input twice", async () => {
   const f = await started({ capabilities: { steer: true } });
   const sent = await f.message();
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   const receipt = f.control.api.receipt.bind(f.control.api);
   let unavailable = true;

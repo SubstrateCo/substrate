@@ -50,7 +50,7 @@ test.each([false, true])(
       epoch: 0,
       rotation: null,
     });
-    await f.message({ conversationId: sent.conversationId });
+    await f.message({ dmReplyTo: sent });
     expect(opens(f).at(-1)).toMatchObject({ epoch: 0, nativeSessionId: "native-1" });
   },
 );
@@ -521,13 +521,13 @@ test("a reset by the owner opens a fresh native session in a new epoch", async (
   expect(fresh).toMatchObject({ epoch: 0, requireResume: false });
   expect(fresh.nativeSessionId).toBeUndefined();
 
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   const second = f.turns().at(-1)!;
   expect(opens(f).at(-1)).toMatchObject({ epoch: 0, nativeSessionId: "native-1" });
   await f.completeWithReply(second.turnId);
 
   f.control.reset(sent.sessionId);
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   const reset = opens(f).at(-1);
   expect(reset).toMatchObject({ epoch: 1, requireResume: false });
   expect(reset?.nativeSessionId).toBeUndefined();
@@ -569,7 +569,7 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
   await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.nativeSessions()).not.toContain(sent.sessionId);
 
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   const next = f.turns().at(-1)!;
   expect(opens(f).at(-1)).toMatchObject({ epoch: 1 });
   expect(next.input.text).toContain("Objectives: Finish the report.");
@@ -604,7 +604,7 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
     expect(handoffOpen.nativeSessionId).toBeUndefined();
     await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
 
-    await f.message({ conversationId: sent.conversationId });
+    await f.message({ dmReplyTo: sent });
     expect(opens(f).at(-1)).toMatchObject({ epoch: 1, workspace: after });
   } finally {
     await rm(before, { recursive: true, force: true });
@@ -688,7 +688,7 @@ test("a reconnect sync invalidates the harness before the next turn", async () =
   await f.completeWithReply(sent.turnId);
   const before = f.synchronizations.count;
   await f.runtime.sync({ agentsChanged: true });
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   expect(f.synchronizations.count).toBe(before + 1);
   expect(f.turns()).toHaveLength(2);
 });
@@ -745,7 +745,7 @@ test("a released native session closes before its session starts replacement wor
   const f = await started();
   const sent = await f.message();
   f.control.release(sent.turnId);
-  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Replacement" });
+  const next = f.ownerItem({ dmReplyTo: sent, body: "Replacement" });
   const queued = f.control.queueTurn({ session: next.session, items: [next.item] });
   const closing = deferred<void>();
   f.hooks.command = (command, run) =>
@@ -1138,7 +1138,7 @@ test("a steer waiting for source data cannot reach the native session after tran
   let available = true;
   const f = await started({ transportAvailable: () => available, capabilities: { steer: true } });
   const sent = await f.message();
-  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Please add this." });
+  const next = f.ownerItem({ dmReplyTo: sent, body: "Please add this." });
   f.control.waiting.push(next.item);
   const entered = deferred<void>();
   const release = deferred<void>();

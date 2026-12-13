@@ -57,7 +57,7 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
       ).toBe(404),
   );
   const claimed = await claimOne(home);
-  expect(claimed.session.key).toBe(sessionKeys.dm(conversationId));
+  expect(claimed.session.key).toBe(sessionKeys.dm(messageId));
   const sources = await (await home("device/sources", { messageIds: [messageId] })).json();
   expect(sources.data.messages[0]).toMatchObject({ body: "Check the build" });
   expect((await home(`host/turns/${claimed.turn.id}/start`, { attempt: 1 })).ok()).toBe(true);
@@ -115,7 +115,7 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
   );
   expect((await respond(owner, workspace.id)).ok()).toBe(true);
   expect((await respond(owner, workspace.id)).status()).toBe(409);
-  expect((await claimOne(home)).session.key).toBe(sessionKeys.dm(conversationId));
+  expect((await claimOne(home)).session.key).toBe(sessionKeys.dm(messageId));
 });
 
 test("only the home desktop's turn runs tools, and a left conversation's requests are placeholders", async ({
@@ -171,7 +171,7 @@ test("only the home desktop's turn runs tools, and a left conversation's request
   });
   expect(ask.ok()).toBe(true);
   const claimed = await claimOne(host(owner, workspace.id, home));
-  expect(claimed.session.key).toBe(sessionKeys.dm(dmId));
+  expect(claimed.session.key).toBe(sessionKeys.dm((await ask.json()).data.id));
 
   const call = (
     installationId: string | undefined,

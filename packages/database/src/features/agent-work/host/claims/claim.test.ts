@@ -13,11 +13,11 @@ const f = setupDatabase();
 
 test("a timer shares the original start budget and cannot piggyback on a fresh owner request", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Investigate");
+  const root = await x.alice.sendMessage(x.dm.id, "Investigate");
   const [first] = await x.claim();
   const id = first!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   await x.item(session, { source: "self_wake", setInTurnId: id });
   await x.run((tx) =>
     finishHeldTurn(tx, x.identity, id, {
@@ -37,7 +37,7 @@ test("a timer shares the original start budget and cannot piggyback on a fresh o
     .set({ goalStarts: defaultExecutionLimits.starts })
     .where(eq(agentTurns.id, id));
   expect(await x.claim()).toEqual([]);
-  await x.alice.sendMessage(x.dm.id, "New goal");
+  await x.alice.sendMessage(x.dm.id, "New goal", root.id);
   const fresh = await x.claim();
   expect(fresh.flatMap((turn) => turn.items.map((item) => item.source))).toEqual(["owner_message"]);
   const next = fresh[0]!.turn.id;
@@ -128,7 +128,7 @@ test("an automatic retry cannot take the agent slot reserved for direct requests
   ).toHaveLength(1);
 });
 
-test("weekly review stays eligible with proactive assistance off, setup alone can join a paused owner request", async () => {
+test("during pause, setup runs separately from a DM thread and weekly review waits", async () => {
   const x = await hostFixture(f);
   const dm = await x.session({
     kind: "dm",
@@ -146,14 +146,12 @@ test("weekly review stays eligible with proactive assistance off, setup alone ca
   for (const reason of ["weekly", "setup"] as const)
     await x.item(dm, { source: "subscription_review", reason, period: reason });
   await x.alice.sendMessage(x.dm.id, "Now");
-  const [claimed] = await x.claim();
-  expect(
-    claimed!.items
-      .map((item) =>
-        item.sourceRef.source === "subscription_review" ? item.sourceRef.reason : item.source,
-      )
-      .sort(),
-  ).toEqual(["owner_message", "setup"]);
+  const [claimed, setup] = await x.claim();
+  expect(claimed!.items.map((item) => item.source)).toEqual(["owner_message"]);
+  expect(setup!.session.id).toBe(dm.id);
+  expect(setup!.items.map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ reason: "setup" }),
+  ]);
   expect(
     (await x.items()).filter((item) => item.status === "pending").map((item) => item.sourceRef),
   ).toEqual([expect.objectContaining({ reason: "weekly" })]);
@@ -190,7 +188,7 @@ test("disabling proactive assistance keeps upkeep autonomous, while a device pau
 test("a claim batches the session's owner messages into one interactive turn leased by the device", async () => {
   const x = await hostFixture(f);
   const first = await x.alice.sendMessage(x.dm.id, "Summarize the week");
-  const second = await x.alice.sendMessage(x.dm.id, "Include risks");
+  const second = await x.alice.sendMessage(x.dm.id, "Include risks", first.id);
   const now = new Date();
   const [claimed, ...rest] = await x.claim({}, now);
   expect(rest).toEqual([]);
@@ -203,8 +201,8 @@ test("a claim batches the session's owner messages into one interactive turn lea
     leaseExpiresAt: new Date(now.getTime() + 3 * 60_000).toISOString(),
   });
   expect(claimed!.session).toMatchObject({
-    key: sessionKeys.dm(x.dm.id),
-    origin: { conversationId: x.dm.id, threadId: null },
+    key: sessionKeys.dm(first.id),
+    origin: { conversationId: x.dm.id, threadId: first.id },
     resetGeneration: 0,
   });
   expect(claimed!.items.map((item) => [item.sourceRef, item.status, item.body])).toEqual(
@@ -213,7 +211,7 @@ test("a claim batches the session's owner messages into one interactive turn lea
         source: "owner_message",
         messageId: message.id,
         conversationId: x.dm.id,
-        threadId: null,
+        threadId: message.threadId,
         reason: "direct_message",
       },
       "submitted",
@@ -230,12 +228,12 @@ test("independent sessions share the agent folder and run concurrently", async (
     kind: "routine",
   });
   await x.item(routine, routineRef());
-  await x.alice.sendMessage(x.dm.id, "Hello");
+  const root = await x.alice.sendMessage(x.dm.id, "Hello");
   const [first, second] = await x.claim();
-  expect(first!.session.key).toBe(sessionKeys.dm(x.dm.id));
+  expect(first!.session.key).toBe(sessionKeys.dm(root.id));
   expect(second!.session.key).toBe(routine.key);
   expect(second!.turn.folderKey).toBe(first!.turn.folderKey);
-  await x.alice.sendMessage(x.dm.id, "Same conversation waits");
+  await x.alice.sendMessage(x.dm.id, "Same thread waits", root.id);
   expect(await x.claim()).toEqual([]);
   await f.db
     .update(agentTurns)
@@ -291,9 +289,9 @@ test("custom capacity reserves a direct turn and unlimited releases all waiting 
     await x.item(session, ref);
   }
   expect(await x.claim()).toHaveLength(4);
-  await x.alice.sendMessage(x.dm.id, "Direct request");
+  const root = await x.alice.sendMessage(x.dm.id, "Direct request");
   expect((await x.claim()).map(({ turn }) => turn.kind)).toEqual(["interactive"]);
-  await x.alice.sendMessage(x.dm.id, "Same session still waits");
+  await x.alice.sendMessage(x.dm.id, "Same session still waits", root.id);
   await setLimit(null);
   expect((await x.claim()).map(({ session }) => session.kind)).toEqual(Array(4).fill("routine"));
   expect(await x.claim()).toEqual([]);
@@ -333,7 +331,9 @@ test("the per-agent limit bounds parallel sessions and lowering it drains curren
 
 test("a batch holds at most 20 items; the rest wait for the next turn", async () => {
   const x = await hostFixture(f);
-  for (let index = 0; index < 22; index++) await x.alice.sendMessage(x.dm.id, `Update ${index}`);
+  const root = await x.alice.sendMessage(x.dm.id, "Update 0");
+  for (let index = 1; index < 22; index++)
+    await x.alice.sendMessage(x.dm.id, `Update ${index}`, root.id);
   const [turn] = await x.claim();
   expect(turn!.items).toHaveLength(20);
   expect((await x.items()).filter((item) => item.status === "pending")).toHaveLength(2);
@@ -372,9 +372,9 @@ test("owner work goes first, and background work moves up a lane for every 10 mi
   const tick = await x.item(routine, routineRef(), {
     availableAt: new Date(now.getTime() - inboxLaneAgingMs),
   });
-  await x.alice.sendMessage(x.dm.id, "Hello");
+  const root = await x.alice.sendMessage(x.dm.id, "Hello");
   expect((await x.claim({}, now)).map((turn) => turn.session.key)).toEqual([
-    sessionKeys.dm(x.dm.id),
+    sessionKeys.dm(root.id),
   ]);
   await f.db.update(agentTurns).set({ status: "completed" });
   await x.alice.sendMessage(x.dm.id, "Again");
@@ -386,20 +386,20 @@ test("owner work goes first, and background work moves up a lane for every 10 mi
 
 test("a session whose turn needs the owner waits until the owner resolves it", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "First");
+  const root = await x.alice.sendMessage(x.dm.id, "First");
   const [turn] = await x.claim();
   await f.db
     .update(agentTurns)
     .set({ status: "needs_attention", leaseDeviceId: null, leaseExpiresAt: null })
     .where(eq(agentTurns.id, turn!.turn.id));
-  await x.alice.sendMessage(x.dm.id, "Second");
+  await x.alice.sendMessage(x.dm.id, "Second", root.id);
   expect(await x.claim()).toEqual([]);
 });
 
 test("a pending epoch handoff runs alone as an unattended handoff turn", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Owner message");
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const root = await x.alice.sendMessage(x.dm.id, "Owner message");
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   const epoch = await x.item(session, { source: "epoch", fromEpoch: 0 }, { body: "Hand off" });
   const [handoff] = await x.claim();
   expect(handoff!.turn).toMatchObject({ handoff: true, kind: "unattended" });

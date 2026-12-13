@@ -367,9 +367,7 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
         kind: isDirectConversation(conversationKind) ? "dm" : "thread",
         origin: {
           conversationId: message.conversationId,
-          threadId: isDirectConversation(conversationKind)
-            ? null
-            : (message.threadId ?? message.id),
+          threadId: message.threadId ?? message.id,
         },
       },
       dedupeKey: wakeDedupeKeys.message(message.id),

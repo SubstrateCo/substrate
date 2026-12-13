@@ -17,10 +17,12 @@ test("a disabled trigger stops the wake without falling back to a weaker reason"
   expect(wakeKind({ ...none, disabled: ["thread_reply"] })).toBeUndefined();
 });
 
-test("DMs share one session per conversation; other places use one per thread root", () => {
+test("DMs and channels isolate roots and keep replies in the root session", () => {
   const root = { id: "m1", conversationId: "c1", threadId: null };
   const reply = { id: "m2", conversationId: "c1", threadId: "m1" };
-  expect(wakeSessionKey("dm", reply)).toBe(wakeSessionKey("dm", root));
-  expect(wakeSessionKey("channel", reply)).toBe(wakeSessionKey("channel", root));
+  for (const kind of ["dm", "agent_dm", "channel"] as const) {
+    expect(wakeSessionKey(kind, reply)).toBe(wakeSessionKey(kind, root));
+    expect(wakeSessionKey(kind, { ...root, id: "m3" })).not.toBe(wakeSessionKey(kind, root));
+  }
   expect(wakeSessionKey("group", root)).not.toBe(wakeSessionKey("dm", root));
 });
