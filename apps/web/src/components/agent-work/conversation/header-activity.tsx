@@ -4,6 +4,7 @@ import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } fro
 
 import { AgentWorkHeaderContext } from "./agent-work-context";
 import { useLiveListMotion } from "@/components/motion/use-live-list-motion";
+import { useLivePresenceMotion } from "@/components/motion/use-live-presence-motion";
 import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PersonRow } from "@/components/people/person-row";
@@ -104,8 +105,13 @@ export function HeaderActivity({
   surface?: "surface" | "rail";
 }) {
   const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
+  const activity = useLivePresenceMotion();
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
+  useEffect(() => {
+    if (!entries.length) clearTimeout(closeTimer.current);
+  }, [entries.length]);
+  if (!entries.length && mode !== "closed") setMode("closed");
   const byAgent = new Map<string, HeaderAgentActivity>();
   for (const entry of entries) {
     const current = byAgent.get(entry.id);
@@ -167,6 +173,7 @@ export function HeaderActivity({
     <Popover open={mode !== "closed"} onOpenChange={(open) => setMode(open ? "pinned" : "closed")}>
       <PopoverTrigger asChild>
         <Button
+          ref={activity}
           variant="ghost"
           size={compact ? "selection" : "default"}
           aria-label={label}

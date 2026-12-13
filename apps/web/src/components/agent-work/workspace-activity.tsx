@@ -199,10 +199,8 @@ export function WorkspaceActivity({
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
       {mobileTarget &&
-        activeAgents.length > 0 &&
         createPortal(<HeaderActivity agents={activeAgents} compact={compact} />, mobileTarget)}
       {mobileTarget === undefined &&
-        activeAgents.length > 0 &&
         (desktopTarget === undefined ? (
           <DesktopTitleBarContent>{desktopActivity}</DesktopTitleBarContent>
         ) : (
