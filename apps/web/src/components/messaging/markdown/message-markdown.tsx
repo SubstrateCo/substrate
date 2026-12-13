@@ -46,7 +46,7 @@ const components = {
   table: ({ children }) => (
     <div className="typeset-scroll" role="region" aria-label="Message table" tabIndex={0}>
       {/* oxlint-disable-next-line design/no-native-element -- Markdown tables are authored content, not application data for AppTable. */}
-      <table className="w-auto [&_:is(td,th)]:wrap-break-word [&_td]:min-w-32">{children}</table>
+      <table className="w-auto [&_td]:min-w-32 [&_td:has(a)]:min-w-52">{children}</table>
     </div>
   ),
   pre: ({ node }) => {
@@ -80,7 +80,7 @@ export function MessageMarkdown({
     <MessageReferences value={{ references: referencesByKey, loading: referencesLoading }}>
       <div
         data-slot="message-markdown"
-        className="typeset typeset-message mt-0.5 min-w-0 text-sm wrap-anywhere"
+        className="typeset typeset-message mt-0.5 min-w-0 text-sm/relaxed wrap-anywhere"
       >
         <ReactMarkdown
           remarkPlugins={[

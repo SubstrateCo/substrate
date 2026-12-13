@@ -11,8 +11,8 @@ export async function renderMermaid(source: string, theme: DiagramTheme): Promis
     themeVariables: mermaidTheme(theme),
     flowchart: {
       nodeSpacing: 28,
-      rankSpacing: 36,
-      padding: 12,
+      rankSpacing: 30,
+      padding: 7,
       curve: "linear",
     },
     themeCSS: ".node rect{rx:6;ry:6}.nodeLabel,.edgeLabel{font-weight:400}",

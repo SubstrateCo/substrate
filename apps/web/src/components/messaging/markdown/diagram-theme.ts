@@ -32,8 +32,8 @@ export function readDiagramTheme(dark: boolean): DiagramTheme {
     text: color("--foreground"),
     muted: color("--muted-foreground"),
     surface: color("--inset"),
-    node: color("--card"),
-    border: color("--border"),
+    node: color("--row-selected"),
+    border: color("--ring"),
     fontFamily: "Geist Variable",
   };
 }
@@ -59,7 +59,7 @@ export function mermaidTheme(theme: DiagramTheme) {
   return {
     darkMode: theme.dark,
     fontFamily: theme.fontFamily,
-    fontSize: "13px",
+    fontSize: "14px",
     background: theme.surface,
     primaryColor: theme.node,
     primaryTextColor: theme.text,
@@ -96,7 +96,12 @@ export function themedPlantUml(source: string, theme: DiagramTheme): string {
   const skin = [
     `skinparam backgroundColor ${theme.surface}`,
     `skinparam defaultFontName ${theme.fontFamily}`,
-    "skinparam defaultFontSize 13",
+    "skinparam defaultFontSize 14",
+    "<style>",
+    "participant {",
+    "  Padding 8",
+    "}",
+    "</style>",
     `skinparam defaultFontColor ${theme.text}`,
     `skinparam ArrowColor ${theme.muted}`,
     "skinparam shadowing false",
@@ -119,7 +124,7 @@ export function themedPlantUml(source: string, theme: DiagramTheme): string {
     `skinparam noteBackgroundColor ${theme.surface}`,
     `skinparam noteBorderColor ${theme.border}`,
     `skinparam noteFontColor ${theme.text}`,
-    `skinparam sequenceLifeLineBorderColor ${theme.border}`,
+    `skinparam sequenceLifeLineBorderColor ${theme.muted}`,
     `skinparam sequenceArrowFontColor ${theme.text}`,
     `skinparam sequenceArrowColor ${theme.muted}`,
   ].join("\n");

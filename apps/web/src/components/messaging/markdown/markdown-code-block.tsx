@@ -57,7 +57,12 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
     );
   } else if (diagram.data) {
     content = (
-      <div className="typeset-scroll" role="region" aria-label={`${language} diagram`} tabIndex={0}>
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label={`${language} diagram`}
+        tabIndex={0}
+      >
         <Image
           src={diagram.data}
           alt={`${language} diagram`}
@@ -70,7 +75,7 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
     );
   }
   return (
-    <div ref={container} className="min-h-24 p-3" aria-busy={diagram.isFetching}>
+    <div ref={container} className="px-2 pt-1 pb-3" aria-busy={diagram.isFetching}>
       {content}
     </div>
   );
@@ -84,15 +89,20 @@ export function MarkdownCodeBlock({
   language?: DiagramLanguage;
 }) {
   const [showSource, setShowSource] = useState(false);
-  return (
+  const block = (
     <CodeBlock size="sm">
       <div
         className={
-          language && !showSource
-            ? "absolute top-1 right-1 z-10 flex rounded-md bg-popover px-1 opacity-0 shadow-xs transition-opacity group-focus-within/code-block:opacity-100 group-hover/code-block:opacity-100 pointer-coarse:opacity-100"
+          language
+            ? "flex flex-wrap items-center justify-end px-1 py-0.5 text-muted-foreground"
             : "flex justify-end border-b px-1"
         }
       >
+        {language && (
+          <span className="mr-auto pl-2 font-medium">
+            {language === "mermaid" ? "Mermaid" : "PlantUML"}
+          </span>
+        )}
         {language && (
           <Button
             variant="ghost"
@@ -105,7 +115,8 @@ export function MarkdownCodeBlock({
         )}
         <CopyButton
           touchTarget="coarse"
-          labelled
+          size={language ? "icon-xs" : "xs"}
+          labelled={!language}
           label={language ? "Copy source" : "Copy code"}
           successMessage={language ? "Source copied" : "Code copied"}
           onCopy={() => navigator.clipboard.writeText(code)}
@@ -118,5 +129,12 @@ export function MarkdownCodeBlock({
       )}
       {(!language || showSource) && <CodeBlockContent>{code}</CodeBlockContent>}
     </CodeBlock>
+  );
+  return language ? (
+    <div data-slot="markdown-diagram" className="w-fit max-w-full">
+      {block}
+    </div>
+  ) : (
+    block
   );
 }
