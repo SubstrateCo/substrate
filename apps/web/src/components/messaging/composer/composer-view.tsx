@@ -100,16 +100,17 @@ export function Composer({
     setPendingCaret(null);
   }, [pendingCaret, pending]);
   const requestFocus = (caret = 0) => setPendingCaret(caret);
+  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
     attachmentsReady &&
     draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
   const submit = () => {
-    if (!canSend || pending || composing.current) return;
+    if (!canSend || pending || (composing.current && !phone)) return;
     const sent = drafts.capture(draftKey);
     onSend(draft.trim(), () => {
-      if (drafts.clear(draftKey, sent)) requestFocus();
+      if (drafts.clear(draftKey, sent) && !phone) requestFocus();
     });
   };
   const insert = (prefix: string, suffix = "") => {
@@ -128,7 +129,6 @@ export function Composer({
   // A soft keyboard has no Shift key, so Return must insert a new line on touch devices.
   // The Send button sends there.
   const coarsePointer = useMediaQuery("(pointer: coarse)");
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
   const pickerListId = useId();
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();

@@ -1,7 +1,80 @@
 import { conversation, conversationButton, test, visit } from "../../test-support/fixtures";
-import { expect } from "@playwright/test";
+import { devices, expect, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+async function androidKeyboard(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setUserAgentOverride", {
+    userAgent: devices["Pixel 7"]!.userAgent,
+  });
+  return session;
+}
+
+test("Send posts the composing word once and the next word starts a fresh draft", async ({
+  account,
+  client,
+}) => {
+  const channel = await conversation(account);
+  const user = await client(account);
+  const { page } = user;
+  const keyboard = await androidKeyboard(page);
+  await visit(user, channel.id);
+  const editor = page.getByRole("textbox", { name: /^Message / });
+  await editor.tap();
+  await keyboard.send("Input.insertText", { text: "Meet " });
+  await keyboard.send("Input.imeSetComposition", {
+    text: "tomorrow",
+    selectionStart: 8,
+    selectionEnd: 8,
+  });
+  await expect(editor).toHaveText("Meet tomorrow");
+  await page.getByRole("button", { name: "Send", exact: true }).tap();
+  await expect(page.getByRole("article").filter({ hasText: "Meet tomorrow" })).toHaveCount(1);
+  await expect(editor).toBeEmpty();
+  await expect(editor).toBeFocused();
+  await keyboard.send("Input.insertText", { text: "Next" });
+  await expect(editor).toHaveText("Next");
+});
+
+test("editing a corrected word does not blur or delete an extra character during Android backspace", async ({
+  account,
+  client,
+}) => {
+  const channel = await conversation(account);
+  const user = await client(account);
+  const { page } = user;
+  const keyboard = await androidKeyboard(page);
+  await visit(user, channel.id);
+  const editor = page.getByRole("textbox", { name: /^Message / });
+  await editor.fill("Meet there today");
+  await editor.evaluate((element) => {
+    element.addEventListener("blur", () => element.setAttribute("data-lost-focus", "true"));
+  });
+  await editor.tap({ position: { x: 80, y: 16 } });
+  const caret = await editor.evaluate(() => window.getSelection()!.focusOffset);
+  expect(caret).toBeGreaterThan(5);
+  expect(caret).toBeLessThanOrEqual(10);
+  await page.clock.install();
+  await editor.evaluate((element) => {
+    // An IME may consume Backspace while revising a suggestion without a DOM edit.
+    element.dispatchEvent(
+      new InputEvent("beforeinput", {
+        inputType: "deleteContentBackward",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await page.clock.runFor(100);
+  await expect(editor).toHaveText("Meet there today");
+  await editor.press("Backspace");
+  await keyboard.send("Input.insertText", { text: "X" });
+  const original = "Meet there today";
+  await expect(editor).toHaveText(original.slice(0, caret - 1) + "X" + original.slice(caret));
+  await expect(editor).not.toHaveAttribute("data-lost-focus", "true");
+  await expect(editor).toBeFocused();
+});
 
 test("Back dismisses a photo preview before asking to discard a draft", async ({
   account,

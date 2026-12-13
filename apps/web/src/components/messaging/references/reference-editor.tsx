@@ -106,6 +106,12 @@ export function ReferenceEditor({
           return true;
         },
         beforeinput: (view, event) => {
+          // Skip ProseMirror's blur-and-retry fallback for ordinary Android text edits.
+          if (event.inputType === "deleteContentBackward" && /Android/i.test(navigator.userAgent)) {
+            const { empty, $from } = view.state.selection;
+            const before = $from.nodeBefore;
+            return !empty || !before || before.isText;
+          }
           // Mobile keyboards can deliver images through beforeinput without a paste event.
           if (!view.editable || !onPasteFiles || !event.cancelable) return false;
           if (event.inputType !== "insertFromPaste" || !event.dataTransfer) return false;
