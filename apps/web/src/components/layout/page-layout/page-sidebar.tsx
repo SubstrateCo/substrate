@@ -64,11 +64,13 @@ export function PageSidebar({
 export function PageSidebarHeader({
   title,
   actions,
+  mobileSearch,
   className,
   leading,
 }: {
   title: ReactNode;
   actions?: ReactNode;
+  mobileSearch?: boolean;
   className?: string;
   leading?: ReactNode;
 }) {
@@ -78,6 +80,7 @@ export function PageSidebarHeader({
       bordered={false}
       title={title}
       actions={actions}
+      mobileSearch={mobileSearch}
       leading={leading}
       className={className}
     />

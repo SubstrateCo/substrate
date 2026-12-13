@@ -48,7 +48,9 @@ await mock.module("@/components/context/search/workspace-search-request", () => 
   useWorkspaceSearch: () => ({ openSearch }),
 }));
 const { MobileWorkspaceNav } = await import("./mobile-workspace-nav");
-const { MobileWorkspaceHeader } = await import("./mobile-workspace-header");
+const { MobileWorkspaceHeader, MobileWorkspaceSearch } = await import("./mobile-workspace-header");
+const { MobileWorkspaceControls } = await import("@/components/layout/mobile-workspace-controls");
+const { PageSidebarHeader } = await import("@/components/layout/page-layout/page-sidebar");
 const { workspaceApps } = await import("./apps/workspace-apps");
 const Providers = await appProviders();
 
@@ -59,7 +61,6 @@ function Navigation({ searchable = false }: { searchable?: boolean }) {
         apps={workspaceApps}
         badges={{}}
         inboxBadge={{ unread: false }}
-        switcher={null}
         userMenu={null}
         searchable={searchable}
       />
@@ -143,19 +144,23 @@ test("Apps restores the same saved view as a tab without reopening a temporary r
   }
 });
 
-test("phone search opens workspace-wide search from the header and Apps, not an extra tab", () => {
+test("phone search opens workspace-wide search from app actions and Apps, not the activity bar", () => {
   location = { pathname: "/messages", search: { workspaceId: "first" } };
   openSearch.mockClear();
   const view = render(
     <>
-      <MobileWorkspaceHeader switcher={null} searchable />
+      <MobileWorkspaceHeader />
+      <MobileWorkspaceControls value={{ search: <MobileWorkspaceSearch />, switcher: null }}>
+        <PageSidebarHeader title="Chat" mobileSearch />
+      </MobileWorkspaceControls>
       <Navigation searchable />
     </>,
   );
   try {
     const tabs = within(view.getByRole("navigation", { name: "Apps" }));
     expect(tabs.queryByRole("button", { name: "Search workspace" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "Search workspace" }));
+    const header = view.getByRole("heading", { name: "Chat" }).closest("header")!;
+    fireEvent.click(within(header).getByRole("button", { name: "Search workspace" }));
     expect(openSearch.mock.calls).toEqual([["all"]]);
     fireEvent.click(tabs.getByRole("button", { name: "All apps" }));
     const apps = within(view.getByRole("navigation", { name: "All workspace apps" }));
@@ -169,16 +174,16 @@ test("phone search opens workspace-wide search from the header and Apps, not an 
 
 test("a pending tab switch does not push the still-visible conversation down", () => {
   location = { pathname: "/messages", search: { conversationId: "conversation" } };
-  const header = () => <MobileWorkspaceHeader switcher={null} searchable />;
+  const header = () => <MobileWorkspaceHeader />;
   const view = render(header());
   try {
     pending = { pathname: "/tasks", search: {} };
     view.rerender(header());
-    expect(view.queryByRole("button", { name: "Search workspace" })).toBeNull();
+    expect(view.queryByRole("banner")).toBeNull();
     location = pending;
     pending = undefined;
     view.rerender(header());
-    expect(view.getByRole("button", { name: "Search workspace" })).toBeTruthy();
+    expect(view.getByRole("banner")).toBeTruthy();
   } finally {
     pending = undefined;
     view.unmount();
@@ -190,13 +195,13 @@ test("focused chat removes the workspace header without losing workspace search 
   openSearch.mockClear();
   const shell = () => (
     <>
-      <MobileWorkspaceHeader switcher={null} searchable />
+      <MobileWorkspaceHeader />
       <Navigation searchable />
     </>
   );
   const view = render(shell());
   try {
-    expect(view.getByRole("button", { name: "Search workspace" })).toBeTruthy();
+    expect(view.getByRole("banner")).toBeTruthy();
     act(() => {
       location = {
         pathname: "/messages",
@@ -204,7 +209,7 @@ test("focused chat removes the workspace header without losing workspace search 
       };
       view.rerender(shell());
     });
-    expect(view.queryByRole("button", { name: "Search workspace" })).toBeNull();
+    expect(view.queryByRole("banner")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "All apps" }));
     const apps = within(view.getByRole("navigation", { name: "All workspace apps" }));
     fireEvent.click(apps.getByRole("button", { name: "Search workspace" }));
@@ -213,7 +218,7 @@ test("focused chat removes the workspace header without losing workspace search 
       location = { pathname: "/messages", search: { workspaceId: "first" } };
       view.rerender(shell());
     });
-    expect(view.getByRole("button", { name: "Search workspace" })).toBeTruthy();
+    expect(view.getByRole("banner")).toBeTruthy();
   } finally {
     view.unmount();
   }

@@ -88,14 +88,12 @@ export function MobileWorkspaceNav({
   apps,
   badges,
   inboxBadge,
-  switcher,
   userMenu,
   searchable,
 }: {
   apps: readonly App[];
   badges: Partial<Record<WorkspaceAppId, AppBadge>>;
   inboxBadge: AppBadge;
-  switcher: ReactNode;
   userMenu: ReactNode;
   searchable: boolean;
 }) {
@@ -206,23 +204,19 @@ export function MobileWorkspaceNav({
           <DialogHeader>
             <DialogTitle>Apps</DialogTitle>
           </DialogHeader>
-          {/* One shrinkable column keeps a long workspace or account name from widening the sheet. */}
           <DialogBody className="@container grid-cols-1">
-            <div className="flex items-center justify-between gap-3 border-b pb-4">
-              <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button variant="ghost" size="selection" asChild>
-                  <Link
-                    to="/settings/user"
-                    aria-label="Settings"
-                    title="Settings"
-                    onClick={() => setOpen(false)}
-                  >
-                    <Settings aria-hidden="true" className="size-5" />
-                  </Link>
-                </Button>
-                {userMenu}
-              </div>
+            <div className="flex items-center justify-end gap-1 border-b pb-4">
+              <Button variant="ghost" size="selection" asChild>
+                <Link
+                  to="/settings/user"
+                  aria-label="Settings"
+                  title="Settings"
+                  onClick={() => setOpen(false)}
+                >
+                  <Settings aria-hidden="true" className="size-5" />
+                </Link>
+              </Button>
+              {userMenu}
             </div>
             {workspaceId && badges.agents?.unread && apps.some((app) => app.id === "agents") && (
               <Button asChild variant="outline" size="selection">

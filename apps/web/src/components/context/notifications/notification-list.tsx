@@ -212,8 +212,8 @@ export function NotificationList() {
           label="Inbox queue"
           header={
             <>
-              <div className="flex shrink-0 items-center gap-2 border-b">
-                <PageHeader variant="pane" bordered={false} title="Inbox" />
+              <div className="flex shrink-0 items-center gap-2 border-b max-md:flex-col max-md:items-stretch max-md:gap-0">
+                <PageHeader variant="pane" bordered={false} title="Inbox" mobileSearch />
                 <Tabs
                   value={section}
                   onValueChange={(value) => {

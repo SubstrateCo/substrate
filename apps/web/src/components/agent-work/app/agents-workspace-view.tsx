@@ -342,6 +342,7 @@ export function AgentsWorkspace({
       >
         <PageSidebar aria-label="Agents" className="max-md:bg-surface">
           <PageSidebarHeader
+            mobileSearch
             title="Agents"
             actions={
               <IconAction label="New agent" ref={newAgentButton} onClick={() => setCreating(true)}>

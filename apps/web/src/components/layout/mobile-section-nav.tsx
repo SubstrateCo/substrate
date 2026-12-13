@@ -3,6 +3,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { MobileWorkspaceControls } from "./mobile-workspace-controls";
 import { PageLayoutContext } from "@/components/layout/page-layout/page-layout-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +41,7 @@ export function MobileSectionNav({
   menuFooter?: ReactNode;
 }) {
   const layout = useContext(PageLayoutContext);
+  const { search } = useContext(MobileWorkspaceControls);
   return (
     <nav aria-label={label} className="flex shrink-0 items-center gap-2 border-b bg-surface px-3">
       <DropdownMenu>
@@ -75,6 +77,7 @@ export function MobileSectionNav({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {search}
       {actions}
       <div
         ref={layout?.setMobileActions}

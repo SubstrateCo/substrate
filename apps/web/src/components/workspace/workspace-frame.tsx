@@ -10,7 +10,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
-import { MobileWorkspaceHeader } from "./mobile-workspace-header";
+import { MobileWorkspaceHeader, MobileWorkspaceSearch } from "./mobile-workspace-header";
 import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
 import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
 import type { HeaderAgentActivity } from "@/components/agent-work/conversation/header-activity";
@@ -29,6 +29,7 @@ import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates"
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
+import { MobileWorkspaceControls } from "@/components/layout/mobile-workspace-controls";
 import { WorkspaceSheets, WorkspaceSheetLayer } from "@/components/layout/sheet/workspace-sheets";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import {
@@ -118,7 +119,7 @@ export function WorkspaceFrame({
   const apps = useOrganizationApps();
   const desktop = useMediaQuery("(min-width: 768px)");
   const [chatPosition] = useState(createChatPositions);
-  const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
+  const [workspace, setWorkspace] = useState<HTMLElement | null>(null);
   const [conversation, setConversation] = useState<HTMLDivElement | null>(null);
   const [thread, setThread] = useState<HTMLDivElement | null>(null);
   const agentsNeedYou = !needsYou.error && !!needsYou.data;
@@ -195,7 +196,6 @@ export function WorkspaceFrame({
                 apps={visibleApps}
                 badges={badges}
                 inboxBadge={inboxBadge}
-                switcher={switcher}
                 userMenu={userMenu}
                 searchable={showSearch}
               />
@@ -205,13 +205,7 @@ export function WorkspaceFrame({
               data-workspace-surface
               className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
             >
-              {!desktop && (
-                <MobileWorkspaceHeader
-                  activityRef={setWorkspace}
-                  switcher={switcher}
-                  searchable={showSearch}
-                />
-              )}
+              {!desktop && <MobileWorkspaceHeader activityRef={setWorkspace} />}
               <FloatingNoticeContext value={noticeLayer}>
                 {showSearch && (
                   <WorkspaceTools
@@ -229,6 +223,7 @@ export function WorkspaceFrame({
                 {organizationId && !isAccessFailure(organization.error) && (
                   <WorkspaceActivity
                     mobileTarget={desktop ? undefined : (workspace ?? thread ?? conversation)}
+                    compact={!workspace && !desktop}
                     key={`activity:${organizationId}`}
                     userId={userId}
                     organizationId={organizationId}
@@ -251,7 +246,14 @@ export function WorkspaceFrame({
                     <MobileActivityTargets
                       value={desktop ? null : { conversation: setConversation, thread: setThread }}
                     >
-                      {!isAccessFailure(organization.error) && children}
+                      <MobileWorkspaceControls
+                        value={{
+                          search: !desktop && showSearch ? <MobileWorkspaceSearch /> : null,
+                          switcher: desktop ? null : switcher,
+                        }}
+                      >
+                        {!isAccessFailure(organization.error) && children}
+                      </MobileWorkspaceControls>
                     </MobileActivityTargets>
                   </MobileChatPosition>
                   <WorkspaceSheetLayer />

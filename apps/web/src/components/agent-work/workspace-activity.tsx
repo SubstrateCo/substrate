@@ -161,12 +161,14 @@ function ActiveAgentRow({
 
 export function WorkspaceActivity({
   mobileTarget,
+  compact,
   userId,
   organizationId,
   presence,
   owner,
 }: {
   mobileTarget?: HTMLElement | null;
+  compact: boolean;
   userId: string;
   organizationId: string;
   presence: readonly HeaderAgentActivity[];
@@ -211,7 +213,7 @@ export function WorkspaceActivity({
     <WorkspaceScopeContext value={{ userId, organizationId }}>
       {mobileTarget &&
         activeAgents.length > 0 &&
-        createPortal(<HeaderActivity agents={activeAgents} compact />, mobileTarget)}
+        createPortal(<HeaderActivity agents={activeAgents} compact={compact} />, mobileTarget)}
       {mobileTarget === undefined && activeAgents.length > 0 && (
         <DesktopTitleBarContent>
           <div

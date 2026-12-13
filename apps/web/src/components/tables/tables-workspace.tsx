@@ -125,6 +125,7 @@ function TableList({
   return (
     <>
       <PageHeader
+        mobileSearch
         title="Tables"
         actions={
           !!state.data?.length && (

@@ -186,6 +186,7 @@ export function ConversationSidebar({
         className="max-md:bg-surface"
       >
         <PageSidebarHeader
+          mobileSearch
           className="max-md:pointer-coarse:[&_button[data-size^=icon]]:size-11"
           title={archived ? "Archived channels" : title}
           leading={
