@@ -58,7 +58,7 @@ test("a loop checkpoint preserves its queued callback and only an explicit owner
   await inbox.getByRole("button", { name: /Review paused agent collaboration/ }).click();
   await user.page.reload();
   const details = inbox.getByRole("region", { name: "Decision details", exact: true });
-  await expect(details.getByText(/1 inputs are waiting/)).toBeVisible();
+  await expect(details.getByText(/1 input is waiting/)).toBeVisible();
   await details.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
     inbox.getByRole("button", { name: /Review paused agent collaboration/ }),

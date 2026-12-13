@@ -26,8 +26,12 @@ export function CollaborationCheckpoint({ chain }: { chain: AgentCollaborationCh
       <p className="text-sm">
         {chain.reason === "queue_limit" ? "The collaboration reached its message allowance. " : ""}
         Agents used {chain.steps} of {chain.limit} automatic steps. {chain.completed} runs finished;{" "}
-        {chain.pending} inputs are waiting. Continue adds {collaborationLimits.steps} steps. Stop
-        cancels pending work and asks running agents to stop; completed changes remain.
+        {chain.pending === 1 ? "1 input is waiting." : `${chain.pending} inputs are waiting.`}{" "}
+        Continue adds {collaborationLimits.steps} steps and renews the message allowance.{" "}
+        {chain.pending === 0 && chain.reason === "step_limit"
+          ? "To retry a failed run, choose Continue, then Retry in Needs you. "
+          : ""}
+        Stop cancels pending work and asks running agents to stop; completed changes remain.
       </p>
       <p className="text-sm text-muted-foreground">
         {chain.reportedTokens === null

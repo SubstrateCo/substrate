@@ -11,7 +11,6 @@ import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { failWork, runWorkflow, step } from "../workflow";
-import { chargeCollaborationTool } from "./collaboration";
 import { and, eq, lt, sql, type SQLWrapper } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -155,6 +154,26 @@ export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
       ),
   );
 });
+
+async function chargeCollaborationTool(db: DatabaseExecutor, rootId: string) {
+  const [charged] = await db
+    .update(agentTurns)
+    .set({
+      goalToolCalls: sql`case when ${agentTurns.collaborationState}='active'
+      then ${agentTurns.goalToolCalls}+1 else ${agentTurns.goalToolCalls} end`,
+    })
+    .where(
+      and(
+        eq(agentTurns.id, rootId),
+        sql`(${agentTurns.collaborationState} is null or (${agentTurns.collaborationState}='active'
+          and ${agentTurns.goalToolCalls}<${goalLimits.tools}
+          and ${agentTurns.goalTokens}<${goalLimits.tokens}
+          and ${agentTurns.goalElapsedMs}<${goalLimits.elapsedMs}))`,
+      ),
+    )
+    .returning({ id: agentTurns.id });
+  if (!charged) throw new ConflictError("This collaboration has reached its resource allowance.");
+}
 
 export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   db: DatabaseExecutor,

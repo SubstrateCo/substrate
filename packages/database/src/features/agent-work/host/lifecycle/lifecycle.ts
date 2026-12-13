@@ -14,7 +14,7 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { deliverable, discardObservations, liveParent } from "../../admission/activity";
-import { chargeCollaborationStart } from "../../admission/collaboration";
+import { chargeCollaborationStart } from "../../admission/collaboration-budget";
 import { reserveAutomaticStart } from "../../admission/device-budget";
 import { chargeStartEffect, exhausted } from "../../admission/goal-budget";
 import { currentTaskScope } from "../../admission/task-scope";

@@ -12,7 +12,7 @@ import type {
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
-import { decideCollaboration } from "./admission/collaboration";
+import { decideCollaboration } from "./owner/collaboration";
 import {
   cancelWakeItem,
   discardItem,

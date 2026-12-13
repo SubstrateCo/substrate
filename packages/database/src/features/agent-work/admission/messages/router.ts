@@ -23,6 +23,7 @@ import {
   writerHeard,
   type EventWriter,
 } from "../../subscriptions/events/match";
+import type { SubscriptionRow } from "../../subscriptions/subscriptions";
 import { runWorkflow, step } from "../../workflow";
 import { admitEffect } from "../admission";
 import {
@@ -35,6 +36,17 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { Clock, Effect } from "effect";
 
 type Message = typeof messagingMessages.$inferSelect;
+
+function hearsMessage(
+  subscription: SubscriptionRow,
+  writer: EventWriter,
+  addressedAgents: ReadonlySet<string>,
+) {
+  return (
+    writerHeard(subscription, writer) &&
+    !(writer.kind === "agent" && addressedAgents.has(subscription.userAgentId))
+  );
+}
 
 const replyTarget = Effect.fn("replyTarget")(function* (
   db: DatabaseExecutor,
@@ -136,8 +148,7 @@ const admitComment = Effect.fn("admitComment")(function* (
   const matches = (yield* step(() => candidates(db, organizationId, [record])))
     .filter(
       (subscription) =>
-        writerHeard(subscription, writer) &&
-        !(writer.kind === "agent" && addressedAgents.has(subscription.userAgentId)) &&
+        hearsMessage(subscription, writer, addressedAgents) &&
         (subscription.standing || !addressedAgents.has(subscription.userAgentId)) &&
         subscriptionCovers(subscription, record) &&
         groupMatches(subscription, "comments"),
@@ -186,8 +197,7 @@ const admitSourceThreadComment = Effect.fn("admitSourceThreadComment")(function*
   if (!records.length) return [];
   const subscriptions = (yield* step(() => candidates(db, organizationId, records))).filter(
     (subscription) =>
-      writerHeard(subscription, writer) &&
-      !(writer.kind === "agent" && addressedAgents.has(subscription.userAgentId)) &&
+      hearsMessage(subscription, writer, addressedAgents) &&
       (subscription.standing || !addressedAgents.has(subscription.userAgentId)) &&
       groupMatches(subscription, "comments"),
   );
@@ -260,8 +270,7 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
     })
     .filter(
       (subscription) =>
-        writerHeard(subscription, writer) &&
-        !(writer.kind === "agent" && addressedAgents.has(subscription.userAgentId)) &&
+        hearsMessage(subscription, writer, addressedAgents) &&
         (subscription.scopeThreadId === null ||
           subscription.scopeThreadId === (message.threadId ?? message.id)),
     )

@@ -1,29 +1,15 @@
-import {
-  collaborationLimits,
-  collaborationMachine,
-  type CollaborationDecision,
-} from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
-
 import { userAgents } from "../../../core/actors/user-agents.schema";
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { SessionIdentity } from "../../../core/session/identity";
-import { AccessDeniedError, ConflictError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
 import {
   messagingConversations,
   messagingMessages,
   messagingParticipants,
 } from "../../messaging/schema";
-import { setItemStatus } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns, agentTurnSourceMessages } from "../turns/turns.schema";
-import { runWorkflow } from "../workflow";
 import { liveParent } from "./activity";
-import { goalLimits } from "./goal-budget";
 import { currentTaskScope } from "./task-scope";
 import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 
@@ -119,62 +105,6 @@ export function collaborationLive(db: DatabaseExecutor, rootId: SQLWrapper) {
    )))`;
 }
 
-export async function chargeCollaborationTool(db: DatabaseExecutor, rootId: string) {
-  const [charged] = await db
-    .update(agentTurns)
-    .set({
-      goalToolCalls: sql`case when ${agentTurns.collaborationState}='active'
-      then ${agentTurns.goalToolCalls}+1 else ${agentTurns.goalToolCalls} end`,
-    })
-    .where(
-      and(
-        eq(agentTurns.id, rootId),
-        sql`(${agentTurns.collaborationState} is null or (${agentTurns.collaborationState}='active'
-          and ${agentTurns.goalToolCalls}<${goalLimits.tools}
-          and ${agentTurns.goalTokens}<${goalLimits.tokens}
-          and ${agentTurns.goalElapsedMs}<${goalLimits.elapsedMs}))`,
-      ),
-    )
-    .returning({
-      id: agentTurns.id,
-      active: sql<boolean>`${agentTurns.collaborationState}='active'`,
-    });
-  if (!charged) throw new ConflictError("This collaboration has reached its resource allowance.");
-}
-
-/** A successful assigned -> running transition and its charge share a transaction. */
-export async function chargeCollaborationStart(
-  db: DatabaseExecutor,
-  turn: typeof agentTurns.$inferSelect,
-) {
-  const rootId = turn.collaborationRootTurnId;
-  if (!rootId) return true;
-  if (rootId === turn.id && turn.attempt === 1 && turn.kind === "interactive") return true;
-  const [charged] = await db
-    .update(agentTurns)
-    .set({ collaborationSteps: sql`${agentTurns.collaborationSteps}+1` })
-    .where(
-      and(
-        eq(agentTurns.id, rootId),
-        eq(agentTurns.ownerUserId, turn.ownerUserId),
-        sql`(${agentTurns.collaborationState} is null or
-          (${agentTurns.collaborationState}='active' and ${agentTurns.collaborationSteps}<${agentTurns.collaborationLimit}))`,
-      ),
-    )
-    .returning({
-      id: agentTurns.id,
-      active: sql<boolean>`${agentTurns.collaborationState}='active'`,
-    });
-  if (!charged) return false;
-  if (charged.active)
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(turn.ownerUserId),
-      domain: "agent-work",
-      workOrganizationId: turn.organizationId,
-    });
-  return true;
-}
-
 /** Recheck source visibility and sender ownership after queueing, not just at send time. */
 export function liveDelegation(db: DatabaseExecutor) {
   return sql<boolean>`exists (
@@ -199,62 +129,4 @@ export function liveDelegation(db: DatabaseExecutor) {
           organizationId: sql`${agentWorkItems.organizationId}`,
         })})
   )`;
-}
-
-export async function decideCollaboration(
-  db: DatabaseExecutor,
-  identity: SessionIdentity,
-  rootId: string,
-  revision: number,
-  action: CollaborationDecision,
-) {
-  if (identity.actorEntityId) throw new AccessDeniedError();
-  const [root] = await db
-    .update(agentTurns)
-    .set({
-      collaborationRevision: sql`${agentTurns.collaborationRevision}+1`,
-      collaborationState: collaborationMachine.events[action].to,
-      collaborationLimit:
-        action === "continue"
-          ? sql`${agentTurns.collaborationLimit}+${collaborationLimits.steps}`
-          : undefined,
-      collaborationDeliveries: action === "continue" ? 0 : undefined,
-    })
-    .where(
-      and(
-        eq(agentTurns.id, rootId),
-        eq(agentTurns.organizationId, identity.organizationId),
-        eq(agentTurns.ownerUserId, identity.userId),
-        eq(agentTurns.collaborationRevision, revision),
-        inArray(agentTurns.collaborationState, collaborationMachine.from(action)),
-        sql`(${agentTurns.collaborationSteps} >= ${agentTurns.collaborationLimit} or
-          ${agentTurns.collaborationDeliveries} >= ${collaborationLimits.deliveries})`,
-      ),
-    )
-    .returning({ id: agentTurns.id });
-  if (!root) throw new ConflictError("This checkpoint has changed. Refresh Needs you.");
-  if (action === "stop") {
-    const pending = await db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.collaborationRootTurnId, rootId),
-          inArray(agentWorkItems.status, ["pending", "confirmed_unconsumed", "uncertain"]),
-        ),
-      );
-    await setItemStatus(
-      db,
-      pending.map((item) => item.id),
-      "discard",
-    );
-    await runWorkflow(
-      stopTurnsWorkflow(db, eq(agentTurns.collaborationRootTurnId, rootId), "stop"),
-    );
-  }
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(identity.userId),
-    domain: "agent-work",
-    workOrganizationId: identity.organizationId,
-  });
 }

@@ -1,6 +1,5 @@
 import {
   inboxItemMachine,
-  collaborationLimits,
   inboxSources,
   sessionKeys,
   subscriptionLimits,
@@ -13,6 +12,7 @@ import {
 import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import { refundDelivery, reserveDelivery } from "../admission/collaboration-budget";
 import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
 import { agentTurns } from "../turns/turns.schema";
@@ -369,14 +369,15 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
           .where(
             and(
               eq(agentTurns.sessionId, item.session.id),
-              sql`${agentTurns.collaborationRootTurnId} is not null`,
-              sql`(${agentTurns.status} in ('assigned','running','waiting','stopping') or
-                exists (select 1 from ${agentTurns} chain
-            where chain.id=${agentTurns.collaborationRootTurnId}
-              and chain.collaboration_state='active'
-              and exists (select 1 from ${agentWorkItems} pending
-                where pending.collaboration_root_turn_id=chain.id
-                and pending.status in ('pending','submitted','confirmed_unconsumed','uncertain'))))`,
+              sql`exists (select 1 from ${agentTurns} chain
+                where chain.id=${agentTurns.collaborationRootTurnId}
+                  and chain.collaboration_state is distinct from 'stopped'
+                  and (${agentTurns.status} in ('assigned','running','waiting','stopping') or
+                    (chain.collaboration_state='active' and exists (
+                      select 1 from ${agentWorkItems} pending
+                      where pending.collaboration_root_turn_id=chain.id
+                        and pending.status in ('pending','submitted','confirmed_unconsumed','uncertain')
+                    ))))`,
             ),
           )
           .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
@@ -402,46 +403,11 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
       );
       if (merged) return merged;
     }
-    const chargeDelivery =
-      ref.source !== "owner_message" && ref.source !== "thread_context"
-        ? collaborationRootTurnId
-        : null;
-    let deliveryCharged = false;
-    if (chargeDelivery) {
-      const [duplicate] = yield* step(() =>
-        db
-          .select({ id: agentWorkItems.id })
-          .from(agentWorkItems)
-          .where(
-            and(
-              eq(agentWorkItems.userAgentId, item.session.userAgentId),
-              eq(agentWorkItems.dedupeKey, item.dedupeKey),
-            ),
-          ),
-      );
-      if (duplicate) return;
-      const [reserved] = yield* step(() =>
-        db
-          .update(agentTurns)
-          .set({
-            collaborationDeliveries: sql`case when ${agentTurns.collaborationState}='active'
-            then ${agentTurns.collaborationDeliveries}+1 else ${agentTurns.collaborationDeliveries} end`,
-          })
-          .where(
-            and(
-              eq(agentTurns.id, chargeDelivery),
-              sql`(${agentTurns.collaborationState} is null or
-                 (${agentTurns.collaborationState}='active' and ${agentTurns.collaborationDeliveries} < ${collaborationLimits.deliveries}))`,
-            ),
-          )
-          .returning({
-            id: agentTurns.id,
-            active: sql<boolean>`${agentTurns.collaborationState}='active'`,
-          }),
-      );
-      if (!reserved) return;
-      deliveryCharged = reserved.active;
-    }
+    const delivery =
+      collaborationRootTurnId && !passive && ref.source !== "owner_message"
+        ? yield* step(() => reserveDelivery(db, collaborationRootTurnId, ref.source))
+        : "free";
+    if (delivery === "refused") return;
     let availableAt = item.availableAt ?? now;
     let deadlineAt = availableAt;
     if (passive) {
@@ -472,13 +438,8 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
         .returning(),
     );
     if (row) trackWorkAdmitted(db, row, now);
-    if (!row && deliveryCharged && chargeDelivery)
-      yield* step(() =>
-        db
-          .update(agentTurns)
-          .set({ collaborationDeliveries: sql`${agentTurns.collaborationDeliveries}-1` })
-          .where(eq(agentTurns.id, chargeDelivery)),
-      );
+    if (!row && delivery === "charged" && collaborationRootTurnId)
+      yield* step(() => refundDelivery(db, collaborationRootTurnId));
     if (!row && ref.source === "subscription_event" && ref.thread) {
       const merged = yield* mergeSubscriptionEvents(
         db,

@@ -1,6 +1,5 @@
 import {
   earliestRefresh,
-  collaborationLimits,
   type AgentAttentionTurnView,
   type AgentNeedsYou,
   type AgentUncertainItemView,
@@ -11,6 +10,7 @@ import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { collaborationCheckpointCondition } from "../owner/collaboration";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { answerableBy, requestViews } from "../requests/request-views";
@@ -18,16 +18,6 @@ import { agentRequests } from "../requests/requests.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { visibleAmong, workPlace } from "./status";
 import { and, desc, eq, sql } from "drizzle-orm";
-
-export const collaborationCheckpointCondition = sql`(
-  ${agentTurns.collaborationState}='active' and
-  (${agentTurns.collaborationDeliveries} >= ${collaborationLimits.deliveries} or
-    (${agentTurns.collaborationSteps} >= ${agentTurns.collaborationLimit} and exists (
-      select 1 from ${agentWorkItems} pending
-      where pending.collaboration_root_turn_id=${agentTurns.id}
-        and pending.status in ('pending','confirmed_unconsumed')
-    )))
-)`;
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 /** The Needs you list shows at most this many requests, turns and uncertain items. */
