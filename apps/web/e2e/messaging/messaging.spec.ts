@@ -9,10 +9,11 @@ import {
 import { expect } from "@playwright/test";
 
 test("a shared channel delivers live messages both ways across organizations", async ({
-  actors,
+  account,
+  partnerAccount,
   client,
 }) => {
-  const [sender, partner] = await Promise.all([client(actors.sender), client(actors.partner)]);
+  const [sender, partner] = await Promise.all([client(account), client(partnerAccount)]);
   await Promise.all([visit(sender), visit(partner)]);
   const name = `partner-${crypto.randomUUID()}`;
   await sender.page
@@ -33,7 +34,7 @@ test("a shared channel delivers live messages both ways across organizations", a
   ]);
   expect(response.ok()).toBe(true);
   const { data: channel } = await response.json();
-  await sharePartnerChannel(actors.sender, actors.partner, channel.id);
+  await sharePartnerChannel(account, partnerAccount, channel.id);
   await expect(sender.page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
   const partnerSince = partner.events.length;
   const outgoing = `Across organizations ${channel.id}`;

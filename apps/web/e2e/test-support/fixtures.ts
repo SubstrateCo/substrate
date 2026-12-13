@@ -52,7 +52,7 @@ export interface Client {
     message: string,
   ) => Promise<void>;
 }
-type Actors = { sender: Actor; member: Actor; partner: Actor };
+type Actors = { sender: Actor; member: Actor };
 interface ContextPool {
   take: (
     viewport: ViewportSize | null,
@@ -127,9 +127,10 @@ export const test = base.extend<
   {
     client: (actor: Actor) => Promise<Client>;
     account: Actor;
-    historyActors: Pick<Actors, "sender" | "member">;
+    historyActors: Actors;
     freshSession: (actor: Actor) => Promise<Actor>;
     workspaceIdentity: Actor;
+    partnerAccount: Actor;
     actors: Actors;
   },
   { contextPool: ContextPool }
@@ -150,19 +151,30 @@ export const test = base.extend<
         });
       };
       try {
-        const [sender, member, partner] = await Promise.all([
-          account("sender"),
-          account("member"),
-          account("partner"),
-        ]);
+        const [sender, member] = await Promise.all([account("sender"), account("member")]);
         await activateMember(sender, member);
-        await use({ sender, member, partner });
+        await use({ sender, member });
       } finally {
         await Promise.all(requests.map((request) => request.dispose()));
       }
     },
     { timeout: 30_000 },
   ],
+
+  // Only cross-workspace tests need another owner, with cookies independent of `account`.
+  partnerAccount: async ({ playwright }, use, testInfo) => {
+    const request = protocolRequest(
+      await playwright.request.newContext({
+        baseURL: process.env.PLAYWRIGHT_API_URL,
+        extraHTTPHeaders: trustedOrigin(),
+      }),
+    );
+    try {
+      await use(await provisionActor(request, `E2E partner ${testInfo.parallelIndex}`));
+    } finally {
+      await request.dispose();
+    }
+  },
 
   workspaceIdentity: [
     async ({ playwright }, use, workerInfo) => {

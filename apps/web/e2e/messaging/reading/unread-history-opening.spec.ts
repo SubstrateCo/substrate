@@ -169,11 +169,12 @@ test("an explicit older message link is not replaced by an unread history openin
 
 test("the latest opening preference is not replaced by an unread history opening", async ({
   actors,
+  partnerAccount,
   client,
 }) => {
   test.setTimeout(60_000);
-  const member = await joinReader(actors.partner, actors.member);
-  const { channel, first } = await unreadHistory(actors.partner, member, 0);
+  const member = await joinReader(partnerAccount, actors.member);
+  const { channel, first } = await unreadHistory(partnerAccount, member, 0);
   const reader = await client(member);
   const { page } = reader;
   isolateContext(page);
