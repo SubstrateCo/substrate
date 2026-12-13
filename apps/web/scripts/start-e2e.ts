@@ -1,7 +1,7 @@
 import { Glob, type ServerWebSocket } from "bun";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 // Builds the bundle once, then starts one static and proxy server for each E2E stack.
@@ -23,30 +23,32 @@ if (webURLs.length !== apiURLs.length || webURLs.some((url) => !URL.canParse(url
 const outDir = resolve(process.env.E2E_DIST_DIR ?? "node_modules/.e2e-dist");
 const fingerprintPath = join(outDir, ".build-fingerprint");
 
-async function computeBuildFingerprint() {
+function computeBuildFingerprint() {
   const hash = createHash("sha256");
-  const inputs: { cwd: string; pattern: string }[] = [
-    { cwd: resolve("."), pattern: "{index.html,overlay.html,vite.config.ts,package.json}" },
-    { cwd: resolve("src"), pattern: "**/*" },
-    { cwd: resolve("../../packages/contracts/src"), pattern: "**/*" },
-    { cwd: resolve("../.."), pattern: "{package.json,bun.lock}" },
+  const root = resolve("../..");
+  const inputs = [
+    "{package.json,bun.lock,tsconfig.json,.env,.env.local,.env.e2e,.env.e2e.local}",
+    "apps/web/{index.html,overlay.html,vite.config.ts,package.json,tsconfig.json}",
+    "apps/web/{src,public}/**/*",
+    "packages/{contracts,realtime-client,agent-avatars}/{package.json,tsconfig.json}",
+    "packages/{contracts,realtime-client,agent-avatars}/src/**/*",
   ];
-  for (const { cwd, pattern } of inputs) {
-    const entries: string[] = [];
-    for await (const relative of new Glob(pattern).scan({ cwd, onlyFiles: true })) {
-      entries.push(relative.replaceAll("\\", "/"));
+  // Hash content so checkouts and formatters that only touch timestamps stay warm.
+  for (const pattern of inputs) {
+    const files = new Glob(pattern).scanSync({ cwd: root, onlyFiles: true, dot: true });
+    for (const relative of [...files].sort()) {
+      const data = readFileSync(join(root, relative));
+      hash.update(`${relative}:${data.length}:`).update(data);
     }
-    entries.sort();
-    for (const relative of entries) {
-      const info = await stat(join(cwd, relative));
-      hash.update(`${cwd}:${relative}:${info.size}:${info.mtimeMs}\n`);
-    }
+  }
+  for (const key of Object.keys(process.env).sort()) {
+    if (key.startsWith("VITE_")) hash.update(JSON.stringify([key, process.env[key]]));
   }
   return hash.digest("hex");
 }
 
 async function ensureBuiltBundle() {
-  const nextFingerprint = await computeBuildFingerprint();
+  const nextFingerprint = computeBuildFingerprint();
   if (existsSync(join(outDir, "index.html")) && existsSync(fingerprintPath)) {
     const previous = (await readFile(fingerprintPath, "utf8")).trim();
     if (previous === nextFingerprint) return;

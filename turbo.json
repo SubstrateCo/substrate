@@ -84,9 +84,20 @@
       ],
       "outputs": []
     },
+    "e2e-transit": {
+      "dependsOn": ["^e2e-transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!**/*.test.tsx", "!integration/**/*.spec.ts"]
+    },
     "test:e2e": {
-      "dependsOn": ["transit"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json"],
+      "dependsOn": ["^e2e-transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/.env",
+        "$TURBO_ROOT$/.env.local",
+        "$TURBO_ROOT$/.env.e2e",
+        "$TURBO_ROOT$/.env.e2e.local"
+      ],
       "env": [
         "CI",
         "E2E_RECORD_VIDEO",
