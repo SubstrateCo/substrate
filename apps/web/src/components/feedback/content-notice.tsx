@@ -78,7 +78,7 @@ export function ContentNotice({
       </div>
     );
   return (
-    <Empty role={role} variant="pane">
+    <Empty role={role}>
       <EmptyHeader>
         <EmptyMedia variant={media}>
           <Icon aria-hidden="true" />

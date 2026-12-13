@@ -4,7 +4,7 @@ This is the design contract for the renderer. If a rule and a screen disagree, c
 
 Components and lint carry most of the contract. A shared component owns its own spacing, type, radius, motion, and states, so pick the component and its variant; do not restyle it. `design/*` and `shadcn/*` diagnostics name the component to use instead, and `tooling/design-lint/src/tokens.test.ts` keeps the colour tokens, server pages, emails, and app icon in step. This file keeps only what lint cannot check: which component fits which job, and the judgement calls around it.
 
-Add a primitive or a variant only in `src/components/ui`, with the shadcn CLI for new primitives (hand-written only when shadcn has none, such as `Heading`, `Image`, and `Pressable`). Paths are relative to `apps/web/src`.
+Paths are relative to `apps/web/src`. Follow `AGENTS.md` for primitive changes.
 
 ## 1. Visual hierarchy and destructive actions
 
@@ -44,7 +44,7 @@ flowchart LR
 - Native constraint failures become field copy through `nativeValidationMessage` (`components/forms/use-native-validation.ts`). A required `NativeField` passes a specific `missingMessage` ("Enter a contact name."); the type requires it. A raw required input sets `data-missing-message`.
 - Zod schemas give field-specific messages (`.min(1, "Enter a channel name.")`). Map multi-field drafts to per-field errors, as `routineErrors` does in `agent-work/routines/routine-draft.ts`.
 - The error sits directly under its control in `FieldError`, and replaces the `FieldDescription`, so the two never stack. In a horizontal form, align controls on the input row (`items-start`). Long text uses `NativeField multiline` or `FormTextField multiline`.
-- A labelled group of controls is `FieldSet` + `FieldLegend variant="label"`. A checkbox with a sentence label is `Field orientation="horizontal"` + `Checkbox` + `FieldContent` > `FieldLabel`.
+- A labelled group of controls is `FieldSet` + `FieldLegend`. A checkbox with a sentence label is `Field orientation="horizontal"` + `Checkbox` + `FieldContent` > `FieldLabel`.
 
 ## 3. Shared building blocks
 

@@ -38,6 +38,8 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 - Keep database schemas in separate domain files, such as authentication, actors, entities, contacts, and CRM.
 - Split repositories and tests by domain. Keep test files beside the code they test, with shared fixtures in a test-support module.
 - Use index files for public exports, not implementation.
+- For web and admin, expand a primitive API or its approved inventory only with explicit user approval and evidence from two distinct, independent places that the existing API cannot serve.
+- API and inventory reductions need no two-place evidence or expansion approval. Delete variants when their last use goes. Never update the primitive baseline automatically or just to pass a check.
 
 ## Effect adoption
 

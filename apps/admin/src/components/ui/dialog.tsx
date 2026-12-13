@@ -1,8 +1,6 @@
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
-import { ComboboxPortalContainer, isComboboxEscape } from "@/components/ui/combobox";
-import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
@@ -11,16 +9,8 @@ function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>)
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
-function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
-}
-
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
-}
-
-function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
 function DialogOverlay({
@@ -39,19 +29,6 @@ function DialogOverlay({
   );
 }
 
-const dialogContentVariants = cva(
-  "fixed top-dialog-top left-1/2 z-50 flex max-h-dialog-height w-overlay-width -translate-x-1/2 flex-col rounded-xl border bg-popover text-sm text-popover-foreground shadow-floating duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-97 [&>form]:contents",
-  {
-    variants: {
-      size: {
-        default: "max-w-lg",
-        lg: "max-w-2xl",
-      },
-    },
-    defaultVariants: { size: "default" },
-  },
-);
-
 /**
  * Focus returns to the element that had it when the dialog opened, so a dialog that is mounted by
  * state (a confirm, a menu action) hands focus back like one with a `DialogTrigger`. If that
@@ -61,29 +38,23 @@ const dialogContentVariants = cva(
 function DialogContent({
   className,
   children,
-  size,
   showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
-  onEscapeKeyDown,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> &
-  VariantProps<typeof dialogContentVariants> & {
-    showCloseButton?: boolean;
-  }) {
-  // The content does not clip, so a combobox popup that renders inside it can reach past its edges.
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  showCloseButton?: boolean;
+}) {
   const opener = React.useRef<Element | null>(null);
-  const [container, setContainer] = React.useState<HTMLDivElement | null>(null);
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        className={cn(dialogContentVariants({ size }), className)}
-        onEscapeKeyDown={(event) => {
-          if (isComboboxEscape(event)) event.preventDefault();
-          else onEscapeKeyDown?.(event);
-        }}
+        className={cn(
+          "fixed top-dialog-top left-1/2 z-50 flex max-h-dialog-height w-overlay-width max-w-lg -translate-x-1/2 flex-col rounded-xl border bg-popover text-sm text-popover-foreground shadow-floating duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-97 [&>form]:contents",
+          className,
+        )}
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement;
           onOpenAutoFocus?.(event);
@@ -100,8 +71,7 @@ function DialogContent({
         }}
         {...props}
       >
-        <ComboboxPortalContainer value={container}>{children}</ComboboxPortalContainer>
-        <div ref={setContainer} data-slot="dialog-popups" className="contents" />
+        {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
@@ -190,11 +160,9 @@ function DialogDescription({
 export {
   Dialog,
   DialogBody,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 };

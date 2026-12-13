@@ -49,7 +49,7 @@ export function MessageReaction({
           ref={trigger}
           type="button"
           size="xs"
-          variant="reaction"
+          variant="outline"
           aria-label={`${emoji}, ${count} ${count === 1 ? "reaction" : "reactions"}`}
           aria-pressed={onReact ? reacted : undefined}
           disabled={pending}

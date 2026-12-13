@@ -44,8 +44,6 @@ export default {
     },
     "apps/admin": {
       project: ["src/**/*.{ts,tsx,css}", "*.config.ts"],
-      // Keep the copied shadcn catalog available as the operator UI grows.
-      ignore: ["src/components/ui/**"],
     },
     // Package entry points come from each package.json exports map.
     "packages/agent-avatars": {

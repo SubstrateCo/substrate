@@ -266,8 +266,6 @@ function NotificationScheduleRows({ preferences, pending, onChange }: AccountSet
               <ToggleGroup
                 type="multiple"
                 variant="segmented"
-                size="sm"
-                spacing={0.5}
                 aria-label="Days with alerts"
                 value={schedule.days.map(String)}
                 disabled={disabled}

@@ -152,7 +152,7 @@ export function RoutineEditor({
           {fieldError("prompt")}
         </Field>
         <FieldSet className="min-w-0">
-          <FieldLegend variant="label">Schedule</FieldLegend>
+          <FieldLegend>Schedule</FieldLegend>
           {summary && <FieldDescription aria-live="polite">{summary}</FieldDescription>}
           <SegmentedControl
             aria-label="Repeats"

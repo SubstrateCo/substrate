@@ -83,7 +83,8 @@ export function DirectMessageCreateMenu({
         <PopoverTrigger asChild>
           <Button
             ref={trigger}
-            size={onNewChannel ? "icon-sm" : "icon-section"}
+            size={onNewChannel ? "icon-sm" : "icon-xs"}
+            touchTarget={onNewChannel ? undefined : "coarse-square"}
             variant="ghost"
             aria-label="New message"
           >

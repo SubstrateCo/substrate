@@ -7,7 +7,6 @@ import { Slot } from "radix-ui";
 const controlTargetVariants = cva("", {
   variants: {
     mode: {
-      coarse: "pointer-coarse:[&_button]:min-h-11",
       "coarse-square": "pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11",
       phone:
         "max-md:pointer-coarse:[&_[data-size^=icon]]:min-w-11 max-md:pointer-coarse:[&_[data-slot=button]]:min-h-11 max-md:pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11",

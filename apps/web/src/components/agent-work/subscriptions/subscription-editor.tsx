@@ -126,7 +126,7 @@ export function SubscriptionEditor({
     >
       {!editing && (
         <FieldSet className="min-w-0">
-          <FieldLegend variant="label">Listen to</FieldLegend>
+          <FieldLegend>Listen to</FieldLegend>
           <SegmentedControl
             aria-label="Listen to"
             value={draft.scope}
@@ -204,7 +204,7 @@ export function SubscriptionEditor({
       )}
       {hasEventChoice(draft.scope) && (
         <FieldSet className="min-w-0" data-invalid={!!errors.events}>
-          <FieldLegend variant="label">Changes to hear about</FieldLegend>
+          <FieldLegend>Changes to hear about</FieldLegend>
           <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
             {eventGroups.map((group) => (
               <Field key={group} orientation="horizontal">

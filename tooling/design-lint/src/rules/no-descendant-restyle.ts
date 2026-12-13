@@ -42,7 +42,7 @@ export const noDescendantRestyle: Rule = {
     docs: { description: "Keep nested control appearance and sizing in the shared control." },
     messages: {
       restyle:
-        '"{{className}}" overrides a nested control\'s appearance or size. Set size/variant on the control, or add a shared control variant. Keep only layout (width, alignment, spacing) on the parent.',
+        '"{{className}}" overrides a nested control\'s appearance or size. Prefer existing control props and composition. Keep only layout (width, alignment, spacing) on the parent. Get approval before adding a variant or size; do not add one just to bypass lint.',
     },
     schema: [],
   },

@@ -186,7 +186,7 @@ export function RecordPicker(
               key={record.id}
               type="button"
               variant="accent"
-              size="chip"
+              size="sm-wrap"
               disabled={props.disabled}
               aria-label={`Remove ${record.title} from selection`}
               onClick={() => props.onChange(props.value.filter((item) => item.id !== record.id))}

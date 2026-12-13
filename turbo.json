@@ -12,6 +12,33 @@
       "outputLogs": "errors-only",
       "outputs": []
     },
+    "@substrate/design-lint#test": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/oxlint.config.ts",
+        "$TURBO_ROOT$/apps/web/DESIGN.md",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/admin/src/**",
+        "$TURBO_ROOT$/apps/web/vite.config.ts",
+        "$TURBO_ROOT$/apps/server/src/shared/html-page.ts",
+        "$TURBO_ROOT$/apps/server/src/mail/transactional-email.tsx",
+        "$TURBO_ROOT$/apps/desktop/assets/icon.svg",
+        "$TURBO_ROOT$/packages/contracts/package.json",
+        "$TURBO_ROOT$/packages/database/package.json"
+      ],
+      "outputLogs": "errors-only",
+      "env": [
+        "TEST_DATABASE_URL",
+        "TEST_DATABASE_SHARDS",
+        "DATABASE_URL",
+        "TEST_VALKEY_URL",
+        "VALKEY_URL",
+        "REALTIME_CHANNEL"
+      ],
+      "outputs": []
+    },
     "@substrate/web#build": {
       "inputs": [
         "$TURBO_DEFAULT$",

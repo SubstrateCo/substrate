@@ -37,7 +37,7 @@ export const designConfig = {
     shadcn: {
       ui: "@/components/ui",
       componentImports: SHARED_BLOCKS.map((path) => `^@/components/${escape(path)}$`),
-      note: `Design contract: ${DESIGN_DOC}. Add a variant or size in the app's src/components/ui (shadcn CLI) only when the contract calls for one.`,
+      note: `Design contract: ${DESIGN_DOC}. Prefer existing props and composition. Get approval before adding a primitive, variant, or size; follow the app's AGENTS.md.`,
     },
   },
   rules: {
@@ -101,7 +101,7 @@ export const designConfig = {
             deny: ["size-*", "h-*", "min-h-*", "max-h-*"],
             message: {
               layout:
-                '"{{className}}" changes the height of <{{component}}>. Fields share one height so forms line up. For a compact select use SelectTrigger size="sm"; for a search field inside a picker use CommandInput from "@/components/ui/command"; add a size {{where}} only if the design calls for one.',
+                '"{{className}}" changes the height of <{{component}}>. Fields share one height so forms line up. For a compact select use SelectTrigger size="sm"; for a search field inside a picker use CommandInput from "@/components/ui/command". Prefer existing props and composition; get approval before adding a size.',
               default:
                 '"{{className}}" restyles <{{component}}>, which owns its border, radius, and focus ring. Show an error with aria-invalid on the control and FieldError under it.',
             },
@@ -233,7 +233,7 @@ export const designConfig = {
                 name: "radix-ui",
                 allowImportNames: ["Slot"],
                 message:
-                  "Use the primitive in src/components/ui that wraps this Radix part. Add one with the shadcn CLI if it is missing.",
+                  "Use an existing primitive in src/components/ui or compose existing components. If none fits this Radix part, get approval before adding a primitive and follow the app's AGENTS.md.",
               },
               {
                 name: "sonner",
@@ -290,7 +290,7 @@ export const designConfig = {
               {
                 group: ["@radix-ui/*", "@base-ui/*", "cmdk", "react-day-picker", "vaul"],
                 message:
-                  "Use the primitive in src/components/ui that wraps this library. Add one with the shadcn CLI if it is missing.",
+                  "Use an existing primitive in src/components/ui or compose existing components. If none fits this library, get approval before adding a primitive and follow the app's AGENTS.md.",
               },
             ],
           },

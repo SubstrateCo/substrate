@@ -21,7 +21,8 @@ export function MoreActionsTrigger({
         <Button
           ref={triggerRef}
           variant="ghost"
-          size={size === "icon-xs" ? "icon-section" : size}
+          size={size}
+          touchTarget={size === "icon-xs" ? "coarse-square" : undefined}
           aria-label={label}
           {...button}
         >

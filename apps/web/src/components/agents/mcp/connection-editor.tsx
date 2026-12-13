@@ -102,7 +102,7 @@ function ValueRows({
   const onChange = (next: typeof rows) => update({ [field]: next });
   return (
     <FieldSet id={id} className="min-w-0">
-      <FieldLegend variant="label">{title}</FieldLegend>
+      <FieldLegend>{title}</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
       {rows.length > 0 && (
         <ul className="grid min-w-0 gap-2">
@@ -305,7 +305,7 @@ export function McpConnectionEditor({
         maxLength={200}
       />
       <FieldSet className="min-w-0">
-        <FieldLegend variant="label">Connection type</FieldLegend>
+        <FieldLegend>Connection type</FieldLegend>
         <div className="max-w-full overflow-x-auto">
           <SegmentedControl
             aria-label="Connection type"
@@ -355,7 +355,7 @@ export function McpConnectionEditor({
             <div className="grid gap-4">
               <ValueRows field="headers" {...rows} />
               <FieldSet className="min-w-0">
-                <FieldLegend variant="label">Authentication</FieldLegend>
+                <FieldLegend>Authentication</FieldLegend>
                 <div className="w-fit">
                   <SegmentedControl
                     aria-label="Authentication"
@@ -380,7 +380,7 @@ export function McpConnectionEditor({
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <FieldSet className="min-w-0">
-                      <FieldLegend variant="label">OAuth settings</FieldLegend>
+                      <FieldLegend>OAuth settings</FieldLegend>
                       <p className="text-sm text-muted-foreground">
                         Most servers need none of these. Substrate registers itself when you sign
                         in. Fill these in only if the provider asks for your own OAuth app.

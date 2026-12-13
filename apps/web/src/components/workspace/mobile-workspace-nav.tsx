@@ -53,12 +53,7 @@ function Destination({
   const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   const Icon = app.icon;
   return (
-    <Button
-      variant="rail"
-      size="selection-nav"
-      className="min-w-0 flex-1 flex-col text-center"
-      asChild
-    >
+    <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col text-center" asChild>
       <Link
         to={app.to}
         search={search}
@@ -141,7 +136,7 @@ export function MobileWorkspaceNav({
     searchable && (
       <Button
         variant="rail"
-        size="selection-nav"
+        size="selection"
         className="min-w-0 flex-col"
         aria-label="Search workspace"
         onClick={openSearch}
@@ -185,7 +180,7 @@ export function MobileWorkspaceNav({
         <DialogTrigger asChild>
           <Button
             variant="rail"
-            size="selection-nav"
+            size="selection"
             className="min-w-0 flex-1 flex-col"
             aria-label="All apps"
             aria-current={secondaryActive ? "page" : undefined}

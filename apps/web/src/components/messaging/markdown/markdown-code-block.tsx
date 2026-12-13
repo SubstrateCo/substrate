@@ -8,7 +8,6 @@ import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { useTheme } from "@/components/theme/theme-context";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
-import { ControlTarget } from "@/components/ui/control-target";
 import { Image } from "@/components/ui/image";
 
 function DiagramPreview({ source, language }: { source: string; language: DiagramLanguage }) {
@@ -87,27 +86,31 @@ export function MarkdownCodeBlock({
   const [showSource, setShowSource] = useState(false);
   return (
     <CodeBlock size="sm">
-      <ControlTarget asChild mode="coarse">
-        <div
-          className={
-            language && !showSource
-              ? "absolute top-1 right-1 z-10 flex rounded-md bg-popover px-1 opacity-0 shadow-xs transition-opacity group-focus-within/code-block:opacity-100 group-hover/code-block:opacity-100 pointer-coarse:opacity-100"
-              : "flex justify-end border-b px-1"
-          }
-        >
-          {language && (
-            <Button variant="ghost" size="xs" onClick={() => setShowSource(!showSource)}>
-              {showSource ? "View diagram" : "View source"}
-            </Button>
-          )}
-          <CopyButton
-            labelled
-            label={language ? "Copy source" : "Copy code"}
-            successMessage={language ? "Source copied" : "Code copied"}
-            onCopy={() => navigator.clipboard.writeText(code)}
-          />
-        </div>
-      </ControlTarget>
+      <div
+        className={
+          language && !showSource
+            ? "absolute top-1 right-1 z-10 flex rounded-md bg-popover px-1 opacity-0 shadow-xs transition-opacity group-focus-within/code-block:opacity-100 group-hover/code-block:opacity-100 pointer-coarse:opacity-100"
+            : "flex justify-end border-b px-1"
+        }
+      >
+        {language && (
+          <Button
+            variant="ghost"
+            size="xs"
+            touchTarget="coarse"
+            onClick={() => setShowSource(!showSource)}
+          >
+            {showSource ? "View diagram" : "View source"}
+          </Button>
+        )}
+        <CopyButton
+          touchTarget="coarse"
+          labelled
+          label={language ? "Copy source" : "Copy code"}
+          successMessage={language ? "Source copied" : "Code copied"}
+          onCopy={() => navigator.clipboard.writeText(code)}
+        />
+      </div>
       {language && (
         <div hidden={showSource}>
           <DiagramPreview source={code} language={language} />

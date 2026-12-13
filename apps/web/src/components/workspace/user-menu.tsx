@@ -17,6 +17,7 @@ import { ThemeControl } from "@/components/theme/theme-control";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Pressable } from "@/components/ui/pressable";
 import {
   Select,
   SelectContent,
@@ -84,14 +85,9 @@ export function UserMenu({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
-          variant="avatar"
-          size="icon"
-          className="cursor-pointer"
-          aria-label={`Signed in as ${name}`}
-        >
+        <Pressable className="size-8 cursor-pointer" aria-label={`Signed in as ${name}`}>
           {avatar(true)}
-        </Button>
+        </Pressable>
       </PopoverTrigger>
       <PopoverContent
         aria-label="User actions"
