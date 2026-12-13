@@ -54,6 +54,7 @@ export function AgentActivity({
   onClearSelection,
   onTranscript,
   onMessage,
+  notes,
 }: {
   agentId: string;
   name: string;
@@ -65,6 +66,7 @@ export function AgentActivity({
   onClearSelection: () => void;
   onTranscript: (turnId: string) => void;
   onMessage: () => void;
+  notes?: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [pageIndex, setPageIndex] = useState(0);
@@ -258,6 +260,7 @@ export function AgentActivity({
   return (
     <section aria-label="Agent work" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <WorkOverview
+        notes={notes}
         name={name}
         desktopLabel={desktopLabel}
         current={groups.map(({ group, label, icon }) => ({

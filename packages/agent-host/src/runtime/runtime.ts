@@ -11,6 +11,7 @@ import type { RuntimeContext } from "./context.ts";
 import { createRuntimeCycle } from "./cycle.ts";
 import { createEpochs } from "./epochs.ts";
 import { createInputReceipts } from "./input-receipts.ts";
+import { createMemoryCleanup } from "./memory/cleanup.ts";
 import { createReflection } from "./memory/reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
@@ -120,6 +121,7 @@ export function createAgentWorkRuntime(
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
   const reflection = createReflection(context, { busy: (agentId) => executor.busy(agentId) });
+  const memoryCleanup = createMemoryCleanup(context);
 
   const editMemory = Effect.fn("agentHost.editMemory")(function* (
     operation: Extract<MemoryOperation, { op: "replace" | "remove" }>,
@@ -155,13 +157,16 @@ export function createAgentWorkRuntime(
     if (!active()) return;
     reconciledAt = context.now();
     cycles++;
+    const memoryScopes = yield* memoryCleanup.scopes();
     const result = yield* runtimeCall(() =>
       context.host.reconcile(org, {
         busySessionIds: executor.busySessionIds(),
         turns: steering.facts(),
+        ...(memoryScopes && { memoryScopes }),
       }),
     );
     if (!active()) return;
+    yield* memoryCleanup.remove(result.removedMemoryScopes);
     wakeAt(result.nextAvailableAt);
     yield* executor.reconcile(result.turns);
     if (!active()) return;

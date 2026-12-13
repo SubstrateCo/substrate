@@ -252,7 +252,7 @@ test("the owner approves an agent's deletion batch and its routine from the Agen
     await expect.poll(taskIds).not.toContain(second.id);
   });
 
-  await test.step("an agent's routine is approved in settings and its work is reviewed", async () => {
+  await test.step("an agent's routine is approved in its tab and its work is reviewed", async () => {
     user = await client(owner);
     const agent = await createAgent(owner);
     const dm = await post<{ id: string }>(owner, "messaging/conversations", {
@@ -275,9 +275,8 @@ test("the owner approves an agent's deletion batch and its routine from the Agen
     await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
 
     await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
-    const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
-    await settings.getByRole("link", { name: "Routines", exact: true }).click();
-    const routines = settings.getByRole("list", { name: "Routines", exact: true });
+    await user.page.getByRole("tab", { name: "Routines", exact: true }).click();
+    const routines = user.page.getByRole("list", { name: "Routines", exact: true });
     await expect(
       routines.getByText("Approval required before this routine can run", { exact: true }),
     ).toBeVisible();
@@ -287,7 +286,7 @@ test("the owner approves an agent's deletion batch and its routine from the Agen
     ).toHaveCount(0);
     await expect(user.page.getByText(`${name} approved.`)).toBeVisible();
 
-    await user.page.getByRole("radio", { name: "Work", exact: true }).click();
+    await user.page.getByRole("tab", { name: "Work", exact: true }).click();
     const work = user.page.getByRole("list", { name: "Work history", exact: true });
     await expect(work.getByText("Checked · nothing to report", { exact: true })).toBeVisible();
   });

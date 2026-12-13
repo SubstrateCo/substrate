@@ -31,6 +31,41 @@ async function add(scope: MemoryScope, text = "Keep this", expiresAt?: string) {
 const list = (scopes?: MemoryScope[], at = now) =>
   fixture.store.memories.list("org", "agent", scopes, at);
 
+test("cleanup scope references stay isolated and refresh after memory writes and removals", async () => {
+  const refs = () => fixture.store.memories.scopedRefs("org", ["agent"], now);
+  expect(await refs()).toEqual([]);
+  const scope = { kind: "routine" as const, id: crypto.randomUUID() };
+  const id = await add(scope);
+  await add(scope, "Another note in the same scope");
+  await add({ kind: "profile" }, "Keep this rule");
+  const expected = [{ userAgentId: "agent", ...scope }];
+  expect(await refs()).toEqual(expected);
+  expect(await fixture.store.memories.scopedRefs("other", ["agent"], now)).toEqual([]);
+  expect(await fixture.store.memories.scopedRefs("org", ["other"], now)).toEqual([]);
+  expect(await refs()).toEqual(expected);
+  const entries = await list([scope]);
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    entries.map((entry) => ({ op: "remove", id: entry.id })),
+    owner,
+    now + 1,
+  );
+  expect(await refs()).toEqual([]);
+  expect(await list()).toMatchObject([{ text: "Keep this rule" }]);
+  expect(
+    (
+      await fixture.store.memories.changedSince(
+        "org",
+        "agent",
+        [`routine:${scope.id}`],
+        now,
+        now + 1,
+      )
+    ).removedIds,
+  ).toContain(id);
+});
+
 test("decode sources only for returned memory rows, never for quota checks", async () => {
   const scope = { kind: "profile" } as const;
   await fixture.store.memories.apply(

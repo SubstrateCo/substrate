@@ -182,7 +182,7 @@ function WorkSources({
     if (source.kind === "memory")
       controls = (
         <Link
-          {...agentLink(organizationId, agentId, { settings: "memory" })}
+          {...agentLink(organizationId, agentId, { view: "profile" })}
           className="text-sm text-primary hover:underline"
         >
           View memory

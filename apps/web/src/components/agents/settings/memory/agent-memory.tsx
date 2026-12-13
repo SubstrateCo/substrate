@@ -1,4 +1,4 @@
-import type { MemoryEntry } from "@substrate/contracts/agent-work";
+import type { MemoryEntry, MemoryScope } from "@substrate/contracts/agent-work";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
@@ -12,15 +12,14 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
+import { SettingsSection } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { groupMemories, memoryEditError, memoryTextLimit } from "@/lib/agent-work/memory";
+import { memoryInScope, memoryEditError, memoryTextLimit } from "@/lib/agent-work/memory";
 import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridge/local";
 import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
-import { routinesOptions, subscriptionsOptions } from "@/queries/agent-work/server";
 import { Brain, Laptop, Pencil, Trash2 } from "lucide-react";
 
 const groupDescriptions: Record<MemoryEntry["scope"]["kind"], string> = {
@@ -28,6 +27,12 @@ const groupDescriptions: Record<MemoryEntry["scope"]["kind"], string> = {
   notes: "Working state for ongoing work. Each note expires.",
   subscription: "What it learned while it watched this subscription.",
   routine: "What it learned while it ran this routine.",
+};
+const scopeTitles: Record<MemoryEntry["scope"]["kind"], string> = {
+  profile: "Profile",
+  notes: "Notes",
+  routine: "Memory",
+  subscription: "Memory",
 };
 
 function MemoryLoading() {
@@ -99,9 +104,11 @@ function MemoryEditor({
 export function AgentMemory({
   agentId,
   homeDevice,
+  scope,
 }: {
   agentId: string;
   homeDevice: { name: string; current: boolean } | null;
+  scope: MemoryScope;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const homed = useQuery(homedAgentsOptions(userId, organizationId));
@@ -111,8 +118,6 @@ export function AgentMemory({
     ...memoryOptions(userId, organizationId, agentId),
     enabled: available,
   });
-  const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
-  const routines = useQuery(routinesOptions(userId, organizationId, agentId));
   const actions = useMemoryActions(userId, organizationId, agentId);
   const region = useRef<HTMLDivElement>(null);
   const editor = useStateDialog<MemoryEntry>(region);
@@ -122,7 +127,7 @@ export function AgentMemory({
   const device = homeDevice?.name;
   const loaded = available && !!memory.data;
   const error = homed.error ?? (available ? memory.error : null);
-  const groups = groupMemories(entries, subscriptions.data ?? [], routines.data ?? []);
+  const scoped = memoryInScope(entries, scope);
   const onRetry = () => {
     void homed.refetch();
     if (available) void memory.refetch();
@@ -135,62 +140,70 @@ export function AgentMemory({
       return <ErrorState variant="compact" title="Couldn't load memory" onRetry={onRetry} />;
     if (!available)
       return (
-        <ContentNotice
-          variant="compact"
-          icon={Laptop}
-          title={device ? `Memory is stored on ${device}` : "Memory is stored on its home desktop"}
-          description={
-            device
-              ? `Open Substrate on ${device} to see and edit its memory.`
-              : "Open the desktop app that runs this agent to see and edit its memory."
-          }
-        />
+        <SettingsSection
+          title={scopeTitles[scope.kind]}
+          description={groupDescriptions[scope.kind]}
+        >
+          <ContentNotice
+            variant="compact"
+            icon={Laptop}
+            title={
+              device ? `Memory is stored on ${device}` : "Memory is stored on its home desktop"
+            }
+            description={
+              device
+                ? `Open Substrate on ${device} to see and edit its memory.`
+                : "Open the desktop app that runs this agent to see and edit its memory."
+            }
+          />
+        </SettingsSection>
       );
-    if (groups.length === 0)
-      return <ContentNotice variant="compact" icon={Brain} title="No memory yet" />;
+    if (scoped.length === 0)
+      return (
+        <SettingsSection
+          title={scopeTitles[scope.kind]}
+          description={groupDescriptions[scope.kind]}
+        >
+          <ContentNotice
+            variant="compact"
+            icon={Brain}
+            title={scope.kind === "notes" ? "No notes yet" : "No memory yet"}
+          />
+        </SettingsSection>
+      );
     return (
-      <div className="grid min-w-0 gap-6">
-        {groups.map((group) => (
-          <SettingsSection
-            key={group.key}
-            title={group.title}
-            description={groupDescriptions[group.kind]}
-          >
-            <SettingsList label={group.title}>
-              {group.entries.map((entry) => (
-                <Item key={entry.id} asChild className="group/row items-start">
-                  <li>
-                    <ItemContent className="min-w-0">
-                      <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
-                        {entry.text}
-                      </p>
-                      {entry.expiresAt && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Expires <Timestamp value={entry.expiresAt} format="datetime" />
-                        </p>
-                      )}
-                    </ItemContent>
-                    <ItemActions>
-                      <RowActions label="Memory actions">
-                        <RowAction label="Edit memory" onClick={() => editor.open(entry)}>
-                          <Pencil />
-                        </RowAction>
-                        <RowAction
-                          label="Delete memory"
-                          destructive
-                          onClick={() => deletion.open(entry)}
-                        >
-                          <Trash2 />
-                        </RowAction>
-                      </RowActions>
-                    </ItemActions>
-                  </li>
-                </Item>
-              ))}
-            </SettingsList>
-          </SettingsSection>
-        ))}
-      </div>
+      <SettingsSection title={scopeTitles[scope.kind]} description={groupDescriptions[scope.kind]}>
+        <ul aria-label={scopeTitles[scope.kind]} className="min-w-0 divide-y">
+          {scoped.map((entry) => (
+            <Item key={entry.id} asChild className="group/row items-start">
+              <li>
+                <ItemContent className="min-w-0">
+                  <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
+                  {entry.expiresAt && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Expires <Timestamp value={entry.expiresAt} format="datetime" />
+                    </p>
+                  )}
+                </ItemContent>
+                <ItemActions>
+                  <RowActions label="Memory actions">
+                    <RowAction label="Edit memory" onClick={() => editor.open(entry)}>
+                      <Pencil />
+                    </RowAction>
+                    <RowAction
+                      label="Delete memory"
+                      destructive
+                      onClick={() => deletion.open(entry)}
+                    >
+                      <Trash2 />
+                    </RowAction>
+                  </RowActions>
+                </ItemActions>
+              </li>
+            </Item>
+          ))}
+        </ul>
+      </SettingsSection>
     );
   }
   return (

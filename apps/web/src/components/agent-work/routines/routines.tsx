@@ -2,6 +2,7 @@ import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 import type { MarketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
@@ -11,6 +12,7 @@ import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
 import { RoutineApprovalView } from "./routine-approval-view";
 import { describeSchedule } from "./schedule";
+import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -46,6 +48,7 @@ import {
 } from "@/lib/agent-work/routines/groups";
 import { routinePage } from "@/lib/agent-work/routines/page";
 import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
+import { agentLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
 import { useRoutineActions } from "@/queries/agent-work/mutations";
 import { routinesOptions } from "@/queries/agent-work/server";
@@ -86,6 +89,7 @@ function RoutineRow({
   approvingId,
   togglingId,
 }: { routine: AgentRoutineView; now: number } & RoutineRowActions) {
+  const { organizationId } = useWorkspaceScope();
   const ended = routineEnded(routine, now);
   const approval = !ended && needsApproval(routine);
   const next = !ended && !approval && routine.enabled && routine.nextFireAt;
@@ -99,7 +103,15 @@ function RoutineRow({
           <div className="grid min-w-0 gap-2 @3xl/routines:grid-cols-3 @3xl/routines:gap-6">
             <div className="min-w-0 space-y-1 @3xl/routines:col-span-2">
               <ItemTitle className="max-w-full">
-                <span className="truncate">{routine.name}</span>
+                <Link
+                  {...agentLink(organizationId, routine.userAgentId, {
+                    view: "routines",
+                    routineId: routine.id,
+                  })}
+                  className="truncate hover:underline"
+                >
+                  {routine.name}
+                </Link>
               </ItemTitle>
               <ItemDescription>{routine.prompt}</ItemDescription>
               {!ended && <SourceWarning source="schedule" />}
@@ -332,6 +344,7 @@ export function Routines({
   selectedRevision,
   onShowAllRoutines,
   templates = [],
+  homeDevice = null,
 }: {
   agentId: string;
   name: string;
@@ -339,6 +352,7 @@ export function Routines({
   selectedRevision?: number;
   onShowAllRoutines?: () => void;
   templates?: readonly MarketplaceRoutineDraft[];
+  homeDevice?: { name: string; current: boolean } | null;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const routines = useQuery(routinesOptions(userId, organizationId, agentId));
@@ -488,6 +502,16 @@ export function Routines({
             {...rowActions}
           />
         )}
+        {selectedId && routines.data?.some((routine) => routine.id === selectedId) && (
+          <div className="mt-6 border-t pt-6">
+            <AgentMemory
+              key={selectedId}
+              agentId={agentId}
+              homeDevice={homeDevice}
+              scope={{ kind: "routine", id: selectedId }}
+            />
+          </div>
+        )}
         {editingId && (
           <RoutineEditor
             key={editingId}
@@ -504,7 +528,7 @@ export function Routines({
       {deleting && (
         <ConfirmDialog
           title={`Delete ${deleting.name}?`}
-          description={`Its future runs stop (${describeSchedule(deleting.cron)}). Work it already did stays in ${name}’s work and your conversations. You can’t undo this.`}
+          description={`Its future runs stop (${describeSchedule(deleting.cron)}). Its memory is removed when its home desktop next syncs. Work it already did stays in ${name}’s work and your conversations. You can’t undo this.`}
           confirmLabel="Delete routine"
           destructive
           pending={actions.remove.isPending}

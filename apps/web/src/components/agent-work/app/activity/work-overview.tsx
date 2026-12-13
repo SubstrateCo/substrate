@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { WorkList, type WorkListGroup, type WorkListRow } from "../work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -29,6 +29,7 @@ export function WorkOverview({
   onRetry,
   onSelect,
   onMessage,
+  notes,
 }: {
   name: string;
   current: WorkListGroup[];
@@ -40,6 +41,7 @@ export function WorkOverview({
   onRetry: () => void;
   onSelect: (id: string) => void;
   onMessage: () => void;
+  notes?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState<string>();
@@ -215,6 +217,7 @@ export function WorkOverview({
                   }
                 />
               )}
+              {notes && <div className="mt-6 border-t pt-6">{notes}</div>}
             </section>
           </aside>
         </div>

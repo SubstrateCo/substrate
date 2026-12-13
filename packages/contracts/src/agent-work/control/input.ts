@@ -16,12 +16,19 @@ export type HostCommandBody<T> = Omit<T, keyof typeof device>;
 const attempt = z.number().int().min(1).max(1000);
 const itemIds = (max: number) => z.array(id).max(max).default([]);
 const decidedRequestIds = z.array(id).max(100).optional();
+export const memoryScopeRef = z.strictObject({
+  userAgentId: id,
+  kind: z.enum(["routine", "subscription"]),
+  id,
+});
 
 /** POST /host/reconcile: execution facts, then the server's next work decisions. */
 export const hostReconcileInput = z.strictObject({
   ...device,
   /** Folders still in use locally, including attempts the server may have ended. */
   busySessionIds: z.array(z.string().min(1).max(200)).max(20).default([]),
+  /** Local memory scopes to check against server-owned records. No memory text leaves the host. */
+  memoryScopes: z.array(memoryScopeRef).max(1000).optional(),
   turns: z
     .array(
       z.strictObject({

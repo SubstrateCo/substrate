@@ -9,7 +9,6 @@ import type { ReactNode } from "react";
 import { AgentHeaderStatus } from "../../agent-header-status";
 import { WorkIndicator } from "../../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,6 +22,9 @@ import { cn } from "cn";
 const viewOptions = [
   { value: "messages", label: "Messages" },
   { value: "work", label: "Work" },
+  { value: "routines", label: "Routines" },
+  { value: "subscriptions", label: "Subscriptions" },
+  { value: "profile", label: "Profile" },
   { value: "settings", label: "Settings" },
 ] as const satisfies readonly { value: AgentView | "settings"; label: string }[];
 
@@ -39,6 +41,9 @@ export function AgentPage({
   messages,
   messageActions,
   work,
+  routines,
+  subscriptions,
+  profile,
   settings,
 }: {
   agentId: string;
@@ -54,6 +59,9 @@ export function AgentPage({
   /** Actions for the messages view that phones show in the agent's header. */
   messageActions: ReactNode;
   work: ReactNode;
+  routines: ReactNode;
+  subscriptions: ReactNode;
+  profile: ReactNode;
   /** The agent's settings, shown in place of messages or work while open. */
   settings: ReactNode;
 }) {
@@ -71,6 +79,12 @@ export function AgentPage({
   if (settingsOpen) body = <div className="flex min-h-0 min-w-0 flex-1 flex-col">{settings}</div>;
   else if (view === "messages")
     body = <div className="flex min-h-0 flex-1 flex-col">{messages}</div>;
+  else if (view !== "work")
+    body = (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {{ routines, subscriptions, profile }[view]}
+      </div>
+    );
   const mobileActions = !settingsOpen && view === "messages" && messageActions;
   const pageHeader = (
     <PageHeader
@@ -101,39 +115,27 @@ export function AgentPage({
           {header && <WorkIndicator tone={header.tone} />}
         </span>
       }
-      actions={
-        desktop ? (
-          <SegmentedControl
-            aria-label="Agent view"
-            value={current}
-            options={viewOptions}
-            onValueChange={changeView}
-          />
-        ) : (
-          mobileActions
-        )
-      }
+      actions={mobileActions}
     />
   );
   return (
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-      {desktop ? (
-        pageHeader
-      ) : (
-        // Phones give the views their own full-width row under the name, as the Inbox does.
-        <div className="shrink-0 border-b">
-          {pageHeader}
-          <Tabs value={current} onValueChange={changeView} className="mx-4">
-            <TabsList variant="line" aria-label="Agent view" className="min-h-12 w-full">
-              {viewOptions.map((option) => (
-                <TabsTrigger key={option.value} value={option.value}>
-                  {option.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-      )}
+      <div className="shrink-0 border-b">
+        {pageHeader}
+        <Tabs value={current} onValueChange={changeView} className="mx-4 overflow-x-auto">
+          <TabsList
+            variant="line"
+            aria-label="Agent view"
+            className="min-h-12 w-max min-w-full md:min-w-0"
+          >
+            {viewOptions.map((option) => (
+              <TabsTrigger key={option.value} value={option.value}>
+                {option.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </div>
       {body}
     </section>
   );

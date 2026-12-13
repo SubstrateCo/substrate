@@ -14,6 +14,7 @@ import { memories } from "../../schema/index.ts";
 import { and, asc, eq, gt, inArray, isNull, lt, min, or, sql } from "drizzle-orm";
 
 type MemoryRow = typeof memories.$inferSelect;
+type ScopedMemoryRef = { userAgentId: string; kind: "routine" | "subscription"; id: string };
 export interface MemoryOrigin {
   turnId: string | null;
   conversationId: string | null;
@@ -96,7 +97,39 @@ export function memoryRepository(run: RunTransaction) {
   /** Next expiry or tombstone-retention deadline; undefined means not yet known. */
   let purgeDue: number | undefined;
   let applies = 0;
+  let scopeCache: { key: string; version: number; refs: ScopedMemoryRef[] } | undefined;
   return {
+    scopedRefs: (organizationId: string, userAgentIds: readonly string[], now: number) => {
+      if (!userAgentIds.length) return Promise.resolve([]);
+      const key = JSON.stringify([organizationId, ...userAgentIds.toSorted()]);
+      if (scopeCache?.key === key && scopeCache.version === applies)
+        return Promise.resolve(scopeCache.refs);
+      return run(async (tx) => {
+        const rows = await tx
+          .selectDistinct({
+            userAgentId: memories.userAgentId,
+            kind: memories.scopeKind,
+            id: memories.scopeId,
+          })
+          .from(memories)
+          .where(
+            and(
+              eq(memories.organizationId, organizationId),
+              inArray(memories.userAgentId, [...userAgentIds]),
+              inArray(memories.scopeKind, ["routine", "subscription"]),
+              liveAt(now),
+            ),
+          )
+          .all();
+        const refs = rows.flatMap<ScopedMemoryRef>((row) =>
+          (row.kind === "routine" || row.kind === "subscription") && row.id
+            ? [{ userAgentId: row.userAgentId, kind: row.kind, id: row.id }]
+            : [],
+        );
+        scopeCache = { key, version: applies, refs };
+        return refs;
+      });
+    },
     /** Omit scopes to read every scope, as the keeper and owner do. */
     list: (
       organizationId: string,

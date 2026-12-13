@@ -19,6 +19,7 @@ import {
   retryTurnLater,
   startTurn,
 } from "./lifecycle/lifecycle";
+import { removedMemoryScopes } from "./memory-scopes";
 import { receiveInput } from "./steering/receipts";
 import { steerTurn, type SteerInput } from "./steering/steer";
 import { submitEpoch, submitReflect } from "./submit";
@@ -38,13 +39,20 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
   return {
     /** A host that reports no turns usually has nothing to do: a read-only probe skips the write. */
     async reconcile(input: HostInput<HostReconcileInput>): Promise<Committed<HostReconcileResult>> {
-      if (input.turns.length) return reconcile(input);
+      const removed = input.memoryScopes?.length
+        ? await removedMemoryScopes(db, identity, input.memoryScopes)
+        : undefined;
+      const withMemory = (value: Committed<HostReconcileResult>) => ({
+        ...value,
+        result: { ...value.result, ...(removed && { removedMemoryScopes: removed }) },
+      });
+      if (input.turns.length) return withMemory(await reconcile(input));
       const probed = await probeHost(db, identity);
-      if (probed.work) return reconcile(input);
-      return {
+      if (probed.work) return withMemory(await reconcile(input));
+      return withMemory({
         result: { turns: [], inputs: [], nextAvailableAt: probed.nextAvailableAt },
         hints: [],
-      };
+      });
     },
     receipt: write((tx, scope, input: HostInput<HostReceiptInput>) =>
       receiveInput(tx, scope, input),

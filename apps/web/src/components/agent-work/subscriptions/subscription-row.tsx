@@ -4,6 +4,8 @@ import type { EntityType } from "@substrate/contracts/records";
 
 import { Link } from "@tanstack/react-router";
 
+import type { ReactNode } from "react";
+
 import { SourceWarning } from "../source-warning";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -119,6 +121,7 @@ export function SubscriptionRow({
   onPausedChange,
   togglingId,
   selected,
+  memory,
 }: {
   subscription: SubscriptionView;
   agentName: string;
@@ -128,6 +131,7 @@ export function SubscriptionRow({
   onPausedChange: (subscription: SubscriptionView, paused: boolean) => void;
   togglingId?: string;
   selected?: boolean;
+  memory?: ReactNode;
 }) {
   const target = subscriptionTarget(subscription);
   const name = subscriptionTargetText(target);
@@ -218,7 +222,7 @@ export function SubscriptionRow({
                 <CollapsibleTrigger asChild>
                   <Button type="button" variant="disclosure" size="xs" className="group/disclosure">
                     <ChevronRight className="group-data-[state=open]/disclosure:rotate-90" />
-                    Instructions & details
+                    Instructions & memory
                     <span className="sr-only"> for {name}</span>
                   </Button>
                 </CollapsibleTrigger>
@@ -266,6 +270,7 @@ export function SubscriptionRow({
                       </span>
                     )}
                   </div>
+                  {memory}
                 </div>
               </CollapsibleContent>
             </div>

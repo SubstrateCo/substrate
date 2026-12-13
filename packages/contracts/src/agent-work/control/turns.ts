@@ -123,6 +123,15 @@ const hostSteerResult = z.object({
 export type HostSteerResult = z.infer<typeof hostSteerResult>;
 
 export const hostReconcileResult = z.object({
+  removedMemoryScopes: z
+    .array(
+      z.object({
+        userAgentId: z.uuid(),
+        kind: z.enum(["routine", "subscription"]),
+        id: z.uuid(),
+      }),
+    )
+    .optional(),
   /** All live turns leased to this device, including newly claimed and stopping turns. */
   turns: z.array(hostTurn),
   inputs: z.array(

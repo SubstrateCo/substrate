@@ -60,7 +60,10 @@ test("queued work follows its claim, is removed from details or the list, and ru
       .getByRole("button", { name: `Message ${agent.name}`, exact: true })
       .last()
       .click();
-    await expect(user.page.getByRole("radio", { name: "Messages", exact: true })).toBeChecked();
+    await expect(user.page.getByRole("tab", { name: "Messages", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   await test.step("a selected queued batch follows its work when the desktop claims it", async () => {
@@ -108,7 +111,10 @@ test("queued work follows its claim, is removed from details or the list, and ru
       .getByRole("button", { name: `Message ${removed.agent.name}`, exact: true })
       .last()
       .click();
-    await expect(user.page.getByRole("radio", { name: "Messages", exact: true })).toBeChecked();
+    await expect(user.page.getByRole("tab", { name: "Messages", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await visit(user, removed.dm.id);
     await expect(user.page.getByText("Review the renewal risks", { exact: true })).toBeVisible();
     await expect(

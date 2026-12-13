@@ -66,8 +66,8 @@ export function SourceControls({
           organizationId,
           agentId,
           routine
-            ? { settings: "routines", routineId: id }
-            : { settings: "subscriptions", subscriptionId: id },
+            ? { view: "routines", routineId: id }
+            : { view: "subscriptions", subscriptionId: id },
         )}
         className="text-sm text-primary hover:underline"
       >

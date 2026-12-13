@@ -96,7 +96,7 @@ test("a sheet's Back control returns to a known settings page rather than pushin
   const overview = "/agents?workspaceId=team&agentId=helper&settings=overview";
   const history = historyAt("/agents?workspaceId=team&agentId=helper");
   await push(history, overview);
-  await push(history, "/agents?workspaceId=team&agentId=helper&settings=routines");
+  await push(history, "/agents?workspaceId=team&agentId=helper&settings=running");
   expect(panelReturnDelta(history, overview, ["settings"])).toBe(-1);
   expect(panelReturnDelta(history, "/agents?workspaceId=team&agentId=helper", ["settings"])).toBe(
     -2,

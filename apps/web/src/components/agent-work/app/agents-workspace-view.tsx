@@ -1,4 +1,5 @@
 import { needsYouCount } from "@substrate/contracts/agent-work";
+import { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -12,10 +13,13 @@ import { AgentConversationLinks, AgentMessages } from "./agent-page/agent-messag
 import { AgentPage } from "./agent-page/agent-page-view";
 import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
+import { Routines } from "@/components/agent-work/routines/routines";
+import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
+import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -27,6 +31,7 @@ import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageContent,
+  PageBody,
   PageLayout,
   PageSidebar,
   PageSidebarContent,
@@ -125,6 +130,9 @@ export function AgentsWorkspace({
   const agents = catalogState.data?.agents ?? [];
   const retryCatalog = () => void catalog.refetch();
   const selected = agents.find((agent) => agent.id === agentId);
+  const runSettings = catalogState.data?.runSettings.find((item) => item.agentId === agentId);
+  const homeDevice = runSettings?.homeDevice ?? null;
+  const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const needingAgents = useNeedsYouAgents(needsYou.data, statuses);
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -164,7 +172,7 @@ export function AgentsWorkspace({
         agents={agents}
         onOpenAgent={(id) => go({ agentId: id, settings: "skills" })}
         onUseRoutineDraft={(id, draft) =>
-          go({ agentId: id, settings: "routines", routineDraft: draft })
+          go({ agentId: id, view: "routines", routineDraft: draft })
         }
       />
     );
@@ -175,7 +183,7 @@ export function AgentsWorkspace({
         catalog={catalogState}
         onRetryCatalog={retryCatalog}
         onSelect={(id, target) => go({ agentId: id, view: "work", ...target })}
-        onManage={(id) => go({ agentId: id, settings: "routines" })}
+        onManage={(id) => go({ agentId: id, view: "routines" })}
       />
     );
   else if (!agentId)
@@ -238,15 +246,52 @@ export function AgentsWorkspace({
             }}
             onTranscript={(id) => setTranscript({ agentId: selected.id, turnId: id })}
             onMessage={() => changeView("messages")}
+            notes={
+              <AgentMemory
+                agentId={selected.id}
+                homeDevice={homeDevice}
+                scope={{ kind: "notes" }}
+              />
+            }
           />
+        }
+        routines={
+          <PageBody width={routineId ? "reading" : "full"}>
+            <Routines
+              agentId={selected.id}
+              name={selected.name}
+              templates={draft && [draft]}
+              selectedId={routineId}
+              selectedRevision={routineRevision}
+              homeDevice={homeDevice}
+              onShowAllRoutines={() => go({ agentId: selected.id, view: "routines" })}
+            />
+          </PageBody>
+        }
+        subscriptions={
+          <PageBody width="reading">
+            <Subscriptions
+              agentId={selected.id}
+              name={selected.name}
+              selectedId={subscriptionId}
+              homeDevice={homeDevice}
+            />
+          </PageBody>
+        }
+        profile={
+          <PageBody width="reading">
+            <AgentMemory
+              agentId={selected.id}
+              homeDevice={homeDevice}
+              scope={{ kind: "profile" }}
+            />
+          </PageBody>
         }
         settings={
           settings && (
             <AgentSettings
               agent={selected}
-              runSettings={catalogState.data?.runSettings.find(
-                (item) => item.agentId === selected.id,
-              )}
+              runSettings={runSettings}
               page={settings}
               pageLink={(page) =>
                 agentLink(organizationId, selected.id, {
@@ -255,20 +300,6 @@ export function AgentsWorkspace({
                   turnId,
                   itemId,
                   settings: page,
-                })
-              }
-              routineId={routineId}
-              subscriptionId={subscriptionId}
-              routineRevision={routineRevision}
-              routineDraft={routineDraft}
-              onShowAllRoutines={() =>
-                void navigate({
-                  to: "/agents",
-                  search: (previous) => ({
-                    ...previous,
-                    routineId: undefined,
-                    routineRevision: undefined,
-                  }),
                 })
               }
               onDeleted={onDeleted}
