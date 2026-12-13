@@ -47,17 +47,6 @@ export async function messagePlaces(db: DatabaseExecutor, messageIds: string[]) 
   return Object.fromEntries(rows.map((row) => [row.id, row.threadId]));
 }
 
-/** Each message's conversation. The caller authorizes. */
-export async function messageConversations(db: DatabaseExecutor, messageIds: string[]) {
-  const rows = messageIds.length
-    ? await db
-        .select({ id: messagingMessages.id, conversationId: messagingMessages.conversationId })
-        .from(messagingMessages)
-        .where(inArray(messagingMessages.id, messageIds))
-    : [];
-  return Object.fromEntries(rows.map((row) => [row.id, row.conversationId]));
-}
-
 /** Fails while a message that would become a reply starts a thread or is a place of agent work. */
 async function requireMovableRoots(db: DatabaseExecutor, conversationId: string, ids: string[]) {
   if (!ids.length) return;

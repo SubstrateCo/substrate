@@ -3,7 +3,7 @@ import { messagingLimits } from "@substrate/contracts/messaging/input";
 import { validateShareFiles } from "./payload";
 
 export type ShareTarget = { organizationId: string; conversationId: string; body: string };
-export type ShareReceipt = Omit<ShareTarget, "body"> & { id: string };
+type ShareReceipt = Omit<ShareTarget, "body"> & { id: string };
 export type ShareDraft = {
   id: string;
   userId: string | null;

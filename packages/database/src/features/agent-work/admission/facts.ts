@@ -11,7 +11,7 @@ import { createMessagingService } from "../../messaging/service";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { step, type WorkFailure } from "../workflow";
 import type {
   AdmissionInput,
   MessageTrigger,
@@ -162,10 +162,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
   }));
 });
 
-export function messageInputs(...args: Parameters<typeof messageInputsEffect>) {
-  return runWorkflow(messageInputsEffect(...args));
-}
-
 /** The responsible agent, and its owner's DM when its owner made the change. */
 export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
   db: DatabaseExecutor,
@@ -186,10 +182,6 @@ export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
   const place = conversationId ? { conversationId, threadId: null } : null;
   return [{ type: "record", trigger, facts: { agent, place } }];
 });
-
-export function recordInputs(...args: Parameters<typeof recordInputsEffect>) {
-  return runWorkflow(recordInputsEffect(...args));
-}
 
 /**
  * The owner's existing DM with their agent. Admission only reads it: opening a conversation is not
@@ -236,10 +228,6 @@ export const ownerDirectMessageEffect = Effect.fn("ownerDirectMessageEffect")(fu
   );
   return row?.id ?? null;
 });
-
-export function ownerDirectMessage(...args: Parameters<typeof ownerDirectMessageEffect>) {
-  return runWorkflow(ownerDirectMessageEffect(...args));
-}
 
 export function requestPlace(trigger: RequestTrigger): TurnPlace | null {
   const { request } = trigger;

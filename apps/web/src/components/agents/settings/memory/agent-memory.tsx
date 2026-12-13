@@ -30,7 +30,7 @@ const groupDescriptions: Record<MemoryEntry["scope"]["kind"], string> = {
   routine: "What it learned while it ran this routine.",
 };
 
-export function MemoryLoading() {
+function MemoryLoading() {
   return (
     <div role="status" aria-label="Loading memory" className="grid gap-4">
       <Skeleton className="h-20 w-full" />

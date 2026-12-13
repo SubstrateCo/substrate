@@ -14,14 +14,14 @@ export type WorkStatus = { tone: WorkTone; label: string };
 
 export const silentLabel = "Checked · nothing to report";
 export const steeredLabel = "Added to current work";
-export const noDesktopLabel = "No desktop runs this agent";
+const noDesktopLabel = "No desktop runs this agent";
 
 export const transcriptNotice = (deviceName?: string) =>
   deviceName
     ? `Open Substrate on ${deviceName} to see this transcript.`
     : "Open the desktop app that runs this agent to see its transcript.";
 const resumedLabel = "Resumed after interruption";
-export const stoppedNeedsYouLabel = "Stopped · needs you";
+const stoppedNeedsYouLabel = "Stopped · needs you";
 
 const offline = (device: string) => `Waiting for ${device} · offline`;
 

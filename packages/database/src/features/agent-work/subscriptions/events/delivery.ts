@@ -151,7 +151,7 @@ export function subscriptionEventBodies(db: DatabaseExecutor, items: ItemRow[]) 
   return runWorkflow(subscriptionEventBodiesEffect(db, items));
 }
 
-export const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")(function* (
+const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")(function* (
   db: DatabaseExecutor,
   items: ItemRow[],
 ) {

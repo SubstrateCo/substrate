@@ -466,7 +466,3 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
     return row;
   }
 });
-
-export function enqueue(...args: Parameters<typeof enqueueEffect>): Promise<ItemRow | undefined> {
-  return runWorkflow(enqueueEffect(...args));
-}

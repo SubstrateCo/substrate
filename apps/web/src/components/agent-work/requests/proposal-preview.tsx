@@ -58,7 +58,7 @@ function RecordField({
 function PreviewFields({ children }: { children: ReactNode }) {
   return <dl className="grid gap-1.5 text-sm">{children}</dl>;
 }
-export function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
+function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
   if (record.access === "loading")
     return (
       <span role="status" aria-label="Loading">

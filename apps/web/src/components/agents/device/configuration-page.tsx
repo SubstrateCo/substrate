@@ -119,7 +119,7 @@ export function CatalogRow({
   );
 }
 
-export function ConfigurationListLoading({ section }: { section: AgentSection }) {
+function ConfigurationListLoading({ section }: { section: AgentSection }) {
   const copy = configurationSections[section];
   const row = (
     <CatalogRow

@@ -9,7 +9,7 @@ import {
   messagingParticipants,
 } from "../../../messaging/schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step } from "../../workflow";
+import { step } from "../../workflow";
 import type { MessageTrigger } from "../admission";
 import { delegationOrigin } from "../collaboration";
 import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
@@ -58,10 +58,6 @@ export function namesAgent(text: string, name: string) {
   return (
     !!literal && new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, "iu").test(text)
   );
-}
-
-export function threadAddress(db: DatabaseExecutor, trigger: MessageTrigger) {
-  return runWorkflow(threadAddressEffect(db, trigger));
 }
 
 function threadAgents(

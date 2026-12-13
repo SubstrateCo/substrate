@@ -120,7 +120,7 @@ export function createRefreshPublisher(
   };
 }
 
-export function createRedisTransport() {
+function createRedisTransport() {
   let client: RedisClient | undefined;
   let closed = false;
   async function send(message: string) {

@@ -48,7 +48,7 @@ function RunSettingsGroup({
   );
 }
 
-export function TriggersGroup({ children }: { children: ReactNode }) {
+function TriggersGroup({ children }: { children: ReactNode }) {
   return (
     <RunSettingsGroup
       title="Agent behavior"

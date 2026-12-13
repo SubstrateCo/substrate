@@ -20,7 +20,7 @@ export interface ScenarioAgent {
   remember(scope: MemoryScope, text: string): Promise<void>;
 }
 
-export type ExternalServer = { id: string; name: string; transport: "http"; url: string };
+type ExternalServer = { id: string; name: string; transport: "http"; url: string };
 export type McpToolName = keyof typeof mcpTools;
 type Settings = Partial<Pick<AgentRunSettings, "proactiveEnabled">>;
 

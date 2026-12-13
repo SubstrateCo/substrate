@@ -46,7 +46,7 @@ export type EventTarget = {
 export type EventWriter = { actorEntityId: string; kind: ActorType };
 
 /** A written activity event, as the activity writer returns it. */
-export type MatchedActivity = EventTarget & {
+type MatchedActivity = EventTarget & {
   id: string;
   action: ActivityAction;
   changedFields: ActivityField[];
@@ -265,12 +265,6 @@ type EventOrigin = {
  * How many agent-to-agent hops an event is from a person: 0 for a person's event, and one more
  * than the turn that wrote it for an agent's. Called only for an agent's event that matched.
  */
-export function eventAgentHops(
-  ...args: Parameters<typeof eventAgentHopsEffect>
-): Promise<EventOrigin> {
-  return runWorkflow(eventAgentHopsEffect(...args));
-}
-
 export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* (
   db: DatabaseExecutor,
   writer: EventWriter,

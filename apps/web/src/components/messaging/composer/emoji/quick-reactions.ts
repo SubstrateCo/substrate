@@ -28,7 +28,7 @@ export function rememberEmoji(emoji: string) {
   preferences.recentEmojis.write(next.slice(0, recentLimit));
 }
 
-export const quickReactionLimit = 6;
+const quickReactionLimit = 6;
 export const defaultQuickReactions = preferences.quickReactions.fallback;
 
 export function normalizeQuickReactions(values: string[]): string[] {

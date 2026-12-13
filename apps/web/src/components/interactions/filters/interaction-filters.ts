@@ -21,7 +21,7 @@ import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 type FilterClause = NonNullable<FilterValue[string]>;
 
 export type InteractionDays = (typeof interactionDayRanges)[number];
-export type InteractionOrigin = NonNullable<InteractionTimeline["origin"]>;
+type InteractionOrigin = NonNullable<InteractionTimeline["origin"]>;
 export type InteractionScope = NonNullable<InteractionTimeline["scope"]>;
 export type InteractionLoggedBy = (typeof interactionLoggedBy)[number];
 export type InteractionFilterId =
