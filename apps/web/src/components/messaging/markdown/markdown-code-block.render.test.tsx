@@ -127,3 +127,49 @@ test("streamed source updates coalesce into one layout of the final source", asy
     client.clear();
   }
 });
+
+test("streaming retains the last valid preview until the replacement is ready without repeating its layout", async () => {
+  setup();
+  const ui = render(<MarkdownCodeBlock code="first" language="mermaid" />, { wrapper });
+  try {
+    await act(async () => intersect?.([{ isIntersecting: true }]));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => calls[0]!.resolve("data:image/svg+xml,first"));
+    await waitFor(() =>
+      expect(ui.getByAltText("mermaid diagram").getAttribute("src")).toBe(
+        "data:image/svg+xml,first",
+      ),
+    );
+    ui.rerender(<MarkdownCodeBlock code="edited" language="mermaid" />);
+    expect(ui.getByAltText("mermaid diagram").getAttribute("src")).toBe("data:image/svg+xml,first");
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(ui.getByAltText("mermaid diagram").getAttribute("src")).toBe("data:image/svg+xml,first");
+    await act(async () => calls[1]!.resolve("data:image/svg+xml,edited"));
+    await waitFor(() =>
+      expect(ui.getByAltText("mermaid diagram").getAttribute("src")).toBe(
+        "data:image/svg+xml,edited",
+      ),
+    );
+    expect(calls).toHaveLength(2);
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("wide diagrams keep a readable minimum scale instead of shrinking all labels to the column", async () => {
+  setup();
+  const ui = render(<MarkdownCodeBlock code="wide" language="mermaid" />, { wrapper });
+  try {
+    await act(async () => intersect?.([{ isIntersecting: true }]));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => calls[0]!.resolve("data:image/svg+xml,wide"));
+    const image = await ui.findByAltText("mermaid diagram");
+    Object.defineProperty(image, "naturalWidth", { value: 800, configurable: true });
+    fireEvent.load(image);
+    expect(image.style.minWidth).toBe("680px");
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
