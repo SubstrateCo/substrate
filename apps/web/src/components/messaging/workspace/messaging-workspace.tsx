@@ -43,7 +43,7 @@ import { connectionOptions } from "@/queries/connections/options";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
-import { Globe, MessageCircle, Unlink } from "lucide-react";
+import { Globe, MessageCircle, Plus, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 type DirectMessageTarget =
@@ -327,13 +327,20 @@ function WorkspaceSelection({
 
 function WorkspaceEmpty({ onCreate }: { onCreate: (kind: StartableConversationKind) => void }) {
   const { openSearch } = useWorkspaceSearch();
+  const mobile = useMediaQuery("(max-width: 767px)");
   return (
     <ContentNotice
       icon={MessageCircle}
       title="Your conversations start here"
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          <Button onClick={() => onCreate("channel")}>New channel</Button>
+          <Button
+            size={mobile ? "icon-sm" : "default"}
+            aria-label="New channel"
+            onClick={() => onCreate("channel")}
+          >
+            {mobile ? <Plus aria-hidden="true" /> : "New channel"}
+          </Button>
           <Button variant="outline" onClick={() => openSearch("channel")}>
             Browse channels
           </Button>
