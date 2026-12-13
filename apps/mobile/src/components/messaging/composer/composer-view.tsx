@@ -32,15 +32,17 @@ export function ComposerView({
       {picker}
       {notice}
       {attachments}
-      <View className="flex-row items-end gap-1 px-1 py-1">
+      <View className="flex-row items-end gap-2 px-2 py-1">
         <Button
           variant="ghost"
           size="icon"
+          className="mb-2 size-8"
+          hitSlop={8}
           disabled={pending}
           onPress={onAttach}
           accessibilityLabel="Attach files"
         >
-          <Icon as={Paperclip} className="size-5 text-muted-foreground" />
+          <Icon as={Paperclip} className="size-4 text-muted-foreground" />
         </Button>
         <View className="min-w-0 flex-1 rounded-2xl border border-input bg-background">
           {input}
@@ -48,6 +50,8 @@ export function ComposerView({
         <Button
           variant={canSend ? "default" : "ghost"}
           size="icon"
+          className="mb-2 size-8"
+          hitSlop={8}
           disabled={!canSend || pending}
           onPressIn={onSendPressIn}
           onPress={onSend}
@@ -56,7 +60,7 @@ export function ComposerView({
         >
           <Icon
             as={SendHorizontal}
-            className={canSend ? "size-5 text-primary-foreground" : "size-5 text-muted-foreground"}
+            className={canSend ? "size-4 text-primary-foreground" : "size-4 text-muted-foreground"}
           />
         </Button>
       </View>
