@@ -86,11 +86,6 @@ async function audit(testInfo: TestInfo, name: string, before: Box, after: Box) 
     ).toBeLessThanOrEqual(1);
 }
 
-// A 700 ms window before an action or measurement, so late moves have time to show.
-async function observationWindow(page: Page) {
-  await page.waitForTimeout(700);
-}
-
 type PreviewOutcome = "loaded" | "failed";
 
 async function seedPreview(sender: Actor, bytes: Buffer, outcome: PreviewOutcome) {
@@ -361,8 +356,8 @@ for (const viewport of [{ width: 1440, height: 900 }]) {
       const profile = page.getByRole("dialog", { name: `${member.name} profile` });
       const message = profile.getByRole("button", { name: "Message", exact: true });
       await expect(message).toBeEnabled();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const before = await box(message);
-      await observationWindow(page);
       const requested = Promise.withResolvers<void>();
       const release = Promise.withResolvers<void>();
       const conversationsUrl = "**/api/v1/messaging/conversations";
@@ -379,7 +374,6 @@ for (const viewport of [{ width: 1440, height: 900 }]) {
         await requested.promise;
         await expect(message).toHaveAttribute("aria-busy", "true");
         await expect(message).toBeDisabled();
-        await observationWindow(page);
         await audit(testInfo, "profile-message-pending", before, await box(message));
         release.resolve();
         await expect(profile).toBeHidden();

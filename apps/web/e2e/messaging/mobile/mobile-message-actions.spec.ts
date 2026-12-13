@@ -43,6 +43,7 @@ async function phoneChannel(
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
+  await page.clock.install();
   await page.goto(`/messages?workspaceId=${actor.organizationId}&conversationId=${channel.id}`);
   return { context, page };
 }
@@ -122,7 +123,6 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
 
     await row.tap();
     await expect(sheet).toBeHidden();
-    await page.clock.install();
     await row.dispatchEvent("pointerdown", {
       pointerType: "touch",
       isPrimary: true,
@@ -182,20 +182,15 @@ test("in a long chat, a hold opens the actions and one tap on Delete asks to con
     const sheet = actionSheet(page);
     const doomed = page.getByRole("article").filter({ hasText: "This message will be deleted." });
     await expect(doomed).toBeInViewport();
-    // A press right after a scroll stops the scroll instead of opening actions. Wait until the
-    // list has finished scrolling to the latest message, as a person would.
-    await expect
-      .poll(async () => {
-        const top = await doomed.evaluate((element) => element.getBoundingClientRect().top);
-        await page.waitForTimeout(200);
-        return top === (await doomed.evaluate((element) => element.getBoundingClientRect().top));
-      })
-      .toBe(true);
+    // A press during the scroll guard would only stop the list. Check the touch target
+    // is stable, then advance past the guard before dispatching the real touch.
+    await doomed.tap({ trial: true });
+    await page.clock.runFor(200);
     const release = await hold(page, doomed);
     await expect(sheet).toBeVisible();
     await release();
     // The list scrolls itself when content changes. The sheet must stay open.
-    await page.waitForTimeout(300);
+    await page.clock.runFor(300);
     await expect(sheet).toBeVisible();
     await sheet.getByRole("button", { name: "Delete message", exact: true }).tap();
     await expect(page.getByRole("dialog", { name: "Delete message?", exact: true })).toBeVisible();

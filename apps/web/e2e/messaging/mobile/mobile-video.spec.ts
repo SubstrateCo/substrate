@@ -25,13 +25,22 @@ test("phone videos open in a closable player without leaving the conversation", 
     const stream = canvas.captureStream(10);
     const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
     const chunks: Blob[] = [];
-    recorder.ondataavailable = (event) => chunks.push(event.data);
+    recorder.ondataavailable = (event) => {
+      if (!event.data.size) return;
+      chunks.push(event.data);
+      if (recorder.state === "recording") recorder.stop();
+    };
     const stopped = new Promise<void>((resolve) => {
       recorder.onstop = () => resolve();
     });
-    recorder.start();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    recorder.stop();
+    // Keep supplying frames until Chromium actually emits encoded data.
+    recorder.start(100);
+    const paint = () => {
+      if (recorder.state !== "recording") return;
+      context.fillRect(0, 0, 1, 1);
+      requestAnimationFrame(paint);
+    };
+    paint();
     await stopped;
     stream.getTracks().forEach((track) => track.stop());
     return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
