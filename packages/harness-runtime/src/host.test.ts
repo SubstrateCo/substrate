@@ -17,6 +17,7 @@ import { HarnessError } from "./errors.ts";
 import { createHarnessHost } from "./host.ts";
 import type { ConnectNative, HarnessHostOptions, HostClock } from "./host/types.ts";
 import { runtimeLimits } from "./limits.ts";
+import { runLifecycle } from "./native.ts";
 import { startFakeAgent } from "./testing/fake-agent.ts";
 import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -387,6 +388,7 @@ test("the host can stop one listed terminal without interrupting its parent or a
         },
       },
       { state: { state: "running", background: [{ type: "terminal", terminalId: "logs" }] } },
+      { usage: { used: 10, size: 100 } },
       { waitForRelease: true },
       { state: { state: "running", background: [] } },
       { text: "Finished normally" },
@@ -401,15 +403,16 @@ test("the host can stop one listed terminal without interrupting its parent or a
           prefix: "",
           context: adapterContext,
         },
-        { spawn: () => peer, cache: new Map<string, AcpProtocolVersion>(), commandsWaitMs: 0 },
+        { spawn: () => peer, cache: new Map<string, AcpProtocolVersion>() },
       ),
   });
   const scope = { organizationId: turn.organizationId, sessionId: turn.sessionId };
   const command = { type: "cancel-work" as const, ...scope, turnId, target };
   try {
     await f.host.execute(open);
+    const received = nextEvent(f, (event) => event.type === "usage.updated");
     await f.host.execute(turn);
-    await peer.until((record) => record.waits.includes("waitForRelease"));
+    await received;
     const inspect = { type: "inspect-session" as const, ...scope };
     expect(await f.host.execute(inspect)).toMatchObject({ turnId, cancellable: [target] });
     await rejects(f.host.execute({ ...command, organizationId: "org-b" }), {
@@ -495,12 +498,33 @@ test("explicit replay requires an existing native session and never creates a su
   }
 });
 
+test("reusing a session reports the latest command capabilities", async () => {
+  const native = fakeNative();
+  let compact = false;
+  const f = await host({
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      get capabilities() {
+        return { ...capabilities, compact };
+      },
+    }),
+  });
+  try {
+    expect((await f.host.execute(open)).capabilities.compact).toBe(false);
+    compact = true;
+    expect((await f.host.execute(open)).capabilities.compact).toBe(true);
+    expect(native.state.resumes).toHaveLength(1);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("MCP calls are accepted only while a turn is bound to the session", async () => {
   const f = await host();
   const client = new Client({ name: "host-test", version: "1" });
   try {
     await f.host.execute(open);
-    const lease = f.native.state.context!.lease!;
+    const lease = await runLifecycle(f.native.state.context!.lease!.http());
     await client.connect(
       new StreamableHTTPClientTransport(new URL(lease.url), {
         requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
@@ -1188,8 +1212,8 @@ test("close cancels a pending open and revokes its MCP lease", async () => {
     const opened = f.host.execute(open);
     const outcome = opened.catch((error: Error) => error);
     const adapterContext = await connecting.promise;
+    const lease = await runLifecycle(adapterContext.lease!.http());
     const closing = f.host.execute({ ...open, type: "close" });
-    const lease = adapterContext.lease!;
     const response = await fetch(lease.url, {
       method: "POST",
       headers: { Authorization: `Bearer ${lease.token}` },
@@ -1297,7 +1321,7 @@ test("a failed disconnect still ends its turn, revokes MCP and allows a fresh op
   try {
     await f.host.execute(open);
     await f.host.execute(turn);
-    const lease = native.state.context!.lease!;
+    const lease = await runLifecycle(native.state.context!.lease!.http());
     await rejects(f.host.execute({ ...open, type: "close" }), /disconnect failed/);
     expect(f.events.map((event) => event.type)).toEqual([
       "turn.started",
@@ -1500,7 +1524,7 @@ for (const action of ["close", "organization", "dispose"] as const) {
     try {
       await f.host.execute(open);
       await f.host.execute(turn);
-      const lease = native.state.context!.lease!;
+      const lease = await runLifecycle(native.state.context!.lease!.http());
       let closing: Promise<void>;
       if (action === "close") closing = f.host.execute({ ...open, type: "close" });
       else if (action === "organization") closing = f.host.closeOrganization("org-a");
@@ -1760,6 +1784,7 @@ for (const action of ["close", "organization", "dispose"] as const) {
     try {
       const opened = f.host.execute(open).catch((error: Error) => error);
       const adapterContext = await connecting.promise;
+      const lease = await runLifecycle(adapterContext.lease!.http());
       let closing: Promise<void>;
       if (action === "close") closing = f.host.execute({ ...open, type: "close" });
       else if (action === "organization") closing = f.host.closeOrganization("org-a");
@@ -1778,7 +1803,6 @@ for (const action of ["close", "organization", "dispose"] as const) {
       expect(await outcome).toMatchObject({ code: "request-timeout" });
       expect(disconnected).toBe(false);
       if (action !== "dispose") {
-        const lease = adapterContext.lease!;
         const response = await fetch(lease.url, {
           method: "POST",
           headers: { Authorization: `Bearer ${lease.token}` },

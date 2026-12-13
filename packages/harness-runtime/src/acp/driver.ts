@@ -3,7 +3,6 @@ import type {
   HarnessPlan,
   HarnessSessionStatus,
   HarnessEventBody,
-  McpTransport,
   NativeRequestKind,
   ToolProgress,
   Usage,
@@ -23,6 +22,11 @@ import type {
 import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
 import type { McpServerAdapter } from "@agentclientprotocol/sdk/experimental/mcp-server";
 import type { CursorAnchor } from "@agentclientprotocol/sdk/experimental/v2/unstable";
+import type {
+  McpServer,
+  McpServerStdio,
+  McpServerRegistration,
+} from "@agentclientprotocol/sdk/unstable";
 import type { Effect } from "effect";
 
 export interface AcpTransport {
@@ -30,28 +34,10 @@ export interface AcpTransport {
   input: ReadableStream<Uint8Array>;
 }
 
+/** v1 supports SSE; tag its stdio variant so both drivers can narrow by transport. */
 export type AcpMcpServer =
-  | {
-      /** sse: the deprecated HTTP+SSE transport, sent only when the agent advertises it. */
-      type: Exclude<McpTransport, "stdio">;
-      name: string;
-      url: string;
-      headers: { name: string; value: string }[];
-    }
-  | {
-      type: "stdio";
-      name: string;
-      command: string;
-      args: string[];
-      env: { name: string; value: string }[];
-    }
-  | AcpMcpServerAcp;
-
-export interface AcpMcpServerAcp {
-  type: "acp";
-  name: string;
-  serverId: string;
-}
+  | Exclude<McpServer, McpServerStdio>
+  | (McpServerStdio & { type: "stdio" });
 
 /**
  * Answers one inner MCP request received as `mcp/message`. The type comes from the SDK's
@@ -59,11 +45,7 @@ export interface AcpMcpServerAcp {
  */
 export type AcpMcpHandler = McpServerAdapter["handler"];
 
-export interface AcpMcpRegistration {
-  readonly declaration: AcpMcpServerAcp;
-  /** Later requests fail with -33001; active requests are cancelled. */
-  dispose(): Promise<void>;
-}
+export type AcpMcpRegistration = Pick<McpServerRegistration, "declaration" | "dispose">;
 
 export interface AcpSessionSetup {
   cwd: string;
@@ -100,7 +82,7 @@ export type AcpUpdate =
       summary?: string | null;
     }
   | { type: "plan"; plan: HarnessPlan }
-  | { type: "usage"; used: number; size: number }
+  | { type: "usage"; used?: number; size?: number }
   | { type: "compaction"; compactionId: string; status: string; error?: string | null }
   | {
       type: "notice";
@@ -127,6 +109,7 @@ export interface AcpClientRequest<R> {
 }
 
 export interface AcpDriverHandlers {
+  opened?(sessionId: string): void;
   diagnostic?: AcpDiagnosticLog;
   authStatus?(status: AcpAuthStatus): void;
   urlRequest?(request: AcpUrlRequest, signal: AbortSignal): Promise<AcpUrlResponse>;

@@ -57,10 +57,11 @@ async function connected(
   const tools = testToolProvider(handle);
   const host = await runLifecycle(createStartupMcp({ ...tools.provider, discovery, available }));
   const lease = host.issue(options);
+  const { url, token } = await runLifecycle(lease.http());
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(lease.url), {
-      requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
     }),
   );
   return {
@@ -518,10 +519,11 @@ test("failed calls are logged with the tool, the cause and the session", async (
     }),
   );
   const lease = host.issue(leaseOptions());
+  const { url, token } = await runLifecycle(lease.http());
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(lease.url), {
-      requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
     }),
   );
   try {
@@ -641,24 +643,25 @@ test("a provider that throws makes the operation unavailable", async () => {
 test("loopback MCP rejects revoked, browser and rebound requests", async () => {
   const host = await runLifecycle(createStartupMcp(testToolProvider().provider));
   const lease = host.issue(leaseOptions());
+  const { url, token } = await runLifecycle(lease.http());
   try {
-    const headers = { Authorization: `Bearer ${lease.token}` };
-    const forbidden = await fetch(lease.url, {
+    const headers = { Authorization: `Bearer ${token}` };
+    const forbidden = await fetch(url, {
       method: "POST",
       headers: { ...headers, Origin: "https://evil.example" },
       body: "{}",
     });
     expect(forbidden.status).toBe(403);
-    const rebound = await fetch(lease.url, {
+    const rebound = await fetch(url, {
       method: "POST",
       headers: { ...headers, Host: "evil.example" },
       body: "{}",
     });
     expect(rebound.status).toBe(403);
-    const anonymous = await fetch(lease.url, { method: "POST", body: "{}" });
+    const anonymous = await fetch(url, { method: "POST", body: "{}" });
     expect(anonymous.status).toBe(401);
     lease.revoke();
-    const revoked = await fetch(lease.url, { method: "POST", headers, body: "{}" });
+    const revoked = await fetch(url, { method: "POST", headers, body: "{}" });
     expect(revoked.status).toBe(401);
   } finally {
     await runLifecycle(host.close());
@@ -670,12 +673,13 @@ test("a lease never expires under a bound turn and expires only after it stays u
     createStartupMcp(testToolProvider().provider, { leaseTtlMs: 60_000 }),
   );
   const lease = host.issue(leaseOptions());
+  const { url, token } = await runLifecycle(lease.http());
   const client = new Client({ name: "mcp-test", version: "1" });
   const start = Date.now();
   try {
     await client.connect(
-      new StreamableHTTPClientTransport(new URL(lease.url), {
-        requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+      new StreamableHTTPClientTransport(new URL(url), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
       }),
     );
     lease.bind(turn);
@@ -683,9 +687,9 @@ test("a lease never expires under a bound turn and expires only after it stays u
     expect((await client.callTool({ name: "list_projects", arguments: {} })).isError).toBeFalsy();
     lease.unbind();
     setSystemTime(start + 240_000);
-    const expired = await fetch(lease.url, {
+    const expired = await fetch(url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${lease.token}` },
+      headers: { Authorization: `Bearer ${token}` },
       body: "{}",
     });
     expect(expired.status).toBe(401);
@@ -698,7 +702,7 @@ test("a lease never expires under a bound turn and expires only after it stays u
 
 test("MCP rejects malformed authorization without accepting bare tokens or crashing", async () => {
   const host = await runLifecycle(createStartupMcp(testToolProvider().provider));
-  const lease = host.issue(leaseOptions());
+  const lease = await runLifecycle(host.issue(leaseOptions()).http());
   try {
     for (const authorization of [lease.token, `Bearer ${"é".repeat(64)}`, `Basic ${lease.token}`]) {
       const response = await fetch(lease.url, {

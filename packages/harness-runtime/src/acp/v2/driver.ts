@@ -9,9 +9,8 @@ import { HarnessError } from "../../errors.ts";
 import { NativeLifecycleError, nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { authSnapshot, requestUrl } from "../auth/auth.ts";
-import { SessionCancellation } from "../cancellation.ts";
 import { peerCapabilitiesV2 } from "../capabilities.ts";
-import { SessionChildren } from "../children.ts";
+import { bounded, DriverSessions, sessionParameters } from "../driver-sessions.ts";
 import type {
   AcpDriverConnection,
   AcpDriverHandlers,
@@ -23,7 +22,6 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
-import { ChildProgress } from "../events.ts";
 import { requestError, native, unsupportedVersion } from "../requests/request-errors.ts";
 import { childUpdateV2, commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
 import { elicitationRequestV2, permissionRequestV2 } from "./requests.ts";
@@ -43,10 +41,9 @@ import {
   type ClientConnection,
   type InitializeResponse,
   type NewSessionRequest,
-  type NewSessionResponse,
+  type ResumeSessionResponse,
   type PromptRequest,
   type ResumeSessionRequest,
-  type SendRequestOptions,
   type SessionConfigOption,
   type CursorUpdate,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
@@ -61,19 +58,14 @@ const initializeResult = z.object({
 
 /**
  * Advertised client capabilities, from dist/v2/unstable/schema/types.gen.d.ts:
- * elicitation.form (:6087), elicitation.url (:6094, only with a URL handler), and
- * auth.terminal (:6046). v2 has no fs or terminal methods, and
+ * elicitation.form (:6542), elicitation.url (:6549, only with a URL handler), and
+ * auth.terminal (:6501). v2 has no fs or terminal methods, and
  * compaction, notices and boolean config options need no client marker.
  */
 const clientCapabilities: ClientCapabilities = {
   elicitation: { form: {} },
   auth: { terminal: {} },
 };
-
-const bounded = (signal: AbortSignal): SendRequestOptions => ({
-  cancellationSignal: signal,
-  stopWaitingOnCancel: true,
-});
 
 function childActivity(state: StateUpdate | null | undefined) {
   if (!state) return;
@@ -106,36 +98,12 @@ function authMethodsV2(methods: AuthMethod[] | undefined): AcpAuthMethod[] {
 
 function setupV2(setup: AcpSessionSetup): NewSessionRequest {
   const request: NewSessionRequest = {
-    cwd: setup.cwd,
-    // McpServer (types.gen.d.ts:6587): every variant carries type, stdio included.
+    ...sessionParameters(setup),
     mcpServers: setup.mcpServers.map((server) => {
-      switch (server.type) {
-        case "http":
-          return { type: "http", name: server.name, url: server.url, headers: server.headers };
-        case "sse":
-          throw new Error("ACP v2 has no SSE MCP transport.");
-        case "acp":
-          return { type: "acp", name: server.name, serverId: server.serverId };
-        case "stdio":
-          return {
-            type: "stdio",
-            name: server.name,
-            command: server.command,
-            args: server.args,
-            env: server.env,
-          };
-      }
+      if (server.type === "sse") throw new Error("ACP v2 has no SSE MCP transport.");
+      return server;
     }),
   };
-  // NewSessionRequest (:6533) and ResumeSessionRequest (:7234) in
-  // dist/v2/unstable/schema/types.gen.d.ts.
-  if (setup.additionalDirectories?.length)
-    request.additionalDirectories = setup.additionalDirectories;
-  if (setup.systemPrompt)
-    request.systemPrompt = {
-      mode: "append",
-      content: [{ type: "text", text: setup.systemPrompt }],
-    };
   // InitialSessionConfigOption: dist/v2/unstable/schema/types.gen.d.ts:6792.
   if (setup.configOptions)
     request.configOptions = setup.configOptions.map(({ id, value }) =>
@@ -146,24 +114,13 @@ function setupV2(setup: AcpSessionSetup): NewSessionRequest {
   return request;
 }
 
-class Sessions {
-  readonly associations = new SessionChildren();
-  private readonly progress = new ChildProgress();
-  readonly cancellation;
+class Sessions extends DriverSessions<SessionUpdate> {
   private readonly entries = new Map<string, { updates: SessionUpdatesV2; turns: SessionTurns }>();
   private readonly nested = new Map<string, Set<string>>();
-  private readonly early = new Map<string, SessionUpdate[]>();
   private readonly cursors = new Map<string, Map<string, AcpSessionCursor>>();
   private readonly replaying = new Set<string>();
-  private opening = 0;
 
-  constructor(private readonly handlers: AcpDriverHandlers) {
-    this.cancellation = new SessionCancellation(this.associations, (target) =>
-      handlers.diagnostic?.("acp.cancel.failed", { level: "warn", ...target }),
-    );
-  }
-
-  async resume(sessionId: string, replay: boolean, send: () => Promise<NewSessionResponse>) {
+  async resume(sessionId: string, replay: boolean, send: () => Promise<ResumeSessionResponse>) {
     const active = this.associations.isRoot(sessionId);
     // The ID is known before resume, so process replay and its marker in wire order.
     this.associations.open(sessionId);
@@ -209,20 +166,6 @@ class Sessions {
     const cursor: AcpSessionCursor = { cursorId: update.cursorId, anchor, capabilities };
     cursors.set(update.cursorId, cursor);
     this.handlers.update(sessionId, { type: "cursor", cursor });
-  }
-
-  async create(send: () => Promise<NewSessionResponse>) {
-    this.opening++;
-    try {
-      const created = await send();
-      this.associations.open(created.sessionId);
-      const early = this.early.get(created.sessionId) ?? [];
-      this.early.delete(created.sessionId);
-      for (const update of early) this.update(created.sessionId, update);
-      return created;
-    } finally {
-      if (--this.opening === 0) this.early.clear();
-    }
   }
 
   get(sessionId: string) {
@@ -377,11 +320,7 @@ class Sessions {
       } else if (root && !this.replaying.has(sessionId)) {
         const progress = this.progress.update(sessionId, childUpdateV2(update));
         if (progress) this.handlers.update(root, progress);
-      } else if (!root && this.opening) {
-        const early = this.early.get(sessionId) ?? [];
-        early.push(update);
-        this.early.set(sessionId, early);
-      }
+      } else if (!root) this.buffer(sessionId, update);
       return;
     }
     const session = this.get(sessionId);
@@ -465,6 +404,21 @@ function connectionV2(
     return (signal?: AbortSignal) =>
       agent.request("session/prompt", request, signal ? { cancellationSignal: signal } : undefined);
   };
+  const resumeSession: AcpDriverConnection["resumeSession"] = (
+    sessionId,
+    setup,
+    signal,
+    replayFrom,
+  ) =>
+    call(async () => {
+      sessions.get(sessionId).turns.resume();
+      const request: ResumeSessionRequest = { sessionId, ...setupV2(setup) };
+      if (replayFrom === "start") request.replayFrom = { type: "start" };
+      const resumed = await sessions.resume(sessionId, replayFrom === "start", () =>
+        agent.request("session/resume", request, bounded(signal)),
+      );
+      return opened(sessionId, resumed);
+    });
   const driverConnection: AcpDriverConnection = {
     protocolVersion: 2,
     capabilities: peerCapabilitiesV2(initialized),
@@ -479,33 +433,9 @@ function connectionV2(
         sessions.get(created.sessionId);
         return opened(created.sessionId, created);
       }),
-    // v2 has no session/load: resume with a replay from the start (ReplayFrom :7307).
-    loadSession: (sessionId, setup, signal) =>
-      call(async () => {
-        sessions.get(sessionId);
-        sessions.get(sessionId).turns.resume();
-        const resumed = await sessions.resume(sessionId, true, async () => ({
-          ...(await agent.request(
-            "session/resume",
-            { sessionId, ...setupV2(setup), replayFrom: { type: "start" } },
-            bounded(signal),
-          )),
-          sessionId,
-        }));
-        return opened(sessionId, resumed);
-      }),
-    resumeSession: (sessionId, setup, signal, replayFrom) =>
-      call(async () => {
-        sessions.get(sessionId);
-        sessions.get(sessionId).turns.resume();
-        const request: ResumeSessionRequest = { sessionId, ...setupV2(setup) };
-        if (replayFrom === "start") request.replayFrom = { type: "start" };
-        const resumed = await sessions.resume(sessionId, replayFrom === "start", async () => ({
-          ...(await agent.request("session/resume", request, bounded(signal))),
-          sessionId,
-        }));
-        return opened(sessionId, resumed);
-      }),
+    // v2 has no session/load: resume with a replay from the start.
+    loadSession: (sessionId, setup, signal) => resumeSession(sessionId, setup, signal, "start"),
+    resumeSession,
     closeSession: (sessionId, signal) =>
       call(async () => {
         sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session closed."));
@@ -622,10 +552,7 @@ function connectionV2(
         result.state = normalized;
         return result;
       }),
-    provideMcpServer: (name, handler) => {
-      const registration = mcp.registerServer(agent, { name, handler });
-      return { declaration: registration.declaration, dispose: () => registration.dispose() };
-    },
+    provideMcpServer: (name, handler) => mcp.registerServer(agent, { name, handler }),
     close: (error) => connection.close(error),
   };
   return driverConnection;
@@ -637,8 +564,7 @@ async function initialize(
   signal: AbortSignal,
 ): Promise<AcpInitializeOutcome> {
   const sessions = new Sessions(handlers);
-  // Serves servers registered through provideMcpServer; unknown serverIds fail with -33001
-  // (dist/mcp/core.d.ts McpBindingErrorCode.serverUnavailable).
+  // Serves servers registered through provideMcpServer.
   const mcp = new McpOverAcpProvider();
   const app = client({ name: "substrate" })
     .onNotification("auth/status_update", ({ params }) =>

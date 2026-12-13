@@ -2,9 +2,8 @@ import { HarnessError } from "../../errors.ts";
 import { NativeLifecycleError, nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { authSnapshot, requestUrl } from "../auth/auth.ts";
-import { SessionCancellation } from "../cancellation.ts";
 import { peerCapabilitiesV1 } from "../capabilities.ts";
-import { SessionChildren } from "../children.ts";
+import { bounded, DriverSessions, sessionParameters } from "../driver-sessions.ts";
 import type {
   AcpDriverConnection,
   AcpDriverHandlers,
@@ -14,7 +13,6 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
-import { ChildProgress } from "../events.ts";
 import { native, requestError, unsupportedVersion } from "../requests/request-errors.ts";
 import { childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
 import {
@@ -36,9 +34,7 @@ import {
   type ClientConnection,
   type InitializeResponse,
   type NewSessionRequest,
-  type NewSessionResponse,
   type PromptResponse,
-  type SendRequestOptions,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk/unstable";
 import { Effect } from "effect";
@@ -50,9 +46,9 @@ const steerResponse = z.object({ outcome: z.string() });
 
 /**
  * Advertised client capabilities, from dist/v1/unstable/schema/types.gen.d.ts:
- * elicitation.form (:5230), elicitation.url (:5237, only with a URL handler),
- * session.compaction (:4910), session.notices (:4924),
- * session.configOptions.boolean (:4981), auth.terminal (:5208), subagents (:4838, :5162).
+ * elicitation.form (:5544), elicitation.url (:5551, only with a URL handler),
+ * session.compaction (:5201), session.notices (:5215),
+ * session.configOptions.boolean (:5285), auth.terminal (:5522), subagents (:5135).
  * No fs or terminal methods.
  * Notices are accepted and ignored: they are live hints, not part of a turn.
  */
@@ -61,16 +57,11 @@ const clientCapabilities: ClientCapabilities = {
   session: { compaction: {}, notices: {}, configOptions: { boolean: {} } },
   auth: { terminal: true },
   subagents: {},
-  // PlanCapabilities, dist/v1/unstable/schema/types.gen.d.ts:4844-4851.
+  // PlanCapabilities, dist/v1/unstable/schema/types.gen.d.ts:5495.
   plan: {},
   // OpenCode v2.4.3 packages/cli/src/acp/capabilities.ts:11 requires this opt-in.
   _meta: { [openCodeChildCapability]: true },
 };
-
-const bounded = (signal: AbortSignal): SendRequestOptions => ({
-  cancellationSignal: signal,
-  stopWaitingOnCancel: true,
-});
 
 function authMethodsV1(methods: AuthMethod[] | undefined): AcpAuthMethod[] {
   return (methods ?? []).map((method) => {
@@ -88,29 +79,14 @@ function authMethodsV1(methods: AuthMethod[] | undefined): AcpAuthMethod[] {
 
 function setupV1(setup: AcpSessionSetup): NewSessionRequest {
   const request: NewSessionRequest = {
-    cwd: setup.cwd,
-    mcpServers: setup.mcpServers.map((server) => {
-      switch (server.type) {
-        case "http":
-        case "sse":
-          return { type: server.type, name: server.name, url: server.url, headers: server.headers };
-        // McpServerAcp (dist/v1/unstable/schema/types.gen.d.ts:5517, :5609).
-        case "acp":
-          return { type: "acp", name: server.name, serverId: server.serverId };
-        case "stdio":
-          return { name: server.name, command: server.command, args: server.args, env: server.env };
-      }
-    }),
+    ...sessionParameters(setup),
+    // Only v1 stdio declarations omit the transport tag.
+    mcpServers: setup.mcpServers.map((server) =>
+      server.type === "stdio"
+        ? { name: server.name, command: server.command, args: server.args, env: server.env }
+        : server,
+    ),
   };
-  // NewSessionRequest (:5459), LoadSessionRequest (:5777) and ResumeSessionRequest (:6205)
-  // in dist/v1/unstable/schema/types.gen.d.ts.
-  if (setup.additionalDirectories?.length)
-    request.additionalDirectories = setup.additionalDirectories;
-  if (setup.systemPrompt)
-    request.systemPrompt = {
-      mode: "append",
-      content: [{ type: "text", text: setup.systemPrompt }],
-    };
   // InitialSessionConfigOption: dist/v1/unstable/schema/types.gen.d.ts:5726.
   if (setup.configOptions)
     request.configOptions = setup.configOptions.map(({ id, value }) =>
@@ -137,34 +113,9 @@ function promptResult(response: PromptResponse): AcpPromptResult {
   return result;
 }
 
-class Sessions {
-  readonly associations = new SessionChildren();
-  private readonly progress = new ChildProgress();
-  readonly cancellation;
+class Sessions extends DriverSessions<SessionUpdate> {
   private readonly entries = new Map<string, SessionTurnsV1>();
   private readonly children = new Map<string, Set<string>>();
-  private readonly early = new Map<string, SessionUpdate[]>();
-  private opening = 0;
-
-  constructor(private readonly handlers: AcpDriverHandlers) {
-    this.cancellation = new SessionCancellation(this.associations, (target) =>
-      handlers.diagnostic?.("acp.cancel.failed", { level: "warn", ...target }),
-    );
-  }
-
-  async create(send: () => Promise<NewSessionResponse>) {
-    this.opening++;
-    try {
-      const created = await send();
-      this.associations.open(created.sessionId);
-      const early = this.early.get(created.sessionId) ?? [];
-      this.early.delete(created.sessionId);
-      for (const update of early) this.update(created.sessionId, update);
-      return created;
-    } finally {
-      if (--this.opening === 0) this.early.clear();
-    }
-  }
 
   get(sessionId: string) {
     let turns = this.entries.get(sessionId);
@@ -209,11 +160,7 @@ class Sessions {
       if (root) {
         const progress = this.progress.update(sessionId, childUpdateV1(update));
         if (progress) this.handlers.update(root, progress);
-      } else if (this.opening) {
-        const early = this.early.get(sessionId) ?? [];
-        early.push(update);
-        this.early.set(sessionId, early);
-      }
+      } else this.buffer(sessionId, update);
       return;
     }
     this.entries.get(sessionId)?.onUpdate(update);
@@ -375,7 +322,7 @@ function connectionV1(
           agent.notify("session/cancel", { sessionId: child.sessionId }),
         ),
       ),
-    // claude-agent-acp 0.109.0 dist/v1/steering.js:19-40 and acp-agent.js:1560: with
+    // claude-agent-acp 0.117.1 dist/v1/acp-agent.js:1970-1973: with
     // idleBehavior "promptRequired" an idle session returns promptRequired instead of
     // starting a detached turn.
     steer: (sessionId, text) =>
@@ -414,10 +361,7 @@ function connectionV1(
         // Unknown residency is saved, not open (SDK types.gen.d.ts:2985).
         return { status: snapshot.status === "open" ? "open" : "saved" };
       }),
-    provideMcpServer: (name, handler) => {
-      const registration = mcp.registerServer(agent, { name, handler });
-      return { declaration: registration.declaration, dispose: () => registration.dispose() };
-    },
+    provideMcpServer: (name, handler) => mcp.registerServer(agent, { name, handler }),
     close: (error) => connection.close(error),
   };
   if (initialized.agentInfo)
@@ -435,8 +379,7 @@ async function initialize(
 ): Promise<AcpInitializeOutcome> {
   const sessions = new Sessions(handlers);
   let childUpdates = false;
-  // Serves servers registered through provideMcpServer; unknown serverIds fail with -33001
-  // (dist/mcp/core.d.ts McpBindingErrorCode.serverUnavailable).
+  // Serves servers registered through provideMcpServer.
   const mcp = new McpOverAcpProvider();
   const app = client({ name: "substrate" })
     .onNotification("auth/status_update", ({ params }) =>

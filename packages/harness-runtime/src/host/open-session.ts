@@ -158,7 +158,9 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       harness: agent.harness,
       nativeSessionId: adapter.nativeSessionId,
       folder: command.folder,
-      capabilities: { ...adapter.capabilities },
+      get capabilities() {
+        return adapter.capabilities;
+      },
       resumed,
     };
     live = Object.assign(lifecycle, {

@@ -13,7 +13,6 @@ export const runtimeLimits = {
     initializeTimeoutMs: 30_000,
     setupTimeoutMs: 30_000,
     closeTimeoutMs: 5_000,
-    commandsWaitMs: 1_000,
     insertionGraceMs: 1_000,
     quietGraceMs: 2_000,
     followUpGraceMs: 30_000,

@@ -24,7 +24,6 @@ import type {
   AcpDriverHandlers,
   AcpMcpRegistration,
   AcpMcpServer,
-  AcpMcpServerAcp,
   AcpSessionSetup,
   AcpOutput,
 } from "./driver.ts";
@@ -33,7 +32,6 @@ import { AcpTranscript } from "./transcript.ts";
 import { Deferred, Effect, Result, type Scope } from "effect";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
-  commandsWaitMs?: number;
   setupTimeoutMs?: number;
 }
 
@@ -70,17 +68,10 @@ const pairs = (values: Record<string, string>) =>
 function acpMcpServers(
   context: AdapterContext,
   capabilities: AcpPeerCapabilities["mcp"],
-  host?: AcpMcpServerAcp,
+  host?: AcpMcpServer,
 ): AcpMcpServer[] {
   const servers: AcpMcpServer[] = [];
   if (host) servers.push(host);
-  else if (context.lease)
-    servers.push({
-      type: "http",
-      name: context.lease.server,
-      url: context.lease.url,
-      headers: [{ name: "Authorization", value: `Bearer ${context.lease.token}` }],
-    });
   for (const server of context.mcpServers ?? []) {
     if (!capabilities[server.transport]) {
       context.emit(
@@ -195,7 +186,7 @@ class AcpAdapter {
     }
   }
 
-  setup(options: AcpConnectOptions, deps: AcpAdapterDeps) {
+  setup(options: AcpConnectOptions) {
     return Effect.gen({ self: this }, function* () {
       const cleanup = yield* Effect.cached(Effect.suspend(() => this.releaseTools()));
       yield* Effect.addFinalizer(() => {
@@ -225,12 +216,20 @@ class AcpAdapter {
             `Installed ${options.launch.harness} does not advertise ACP HTTP MCP support.`,
           ),
         );
-      const mcpServers = acpMcpServers(
-        context,
-        capabilities.mcp,
-        this.tools?.registration?.declaration,
-      );
-      const setup: AcpSessionSetup = { cwd: context.directory, mcpServers };
+      let host: AcpMcpServer | undefined = this.tools?.registration?.declaration;
+      if (!host && context.lease) {
+        const { url, token } = yield* context.lease.http();
+        host = {
+          type: "http",
+          name: context.lease.server,
+          url,
+          headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+        };
+      }
+      const setup: AcpSessionSetup = {
+        cwd: context.directory,
+        mcpServers: acpMcpServers(context, capabilities.mcp, host),
+      };
       if (context.managedDirectory) {
         if (!capabilities.additionalDirectories)
           return yield* Effect.fail(
@@ -256,7 +255,6 @@ class AcpAdapter {
         resumeId: options.resumeId,
         replayFrom: options.replayFrom,
         model: context.model,
-        commandsWaitMs: deps.commandsWaitMs,
       });
       yield* Effect.promise(() => connection.closed).pipe(
         Effect.andThen(Effect.sync(() => this.lost())),
@@ -546,7 +544,7 @@ export function createAcpAdapter(
               : error,
           ),
         );
-      yield* session.setup(options, deps);
+      yield* session.setup(options);
       return session.adapter(disconnect);
     }),
   );

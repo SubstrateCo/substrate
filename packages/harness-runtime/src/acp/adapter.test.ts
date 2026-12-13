@@ -5,12 +5,12 @@ import { launch, open } from "./adapter-test-support.ts";
 import { acpAuthRequired, type AcpProtocolVersion } from "./api.ts";
 import { createAcpAdapter } from "./test-support.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 
 const lease: McpLease = {
   server: "substrate",
-  url: "http://127.0.0.1:1234/mcp",
-  token: "session-secret",
+  http: () => Effect.succeed({ url: "http://127.0.0.1:1234/mcp", token: "session-secret" }),
   organizationId: "org-a",
   agentId: "agent-a",
   sessionId: "session-a",
@@ -49,7 +49,7 @@ test("session setup passes the lease, user MCP servers and the system prompt on 
         {
           type: "http",
           name: "substrate",
-          url: lease.url,
+          url: "http://127.0.0.1:1234/mcp",
           headers: [{ name: "Authorization", value: "Bearer session-secret" }],
         },
         {
@@ -148,8 +148,6 @@ test("an empty v2 command list completes readiness without waiting for another u
   const f = await open(
     { protocolVersions: [2] },
     { log: (event, fields) => entries.push({ event, fields }) },
-    {},
-    5_000,
   );
   try {
     expect(f.adapter.capabilities.compact).toBe(false);
@@ -828,15 +826,29 @@ test("without the steering extension the adapter cannot steer", async () => {
   await f.adapter.disconnect();
 });
 
-test("when no commands arrive, setup waits out the command wait and the session opens", async () => {
-  const started = performance.now();
-  const f = await open({ defaultTurn: [{ text: "hi" }] }, {}, {}, 20);
-  expect(performance.now() - started).toBeGreaterThanOrEqual(15);
+test("v1 opens without waiting and applies commands announced during a turn", async () => {
+  const events: string[] = [];
+  const f = await open(
+    {
+      defaultTurn: [
+        {
+          v1Update: {
+            sessionUpdate: "available_commands_update",
+            availableCommands: [{ name: "compact", description: "Compact" }],
+          },
+        },
+        { text: "hi" },
+      ],
+    },
+    { log: (event) => events.push(event) },
+  );
   expect(f.calls("session/new")).toHaveLength(1);
   expect(f.adapter.capabilities.compact).toBe(false);
   const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
   expect(result.status).toBe("completed");
+  expect(f.adapter.capabilities.compact).toBe(true);
   await f.adapter.disconnect();
+  expect(events).not.toContain("acp.session.waiting");
 });
 
 test("compact is available only when the session lists it, and reports the compaction", async () => {
@@ -844,7 +856,7 @@ test("compact is available only when the session lists it, and reports the compa
   expect(plain.adapter.capabilities.compact).toBe(false);
   await plain.adapter.disconnect();
 
-  const f = await open({ commands: ["compact", "review"] });
+  const f = await open({ protocolVersions: [2], commands: ["compact", "review"] });
   expect(f.adapter.capabilities.compact).toBe(true);
   await f.adapter.compact!();
   expect(f.calls("session/prompt")).toMatchObject([

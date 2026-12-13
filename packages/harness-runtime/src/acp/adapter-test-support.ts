@@ -19,8 +19,6 @@ export async function open(
   script: FakeAgentScript,
   options: Partial<Omit<AcpConnectOptions, "context">> = {},
   context: Partial<AdapterContext> = {},
-  // The wait ends when the commands arrive. A script that announces none would only time out.
-  commandsWaitMs = script.commands ? 5_000 : 0,
 ): Promise<Fixture> {
   const events: Fixture["events"] = [];
   const waiters: { type: string; resolve(body: HarnessEventBody): void }[] = [];
@@ -44,7 +42,6 @@ export async function open(
     {
       spawn: () => (agent = startFakeAgent(script)),
       cache: new Map<string, AcpProtocolVersion>(),
-      commandsWaitMs,
     },
   );
   return {

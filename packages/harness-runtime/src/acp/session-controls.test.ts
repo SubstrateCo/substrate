@@ -236,12 +236,14 @@ test("v2 interrupt scopes tool and terminal cancellation to advertised live back
           ],
         },
       },
+      { usage: { used: 10, size: 100 } },
       { waitForCancel: true },
     ],
   });
   try {
+    const received = f.next("usage.updated");
     const done = f.adapter.turn(input, interactive);
-    await f.agent.until((record) => record.waits.includes("waitForCancel"));
+    await received;
     await f.adapter.interrupt();
     expect(await done).toMatchObject({ status: "interrupted" });
     const sessionId = f.adapter.nativeSessionId;

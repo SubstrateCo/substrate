@@ -133,6 +133,8 @@ export class SessionUpdatesV2 {
   private readonly messages = new Map<string, string>();
   private readonly tools = new Set<string>();
   private readonly summaries = new Map<string, string>();
+  private readonly usage: Extract<AcpUpdate, { type: "usage" }> = { type: "usage" };
+  private readonly compactions = new Map<string, Extract<AcpUpdate, { type: "compaction" }>>();
 
   constructor(log?: AcpDiagnosticLog) {
     this.log = diagnosticLog(log);
@@ -204,15 +206,30 @@ export class SessionUpdatesV2 {
     }
     if (SessionUpdate.isPlanRemoved(update))
       return { type: "plan", plan: { id: update.planId, steps: [] } };
-    if (SessionUpdate.isUsageUpdate(update))
-      return { type: "usage", used: update.used, size: update.size };
-    if (SessionUpdate.isCompactionUpdate(update))
-      return {
-        type: "compaction",
-        compactionId: update.compactionId,
-        status: update.status,
-        error: update.error,
+    if (SessionUpdate.isUsageUpdate(update)) {
+      if (update.used === undefined && update.size === undefined) return undefined;
+      for (const key of ["used", "size"] as const) {
+        const value = update[key];
+        if (value === null) delete this.usage[key];
+        else if (value !== undefined) this.usage[key] = value;
+      }
+      return { ...this.usage };
+    }
+    if (SessionUpdate.isCompactionUpdate(update)) {
+      const { compactionId, status, error } = update;
+      const previous = this.compactions.get(compactionId);
+      if (previous && status === undefined && error === undefined) return undefined;
+      const next = {
+        type: "compaction" as const,
+        compactionId,
+        status: "in_progress",
+        ...previous,
       };
+      if (status !== undefined) next.status = status ?? "in_progress";
+      if (error !== undefined) next.error = error;
+      this.compactions.set(compactionId, next);
+      return next;
+    }
     if (SessionUpdate.isNotice(update)) return noticeUpdate(update);
     if (SessionUpdate.isAvailableCommandsUpdate(update))
       return { type: "commands", names: commandNamesV2(update.availableCommands) };
