@@ -10,7 +10,7 @@ import { localAgentWork } from "../../test-support/agents/local-agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("the global indicator keeps owner-only transcript and stop controls across apps", async ({
+test("the global indicator hides remote transcripts but keeps stop available to the owner", async ({
   actors,
   client,
 }) => {
@@ -36,11 +36,8 @@ test("the global indicator keeps owner-only transcript and stop controls across 
     name: "Agents working",
     exact: true,
   });
-  await expect(activity.getByRole("button", { name: /^Working ·/ })).toHaveCount(0);
-  await activity.getByRole("button", { name: "Open transcript", exact: true }).click();
-  const transcript = user.page.getByRole("dialog", { name: "Agent transcript" });
-  await expect(transcript.getByText("The transcript is on another desktop")).toBeVisible();
-  await user.page.getByRole("button", { name: "Close transcript", exact: true }).click();
+  await expect(activity.getByRole("button", { name: "Stop run" })).toBeVisible();
+  await expect(activity.getByRole("button", { name: "Open transcript" })).toHaveCount(0);
 
   const member = await client(actors.member);
   await visit(member, channel.id);
@@ -89,7 +86,7 @@ test("a queued run becomes quiet without leaving a live control in the conversat
     threadId: null,
   });
   await active.click();
-  await expect(activity.getByText(/Working ·/)).toBeVisible();
+  await expect(activity.getByText(/^\d+s$/)).toBeVisible();
   await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
   await expect(active).toHaveCount(0);
   await expect(user.page.getByText("Check the release notes.", { exact: false })).toBeVisible();

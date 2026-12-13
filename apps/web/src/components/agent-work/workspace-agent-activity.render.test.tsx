@@ -12,7 +12,7 @@ test("reordering parallel work keeps each location with its own transcript and s
     id,
     label: id,
     location: <a href={`/messages?conversationId=${id}`}>{id}</a>,
-    activity: `Working in ${id}`,
+    timer: "12s",
     actions: (
       <div>
         <Button onClick={() => selected.push(`transcript:${id}`)}>Open transcript</Button>

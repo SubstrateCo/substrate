@@ -14,6 +14,7 @@ import { useState } from "react";
 import { NeedsAttention } from "../../attention/needs-attention";
 import { RequestCard } from "../../requests/request-card";
 import { InboxReceipt } from "../../turns/turn-work";
+import { useLocalTranscript } from "../../transcript/use-local-transcript";
 import { useStopTurn } from "../../turns/use-stop-turn";
 import { WorkStatusTag } from "../../work-ui";
 import { DisableProactiveAssistance, ResumeDevice, SourceControls } from "./source-controls";
@@ -254,8 +255,9 @@ export function WorkDetail({
   onSelectTurn: (id: string) => void;
   onTranscript: (id: string) => void;
 }) {
-  const { organizationId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
   const turn = entry.kind === "turn" ? entry.turn : undefined;
+  const local = useLocalTranscript(userId, organizationId, turn);
   const queue = entry.kind === "queue" ? entry.queue : undefined;
   const open = requests.filter(
     (request) => turn?.placeVisible && request.turnId === turn.id && isOpenRequest(request),
@@ -335,7 +337,7 @@ export function WorkDetail({
       <PageSheetHeader
         title="Work details"
         actions={
-          turn?.placeVisible && (
+          turn && local && (
             <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
               <FileText aria-hidden="true" />
             </IconAction>

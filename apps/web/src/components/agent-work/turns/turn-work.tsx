@@ -7,6 +7,7 @@ import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
 import { useState } from "react";
 
+import { useLocalTranscript } from "../transcript/use-local-transcript";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -85,17 +86,20 @@ export function TurnActions({
   size: "icon-xs" | "icon-sm";
 }) {
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
+  const local = useLocalTranscript(userId, organizationId, turn);
   return (
     <>
-      <IconAction
-        label="Open transcript"
-        size={size}
-        // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Stop action's touch target without enlarging desktop bylines.
-        className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-        onClick={() => onTranscript(turn.id)}
-      >
-        <FileText aria-hidden="true" />
-      </IconAction>
+      {local && (
+        <IconAction
+          label="Open transcript"
+          size={size}
+          // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Stop action's touch target without enlarging desktop bylines.
+          className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          onClick={() => onTranscript(turn.id)}
+        >
+          <FileText aria-hidden="true" />
+        </IconAction>
+      )}
       {(onStop || stopping) && (
         <ActionTooltip label="Stop run">
           <PendingButton
