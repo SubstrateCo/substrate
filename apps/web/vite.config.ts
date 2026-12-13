@@ -52,7 +52,8 @@ export default defineConfig(({ mode }) => {
         registerType: "prompt",
         injectManifest: {
           globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
-          globIgnores: ["overlay.html"],
+          // PlantUML is large and optional. Fetch it on first use, not on every PWA install.
+          globIgnores: ["overlay.html", "**/render-plantuml-*.js"],
         },
         manifest: {
           // Keep the identity previously inferred from start_url, even if the launch page changes.
