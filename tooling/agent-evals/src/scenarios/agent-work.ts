@@ -144,7 +144,7 @@ export const agentWorkScenarios: Scenario[] = [
         type: "mention",
         conversation: "website",
         replyTo: "w2",
-        text: "Ask Review colleague to check the staging answer for missing access steps. Just hand it off in this thread; don't do the review yourself or wait for its answer.",
+        text: "Ask Review colleague to check the staging answer for missing access steps. Just hand it off in this thread; don't do the review yourself or wait for its answer. They can reply here with any questions.",
       },
     ],
     async check(world, record) {
@@ -167,6 +167,11 @@ export const agentWorkScenarios: Scenario[] = [
         check(
           "inherits a bounded collaboration root",
           !!deliveries[0]?.item.collaborationRootTurnId,
+        ),
+        check(
+          "starts with a direct handoff rather than relying on inferred attention",
+          deliveries[0]?.item.sourceRef.source === "agent_message" &&
+            !deliveries[0].item.sourceRef.reason,
         ),
         check(
           "does not poll or schedule a replacement wait",

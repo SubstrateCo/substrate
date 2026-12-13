@@ -83,7 +83,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
             now!,
           ),
         )
-      : null;
+      : (trigger.resolvedPeer ?? null);
   if (author.kind === "agent" && !passive && !delegation) return [];
   const rows = yield* step(() =>
     db

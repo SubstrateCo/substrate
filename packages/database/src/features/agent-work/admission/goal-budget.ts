@@ -78,7 +78,10 @@ export const chargeStartEffect = Effect.fn("chargeStartEffect")(function* (
   const decisions =
     attempt === 1
       ? items.flatMap(({ sourceRef }) =>
-          sourceRef.source === "owner_message" && sourceRef.overhead ? [sourceRef.overhead] : [],
+          (sourceRef.source === "owner_message" || sourceRef.source === "agent_message") &&
+          sourceRef.overhead
+            ? [sourceRef.overhead]
+            : [],
         )
       : [];
   const tokens = decisions.reduce((sum, item) => sum + item.tokens, 0);

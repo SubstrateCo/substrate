@@ -11,19 +11,24 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns, agentTurnSourceMessages } from "../turns/turns.schema";
 import { liveParent } from "./activity";
 import { currentTaskScope } from "./task-scope";
-import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 
-/** Only a server-bound, live sender can pass its owner's work to a peer. */
+/** Validate the live sender at publication. A pending decision may outlast its turn. */
 export async function delegationOrigin(
   db: DatabaseExecutor,
   organizationId: string,
   actorId: string,
   turnId: string | null | undefined,
   now: Date,
+  phase: "publish" | "decision" = "publish",
 ) {
   if (!turnId) return null;
   const [sender] = await db
-    .select({ turn: agentTurns })
+    .select({
+      ownerUserId: agentTurns.ownerUserId,
+      root: agentTurns.collaborationRootTurnId,
+      goal: agentTurns.goalTurnId,
+    })
     .from(agentTurns)
     .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
     .where(
@@ -31,24 +36,31 @@ export async function delegationOrigin(
         eq(agentTurns.id, turnId),
         eq(agentTurns.organizationId, organizationId),
         eq(agentTurns.agentActorEntityId, actorId),
-        inArray(agentTurns.status, ["running", "waiting"]),
+        or(
+          and(
+            inArray(agentTurns.status, ["running", "waiting"]),
+            eq(agentTurns.leaseDeviceId, userAgents.homeDeviceId),
+            sql`${agentTurns.leaseExpiresAt} > ${now.toISOString()}::timestamptz`,
+          ),
+          phase === "decision" ? eq(agentTurns.status, "completed") : undefined,
+        ),
         eq(agentTurns.handoff, false),
-        eq(agentTurns.leaseDeviceId, userAgents.homeDeviceId),
-        sql`${agentTurns.leaseExpiresAt} > ${now.toISOString()}::timestamptz`,
+        sql`${agentTurns.interruption} is distinct from 'stop'`,
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
       ),
     );
   if (!sender) return null;
-  const rootId = sender.turn.collaborationRootTurnId ?? sender.turn.goalTurnId ?? sender.turn.id;
+  const rootId = sender.root ?? sender.goal ?? turnId;
   const [root] = await db
-    .select()
+    .select({ ownerUserId: agentTurns.ownerUserId })
     .from(agentTurns)
     .where(
       and(
         eq(agentTurns.id, rootId),
         eq(agentTurns.organizationId, organizationId),
-        eq(agentTurns.ownerUserId, sender.turn.ownerUserId),
+        eq(agentTurns.ownerUserId, sender.ownerUserId),
+        phase === "decision" ? collaborationLive(db, agentTurns.id) : undefined,
         sql`${agentTurns.interruption} is distinct from 'stop'`,
         sql`${agentTurns.collaborationState} is distinct from 'stopped'`,
       ),

@@ -3,6 +3,7 @@ import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../../errors";
+import { createRepositories } from "../../../repositories";
 import {
   agentTurns,
   agentWorkItems,
@@ -24,6 +25,7 @@ import { queryNeedsYou, needsYouKeys } from "../status/needs-you";
 import { admit } from "./admission";
 import { chargeCollaborationStart } from "./collaboration-budget";
 import { chargeTool } from "./goal-budget";
+import { claimThreadReply } from "./messages/decision";
 import { routeMessage } from "./messages/router";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -121,6 +123,141 @@ test("a same-owner handoff and callback wake exactly their targets without anoth
   const [callback] = await x.claim();
   expect(callback?.turn.userAgentId).toBe(x.agent.agentId);
   expect((await x.turnRow(callback!.turn.id)).collaborationRootTurnId).toBe(x.turnId);
+});
+
+async function exchange() {
+  const x = await fixture();
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review the draft`);
+  await x.finish(x.turnId);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  const [claim] = await x.claim();
+  const peerId = claim!.turn.id;
+  await x.run((tx) => startTurn(tx, x.identity, peerId, { attempt: 1, droppedItemIds: [] }));
+  return { ...x, peerId };
+}
+
+test("JEV routes a completed peer's question once and keeps both replies on the same budget", async () => {
+  const x = await exchange();
+  const question = await x.send(x.peer.actorId, x.peerId, "Should I include pricing?");
+  await x.finish(x.peerId);
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
+  expect(decision?.packet?.context.at(-1)?.speaker).toBe(0);
+  await decision!.complete(0);
+  await decision!.complete(0);
+  const [callback] = await x.claim();
+  expect(callback!.items).toMatchObject([
+    {
+      source: "agent_message",
+      sourceRef: {
+        messageId: question.id,
+        senderTurnId: x.peerId,
+        reason: "inferred",
+      },
+    },
+  ]);
+  expect(callback!.turn.kind).toBe("unattended");
+  await x.run((tx) =>
+    startTurn(tx, x.identity, callback!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  await x.send(x.agent.actorId, callback!.turn.id, "Yes, include enterprise plans.");
+  const answer = await claimThreadReply(f.db);
+  expect(answer?.candidateIds).toEqual([x.peer.actorId]);
+  await x.finish(callback!.turn.id);
+  await answer!.complete(0, new Date(), undefined, true);
+  expect((await x.claim())[0]?.turn.userAgentId).toBe(x.peer.agentId);
+  expect(await x.turnRow(x.turnId)).toMatchObject({
+    collaborationSteps: 2,
+    collaborationDeliveries: 3,
+  });
+});
+
+test("parallel peer results do not supersede each other while JEV is deciding", async () => {
+  const x = await fixture();
+  const third = await x.sibling("Designer");
+  await x.alice.addAgent(x.channel.id, third.agentId);
+  await x.send(
+    x.agent.actorId,
+    x.turnId,
+    `@[agent:${x.peer.actorId}] @[agent:${third.actorId}] Review the draft`,
+  );
+  await x.finish(x.turnId);
+  const claims = await x.claim();
+  const decisions = [];
+  for (const peer of [x.peer, third]) {
+    const claim = claims.find((c) => c.turn.userAgentId === peer.agentId)!;
+    await x.run((tx) =>
+      startTurn(tx, x.identity, claim.turn.id, { attempt: 1, droppedItemIds: [] }),
+    );
+    await x.send(peer.actorId, claim.turn.id, "Here are my findings.");
+    await x.finish(claim.turn.id);
+    decisions.push((await claimThreadReply(f.db))!);
+  }
+  for (const decision of decisions.reverse())
+    await decision.complete(decision.candidateIds.indexOf(x.agent.actorId));
+  const callbacks = (await x.items()).filter(
+    (item) => item.source === "agent_message" && item.userAgentId === x.agent.agentId,
+  );
+  expect(callbacks).toHaveLength(2);
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(4);
+});
+
+test("JEV cannot wake a removed teammate or a foreign agent, or route back to the sender", async () => {
+  const x = await exchange();
+  const stranger = await ownedAgent(f, "bob", "Other owner");
+  await x.bob.addAgent(x.channel.id, stranger.agentId);
+  await x.send(x.peer.actorId, x.peerId, "Other owner, review this?");
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
+  await x.alice.removeAgent(x.channel.id, x.agent.actorId);
+  await decision!.complete(0);
+  expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
+});
+
+test("JEV keeps a peer acknowledgment quiet and holds the last callback until Continue", async () => {
+  const x = await exchange();
+  await x.send(x.peer.actorId, x.peerId, "Thanks!");
+  const quiet = await claimThreadReply(f.db);
+  await quiet!.complete("none");
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(1);
+  await f.db.update(agentTurns).set({ collaborationSteps: 10 }).where(eq(agentTurns.id, x.turnId));
+  await x.send(x.peer.actorId, x.peerId, "Here are my findings.");
+  await x.finish(x.peerId);
+  await (await claimThreadReply(f.db))!.complete(0);
+  expect(await x.claim()).toHaveLength(0);
+  expect((await queryNeedsYou(f.db, x.owner)).collaborations).toMatchObject([
+    { id: x.turnId, pending: 1 },
+  ]);
+  await x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "continue"));
+  expect((await x.claim())[0]?.turn.userAgentId).toBe(x.agent.agentId);
+});
+
+test("turning off proactive assistance drops an inferred peer reply but permits an explicit one", async () => {
+  const x = await exchange();
+  await x.send(x.peer.actorId, x.peerId, "Should I include pricing?");
+  await (await claimThreadReply(f.db))!.complete(0);
+  const { agents } = await createRepositories(f.db).forOwnerSession(x.owner);
+  await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
+  await x.send(x.peer.actorId, x.peerId, "Should I check taxes too?");
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  await x.send(x.peer.actorId, x.peerId, `@[agent:${x.agent.actorId}] Please confirm.`);
+  const replies = (await x.items()).filter(
+    (item) => item.source === "agent_message" && item.userAgentId === x.agent.agentId,
+  );
+  expect(replies.map((item) => item.status).sort()).toEqual(["dropped", "pending"]);
+});
+
+test("an unavailable classifier cannot infer a peer handoff or ask a human to edit the agent's message", async () => {
+  const x = await exchange();
+  const reply = await x.send(x.peer.actorId, x.peerId, "Research, include taxes?");
+  await (await claimThreadReply(f.db))!.complete("unavailable");
+  const [stored] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, reply.id));
+  expect(stored?.needsMention).toBe(false);
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(1);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
 });
 
 test("peer tools respect the root agent's current limit and roll back rejected charges", async () => {

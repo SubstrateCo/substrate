@@ -60,7 +60,7 @@ export function discardObservations(...args: Parameters<typeof discardObservatio
 }
 
 const inferredReply = and(
-  eq(agentWorkItems.source, "owner_message"),
+  inArray(agentWorkItems.source, ["owner_message", "agent_message"]),
   sql`${agentWorkItems.sourceRef}->>'reason' = 'inferred'`,
 );
 

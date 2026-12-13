@@ -321,6 +321,7 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       source: "agent_message",
       sourceRef: {
         source: "agent_message",
+        ...(trigger.inferred && { reason: "inferred" as const, overhead: trigger.overhead }),
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,
