@@ -25,7 +25,7 @@
     "package:desktop": "bun run --filter @substrate/desktop package",
     "test:integration": "turbo run test:integration --filter=@substrate/server",
     "test:stripe-sandbox": "bun run --filter @substrate/server test:stripe-sandbox",
-    "test:e2e": "turbo run test:e2e --filter=@substrate/web",
+    "test:e2e": "bun apps/web/scripts/run-e2e.ts --",
     "test:all": "bun run test && bun run test:integration && bun run test:e2e",
     "services:up": "docker compose up -d --wait postgres mailpit s3 s3-init valkey",
     "services:test": "docker compose --profile test --profile meetings up -d --build --wait postgres-test postgres-e2e mailpit valkey s3 s3-init meeting-sfu",

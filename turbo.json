@@ -88,24 +88,23 @@
       "dependsOn": ["^e2e-transit"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!**/*.test.tsx", "!integration/**/*.spec.ts"]
     },
-    "test:e2e": {
+    "e2e-shared": {
       "dependsOn": ["^e2e-transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!e2e/**/*.spec.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/.env",
         "$TURBO_ROOT$/.env.local",
         "$TURBO_ROOT$/.env.e2e",
         "$TURBO_ROOT$/.env.e2e.local"
       ],
-      "env": [
-        "CI",
-        "E2E_RECORD_VIDEO",
-        "E2E_CAPTURE_SCREENSHOTS",
-        "E2E_SCREENSHOTS_DIR",
-        "LAYOUT_SHIFT_AUDIT_PHASE",
-        "VITE_*"
-      ],
+      "env": ["CI", "E2E_RECORD_VIDEO", "E2E_CAPTURE_SCREENSHOTS", "E2E_SCREENSHOTS_DIR", "VITE_*"]
+    },
+    "test:e2e": {
+      "dependsOn": ["e2e-shared"],
+      "inputs": ["e2e/**/*.spec.ts"],
+      "env": ["CI", "E2E_RECORD_VIDEO", "E2E_CAPTURE_SCREENSHOTS", "E2E_SCREENSHOTS_DIR", "VITE_*"],
       "passThroughEnv": [
         "PLAYWRIGHT_*",
         "E2E_DATABASE_URL",
