@@ -18,6 +18,7 @@ test("the empty pipeline cannot appear before its create action is ready", async
       page.waitForRequest(settings),
       page.goto(`/crm?workspaceId=${account.organizationId}`),
     ]);
+    expect(board.ok(), "The board loads while settings are still pending").toBe(true);
     await board.finished();
     const loading = page.getByRole("status", { name: "Loading deals", exact: true });
     const title = page.getByRole("heading", { name: "No open deals", exact: true });
