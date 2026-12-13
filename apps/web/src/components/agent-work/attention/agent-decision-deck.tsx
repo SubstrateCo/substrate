@@ -3,6 +3,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { DecisionActionTarget } from "./decision-actions-context";
+import { useAgentRailMotion, useDecisionFade } from "./deck-motion";
 import {
   adjacentDecision,
   type AgentDecisionDeck as DeckGroup,
@@ -19,6 +20,15 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { cn } from "cn";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+
+function AgentDecisionCount({ count }: { count: number }) {
+  const fade = useDecisionFade(count === 0);
+  return (
+    <span ref={fade} className="block">
+      {count ? count : <Check aria-hidden="true" className="size-3" />}
+    </span>
+  );
+}
 
 export function AgentDecisionDeck({
   groups,
@@ -51,6 +61,8 @@ export function AgentDecisionDeck({
   const next = adjacentDecision(group, selectedId, 1);
   const position = group?.entries.findIndex((entry) => entry.id === selectedId) ?? -1;
   const scroll = useRef<HTMLDivElement>(null);
+  const rail = useAgentRailMotion(groups.map((agent) => agent.id));
+  const receipt = useDecisionFade(!selected && !!group);
   useLayoutEffect(() => {
     scroll.current?.scrollTo({ top: 0 });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A page switch resets the shared scroll region, not its drafts.
@@ -60,36 +72,36 @@ export function AgentDecisionDeck({
     <div className="flex min-h-0 flex-1">
       <nav
         aria-label="Agents needing you"
-        className="flex w-14 shrink-0 flex-col gap-1 overflow-y-auto overscroll-contain border-r bg-inset p-1"
+        className="w-14 shrink-0 overflow-y-auto overscroll-contain border-r bg-inset p-1"
       >
-        {groups.map((agent) => (
-          <ActionTooltip key={agent.id} label={`${agent.name} · ${agent.entries.length}`}>
-            <Button
-              variant="ghost"
-              size="icon-touch"
-              aria-label={`${agent.name}, ${agent.entries.length} pending ${agent.entries.length === 1 ? "decision" : "decisions"}`}
-              aria-pressed={agent.id === state.agentId}
-              onClick={() => onSelectAgent(agent.id)}
-              className="relative"
-            >
-              <ActorAvatar
-                actor={{ kind: "agent", name: agent.name, avatar: avatarFor(agent.id) }}
-              />
-              <span
-                className={cn(
-                  "absolute top-0 right-0 min-w-4 rounded-full px-1 text-xs text-warning-text tabular-nums",
-                  toneFill.warning,
-                )}
-              >
-                {agent.entries.length ? (
-                  agent.entries.length
-                ) : (
-                  <Check aria-hidden="true" className="size-3" />
-                )}
-              </span>
-            </Button>
-          </ActionTooltip>
-        ))}
+        <ul ref={rail} className="relative flex flex-col gap-1">
+          {groups.map((agent) => (
+            <li key={agent.id}>
+              <ActionTooltip label={`${agent.name} · ${agent.entries.length}`}>
+                <Button
+                  variant="ghost"
+                  size="icon-touch"
+                  aria-label={`${agent.name}, ${agent.entries.length} pending ${agent.entries.length === 1 ? "decision" : "decisions"}`}
+                  aria-pressed={agent.id === state.agentId}
+                  onClick={() => onSelectAgent(agent.id)}
+                  className="relative"
+                >
+                  <ActorAvatar
+                    actor={{ kind: "agent", name: agent.name, avatar: avatarFor(agent.id) }}
+                  />
+                  <span
+                    className={cn(
+                      "absolute top-0 right-0 min-w-4 rounded-full px-1 text-xs text-warning-text tabular-nums",
+                      toneFill.warning,
+                    )}
+                  >
+                    <AgentDecisionCount count={agent.entries.length} />
+                  </span>
+                </Button>
+              </ActionTooltip>
+            </li>
+          ))}
+        </ul>
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {group && (
@@ -161,8 +173,10 @@ export function AgentDecisionDeck({
           })}
           {!selected && group && (
             <div className="grid justify-items-center gap-3 px-4 py-8" role="status">
-              <Check aria-hidden="true" className="size-5 text-success" />
-              <p className="text-sm">Done</p>
+              <span ref={receipt} className="grid justify-items-center gap-3">
+                <Check aria-hidden="true" className="size-5 text-success" />
+                <span className="text-sm">Done</span>
+              </span>
               {group.entries[0] && (
                 <Button
                   variant="outline"
