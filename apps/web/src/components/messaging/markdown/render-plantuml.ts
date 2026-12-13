@@ -1,3 +1,4 @@
+import { themedPlantUml, type DiagramTheme } from "./diagram-theme";
 import { renderToString } from "@plantuml/core";
 import * as Viz from "@viz-js/viz";
 
@@ -14,11 +15,16 @@ Object.assign(globalThis, {
   ) => fail("Diagram includes and remote resources are not supported."),
 });
 
-export function renderPlantUml(source: string, dark: boolean): Promise<string> {
+export function renderPlantUml(source: string, theme: DiagramTheme): Promise<string> {
   return new Promise((resolve, reject) => {
-    renderToString(source.split(/\r\n|\r|\n/), resolve, (message) => reject(new Error(message)), {
-      dark,
-      maxSvgSize: 4096,
-    });
+    renderToString(
+      themedPlantUml(source, theme).split(/\r\n|\r|\n/),
+      resolve,
+      (message) => reject(new Error(message)),
+      {
+        dark: false,
+        maxSvgSize: 4096,
+      },
+    );
   });
 }

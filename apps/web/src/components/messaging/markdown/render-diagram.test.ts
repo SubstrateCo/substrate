@@ -1,3 +1,5 @@
+import "@/components/test-support";
+import { waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
@@ -5,6 +7,11 @@ const started: string[] = [];
 const loaded: string[] = [];
 let finish: ((value: string) => void) | undefined;
 let fail: ((error: Error) => void) | undefined;
+await mock.module("./diagram-theme", () => ({
+  readDiagramTheme: (dark: boolean) => ({ dark, fontFamily: "Geist Variable" }),
+  diagramFont: async () => "@font-face{font-family:test}",
+}));
+Object.defineProperty(document, "fonts", { value: { load: async () => [] }, configurable: true });
 await mock.module("@/components/workspace/lazy-surfaces", () => ({
   loadMermaidRenderer: async () => {
     loaded.push("mermaid");
@@ -36,13 +43,11 @@ test("queued cancellation spends zero engine loads or layouts and a failed layou
   const second = renderDiagram("cancelled", "plantuml", false, cancelled.signal);
   const third = renderDiagram("third", "plantuml", false, new AbortController().signal);
   cancelled.abort();
-  await Promise.resolve();
-  await Promise.resolve();
-  expect(started).toEqual(["first"]);
+  await waitFor(() => expect(started).toEqual(["first"]));
   fail?.(new Error("bad syntax"));
   await rejects(first, /bad syntax/);
   await rejects(second);
-  expect(await third).toBe("data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E");
+  expect((await third).startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true);
   expect(loaded).toEqual(["mermaid", "plantuml"]);
   expect(started).toEqual(["first", "third"]);
 });
@@ -62,10 +67,14 @@ test("oversized or remote-dependent input loads no engine", async () => {
 
 test("SVG results use an encoded image URL", async () => {
   const result = renderDiagram("image", "mermaid", false, new AbortController().signal);
-  await Promise.resolve();
-  await Promise.resolve();
-  finish?.("<svg><text>A & B</text></svg>");
-  expect(await result).toBe(
-    "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3Ctext%3EA%20%26%20B%3C%2Ftext%3E%3C%2Fsvg%3E",
+  await waitFor(() => expect(started.at(-1)).toBe("image"));
+  finish?.("<svg><text>A &amp; B</text></svg>");
+  const url = await result;
+  expect(url.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true);
+  const image = new DOMParser().parseFromString(
+    decodeURIComponent(url.split(",")[1]!),
+    "image/svg+xml",
   );
+  expect(image.querySelector("text")?.textContent).toBe("A & B");
+  expect(image.querySelector("style")?.textContent).toBe("@font-face{font-family:test}");
 });
