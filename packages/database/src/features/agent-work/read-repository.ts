@@ -7,10 +7,12 @@ import type {
   OwnerCreateSubscriptionInput,
   OwnerUpdateSubscriptionInput,
   RoutineChanges,
+  CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
+import { decideCollaboration } from "./admission/collaboration";
 import {
   cancelWakeItem,
   discardItem,
@@ -78,6 +80,10 @@ export function createAgentWorkReadRepository(
     interruptedTurnId,
   });
   return {
+    async decideCollaboration(rootId: string, revision: number, action: CollaborationDecision) {
+      await decideCollaboration(db, identity, rootId, revision, action);
+      return null;
+    },
     listConversationRequests: (conversationId: string) =>
       queryConversationRequests(db, identity, conversationId),
     listNeedsYou: () => queryNeedsYou(db, identity),

@@ -11,6 +11,13 @@ export const threadContextBatchLimit = 20;
 
 const inboxSourceRefSchema = z.discriminatedUnion("source", [
   z.strictObject({
+    source: z.literal("agent_message"),
+    messageId: ref,
+    conversationId: ref,
+    threadId: ref.nullable(),
+    senderTurnId: ref,
+  }),
+  z.strictObject({
     source: z.literal("thread_context"),
     messageIds: z.array(ref).min(1).max(threadContextBatchLimit),
     targetTurnId: ref,

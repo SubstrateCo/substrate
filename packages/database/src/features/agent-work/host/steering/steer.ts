@@ -61,6 +61,8 @@ function joins(
   const ref = item.sourceRef;
   return (
     triggerRegistry[item.source].steerable &&
+    (item.collaborationRootTurnId === null ||
+      item.collaborationRootTurnId === turn.collaborationRootTurnId) &&
     (ref.source !== "thread_context" || ref.targetTurnId === turn.id) &&
     item.sessionId === turn.sessionId &&
     (item.goalTurnId === null || item.goalTurnId === (turn.goalTurnId ?? turn.id)) &&

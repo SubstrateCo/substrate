@@ -1,5 +1,6 @@
 import type {
   AgentAttentionTurnView,
+  AgentCollaborationCheckpoint,
   AgentNeedsYou,
   AgentRequestView,
   AgentStatusView,
@@ -23,6 +24,7 @@ export type AttentionEntry = EntryBase &
     | { kind: "turn"; turn: AgentAttentionTurnView; uncertainItemIds: string[] }
     | { kind: "item"; item: AgentUncertainItemView }
     | { kind: "agent"; status: AgentStatusView }
+    | { kind: "collaboration"; collaboration: AgentCollaborationCheckpoint }
   );
 
 function requestSubject(request: AgentRequestView) {
@@ -39,8 +41,16 @@ export function attentionEntries(
   data: AgentNeedsYou | undefined,
   statuses: readonly AgentStatusView[] | undefined,
 ): AttentionEntry[] {
-  const { requests, turns, items, agents } = needsYouItems(data, statuses);
+  const { requests, turns, items, agents, collaborations } = needsYouItems(data, statuses);
   const entries: AttentionEntry[] = [
+    ...collaborations.map((collaboration): AttentionEntry => ({
+      id: `collaboration:${collaboration.id}`,
+      kind: "collaboration",
+      subject: "Review paused agent collaboration",
+      group: "Recovery",
+      createdAt: collaboration.createdAt,
+      collaboration,
+    })),
     ...requests.map((request): AttentionEntry => ({
       id: `request:${request.id}`,
       kind: "request",
@@ -84,6 +94,8 @@ export function attentionEntries(
 }
 
 export function attentionAgent(entry: AttentionEntry) {
+  if (entry.kind === "collaboration")
+    return { id: entry.collaboration.userAgentId, ...entry.collaboration.agent };
   if (entry.kind === "request") return { id: entry.request.userAgentId, ...entry.request.agent };
   if (entry.kind === "turn") return { id: entry.turn.userAgentId, ...entry.turn.agent };
   if (entry.kind === "item") return { id: entry.item.userAgentId, ...entry.item.agent };

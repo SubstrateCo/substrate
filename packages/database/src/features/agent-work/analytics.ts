@@ -16,6 +16,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 function sourceMessageIds(ref: InboxSourceRef): string[] {
   switch (ref.source) {
     case "owner_message":
+    case "agent_message":
       return [ref.messageId];
     case "thread_context":
     case "subscription_event":

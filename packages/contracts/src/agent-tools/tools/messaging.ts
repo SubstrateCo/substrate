@@ -57,6 +57,16 @@ const settled = z
 
 /** What reply returns. The place is always the posted message's own conversation and thread. */
 const replyResult = z.object({
+  delegation: z
+    .array(
+      z.object({
+        actorId: id,
+        status: z.enum(["queued", "held", "refused"]),
+        remainingSteps: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .optional()
+    .describe("Agent attention requested by this message. Queued does not mean started."),
   messageId: id,
   conversationId: id,
   threadId: id.nullable(),
@@ -266,6 +276,20 @@ export const messagingTools = {
       conversationId: id,
       root: message.extend({ settled }),
       replies: page(message),
+      teammates: z
+        .array(
+          z.object({
+            actorId: id,
+            name: z.string(),
+            hasHome: z
+              .boolean()
+              .describe("A home desktop is assigned; this does not mean it is online."),
+          }),
+        )
+        .optional()
+        .describe(
+          "Your owner's enabled agents already participating here. Mention only for useful work or a result.",
+        ),
     }),
   },
   move_messages: {

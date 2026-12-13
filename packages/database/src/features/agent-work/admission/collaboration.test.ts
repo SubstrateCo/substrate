@@ -1,0 +1,335 @@
+import { sessionKeys } from "@substrate/contracts/agent-work";
+
+import { workspaceContext } from "../../../core/session/workspace";
+import { AccessDeniedError, ConflictError } from "../../../errors";
+import { agentTurns, agentWorkItems, messagingMessages, notifications } from "../../../schema";
+import { ownedAgent } from "../../../testing/agent-work/agents";
+import { hostFixture } from "../../../testing/agent-work/host";
+import { insertTurn, threadTurn } from "../../../testing/agent-work/turns";
+import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
+import { sendMessageAs } from "../../messaging/messages/messages";
+import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
+import { setWake } from "../queue/wakes";
+import { queryNeedsYou, needsYouKeys } from "../status/needs-you";
+import { chargeCollaborationStart, decideCollaboration } from "./collaboration";
+import { chargeTool } from "./goal-budget";
+import { routeMessage } from "./messages/router";
+import { expect, test } from "bun:test";
+import { and, eq, sql } from "drizzle-orm";
+
+const f = setupDatabase();
+
+async function fixture() {
+  const x = await hostFixture(f);
+  const peer = await x.sibling("Editor");
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Collaboration" });
+  for (const agent of [x.agent, peer]) await x.alice.addAgent(channel.id, agent.agentId);
+  const root = await x.alice.sendMessage(channel.id, `@[agent:${x.agent.actorId}] Review this`);
+  const [claim] = await x.claim();
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  const send = async (
+    actorId: string,
+    turnId: string | undefined,
+    body: string,
+    threadId = root.id,
+  ) =>
+    x.run(async (tx) => {
+      const identity = { ...x.owner, actorEntityId: actorId };
+      const resolved = await workspaceContext(tx, identity);
+      return sendMessageAs(
+        resolved.context,
+        identity,
+        { actor: resolved.actor, authorName: resolved.actor.name },
+        {
+          conversationId: channel.id,
+          threadId,
+          body,
+          originTurnId: turnId,
+        },
+      );
+    });
+  const finish = (turnId: string) =>
+    x.run((tx) =>
+      finishHeldTurn(tx, x.identity, turnId, {
+        attempt: 1,
+        status: "completed",
+        outcome: "replied",
+        error: null,
+        attentionReason: null,
+        interruption: null,
+        consumedItemIds: [],
+        stillQueuedItemIds: [],
+        usage: { totalTokens: 20 },
+      }),
+    );
+  return { ...x, peer, channel, root, turnId: claim!.turn.id, send, finish };
+}
+
+test("a same-owner handoff and callback wake exactly their targets without another human mention", async () => {
+  const x = await fixture();
+  const message = await x.send(
+    x.agent.actorId,
+    x.turnId,
+    `@[agent:${x.peer.actorId}] Review the change`,
+  );
+  const [stored] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, message.id));
+  await x.run((tx) =>
+    routeMessage(tx, { ...x.owner, actorEntityId: x.agent.actorId }, stored!, "channel", false),
+  );
+  const deliveries = (await x.items()).filter((item) => item.source === "agent_message");
+  expect(deliveries).toHaveLength(1);
+  expect(deliveries[0]).toMatchObject({
+    agentActorEntityId: x.peer.actorId,
+    collaborationRootTurnId: x.turnId,
+  });
+  expect(
+    await f.db.select().from(notifications).where(eq(notifications.messageId, message.id)),
+  ).toHaveLength(0);
+  await x.finish(x.turnId);
+  const [claim] = await x.claim();
+  expect(claim?.turn.kind).toBe("unattended");
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  expect((await x.turnRow(x.turnId)).collaborationSteps).toBe(1);
+  const peerTurn = await x.turnRow(claim!.turn.id);
+  expect(peerTurn.goalTurnId).toBeNull();
+  await x.run((tx) => chargeTool(tx, peerTurn.sessionId, false, false, x.turnId));
+  expect((await x.turnRow(peerTurn.id)).goalToolCalls).toBe(1);
+  expect((await x.turnRow(x.turnId)).goalToolCalls).toBe(1);
+  await x.send(x.peer.actorId, claim!.turn.id, `@[agent:${x.agent.actorId}] Review complete`);
+  await x.finish(claim!.turn.id);
+  const [callback] = await x.claim();
+  expect(callback?.turn.userAgentId).toBe(x.agent.agentId);
+  expect((await x.turnRow(callback!.turn.id)).collaborationRootTurnId).toBe(x.turnId);
+});
+
+test("missing provenance, foreign owners and quoted mentions cannot delegate work", async () => {
+  const x = await fixture();
+  const stranger = await ownedAgent(f, "bob", "Other owner");
+  await x.bob.addAgent(x.channel.id, stranger.agentId);
+  await x.send(x.agent.actorId, undefined, `@[agent:${x.peer.actorId}] No live turn`);
+  await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.peer.actorId}] Quoted\nNo request`);
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${stranger.actorId}] Foreign owner`);
+  expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(0);
+});
+
+test("concurrent branches share ten starts, retain waiting work and expose one owner checkpoint", async () => {
+  const x = await fixture();
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review`);
+  await x.finish(x.turnId);
+  await f.db.update(agentTurns).set({ collaborationSteps: 9 }).where(eq(agentTurns.id, x.turnId));
+  const otherThread = await x.alice.sendMessage(x.channel.id, "Separate thread");
+  const first = await insertTurn(f.db, x.agent, threadTurn(x.channel.id, otherThread.id));
+  const other = await insertTurn(f.db, x.peer, threadTurn(x.channel.id, otherThread.id));
+  for (const turn of [first, other])
+    await f.db
+      .update(agentTurns)
+      .set({ status: "assigned", collaborationRootTurnId: x.turnId })
+      .where(eq(agentTurns.id, turn.id));
+  const results = await Promise.all(
+    [first.id, other.id].map(async (id) =>
+      x.run(async (tx) => chargeCollaborationStart(tx, await x.turnRow(id))),
+    ),
+  );
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect((await x.turnRow(x.turnId)).collaborationSteps).toBe(10);
+  const needs = await queryNeedsYou(f.db, x.owner);
+  expect(needs.collaborations).toMatchObject([{ id: x.turnId, steps: 10 }]);
+  const keys = await f.db.execute(
+    sql`select key from (${needsYouKeys("alice", [f.orgA])}) attention`,
+  );
+  expect(keys.filter((row) => row.key === `collaboration:${x.turnId}`)).toHaveLength(1);
+  expect(
+    await rejection(
+      x.run((tx) =>
+        decideCollaboration(
+          tx,
+          { ...x.owner, actorEntityId: x.peer.actorId },
+          x.turnId,
+          0,
+          "continue",
+        ),
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  await x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "continue"));
+  expect(await x.turnRow(x.turnId)).toMatchObject({
+    collaborationSteps: 10,
+    collaborationLimit: 20,
+    collaborationRevision: 1,
+  });
+  expect(
+    await rejection(x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "continue"))),
+  ).toBeInstanceOf(ConflictError);
+});
+
+test("stop cancels the whole chain without deleting posted messages", async () => {
+  const x = await fixture();
+  const message = await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review`);
+  await f.db.update(agentTurns).set({ collaborationSteps: 10 }).where(eq(agentTurns.id, x.turnId));
+  await x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "stop"));
+  expect(await x.turnRow(x.turnId)).toMatchObject({
+    collaborationState: "stopped",
+    status: "stopping",
+    interruption: "stop",
+  });
+  expect(
+    await f.db
+      .select()
+      .from(agentWorkItems)
+      .where(and(eq(agentWorkItems.source, "agent_message"), eq(agentWorkItems.status, "pending"))),
+  ).toHaveLength(0);
+  expect(
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.id, message.id)),
+  ).toHaveLength(1);
+});
+
+test("a fresh-message ping-pong stops at ten automatic runs even as the rate bucket refills", async () => {
+  const x = await fixture();
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review`);
+  await x.finish(x.turnId);
+  let recipient = x.peer;
+  const now = Date.now();
+  for (let step = 1; step <= 10; step++) {
+    const at = new Date(now + step * 15_000);
+    const [claim] = await x.claim({}, at);
+    expect(claim?.turn.userAgentId).toBe(recipient.agentId);
+    await x.run((tx) =>
+      startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }, at),
+    );
+    const next = recipient.actorId === x.peer.actorId ? x.agent : x.peer;
+    await x.send(recipient.actorId, claim!.turn.id, `@[agent:${next.actorId}] Result ${step}`);
+    await x.finish(claim!.turn.id);
+    recipient = next;
+  }
+  expect(await x.claim({}, new Date(now + 200_000))).toHaveLength(0);
+  expect(await x.turnRow(x.turnId)).toMatchObject({ collaborationSteps: 10 });
+  const checkpoint = (await queryNeedsYou(f.db, x.owner)).collaborations;
+  expect(checkpoint).toMatchObject([{ id: x.turnId, pending: 1 }]);
+});
+
+test("removing a recipient from the conversation holds an already queued delegation", async () => {
+  const x = await fixture();
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review`);
+  await x.finish(x.turnId);
+  await x.alice.removeAgent(x.channel.id, x.peer.actorId);
+  expect(await x.claim()).toHaveLength(0);
+  expect((await x.items()).find((item) => item.source === "agent_message")?.status).toBe("pending");
+});
+
+test("deleting the original request holds a handoff in another thread", async () => {
+  const x = await fixture();
+  const elsewhere = await x.alice.sendMessage(x.channel.id, "Related work");
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review here`, elsewhere.id);
+  await x.finish(x.turnId);
+  await x.alice.deleteMessage(x.root.id);
+  expect(await x.claim()).toHaveLength(0);
+  expect((await x.items()).find((item) => item.source === "agent_message")?.status).toBe("pending");
+});
+
+test("quoted targets do not consume fan-out allowance and fresh requests stop at the queue budget", async () => {
+  const x = await fixture();
+  await x.send(x.agent.actorId, x.turnId, `\`@[agent:${x.peer.actorId}]\` is an example`);
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(0);
+  for (let index = 0; index < 34; index++)
+    await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review ${index}`);
+  expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(32);
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(32);
+  expect((await queryNeedsYou(f.db, x.owner)).collaborations).toMatchObject([
+    { id: x.turnId, pending: 32 },
+  ]);
+});
+
+test("cross-thread handoffs and self-wakes retain the same collaboration root", async () => {
+  const x = await fixture();
+  const elsewhere = await x.alice.sendMessage(x.channel.id, "Related work");
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review here`, elsewhere.id);
+  const [delegated] = (await x.items()).filter((item) => item.source === "agent_message");
+  expect(delegated?.collaborationRootTurnId).toBe(x.turnId);
+  await x.finish(x.turnId);
+  const [claim] = await x.claim();
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  const session = await x.session(
+    {
+      key: sessionKeys.thread(elsewhere.id),
+      kind: "thread",
+      origin: { conversationId: x.channel.id, threadId: elsewhere.id },
+    },
+    x.peer,
+  );
+  await x.run((tx) =>
+    setWake(tx, session, claim!.turn.id, {
+      requestId: crypto.randomUUID(),
+      note: "Check the review",
+      at: new Date(Date.now() + 120_000),
+    }),
+  );
+  expect(
+    (await x.items()).find((item) => item.source === "self_wake")?.collaborationRootTurnId,
+  ).toBe(x.turnId);
+});
+
+test("a timer queued before the first handoff cannot escape the collaboration checkpoint", async () => {
+  const x = await fixture();
+  const session = await x.session({
+    key: sessionKeys.thread(x.root.id),
+    kind: "thread",
+    origin: { conversationId: x.channel.id, threadId: x.root.id },
+  });
+  const at = new Date(Date.now() + 120_000);
+  await x.run((tx) =>
+    setWake(tx, session, x.turnId, {
+      requestId: crypto.randomUUID(),
+      note: "Check the original work",
+      at,
+    }),
+  );
+  expect(
+    (await x.items()).find((item) => item.source === "self_wake")?.collaborationRootTurnId,
+  ).toBe(x.turnId);
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review`);
+  await x.finish(x.turnId);
+  await f.db.update(agentTurns).set({ collaborationSteps: 10 }).where(eq(agentTurns.id, x.turnId));
+  expect(await x.claim({}, new Date(at.getTime() + 1_000))).toHaveLength(0);
+  expect(
+    (await x.items())
+      .filter((item) => item.status === "pending")
+      .map((item) => item.source)
+      .sort(),
+  ).toEqual(["agent_message", "self_wake"]);
+});
+
+test("parallel starts at the last step defer the loser without failing it or spending twice", async () => {
+  const x = await fixture();
+  const elsewhere = await x.alice.sendMessage(x.channel.id, "Another branch");
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] First branch`);
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Second branch`, elsewhere.id);
+  await x.finish(x.turnId);
+  await f.db.update(agentTurns).set({ collaborationSteps: 9 }).where(eq(agentTurns.id, x.turnId));
+  const claimed = await x.claim();
+  expect(claimed).toHaveLength(2);
+  const starts = await Promise.all(
+    claimed.map((claim) =>
+      x.run((tx) => startTurn(tx, x.identity, claim.turn.id, { attempt: 1, droppedItemIds: [] })),
+    ),
+  );
+  expect(starts.map((start) => start.status).sort()).toEqual(["cancelled", "running"]);
+  expect(await x.turnRow(x.turnId)).toMatchObject({ collaborationSteps: 10, goalStarts: 1 });
+  expect(
+    (await x.items()).filter(
+      (item) => item.source === "agent_message" && item.status === "pending",
+    ),
+  ).toHaveLength(1);
+});

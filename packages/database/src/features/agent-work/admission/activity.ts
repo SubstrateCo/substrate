@@ -8,6 +8,7 @@ import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step } from "../workflow";
+import { collaborationHeld, collaborationLive, liveDelegation } from "./collaboration";
 import { exhausted } from "./goal-budget";
 import { currentTaskScope } from "./task-scope";
 import {
@@ -198,6 +199,10 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
       : undefined,
   );
   return sql<"background_paused" | "source_held" | "budget_held" | null>`case
+    when not (${collaborationLive(db, agentWorkItems.collaborationRootTurnId)}) then 'source_held'
+    when ${agentWorkItems.source}<>'thread_context' and ${agentWorkItems.collaborationRootTurnId} is not null
+      and ${collaborationHeld(agentWorkItems.collaborationRootTurnId)} then 'budget_held'
+    when ${agentWorkItems.source}='agent_message' and not (${liveDelegation(db)}) then 'source_held'
     when not (${currentTaskScope(agentWorkItems.sessionId)}) then 'source_held'
     when ${inferredReply} and not ${userAgents.proactiveEnabled} then 'source_held'
     when ${requested} then null

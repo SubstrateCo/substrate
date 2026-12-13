@@ -22,6 +22,7 @@ export type AgentSessionResetReason = (typeof agentSessionResetReasons)[number];
 
 export const inboxSources = [
   "owner_message",
+  "agent_message",
   "answer",
   "approval_result",
   "routine",

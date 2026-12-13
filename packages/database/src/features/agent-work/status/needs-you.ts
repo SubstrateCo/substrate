@@ -1,8 +1,10 @@
 import {
   earliestRefresh,
+  collaborationLimits,
   type AgentAttentionTurnView,
   type AgentNeedsYou,
   type AgentUncertainItemView,
+  type AgentCollaborationCheckpoint,
 } from "@substrate/contracts/agent-work";
 
 import { actors } from "../../../core/actors/schema";
@@ -17,6 +19,16 @@ import { agentTurns } from "../turns/turns.schema";
 import { visibleAmong, workPlace } from "./status";
 import { and, desc, eq, sql } from "drizzle-orm";
 
+export const collaborationCheckpointCondition = sql`(
+  ${agentTurns.collaborationState}='active' and
+  (${agentTurns.collaborationDeliveries} >= ${collaborationLimits.deliveries} or
+    (${agentTurns.collaborationSteps} >= ${agentTurns.collaborationLimit} and exists (
+      select 1 from ${agentWorkItems} pending
+      where pending.collaboration_root_turn_id=${agentTurns.id}
+        and pending.status in ('pending','confirmed_unconsumed')
+    )))
+)`;
+
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 /** The Needs you list shows at most this many requests, turns and uncertain items. */
 const listLimit = sql.raw("100");
@@ -29,33 +41,57 @@ const sessionPlaceColumns = {
 };
 
 async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
-  return db
-    .select({
-      turn: {
-        id: agentTurns.id,
-        userAgentId: agentTurns.userAgentId,
-        sessionId: agentTurns.sessionId,
-        kind: agentTurns.kind,
-        attentionReason: agentTurns.attentionReason,
-        createdAt: agentTurns.createdAt,
-        finishedAt: agentTurns.finishedAt,
-      },
-      session: sessionPlaceColumns,
-      agent: { actorId: actors.entityId, name: userAgents.name },
-    })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .innerJoin(actors, eq(actors.entityId, agentTurns.agentActorEntityId))
-    .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
-    .where(
-      and(
-        eq(agentTurns.ownerUserId, identity.userId),
-        eq(agentTurns.organizationId, identity.organizationId),
-        eq(agentTurns.status, "needs_attention"),
-      ),
-    )
-    .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
-    .limit(100);
+  type Checkpoint = Pick<
+    AgentCollaborationCheckpoint,
+    "revision" | "steps" | "limit" | "pending" | "completed" | "reportedTokens" | "reason"
+  >;
+  const query = (checkpoint: boolean) =>
+    db
+      .select({
+        collaboration: checkpoint
+          ? sql<Checkpoint | null>`json_build_object(
+        'revision',${agentTurns.collaborationRevision},
+        'steps',${agentTurns.collaborationSteps}, 'limit',${agentTurns.collaborationLimit},
+        'pending',(select count(*) from ${agentWorkItems} i where i.collaboration_root_turn_id=${agentTurns.id}
+          and i.status in ('pending','confirmed_unconsumed')),
+        'completed',(select count(*) from ${agentTurns} child where child.collaboration_root_turn_id=${agentTurns.id}
+          and child.id<>${agentTurns.id} and child.status='completed'),
+        'reportedTokens',case when exists (
+          select 1 from ${agentTurns} child where
+            (child.id=${agentTurns.id} or child.collaboration_root_turn_id=${agentTurns.id})
+            and child.started_at is not null and
+            (child.status in ('running','waiting','stopping') or
+              (child.usage->>'totalTokens' is null and child.usage->>'inputTokens' is null and child.usage->>'outputTokens' is null))
+          ) then null else ${agentTurns.goalTokens} end,
+        'reason',case when ${agentTurns.collaborationSteps}>=${agentTurns.collaborationLimit}
+          then 'step_limit' else 'queue_limit' end)`
+          : sql<Checkpoint | null>`null`,
+        turn: {
+          id: agentTurns.id,
+          userAgentId: agentTurns.userAgentId,
+          sessionId: agentTurns.sessionId,
+          kind: agentTurns.kind,
+          attentionReason: agentTurns.attentionReason,
+          createdAt: agentTurns.createdAt,
+          finishedAt: agentTurns.finishedAt,
+        },
+        session: sessionPlaceColumns,
+        agent: { actorId: actors.entityId, name: userAgents.name },
+      })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .innerJoin(actors, eq(actors.entityId, agentTurns.agentActorEntityId))
+      .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+      .where(
+        and(
+          eq(agentTurns.ownerUserId, identity.userId),
+          eq(agentTurns.organizationId, identity.organizationId),
+          checkpoint ? collaborationCheckpointCondition : eq(agentTurns.status, "needs_attention"),
+        ),
+      )
+      .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
+      .limit(100);
+  return query(false).unionAll(query(true));
 }
 
 async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
@@ -90,7 +126,7 @@ async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
  * The keys `needsYouItems(await queryNeedsYou(...), await statusViews(...))` counts, as
  * `(organization_id, key)` rows for
  * each of the owner's organizations, in one statement whose text does not depend on the work.
- * It reads each table once and selects only IDs: the Needs you list's joins to sessions, actors
+ * It selects only IDs: the Needs you list's joins to sessions, actors
  * and user agents always match through the provenance foreign keys, and redaction changes what a
  * row shows, not whether it is listed.
  * It repeats the rules of `queryNeedsYou` and `needsYouItems`; `needs-you.test.ts` checks that
@@ -120,12 +156,20 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
         ${position(agentWorkItems)} AS position
       FROM ${agentWorkItems}
       WHERE ${owned(agentWorkItems)} AND ${agentWorkItems.status} = 'uncertain'
+    ), collaborations AS (
+      SELECT ${agentTurns.organizationId} AS organization_id, ${agentTurns.id} AS id,
+        ${agentTurns.userAgentId} AS user_agent_id, ${position(agentTurns)} AS position
+      FROM ${agentTurns}
+      WHERE ${owned(agentTurns)} AND ${collaborationCheckpointCondition}
     ), listed AS (
       SELECT organization_id, 'request:' || id::text AS key, user_agent_id
       FROM requests WHERE position <= ${listLimit}
       UNION ALL
       SELECT organization_id, 'turn:' || id::text, user_agent_id
       FROM turns WHERE position <= ${listLimit}
+      UNION ALL
+      SELECT organization_id, 'collaboration:' || id::text, user_agent_id
+      FROM collaborations WHERE position <= ${listLimit}
       UNION ALL
       SELECT organization_id, 'item:' || id::text, user_agent_id
       FROM items WHERE position <= ${listLimit} AND NOT EXISTS (
@@ -157,20 +201,35 @@ export async function queryNeedsYou(
   identity: SessionIdentity,
 ): Promise<AgentNeedsYou> {
   const now = Date.now();
-  const [requests, turns, items] = await Promise.all([
+  const [requests, work, items] = await Promise.all([
     requestViews(db, identity, answerableBy("answer")),
     attentionTurns(db, identity),
     uncertainItems(db, identity),
   ]);
+  const turns = work.filter((row) => !row.collaboration);
   const visible = await visibleAmong(
     db,
     identity,
-    [...turns, ...items].flatMap(({ session }) => [
+    [...work, ...items].flatMap(({ session }) => [
       session.originConversationId,
       session.destinationConversationId,
     ]),
   );
   return {
+    collaborations: work.flatMap(({ collaboration, session, turn, agent }) =>
+      collaboration
+        ? [
+            {
+              ...collaboration,
+              id: turn.id,
+              userAgentId: turn.userAgentId,
+              agent,
+              place: workPlace(session, "interactive", visible),
+              createdAt: turn.createdAt.toISOString(),
+            },
+          ]
+        : [],
+    ),
     requests,
     turns: turns.map(({ turn, session, agent }): AgentAttentionTurnView => ({
       id: turn.id,

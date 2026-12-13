@@ -19,10 +19,11 @@ import type {
   RequestTrigger,
   ThreadTurnFacts,
 } from "./admission";
+import { delegationOrigin } from "./collaboration";
 import { mentionedAgents, type RoutedMessage } from "./messages/addressing";
 import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 
 const passiveThread = (trigger: MessageTrigger) =>
   trigger.message.threadId !== null && !isDirectConversation(trigger.conversationKind);
@@ -69,7 +70,21 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
 ): Effect.fn.Return<Extract<AdmissionInput, { type: "message" }>[], WorkFailure> {
   const { author, message } = trigger;
   const passive = passiveThread(trigger);
-  if (author.kind === "agent" && !passive) return [];
+  const mentioned = mentionedAgents(message.body);
+  const now = author.kind === "agent" ? new Date(yield* Clock.currentTimeMillis) : null;
+  const delegation =
+    author.kind === "agent" && mentioned.size > 0
+      ? yield* step(() =>
+          delegationOrigin(
+            db,
+            trigger.organizationId,
+            author.actorEntityId,
+            message.originTurnId,
+            now!,
+          ),
+        )
+      : null;
+  if (author.kind === "agent" && !passive && !delegation) return [];
   const rows = yield* step(() =>
     db
       .select({
@@ -111,7 +126,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       ),
   );
   if (!rows.length) return [];
-  const mentioned = mentionedAgents(message.body);
   const turns =
     passive &&
     message.threadId &&
@@ -129,6 +143,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
     trigger,
     facts: {
       agent,
+      delegation,
       mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
       addressing: trigger.addressing,
       disabled: [],

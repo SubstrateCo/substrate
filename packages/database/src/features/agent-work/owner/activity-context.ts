@@ -161,7 +161,11 @@ export async function sourceFacts(
   };
   function canRead({ sourceRef: ref }: SourceItem) {
     if (ref.source === "record_event") return titles.has(ref.entityId);
-    if (ref.source === "owner_message" || ref.source === "thread_context")
+    if (
+      ref.source === "owner_message" ||
+      ref.source === "agent_message" ||
+      ref.source === "thread_context"
+    )
       return conversations.has(ref.conversationId);
     return (
       ref.source !== "subscription_event" ||
@@ -279,7 +283,9 @@ export async function activitySubjects(
   const messageIds = [
     ...visible.matchedMessages(shown).map((row) => row.messageId),
     ...shown.flatMap((item) =>
-      item.sourceRef.source === "owner_message" ? [item.sourceRef.messageId] : [],
+      item.sourceRef.source === "owner_message" || item.sourceRef.source === "agent_message"
+        ? [item.sourceRef.messageId]
+        : [],
     ),
     ...turns.flatMap((turn) => {
       const session = sessions.get(turn.sessionId);
@@ -342,7 +348,7 @@ export async function activitySubjects(
       continue;
     }
     const message =
-      ref.source === "owner_message"
+      ref.source === "owner_message" || ref.source === "agent_message"
         ? messages.find(
             (entry) =>
               entry.id === ref.messageId &&

@@ -137,6 +137,7 @@ const admitComment = Effect.fn("admitComment")(function* (
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) &&
+        !(writer.kind === "agent" && addressedAgents.has(subscription.userAgentId)) &&
         (subscription.standing || !addressedAgents.has(subscription.userAgentId)) &&
         subscriptionCovers(subscription, record) &&
         groupMatches(subscription, "comments"),
@@ -186,6 +187,7 @@ const admitSourceThreadComment = Effect.fn("admitSourceThreadComment")(function*
   const subscriptions = (yield* step(() => candidates(db, organizationId, records))).filter(
     (subscription) =>
       writerHeard(subscription, writer) &&
+      !(writer.kind === "agent" && addressedAgents.has(subscription.userAgentId)) &&
       (subscription.standing || !addressedAgents.has(subscription.userAgentId)) &&
       groupMatches(subscription, "comments"),
   );
@@ -259,6 +261,7 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) &&
+        !(writer.kind === "agent" && addressedAgents.has(subscription.userAgentId)) &&
         (subscription.scopeThreadId === null ||
           subscription.scopeThreadId === (message.threadId ?? message.id)),
     )
@@ -381,8 +384,7 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
       )),
     );
   if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
-    const directActors =
-      author.kind === "human" ? mentionedAgents(message.body) : new Set<string>();
+    const directActors = mentionedAgents(message.body);
     if (trigger.implicitActorId) directActors.add(trigger.implicitActorId);
     hints.push(
       ...(yield* admitConversationMessages(

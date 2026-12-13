@@ -487,16 +487,20 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         );
     }
     for (const executionSlot of agentSlots) {
+      const id = Bun.randomUUIDv7();
       [turn] = yield* step(() =>
         db
           .insert(agentTurns)
           .values({
+            id,
             organizationId: group.session.organizationId,
             userAgentId: group.session.userAgentId,
             agentActorEntityId: group.session.agentActorEntityId,
             ownerUserId: group.session.ownerUserId,
             sessionId: group.session.id,
             goalTurnId: batch[0]?.goalTurnId,
+            collaborationRootTurnId:
+              batch[0]?.collaborationRootTurnId ?? (group.session.kind === "memory" ? null : id),
             folderKey: folder,
             executionSlot,
             kind: interactive ? "interactive" : "unattended",

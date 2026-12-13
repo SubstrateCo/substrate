@@ -7,11 +7,15 @@ import { user } from "../../../core/authentication/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
-import { requireMessage, visibleConversations } from "../../messaging/access";
+import { requireMessage, visibleConversations, liveAgentMember } from "../../messaging/access";
 import { activeChannel } from "../../messaging/channel-record";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { joinSettler, settlerSelection } from "../../messaging/messages/settler";
-import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "../../messaging/schema";
 import { placements } from "../../messaging/sidebar/sidebar-store";
 import { messageFiles } from "../files";
 import { excerpt, iso } from "../formatting";
@@ -20,7 +24,7 @@ import { recordsOfMessages } from "../records/links";
 import { authorSelection } from "./authors";
 import { settledOf } from "./settled";
 import { findSidebarOwner } from "./sidebar";
-import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 
 export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIdentity) {
   const { db, scope } = ctx;
@@ -216,6 +220,29 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
       });
       return {
         conversationId: message.conversationId,
+        teammates: await db
+          .select({
+            actorId: actors.entityId,
+            name: userAgents.name,
+            hasHome: sql<boolean>`${userAgents.homeDeviceId} is not null`,
+          })
+          .from(actors)
+          .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+          .innerJoin(
+            messagingParticipants,
+            eq(messagingParticipants.actorEntityId, actors.entityId),
+          )
+          .where(
+            and(
+              eq(userAgents.userId, identity.userId),
+              eq(actors.organizationId, scope.organizationId),
+              eq(userAgents.enabled, true),
+              isNull(userAgents.deletedAt),
+              liveAgentMember(message.conversationId),
+            ),
+          )
+          .orderBy(userAgents.name, actors.entityId)
+          .limit(32),
         root: { ...format(root), settled: settledOf(rootRow) },
         replies: p.page(rows.map(format)),
       };

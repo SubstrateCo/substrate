@@ -11,6 +11,7 @@ import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { failWork, runWorkflow, step } from "../workflow";
+import { chargeCollaborationTool } from "./collaboration";
 import { and, eq, lt, sql, type SQLWrapper } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -28,7 +29,11 @@ export const goalLimits = {
 export function compatibleGoalItems(items: ItemRow[]) {
   const first = items.find((item) => item.lane === "owner") ?? items[0];
   if (!first) return [];
-  return items.filter((item) => item.goalTurnId === first.goalTurnId);
+  return items.filter(
+    (item) =>
+      item.goalTurnId === first.goalTurnId &&
+      item.collaborationRootTurnId === first.collaborationRootTurnId,
+  );
 }
 
 function currentGoal(sessionId: SQLWrapper) {
@@ -128,7 +133,8 @@ export const chargeStartEffect = Effect.fn("chargeStartEffect")(function* (
 
 export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
   db: DatabaseExecutor,
-  turn: Pick<typeof agentTurns.$inferSelect, "id" | "goalTurnId" | "startedAt" | "status">,
+  turn: Pick<typeof agentTurns.$inferSelect, "id" | "goalTurnId" | "startedAt" | "status"> &
+    Partial<Pick<typeof agentTurns.$inferSelect, "collaborationRootTurnId">>,
   now: Date,
   usage: Usage | null,
 ) {
@@ -142,7 +148,11 @@ export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
         goalTokens: sql`least(${goalLimits.tokens},${agentTurns.goalTokens}::bigint+${Math.max(0, Math.ceil(tokens))})`,
         goalElapsedMs: sql`least(${goalLimits.elapsedMs},${agentTurns.goalElapsedMs}::bigint+${elapsed})`,
       })
-      .where(eq(agentTurns.id, turn.goalTurnId ?? turn.id)),
+      .where(
+        sql`(${agentTurns.id}=${turn.goalTurnId ?? turn.id} or
+          (${agentTurns.id}=${turn.collaborationRootTurnId ?? turn.goalTurnId ?? turn.id}
+            and ${agentTurns.collaborationState}='active'))`,
+      ),
   );
 });
 
@@ -151,6 +161,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   sessionId: string,
   proposal: boolean,
   report: boolean,
+  collaborationRootId?: string,
 ) {
   const [spent] = yield* step(() =>
     db
@@ -191,6 +202,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   );
   if (!spent)
     return yield* failWork(new ValidationError("This goal has reached its automatic work limit."));
+  if (collaborationRootId) yield* step(() => chargeCollaborationTool(db, collaborationRootId));
   if (!report) return;
   const [reserved] = yield* step(() =>
     db
