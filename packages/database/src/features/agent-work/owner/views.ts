@@ -36,7 +36,6 @@ import { turnRequestAnchors, turnSourceMessages } from "../turns/turn-sources";
 import { agentTurns } from "../turns/turns.schema";
 import { activitySubjects, queueBlocker, sourceFacts } from "./activity-context";
 import { executionWarnings, heldReplies } from "./execution-limits";
-import { currentRecipientPrompt } from "./recipients";
 import {
   and,
   asc,
@@ -656,25 +655,9 @@ export async function conversationWork(
   conversationId: string,
 ): Promise<AgentConversationWorkView> {
   const { db } = ctx;
-  const prompts = db
-    .select({ id: messagingMessages.id })
-    .from(messagingMessages)
-    .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-    .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .where(
-      and(
-        eq(messagingMessages.conversationId, conversationId),
-        or(eq(actors.userId, identity.userId), eq(userAgents.userId, identity.userId)),
-        eq(messagingMessages.authorOrganizationId, identity.organizationId),
-        currentRecipientPrompt(),
-      ),
-    )
-    .orderBy(desc(messagingMessages.createdAt))
-    .limit(20);
   const held = heldReplies(db, conversationId).as("held_replies");
   const [conversation] = await db
     .select({
-      needsMentionMessageIds: sql<string[]>`to_json(array${prompts})`,
       held: sql<
         Awaited<ReturnType<typeof heldReplies>>
       >`array_to_json(array(select row_to_json(held_replies) from ${held}))`,
@@ -682,7 +665,6 @@ export async function conversationWork(
     .from(messagingConversations)
     .where(and(eq(messagingConversations.id, conversationId), visibleConversations(db, identity)));
   if (!conversation) throw new AccessDeniedError();
-  const { needsMentionMessageIds } = conversation;
   const executionLimits = conversation.held.length
     ? executionWarnings(identity, conversation.held)
     : undefined;
@@ -706,7 +688,6 @@ export async function conversationWork(
   if (!ids.length)
     return {
       conversationId,
-      needsMentionMessageIds,
       executionLimits,
       sessions: [],
       turns: [],
@@ -755,7 +736,6 @@ export async function conversationWork(
   const visible = await sourceFacts(db, identity, rows, [...items, ...inputs], opened);
   return {
     conversationId,
-    needsMentionMessageIds,
     executionLimits,
     sessions: rows.map((session) => sessionView(session, visible(session))),
     turns: await turnViews(ctx, identity, turns, sessions, visible, inputs),

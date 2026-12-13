@@ -39,9 +39,7 @@ flowchart TD
   Focus -->|Ambiguous| Model["One Jev decision"]
   Focus -->|No candidate or acknowledgment| Quiet
   Model -->|Nobody| Quiet["No implicit wake"]
-  Model -->|Unclear or unavailable| Ask["Ask the sender under the original message"]
-  Ask -->|Choose recipients| Policy
-  Ask -->|Nobody| Quiet
+  Model -->|Unclear or unavailable| Quiet
   Model -->|Selected recipients| Policy
   Address -->|No| Policy["Common admission and current settings"]
   Policy -->|Held or skipped| Wait["Wait or finish quietly"]
@@ -64,7 +62,7 @@ An agent can ask another agent for help with an explicit `@mention`. The server 
 - **Same owner:** A live sender can delegate directly. Both agents share a collaboration checkpoint. Jev can infer follow-ups between agents already working together in that thread.
 - **Different owners:** In a channel or group in the same workspace, the recipient must be enabled, have proactive assistance on, and already have an active automatic follow for that exact thread. The recipient's owner must be able to read the conversation. A plain name, quoted mention, or channel watch alone does not qualify. An independent standing instruction can still apply under its own rules.
 
-An explicit mention starts the exchange. For an unmentioned callback, the sender's current turn must have actually received a peer subscription input from that agent in this thread. Both automatic follows must still be active. Jev must classify the reply as a continuation. A shared channel, a historical reply or a new assignment is insufficient. Only the hop count crosses owners, never the sender's goal, permissions or approvals. A failed explicit handoff is shown to the sending agent's owner, without exposing the other owner's work.
+An explicit mention starts the exchange. For an unmentioned callback, the sender's current turn must have actually received a peer subscription input from that agent in this thread. Both automatic follows must still be active. Jev must classify the reply as a continuation. A shared channel, a historical reply or a new assignment is insufficient. Only the hop count crosses owners, never the sender's goal, permissions or approvals. An unauthorized handoff stays quiet.
 
 For example, if Substrate Engineer asks `@Chief` to review findings, Chief receives a subscription event, not an owner instruction. Chief runs on its own home computer with its own limits and permissions. If the reply requires approval, Chief's owner must approve the exact message. An approved `@Substrate Engineer` reply can trigger the return trip even after Chief's turn ends, provided the same checks pass in reverse.
 
@@ -100,7 +98,7 @@ Jev receives candidate names, owner labels, relationship to the sender, availabi
 
 Consecutive fragments from one sender and origin in a two-second window can share a decision. Keep the original message IDs. A targeted resend of the same answer can supersede an earlier decision. “Actually, don't” can withdraw an immediately preceding undecided request from that sender. It does not stop running work. An independent speaker does not cancel the request. A turn can only be steered if compatible with the session and goal.
 
-The server rechecks membership, visibility, billing and freshness after the call. A clear “nobody” does not trigger automatic follows. An unresolved human input shows a private recipient choice under the message. The sender can choose an agent, both agents in a pair, or nobody. Claim the original message once and deliver all selected inputs in one transaction. A failed selection rolls back; never repost the message. Editing, deleting or superseding the reply hides the prompt. Addressing an owner reply is interactive even when background activity is paused.
+The server rechecks membership, visibility, billing and freshness after the call. Route only to confidently identified, authorized recipients. Uncertainty, a timeout or a gateway failure causes no wake, fallback or prompt. A clear “nobody” does not trigger automatic follows. The sender can still explicitly mention an agent. Addressing an owner reply is interactive even when background activity is paused.
 
 The [Effect worker](../apps/server/src/v1/agent-work/thread-decisions.ts) wakes after the message commits. It claims a 30-second lease, then calls the Vercel AI SDK outside the transaction. After eight seconds it aborts the model request and resolves without a recipient. A recovery scan picks up abandoned leases. Replies older than five minutes expire without inference.
 
@@ -134,7 +132,7 @@ Memory reflection keeps its isolated session, local store and cursor. Weekly sub
 
 - [Trigger registry](../packages/contracts/src/agent-work/triggers/registry.ts): source, lane, mode, steering and turn eligibility.
 - [Admission](../packages/database/src/features/agent-work/admission/admission.ts) and [delivery checks](../packages/database/src/features/agent-work/admission/activity.ts): server policy and handoff to the existing queue.
-- [Conversational focus](../packages/database/src/features/agent-work/admission/messages/focus.ts), [addressing](../packages/database/src/features/agent-work/admission/messages/addressing.ts) and [clarification](../packages/database/src/features/agent-work/owner/recipients.ts): recipient evidence, selection and delivery.
+- [Conversational focus](../packages/database/src/features/agent-work/admission/messages/focus.ts) and [addressing](../packages/database/src/features/agent-work/admission/messages/addressing.ts): recipient evidence and selection.
 - [Thread decisions](../packages/database/src/features/agent-work/admission/messages/decision.ts) and [Gateway adapter](../apps/server/src/v1/agent-work/decision-gateway.ts): evidence, revalidation and model boundary.
 - [Tool policy](../packages/database/src/features/mcp/execution/tool-policy.ts): product action decisions.
 

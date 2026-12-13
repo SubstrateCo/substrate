@@ -164,7 +164,6 @@ export interface AgentExecutionLimit {
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */
 export interface AgentConversationWorkView {
   executionLimits?: AgentExecutionLimit[];
-  needsMentionMessageIds?: string[];
   conversationId: string;
   /** Sessions that come from or post to this conversation. */
   sessions: AgentWorkSessionView[];

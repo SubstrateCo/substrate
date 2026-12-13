@@ -66,7 +66,7 @@ export interface AnalyticsEventProperties {
     source_message_ids: string[];
     candidate_actor_ids: string[];
     selected_actor_ids: string[];
-    disposition: "stale" | "quiet" | "admitted" | "needs_mention";
+    disposition: "stale" | "quiet" | "admitted";
     model: string;
     decision: "selected" | "multiple" | "none" | "uncertain" | "unavailable" | "timeout";
     duration_ms: number;

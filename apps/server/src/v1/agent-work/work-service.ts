@@ -40,11 +40,6 @@ export function createWorkService({
 }) {
   const repository = (scope: WorkspaceScope): Repository => scope.repositories.agentWork;
   return {
-    clarifyRecipients(this: void, scope: WorkspaceScope, messageId: string, actorIds: string[]) {
-      return serviceResult(async () =>
-        publish(await repository(scope).clarifyRecipients(messageId, actorIds)),
-      );
-    },
     decideCollaboration(
       this: void,
       scope: WorkspaceScope,

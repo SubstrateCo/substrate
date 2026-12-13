@@ -1,5 +1,5 @@
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
-import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { actors } from "../../../../core/actors/schema";
@@ -257,8 +257,7 @@ type ConversationRoute =
       actors: ReadonlySet<string>;
       continuation?: boolean;
       peerMentions?: ReadonlySet<string>;
-    }
-  | { kind: "fallback"; actor: string };
+    };
 
 export const admitConversationMessages = Effect.fn("admitConversationMessages")(function* (
   db: DatabaseExecutor,
@@ -274,8 +273,6 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
       switch (route.kind) {
         case "ambient":
           return subscription.automaticSlot === null;
-        case "fallback":
-          return route.actor === subscription.agentActorEntityId;
         case "direct":
           return route.actors.has(subscription.agentActorEntityId);
         case "observe":
@@ -417,7 +414,7 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     effectsFor(db).threadDecisionDue();
     return hints;
   }
-  if (trigger.addressing) return yield* requestRecipient(db, message, scope);
+  if (trigger.addressing) return hints;
   const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
   if (conversationKind === "discussion")
     hints.push(...(yield* admitComment(db, scope.organizationId, message, writer, addressed)));
@@ -431,43 +428,20 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
         addressed,
       )),
     );
-  if (conversationKind === "channel" || conversationKind === "group") {
+  if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
     const directActors = mentionedAgents(message.body);
     if (trigger.implicitActorId) directActors.add(trigger.implicitActorId);
-    if (subscribed)
-      hints.push(
-        ...(yield* admitConversationMessages(
-          db,
-          [message],
-          writer,
-          addressed,
-          directActors.size
-            ? { kind: "direct", actors: directActors, peerMentions }
-            : { kind: ambient ? "ambient" : "observe" },
-        )),
-      );
-    if (directActors.size && !addressed.size && !hints.length)
-      return yield* requestRecipient(db, message, scope);
+    hints.push(
+      ...(yield* admitConversationMessages(
+        db,
+        [message],
+        writer,
+        addressed,
+        directActors.size
+          ? { kind: "direct", actors: directActors, peerMentions }
+          : { kind: ambient ? "ambient" : "observe" },
+      )),
+    );
   }
   return hints;
-});
-
-const requestRecipient = Effect.fn("requestRecipient")(function* (
-  db: DatabaseExecutor,
-  message: Message,
-  scope: SessionIdentity,
-) {
-  yield* step(() =>
-    db
-      .update(messagingMessages)
-      .set({ needsMention: true })
-      .where(eq(messagingMessages.id, message.id)),
-  );
-  return [
-    {
-      audience: realtimeKeys.user(scope.userId),
-      domain: "agent-work",
-      workOrganizationId: scope.organizationId,
-    },
-  ] satisfies RealtimeHint[];
 });

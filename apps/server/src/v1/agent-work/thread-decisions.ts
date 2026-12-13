@@ -43,11 +43,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
       result && "continuation" in result ? result.continuation : false,
     ),
   );
-  if (
-    committed.result === "needs_mention" ||
-    result?.decision === "timeout" ||
-    result?.decision === "unavailable"
-  ) {
+  if (committed.result === "quiet" && result?.decision !== "none") {
     // Railway diagnostics must never include message text, candidate names or provider payloads.
     console.info("Thread routing decision", {
       messageId: claim.messageId,

@@ -185,11 +185,10 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect((await deliveries(sent.id)).map((item) => item.userAgentId)).toEqual([editor.agentId]);
   });
 
-  test("uncertainty prompts for a mention and an unrelated note stays quiet without hiding it", async () => {
+  test("uncertainty stays quiet without asking for a recipient", async () => {
     const { x, channel, send, addEditor, deliveries } = await thread();
     await addEditor();
     const owner = await ownerAgentWork(f.db, x.owner);
-    const prompts = async () => (await owner.conversationWork(channel.id)).needsMentionMessageIds;
     const unclear = await send("Can you do that?");
     const events: AnalyticsEffect[] = [];
     await Effect.runPromise(work(mockDecision("uncertain"), events));
@@ -201,7 +200,7 @@ describe("owner reply through the server queue and AI SDK", () => {
         properties: {
           decision: "uncertain",
           source_message_id: unclear.id,
-          disposition: "needs_mention",
+          disposition: "quiet",
           input_tokens: 10,
           output_tokens: 0,
           usage_complete: true,
@@ -209,11 +208,10 @@ describe("owner reply through the server queue and AI SDK", () => {
       },
     ]);
     expect(JSON.stringify(events)).not.toContain("Can you do that?");
-    expect(await prompts()).toEqual([unclear.id]);
+    expect(await owner.conversationWork(channel.id)).not.toHaveProperty("needsMentionMessageIds");
     expect(await deliveries(unclear.id)).toEqual([]);
     const none = await send("Note to self");
     await Effect.runPromise(work(mockDecision("none")));
-    expect(await prompts()).toEqual([unclear.id]);
     expect(await deliveries(none.id)).toEqual([]);
   });
 
@@ -297,7 +295,7 @@ describe("owner reply through the server queue and AI SDK", () => {
   });
 
   test("a gateway outage cannot broadcast an ambiguous request to multiple follows", async () => {
-    const { x, editor, send, deliveries, addEditor, channel } = await thread();
+    const { x, editor, send, deliveries, addEditor } = await thread();
     await addEditor();
     await send(`@[agent:${x.agent.actorId}] @[agent:${editor.actorId}] watch this`);
     const message = await send("Can you review this?");
@@ -306,11 +304,9 @@ describe("owner reply through the server queue and AI SDK", () => {
     });
     await Effect.runPromise(work(model));
     expect(await deliveries(message.id)).toEqual([]);
-    const owner = await ownerAgentWork(f.db, x.owner);
-    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([message.id]);
   });
 
-  test("a gateway outage leaves a teammate reply on its normal subscription delay", async () => {
+  test("a gateway outage cannot turn a plain name into a subscription wake", async () => {
     const { x, channel, root, send, deliveries } = await thread();
     await send(`@[agent:${x.agent.actorId}] Keep watching`);
     const reply = await x.bob.sendMessage(channel.id, "Planner, can you check?", root.id);
@@ -319,13 +315,11 @@ describe("owner reply through the server queue and AI SDK", () => {
     });
     await Effect.runPromise(work(model));
     expect(model.calls).toHaveLength(1);
-    const items = await deliveries(reply.id);
-    expect(items).toMatchObject([{ source: "subscription_event", userAgentId: x.agent.agentId }]);
-    expect(items[0]!.availableAt.getTime()).toBeGreaterThan(Date.now());
+    expect(await deliveries(reply.id)).toEqual([]);
   });
 
   test("invalid selection and revoked eligibility never fall through to a follow", async () => {
-    const { x, channel, editor, send, deliveries, addEditor } = await thread();
+    const { x, editor, send, deliveries, addEditor } = await thread();
     await addEditor();
     await send(`@[agent:${editor.actorId}] Keep watching`);
     const invalid = await send("Which one?");
@@ -344,11 +338,6 @@ describe("owner reply through the server queue and AI SDK", () => {
     await Effect.runPromise(work(valid));
     expect(valid.calls).toHaveLength(1);
     expect(await deliveries(changed.id)).toEqual([]);
-    const owner = await ownerAgentWork(f.db, x.owner);
-    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([
-      changed.id,
-      invalid.id,
-    ]);
     const blocked = await send("Still there?");
     await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, editor.agentId));
     await Effect.runPromise(work(valid));
@@ -411,7 +400,7 @@ describe("owner reply through the server queue and AI SDK", () => {
   });
 
   test("a stalled decision is aborted at eight seconds and cannot be replayed after lease expiry", async () => {
-    const { x, channel, send, deliveries, addEditor } = await thread();
+    const { send, deliveries, addEditor } = await thread();
     await addEditor();
     const reply = await send("Please finish");
     await using clock = await effectClock(Date.now());
@@ -429,6 +418,7 @@ describe("owner reply through the server queue and AI SDK", () => {
         event: "agent_gateway_decision",
         properties: {
           decision: "timeout",
+          disposition: "quiet",
           duration_ms: 8000,
           input_tokens: null,
           output_tokens: null,
@@ -441,7 +431,5 @@ describe("owner reply through the server queue and AI SDK", () => {
     await clock.run(work(retry));
     expect(retry.calls).toHaveLength(0);
     expect(await deliveries(reply.id)).toEqual([]);
-    const owner = await ownerAgentWork(f.db, x.owner);
-    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([reply.id]);
   });
 });

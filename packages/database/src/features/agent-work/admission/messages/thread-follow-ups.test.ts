@@ -1,18 +1,12 @@
 import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
-import { AccessDeniedError, ConflictError } from "../../../../errors";
 import { createRepositories } from "../../../../repositories";
 import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../../schema";
-import {
-  agentWorkFixture,
-  hostWork,
-  ownerAgentWork,
-} from "../../../../testing/agent-work/agent-work";
+import { agentWorkFixture, hostWork } from "../../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
-import { rejection } from "../../../../testing/rejection";
 import { createMessagingService } from "../../../messaging/service";
 import { reportSteer, steerTurn } from "../../host/steering/steer";
 import { claimThreadReply } from "./decision";
@@ -36,7 +30,6 @@ async function council(size = 2) {
       }).sendMessage(channel.id, "Ready", root.id),
     );
   }
-  const owner = await ownerAgentWork(f.db, x.owner);
   return {
     ...x,
     channel,
@@ -44,7 +37,6 @@ async function council(size = 2) {
     target: messages[1]!,
     send: (body: string, target?: string) =>
       x.alice.sendMessage(channel.id, body, root.id, crypto.randomUUID(), [], target),
-    prompts: async () => (await owner.conversationWork(channel.id)).needsMentionMessageIds,
   };
 }
 
@@ -98,29 +90,17 @@ test("an unrelated unhomed agent does not block a named recipient or become its 
   const next = await claimThreadReply(f.db);
   await next!.complete(next!.packet!.agents.indexOf("Research"));
   expect(await messageWakes(unavailable.id)).toEqual([]);
-  expect(await x.prompts()).toEqual([unavailable.id]);
 });
 
-test("a sender can dismiss a prompt without activating a follow", async () => {
-  const x = await council();
-  const input = await x.send("Which one?");
-  await (await claimThreadReply(f.db))!.complete(null);
-  const owner = await ownerAgentWork(f.db, x.owner);
-  await owner.clarifyRecipients(input.id, []);
-  expect(await x.prompts()).toEqual([]);
-  expect(await messageWakes(input.id)).toEqual([]);
-});
-
-test("a targeted retry supersedes an old prompt even on another desktop", async () => {
+test("an explicit mention after an uncertain reply wakes only the named agent once", async () => {
   const x = await council();
   const input = await x.send("Can you do it?");
-  await (await claimThreadReply(f.db))!.complete(null);
-  await x.send(`@[agent:${x.agent.actorId}]`);
-  const owner = await ownerAgentWork(f.db, x.owner);
-  expect(await rejection(owner.clarifyRecipients(input.id, [x.agent.actorId]))).toBeInstanceOf(
-    ConflictError,
-  );
+  const result = await (await claimThreadReply(f.db))!.complete(null);
+  expect(result.result).toBe("quiet");
+  expect(result.hints).toEqual([]);
+  const mention = await x.send(`@[agent:${x.agent.actorId}]`);
   expect(await messageWakes(input.id)).toEqual([]);
+  expect(await messageWakes(mention.id)).toMatchObject([{ userAgentId: x.agent.agentId }]);
 });
 
 test("a correction can withdraw a pending request before a decision returns", async () => {
@@ -151,30 +131,6 @@ test("joint focus survives replies by both assignees and preserves the end of a 
   expect(await ownerMessages(input.id)).toHaveLength(2);
 });
 
-test("only the sender can clarify an unresolved input, once, with the original source", async () => {
-  const x = await council();
-  const reply = await x.send("Can you finish it?");
-  await (await claimThreadReply(f.db))!.complete(null);
-  await x.bob.sendMessage(x.channel.id, "I can help", x.root.id);
-  expect(await x.prompts()).toEqual([reply.id]);
-  const bob = await ownerAgentWork(f.db, { ...x.owner, userId: "bob" });
-  const owner = await ownerAgentWork(f.db, x.owner);
-  const ids = [x.agent.actorId, x.target.authorActorEntityId];
-  expect(await rejection(bob.clarifyRecipients(reply.id, []))).toBeInstanceOf(ConflictError);
-  expect(await rejection(owner.clarifyRecipients(reply.id, [crypto.randomUUID()]))).toBeInstanceOf(
-    AccessDeniedError,
-  );
-  const attempts = await Promise.allSettled([
-    owner.clarifyRecipients(reply.id, ids),
-    owner.clarifyRecipients(reply.id, ids),
-  ]);
-  expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
-  expect((await ownerMessages(reply.id)).map((item) => item.agentActorEntityId).sort()).toEqual(
-    ids.sort(),
-  );
-  expect(await x.prompts()).toEqual([]);
-});
-
 test("disabling proactive assistance drops only inferred replies and rechecks in-flight decisions", async () => {
   const x = await council();
   const first = await x.send("Revise");
@@ -193,10 +149,9 @@ test("disabling proactive assistance drops only inferred replies and rechecks in
   expect(await messageWakes(first.id)).toMatchObject([{ status: "dropped" }]);
   expect(await messageWakes(direct.id)).toMatchObject([{ status: "pending" }]);
   expect(await messageWakes(next.id)).toEqual([]);
-  expect(await x.prompts()).toContain(next.id);
 });
 
-test("a decision that ages out in flight prompts once without delivery or another assessment", async () => {
+test("a decision that ages out in flight stays quiet without another assessment", async () => {
   const x = await council();
   const reply = await x.send("Revise");
   const start = Date.now();
@@ -205,7 +160,6 @@ test("a decision that ages out in flight prompts once without delivery or anothe
   const finished = new Date(start + 301_000);
   await claim!.complete(0, finished);
   expect(await messageWakes(reply.id)).toEqual([]);
-  expect(await x.prompts()).toEqual([reply.id]);
   expect(await claimThreadReply(f.db, new Date(start + 330_000))).toBeUndefined();
 });
 
@@ -305,16 +259,15 @@ test("a large thread counts authors outside the bounded evidence window", async 
   expect(await messageWakes(reply.id)).toHaveLength(1);
 });
 
-test("blocked participants prompt before scheduling and when eligibility changes before claim", async () => {
+test("blocked participants stay quiet before scheduling and when eligibility changes before claim", async () => {
   const x = await council();
   const pending = await x.send("Revise");
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));
   const claim = await claimThreadReply(f.db);
   expect(claim?.packet).toBeUndefined();
   await claim!.complete(null);
-  expect(await x.prompts()).toEqual([pending.id]);
+  expect(await messageWakes(pending.id)).toEqual([]);
   const blocked = await x.send("Revise again");
-  expect(await x.prompts()).toEqual([blocked.id, pending.id]);
   expect(await claimThreadReply(f.db)).toBeUndefined();
   expect(await messageWakes(blocked.id)).toEqual([]);
 });
@@ -421,8 +374,6 @@ test("two agent authors: one decision for the reply, no early work, no stale or 
     .where(eq(userAgents.id, second.agentId));
   await oldHome!.complete(oldHome!.packet!.agents.indexOf("Editor"));
   expect(await messageWakes(moved.id)).toEqual([]);
-  const owner = await ownerAgentWork(f.db, x.owner);
-  expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([moved.id]);
   await f.db
     .update(userAgents)
     .set({ homeDeviceId: second.device.id })

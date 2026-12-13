@@ -1,5 +1,3 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
-
 import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../../core/effects";
@@ -297,14 +295,8 @@ const completeReply = Effect.fn("completeReply")(function* (
     );
     const peer = trigger.author.kind === "agent";
     const ambient = selected === "none";
-    const fallback =
-      !peer &&
-      selected === "unavailable" &&
-      agents.length === 1 &&
-      namesAgent(packet.reply, agents[0]!.name);
     if (
       ambient ||
-      fallback ||
       (targets.length &&
         (!peer || continuation || targets.every((agent) => agent.ownerUserId === owner)) &&
         targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
@@ -327,14 +319,11 @@ const completeReply = Effect.fn("completeReply")(function* (
       });
       const { hints, suppressFollows: addressedAgents } = yield* admitEffect(tx, inputs, finished);
       const observe = peer || ambient;
-      if (observe || fallback || others.size) {
+      if (observe || others.size) {
         const writer = {
           actorEntityId: trigger.message.authorActorEntityId,
           kind: trigger.author.kind,
         };
-        const route = fallback
-          ? { kind: "fallback" as const, actor: agents[0]!.actorId }
-          : { kind: peer ? ("observe" as const) : ("ambient" as const) };
         hints.push(
           ...(yield* admitConversationMessages(
             tx,
@@ -348,26 +337,13 @@ const completeReply = Effect.fn("completeReply")(function* (
                   continuation,
                   peerMentions: peer ? others : undefined,
                 }
-              : route,
+              : { kind: peer ? "observe" : "ambient" },
           )),
         );
       }
       for (const hint of hints) effectsFor(tx).hint(hint);
       if (hints.length) return "admitted" as const;
-      if (ambient) return "quiet" as const;
     }
   }
-  if (before.trigger.author.kind === "agent") return "quiet" as const;
-  yield* step(() =>
-    tx
-      .update(messagingMessages)
-      .set({ needsMention: true })
-      .where(eq(messagingMessages.id, messageId)),
-  );
-  effectsFor(tx).hint({
-    audience: realtimeKeys.user(before.owner),
-    domain: "agent-work",
-    workOrganizationId: before.trigger.organizationId,
-  });
-  return "needs_mention" as const;
+  return "quiet" as const;
 });
