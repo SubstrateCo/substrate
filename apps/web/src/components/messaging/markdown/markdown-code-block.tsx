@@ -130,11 +130,12 @@ export function MarkdownCodeBlock({
       {(!language || showSource) && <CodeBlockContent>{code}</CodeBlockContent>}
     </CodeBlock>
   );
-  return language ? (
-    <div data-slot="markdown-diagram" className="w-fit max-w-full">
+  return (
+    <div
+      data-slot={language ? "markdown-diagram" : "markdown-code-block"}
+      className="mx-auto w-fit min-w-0 max-w-full"
+    >
       {block}
     </div>
-  ) : (
-    block
   );
 }
