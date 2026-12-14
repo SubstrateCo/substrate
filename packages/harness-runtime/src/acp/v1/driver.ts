@@ -8,11 +8,12 @@ import type {
   AcpDriverConnection,
   AcpDriverHandlers,
   AcpInitializeOutcome,
-  AcpPromptResult,
   AcpSessionSetup,
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
+import { promptResult } from "../events.ts";
+import { permissionRequest } from "../requests/permission-request.ts";
 import { native, requestError, unsupportedVersion } from "../requests/request-errors.ts";
 import { childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
 import {
@@ -22,7 +23,7 @@ import {
   openCodeChildUpdate,
   type OpenCodeChildUpdate,
 } from "./opencode-children.ts";
-import { elicitationRequestV1, permissionRequestV1 } from "./requests.ts";
+import { elicitationRequestV1 } from "./requests.ts";
 import { SessionTurnsV1 } from "./turns.ts";
 import {
   client,
@@ -34,7 +35,6 @@ import {
   type ClientConnection,
   type InitializeResponse,
   type NewSessionRequest,
-  type PromptResponse,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk/unstable";
 import { Effect } from "effect";
@@ -95,22 +95,6 @@ function setupV1(setup: AcpSessionSetup): NewSessionRequest {
         : { configId: id, value: value.value },
     );
   return request;
-}
-
-function promptResult(response: PromptResponse): AcpPromptResult {
-  const result: AcpPromptResult = { stopReason: response.stopReason };
-  const usage = response.usage;
-  if (usage) {
-    result.usage = {
-      totalTokens: usage.totalTokens,
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-    };
-    if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
-    if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
-    if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
-  }
-  return result;
 }
 
 class Sessions extends DriverSessions<SessionUpdate> {
@@ -396,7 +380,7 @@ async function initialize(
       sessions.update(params.sessionId, params.update);
     })
     .onRequest("session/request_permission", ({ params, signal: request }) =>
-      sessions.associations.request(permissionRequestV1(params), request, handlers),
+      sessions.associations.request(permissionRequest(params), request, handlers),
     )
     .onRequest("elicitation/create", ({ params, signal: request }) =>
       params.mode === "form"

@@ -2,6 +2,7 @@ import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import { diagnosticLog, type AcpDiagnosticLog } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpUpdate } from "../driver.ts";
+import { promptResult } from "../events.ts";
 import {
   noticeUpdate,
   progressMaxCharacters,
@@ -69,19 +70,7 @@ export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
   if (IdleStateUpdate.isError(idle))
     return requestError(idle.error, idle.error?.message ?? "The agent turn failed.");
   // An omitted or null stop reason still means idle (types.gen.d.ts:4009-4011).
-  const result: AcpPromptResult = { stopReason: idle.stopReason ?? "unknown" };
-  const usage = idle.usage;
-  if (usage) {
-    result.usage = {
-      totalTokens: usage.totalTokens,
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-    };
-    if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
-    if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
-    if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
-  }
-  return result;
+  return promptResult({ stopReason: idle.stopReason ?? "unknown", usage: idle.usage });
 }
 
 /** Child output is progress only; never reduce it through the parent's message buffer. */

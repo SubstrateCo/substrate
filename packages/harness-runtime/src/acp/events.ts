@@ -1,7 +1,27 @@
 import { toolCallLabel } from "../adapters/tool-label.ts";
-import type { AcpUpdate } from "./driver.ts";
+import type { AcpPromptResult, AcpUpdate } from "./driver.ts";
 import { progressSummary } from "./progress.ts";
+import type { PromptResponse } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
+
+export function promptResult(response: {
+  stopReason: string;
+  usage?: PromptResponse["usage"];
+}): AcpPromptResult {
+  const result: AcpPromptResult = { stopReason: response.stopReason };
+  const usage = response.usage;
+  if (usage) {
+    result.usage = {
+      totalTokens: usage.totalTokens,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+    };
+    if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
+    if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
+    if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
+  }
+  return result;
+}
 
 const childId = (sessionId: string, kind: string, id: string) =>
   `acp:child:${JSON.stringify([sessionId, kind, id])}`;

@@ -22,9 +22,10 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
+import { permissionRequest } from "../requests/permission-request.ts";
 import { requestError, native, unsupportedVersion } from "../requests/request-errors.ts";
 import { childUpdateV2, commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
-import { elicitationRequestV2, permissionRequestV2 } from "./requests.ts";
+import { elicitationRequestV2 } from "./requests.ts";
 import { SessionTurns } from "./turns.ts";
 import {
   AuthMethod,
@@ -578,7 +579,7 @@ async function initialize(
       sessions.update(params.sessionId, params.update);
     })
     .onRequest("session/request_permission", ({ params, signal: request }) =>
-      sessions.request(permissionRequestV2(params), request),
+      sessions.request(permissionRequest(params), request),
     )
     .onRequest("elicitation/create", ({ params, signal: request }) =>
       params.mode === "form"
