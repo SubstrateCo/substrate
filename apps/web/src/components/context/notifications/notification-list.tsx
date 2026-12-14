@@ -16,7 +16,7 @@ import { InboxUpdates } from "./inbox-updates";
 import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-console-layout";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { SegmentedControl } from "@/components/forms/segmented-control";
+import { FilterBar, type FilterField } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { ControlTarget } from "@/components/ui/control-target";
@@ -42,25 +42,39 @@ import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
-import { CheckCheck } from "lucide-react";
+import { CheckCheck, ListFilter, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
 
-const statuses = [
-  { value: "unread", label: "Unread" },
-  { value: "all", label: "All" },
-  { value: "read", label: "Read" },
-] as const;
-
-const types = [
-  { value: "all", label: "Everything" },
-  { value: "mention", label: "Mentions" },
-  { value: "reply", label: "Replies" },
-  { value: "assignment", label: "Assignments" },
-  { value: "update", label: "Record updates" },
-  { value: "message", label: "Messages" },
-] as const;
+const updateFields: readonly FilterField<"status" | "type">[] = [
+  {
+    id: "status",
+    label: "Status",
+    icon: Mail,
+    kind: "option",
+    operators: ["is"],
+    options: [
+      { value: "unread", label: "Unread" },
+      { value: "read", label: "Read" },
+    ],
+  },
+  {
+    id: "type",
+    label: "Type",
+    icon: ListFilter,
+    kind: "option",
+    operators: ["is"],
+    multiple: true,
+    options: [
+      { value: "mention", label: "Mentions" },
+      { value: "reply", label: "Replies" },
+      { value: "assignment", label: "Assignments" },
+      { value: "update", label: "Record updates" },
+      { value: "message", label: "Messages" },
+    ],
+  },
+];
 
 type InboxSection = "focus" | "updates" | "assigned";
 
@@ -214,10 +228,9 @@ export function NotificationList() {
             label="Inbox queue"
             header={
               <>
-                <div className="flex shrink-0 items-center gap-2 border-b max-md:flex-col max-md:items-stretch max-md:gap-0">
-                  <PageHeader variant="pane" bordered={false} title="Inbox" mobileSearch />
+                <PageHeader variant="pane" title="Inbox" mobileSearch />
+                <div className="shrink-0 border-b px-3">
                   <Tabs
-                    className="max-md:mx-3"
                     value={section}
                     onValueChange={(value) => {
                       if (value === "focus" || value === "updates" || value === "assigned") {
@@ -245,30 +258,14 @@ export function NotificationList() {
                   </Tabs>
                 </div>
                 {section === "updates" && (
-                  <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
-                    <SegmentedControl
-                      aria-label="Update status"
-                      value={filters.status?.values[0] ?? "all"}
-                      options={statuses}
-                      onValueChange={(value) =>
-                        onFilters({
-                          ...filters,
-                          status: value === "all" ? undefined : { operator: "is", values: [value] },
-                        })
-                      }
-                    />
-                    {/* Narrow screens put the type filter on its own scrolling row, below status and Read all. */}
-                    <div className="order-last w-full overflow-x-auto md:order-none md:w-auto">
-                      <SegmentedControl
-                        aria-label="Update type"
-                        value={filters.type?.values[0] ?? "all"}
-                        options={types}
-                        onValueChange={(value) =>
-                          onFilters({
-                            ...filters,
-                            type: value === "all" ? undefined : { operator: "is", values: [value] },
-                          })
-                        }
+                  <div className="flex items-start gap-2 border-b px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <FilterBar
+                        aria-label="Update filters"
+                        fields={updateFields}
+                        value={filters}
+                        onValueChange={onFilters}
+                        clearable={false}
                       />
                     </div>
                     <PendingButton
