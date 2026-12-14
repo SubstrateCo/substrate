@@ -33,6 +33,7 @@ export function agentSaveError(error: Error): never {
   mapPostgresError(error, {
     uniqueConstraint: {
       user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
+      user_agents_default_unique: "Your default agent changed. Try again.",
     },
   });
 }
@@ -46,6 +47,7 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
     instructions: row.instructions,
     harness: row.harness,
     enabled: row.enabled,
+    isDefault: row.isDefault,
     disabledApps: row.disabledApps,
     substrateGuide: row.substrateGuide,
     maxConcurrentTurns: row.maxConcurrentTurns,
@@ -103,6 +105,12 @@ export function createAgentRepository(
   }
   const ownAgent = (id: string) =>
     and(eq(userAgents.id, id), eq(userAgents.userId, userId), isNull(userAgents.deletedAt));
+  async function clearDefault(tx: DatabaseExecutor) {
+    await tx
+      .update(userAgents)
+      .set({ isDefault: false })
+      .where(and(eq(userAgents.userId, userId), eq(userAgents.isDefault, true)));
+  }
   const updateOwnAgent = Effect.fn("updateOwnAgent")(function* (
     id: string,
     values: Partial<typeof userAgents.$inferInsert>,
@@ -168,6 +176,7 @@ export function createAgentRepository(
     const homeDeviceId = (await targetDevice(deviceId))?.id ?? null;
     const id = newId();
     return db.transaction(async (tx) => {
+      if (values.isDefault) await clearDefault(tx);
       const rows = await tx
         .insert(userAgents)
         .values({
@@ -252,6 +261,7 @@ export function createAgentRepository(
         maxConcurrentTurns: input.maxConcurrentTurns,
         executionLimits: input.executionLimits,
         enabled: input.enabled,
+        isDefault: input.isDefault,
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,
       };
@@ -262,16 +272,21 @@ export function createAgentRepository(
       let enabledChanged = false;
       try {
         if (id) {
-          const [updated] = await db
-            .update(userAgents)
-            .set(values)
-            .where(ownAgent(id))
-            .returning({
-              ...getTableColumns(userAgents),
-              previousName: sql<string>`old.name`,
-              previousEnabled: sql<boolean>`old.enabled`,
-              limitsChanged: sql<boolean>`old.execution_limits is distinct from new.execution_limits`,
-            });
+          const [updated] = await db.transaction(async (tx) => {
+            if (input.isDefault) await clearDefault(tx);
+            const updated = await tx
+              .update(userAgents)
+              .set(values)
+              .where(ownAgent(id))
+              .returning({
+                ...getTableColumns(userAgents),
+                previousName: sql<string>`old.name`,
+                previousEnabled: sql<boolean>`old.enabled`,
+                limitsChanged: sql<boolean>`old.execution_limits is distinct from new.execution_limits`,
+              });
+            if (!updated.length) throw new AccessDeniedError();
+            return updated;
+          });
           if (updated) {
             const { previousName, previousEnabled, limitsChanged, ...current } = updated;
             if (limitsChanged) {
@@ -344,7 +359,7 @@ export function createAgentRepository(
       return db.transaction(async (tx) => {
         const [row] = await tx
           .update(userAgents)
-          .set({ deletedAt: new Date(), enabled: false })
+          .set({ deletedAt: new Date(), enabled: false, isDefault: false })
           .where(ownAgent(id))
           .returning({ id: userAgents.id, organizationId: userAgents.organizationId });
         if (!row) throw new AccessDeniedError();

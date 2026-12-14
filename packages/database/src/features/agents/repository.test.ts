@@ -34,6 +34,84 @@ const agent = {
 const agents = (userId = "alice", organizationId: string | null = f.orgA) =>
   createAgentRepository(f.db, userId, undefined, organizationId);
 
+test("selecting a default clears the previous default and omitted settings preserve it", async () => {
+  const first = await agents().saveAgent({ ...agent, isDefault: true });
+  const second = await agents().saveAgent({ ...agent, name: "Second" });
+  await agents().saveAgent({ ...agent, id: second.id, name: "Second", isDefault: true });
+  expect((await agents().list()).agents.map(({ id, isDefault }) => ({ id, isDefault }))).toEqual(
+    expect.arrayContaining([
+      { id: first.id, isDefault: false },
+      { id: second.id, isDefault: true },
+    ]),
+  );
+  expect((await agents().saveAgent({ ...agent, id: second.id, name: "Second" })).isDefault).toBe(
+    true,
+  );
+  await agents().saveAgent({ ...agent, id: second.id, name: "Second", isDefault: false });
+  expect((await agents().list()).agents.every((item) => !item.isDefault)).toBe(true);
+});
+
+test("failed or unauthorized saves do not clear a user's default", async () => {
+  const first = await agents().saveAgent({ ...agent, isDefault: true });
+  const second = await agents().saveAgent({ ...agent, name: "Second" });
+  const bob = await agents("bob").saveAgent({ ...agent, name: "Bob", isDefault: true });
+  expect(
+    await rejection(agents("bob").saveAgent({ ...agent, id: second.id, isDefault: true })),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(agents().saveAgent({ ...agent, id: second.id, isDefault: true })),
+  ).toBeInstanceOf(ConflictError);
+  expect(await rejection(agents().saveAgent({ ...agent, isDefault: true }))).toBeInstanceOf(
+    ConflictError,
+  );
+  expect((await agents().list()).agents.find((item) => item.id === first.id)?.isDefault).toBe(true);
+  expect((await agents("bob").list()).agents.find((item) => item.id === bob.id)?.isDefault).toBe(
+    true,
+  );
+});
+
+test("direct writes cannot set a second default for the same user", async () => {
+  await agents().saveAgent({ ...agent, isDefault: true });
+  const second = await agents().saveAgent({ ...agent, name: "Second" });
+  expect(
+    await rejection(
+      f.db.update(userAgents).set({ isDefault: true }).where(eq(userAgents.id, second.id)),
+    ),
+  ).toMatchObject({ cause: { code: "23505" } });
+});
+
+test("defaults belong to the user across workspaces and deletion clears the flag", async () => {
+  await f.db.insert(member).values({
+    id: "alice-b",
+    userId: "alice",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  const first = await agents().saveAgent({ ...agent, isDefault: true });
+  const bob = await agents("bob").saveAgent({ ...agent, name: "Bob", isDefault: true });
+  const other = await agents("alice", f.orgB).saveAgent({ ...agent, isDefault: true });
+  expect((await agents().list()).agents.find((item) => item.id === first.id)?.isDefault).toBe(
+    false,
+  );
+  expect((await agents("bob").list()).agents.find((item) => item.id === bob.id)?.isDefault).toBe(
+    true,
+  );
+  await agents().deleteAgent(other.id);
+  const [deleted] = await f.db.select().from(userAgents).where(eq(userAgents.id, other.id));
+  expect(deleted?.isDefault).toBe(false);
+});
+
+test("concurrent default selections cannot leave two defaults", async () => {
+  const first = await agents().saveAgent(agent);
+  const second = await agents().saveAgent({ ...agent, name: "Second" });
+  const results = await Promise.allSettled([
+    agents().saveAgent({ ...agent, id: first.id, isDefault: true }),
+    agents().saveAgent({ ...agent, id: second.id, name: "Second", isDefault: true }),
+  ]);
+  expect(results.some((result) => result.status === "fulfilled")).toBe(true);
+  expect((await agents().list()).agents.filter((item) => item.isDefault)).toHaveLength(1);
+});
+
 test("agent analytics record creation, real enabled changes and deletion, without instructions", async () => {
   await f.verifyEmails();
   const owner = (

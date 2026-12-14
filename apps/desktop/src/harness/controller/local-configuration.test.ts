@@ -18,6 +18,7 @@ const agent: AgentConfiguration = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
   executionLimits: defaultExecutionLimits,
   avatar: "100000",

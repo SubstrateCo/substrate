@@ -526,6 +526,13 @@
       "when": 1797272897972,
       "tag": "0074_pretty_smiling_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797277814709,
+      "tag": "0075_nostalgic_meteorite",
+      "breakpoints": true
     }
   ]
 }

@@ -42,6 +42,7 @@ const agent = (id: string): AgentCatalog["agents"][number] => ({
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
   executionLimits: defaultExecutionLimits,
   avatar: "100000",

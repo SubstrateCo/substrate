@@ -13,6 +13,7 @@ const input = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
   executionLimits: defaultExecutionLimits,
 };

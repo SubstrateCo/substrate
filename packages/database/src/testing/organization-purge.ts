@@ -92,6 +92,7 @@ async function fillRecordDetails(
     })
     .where(eq(agentTurns.id, turn.id));
   const { agentId, actorId } = x.agent;
+  await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
   await db.execute(sql`
     WITH contact_address AS (

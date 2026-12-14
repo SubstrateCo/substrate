@@ -46,6 +46,7 @@ export const userAgents = pgTable(
       .default(defaultExecutionLimits),
     avatarCode: text("avatar_code").notNull(),
     enabled: boolean("enabled").notNull().default(true),
+    isDefault: boolean("is_default").notNull().default(false),
     proactiveEnabled: boolean("proactive_enabled").notNull().default(true),
     disabledApps: jsonb("disabled_apps").$type<AgentOptionalAppId[]>().notNull().default([]),
     substrateGuide: boolean("substrate_guide").notNull().default(true),
@@ -54,6 +55,9 @@ export const userAgents = pgTable(
   },
   (table) => [
     unique("user_agents_owner_id_unique").on(table.userId, table.id),
+    uniqueIndex("user_agents_default_unique")
+      .on(table.userId)
+      .where(sql`${table.isDefault} = true`),
     // Match String.trim() whitespace, including non-breaking spaces and the byte-order mark.
     uniqueIndex("user_agents_workspace_name_unique")
       .on(
