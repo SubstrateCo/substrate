@@ -808,6 +808,7 @@ export async function runScenario(
           case "request.closed":
           case "turn.started":
           case "usage.updated":
+          case "quota.updated":
         }
       });
       try {

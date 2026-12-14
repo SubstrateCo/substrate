@@ -88,6 +88,7 @@ export class SessionTurnsV1 {
       case "current_mode_update":
       case "config_option_update":
       case "session_info_update":
+      case "session_rewound":
       case "usage_update":
       case "notice":
       case "prompt_suggestions_update":

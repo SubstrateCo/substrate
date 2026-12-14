@@ -58,11 +58,13 @@ test("a second DM topic cannot redirect the first topic's answer", async () => {
   const x = await dmFixture();
   const topic = await x.alice.sendMessage(x.dm.id, "Next topic");
   expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: x.agentPost.id });
+  // oxlint-disable-next-line deslop/no-repeated-expect-call -- Each call consumes a different queued turn.
   expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: topic.id });
 
   await x.alice.sendMessage(x.dm.id, "Why?", x.agentPost.id);
   const next = await x.alice.sendMessage(x.dm.id, "Also this");
   expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: x.agentPost.id });
+  // oxlint-disable-next-line deslop/no-repeated-expect-call -- Each call consumes a different queued turn.
   expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: next.id });
 });
 
