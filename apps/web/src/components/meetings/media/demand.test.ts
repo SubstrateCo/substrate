@@ -161,23 +161,37 @@ describe("meeting receiver demand", () => {
     expect(meetingReceiverDemand(["self"], "self", ["self"], true)).toEqual([]);
   });
 
-  test("withdraws remote screens while sharing locally, keeping audio and visible cameras", () => {
+  test("receives other screens alongside the local share, keeping audio and visible cameras", () => {
     expect(
       meetingReceiverDemand(["self", "visible", "offscreen"], "self", ["visible"], true, {
-        localSharing: true,
         activeScreenParticipantIds: ["visible"],
       }),
     ).toEqual([
       { participantId: "visible", source: "microphone" },
       { participantId: "visible", source: "camera" },
+      { participantId: "visible", source: "screen" },
       { participantId: "offscreen", source: "microphone" },
     ]);
   });
 
-  test("receives only the first active remote screen, ignoring local and absent sharers", () => {
+  test("receives every active remote screen, ignoring local and absent sharers", () => {
     expect(
       meetingReceiverDemand(["self", "first", "second"], "self", [], true, {
         activeScreenParticipantIds: ["self", "absent", "second", "first"],
+      }),
+    ).toEqual([
+      { participantId: "first", source: "microphone" },
+      { participantId: "first", source: "screen" },
+      { participantId: "second", source: "microphone" },
+      { participantId: "second", source: "screen" },
+    ]);
+  });
+
+  test("focus receives only the selected share without dropping other participants' audio", () => {
+    expect(
+      meetingReceiverDemand(["self", "first", "second"], "self", [], true, {
+        activeScreenParticipantIds: ["first", "second"],
+        visibleScreenParticipantIds: ["second"],
       }),
     ).toEqual([
       { participantId: "first", source: "microphone" },
