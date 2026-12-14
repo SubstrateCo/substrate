@@ -1,3 +1,4 @@
+import type { AttachmentRemovalStatus } from "@substrate/contracts/files/attachments";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import type { RepositoryContext } from "../../../../core/repository-context";
@@ -21,7 +22,7 @@ interface AttachmentSelection {
 }
 type Selection = AttachmentSelection[];
 interface RemovalResult extends AttachmentSelection {
-  status: "removed" | "missing_or_removed";
+  status: AttachmentRemovalStatus;
 }
 
 /** Approval delegates the person's existing message authority, never just read access. */
@@ -77,7 +78,6 @@ export async function removeMessageAttachments(
   attachments: Selection,
 ): Promise<{ results: RemovalResult[] }> {
   const { messages, metadata } = await checkAttachmentRemoval(ctx, identity, attachments);
-  // Bind the current message placement and author before changing any attachment references.
   for (const { message } of messages) {
     if (
       !attachments.some(

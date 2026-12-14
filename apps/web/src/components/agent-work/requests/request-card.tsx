@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { DecisionActions } from "../attention/decision-actions";
 import { ProposalPreview } from "./proposal-preview";
 import { QuestionsRequest } from "./questions-request";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -24,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { useNow } from "@/hooks/timing/use-now";
 import { actorIdentity } from "@/lib/actors/identity";
 import { proposalResultLink } from "@/lib/agent-work/links";
@@ -61,12 +63,6 @@ import {
   Reply,
   type LucideIcon,
 } from "lucide-react";
-
-type RequestPending =
-  | { kind: "approve" }
-  | { kind: "decline" }
-  | { kind: "answer" }
-  | { kind: "option"; optionId: string };
 
 const hiddenRequestTitle = "A request you can’t open";
 /** A proposal whose record is gone can only be dismissed: the owner could open it, so say so. */
@@ -126,13 +122,6 @@ function failure(error: Error, fallback: string) {
   return error instanceof ApiError && error.code === "CONFLICT"
     ? "Already answered on another device."
     : actionErrorMessage(error, fallback);
-}
-
-function pendingOf(input: RequestAction): RequestPending {
-  if (input.kind !== "respond") return { kind: input.kind };
-  return input.response.type === "approval"
-    ? { kind: "option", optionId: input.response.optionId }
-    : { kind: "answer" };
 }
 
 function RequestResult({
@@ -204,49 +193,12 @@ function Deadline({ deadline }: { deadline: number }) {
 function RequestError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
-      <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-      {message}
-    </p>
-  );
-}
-
-function RequestFrame({
-  inline,
-  title,
-  icon,
-  tag,
-  meta,
-  arriving,
-  children,
-}: {
-  inline: boolean;
-  title: string;
-  icon: LucideIcon;
-  /** Beside the title, such as an assistant's provider. Needs you names it in its header. */
-  tag?: ReactNode;
-  meta?: ReactNode;
-  arriving: boolean;
-  children: ReactNode;
-}) {
-  if (inline)
-    return (
-      <section aria-label={title} className="grid min-w-0 gap-4 text-sm">
-        {meta && <p className="text-xs text-muted-foreground">{meta}</p>}
-        {children}
-      </section>
-    );
-  return (
-    <MessageCard
-      icon={icon}
-      tone="attention"
-      title={title}
-      tag={tag}
-      meta={meta}
-      arriving={arriving}
-    >
-      <MessageCardBody>{children}</MessageCardBody>
-    </MessageCard>
+    <DecisionActions>
+      <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+        <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+        {message}
+      </p>
+    </DecisionActions>
   );
 }
 
@@ -270,7 +222,7 @@ function ApprovalRequest({
     : payload.options.slice(2);
   const sendingMore = more.find((option) => option.id === pendingOptionId);
   return (
-    <div className="grid gap-2.5">
+    <div className="grid min-w-0 gap-2.5">
       {payload.detail && (
         <CodeBlock size="sm">
           <CodeBlockContent wrap className="max-h-48">
@@ -278,44 +230,49 @@ function ApprovalRequest({
           </CodeBlockContent>
         </CodeBlock>
       )}
-      <div className="flex flex-wrap gap-2">
-        {primary.map((option) => (
-          <PendingButton
-            key={option.id}
-            type="button"
-            size="sm"
-            variant={option.style === "approve" ? "default" : "outline"}
-            disabled={pending}
-            pending={option.id === pendingOptionId}
-            onClick={() => onRespond(option.id)}
-          >
-            {option.label}
-          </PendingButton>
-        ))}
-        {more.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <PendingButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={pending}
-                pending={!!sendingMore}
-              >
-                More
-                <ChevronDown aria-hidden="true" data-icon="inline-end" />
-              </PendingButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {more.map((option) => (
-                <DropdownMenuItem key={option.id} onSelect={() => onRespond(option.id)}>
-                  {option.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
+      <DecisionActions>
+        <div className="flex flex-wrap gap-2">
+          {primary.map((option) => (
+            <PendingButton
+              key={option.id}
+              type="button"
+              size="sm-wrap"
+              className="max-w-full"
+              touchTarget="coarse"
+              variant={option.style === "approve" ? "default" : "outline"}
+              disabled={pending}
+              pending={option.id === pendingOptionId}
+              onClick={() => onRespond(option.id)}
+            >
+              {option.label}
+            </PendingButton>
+          ))}
+          {more.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <PendingButton
+                  type="button"
+                  size="sm"
+                  touchTarget="coarse"
+                  variant="ghost"
+                  disabled={pending}
+                  pending={!!sendingMore}
+                >
+                  More
+                  <ChevronDown aria-hidden="true" data-icon="inline-end" />
+                </PendingButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {more.map((option) => (
+                  <DropdownMenuItem key={option.id} onSelect={() => onRespond(option.id)}>
+                    {option.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </DecisionActions>
     </div>
   );
 }
@@ -336,113 +293,134 @@ export function RequestCard({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const attempt = useRequestAction(userId, organizationId);
-  const open = isOpenRequest(request);
+  const deadline = requestDeadline(request);
+  const now = useExpiryTime(isOpenRequest(request) && request.expiresAt ? [request.expiresAt] : []);
+  const expired = isOpenRequest(request) && deadline !== null && now >= deadline;
+  const open = isOpenRequest(request) && !expired;
   const target = useProposalTarget(organizationId, request, { enabled: open });
   const deleted = !!target && proposalTargetDeleted(target);
   const arriving = useArrivedLive(request.createdAt);
   if (!open)
     return (
       <Fold state="closed">
-        <RequestResult request={request} link={proposalResultLink(organizationId, request)} />
+        <RequestResult
+          request={expired ? { ...request, status: "expired" } : request}
+          link={proposalResultLink(organizationId, request)}
+        />
       </Fold>
     );
-  const pending = attempt.isPending ? pendingOf(attempt.variables) : undefined;
+  const pending = attempt.isPending ? attempt.variables : undefined;
   const error = attempt.isError
     ? failure(attempt.error, failures[attempt.variables.kind])
     : undefined;
   const requestId = request.id;
-  const deadline = requestDeadline(request);
-  // Inline in Needs you, the header names the assistant with its provider.
-  const kindTag = inline ? undefined : <ProviderTag request={request} />;
+  const context = request.proposal?.context;
   const { payload } = request;
-  const busy = !!pending;
+  const busy = attempt.isPending;
+  let title = hiddenRequestTitle;
+  let meta: ReactNode;
   let body: ReactNode;
   if (!payload)
     body = (
-      <RequestFrame inline={inline} icon={Hand} title={hiddenRequestTitle} arriving={arriving}>
-        <p className="text-xs text-muted-foreground">
-          {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
-        </p>
-      </RequestFrame>
+      <p className="text-xs text-muted-foreground">
+        {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
+      </p>
     );
-  else if (payload.type === "proposal")
+  else if (payload.type === "proposal") {
+    title = `${request.agent.name} proposes`;
+    if (deadline) meta = <Deadline deadline={deadline} />;
     body = (
-      <RequestFrame
-        inline={inline}
-        icon={Lightbulb}
-        title={`${request.agent.name} proposes`}
-        tag={kindTag}
-        arriving={arriving}
-      >
+      <>
         {request.proposal && target ? (
           <ProposalPreview target={target} />
         ) : (
           <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
         )}
-        {deleted ? (
-          <p className="text-xs text-muted-foreground">{proposalDeletedNotice}</p>
-        ) : (
+        {context &&
           target &&
-          proposalTargetHidden(target) && (
-            <p className="text-xs text-muted-foreground">
-              You can’t open everything this changes, so you can’t approve it.
-            </p>
-          )
+          !deleted &&
+          !proposalTargetHidden(target) &&
+          !proposalTargetLoading(target) && (
+            <div className="grid gap-1 text-xs text-muted-foreground">
+              <p className="wrap-anywhere">
+                Why now: {context.whyNow}
+                {request.place.access === "visible" && ` · ${request.place.conversationName}`}
+              </p>
+              {context.evidence && (
+                <p className="wrap-anywhere">Source message: “{context.evidence}”</p>
+              )}
+              <p>
+                Approval applies once
+                {context.records > 0 &&
+                  ` · ${context.records} record${context.records === 1 ? "" : "s"}`}
+                {context.messages > 0 &&
+                  ` · ${context.messages} message${context.messages === 1 ? "" : "s"}`}
+                {context.turnTokens !== null &&
+                  ` · Turn usage: ${context.turnTokens.toLocaleString()} tokens`}
+              </p>
+            </div>
+          )}
+        {deleted && <p className="text-xs text-muted-foreground">{proposalDeletedNotice}</p>}
+        {!deleted && target && proposalTargetHidden(target) && (
+          <p className="text-xs text-muted-foreground">
+            You can’t open everything this changes, so you can’t approve it.
+          </p>
         )}
         <RequestError message={error} />
-        <div className="flex flex-wrap gap-2">
-          {!deleted && (
+        <DecisionActions>
+          <div className="flex flex-wrap gap-2">
+            {!deleted && (
+              <PendingButton
+                type="button"
+                size="sm"
+                touchTarget="coarse"
+                disabled={
+                  busy ||
+                  !request.proposal ||
+                  !target ||
+                  proposalTargetLoading(target) ||
+                  proposalTargetHidden(target)
+                }
+                pending={pending?.kind === "approve"}
+                onClick={() =>
+                  attempt.mutate({
+                    kind: "approve",
+                    requestId,
+                    action: request.proposal?.action ?? null,
+                  })
+                }
+              >
+                {target?.type === "delete_records" ? "Delete all" : "Approve"}
+              </PendingButton>
+            )}
             <PendingButton
               type="button"
               size="sm"
-              disabled={
-                busy ||
-                !request.proposal ||
-                !target ||
-                proposalTargetLoading(target) ||
-                proposalTargetHidden(target)
-              }
-              pending={pending?.kind === "approve"}
-              onClick={() =>
-                attempt.mutate({
-                  kind: "approve",
-                  requestId,
-                  action: request.proposal?.action ?? null,
-                })
-              }
+              touchTarget="coarse"
+              variant="outline"
+              disabled={busy}
+              pending={pending?.kind === "decline"}
+              onClick={() => attempt.mutate({ kind: "decline", requestId })}
             >
-              {target?.type === "delete_records" ? "Delete all" : "Approve"}
+              {deleted ? "Dismiss" : "Decline"}
             </PendingButton>
-          )}
-          <PendingButton
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            pending={pending?.kind === "decline"}
-            onClick={() => attempt.mutate({ kind: "decline", requestId })}
-          >
-            {deleted ? "Dismiss" : "Decline"}
-          </PendingButton>
-        </div>
-      </RequestFrame>
+          </div>
+        </DecisionActions>
+      </>
     );
-  else
+  } else {
+    title =
+      payload.type === "questions" && request.turnId === null
+        ? `${request.agent.name} has a question`
+        : payload.title;
+    if (deadline) meta = <Deadline deadline={deadline} />;
+    const response = pending?.kind === "respond" ? pending.response : undefined;
     body = (
-      <RequestFrame
-        inline={inline}
-        icon={Hand}
-        title={
-          payload.type === "questions" ? `${request.agent.name} has a question` : payload.title
-        }
-        tag={kindTag}
-        meta={deadline && <Deadline deadline={deadline} />}
-        arriving={arriving}
-      >
+      <>
         {payload.type === "approval" ? (
           <ApprovalRequest
             payload={payload}
-            pendingOptionId={pending?.kind === "option" ? pending.optionId : undefined}
+            pendingOptionId={response?.type === "approval" ? response.optionId : undefined}
             onRespond={(optionId) =>
               attempt.mutate({
                 kind: "respond",
@@ -460,7 +438,28 @@ export function RequestCard({
           />
         )}
         <RequestError message={error} />
-      </RequestFrame>
+      </>
     );
-  return <Fold state="open">{body}</Fold>;
+  }
+  return (
+    <Fold state="open">
+      {inline ? (
+        <section aria-label={title} className="grid min-w-0 gap-4 text-sm">
+          {meta && <p className="text-xs text-muted-foreground">{meta}</p>}
+          {body}
+        </section>
+      ) : (
+        <MessageCard
+          icon={payload?.type === "proposal" ? Lightbulb : Hand}
+          tone="attention"
+          title={title}
+          tag={request.agent.provider && <ProviderTag request={request} />}
+          meta={meta}
+          arriving={arriving}
+        >
+          <MessageCardBody>{body}</MessageCardBody>
+        </MessageCard>
+      )}
+    </Fold>
+  );
 }

@@ -34,7 +34,7 @@ async function fixture() {
     client.close();
   });
   const mutate = (
-    operation: "open" | "renew" | "close" | "read",
+    operation: Parameters<typeof store.mutate>[1],
     id = "",
     sequence = 0,
     activity: PresenceActivity = "away",
@@ -42,6 +42,20 @@ async function fixture() {
   ) => store.mutate(person, operation, id, sequence, activity, p);
   return { topic, store, client, person, preference, prefix, key, mutate };
 }
+
+test("only an active desktop lease gives the recipient time to read before mobile delivery", async () => {
+  const f = await fixture();
+  const active = () => f.store.desktopActive(f.person.userId);
+  await f.mutate("open", "browser", 1, "active");
+  expect(await active()).toBe(false);
+  await f.mutate("open", "desktop:one", 1, "active");
+  expect(await active()).toBe(true);
+  await f.mutate("renew", "desktop:one", 2, "away");
+  expect(await active()).toBe(false);
+  await f.mutate("renew", "desktop:one", 3, "active");
+  await f.mutate("close", "desktop:one", 4);
+  expect(await active()).toBe(false);
+});
 
 test("presence leases aggregate active first, fence out-of-order messages and close only their own connection", async () => {
   const f = await fixture();
@@ -83,7 +97,6 @@ for (const previouslyConnected of [false, true])
     await f.mutate("read", "", 0, "away", offline);
     if (previouslyConnected) await f.mutate("close", "old", 2, "away", offline);
     expect(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId])).toBeNull();
-    // This open loaded automatic revision 1 before the owner's offline revision 4 committed.
     expect(await f.mutate("open", "delayed", 1, "active")).toBe("offline");
     expect(await f.mutate("renew", "delayed", 2, "active")).toBe("offline");
   });
@@ -114,7 +127,6 @@ test("presence finite away expires by server time without a client activity upda
     checkedAt: Date.now(),
   };
   expect(await f.mutate("read", "", 0, "away", away)).toBe("away");
-  // Simulate an elapsed deadline in persisted Valkey state, not the test process clock.
   await f.client.send("HSET", [
     f.key,
     "preference",
@@ -236,7 +248,21 @@ test("a sweep returns when the next presence deadline is due, and nothing when n
   const before = Date.now();
   await f.mutate("open", "one", 1, "active");
   const next = await f.store.sweep();
-  // The connection's lease ends 75 s after its renewal unless it is renewed.
   expect(next).toBeGreaterThanOrEqual(before + 74_000);
   expect(next).toBeLessThanOrEqual(Date.now() + 76_000);
+});
+
+test("a sweep handles at most 512 due people and schedules the remainder without a backstop delay", async () => {
+  const f = await fixture();
+  await f.client.send("ZADD", [
+    `${f.prefix}due`,
+    ...Array.from({ length: 513 }, (_, index) => ["1", `user-${index}`]).flat(),
+  ]);
+  const before = Date.now();
+  const next = await f.store.sweep();
+  expect(next).toBeGreaterThanOrEqual(before);
+  expect(next).toBeLessThanOrEqual(Date.now());
+  expect(Number(await f.client.send("ZCARD", [`${f.prefix}due`]))).toBe(1);
+  expect(await f.store.sweep()).toBeUndefined();
+  expect(Number(await f.client.send("ZCARD", [`${f.prefix}due`]))).toBe(0);
 });

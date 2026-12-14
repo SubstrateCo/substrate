@@ -1,17 +1,28 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { subscribeDraftAccess } from "./draft-access";
+import type { listConversations } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
 import { expect, test } from "bun:test";
 
 const organizationId = "org";
 const draftKey = (conversationId: string) => `${organizationId}:${conversationId}:channel`;
 
-function watch(client: QueryClient, conversationIds: string[]) {
+function watch(client: QueryClient, conversationIds: string[], visibleMissing: string[] = []) {
   const calls: string[][] = [];
-  subscribeDraftAccess(client, organizationId, (accessible) => {
-    calls.push(conversationIds.filter((id) => accessible(draftKey(id))));
-  });
+  // SAFETY: draft access reads only the ID and kind from these selected-response fixtures.
+  const load = (async ({ data }) =>
+    visibleMissing.includes(data.conversationId ?? "")
+      ? [{ id: data.conversationId, kind: "channel", archived: true }]
+      : []) as typeof listConversations;
+  subscribeDraftAccess(
+    client,
+    organizationId,
+    (accessible) => {
+      calls.push(conversationIds.filter((id) => accessible(draftKey(id))));
+    },
+    load,
+  );
   return { calls };
 }
 
@@ -22,14 +33,28 @@ async function fail(client: QueryClient, queryKey: readonly unknown[], error: Er
     .catch(() => {});
 }
 
-test("a list read revokes drafts for conversations it no longer has and keeps known discussions", () => {
+test("a list read confirms missing-channel access before revoking its draft and keeps known discussions", async () => {
   const client = new QueryClient();
   client.setQueryData(queryKeys.conversationList(organizationId, "discussion"), [
     { id: "discussion", kind: "discussion" },
   ]);
   const { calls } = watch(client, ["channel", "left", "discussion"]);
   client.setQueryData(queryKeys.conversationList(organizationId), [{ id: "channel" }]);
-  expect(calls).toEqual([["channel", "discussion"]]);
+  await client.query({ queryKey: queryKeys.conversationList(organizationId, "left") });
+  expect(calls).toEqual([
+    ["channel", "left", "discussion"],
+    ["channel", "discussion"],
+  ]);
+});
+
+test("an archived channel omitted from the active list keeps its draft after a direct access check", async () => {
+  const client = new QueryClient();
+  const { calls } = watch(client, ["archived"], ["archived"]);
+  client.setQueryData(queryKeys.conversationList(organizationId), []);
+  await client.query({ queryKey: queryKeys.conversationList(organizationId, "archived") });
+  expect(calls).toEqual([["archived"], ["archived"]]);
+  client.setQueryData(queryKeys.conversationList(organizationId, "archived"), []);
+  expect(calls.at(-1)).toEqual([]);
 });
 
 test("a selected read revokes only the selected conversation's draft", () => {

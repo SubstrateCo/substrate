@@ -2,10 +2,41 @@ import { agentWorkItems } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
-import { updateSubscription } from "../../subscriptions/subscriptions";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test("task comments subscriptions hear only their fixed source thread and require channel access too", async () => {
+  const x = await subscriptionFixture(f);
+  const channel = await f
+    .messaging("bob")
+    .createConversation({ kind: "channel", name: "private-bugs", private: true });
+  const root = await f.messaging("bob").sendMessage(channel.id, "Bug report");
+  const other = await f.messaging("bob").sendMessage(channel.id, "Unrelated report");
+  await f.messaging("bob").addMembers(channel.id, ["alice@example.com"]);
+  const task = await f.context().createTaskFromMessage({
+    requestId: crypto.randomUUID(),
+    projectEntityId: x.project.entityId,
+    title: "Fix report",
+    messageId: root.id,
+    useSourceThreadAsDiscussion: true,
+  });
+  const subscription = await x.subscribe({
+    scope: "record",
+    recordId: task.entityId,
+    groups: ["comments"],
+    instructions: "Watch this bug's discussion.",
+  });
+  await f.messaging("bob").sendMessage(channel.id, "Unrelated comment", other.id);
+  expect(await x.items()).toEqual([]);
+  const reply = await f.messaging("bob").sendMessage(channel.id, "Reproduced", root.id);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [reply.id] }),
+  ]);
+  await f.messaging("bob").removeMember(channel.id, f.alice);
+  await f.messaging("bob").sendMessage(channel.id, "Private update after revocation", root.id);
+  expect((await x.reload(subscription)).eventsMatched).toBe(1);
+});
 
 async function discussed() {
   const x = await subscriptionFixture(f);
@@ -34,7 +65,6 @@ test("a comment in a record's discussion reaches comments subscriptions that cov
     groups: ["comments"],
     instructions: "Follow the launch discussions.",
   });
-  // Covers the record, but does not listen to comments.
   await x.subscribe({
     scope: "type",
     recordTypes: ["task"],
@@ -54,6 +84,7 @@ test("a comment in a record's discussion reaches comments subscriptions that cov
   ).toEqual(
     [record.id, container.id].sort().map((subscriptionId) => ({
       source: "subscription_event",
+      revision: 1,
       subscriptionId,
       activityIds: [],
       messageIds: [first.id, second.id],
@@ -63,36 +94,27 @@ test("a comment in a record's discussion reaches comments subscriptions that cov
   expect(await x.reload(record)).toMatchObject({ eventsMatched: 2 });
 });
 
-test("a comment by the subscribed agent, or by another agent the owner did not include, matches nothing", async () => {
+test("self and unanchored peer comments cannot advance a standing instruction", async () => {
   const x = await discussed();
-  // The root comes before the subscription so it matches nothing.
   const root = await x.comment("alice", "Notes go here");
-  const subscription = await x.subscribe({
+  await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
     groups: ["comments"],
+    standing: true,
     instructions: "Follow the discussion.",
   });
   const other = await ownedAgent(f, "bob", "Other");
   await f
     .messaging("alice", f.orgA, x.agent.actorId)
     .sendMessage(x.discussion, "My own note", root.id);
-  const byOther = await f
+  await f
     .messaging("bob", f.orgA, other.actorId)
     .sendMessage(x.discussion, "Another agent's note", root.id);
   expect(await x.items()).toEqual([]);
-
-  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
-  const again = await f
-    .messaging("bob", f.orgA, other.actorId)
-    .sendMessage(x.discussion, "Another agent's second note", root.id);
-  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
-    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [again.id] }),
-  ]);
-  expect(byOther.id).not.toBe(again.id);
 });
 
-test("an owner's discussion mention takes precedence over the agent's comments subscription", async () => {
+test("an owner's discussion mention suppresses a watch but preserves a standing instruction", async () => {
   const x = await discussed();
   await x.subscribe({
     scope: "record",
@@ -100,8 +122,19 @@ test("an owner's discussion mention takes precedence over the agent's comments s
     groups: ["comments"],
     instructions: "Follow the discussion.",
   });
+  const standing = await x.subscribe({
+    scope: "container",
+    recordId: x.project.entityId,
+    groups: ["comments"],
+    standing: true,
+    instructions: "Summarize each comment.",
+  });
   await f.messaging("alice").addAgent(x.discussion, x.agent.agentId);
-  await x.comment("alice", `@[agent:${x.agent.actorId}] what do you think?`);
+  const comment = await x.comment("alice", `@[agent:${x.agent.actorId}] what do you think?`);
   const items = await f.db.select().from(agentWorkItems);
-  expect(items.map((item) => item.source)).toEqual(["owner_message"]);
+  expect(items.map((item) => item.source).sort()).toEqual(["owner_message", "subscription_event"]);
+  expect(items.find((item) => item.source === "subscription_event")?.sourceRef).toMatchObject({
+    subscriptionId: standing.id,
+    messageIds: [comment.id],
+  });
 });

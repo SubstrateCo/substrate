@@ -35,6 +35,18 @@ test("projects slide on selection and return, but not on tab or task changes", (
   ).toBe(false);
 });
 
+test("Agents slides between list and detail without replaying the transition inside a pane", () => {
+  const agents = location("/agents");
+  const agent = location("/agents", { agentId: "one" });
+  const review = location("/agents", { section: "needs-you" });
+  expect(mobileNavigationTypes(agents, agent)).toEqual(["mobile-forward"]);
+  expect(mobileNavigationTypes(review, agents)).toEqual(["mobile-back"]);
+  expect(mobileNavigationTypes(agent, location("/agents", { agentId: "one", tab: "work" }))).toBe(
+    false,
+  );
+  expect(mobileNavigationTypes(review, location("/agents", { attentionId: "item" }))).toBe(false);
+});
+
 test("initial loads, workspace switches, other apps and transcripts do not slide", () => {
   expect(mobileNavigationTypes(undefined, channel)).toBe(false);
   expect(mobileNavigationTypes(channel, location("/messages", { workspaceId: "other" }))).toBe(

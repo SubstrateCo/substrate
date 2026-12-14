@@ -10,6 +10,7 @@ import {
   userAgents,
 } from "../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
+import { allowRateLimiter } from "../shared/rate-limit/test-support";
 import { serverSecretBox } from "../shared/secret-box";
 import { testKeyIssuer } from "../v1/external-assistants/test-support";
 import { CallbackTimeout, type PostWake } from "../v1/external-assistants/wake/challenge";
@@ -64,7 +65,10 @@ function endpoint(answer: Answer = "echo") {
       isPublic: async (url) => !new URL(url).hostname.endsWith(".internal"),
     },
   });
-  return { app: new Hono().route("/mcp", createExternalMcpRoutes(service)), posted };
+  return {
+    app: new Hono().route("/mcp", createExternalMcpRoutes(service, allowRateLimiter)),
+    posted,
+  };
 }
 
 async function issueKey(assistantId: string) {

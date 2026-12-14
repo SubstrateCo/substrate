@@ -46,8 +46,7 @@ const dropdownMenuItemVariants = cva(
           "gap-1.5 px-1.5 py-1 focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground",
         destructive:
           "gap-1.5 px-1.5 py-1 text-destructive focus:bg-destructive/10 focus:text-destructive dark:focus:bg-destructive/20 *:[svg]:text-destructive",
-        workspace:
-          "gap-3 px-2 py-2 focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-disabled:bg-accent data-disabled:text-accent-foreground data-disabled:opacity-100",
+        workspace: "gap-3 px-2 py-2 focus:bg-muted aria-[current=true]:opacity-100",
       },
     },
     defaultVariants: { variant: "default" },

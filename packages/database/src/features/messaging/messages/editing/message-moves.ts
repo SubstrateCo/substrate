@@ -1,3 +1,5 @@
+import type { MessageMoveDestination } from "@substrate/contracts/messaging/input";
+
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
@@ -5,11 +7,14 @@ import {
   AccessDeniedError,
   ConflictError,
   isForeignKeyViolation,
+  postgresErrorCode,
   ValidationError,
+  violatedConstraint,
 } from "../../../../errors";
 import { agentSessions } from "../../../agent-work/queue/sessions.schema";
 import { agentRequests } from "../../../agent-work/requests/requests.schema";
 import { agentRoutines } from "../../../agent-work/routines/routines.schema";
+import { messageEntityReferences } from "../../../context/schema";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
 import { messageChangeHints } from "../../../realtime/routing";
 import { loadConversation } from "../../access";
@@ -18,11 +23,9 @@ import { messagingMessages } from "../../schema";
 import { planThreadTransfer, transferThreads } from "./thread-transfers";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 
-type MessageDestination = "thread" | "top_level" | "new_thread" | "channel";
-
 export interface MessageMove {
   messageIds: string[];
-  to: MessageDestination;
+  to: MessageMoveDestination;
   /** The root message of the destination thread. Only with `to: "thread"`. */
   threadId?: string;
   /** The destination channel. Only with `to: "channel"`. */
@@ -44,20 +47,24 @@ export async function messagePlaces(db: DatabaseExecutor, messageIds: string[]) 
   return Object.fromEntries(rows.map((row) => [row.id, row.threadId]));
 }
 
-/** Each message's conversation. The caller authorizes. */
-export async function messageConversations(db: DatabaseExecutor, messageIds: string[]) {
-  const rows = messageIds.length
-    ? await db
-        .select({ id: messagingMessages.id, conversationId: messagingMessages.conversationId })
-        .from(messagingMessages)
-        .where(inArray(messagingMessages.id, messageIds))
-    : [];
-  return Object.fromEntries(rows.map((row) => [row.id, row.conversationId]));
-}
-
 /** Fails while a message that would become a reply starts a thread or is a place of agent work. */
 async function requireMovableRoots(db: DatabaseExecutor, conversationId: string, ids: string[]) {
   if (!ids.length) return;
+  const [discussion] = await db
+    .select({ id: messageEntityReferences.messageId })
+    .from(messageEntityReferences)
+    .where(
+      and(
+        eq(messageEntityReferences.conversationId, conversationId),
+        inArray(messageEntityReferences.messageId, ids),
+        eq(messageEntityReferences.purpose, "discussion"),
+      ),
+    )
+    .limit(1);
+  if (discussion)
+    throw new ValidationError(
+      "This message is a task's fixed main discussion. Move the whole thread to another channel instead.",
+    );
   const [reply] = await db
     .select({ id: messagingMessages.id })
     .from(messagingMessages)
@@ -159,7 +166,6 @@ async function planMessageMove(
       "All messages must be in the same place: the top level or one thread. Move each group with its own call.",
     );
 
-  // Each step sets thread_id on its messages. Earlier steps make the roots that later steps use.
   const steps: { ids: string[]; threadId: string | null }[] = [];
   let destination: string | null;
   if (move.to === "thread") {
@@ -246,8 +252,12 @@ export async function moveMessages(
       if (moved.length !== step.ids.length) throw new ConflictError(changed);
     }
   } catch (error) {
-    // A reply to one of these messages committed after the check above.
-    if (error instanceof Error && isForeignKeyViolation(error, "messaging_thread_root_fk"))
+    if (
+      error instanceof Error &&
+      (isForeignKeyViolation(error, "messaging_thread_root_fk") ||
+        (postgresErrorCode(error) === "23514" &&
+          violatedConstraint(error) === "messaging_thread_root_check"))
+    )
       throw new ValidationError(startsThread);
     throw error;
   }

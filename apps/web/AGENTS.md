@@ -11,7 +11,6 @@
 - Keep runtime server code, secrets, database access, setup, and actor provisioning out of the renderer. Share browser-safe contracts through `@substrate/contracts`.
 - The server validates untrusted input and derives identity and actor scope. Organization roles do not grant private resource access. Consume resolved levels and shared capability helpers. Settings resource cleanup is separate from normal content, sharing, and membership controls; it must not join the viewer or expose private content.
 - Do not use dynamic imports to bypass dependency injection, server-only boundaries, or import configuration. Fix the underlying issue.
-- Add a variant only when two or more places need a visible difference that no existing variant gives, and delete a variant when its last use goes.
 - Add or change UI primitives in `src/components/ui` with the shadcn CLI. Do not hand-write replacements. Hand-write a primitive only when shadcn has none, as with `Heading`, `Image`, and `Pressable`.
 - Put reusable TanStack Query option factories in `src/queries/<domain>/`. Use the shared query-key factory. Include the organization ID in organization-scoped keys.
 - Use TanStack Query for fetched application state. Invalidate affected queries after mutations and clear private state on sign-out.
@@ -49,6 +48,7 @@
 - Name each E2E test after the failure it prevents. If the title only describes what the screen shows, do not write the test.
 - Keep one concern in each E2E test. Do not attach render or layout assertions to a behavior test.
 - Do not add manual `page.screenshot()` calls to E2E specs. Failure screenshots run automatically; when visual review screenshots are needed, use `captureScreenshot` from `e2e/test-support/screenshots.ts` with `E2E_CAPTURE_SCREENSHOTS=1` or `E2E_SCREENSHOTS_DIR`.
+- When the user asks for screenshots, write and run a temporary E2E spec to capture them with the shared screenshot helper. This is an exception to the screenshot-only test restriction above. Keep the spec untracked, remove it after capture, and never commit it.
 - Do not assert against rendered HTML strings or HTML snapshots, including markup substring checks.
 - Keep non-UI rules and cache logic in unit tests. Put HTTP security and permission matrices in `apps/server/integration`, not in long UI journeys or viewport loops.
 

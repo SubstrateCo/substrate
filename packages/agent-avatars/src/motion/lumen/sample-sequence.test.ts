@@ -123,7 +123,7 @@ const EXPECTED = new Map([
   ["ambient, tricks and enter/1", "90cf991b0a87ebf"],
   ["ambient, tricks and enter/7", "6291d558122b4ec2"],
   ["ambient, tricks and enter/19", "83c695848ddf529a"],
-  ["controller", "3b61fe0450f81394"],
+  ["controller", "4d0537cbad87efd1"],
 ]);
 
 // One test per scenario and seed keeps each test well inside the timeout.

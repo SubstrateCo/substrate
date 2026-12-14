@@ -39,6 +39,13 @@ const collapsed = () =>
   });
 
 describe("device preferences", () => {
+  it("remembers the push prompt choice across launches without dismissing it for another account", () => {
+    expect(preferences.pushPromptDismissed("ada").read()).toBe(false);
+    preferences.pushPromptDismissed("ada").write(true);
+    expect(storage.items.get("substrate:ada:push-prompt-dismissed")).toBe("true");
+    expect(preferences.pushPromptDismissed("ada").read()).toBe(true);
+    expect(preferences.pushPromptDismissed("grace").read()).toBe(false);
+  });
   it("restores the saved task swimlane on this device and resets invalid choices", () => {
     const key = "substrate:tasks:swimlane";
     storage.items.set(key, "assignee");

@@ -1,4 +1,4 @@
-import type { HarnessEventBody, Usage } from "@substrate/contracts/harness-runtime";
+import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
 import { callsHostTool, toolCallLabel, toolInput, type ToolCall } from "../adapters/tool-label.ts";
 import type { AdapterContext, EventScope } from "../adapters/types.ts";
@@ -27,7 +27,7 @@ export class AcpTranscript {
     this.text = "";
   }
 
-  update(update: AcpOutput) {
+  update(update: Exclude<AcpOutput, { type: "usage" }>) {
     switch (update.type) {
       case "text":
         if (update.messageId !== this.messageId) {
@@ -44,11 +44,6 @@ export class AcpTranscript {
         this.flush();
         this.context.emit({ type: "plan.updated", plan: update.plan }, this.scope());
         return;
-      case "usage": {
-        const usage: Usage = { contextUsed: update.used, contextWindow: update.size };
-        this.context.emit({ type: "usage.updated", usage }, this.scope());
-        return;
-      }
       case "compaction":
         this.flush();
         this.context.emit(update, this.scope());
@@ -101,6 +96,13 @@ export class AcpTranscript {
       state.shown = shown;
       this.context.emit(progress, this.scope());
     }
+    // Exposed children can return to running after an idle snapshot.
+    if (
+      update.status === "pending" ||
+      update.status === "in_progress" ||
+      update.status === "paused"
+    )
+      state.finished = false;
     if (
       (update.status === "completed" ||
         update.status === "failed" ||

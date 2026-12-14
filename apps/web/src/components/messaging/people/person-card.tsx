@@ -1,5 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -13,7 +14,6 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
-import { PersonCall } from "@/components/presence/person-call";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
@@ -211,22 +211,14 @@ function PersonHoverCardBody({
     );
   return (
     <div className="p-0.5">
-      <PersonCard
-        state={state}
-        name={name}
-        profile={data}
-        call={
-          data?.type === "human" && <PersonCall organizationId={organizationId} actorId={actorId} />
-        }
-        action={action}
-      />
+      <PersonCard state={state} name={name} profile={data} action={action} />
     </div>
   );
 }
 
 type PersonCardProfile = {
   name: string;
-  type: "human" | "agent";
+  type: ActorType;
   self: boolean;
   external: boolean;
   email: string | null;
@@ -309,28 +301,25 @@ function AssistantStatusLine({ assistantId }: { assistantId: string }) {
 function Header({
   actor,
   secondary,
-  action,
   tags,
   badge,
 }: {
   actor: ActorIdentity;
   secondary: ReactNode;
-  action?: ReactNode;
   tags?: ReactNode;
   badge?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-start gap-3">
-      <ActorAvatar actor={actor} size="xl" />
+    <div className="flex min-w-0 items-center gap-2">
+      <ActorAvatar actor={actor} size="sm" />
       <div className="min-w-0 flex-1">
         {/* The badge shares the name's row, so the lines and actions below get the full width. */}
         <div className="flex min-w-0 items-start gap-3">
           <p className="min-w-0 flex-1 font-medium wrap-anywhere">{actor.name}</p>
+          {tags}
           {badge && <div className="shrink-0">{badge}</div>}
         </div>
         {secondary}
-        {tags && <div className="mt-1 flex flex-wrap gap-1">{tags}</div>}
-        {action && <div className="mt-2">{action}</div>}
       </div>
     </div>
   );
@@ -354,14 +343,11 @@ function PersonCard({
   name,
   profile,
   action,
-  call,
 }: {
   state: "loading" | "unavailable" | "ready";
   name: string;
   profile?: PersonCardProfile;
   action?: ReactNode;
-  /** Where the person's call is, while they are in one. */
-  call?: ReactNode;
 }) {
   if (state === "loading")
     return (
@@ -403,9 +389,16 @@ function PersonCard({
   if (profile.agent)
     secondary = provider ? assistantLine(assistant?.label) : agentLine(profile.agent);
   const tags = [
-    profile.role && <Tag key="role">{roleLabel(profile.role)}</Tag>,
-    profile.external && <Tag key="external">External</Tag>,
-    profile.self && <Tag key="self">You</Tag>,
+    profile.role && (
+      <Tag key="role" size="sm">
+        {roleLabel(profile.role)}
+      </Tag>
+    ),
+    profile.external && (
+      <Tag key="external" size="sm">
+        External
+      </Tag>
+    ),
   ].filter(Boolean);
   let badge: ReactNode = null;
   if (actor.kind === "agent")
@@ -418,12 +411,10 @@ function PersonCard({
     <div className="space-y-3">
       <Header
         actor={actor}
-        action={action}
         tags={tags.length ? tags : undefined}
         badge={badge}
         secondary={secondary}
       />
-      {call}
       {(profile.agent?.ownerName || assistant) && (
         <div className="space-y-1">
           {profile.agent?.ownerName && (
@@ -439,6 +430,7 @@ function PersonCard({
           {assistant && <AssistantStatusLine assistantId={assistant.id} />}
         </div>
       )}
+      {action}
     </div>
   );
 }

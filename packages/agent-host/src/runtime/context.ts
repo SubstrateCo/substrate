@@ -1,4 +1,5 @@
 import type {
+  AgentRequestKind,
   MemorySource,
   TurnInterruption,
   TurnSourceMessage,
@@ -23,6 +24,8 @@ import type {
   HostStore,
   Logger,
 } from "../ports.ts";
+import type { RuntimeLane, RuntimeTask } from "./work.ts";
+import type { Deferred } from "effect";
 
 export interface RuntimeContext extends HostCapabilities, Clock, Logger {
   organizationId: string;
@@ -32,14 +35,14 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
   harness: HarnessPort;
   agents: AgentDirectory;
   /** Admission gate owned by the host transport, not by server control. */
-  transportAvailable?: () => boolean;
+  transportAvailable: () => boolean;
   changed(change: AgentWorkChange): void;
   /**
    * Tells the renderer, without a host cycle. Transcript progress names only the turn; the
    * agent's ID also refreshes its memory, so only memory writes name it.
    */
   progressed(change: AgentWorkChange): void;
-  later(callback: () => void, milliseconds: number): () => void;
+  later(callback: () => void | RuntimeTask<void>, milliseconds: number): () => void;
 }
 
 export type TurnOutput =
@@ -52,7 +55,7 @@ export type TurnOutput =
       body?: string;
     }
   | { kind: "record"; entityType: EntityType; id: string }
-  | { kind: "request"; id: string; requestKind: "question" | "proposal" };
+  | { kind: "request"; id: string; requestKind: Exclude<AgentRequestKind, "permission"> };
 
 export interface LiveTurn {
   turnId: string;
@@ -62,6 +65,8 @@ export interface LiveTurn {
   folderKey: string;
   harness: HarnessKind;
   kind: TurnKind;
+  isolated: boolean;
+  ownerRecovery: boolean;
   ownerDm: boolean;
   attempt: number;
   generation: number;
@@ -82,8 +87,9 @@ export interface LiveTurn {
   conversationId: string | null;
   threadId: string | null;
   sourceMessages: TurnSourceMessage[];
+  ownerInputSources: Map<string, MemorySource[]>;
   outputs: TurnOutput[];
-  wroteText: boolean;
+  answeredInPlace: boolean;
   nudged: boolean;
   reflection: {
     through: string;
@@ -91,5 +97,6 @@ export interface LiveTurn {
     sources: Map<string, MemorySource[]>;
     private: boolean;
   } | null;
-  chain: Promise<void>;
+  events: RuntimeLane;
+  ended: Deferred.Deferred<void>;
 }

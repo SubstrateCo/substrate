@@ -1,6 +1,6 @@
 import type { ArchitectureConfig } from "./config.ts";
 import { builtinModules } from "node:module";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 
 function globBody(glob: string): string {
   let out = "";
@@ -93,8 +93,11 @@ export function layerModel(
         if (!hit) return { specifier, target: "unresolved" };
         return { specifier, target: layerOf(relativePath(hit))?.name ?? "unlayered" };
       }
+      const normalizedSpecifier = specifier.startsWith("@/")
+        ? `@${posix.normalize(specifier.slice(1))}`
+        : specifier;
       const bySpecifier = layers.find((layer) =>
-        layer.specifierPatterns.some((pattern) => pattern.test(specifier)),
+        layer.specifierPatterns.some((pattern) => pattern.test(normalizedSpecifier)),
       );
       if (bySpecifier) return { specifier, target: bySpecifier.name };
       const [first = "", second = ""] = specifier.split("/");

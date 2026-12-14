@@ -62,22 +62,8 @@ const cross = (a: Point, b: Point): Point => ({
   z: a.x * b.y - a.y * b.x,
 });
 
-function turn(p: Point, x: number, y: number, z: number): Point {
-  const a = {
-    x: p.x,
-    y: p.y * Math.cos(x) - p.z * Math.sin(x),
-    z: p.y * Math.sin(x) + p.z * Math.cos(x),
-  };
-  const b = {
-    x: a.x * Math.cos(y) + a.z * Math.sin(y),
-    y: a.y,
-    z: -a.x * Math.sin(y) + a.z * Math.cos(y),
-  };
-  return {
-    x: b.x * Math.cos(z) - b.y * Math.sin(z),
-    y: b.x * Math.sin(z) + b.y * Math.cos(z),
-    z: b.z,
-  };
+function turnZ(x: number, y: number, z: number, cos: number, sin: number): Point {
+  return { x: x * cos - y * sin, y: x * sin + y * cos, z };
 }
 
 function rounded(points: readonly { x: number; y: number }[]): string {
@@ -128,6 +114,7 @@ export class LumenMotion {
   private nextAuto = Infinity;
   private readonly orbits: Orbit[];
   private travel = [0, 0, 0];
+  private parked: LumenFragment[] | null = null;
   constructor(
     private readonly phase: number,
     private readonly random: () => number = Math.random,
@@ -152,6 +139,7 @@ export class LumenMotion {
   }
 
   enter(): void {
+    this.parked = null;
     this.start = null;
     this.deployed = false;
     this.trick = null;
@@ -223,18 +211,27 @@ export class LumenMotion {
     // Parameterize the actual 3D ellipse by its apparent azimuth. Spacing can
     // then coordinate progress without moving a tile off its independent plane.
     const azimuth = orbit.phase + this.travel[id]! - az;
-    const angle = Math.atan2(Math.sin(azimuth) / Math.cos(ax), Math.cos(azimuth));
-    const radial = turn({ x: Math.cos(angle), y: Math.sin(angle), z: 0 }, ax, 0, az);
+    const cosX = Math.cos(ax);
+    const sinX = Math.sin(ax);
+    const cosZ = Math.cos(az);
+    const sinZ = Math.sin(az);
+    const angle = Math.atan2(Math.sin(azimuth) / cosX, Math.cos(azimuth));
+    // Rotate the radius and the plane normal about X, then Z, in the same basis.
+    // Keep the signed zeros of the original rotation during deployment.
+    const radialY = Math.sin(angle);
+    const radial = turnZ(Math.cos(angle), radialY * cosX, radialY * sinX + 0, cosZ, sinZ);
     const radius = (orbit.radius + fan * 1.1) * deploy;
     const center = { x: radial.x * radius, y: radial.y * radius, z: radial.z * radius };
     const normal = { x: -radial.x, y: -radial.y, z: -radial.z };
-    const plane = turn({ x: 0, y: 0, z: 1 }, ax, 0, az);
+    const plane = turnZ(0, 0 - sinX, cosX, cosZ, sinZ);
     const tangent = cross(plane, normal);
     const spin = orbit.phase * 0.3 + orbitalAngle * orbit.roll + trickAngle;
+    const cosSpin = Math.cos(spin);
+    const sinSpin = Math.sin(spin);
     const u = {
-      x: tangent.x * Math.cos(spin) + plane.x * Math.sin(spin),
-      y: tangent.y * Math.cos(spin) + plane.y * Math.sin(spin),
-      z: tangent.z * Math.cos(spin) + plane.z * Math.sin(spin),
+      x: tangent.x * cosSpin + plane.x * sinSpin,
+      y: tangent.y * cosSpin + plane.y * sinSpin,
+      z: tangent.z * cosSpin + plane.z * sinSpin,
     };
     const v = cross(normal, u);
     const ring = (size: number, depth: number) =>
@@ -271,6 +268,7 @@ export class LumenMotion {
     const baseAt = (time: number) => previousAngle + this.integral(time) - this.integral(from);
     const tiltAt = (time: number) => (this.deployed ? 1 : ease((time - releaseAt) / 1800));
     if (this.integral(now) === this.integral(from) && this.trick === null) return;
+    this.parked = null;
     for (let time = from; time < now;) {
       const end = Math.min(now, time + 16);
       const dt = (end - time) / 1000;
@@ -331,7 +329,10 @@ export class LumenMotion {
     }
     const tilt = this.deployed ? 1 : ease((now - releaseAt) / 1800);
     const orbitalAngle = this.angle * tilt;
-    return [0, 1, 2]
+    // Travel invalidates the mesh even while easing down to ambient off.
+    const parked = ambient === "off" && now >= introEnd && this.trick === null;
+    if (parked && this.parked) return this.parked;
+    const fragments = [0, 1, 2]
       .map((id) => {
         const { center, normal, plane, face3d, outer, inner, rim, vertices } = this.geometry(
           id,
@@ -348,7 +349,7 @@ export class LumenMotion {
         return {
           id,
           depth: center.z,
-          body: rounded(silhouette([...outer, ...inner, ...rim])),
+          body: rounded(silhouette(vertices)),
           facet: rounded(face),
           edge: rounded(edge),
           highlight: `M${face
@@ -365,5 +366,7 @@ export class LumenMotion {
         };
       })
       .sort((a, b) => a.depth - b.depth);
+    this.parked = parked ? fragments : null;
+    return fragments;
   }
 }

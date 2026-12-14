@@ -11,8 +11,6 @@ import { alertsAllowed } from "@substrate/contracts/notifications/alerts";
 
 import { userAgents } from "../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../core/executor";
-import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
-import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { queryNeedsYou } from "../agent-work/status/needs-you";
 import { statusViews } from "../agent-work/status/status";
 import {
@@ -27,7 +25,7 @@ import {
   notificationWorkspacePreferences,
 } from "../notifications/preferences/preferences.schema";
 import { attentionWorkspaces } from "./summary";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 type Alert = Omit<AgentAlert, "organizationId" | "alert">;
 /** An operating system alert shows a line or two; longer text stays in the Needs you list. */
@@ -74,17 +72,23 @@ const recovery = (key: string, agentName: string, body: string, createdAt: strin
  * workspaces, never on the amount of work.
  */
 export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Promise<AgentAlert[]> {
-  // Every alert is about one of the person's agents: without one there is nothing to read.
-  const [agent] = await db
-    .select({ id: userAgents.id })
+  // Keep deleted agents' workspaces too: their open requests can still need the owner.
+  const agents = await db
+    .select({
+      organizationId: userAgents.organizationId,
+      active: sql<boolean>`bool_or(${isNull(userAgents.deletedAt)})`,
+    })
     .from(userAgents)
-    .where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt)))
-    .limit(1);
-  if (!agent) return [];
-  const workspaces = await attentionWorkspaces(db, userId);
+    .where(eq(userAgents.userId, userId))
+    .groupBy(userAgents.organizationId);
+  if (!agents.some((agent) => agent.active)) return [];
+  const agentWorkspaces = new Set(agents.map((agent) => agent.organizationId));
+  const workspaces = (await attentionWorkspaces(db, userId)).filter((workspace) =>
+    agentWorkspaces.has(workspace.organizationId),
+  );
   if (!workspaces.length) return [];
   const organizationIds = workspaces.map((workspace) => workspace.organizationId);
-  const [lists, routines, [account], workspacePreferences] = await Promise.all([
+  const [lists, [account], workspacePreferences] = await Promise.all([
     Promise.all(
       organizationIds.map(async (organizationId) => {
         const identity = { userId, organizationId };
@@ -92,15 +96,14 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
           queryNeedsYou(db, identity),
           statusViews(db, identity),
         ]);
-        return { organizationId, list: needsYouItems(needsYou, statuses) };
+        return {
+          organizationId,
+          list: needsYouItems(needsYou, statuses),
+          limits: needsYou.limits ?? [],
+          routines: needsYou.routines ?? [],
+        };
       }),
     ),
-    routinesAwaitingApproval(db, userId, organizationIds, {
-      organizationId: agentRoutines.organizationId,
-      name: agentRoutines.name,
-      agentName: userAgents.name,
-      updatedAt: agentRoutines.updatedAt,
-    }),
     db.select(accountColumns).from(notificationPreferences).where(accountJoin(userId)),
     db
       .select({
@@ -126,40 +129,48 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
       workspace: toWorkspace(ownWorkspaces.get(organizationId)),
       now,
     });
-  const rows = [
-    ...lists.flatMap(({ organizationId, list }) =>
-      [
-        ...list.requests.map(requestAlert),
-        ...list.turns.map((turn) =>
-          recovery(
-            `turn:${turn.id}`,
-            turn.agent.name,
-            recoverySubject(turn.attentionReason),
-            turn.finishedAt ?? turn.createdAt,
-          ),
+  const rows = lists.flatMap(({ organizationId, list, limits, routines }) =>
+    [
+      ...list.requests.map(requestAlert),
+      ...routines.map(({ routine, agent, updatedAt }): Alert => ({
+        key: `routine:${routine.id}`,
+        kind: "routine",
+        agentName: agent.name,
+        title: `${agent.name} changed a routine`,
+        body: routine.name,
+        createdAt: updatedAt,
+      })),
+      ...limits.map((held) =>
+        recovery(`limit:${held.id}`, held.agent.name, "Review an execution limit", held.createdAt),
+      ),
+      ...list.collaborations.map((chain) =>
+        recovery(
+          `collaboration:${chain.id}:${chain.revision}`,
+          chain.agent.name,
+          "Review paused agent collaboration",
+          chain.createdAt,
         ),
-        ...list.items.map((item) =>
-          recovery(`item:${item.id}`, item.agent.name, uncertainItemSubject, item.createdAt),
+      ),
+      ...list.turns.map((turn) =>
+        recovery(
+          `turn:${turn.id}`,
+          turn.agent.name,
+          recoverySubject(turn.attentionReason),
+          turn.finishedAt ?? turn.createdAt,
         ),
-        ...list.agents.map((status) =>
-          recovery(
-            `agent:${status.userAgentId}`,
-            status.agent.name,
-            stoppedAgentSubject,
-            status.updatedAt,
-          ),
+      ),
+      ...list.items.map((item) =>
+        recovery(`item:${item.id}`, item.agent.name, uncertainItemSubject, item.createdAt),
+      ),
+      ...list.agents.map((status) =>
+        recovery(
+          `agent:${status.userAgentId}`,
+          status.agent.name,
+          stoppedAgentSubject,
+          status.updatedAt,
         ),
-      ].map((row) => ({ ...row, organizationId })),
-    ),
-    ...routines.map((routine): Omit<AgentAlert, "alert"> => ({
-      key: `routine:${routine.id}`,
-      organizationId: routine.organizationId,
-      kind: "routine",
-      agentName: routine.agentName,
-      title: `${routine.agentName} changed a routine`,
-      body: routine.name,
-      createdAt: routine.updatedAt.toISOString(),
-    })),
-  ];
+      ),
+    ].map((row) => ({ ...row, organizationId })),
+  );
   return rows.map((row) => ({ ...row, alert: allowed(row.organizationId) }));
 }

@@ -8,12 +8,17 @@ import type { ChangeSink, RuntimeTimers } from "../ports.ts";
 import { createLocalTools } from "../tools/local-tools.ts";
 import { outputView, toolOutputs } from "../turns/tool-results.ts";
 import type { RuntimeContext } from "./context.ts";
+import { createRuntimeCycle } from "./cycle.ts";
 import { createEpochs } from "./epochs.ts";
 import { createInputReceipts } from "./input-receipts.ts";
+import { createMemoryCleanup } from "./memory/cleanup.ts";
 import { createReflection } from "./memory/reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
+import { createRuntimeClock, createRuntimeTimers } from "./timers.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
+import { createRuntimeWork, runtimeCall, runRuntime, RuntimeWorkError } from "./work.ts";
+import { Effect, Fiber } from "effect";
 
 const cycleIntervalMs = 30_000;
 /**
@@ -39,21 +44,23 @@ export function createAgentWorkRuntime(
 ) {
   let stopped = false;
   let draining = false;
-  const timers = new Set<() => void>();
-  let cycling: Promise<void> | undefined;
-  let again = false;
+  const clock = createRuntimeClock(base, options);
+  const timers = createRuntimeTimers(clock, options);
+  // Drain control work before native teardown; keep execution open for terminal events.
+  const control = createRuntimeWork(base.log, clock);
+  const execution = createRuntimeWork(base.log, clock);
   let hinted: (() => void) | undefined;
   let reconciledAt = Number.NEGATIVE_INFINITY;
   let deliveredAt = Number.NEGATIVE_INFINITY;
   let due: (() => void) | undefined;
-  let reflecting: Promise<void> | undefined;
+  let reflecting: Fiber.Fiber<void> | undefined;
 
   const context: RuntimeContext = {
     ...base,
-    transportAvailable: () => !draining && !stopped && (base.transportAvailable?.() ?? true),
+    transportAvailable: () => !draining && !stopped && base.transportAvailable(),
     harness: {
       synchronize: () =>
-        context.transportAvailable?.() === false
+        !context.transportAvailable()
           ? Promise.reject(new TypeError("Agent transport is suspended."))
           : base.harness.synchronize(),
       closeOrganization: (organizationId) => base.harness.closeOrganization(organizationId),
@@ -61,7 +68,7 @@ export function createAgentWorkRuntime(
         if (
           command.type !== "close" &&
           command.type !== "interrupt" &&
-          context.transportAvailable?.() === false
+          !context.transportAvailable()
         )
           return Promise.reject(new TypeError("Agent transport is suspended."));
         return base.harness.execute(command);
@@ -76,74 +83,112 @@ export function createAgentWorkRuntime(
       if (!stopped) options.notify(change);
     },
     later(callback, milliseconds) {
-      const clear = options.later(() => {
-        timers.delete(clear);
-        if (!stopped) callback();
-      }, milliseconds);
-      timers.add(clear);
-      return () => {
-        timers.delete(clear);
-        clear();
-      };
+      if (!active()) return () => {};
+      return timers.schedule(
+        Effect.sleep(milliseconds).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              if (active())
+                execution.fork(
+                  Effect.suspend(() => callback() ?? Effect.void),
+                  "Could not run scheduled agent work.",
+                );
+            }),
+          ),
+        ),
+      );
     },
   };
   const org = context.organizationId;
   let executor: ReturnType<typeof createTurnExecutor>;
   const requests = createRequestBridge(context, {
-    report: (live, state) => void executor.progress(live, { attempt: live.attempt, state }),
+    report: (live, state) =>
+      execution.fork(
+        executor.progress(live, { attempt: live.attempt, state }),
+        "Could not report agent request state.",
+      ),
     isLive: (live) => executor.live.get(live.turnId) === live,
   });
   const epochs = createEpochs(context);
   let cycles = 0;
-  executor = createTurnExecutor(context, { requests, cycles: () => cycles });
+  executor = createTurnExecutor(context, {
+    requests,
+    cycles: () => cycles,
+    work: execution,
+    schedule: (task) => timers.schedule(task),
+  });
   const receipts = createInputReceipts(context);
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
   const reflection = createReflection(context, { busy: (agentId) => executor.busy(agentId) });
+  const memoryCleanup = createMemoryCleanup(context);
 
-  async function editMemory(operation: Extract<MemoryOperation, { op: "replace" | "remove" }>) {
-    for (const agent of await context.agents.all()) {
+  const editMemory = Effect.fn("agentHost.editMemory")(function* (
+    operation: Extract<MemoryOperation, { op: "replace" | "remove" }>,
+  ) {
+    for (const agent of yield* runtimeCall(() => context.agents.all())) {
       if (!agent.home) continue;
-      const entries = await context.store.memories.list(org, agent.id, undefined, context.now());
+      const entries = yield* runtimeCall(() =>
+        context.store.memories.list(org, agent.id, undefined, context.now()),
+      );
       if (!entries.some((entry) => entry.id === operation.id)) continue;
-      await context.store.memories.apply(
-        org,
-        agent.id,
-        [operation],
-        { turnId: null, conversationId: null, threadId: null },
-        context.now(),
+      yield* runtimeCall(() =>
+        context.store.memories.apply(
+          org,
+          agent.id,
+          [operation],
+          { turnId: null, conversationId: null, threadId: null },
+          context.now(),
+        ),
       );
       context.progressed({ userAgentId: agent.id });
       return;
     }
-    throw new Error("Memory entry not found on this desktop.");
-  }
+    return yield* new RuntimeWorkError({
+      cause: new Error("Memory entry not found on this desktop."),
+    });
+  });
 
-  const active = () => !draining && !stopped && (context.transportAvailable?.() ?? true);
+  const active = () => !draining && !stopped && context.transportAvailable();
 
-  async function cycle() {
-    await receipts.flush();
-    await executor.reportEnds();
+  const cycle = Effect.fn("agentHost.cycle")(function* () {
+    yield* receipts.flush();
+    yield* executor.reportEnds();
     if (!active()) return;
     reconciledAt = context.now();
     cycles++;
-    const result = await context.host.reconcile(org, {
-      busySessionIds: executor.busySessionIds(),
-      turns: steering.facts(),
-    });
+    const memoryScopes = yield* memoryCleanup.scopes();
+    const result = yield* runtimeCall(() =>
+      context.host.reconcile(org, {
+        busySessionIds: executor.busySessionIds(),
+        turns: steering.facts(),
+        ...(memoryScopes && { memoryScopes }),
+      }),
+    );
     if (!active()) return;
+    yield* memoryCleanup.remove(result.removedMemoryScopes);
     wakeAt(result.nextAvailableAt);
-    await executor.reconcile(result.turns);
-    await steering.dispatch(result.inputs);
-    await reflect();
-  }
+    yield* executor.reconcile(result.turns);
+    if (!active()) return;
+    yield* steering.dispatch(result.inputs);
+    if (!active()) return;
+    yield* reflect();
+  });
+  const cycling = createRuntimeCycle(
+    control,
+    cycle(),
+    active,
+    "Could not reach Substrate for agent work.",
+  );
 
   /** Memory reviews start from local transcripts, so their checks need no reconciliation. */
   function reflect() {
-    reflecting ??= reflection.dispatch().finally(() => {
-      reflecting = undefined;
+    return Effect.suspend(() => {
+      if (!active()) return Effect.void;
+      if (!reflecting || reflecting.pollUnsafe())
+        reflecting = control.fork(reflection.dispatch(), "Could not check agent memory reviews.");
+      return reflecting ? Fiber.join(reflecting) : Effect.void;
     });
-    return reflecting;
   }
 
   /** One timer for the time the next queued item becomes available; the cycle covers later ones. */
@@ -182,117 +227,128 @@ export function createAgentWorkRuntime(
     return now - deliveredAt >= liveBackstopMs;
   }
 
-  function deliver() {
-    if (!active()) return Promise.resolve();
+  const deliver = Effect.suspend(() => {
+    if (!active()) return Effect.void;
     deliveredAt = context.now();
-    return requests.deliver().catch(() => context.log("Could not deliver agent answers."));
-  }
+    return requests.deliver();
+  });
+  const deliveryFailure = "Could not deliver agent answers.";
 
   function pump() {
-    if (!active()) return;
-    if (cycling) {
-      again = true;
-      return;
-    }
-    cycling = cycle()
-      .catch(() => context.log("Could not reach Substrate for agent work."))
-      .finally(() => {
-        cycling = undefined;
-        if (again) {
-          again = false;
-          pump();
-        }
-      });
+    cycling.wake();
   }
 
-  async function refreshSettings() {
-    await epochs
-      .refreshSettings()
-      .catch(() => context.log("Could not refresh agent sessions after a settings change."));
-  }
+  const refreshSettings = Effect.suspend(() => (active() ? epochs.refreshSettings() : Effect.void));
+  const refreshFailure = "Could not refresh agent sessions after a settings change.";
 
   function hint() {
+    if (!active()) return;
     hinted ??= context.later(() => {
       hinted = undefined;
       pump();
-      if (requests.waiting()) void deliver();
+      if (requests.waiting()) control.fork(deliver, deliveryFailure);
     }, hintWindowMs);
   }
 
-  function dispose() {
-    stopped = true;
-    for (const clear of timers) clear();
-    timers.clear();
-    requests.dispose();
-  }
+  const dispose = Effect.runSync(
+    Effect.cached(
+      Effect.gen(function* () {
+        stopped = true;
+        yield* timers.close;
+        requests.dispose();
+        yield* Effect.all([control.close, execution.close], {
+          concurrency: "unbounded",
+          discard: true,
+        });
+      }),
+    ),
+  );
 
-  async function ranHere(turnId: string) {
-    if (!(await context.store.turnRuns.ranHere(org, turnId))) throw new Error("Turn not found.");
-  }
+  const start = Effect.runSync(
+    Effect.cached(
+      control.run(
+        Effect.gen(function* () {
+          yield* runtimeCall(() => context.server.register(options.device)).pipe(
+            Effect.catch(() => Effect.sync(() => context.log("Could not register this desktop."))),
+          );
+          if (!active()) return;
+          yield* epochs.rotateOutdatedPolicy().pipe(Effect.ignore);
+          yield* control.run(refreshSettings, refreshFailure);
+          if (!active()) return;
+          timers.every(() => {
+            if (!active()) return;
+            if (answersDue()) control.fork(deliver, deliveryFailure);
+            if (!cycleDue()) {
+              if (!cycling.busy()) control.fork(reflect(), "Could not check agent memory reviews.");
+              return;
+            }
+            pump();
+          }, cycleIntervalMs);
+          pump();
+          yield* cycling.idle;
+        }),
+        "Could not start agent work.",
+      ),
+    ),
+  );
+
+  const shutdown = Effect.runSync(
+    Effect.cached(
+      Effect.gen(function* () {
+        draining = true;
+        executor.markStopping("retire");
+        yield* timers.close;
+        yield* control.close;
+        executor.markStopping("retire");
+        yield* executor.end([...executor.live.keys()], "retire", () =>
+          runtimeCall(() => context.harness.closeOrganization(org)).pipe(
+            Effect.catch(() =>
+              Effect.sync(() => context.log("Could not close the organization's agent sessions.")),
+            ),
+          ),
+        );
+        yield* execution.close;
+        yield* receipts.flush();
+        yield* executor.reportEnds();
+      }).pipe(Effect.ensuring(dispose), Effect.orDie),
+    ),
+  );
 
   return {
-    async start() {
-      if (!active()) return;
-      await context.server
-        .register(options.device)
-        .catch(() => context.log("Could not register this desktop."));
-      if (!active()) return;
-      await epochs.rotateOutdatedPolicy().catch(() => {});
-      await refreshSettings();
-      if (!active()) return;
-      timers.add(
-        options.every(() => {
-          if (answersDue()) void deliver();
-          if (!cycleDue()) {
-            if (active() && !cycling)
-              void reflect().catch(() => context.log("Could not check agent memory reviews."));
-            return;
-          }
-          pump();
-        }, cycleIntervalMs),
-      );
-      pump();
-      await cycling;
-    },
-    dispose,
+    start: () => runRuntime(active() ? start : Effect.void),
+    dispose: () => runRuntime(dispose),
     /**
      * When the organization or account changes: interrupt and close this organization's native
      * sessions and end their turns. The controller may already serve the new organization, so
      * the sessions close through closeOrganization, not through session commands. Their work
      * resumes when the organization is active again.
      */
-    async shutdown() {
-      draining = true;
-      executor.markStopping("retire");
-      for (const clear of timers) clear();
-      timers.clear();
-      await cycling;
-      await executor.end([...executor.live.keys()], "retire", () =>
-        context.harness
-          .closeOrganization(org)
-          .catch(() => context.log("Could not close the organization's agent sessions.")),
-      );
-      dispose();
-    },
+    shutdown: () => runRuntime(shutdown),
     /**
      * Agents changed, or hints may have been missed: the next turn synchronizes the harness, and
      * sessions of agents whose apps changed rotate.
      */
     agentsChanged() {
+      if (!active()) return;
       executor.unsynchronize();
-      void refreshSettings();
+      control.fork(refreshSettings, refreshFailure);
     },
     /** Reconnects and session or app changes run the cycle, and deliver answers, at once. */
-    async sync() {
-      if (!active()) return;
-      await refreshSettings();
-      pump();
-      await cycling;
-      await deliver();
+    sync(options: { agentsChanged?: boolean } = {}) {
+      return runRuntime(
+        Effect.gen(function* () {
+          if (!active()) return;
+          if (options.agentsChanged) executor.unsynchronize();
+          yield* control.run(refreshSettings, refreshFailure);
+          pump();
+          yield* cycling.idle;
+          yield* control.run(deliver, deliveryFailure);
+        }),
+      );
     },
     hint,
     onHarnessEvent(event: HarnessEvent) {
-      if (event.organizationId === org) executor.onEvent(event);
+      if (!stopped && event.organizationId === org) executor.onEvent(event);
     },
     /**
      * A held call waits on requestId in its live interactive turn. Until the returned function
@@ -315,59 +371,110 @@ export function createAgentWorkRuntime(
      * same turn. The server consumes that item before the agent sees the result, so it never
      * starts a later turn; the turn's end reports it again if this report fails.
      */
-    async observeToolCall(
+    observeToolCall(
       request: WorkspaceApiRequest,
       result: WorkspaceApiResult,
       decided?: { requestId: string },
     ) {
-      const held = executor.live.get(request.turn.turnId);
-      if (decided && held?.attempt === request.turn.attempt) {
-        held.approvals.set(decided.requestId, "received");
-        await receipts.record(held, { kind: "approval", id: decided.requestId });
-      }
-      const found = toolOutputs(request, result);
-      if (!found) return;
-      const state = executor.live.get(found.turnId);
-      if (!state || state.attempt !== request.turn.attempt) return;
-      const createdAt = new Date(context.now()).toISOString();
-      state.outputs.push(...found.outputs);
-      await executor.append(
-        state,
-        found.outputs.map((output) => ({
-          kind: "output" as const,
-          data: outputView(output, createdAt),
-        })),
+      return runRuntime(
+        Effect.gen(function* () {
+          const held = executor.live.get(request.turn.turnId);
+          if (decided && held?.attempt === request.turn.attempt) {
+            held.approvals.set(decided.requestId, "received");
+            yield* receipts.record(held, { kind: "approval", id: decided.requestId });
+          }
+          const found = toolOutputs(request, result);
+          if (!found) return;
+          const state = executor.live.get(found.turnId);
+          if (!state || state.attempt !== request.turn.attempt) return;
+          const createdAt = new Date(context.now()).toISOString();
+          // A thread answer can deliberately start a top-level message
+          // in its origin channel, but a post to another thread or destination is not an answer.
+          if (request.tool === "reply") {
+            const origin = state.session.origin ?? state.session.destination;
+            state.answeredInPlace ||= found.outputs.some(
+              (output) =>
+                output.kind === "message" &&
+                output.conversationId === origin?.conversationId &&
+                ((state.session.kind === "dm" &&
+                  !origin.threadId &&
+                  !request.input.to &&
+                  !request.input.topLevel) ||
+                  (origin.threadId !== null && output.threadId === origin.threadId) ||
+                  (state.session.kind === "thread" &&
+                    request.input.topLevel === true &&
+                    output.threadId === null)),
+            );
+          }
+          state.outputs.push(...found.outputs);
+          yield* executor.append(
+            state,
+            found.outputs.map((output) => ({
+              kind: "output" as const,
+              data: outputView(output, createdAt),
+            })),
+          );
+          context.progressed({ turnId: state.turnId });
+        }),
       );
-      context.progressed({ turnId: state.turnId });
     },
     handleLocalTool: localTools,
-    async memoryList(userAgentId: string) {
-      const agent = await context.agents.get(userAgentId);
-      if (!agent?.home) throw new Error("Open memory on the agent's home desktop.");
-      return context.store.memories.list(org, userAgentId, undefined, context.now());
+    memoryList(userAgentId: string) {
+      return runRuntime(
+        Effect.gen(function* () {
+          const agent = yield* runtimeCall(() => context.agents.get(userAgentId));
+          if (!agent?.home)
+            return yield* new RuntimeWorkError({
+              cause: new Error("Open memory on the agent's home desktop."),
+            });
+          return yield* runtimeCall(() =>
+            context.store.memories.list(org, userAgentId, undefined, context.now()),
+          );
+        }),
+      );
     },
-    memoryUpdate: (id: string, text: string) => editMemory({ op: "replace", id, text }),
-    memoryRemove: (id: string) => editMemory({ op: "remove", id }),
+    memoryUpdate: (id: string, text: string) => runRuntime(editMemory({ op: "replace", id, text })),
+    memoryRemove: (id: string) => runRuntime(editMemory({ op: "remove", id })),
 
-    async turnEvents(turnId: string, after?: number) {
-      const events = await context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize);
-      // Events exist only for attempts that ran here: only an empty page needs the check.
-      if (!events.length) await ranHere(turnId);
-      return events;
+    turnEvents(turnId: string, after?: number) {
+      return runRuntime(
+        Effect.gen(function* () {
+          const events = yield* runtimeCall(() =>
+            context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize),
+          );
+          // Events exist only for attempts that ran here: only an empty page needs the check.
+          if (
+            !events.length &&
+            !(yield* runtimeCall(() => context.store.turnRuns.ranHere(org, turnId)))
+          )
+            return yield* new RuntimeWorkError({ cause: new Error("Turn not found.") });
+          return events;
+        }),
+      );
     },
-    async turnRuns(turnId: string) {
-      return (await context.store.turnRuns.forTurn(org, turnId)).map(turnRunView);
+    turnRuns(turnId: string) {
+      return runRuntime(
+        runtimeCall(() => context.store.turnRuns.forTurn(org, turnId)).pipe(
+          Effect.map((rows) => rows.map(turnRunView)),
+        ),
+      );
     },
-    async homedAgents(): Promise<AgentHomedHere[]> {
+    homedAgents(): Promise<AgentHomedHere[]> {
       const live = [...executor.live.values()];
-      return (await context.agents.all())
-        .filter((agent) => agent.home)
-        .map((agent) => ({
-          userAgentId: agent.id,
-          liveTurnIds: live.flatMap((state) =>
-            state.userAgentId === agent.id ? [state.turnId] : [],
+      return runRuntime(
+        runtimeCall(() => context.agents.all()).pipe(
+          Effect.map((agents) =>
+            agents
+              .filter((agent) => agent.home)
+              .map((agent) => ({
+                userAgentId: agent.id,
+                liveTurnIds: live.flatMap((state) =>
+                  state.userAgentId === agent.id ? [state.turnId] : [],
+                ),
+              })),
           ),
-        }));
+        ),
+      );
     },
     liveTurnIds: () => [...executor.live.keys()],
   };

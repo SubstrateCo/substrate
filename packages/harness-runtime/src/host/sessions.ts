@@ -7,16 +7,23 @@ import type {
   HarnessLocalScope,
   HarnessSessionRef,
 } from "@substrate/contracts/harness-runtime";
+import {
+  harnessCancellationTargetSchema,
+  harnessSessionInspectionSchema,
+} from "@substrate/contracts/harness-runtime";
 
 import { diagnosticError } from "../acp/connection/diagnostics.ts";
 import type { HostTools } from "../adapters/tool-label.ts";
+import type { SessionAdapter } from "../adapters/types.ts";
 import { agentFolders, prunePrefixFiles } from "../agent-folder/prefix-files.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import { createStartupMcp } from "../mcp/mcp.ts";
 import { createSessionServers } from "../mcp/session-servers.ts";
+import { closeFailures, nativeCall, NativeLifecycleError } from "../native.ts";
 import { connectHarness } from "../registry.ts";
-import { folderKind, openNativeSession, releaseSessionResources } from "./open-session.ts";
+import { hostDelay } from "./lifecycle.ts";
+import { folderKind, openNativeSession } from "./open-session.ts";
 import { nativeSessionMachine, transitionSession } from "./session-machine.ts";
 import { createTurnController } from "./turns.ts";
 import type {
@@ -29,6 +36,7 @@ import type {
   OpeningSession,
   SessionLifecycle,
 } from "./types.ts";
+import { Cause, Deferred, Effect, Exit, Fiber, Scope } from "effect";
 
 interface SessionControllerOptions<Binding> extends Pick<
   HarnessHostOptions<Binding>,
@@ -50,78 +58,154 @@ interface SessionControllerOptions<Binding> extends Pick<
 const { nativeCloseWaitMs, minReapIntervalMs, maxReapIntervalMs, reapChecksPerKeepAlive } =
   runtimeLimits.host;
 
+/** One failure keeps its identity; several failures are reported together. */
+function closeResult(failures: NativeLifecycleError[], message: string) {
+  if (!failures.length) return Effect.void;
+  if (failures.length === 1) return Effect.fail(failures[0]);
+  const cause = new AggregateError(
+    failures.map((failure) => failure.cause),
+    message,
+  );
+  return Effect.fail(new NativeLifecycleError({ cause }));
+}
+
 function sessionDefinition(agent: HarnessAgent, folder: HarnessSessionRef["folder"]) {
   const { managedSkills: _skills, tools, ...rest } = agent;
   return JSON.stringify({ ...rest, tools: tools?.[folderKind(folder)] ?? null });
 }
 
+function injectedConnector(connect: ConnectNative): typeof connectHarness {
+  return (harness, context, prefix, resumeId) =>
+    nativeCall(() => connect(harness, context, prefix, resumeId)).pipe(
+      Effect.map(
+        (adapter) =>
+          ({
+            get capabilities() {
+              return adapter.capabilities;
+            },
+            nativeSessionId: adapter.nativeSessionId,
+            turn: (input, options) => nativeCall(() => adapter.turn(input, options)),
+            interrupt: () => nativeCall(() => adapter.interrupt()),
+            disconnect: () => nativeCall(() => adapter.disconnect()),
+            respond: (id, response) => nativeCall(() => adapter.respond(id, response)),
+            steer: adapter.steer && ((input) => nativeCall(() => adapter.steer!(input))),
+            compact: adapter.compact && (() => nativeCall(() => adapter.compact!())),
+            inspect: adapter.inspect && (() => nativeCall(() => adapter.inspect!())),
+            cancelWork:
+              adapter.cancelWork && ((target) => nativeCall(() => adapter.cancelWork!(target))),
+            closed: adapter.closed && nativeCall(() => adapter.closed!),
+          }) satisfies SessionAdapter,
+      ),
+    );
+}
+
 /** Owns open/opening sessions, admission, file-change exclusion, and terminal cleanup. */
-export async function createHostSessions<Binding>(options: SessionControllerOptions<Binding>) {
+export const createHostSessions = Effect.fn("harness.sessions")(function* <Binding>(
+  options: SessionControllerOptions<Binding>,
+) {
+  const background = yield* Scope.make();
   const { accountDirectory, configurations, clock, emit } = options;
   const keepAliveMs = options.keepAliveMs ?? runtimeLimits.host.sessionKeepAliveMs;
   const mcp = options.tools
-    ? await createStartupMcp(options.tools, { log: options.log })
+    ? yield* createStartupMcp(options.tools, { log: options.log })
     : undefined;
   const servers = createSessionServers(options.credentials);
   const hostTools: HostTools | undefined = options.tools && {
     server: options.tools.server.name,
     title: (tool) => options.tools?.describe(tool)?.title,
   };
-  const connect: ConnectNative =
-    options.connect ??
-    ((harness, context, prefix, resumeId) =>
-      connectHarness(harness, context, prefix, resumeId, options.log));
+  const connect: typeof connectHarness = options.connect
+    ? injectedConnector(options.connect)
+    : (harness, context, prefix, resumeId) =>
+        connectHarness(harness, context, prefix, resumeId, options.log);
   const sessions = new Map<string, LiveSession>();
   const opening = new Map<string, OpeningSession>();
   const changingFiles = new Set<string>();
   let disposed = false;
-  let disposal: Promise<void> | undefined;
   const turns = createTurnController({
     clock,
     provider: options.tools,
     interruptGraceMs: options.interruptGraceMs,
     emit,
-    onDrained: (live) => closeSession(live, live.reason!),
+    onDrained: (live) =>
+      closeSession(live, live.reason!).pipe(Effect.forkIn(background), Effect.asVoid),
   });
 
-  function assertOpen() {
-    if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
-  }
+  const assertOpen = Effect.fnUntraced(function* () {
+    if (disposed)
+      return yield* Effect.fail(new HarnessError("disposed", "Harness host is disposed."));
+  });
 
-  async function prunePrefixes(folder: string) {
+  const prunePrefixes = Effect.fnUntraced(function* (folder: string) {
     const used = new Set<string>();
     for (const live of sessions.values()) if (live.folder === folder) used.add(live.prefixFile);
-    await prunePrefixFiles(folder, used, clock.now()).catch(() => 0);
-  }
+    yield* prunePrefixFiles(folder, used, clock.now()).pipe(Effect.ignore);
+  });
 
-  async function closeSession(live: LiveSession, reason: CloseReason) {
-    if (live.closed) return live.closed;
-    if (sessions.get(live.ref.id) !== live) return;
-    if (live.state !== "closing") transitionSession(live, "close");
-    live.reason ??= reason;
-    live.closed = (async () => {
-      live.log("harness.session.closing", { level: "info", reason: live.reason! });
-      releaseSessionResources(live);
-      try {
-        await live.adapter.disconnect();
-      } catch (error) {
-        live.log("harness.session.close-failed", { level: "error", ...diagnosticError(error) });
-        throw error;
-      } finally {
-        live.turn?.force({ status: "failed", error: "The native session closed." });
-        await live.turn?.settled;
+  /** Registered in the session scope at open, so closing the scope always runs it. */
+  function registerCloseFinalizer(live: LiveSession) {
+    return Effect.addFinalizer(() =>
+      Effect.gen(function* () {
         transitionSession(live, "disconnected");
         sessions.delete(live.ref.id);
-        void prunePrefixes(live.folder);
+        yield* prunePrefixes(live.folder).pipe(Effect.forkIn(background));
         emit(
           { sessionId: live.ref.id, organizationId: live.ref.organizationId },
           { type: "session.closed", reason: live.reason! },
         );
         live.log("harness.session.closed", { level: "info", reason: live.reason! });
-      }
-    })();
-    return live.closed;
+      }),
+    ).pipe(Scope.provide(live.scope));
   }
+
+  const closeSession = Effect.fn("harness.closeSession")(function* (
+    live: LiveSession,
+    reason: CloseReason,
+  ): Effect.fn.Return<void, NativeLifecycleError | HarnessError> {
+    if (live.closed) return yield* live.closed;
+    if (sessions.get(live.ref.id) !== live) return;
+    if (live.state !== "closing") transitionSession(live, "close");
+    live.reason ??= reason;
+    live.closed = yield* Effect.cached(
+      Effect.gen(function* () {
+        live.log("harness.session.closing", { level: "info", reason: live.reason! });
+        yield* Scope.close(live.credentials, Exit.void);
+        yield* live.adapter.disconnect().pipe(
+          Effect.raceFirst(
+            hostDelay(clock, runtimeLimits.host.disconnectTimeoutMs).pipe(
+              Effect.andThen(
+                Effect.fail(
+                  new HarnessError(
+                    "request-timeout",
+                    "The native session did not disconnect in time.",
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              live.log("harness.session.close-failed", {
+                level: "error",
+                ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+              }),
+            ),
+          ),
+        );
+      }).pipe(
+        // Publish the terminal event before the scope interrupts its children.
+        Effect.ensuring(
+          Effect.gen(function* () {
+            const turn = live.turn;
+            turn?.force({ status: "failed", error: "The native session closed." });
+            if (turn) yield* Deferred.await(turn.settled);
+            yield* Scope.close(live.scope, Exit.void);
+          }),
+        ),
+      ),
+    );
+    yield* live.closed;
+  });
 
   function closeWhenIdle(live: LiveSession, reason: CloseReason) {
     live.reason ??= reason;
@@ -129,28 +213,34 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
     return live.turn ? undefined : closeSession(live, live.reason);
   }
 
-  async function open(
+  const open = Effect.fn("harness.open")(function* (
     command: Extract<HarnessCommand, { type: "open" }>,
     lifecycle: SessionLifecycle,
   ) {
     if (changingFiles.has(`${command.organizationId}/${command.agentId}`))
-      throw new HarnessError("session-closing", "Skill files are being updated.");
+      return yield* Effect.fail(
+        new HarnessError("session-closing", "Skill files are being updated."),
+      );
     const configuration = configurations.get(command.organizationId);
     if (!configuration)
-      throw new HarnessError(
-        "organization-not-configured",
-        "Configure this organization before starting native agents.",
+      return yield* Effect.fail(
+        new HarnessError(
+          "organization-not-configured",
+          "Configure this organization before starting native agents.",
+        ),
       );
     const agent = configuration.agents.find((entry) => entry.id === command.agentId);
     if (!agent)
-      throw new HarnessError("agent-not-found", "Agent is not configured in this organization.");
-    if (!agent.enabled) throw new HarnessError("agent-disabled", "This agent is disabled.");
-    if (options.installing(agent.harness))
-      throw new HarnessError(
-        "harness-installing",
-        "The harness CLI is being installed or updated.",
+      return yield* Effect.fail(
+        new HarnessError("agent-not-found", "Agent is not configured in this organization."),
       );
-    const live = await openNativeSession(command, agent, lifecycle, {
+    if (!agent.enabled)
+      return yield* Effect.fail(new HarnessError("agent-disabled", "This agent is disabled."));
+    if (options.installing(agent.harness))
+      return yield* Effect.fail(
+        new HarnessError("harness-installing", "The harness CLI is being installed or updated."),
+      );
+    const live = yield* openNativeSession(command, agent, lifecycle, {
       accountDirectory,
       clock,
       connect,
@@ -162,10 +252,18 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
       authChanged: (harness) => options.onAuthChange?.(harness),
       isDisposed: () => disposed,
     });
-    try {
+    return yield* Effect.gen(function* () {
       sessions.set(live.ref.id, live);
-      void live.adapter.closed?.then(() => closeSession(live, "native_exited")).catch(() => {});
-      // configure() closes only open sessions, so one that opened meanwhile checks itself.
+      yield* registerCloseFinalizer(live);
+      if (live.adapter.closed)
+        yield* live.adapter.closed.pipe(
+          Effect.andThen(
+            closeSession(live, "native_exited").pipe(
+              Effect.forkIn(background, { startImmediately: true }),
+            ),
+          ),
+          Effect.forkIn(live.scope, { startImmediately: true }),
+        );
       const current = configurations
         .get(command.organizationId)
         ?.agents.find((entry) => entry.id === agent.id && entry.enabled);
@@ -173,10 +271,12 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
         !current ||
         sessionDefinition(current, command.folder) !== sessionDefinition(agent, command.folder);
       if (live.state === "closing" || disposed || changed) {
-        await closeSession(live, changed ? "configuration" : "closed");
-        throw new HarnessError(
-          disposed ? "disposed" : "not-connected",
-          "The session closed while opening.",
+        yield* closeSession(live, changed ? "configuration" : "closed");
+        return yield* Effect.fail(
+          new HarnessError(
+            disposed ? "disposed" : "not-connected",
+            "The session closed while opening.",
+          ),
         );
       }
       transitionSession(live, "connected");
@@ -186,30 +286,44 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
         resumed: live.ref.resumed,
       });
       return structuredClone(live.ref);
-    } catch (error) {
-      live.log("harness.session.open-failed", { level: "error", ...diagnosticError(error) });
-      releaseSessionResources(lifecycle);
-      throw error;
-    }
-  }
+    }).pipe(
+      Effect.onError((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          live.log("harness.session.open-failed", { level: "error", ...diagnosticError(error) });
+        }),
+      ),
+    );
+  });
 
-  function session(command: { organizationId: string; sessionId: string }) {
+  const session = Effect.fnUntraced(function* (
+    command: { organizationId: string; sessionId: string },
+    touch = true,
+  ) {
     const live = sessions.get(command.sessionId);
     if (!live || live.ref.organizationId !== command.organizationId || live.state === "closing")
-      throw new HarnessError("not-connected", "Open the session first.");
-    live.idleSince = clock.now();
+      return yield* Effect.fail(new HarnessError("not-connected", "Open the session first."));
+    if (touch) live.idleSince = clock.now();
     return live;
-  }
+  });
 
-  async function openSession(
+  const openSession = Effect.fnUntraced(function* (
     command: Extract<HarnessCommand, { type: "open" }>,
-  ): Promise<HarnessSessionRef> {
+  ) {
+    if (command.replayFrom && !command.nativeSessionId)
+      return yield* Effect.fail(
+        new HarnessError(
+          "unsupported-capability",
+          "History replay requires a native session to resume.",
+        ),
+      );
     for (;;) {
-      assertOpen();
+      yield* assertOpen();
       const pending = opening.get(command.sessionId);
       if (pending) {
-        await pending.promise;
-        // Another waiter may have started the next open; check again before opening.
+        yield* pending.result;
+        // Let an already-closed adapter report its exit before reusing the session.
+        yield* Effect.yieldNow;
         continue;
       }
       const existing = sessions.get(command.sessionId);
@@ -219,7 +333,16 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
         existing.ref.agentId !== command.agentId ||
         JSON.stringify(existing.ref.folder) !== JSON.stringify(command.folder)
       )
-        throw new HarnessError("session-conflict", "Session belongs to another agent folder.");
+        return yield* Effect.fail(
+          new HarnessError("session-conflict", "Session belongs to another agent folder."),
+        );
+      if (command.replayFrom)
+        return yield* Effect.fail(
+          new HarnessError(
+            "session-conflict",
+            "Close the open session before resuming with replay.",
+          ),
+        );
       const stale =
         existing.epoch !== command.epoch ||
         existing.mcpServers !== JSON.stringify(command.mcpServers) ||
@@ -231,72 +354,95 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
         return structuredClone(existing.ref);
       }
       if (!stale && existing.state === "draining")
-        throw new HarnessError("session-closing", "The session closes after its live turn.");
-      await closeSession(existing, existing.reason ?? "closed");
+        return yield* Effect.fail(
+          new HarnessError("session-closing", "The session closes after its live turn."),
+        );
+      yield* closeSession(existing, existing.reason ?? "closed");
     }
-    const lifecycle: SessionLifecycle = { state: "opening" };
-    const started = open(command, lifecycle)
-      .catch((error) => {
-        if (nativeSessionMachine.canFire(lifecycle.state, "openFailed"))
-          transitionSession(lifecycle, "openFailed");
-        throw error;
-      })
-      .finally(() => opening.delete(command.sessionId));
+    const scope = yield* Scope.make();
+    const lifecycle: SessionLifecycle = {
+      state: "opening",
+      scope,
+      credentials: yield* Scope.fork(scope),
+    };
+    const started = yield* Effect.cached(
+      open(command, lifecycle).pipe(
+        Effect.onError(() =>
+          Effect.gen(function* () {
+            if (nativeSessionMachine.canFire(lifecycle.state, "openFailed"))
+              transitionSession(lifecycle, "openFailed");
+            yield* Scope.close(lifecycle.scope, Exit.void);
+          }),
+        ),
+        Effect.ensuring(Effect.sync(() => opening.delete(command.sessionId))),
+      ),
+    );
     opening.set(command.sessionId, {
       agentId: command.agentId,
       lifecycle,
       organizationId: command.organizationId,
-      promise: started,
+      result: started,
     });
-    return started;
-  }
+    return yield* started;
+  });
 
   function cancelOpening(lifecycle: SessionLifecycle) {
     if (nativeSessionMachine.canFire(lifecycle.state, "close"))
       transitionSession(lifecycle, "close");
     lifecycle.reason ??= "closed";
-    releaseSessionResources(lifecycle);
+    return Scope.close(lifecycle.credentials, Exit.void);
   }
 
-  async function waitForOpeningClose(pending: OpeningSession) {
-    const timeout = Promise.withResolvers<never>();
-    const cancel = clock.later(() => {
-      timeout.reject(
-        new HarnessError(
-          "request-timeout",
-          "The native session did not finish opening and closing in time.",
+  function waitForOpeningClose(pending: OpeningSession) {
+    return Effect.gen(function* () {
+      yield* Effect.exit(pending.result);
+      const closing = pending.lifecycle.closed;
+      if (closing) yield* closing;
+    }).pipe(
+      Effect.raceFirst(
+        hostDelay(clock, nativeCloseWaitMs).pipe(
+          Effect.andThen(
+            Effect.fail(
+              new HarnessError(
+                "request-timeout",
+                "The native session did not finish opening and closing in time.",
+              ),
+            ),
+          ),
         ),
-      );
-    }, nativeCloseWaitMs);
-    const cleanup = async () => {
-      await pending.promise.catch(() => {});
-      await pending.lifecycle.closed;
-    };
-    try {
-      await Promise.race([cleanup(), timeout.promise]);
-    } finally {
-      cancel();
-    }
+      ),
+    );
   }
 
   const reapEveryMs = Math.min(
     maxReapIntervalMs,
     Math.max(minReapIntervalMs, Math.floor(keepAliveMs / reapChecksPerKeepAlive)),
   );
-  let stopReaper = () => {};
-  function reap() {
-    const now = clock.now();
-    for (const live of sessions.values())
-      if (!live.turn && now - live.idleSince >= keepAliveMs)
-        void closeSession(live, "idle").catch(() => {});
-    stopReaper = clock.later(reap, reapEveryMs);
-  }
-  stopReaper = clock.later(reap, reapEveryMs);
-  const startupPrune = agentFolders(accountDirectory)
-    .then(async (folders) => {
-      for (const folder of folders) await prunePrefixes(folder);
-    })
-    .catch(() => {});
+  const reaper = yield* Effect.forkIn(
+    Effect.gen(function* () {
+      while (!disposed) {
+        yield* hostDelay(clock, reapEveryMs);
+        const now = clock.now();
+        const idle = [...sessions.values()].filter(
+          (live) => !live.turn && now - live.idleSince >= keepAliveMs,
+        );
+        if (idle.length) yield* closeFailures(idle.map((live) => closeSession(live, "idle")));
+      }
+    }),
+    background,
+    { startImmediately: true },
+  );
+  const startupPrune = yield* Effect.forkIn(
+    agentFolders(accountDirectory).pipe(
+      Effect.flatMap((folders) =>
+        Effect.forEach(folders, prunePrefixes, {
+          discard: true,
+        }),
+      ),
+      Effect.ignore,
+    ),
+    background,
+  );
 
   return {
     harnessBusy(harness: HarnessKind) {
@@ -309,38 +455,42 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
       }
       return false;
     },
-    async changeFiles<T>(
+    changeFiles: Effect.fn("harness.changeFiles")(function* (
       scope: HarnessLocalScope,
-      directory: () => Promise<string>,
-      action: (root: string) => Promise<T>,
+      directory: Effect.Effect<string, NativeLifecycleError | HarnessError>,
+      action: (root: string) => Effect.Effect<void, NativeLifecycleError | HarnessError>,
     ) {
-      assertOpen();
+      yield* assertOpen();
       const key = `${scope.organizationId}/${scope.agentId}`;
       if (changingFiles.has(key))
-        throw new HarnessError("session-closing", "Skill files are busy.");
-      changingFiles.add(key);
-      try {
-        const root = await directory();
-        const live = [...sessions.values()].filter(
+        return yield* Effect.fail(new HarnessError("session-closing", "Skill files are busy."));
+      yield* Effect.acquireRelease(
+        Effect.sync(() => changingFiles.add(key)),
+        () => Effect.sync(() => changingFiles.delete(key)),
+      );
+      const root = yield* directory;
+      const live = [...sessions.values()].filter(
+        (session) =>
+          session.ref.organizationId === scope.organizationId &&
+          session.ref.agentId === scope.agentId,
+      );
+      if (
+        live.some((session) => session.turn) ||
+        [...opening.values()].some(
           (session) =>
-            session.ref.organizationId === scope.organizationId &&
-            session.ref.agentId === scope.agentId,
-        );
-        if (
-          live.some((session) => session.turn) ||
-          [...opening.values()].some(
-            (session) =>
-              session.organizationId === scope.organizationId && session.agentId === scope.agentId,
-          )
+            session.organizationId === scope.organizationId && session.agentId === scope.agentId,
         )
-          throw new HarnessError("turn-active", "Wait until this agent is idle to change skills.");
-        await Promise.all(live.map((session) => closeSession(session, "configuration")));
-        return await action(root);
-      } finally {
-        changingFiles.delete(key);
-      }
-    },
-    async configure(configuration: HarnessConfiguration) {
+      )
+        return yield* Effect.fail(
+          new HarnessError("turn-active", "Wait until this agent is idle to change skills."),
+        );
+      const failures = yield* closeFailures(
+        live.map((session) => closeSession(session, "configuration")),
+      );
+      if (failures.length) return yield* failures[0];
+      yield* action(root);
+    }, Effect.scoped),
+    configure: Effect.fnUntraced(function* (configuration: HarnessConfiguration) {
       for (const live of sessions.values()) {
         if (live.ref.organizationId !== configuration.organizationId) continue;
         const next = configuration.agents.find(
@@ -352,113 +502,169 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
             sessionDefinition(live.agent, live.ref.folder)
         )
           continue;
-        await closeWhenIdle(live, "configuration");
+        yield* closeWhenIdle(live, "configuration") ?? Effect.void;
       }
-    },
-    async execute(command: HarnessCommand): Promise<HarnessCommandResult> {
-      assertOpen();
+    }),
+    execute: Effect.fn("harness.execute")(function* (
+      command: HarnessCommand,
+    ): Effect.fn.Return<HarnessCommandResult, HarnessError | NativeLifecycleError> {
+      yield* assertOpen();
       switch (command.type) {
         case "open":
-          return openSession(command);
+          return yield* openSession(command);
         case "turn": {
-          const live = session(command);
+          const live = yield* session(command);
           if (changingFiles.has(`${command.organizationId}/${live.ref.agentId}`))
-            throw new HarnessError("session-closing", "Skill files are being updated.");
-          turns.start(live, command);
+            return yield* Effect.fail(
+              new HarnessError("session-closing", "Skill files are being updated."),
+            );
+          yield* turns.start(live, command);
           return;
         }
         case "steer": {
-          const live = session(command);
+          const live = yield* session(command);
           if (live.turn?.turnId !== command.turnId)
-            throw new HarnessError("turn-not-live", "That turn is not running.");
+            return yield* Effect.fail(
+              new HarnessError("turn-not-live", "That turn is not running."),
+            );
           if (!live.adapter.capabilities.steer || !live.adapter.steer)
-            throw new HarnessError("steer-unsupported", "This harness cannot steer a live turn.");
-          await live.adapter.steer({ inputId: command.inputId, text: command.text });
+            return yield* Effect.fail(
+              new HarnessError("steer-unsupported", "This harness cannot steer a live turn."),
+            );
+          yield* live.adapter.steer({
+            inputId: command.inputId,
+            text: command.text,
+            submissionId: command.submissionId,
+          });
           return;
         }
         case "interrupt": {
           const live = sessions.get(command.sessionId);
           const turn = live?.turn;
           if (!live || live.ref.organizationId !== command.organizationId || !turn)
-            throw new HarnessError("no-live-turn", "No turn is running in this session.");
+            return yield* Effect.fail(
+              new HarnessError("no-live-turn", "No turn is running in this session."),
+            );
           if (live.state === "closing" || turn.turnId !== command.turnId)
-            throw new HarnessError("no-live-turn", "That turn is not running.");
-          return turns.interrupt(live, turn);
+            return yield* Effect.fail(
+              new HarnessError("no-live-turn", "That turn is not running."),
+            );
+          return yield* turns.interrupt(live, turn);
         }
         case "respond":
-          await session(command).adapter.respond(command.requestId, command.response);
+          yield* (yield* session(command)).adapter.respond(command.requestId, command.response);
           return;
         case "compact": {
-          const live = session(command);
+          const live = yield* session(command);
           if (!live.adapter.capabilities.compact || !live.adapter.compact)
-            throw new HarnessError("compact-unsupported", "This harness cannot compact.");
-          if (live.turn) throw new HarnessError("turn-active", "Compact between turns.");
-          await live.adapter.compact();
+            return yield* Effect.fail(
+              new HarnessError("compact-unsupported", "This harness cannot compact."),
+            );
+          if (live.turn)
+            return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
+          yield* live.adapter.compact();
+          return;
+        }
+        case "inspect-session": {
+          const live = yield* session(command, false);
+          const turn = live.turn;
+          const inspection = live.adapter.inspect ? yield* live.adapter.inspect() : { cursors: [] };
+          return yield* Effect.try({
+            try: () => {
+              const result = harnessSessionInspectionSchema.parse(inspection);
+              const cancellable = result.cancellable ?? [];
+              result.cancellable = [];
+              delete result.turnId;
+              const active = live.state === "running" || live.state === "draining";
+              if (turn && live.turn === turn && active) {
+                result.turnId = turn.turnId;
+                if (live.adapter.cancelWork) result.cancellable = cancellable;
+              }
+              return result;
+            },
+            catch: (cause) => new NativeLifecycleError({ cause }),
+          });
+        }
+        case "cancel-work": {
+          const live = yield* session(command);
+          if (live.turn?.turnId !== command.turnId)
+            return yield* Effect.fail(
+              new HarnessError("turn-not-live", "That turn is not running."),
+            );
+          if (!live.adapter.cancelWork)
+            return yield* Effect.fail(
+              new HarnessError(
+                "unsupported-capability",
+                "This harness cannot cancel individual work.",
+              ),
+            );
+          const target = harnessCancellationTargetSchema.safeParse(command.target);
+          if (!target.success)
+            return yield* Effect.fail(
+              new HarnessError("invalid-command", "The cancellation target is invalid."),
+            );
+          yield* live.adapter.cancelWork(target.data);
           return;
         }
         case "close": {
           const pending = opening.get(command.sessionId);
           if (pending?.organizationId === command.organizationId) {
-            cancelOpening(pending.lifecycle);
-            await waitForOpeningClose(pending);
+            yield* cancelOpening(pending.lifecycle);
+            yield* waitForOpeningClose(pending);
           }
           const live = sessions.get(command.sessionId);
           if (live && live.ref.organizationId === command.organizationId)
-            await closeSession(live, "closed");
+            yield* closeSession(live, "closed");
           return;
         }
       }
-    },
-    async closeOrganization(organizationId: string) {
-      assertOpen();
+    }),
+    closeOrganization: Effect.fnUntraced(function* (organizationId: string) {
+      yield* assertOpen();
       const pending = [...opening.values()].filter(
         (entry) => entry.organizationId === organizationId,
       );
-      for (const entry of pending) cancelOpening(entry.lifecycle);
+      for (const entry of pending) yield* cancelOpening(entry.lifecycle);
       const closing = [...sessions.values()].filter(
         (live) =>
           live.ref.organizationId === organizationId &&
           !pending.some((entry) => entry.lifecycle === live),
       );
-      const results = await Promise.allSettled([
-        ...pending.map(waitForOpeningClose),
-        ...closing.map(async (live) => {
-          const idle = closeWhenIdle(live, "closed");
-          if (idle) return idle;
-          let cancel = () => {};
-          const waited = new Promise<void>((resolve) => {
-            cancel = clock.later(resolve, nativeCloseWaitMs);
-          });
-          await Promise.race([live.adapter.interrupt().catch(() => {}), waited]);
-          cancel();
-          await closeSession(live, "closed");
-        }),
+      const results = yield* closeFailures([
+        ...pending.map((entry) => waitForOpeningClose(entry)),
+        ...closing.map((live) =>
+          Effect.gen(function* () {
+            const idle = closeWhenIdle(live, "closed");
+            if (idle) return yield* idle;
+            yield* live.adapter
+              .interrupt()
+              .pipe(Effect.ignore, Effect.raceFirst(hostDelay(clock, nativeCloseWaitMs)));
+            yield* closeSession(live, "closed");
+          }),
+        ),
       ]);
-      const failure = results.find((entry) => entry.status === "rejected");
-      if (failure?.status === "rejected") throw failure.reason;
-    },
-    dispose() {
-      if (disposal) return disposal;
-      disposed = true;
-      stopReaper();
-      disposal = (async () => {
+      yield* closeResult(results, "Harness sessions failed to close.");
+    }),
+    dispose: Effect.fnUntraced(
+      function* () {
+        disposed = true;
+        yield* Fiber.interrupt(reaper);
         const pending = [...opening.values()];
-        for (const entry of pending) cancelOpening(entry.lifecycle);
-        const results = await Promise.allSettled([
-          ...pending.map(waitForOpeningClose),
+        for (const entry of pending) yield* cancelOpening(entry.lifecycle);
+        const results = yield* closeFailures([
+          ...pending.map((entry) => waitForOpeningClose(entry)),
           ...[...sessions.values()].flatMap((live) =>
             pending.some((entry) => entry.lifecycle === live) ? [] : [closeSession(live, "closed")],
           ),
         ]);
         sessions.clear();
-        await startupPrune;
-        const cleanup = await Promise.allSettled([mcp?.close(), servers.close()]);
-        const failure = [...results, ...cleanup].find((entry) => entry.status === "rejected");
-        if (failure?.status === "rejected") throw failure.reason;
-      })();
-      return disposal;
-    },
+        yield* Fiber.await(startupPrune);
+        const cleanup = yield* closeFailures([...(mcp ? [mcp.close()] : []), servers.close()]);
+        yield* closeResult([...results, ...cleanup], "Harness host disposal failed.");
+      },
+      Effect.ensuring(Scope.close(background, Exit.void)),
+    ),
   };
-}
+});
 
-export type HostSessions = Awaited<ReturnType<typeof createHostSessions>>;
+export type HostSessions = Effect.Success<ReturnType<typeof createHostSessions>>;

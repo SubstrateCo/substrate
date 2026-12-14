@@ -46,6 +46,8 @@ export default defineRailway(() => {
       NODE_ENV: "production",
       // Secrets are set with `railway variables --set` and never written here.
       BETTER_AUTH_SECRET: preserve(),
+      AI_GATEWAY_API_KEY: preserve(),
+      AGENT_DECISION_MODEL: "typesafe-ai/jev-1.14.0",
       POSTHOG_API_KEY: preserve(),
       PORT: port,
       SERVER_PORT: port,
@@ -54,6 +56,7 @@ export default defineRailway(() => {
       FRONTEND_ORIGINS: `https://${adminHost}`,
       DATABASE_URL: db.env.DATABASE_URL,
       VALKEY_URL: cache.env.REDIS_URL,
+      SUBSTRATE_CLIENT_IP_SOURCE: "railway",
       S3_ENDPOINT: "${{storage.ENDPOINT}}",
       S3_REGION: "${{storage.REGION}}",
       S3_BUCKET: "${{storage.BUCKET}}",

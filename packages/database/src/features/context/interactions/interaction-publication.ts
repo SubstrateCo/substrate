@@ -4,6 +4,8 @@ import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import type { RepositoryContext } from "../../../core/repository-context";
+import { recordRequest, requestFingerprint } from "../../../core/requests/once";
+import { idempotentRequests } from "../../../core/requests/schema";
 import { AccessDeniedError } from "../../../errors";
 import { requireMessage } from "../../messaging/access";
 import { messageEntityReferences } from "../schema";
@@ -33,6 +35,18 @@ export async function publishInteraction(
     const read = await requireMessage(ctx.db, identity, value.messageId);
     if (read.conversation.organizationId !== scope.organizationId || read.message.deletedAt)
       throw new AccessDeniedError();
+    // Publication belongs to the message, not the caller. The ledger's partial unique key
+    // makes competing actors wait for the same publication before looking up its source.
+    await ctx.db
+      .insert(idempotentRequests)
+      .values({
+        organizationId: scope.organizationId,
+        actorEntityId: scope.actorEntityId,
+        operation: "publish_contact_interaction",
+        requestId: value.messageId,
+        fingerprint: requestFingerprint({ messageId: value.messageId }),
+      })
+      .onConflictDoNothing();
     const [existing] = await ctx.db
       .select({ entityId: contactInteractions.entityId })
       .from(contactInteractions)
@@ -59,6 +73,7 @@ export async function publishInteraction(
       summary: value.summary,
       source: { origin: "message_publication", read },
     });
+    await recordRequest(ctx, "publish_contact_interaction", value.messageId, interaction.entityId);
     return presentInteraction(ctx, interaction);
   });
 }

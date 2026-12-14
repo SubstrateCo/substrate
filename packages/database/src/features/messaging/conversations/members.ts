@@ -1,3 +1,5 @@
+import type { ActorType } from "@substrate/contracts/records";
+
 import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import {
   joinActorProfile,
@@ -9,6 +11,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
+import { entityGrants } from "../../../core/permissions/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { revokeMeetingParticipation } from "../../meetings/repository";
@@ -18,10 +21,11 @@ import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 
 
 export interface MemberActor {
   entityId: string;
-  type: "human" | "agent";
+  type: ActorType;
   /** The member's own organization. */
   organizationId: string;
 }
+type MemberChange = "join" | "leave" | "author" | "consent";
 
 /**
  * - join: adds or restores members, and returns only the rows that changed. A person from another
@@ -38,7 +42,7 @@ export async function writeMembers(
   db: DatabaseExecutor,
   conversationId: string,
   members: MemberActor[],
-  change: "join" | "leave" | "author" | "consent",
+  change: MemberChange,
 ) {
   if (!members.length) return [];
   try {
@@ -57,7 +61,7 @@ async function upsertMembers(
   db: DatabaseExecutor,
   conversationId: string,
   members: MemberActor[],
-  change: "join" | "leave" | "author" | "consent",
+  change: MemberChange,
 ) {
   const now = new Date();
   const partnerConsent = (actor: MemberActor) =>
@@ -253,7 +257,7 @@ export async function hasOtherPerson(db: DatabaseExecutor, conversationId: strin
 /** The new owner must be a current member with a verified account and live host membership. */
 export async function setOwner(db: DatabaseExecutor, conversation: Conversation, userId: string) {
   const [candidate] = await db
-    .select({ userId: user.id })
+    .select({ userId: user.id, actorEntityId: actors.entityId })
     .from(messagingParticipants)
     .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
     .innerJoin(user, and(eq(user.id, actors.userId), eq(user.emailVerified, true)))
@@ -277,4 +281,20 @@ export async function setOwner(db: DatabaseExecutor, conversation: Conversation,
     .update(messagingConversations)
     .set({ createdBy: userId })
     .where(eq(messagingConversations.id, conversation.id));
+  if (conversation.channelEntityId) {
+    await db
+      .delete(entityGrants)
+      .where(
+        and(
+          eq(entityGrants.organizationId, conversation.organizationId),
+          eq(entityGrants.entityId, conversation.channelEntityId),
+        ),
+      );
+    await db.insert(entityGrants).values({
+      organizationId: conversation.organizationId,
+      entityId: conversation.channelEntityId,
+      actorEntityId: candidate.actorEntityId,
+      level: "owner",
+    });
+  }
 }

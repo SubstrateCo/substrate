@@ -3,10 +3,8 @@ import { session } from "./schema";
 import { and, inArray, lt } from "drizzle-orm";
 
 /**
- * Deletes at most `limit` sessions that expired before `expiredBefore`, and returns how many.
- * Better Auth removes an expired session only when a client presents it, so people who never come
- * back would leave one row per sign-in. Their push subscriptions go with them (foreign key cascade).
- * The outer expiry check keeps a session that was renewed while this statement waited.
+ * Deletes at most `limit` sessions expired before `expiredBefore`; returns the count.
+ * Better Auth removes expired sessions only when presented, so abandoned rows need pruning.
  */
 export async function deleteExpiredSessions(
   db: DatabaseExecutor,

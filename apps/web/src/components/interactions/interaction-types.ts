@@ -8,6 +8,19 @@ export type InteractionActivity = Awaited<ReturnType<typeof getInteractionActivi
 export type InteractionRow = Awaited<ReturnType<typeof getInteractionTimeline>>["items"][number];
 export type InteractionSources = Readonly<Record<string, InteractionSourceEvent>>;
 
+export const interactionSections = [
+  "dashboard",
+  "timeline",
+  "people",
+  "companies",
+  "person",
+  "company",
+] as const;
+export type InteractionSection = (typeof interactionSections)[number];
+export const interactionProfileTabs = ["activity", "map"] as const;
+export type InteractionProfileTab = (typeof interactionProfileTabs)[number];
+export const interactionLoggedBy = ["me", "anyone"] as const;
+
 export const interactionOrigins = {
   manual: { tag: "Manual", short: "Manual", long: "Logged manually" },
   message_publication: {

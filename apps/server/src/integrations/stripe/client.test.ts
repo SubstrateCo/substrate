@@ -83,7 +83,6 @@ test("a scheduled end counts as canceling at the period end, in either billing m
 });
 
 test("a failed Stripe request logs Stripe's code and message without customer data, and answers generically", async () => {
-  // A configuration error as Stripe reports it, echoing the customer's email and card details.
   const rejection = new Stripe.errors.StripeInvalidRequestError({
     type: "invalid_request_error",
     code: "parameter_missing",
@@ -135,7 +134,6 @@ test("a failed Stripe request logs Stripe's code and message without customer da
     ],
   ]);
   expect(JSON.stringify(logs)).not.toMatch(/jane|4242/i);
-  // The client gets the generic failure, never Stripe's message.
   expect(result).toEqual({
     success: false,
     error: { code: "INTERNAL_ERROR", message: "The operation is unavailable. Please try again." },
@@ -159,14 +157,14 @@ test("provider error messages cannot log Checkout, portal, or payment client sec
 function recordedCheckout(open: string[] = []) {
   const sdk = new Stripe("sk_test_offline");
   const created = spyOn(sdk.checkout.sessions, "create").mockResolvedValue(
-    // SAFETY: the adapter reads only the session's URL.
+    // SAFETY: the adapter reads only the session's status and URL.
     {
       url: "https://checkout.stripe.com/c/pay/cs_test_new",
       status: "open",
     } as Stripe.Response<Stripe.Checkout.Session>,
   );
   const listed = spyOn(sdk.checkout.sessions, "list").mockResolvedValue(
-    // SAFETY: the adapter reads only the listed sessions' ids.
+    // SAFETY: Checkout selection reads only these session fields.
     {
       data: open.map((id) => ({
         id,
@@ -419,3 +417,81 @@ test("a delayed idempotent response for an expired attempt requires a fresh read
   expect(r.created).toHaveBeenCalledTimes(1);
   expect(r.created.mock.calls[0]?.[1]?.idempotencyKey).toBe("substrate-checkout-cus_1-first");
 });
+
+test("a non-Stripe failure is preserved without being logged as a provider failure", async () => {
+  const r = recordedCheckout();
+  const failure = new Error("Internal timeout: private context");
+  r.created.mockRejectedValue(failure);
+  const logs: unknown[][] = [];
+  const stripe = createStripeBilling(
+    { secretKey: "sk_test_offline", webhookSecret: "whsec_offline", seatPriceId: "price_seat" },
+    r.sdk,
+    (...entry) => logs.push(entry),
+  );
+  expect(
+    await stripe.checkout({ ...checkoutInput, trialEnd: null }).catch((error: Error) => error),
+  ).toBe(failure);
+  expect(logs).toEqual([]);
+});
+
+test.each(["expired", "complete", "open"] as const)(
+  "an expiration conflict permits a replacement only after confirming the old session is expired (%s)",
+  async (status) => {
+    const r = recordedCheckout(["cs_obsolete"]);
+    r.expired.mockRejectedValue(
+      new Stripe.errors.StripeInvalidRequestError({ message: "Session is no longer open." }),
+    );
+    // SAFETY: expiration recovery reads only the retrieved session's status.
+    const retrieved = spyOn(r.sdk.checkout.sessions, "retrieve").mockResolvedValue({
+      status,
+    } as Stripe.Response<Stripe.Checkout.Session>);
+    const stripe = createStripeBilling(
+      { secretKey: "sk_test_offline", webhookSecret: "whsec_offline", seatPriceId: "price_seat" },
+      r.sdk,
+      () => {},
+    );
+    const result = await stripe
+      .checkout({ ...checkoutInput, trialEnd: null })
+      .catch((error: Error) => error);
+    expect(retrieved).toHaveBeenCalledWith("cs_obsolete");
+    if (status === "expired") {
+      expect(result).toBe("https://checkout.stripe.com/c/pay/cs_test_new");
+      expect(r.created).toHaveBeenCalledTimes(1);
+      expect(r.created.mock.calls[0]?.[1]?.idempotencyKey).toBe(
+        "substrate-checkout-cus_1-cs_obsolete",
+      );
+    } else {
+      expect(result).toBeInstanceOf(StripeCheckoutPendingError);
+      expect(r.created).not.toHaveBeenCalled();
+    }
+  },
+);
+
+test.each(["expired", "complete", "open"] as const)(
+  "an incomplete subscription without a usable original Checkout cannot create a replacement (%s)",
+  async (status) => {
+    const r = recordedCheckout();
+    // SAFETY: original Checkout recovery reads only these selected session fields.
+    r.listed.mockResolvedValue({
+      data: [
+        {
+          id: "cs_original",
+          mode: "subscription",
+          status,
+          url: null,
+          metadata: { organization_id: "org_1" },
+        },
+      ],
+    } as never);
+    const result = await r.stripe
+      .checkout({
+        ...checkoutInput,
+        trialEnd: null,
+        incompleteSubscriptionId: "sub_incomplete",
+      })
+      .catch((error: Error) => error);
+    expect(result).toBeInstanceOf(StripeCheckoutPendingError);
+    expect(r.created).not.toHaveBeenCalled();
+    expect(r.expired).not.toHaveBeenCalled();
+  },
+);

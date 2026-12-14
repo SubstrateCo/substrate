@@ -6,6 +6,7 @@ import { agentSubscriptions, agentWorkItems } from "../../../schema";
 import { conversationSubscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { claimThreadReply } from "../admission/messages/decision";
 import { finishTurn } from "../host/lifecycle/finish";
 import { ensureThreadFollow, deleteExpiredThreadFollows } from "./automatic";
 import { fireDueReviews } from "./review/review";
@@ -36,7 +37,6 @@ test("an owner mention follows its root once and teammate replies queue work in 
     scopeThreadId: root.id,
     destinationConversationId: x.channel.id,
     destinationThreadId: root.id,
-    includeAgents: false,
   });
   expect(follow!.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
   expect(await x.items()).toEqual([]);
@@ -46,6 +46,47 @@ test("an owner mention follows its root once and teammate replies queue work in 
   ]);
   await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] also check this`, root.id);
   expect((await x.follows()).map((row) => row.id)).toEqual([follow!.id]);
+});
+
+test("deleting an automatically followed thread drops its queued work even when the channel is archived", async () => {
+  const x = await fixture();
+  const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
+  const [follow] = await x.follows();
+  await x.post({ userId: "bob" }, "Please check", root.id);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+
+  await f.messaging("alice").deleteMessage(root.id);
+  await f.messaging("alice").setChannelArchived(x.channel.id, true);
+
+  expect((await x.follows()).map((row) => row.id)).not.toContain(follow!.id);
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+});
+
+test("a named teammate reply expedites only an active follow, never an owner request", async () => {
+  const x = await fixture();
+  const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
+  await x.post({ userId: "alice", actorEntityId: x.agent.actorId }, "Ready", root.id);
+  const send = () => x.post({ userId: "bob" }, "Hey Research, find W27 companies", root.id);
+  const reply = await send();
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.agents).toHaveLength(1);
+  expect(claim?.packet?.context.map((entry) => entry.speaker)).toEqual(["other", 0]);
+  expect(await x.items()).toEqual([]);
+  await claim!.complete(0);
+  const [item] = await x.items();
+  expect(item?.sourceRef).toMatchObject({ source: "subscription_event", messageIds: [reply.id] });
+  expect(item!.availableAt.getTime()).toBeLessThanOrEqual(Date.now());
+
+  const next = await send();
+  const pending = await claimThreadReply(f.db);
+  const [follow] = await x.follows();
+  await x.run((db) => updateSubscription(db, follow!, { paused: true }, "owner"));
+  await pending!.complete(0);
+  const rows = await f.db.select().from(agentWorkItems);
+  for (const { sourceRef } of rows) {
+    if ("messageId" in sourceRef) expect(sourceRef.messageId).not.toBe(next.id);
+    if ("messageIds" in sourceRef) expect(sourceRef.messageIds).not.toContain(next.id);
+  }
 });
 
 test("membership and other people's mentions do not start following, and unrelated threads do not wake it", async () => {

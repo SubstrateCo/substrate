@@ -1,81 +1,124 @@
-import { Fragment, useRef, type ReactNode, type RefObject } from "react";
+import { Fragment, useContext, useRef, type ReactNode, type RefObject } from "react";
 
+import { ReplyTarget } from "../../threads/reply-target";
+import { messageAuthor, messageAuthorName } from "../message-author";
 import type { MessageAction } from "./message-actions";
-import type { Message as ApiMessage } from "@/api/messaging/requests";
+import type { Message } from "@/api/messaging/requests";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { EmojiPicker } from "@/components/messaging/composer/emoji/emoji-picker";
 import { useQuickReactions } from "@/components/messaging/composer/emoji/quick-reactions";
 import { MessageReaction } from "@/components/messaging/messages/reactions/message-reaction";
-import type { Message } from "@/components/messaging/types";
+import { useAfterClose } from "@/components/messaging/use-after-close";
+import { ActorAvatar } from "@/components/people/actor-avatar";
+import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useOpenedOnce } from "@/hooks/use-opened-once";
-import { Ellipsis, MessageSquare } from "lucide-react";
+import { plainReferenceText } from "@/lib/messaging/reference-token";
+import { MessageSquare, Reply } from "lucide-react";
 
-export function MessageToolbar({
-  message,
-  onReact,
-  pending,
-  onThread,
-  actions,
-}: {
+type ReactionProps = {
   message: Message;
   onReact?: (emoji: string) => void;
   pending: boolean;
+};
+
+function QuickReactions({
+  message,
+  onReact,
+  pending,
+  touch = false,
+}: ReactionProps & { touch?: boolean }) {
+  const quickReactions = useQuickReactions();
+  if (!onReact || message.deletedAt) return null;
+  const size = touch ? "icon-touch" : "icon";
+  return (
+    <>
+      {quickReactions.map(({ emoji, name }) => {
+        const reacted = message.reactions.some(
+          (reaction) => reaction.emoji === emoji && reaction.reacted,
+        );
+        const label = reacted ? `Remove ${name} reaction` : `React with ${name}`;
+        const button = (
+          <Button
+            key={emoji}
+            type="button"
+            variant="ghost"
+            size={size}
+            aria-label={label}
+            aria-pressed={touch ? reacted : undefined}
+            disabled={pending}
+            onClick={() => onReact(emoji)}
+          >
+            <span
+              aria-hidden="true"
+              className={touch ? "text-2xl leading-none" : "text-lg leading-none"}
+            >
+              {emoji}
+            </span>
+          </Button>
+        );
+        return touch ? (
+          button
+        ) : (
+          <ActionTooltip key={emoji} label={label}>
+            {button}
+          </ActionTooltip>
+        );
+      })}
+      <EmojiPicker
+        label="React to message"
+        size={touch ? "icon-lg" : "icon"}
+        onSelect={onReact}
+        disabled={pending}
+      />
+    </>
+  );
+}
+
+export function MessageToolbar({
+  onThread,
+  actions,
+  ...reactions
+}: ReactionProps & {
   onThread?: (id: string) => void;
   actions?: ReactNode;
 }) {
-  const quickReactions = useQuickReactions();
-  const canReact = onReact && !message.deletedAt;
+  const reply = useContext(ReplyTarget);
   return (
     <div
       role="group"
       aria-label="Message actions"
-      className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground opacity-0 shadow-raised transition-opacity duration-100 group-hover/message:opacity-100 group-has-focus-visible/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-md:max-w-full max-md:flex-wrap pointer-coarse:hidden"
+      className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground opacity-0 shadow-raised transition-opacity duration-100 group-has-focus-visible/message:opacity-100 group-[:hover]/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-md:max-w-full max-md:flex-wrap pointer-coarse:hidden"
     >
-      {canReact &&
-        quickReactions.map(({ emoji, name }) => {
-          const reacted = message.reactions.some(
-            (reaction) => reaction.emoji === emoji && reaction.reacted,
-          );
-          const label = reacted ? `Remove ${name} reaction` : `React with ${name}`;
-          return (
-            <ActionTooltip key={emoji} label={label}>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label={label}
-                disabled={pending}
-                onClick={() => onReact(emoji)}
-              >
-                <span aria-hidden="true" className="text-lg leading-none">
-                  {emoji}
-                </span>
-              </Button>
-            </ActionTooltip>
-          );
-        })}
-      {canReact && (
-        <EmojiPicker label="React to message" size="icon" onSelect={onReact} disabled={pending} />
+      <QuickReactions {...reactions} />
+      {reply && !reactions.message.deletedAt && (
+        <IconAction
+          label="Reply to this message"
+          type="button"
+          size="icon"
+          onClick={() => reply(reactions.message.id)}
+        >
+          <Reply aria-hidden="true" />
+        </IconAction>
       )}
       {onThread && (
         <IconAction
           label="Reply in thread"
           type="button"
           size="icon"
-          onClick={() => onThread(message.id)}
+          onClick={() => onThread(reactions.message.id)}
         >
           <MessageSquare aria-hidden="true" />
         </IconAction>
@@ -86,33 +129,22 @@ export function MessageToolbar({
 }
 
 export function MessageReactions({
-  message,
-  onReact,
-  pending,
   onThread,
   unreadReplies = 0,
-  onViewAll,
-}: {
-  message: ApiMessage;
-  onReact?: (emoji: string) => void;
-  pending: boolean;
+  ...reactions
+}: ReactionProps & {
   onThread?: (id: string) => void;
   unreadReplies?: number;
   onViewAll: (emoji: string, trigger: HTMLButtonElement | null) => void;
 }) {
+  const { message } = reactions;
   const replies = onThread ? message.replyCount : 0;
   if (!message.reactions.length && !replies) return null;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
       {message.reactions.map((reaction) => (
         <span key={reaction.emoji}>
-          <MessageReaction
-            message={message}
-            reaction={reaction}
-            onReact={onReact}
-            pending={pending}
-            onViewAll={onViewAll}
-          />
+          <MessageReaction {...reactions} reaction={reaction} />
         </span>
       ))}
       {onThread && (
@@ -127,7 +159,7 @@ export function MessageRepliesLink({
   onThread,
   unreadReplies = 0,
 }: {
-  message: ApiMessage;
+  message: Message;
   onThread: (id: string) => void;
   unreadReplies?: number;
 }) {
@@ -156,18 +188,19 @@ export function MessageActionSheet({
   onReact,
   pending,
   actions,
-}: {
+}: ReactionProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  message: Message;
-  onReact?: (emoji: string) => void;
-  pending: boolean;
   actions: MessageAction[][];
 }) {
-  const quickReactions = useQuickReactions();
   const ran = useRef<{ after?: () => void } | null>(null);
+  const [opened] = useOpenedOnce(open);
+  if (!opened) return null;
   const canReact = onReact && !message.deletedAt;
-  const groups = actions.filter((group) => group.length);
+  const shortcuts = actions.flat().filter((action) => action.shortcut);
+  const groups = actions
+    .map((group) => group.filter((action) => !action.shortcut))
+    .filter((group) => group.length);
   const choose = (action: MessageAction) => {
     ran.current = action.afterClose ? { after: action.onSelect } : {};
     if (!action.afterClose) action.onSelect();
@@ -182,6 +215,10 @@ export function MessageActionSheet({
       <SheetContent
         side="bottom"
         aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.target instanceof HTMLElement) event.target.focus();
+        }}
         onCloseAutoFocus={(event) => {
           const chosen = ran.current;
           ran.current = null;
@@ -192,43 +229,62 @@ export function MessageActionSheet({
         }}
       >
         <SheetTitle className="sr-only">Message actions</SheetTitle>
-        {canReact && (
-          <div
-            role="group"
-            aria-label="Reactions"
-            className="flex items-center gap-1 border-b p-3 pr-14"
-          >
-            {quickReactions.map(({ emoji, name }) => {
-              const reacted = message.reactions.some(
-                (reaction) => reaction.emoji === emoji && reaction.reacted,
-              );
-              return (
-                <Button
-                  key={emoji}
-                  type="button"
-                  variant="ghost"
-                  size="icon-lg"
-                  className="size-11"
-                  aria-label={reacted ? `Remove ${name} reaction` : `React with ${name}`}
-                  aria-pressed={reacted}
-                  disabled={pending}
-                  onClick={() => react(emoji)}
-                >
-                  <span aria-hidden="true" className="text-2xl leading-none">
-                    {emoji}
-                  </span>
-                </Button>
-              );
-            })}
-            <EmojiPicker
-              label="React to message"
-              size="icon-lg"
-              onSelect={react}
-              disabled={pending}
-            />
+        <div className="flex shrink-0 items-center gap-3 py-3 pr-14 pl-4">
+          <ActorAvatar actor={messageAuthor(message)} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2">
+              <span className="truncate font-medium">{messageAuthorName(message)}</span>
+              <Timestamp
+                value={message.createdAt}
+                format="time"
+                className="shrink-0 text-xs text-muted-foreground"
+              />
+            </div>
+            <p className="truncate text-sm text-muted-foreground">
+              {message.deletedAt
+                ? "Message deleted"
+                : plainReferenceText(message.body).trim() || "Attachment"}
+            </p>
           </div>
-        )}
-        <div className="flex flex-col px-2 pt-2 pb-safe-2">
+        </div>
+        <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-safe-3">
+          {canReact && (
+            <div
+              role="group"
+              aria-label="Reactions"
+              className="mb-3 flex shrink-0 items-center justify-evenly overflow-x-auto rounded-full bg-muted px-2 py-1 [&>button]:shrink-0"
+            >
+              <QuickReactions touch message={message} onReact={react} pending={pending} />
+            </div>
+          )}
+          {shortcuts.length > 0 && (
+            <div className="mb-2 flex shrink-0 gap-2">
+              {shortcuts.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Button
+                    key={action.label}
+                    type="button"
+                    variant={
+                      action.shortcut === "Copy" || action.shortcut === "Share link"
+                        ? "outline"
+                        : "accent"
+                    }
+                    size="selection"
+                    className="min-w-0 flex-1 flex-col"
+                    aria-label={action.label}
+                    disabled={action.disabled}
+                    onClick={() => choose(action)}
+                  >
+                    <Icon aria-hidden="true" className="size-5" />
+                    <span className="mt-1 text-xs text-balance whitespace-normal">
+                      {action.shortcut}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
           {groups.map((group, index) => (
             <Fragment key={group[0]!.label}>
               {index > 0 && <Separator className="my-1" />}
@@ -264,38 +320,20 @@ export function MessageActionsMenu({
   actions: MessageAction[][];
   trigger: RefObject<HTMLButtonElement | null>;
 }) {
-  // An afterClose action, such as opening the inline editor, runs once the menu has closed.
   // While the menu is open, its focus trap would pull focus back from the editor.
-  const afterClose = useRef<(() => void) | null>(null);
+  const { later, onCloseAutoFocus } = useAfterClose();
   const groups = actions.filter((group) => group.length);
-  // Every message has this menu; its content mounts when a menu first opens.
   const [opened, onOpenChange] = useOpenedOnce();
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
-      <ActionTooltip label="More message actions">
-        <DropdownMenuTrigger asChild>
-          <Button
-            ref={trigger}
-            type="button"
-            size="icon"
-            variant="ghost"
-            aria-label="More message actions"
-          >
-            <Ellipsis aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-      </ActionTooltip>
+      <MoreActionsTrigger
+        label="More message actions"
+        triggerRef={trigger}
+        type="button"
+        size="icon"
+      />
       {opened && (
-        <DropdownMenuContent
-          align="end"
-          onCloseAutoFocus={(event) => {
-            const next = afterClose.current;
-            if (!next) return;
-            afterClose.current = null;
-            event.preventDefault();
-            next();
-          }}
-        >
+        <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
           {groups.map((group, index) => (
             <Fragment key={group[0]!.label}>
               {index > 0 && <DropdownMenuSeparator />}
@@ -304,7 +342,7 @@ export function MessageActionsMenu({
                   key={label}
                   variant={destructive ? "destructive" : "default"}
                   onSelect={() => {
-                    if (deferred) afterClose.current = onSelect;
+                    if (deferred) later(onSelect);
                     else onSelect();
                   }}
                 >

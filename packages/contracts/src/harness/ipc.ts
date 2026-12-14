@@ -21,8 +21,9 @@ import { z } from "zod";
 
 export const channel = "substrate:harness";
 export const authChangeChannel = "substrate:harness:auth-change";
-/** Local invalidation hint only. Never carries account details or credentials. */
-export interface HarnessAuthChange {
+export const statusChangeChannel = "substrate:harness:status-change";
+/** A device-local status hint. No model, account, or credential data crosses this channel. */
+export interface HarnessChange {
   organizationId: string;
   harness: HarnessKind;
 }
@@ -98,6 +99,7 @@ export const rendererMcpSchemas = {
   save: z.strictObject({
     connection: z.looseObject({ id: connectionId.optional(), name: z.string() }),
     secrets: mcpSecretValuesSchema.optional(),
+    discoverAuth: z.boolean().optional(),
     /** Also give the new connection to this agent. */
     agentId: id.optional(),
   }),
@@ -113,7 +115,7 @@ export const rendererMcpSchemas = {
 };
 export const methods = {
   status: {
-    input: z.undefined(),
+    input: z.strictObject({ refresh: z.boolean() }).optional(),
     output: bridgeOutput<{
       connected: boolean;
       organizationId?: string;
@@ -146,7 +148,13 @@ export const methods = {
   deleteSkill: { input: rendererLocalSchemas.deleteSkill },
   resetDefaults: { input: rendererLocalSchemas.resetDefaults },
   "mcp.list": { input: rendererMcpSchemas.list, output: z.array(mcpConnectionViewSchema) },
-  "mcp.save": { input: rendererMcpSchemas.save, output: z.object({ id: connectionId }) },
+  "mcp.save": {
+    input: rendererMcpSchemas.save,
+    output: z.union([
+      z.object({ id: connectionId, signInRequired: z.boolean().optional() }),
+      z.object({ credentialsRequired: z.enum(["basic", "bearer", "catalog"]) }),
+    ]),
+  },
   "mcp.delete": { input: rendererMcpSchemas.delete },
   "mcp.setAgent": { input: rendererMcpSchemas.setAgent },
   "mcp.test": { input: rendererMcpSchemas.test, output: mcpConnectionTestSchema },
@@ -178,7 +186,8 @@ export const methods = {
   cancelInstall: { input: rendererInstallSchemas.cancelInstall },
 };
 export type HarnessAPI = BridgeAPI<typeof methods> & {
-  onAuthChange(callback: (change: HarnessAuthChange) => void): () => void;
+  onStatusChange(callback: (change: HarnessChange) => void): () => void;
+  onAuthChange(callback: (change: HarnessChange) => void): () => void;
   onSkillsChange(callback: (change: HarnessSkillsChange) => void): () => void;
 };
 export type LocalHarnessMethod = keyof typeof rendererLocalSchemas;

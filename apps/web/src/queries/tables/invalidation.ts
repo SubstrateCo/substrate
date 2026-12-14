@@ -44,7 +44,6 @@ export function invalidateRowWrite(
   },
 ) {
   const labels = queryKeys.recordLabels(organizationId);
-  // A row's name is its primary cell, which the write may have changed.
   const names = client
     .getQueryCache()
     .findAll({

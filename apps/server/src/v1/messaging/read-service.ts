@@ -25,7 +25,6 @@ export function createReadService(publish: ReturnType<typeof createCommittedPubl
           }),
         );
         if (!result.moved) return result;
-        // The conversation's unread row after the commit, so the reader needs no read of its own.
         const unread = (await messaging.unreadCounts(input.conversationId)).at(0) ?? null;
         return { ...result, unread };
       });

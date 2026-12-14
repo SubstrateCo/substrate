@@ -1,4 +1,4 @@
-import type { AgentView } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentView } from "@substrate/contracts/agents";
 
 import { ownAgentTargets } from "./own-agent-targets";
 import { describe, expect, test } from "bun:test";
@@ -19,6 +19,8 @@ const agent = (id: string, name: string, extra: Extra = {}): AgentView => ({
   kind: "harness",
   harness: "opencode",
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
+  isDefault: false,
   substrateGuide: true,
 });
 const connection = (lastSeenAt: string | null) => ({

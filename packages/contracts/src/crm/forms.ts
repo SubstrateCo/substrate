@@ -7,7 +7,6 @@ const settingsFields = crmWrite.options[1].shape;
 const assignOwnerFields = crmWrite.options[3].shape;
 const transitionFields = crmWrite.options[5].shape;
 const stageFields = crmWrite.options[8].shape.stages.element.shape;
-// Checks that compare fields run even when another field is invalid.
 const always = { when: () => true };
 
 /** Text that may stay empty, or else must match the API field. */

@@ -10,7 +10,6 @@ import { expect, test } from "bun:test";
 async function readsAfter(write: Parameters<typeof invalidateCrmWrite>[2], keys: QueryKey[]) {
   const client = new QueryClient();
   const reads = keys.map(() => 0);
-  // Message pages are matched by the links on their rows; record details by the records they name.
   const data = Object.assign([], { contacts: [], affiliations: [], deals: [], company: null });
   const stops = keys.map((queryKey, i) => {
     const read = async () => {
@@ -40,7 +39,6 @@ const dealViews = [
   recordAspectKey("org", "deal", deal, "activity"),
   recordListKey("org", "deal"),
 ];
-// Views elsewhere in the workspace that a share or an owner change cannot alter.
 const unrelated = [
   crmGrantsOptions("org", "other-deal").queryKey,
   recordAspectKey("org", "deal", "other-deal", "detail"),
@@ -56,7 +54,6 @@ test("sharing a deal refreshes its access and views, not the rest of the workspa
     { action: "share", organizationId: "org", entityId: deal, actorEntityId: "bob", level: "view" },
     [...dealViews, ...unrelated],
   );
-  // Before, every CRM, contact, context and task view was read again.
   expect(reads).toEqual([...dealViews.map(() => 1), ...unrelated.map(() => 0)]);
 });
 
@@ -87,7 +84,6 @@ test("settings and stage changes refresh only their own views", async () => {
     { action: "updateSettings", organizationId: "org", defaultCurrency: "USD" },
     views,
   );
-  // Before, every view here was read again.
   expect(settings).toEqual([1, ...views.slice(1).map(() => 0)]);
   const stages = await readsAfter(
     { action: "configureStages", organizationId: "org", stages: [{ name: "Lead" }] },
@@ -99,11 +95,11 @@ test("settings and stage changes refresh only their own views", async () => {
 test("a follow-up refreshes its source record and project, not every CRM and contact view", async () => {
   const source = [
     followUpsOptions("org", deal).queryKey,
+    followUpsOptions("org", "other-source").queryKey,
     queryKeys.activity("org", deal),
     queryKeys.related("org", deal),
     queryKeys.projects("org"),
   ];
-  // The project's task targets also refresh other follow-up lists, as the tasks hint does.
   const quiet = [
     crmGrantsOptions("org", deal).queryKey,
     recordAspectKey("org", "deal", deal, "detail"),
@@ -150,6 +146,5 @@ test("a stage move refreshes the deal, its history and links, not its discussion
     },
     [...changed, ...unchanged],
   );
-  // Before, every aspect of the deal was read again.
   expect(reads).toEqual([...changed.map(() => 1), ...unchanged.map(() => 0)]);
 });

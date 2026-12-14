@@ -1,4 +1,5 @@
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { session, user } from "../../core/authentication/schema";
 import { organizationBilling } from "../../core/billing/schema";
@@ -154,7 +155,12 @@ test("purging an organization removes every row that names it and keeps the othe
   // The 53 statements that end three live calls, then one statement per batch: every batch here
   // is short, so each bounded delete takes one statement. The external connection adds eleven:
   // its transaction, one batch read, seven cleanup statements and its connection delete.
-  expect(statements).toBeLessThanOrEqual(99);
+  // One additional batch clears direct reply targets before deleting messages.
+  expect(statements).toBeLessThanOrEqual(100);
+  expect(result.committed.flatMap((committed) => committed.hints)).toContainEqual({
+    audience: realtimeKeys.conversation(fixture.conversations.hostedByB.id),
+    domain: "messaging",
+  });
 
   await expectPurged();
   // B's billing and storage counter stay; A's went with the organization.

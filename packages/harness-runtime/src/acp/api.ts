@@ -3,10 +3,13 @@ import type {
   HarnessAuthMethod,
   HarnessErrorCode,
   HarnessKind,
+  HarnessSessionStatus,
 } from "@substrate/contracts/harness-runtime";
 
-import type { AdapterContext, NativeAdapter } from "../adapters/types.ts";
+import type { AdapterContext } from "../adapters/types.ts";
+import type { Lifecycle } from "../native.ts";
 import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
+import type { Effect } from "effect";
 
 export type AcpProtocolVersion = 1 | 2;
 
@@ -27,6 +30,9 @@ export interface AcpPeerCapabilities {
   delete: boolean;
   /** session/options (draft): config options without a session. */
   sessionOptions: boolean;
+  /** session/status (draft): a side-effect-free residency and activity snapshot. */
+  sessionStatus: boolean;
+  sessionTitle: boolean;
   additionalDirectories: boolean;
   systemPrompt: { append: boolean; override: boolean };
   mcp: { http: boolean; sse: boolean; stdio: boolean; acp: boolean };
@@ -34,6 +40,7 @@ export interface AcpPeerCapabilities {
   steering: "extension" | "native" | "none";
   logout: boolean;
   authStatus: boolean;
+  quota?: boolean;
 }
 
 export interface AcpAuthMethod extends HarnessAuthMethod {
@@ -47,7 +54,13 @@ export interface AcpAuthMethod extends HarnessAuthMethod {
  * dist/v1/unstable/schema/types.gen.d.ts:2483 and dist/v2/unstable/schema/types.gen.d.ts:2943).
  * Values the client does not recognize are read as unknown, as the RFD requires.
  */
-export type AcpAuthState = "authenticated" | "unauthenticated" | "not_required" | "unknown";
+export const acpAuthStates = [
+  "authenticated",
+  "unauthenticated",
+  "not_required",
+  "unknown",
+] as const;
+export type AcpAuthState = (typeof acpAuthStates)[number];
 
 export interface AcpAuthStatus {
   state: AcpAuthState;
@@ -61,14 +74,8 @@ export interface AcpUrlRequest {
 }
 export type AcpUrlResponse = { action: "accept" } | { action: "decline" } | { action: "cancel" };
 
-const knownAuthStates: readonly AcpAuthState[] = [
-  "authenticated",
-  "unauthenticated",
-  "not_required",
-];
-
 export function acpAuthState(state: string): AcpAuthState {
-  return knownAuthStates.find((known) => known === state) ?? "unknown";
+  return acpAuthStates.find((known) => known === state) ?? "unknown";
 }
 
 export interface AcpConfigSelectValue {
@@ -92,12 +99,14 @@ export interface AcpPeer {
   readonly agentInfo?: { name: string; version: string };
   readonly capabilities: AcpPeerCapabilities;
   readonly authMethods: AcpAuthMethod[];
-  probeConfigOptions(cwd: string, signal: AbortSignal): Promise<AcpConfigOption[]>;
+  probeConfigOptions(cwd: string, signal: AbortSignal): Lifecycle<AcpConfigOption[]>;
   /** auth/status. Needs capabilities.authStatus. */
-  authStatus(signal: AbortSignal): Promise<AcpAuthStatus>;
-  authenticate(methodId: string, signal: AbortSignal): Promise<void>;
-  logout(signal: AbortSignal): Promise<void>;
-  close(): Promise<void>;
+  authStatus(signal: AbortSignal): Lifecycle<AcpAuthStatus>;
+  /** session/status. Needs capabilities.sessionStatus; does not attach to the session. */
+  sessionStatus(sessionId: string, signal: AbortSignal): Lifecycle<HarnessSessionStatus>;
+  authenticate(methodId: string, signal: AbortSignal): Lifecycle<void>;
+  logout(signal: AbortSignal): Lifecycle<void>;
+  close(): Effect.Effect<void>;
 }
 
 export const acpAuthRequired = "native-auth-required" satisfies HarnessErrorCode;
@@ -108,6 +117,8 @@ export interface AcpConnectOptions {
   prefixChannel: AcpPrefixChannel;
   prefix: string;
   resumeId?: string;
+  /** Explicit ACP v2 history resynchronization; ordinary resumes do not replay. */
+  replayFrom?: "start";
   launchEnvironment?: Record<string, string>;
   context: AdapterContext;
 }
@@ -121,5 +132,4 @@ export type OpenAcpPeer = (
     onUrl?: (request: AcpUrlRequest, signal: AbortSignal) => Promise<AcpUrlResponse>;
     onUrlComplete?: (elicitationId: string) => void;
   },
-) => Promise<AcpPeer>;
-export type ConnectAcpAdapter = (options: AcpConnectOptions) => Promise<NativeAdapter>;
+) => Lifecycle<AcpPeer>;

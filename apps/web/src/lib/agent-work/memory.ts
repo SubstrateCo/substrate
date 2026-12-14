@@ -3,50 +3,11 @@ import {
   memoryScopeKey,
   type MemoryEntry,
   type MemoryScope,
-  type SubscriptionView,
 } from "@substrate/contracts/agent-work";
 
-import { subscriptionTarget, subscriptionTargetText } from "./subscriptions/subscriptions";
-
-export function groupMemories(
-  entries: readonly MemoryEntry[],
-  subscriptions: readonly SubscriptionView[],
-  routines: readonly { id: string; name: string }[],
-) {
-  const groups = [...Map.groupBy(entries, (entry) => memoryScopeKey(entry.scope))].map(
-    ([key, entries]) => {
-      const scope = entries[0]!.scope;
-      let title: string;
-      switch (scope.kind) {
-        case "profile":
-          title = "Profile";
-          break;
-        case "notes":
-          title = "Notes";
-          break;
-        case "subscription": {
-          const subscription = subscriptions.find((item) => item.id === scope.id);
-          title = subscription
-            ? `Subscription: ${subscriptionTargetText(subscriptionTarget(subscription))}`
-            : "Subscription";
-          break;
-        }
-        case "routine": {
-          const name = routines.find((item) => item.id === scope.id)?.name;
-          title = name ? `Routine: ${name}` : "Routine";
-          break;
-        }
-      }
-      return { key, kind: scope.kind, title, entries };
-    },
-  );
-  const order: Record<MemoryScope["kind"], number> = {
-    profile: 0,
-    notes: 1,
-    subscription: 2,
-    routine: 3,
-  };
-  return groups.sort((a, b) => order[a.kind] - order[b.kind]);
+export function memoryInScope(entries: readonly MemoryEntry[], scope: MemoryScope) {
+  const key = memoryScopeKey(scope);
+  return entries.filter((entry) => memoryScopeKey(entry.scope) === key);
 }
 
 export function memoryTextLimit(scope: MemoryScope) {

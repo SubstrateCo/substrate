@@ -10,6 +10,7 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import {
   canonicalJson,
+  parseSessionKey,
   proposalAction,
   proposalTargetBasis,
   staleProposalError,
@@ -20,28 +21,39 @@ import {
 import { isOptionalApp } from "@substrate/contracts/apps";
 import type { EntityType } from "@substrate/contracts/records";
 
+import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { deletableAuthors, requireInteraction } from "../../../core/contacts/access";
 import { entities } from "../../../core/entities/schema";
+import { entityGrants } from "../../../core/permissions/schema";
+import { entityReaders } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { folderSubtreeIds } from "../../files/library/folder-tree";
+import { requireValidInterface } from "../../interfaces/repository";
+import { editableSubscription } from "../../mcp/agent-work/agent-work";
 import { requireProposalTargets } from "../../mcp/execution/targets";
-import { serverToolHandlers, type ToolRun } from "../../mcp/handlers";
+import { serverToolHandlers } from "../../mcp/handlers";
+import { fixedReplyTarget } from "../../mcp/messaging/publishing";
 import { requireMessage } from "../../messaging/access";
 import { checkAttachmentRemoval } from "../../messaging/messages/editing/attachment-removal";
-import {
-  checkMessageMove,
-  messageConversations,
-  messagePlaces,
-} from "../../messaging/messages/editing/message-moves";
+import { checkMessageMove } from "../../messaging/messages/editing/message-moves";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
+import { liveParent } from "../admission/activity";
+import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { agentSessions } from "../queue/sessions.schema";
+import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
+import { agentTurnSourceMessages, agentTurns } from "../turns/turns.schema";
+import { step, failWork, type WorkFailure } from "../workflow";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { z } from "zod";
 
 type Agent = Parameters<typeof serverToolHandlers>[2];
@@ -51,10 +63,19 @@ type ActionInput = ProposalAction["input"];
 const serverToolName = mcpCall.shape.tool;
 const quotedUuid = /"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
 
+const privateProposals: ReadonlySet<ServerToolName> = new Set([
+  "attach_file",
+  "share_record",
+  "subscribe",
+  "update_subscription",
+  "unsubscribe",
+]);
+
 function proposableTool(tool: string): ServerToolName | null {
   const parsed = serverToolName.safeParse(tool);
   if (!parsed.success) return null;
   const name = parsed.data;
+  if (privateProposals.has(name)) return name;
   const definition: ToolDefinition = mcpTools[name];
   return !definition.readOnly && !definition.liveTurnOnly && !definition.ownWork ? name : null;
 }
@@ -78,86 +99,114 @@ function namedUuids(input: ActionInput) {
   return new Set([...canonicalJson(input).matchAll(quotedUuid)].map(([, id]) => id!.toLowerCase()));
 }
 
-async function readableVersion(ctx: RepositoryContext, entityId: string) {
-  return (await ctx.requireAccess(entityId, "view")).entity;
-}
-
-async function namedTargets(
+const namedTargets = Effect.fn("namedTargets")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   ids: Set<string>,
-): Promise<ProposalTargetBasis> {
+  recordTargetIds: ReadonlySet<string>,
+): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const basis: ProposalTargetBasis = { entities: {}, conversations: {} };
   let rest = [...ids];
   if (!rest.length) return basis;
-  const named = await ctx.db
-    .select({
-      entityId: entities.entityId,
-      organizationId: entities.organizationId,
-      entityType: entities.entityType,
-    })
-    .from(entities)
-    .where(inArray(entities.entityId, rest));
-  for (const entity of named) {
-    if (entity.organizationId !== ctx.scope.organizationId) throw new AccessDeniedError();
-    if (entity.entityType === "actor") await ctx.requireActiveActor(entity.entityId);
-    else
-      basis.entities[entity.entityId] = (
-        await readableVersion(ctx, entity.entityId)
-      ).updatedAt.toISOString();
+  const named = yield* step(() =>
+    ctx.db
+      .select({
+        entityId: entities.entityId,
+        organizationId: entities.organizationId,
+        entityType: entities.entityType,
+      })
+      .from(entities)
+      .where(inArray(entities.entityId, rest)),
+  );
+  const records = named.filter(
+    (entity) => entity.entityType !== "channel" || recordTargetIds.has(entity.entityId),
+  );
+  for (const entity of records) {
+    if (entity.organizationId !== ctx.scope.organizationId)
+      return yield* failWork(new AccessDeniedError());
+    if (entity.entityType === "actor") yield* step(() => ctx.requireActiveActor(entity.entityId));
+    else {
+      const access = yield* step(() => ctx.requireAccess(entity.entityId, "view"));
+      basis.entities[entity.entityId] = access.entity.updatedAt.toISOString();
+    }
   }
-  rest = rest.filter((id) => !named.some((entity) => entity.entityId === id));
+  rest = rest.filter((id) => !records.some((entity) => entity.entityId === id));
   if (!rest.length) return basis;
-  const conversations = await ctx.db
-    .select({
-      id: messagingConversations.id,
-      kind: messagingConversations.kind,
-      private: messagingConversations.private,
-    })
-    .from(messagingConversations)
-    .where(inArray(messagingConversations.id, rest));
+  const conversations = yield* step(() =>
+    ctx.db
+      .select({
+        id: messagingConversations.id,
+        kind: messagingConversations.kind,
+        private: messagingConversations.private,
+        version: messagingConversations.version,
+      })
+      .from(messagingConversations)
+      .where(inArray(messagingConversations.id, rest)),
+  );
   for (const { id, ...audience } of conversations) {
-    await requirePlace(ctx.db, identity, { conversationId: id });
+    yield* step(() => requirePlace(ctx.db, identity, { conversationId: id }));
     basis.conversations[id] = audience;
   }
   rest = rest.filter((id) => !conversations.some((conversation) => conversation.id === id));
   if (!rest.length) return basis;
-  const messages = await ctx.db
-    .select({ id: messagingMessages.id })
-    .from(messagingMessages)
-    .where(inArray(messagingMessages.id, rest));
+  const messages = yield* step(() =>
+    ctx.db
+      .select({ id: messagingMessages.id })
+      .from(messagingMessages)
+      .where(inArray(messagingMessages.id, rest)),
+  );
   for (const { id } of messages) {
-    const { conversation } = await requireMessage(ctx.db, identity, id);
-    if (conversation.organizationId !== identity.organizationId) throw new AccessDeniedError();
+    const { conversation, message } = yield* step(() => requireMessage(ctx.db, identity, id));
+    if (conversation.organizationId !== identity.organizationId || message.deletedAt)
+      return yield* failWork(new AccessDeniedError());
+    (basis.messages ??= {})[id] = message.threadId;
+    (basis.messageConversations ??= {})[id] = conversation.id;
+    (basis.messageEdits ??= {})[id] = message.editedAt?.toISOString() ?? null;
+    basis.conversations[conversation.id] = {
+      kind: conversation.kind,
+      private: conversation.private,
+      version: conversation.version,
+    };
   }
   return basis;
-}
+});
 
 /** The access each record type needs before its deletion can wait for the owner. */
-async function requireDeletable(ctx: RepositoryContext, recordId: string) {
-  const { entity } = await ctx.requireAccess(recordId, "view");
-  if (entity.entityType === "task") await ctx.requireAccess(recordId, "edit", { type: "task" });
+const requireDeletable = Effect.fn("requireDeletable")(function* (
+  ctx: RepositoryContext,
+  recordId: string,
+) {
+  const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
+  if (entity.entityType === "task")
+    yield* step(() => ctx.requireAccess(recordId, "edit", { type: "task" }));
   else if (entity.entityType === "project") {
-    const project = await projectRepository(ctx).get(recordId);
-    await ctx.requireAccess(recordId, "owner", { type: "project" });
-    if (!project.archivedAt) throw new ValidationError("Archive the project first.");
+    const project = yield* step(() => projectRepository(ctx).get(recordId));
+    yield* step(() => ctx.requireAccess(recordId, "owner", { type: "project" }));
+    if (!project.archivedAt)
+      return yield* failWork(new ValidationError("Archive the project first."));
   } else if (entity.entityType === "contact_interaction") {
-    const { interaction } = await requireInteraction(ctx, recordId);
+    const { interaction } = yield* step(() => requireInteraction(ctx, recordId));
     const author = interaction.createdByActorEntityId;
-    if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
+    if (!(yield* step(() => deletableAuthors(ctx, [author]))).has(author))
+      return yield* failWork(new AccessDeniedError());
   } else if (entity.entityType === "file" || entity.entityType === "file_folder") {
-    await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
-    if (entity.entityType === "file_folder" && (await folderSubtreeIds(ctx, recordId)).length > 1)
-      throw new ValidationError("Move or delete this folder's contents first.");
+    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
+    if (
+      entity.entityType === "file_folder" &&
+      (yield* step(() => folderSubtreeIds(ctx, recordId))).length > 1
+    )
+      return yield* failWork(new ValidationError("Move or delete this folder's contents first."));
   } else if (entity.entityType === "table" || entity.entityType === "interface") {
-    await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
+    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
   } else
-    throw new ValidationError(
-      `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
+    return yield* failWork(
+      new ValidationError(
+        `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
+      ),
     );
-}
+});
 
-async function precheck(
+const precheck = Effect.fn("precheck")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   tool: ServerToolName,
@@ -165,86 +214,200 @@ async function precheck(
 ) {
   const requestId = crypto.randomUUID();
   const parsed = parseInput(tool, input, requestId);
-  // Validate every target's type and deletion rules before storing the batch.
+  if (tool === "subscribe" && input.stopOnCompletion) {
+    const watch = mcpTools.subscribe.input.parse({ ...input, requestId });
+    if (watch.scope !== "record" || !watch.recordId || watch.events?.includes("progress") === false)
+      return yield* failWork(new ValidationError("Choose one task and include progress events."));
+    const { recordId } = watch;
+    const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
+    if (entity.entityType !== "task")
+      return yield* failWork(new ValidationError("Only a task watch can stop on completion."));
+  }
+  if ((tool === "create_interface" || tool === "update_interface") && "definition" in parsed) {
+    const { definition } = parsed;
+    if (definition) yield* step(async () => requireValidInterface(definition));
+  }
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });
     for (const recordId of batch.recordIds) {
-      const { entity } = await ctx.requireAccess(recordId, "view");
+      const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
       if (entity.entityType !== batch.recordType)
-        throw new ValidationError(`Every record ID must be a ${batch.recordType}.`);
-      await requireDeletable(ctx, recordId);
+        return yield* failWork(
+          new ValidationError(`Every record ID must be a ${batch.recordType}.`),
+        );
+      yield* requireDeletable(ctx, recordId);
     }
   }
-  // A tool that always waits for the owner fails early on missing access. Any other proposed
-  // call is checked by its own handler when it runs, as a direct call would be.
   const definition: ToolDefinition = mcpTools[tool];
-  if (definition.approval === "owner") await requireProposalTargets(ctx, identity, tool, parsed);
-  // Rules that the targets metadata cannot state.
+  if (definition.approval === "owner" || privateProposals.has(tool))
+    yield* requireProposalTargets(ctx, identity, tool, parsed);
   if (tool === "reply") {
     const reply = mcpTools.reply.input.parse({ ...input, requestId });
-    if (!reply.to) throw new ValidationError("Reply to the turn's own place without approval.");
+    if (!reply.to)
+      return yield* failWork(
+        new ValidationError("Reply to the turn's own place without approval."),
+      );
+    if (reply.attachments?.length || !reply.body.trim())
+      return yield* failWork(new ValidationError("Propose a text message without attachments."));
     if (reply.ask)
-      throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
+      return yield* failWork(
+        new ValidationError("Background work cannot ask your owner. Reply without ask."),
+      );
     messageReferences(reply.body);
-    await requirePlace(ctx.db, identity, reply.to);
+    const fixed = yield* step(() => fixedReplyTarget(ctx, identity, reply));
+    const newDiscussion = !fixed && reply.to.recordId && !reply.to.threadId;
+    if (newDiscussion && !reply.topLevel)
+      return yield* failWork(
+        new ValidationError(
+          "This record has no fixed source thread. Set topLevel: true to start a note in its discussion.",
+        ),
+      );
+    const destination = fixed ?? reply.to;
+    yield* step(() => requirePlace(ctx.db, identity, destination));
+    return fixed;
   } else if (tool === "remove_message_attachments") {
     const value = mcpTools.remove_message_attachments.input.parse({ ...input, requestId });
-    await checkAttachmentRemoval(ctx, identity, value.attachments);
+    yield* step(() => checkAttachmentRemoval(ctx, identity, value.attachments));
   } else if (tool === "move_messages") {
-    await checkMessageMove(
-      ctx,
-      identity,
-      mcpTools.move_messages.input.parse({ ...input, requestId }),
+    yield* step(() =>
+      checkMessageMove(ctx, identity, mcpTools.move_messages.input.parse({ ...input, requestId })),
     );
   } else if (tool === "delete_table_rows") {
-    // Each row must belong to the named table.
     const value = mcpTools.delete_table_rows.input.parse({ ...input, requestId });
     for (const mutation of value.mutations)
-      await tablesRepository(ctx).getRow(value.tableId, mutation.rowId);
+      yield* step(() => tablesRepository(ctx).getRow(value.tableId, mutation.rowId));
   }
-}
-export async function checkProposalAccess(
+});
+export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   action: ProposalAction,
-): Promise<ProposalTargetBasis> {
+  sessionKey: string | null,
+  turnId: string | null,
+): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const tool = proposableTool(action.tool);
-  if (!tool) throw new ValidationError("This tool cannot wait for approval.");
-  if (Object.hasOwn(action.input, "requestId")) throw new ValidationError("Invalid proposal.");
-  await requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp));
-  await precheck(ctx, identity, tool, action.input);
-  const basis = await namedTargets(ctx, identity, namedUuids(action.input));
-  // A move runs only while each message is still where the agent saw it.
-  if (tool === "move_messages") {
-    const { messageIds } = mcpTools.move_messages.input.parse({
+  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
+  if (Object.hasOwn(action.input, "requestId"))
+    return yield* failWork(new ValidationError("Invalid proposal."));
+  yield* step(() => requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp)));
+  const fixed = yield* precheck(ctx, identity, tool, action.input);
+  const definition: ToolDefinition = mcpTools[tool];
+  const recordTargetIds = new Set(
+    (definition.targets ?? []).flatMap((target) =>
+      "type" in target ? fieldValues(action.input, target.field).map((id) => id.toLowerCase()) : [],
+    ),
+  );
+  const ids = namedUuids(action.input);
+  // A record-only reply also binds the channel audience and root at proposal time.
+  if (fixed) {
+    ids.add(fixed.conversationId);
+    ids.add(fixed.threadId);
+  }
+  const session = sessionKey ? parseSessionKey(sessionKey) : null;
+  if (tool === "subscribe" && (session?.kind !== "dm" || action.input.destination))
+    return yield* failWork(new AccessDeniedError());
+  if (session?.kind === "task") ids.add(session.id);
+  const [source] = turnId
+    ? yield* step(() =>
+        ctx.db
+          .select({ id: agentTurnSourceMessages.messageId })
+          .from(agentTurnSourceMessages)
+          .where(
+            and(
+              eq(agentTurnSourceMessages.turnId, turnId),
+              eq(agentTurnSourceMessages.organizationId, identity.organizationId),
+            ),
+          )
+          .orderBy(desc(agentTurnSourceMessages.messageId))
+          .limit(1),
+      )
+    : [];
+  if (source) ids.add(source.id);
+  const basis = yield* namedTargets(ctx, identity, ids, recordTargetIds);
+  if (tool === "share_record") {
+    const { recordId, actorId, level } = mcpTools.share_record.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    basis.messages = await messagePlaces(ctx.db, messageIds);
-    basis.messageConversations = await messageConversations(ctx.db, messageIds);
+    if (session?.kind !== "dm" || !level || level === "owner")
+      return yield* failWork(new AccessDeniedError());
+    const [recipient] = yield* step(() =>
+      ctx.db
+        .select({ id: actors.entityId })
+        .from(actors)
+        .where(
+          and(
+            eq(actors.organizationId, identity.organizationId),
+            eq(actors.entityId, actorId),
+            eq(actors.type, "human"),
+            isNull(actors.disabledAt),
+          ),
+        ),
+    );
+    if (!recipient) return yield* failWork(new AccessDeniedError());
+    const grants = yield* step(() =>
+      ctx.db
+        .select()
+        .from(entityGrants)
+        .where(
+          and(
+            eq(entityGrants.organizationId, identity.organizationId),
+            eq(entityGrants.entityId, recordId),
+          ),
+        ),
+    );
+    basis.shareGrants = Object.fromEntries(
+      grants.map((grant) => [grant.actorEntityId, grant.level]),
+    );
+    if (basis.shareGrants[actorId] === "owner") return yield* failWork(new AccessDeniedError());
   }
-  if (tool === "remove_message_attachments") {
-    const { attachments } = mcpTools.remove_message_attachments.input.parse({
+  if (tool === "update_subscription" || tool === "unsubscribe") {
+    const retargetOrResume = action.input.threadId !== undefined || action.input.paused === false;
+    if (!turnId || session?.kind !== "dm" || retargetOrResume)
+      return yield* failWork(new AccessDeniedError());
+    const [turn] = yield* step(() =>
+      ctx.db
+        .select({ agent: agentTurns.userAgentId })
+        .from(agentTurns)
+        .where(
+          and(
+            eq(agentTurns.id, turnId),
+            eq(agentTurns.agentActorEntityId, ctx.scope.actorEntityId),
+          ),
+        ),
+    );
+    if (!turn) return yield* failWork(new AccessDeniedError());
+    const id = z.uuid().parse(action.input.subscriptionId);
+    const watch = yield* step(() => editableSubscription(ctx, identity, turn.agent, id));
+    if (watch.destinationConversationId !== session.id || watch.automaticSlot !== null)
+      return yield* failWork(new AccessDeniedError());
+    basis.watchRevision = watch.revision;
+  }
+  if (tool === "attach_file") {
+    const { recordId, file } = mcpTools.attach_file.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    const ids = [...new Set(attachments.map((item) => item.messageId))];
-    basis.messages = await messagePlaces(ctx.db, ids);
-    basis.messageConversations = await messageConversations(ctx.db, ids);
-    for (const id of ids) {
-      const { conversation } = await requireMessage(ctx.db, identity, id);
-      basis.conversations[conversation.id] = {
-        kind: conversation.kind,
-        private: conversation.private,
-      };
-    }
+    if (session?.kind !== "dm" || file.type !== "uploaded_file")
+      return yield* failWork(new AccessDeniedError());
+    yield* step(() => resolveAgentAttachments(ctx, identity, [file]));
+    const readers = yield* step(() =>
+      ctx.db
+        .select({ id: entities.entityId })
+        .from(entities)
+        .where(sql`${entities.entityId} in (${entityReaders(identity.organizationId, recordId)})`)
+        .orderBy(entities.entityId),
+    );
+    basis.attachmentReaders = readers.map((row) => row.id);
   }
+  if (source) basis.sourceMessageId = source.id;
   return basis;
-}
+});
 
-async function bindTarget(write: Promise<unknown[]>) {
-  if (!(await write).length) throw new ConflictError(staleProposalError);
-}
+const bindTarget = Effect.fn("bindTarget")(function* (write: Promise<unknown[]>) {
+  if (!(yield* step(() => write)).length)
+    return yield* failWork(new ConflictError(staleProposalError));
+});
 
 function bindWork(ctx: RepositoryContext, entityId: string, updatedAt: string) {
   return bindTarget(
@@ -277,6 +440,7 @@ function bindConversation(
           eq(messagingConversations.id, id),
           eq(messagingConversations.kind, audience.kind),
           eq(messagingConversations.private, audience.private),
+          eq(messagingConversations.version, audience.version),
         ),
       )
       .returning({ id: messagingConversations.id }),
@@ -288,6 +452,7 @@ function bindMessage(
   id: string,
   threadId: string | null,
   conversationId: string | undefined,
+  editedAt: string | null | undefined,
 ) {
   return bindTarget(
     ctx.db
@@ -296,6 +461,10 @@ function bindMessage(
       .where(
         and(
           eq(messagingMessages.id, id),
+          isNull(messagingMessages.deletedAt),
+          editedAt == null
+            ? isNull(messagingMessages.editedAt)
+            : sql`date_trunc('milliseconds', ${messagingMessages.editedAt}) = ${editedAt}::timestamptz`,
           threadId === null
             ? isNull(messagingMessages.threadId)
             : eq(messagingMessages.threadId, threadId),
@@ -308,49 +477,60 @@ function bindMessage(
   );
 }
 
-async function bindTargets(ctx: RepositoryContext, basis: ProposalTargetBasis) {
-  for (const [id, version] of Object.entries(basis.entities)) await bindWork(ctx, id, version);
+const bindTargets = Effect.fn("bindTargets")(function* (
+  ctx: RepositoryContext,
+  basis: ProposalTargetBasis,
+) {
+  for (const [id, version] of Object.entries(basis.entities)) yield* bindWork(ctx, id, version);
   for (const [id, audience] of Object.entries(basis.conversations))
-    await bindConversation(ctx, id, audience);
+    yield* bindConversation(ctx, id, audience);
   for (const [id, threadId] of Object.entries(basis.messages ?? {}))
-    await bindMessage(ctx, id, threadId, basis.messageConversations?.[id]);
-}
+    yield* bindMessage(
+      ctx,
+      id,
+      threadId,
+      basis.messageConversations?.[id],
+      basis.messageEdits?.[id],
+    );
+});
 
 const deletedResult = z.object({ deleted: z.literal(true) });
 
 /** The record of a receipt. A deleted record that is gone takes the tool's declared type. */
-async function recordReceipt(
+const recordReceipt = Effect.fn("recordReceipt")(function* (
   ctx: RepositoryContext,
   entityId: string,
   declared: EntityType | readonly EntityType[] | undefined,
   deleted: boolean,
-): Promise<Receipt | undefined> {
-  const [record] = await ctx.db
-    .select({ entityType: entities.entityType })
-    .from(entities)
-    .where(
-      and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
-    );
+): Effect.fn.Return<Receipt | undefined, WorkFailure> {
+  const [record] = yield* step(() =>
+    ctx.db
+      .select({ entityType: entities.entityType })
+      .from(entities)
+      .where(
+        and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
+      ),
+  );
   const types = declared === undefined ? [] : [declared].flat();
   const entityType = record?.entityType ?? (deleted && types.length === 1 ? types[0] : undefined);
   if (!entityType) return undefined;
   return deleted
     ? { kind: "record", entityType, entityId, deleted: true }
     : { kind: "record", entityType, entityId };
-}
+});
 
 /**
  * Names what an approved call did: the message it published, the record it created, or the
  * first record its input names, which it changed or deleted.
  */
-async function receiptFor(
+const receiptFor = Effect.fn("receiptFor")(function* (
   ctx: RepositoryContext,
   tool: ServerToolName,
   input: ActionInput,
   output: z.output<ReturnType<typeof z.json>>,
   /** The type of the record the call names, read before a deletion removes it. */
   namedType?: EntityType,
-): Promise<Receipt> {
+): Effect.fn.Return<Receipt, WorkFailure> {
   const definition: ToolDefinition = mcpTools[tool];
   const message = definition.publishes?.find((entry) => entry.kind === "message");
   if (tool === "delete_records") return { kind: "done", tool };
@@ -382,66 +562,152 @@ async function receiptFor(
   const { creates } = definition;
   const created = creates && fieldValues(output, creates.field)[0];
   if (creates && created)
-    return (await recordReceipt(ctx, created, creates.type, false)) ?? { kind: "done", tool };
+    return (yield* recordReceipt(ctx, created, creates.type, false)) ?? { kind: "done", tool };
   const target = definition.targets?.find((entry) => "type" in entry);
   const named = target && fieldValues(input, target.field)[0];
   if (!target || !named) return { kind: "done", tool };
   const deleted = deletedResult.safeParse(output).success;
   return (
-    (await recordReceipt(ctx, named, namedType ?? target.type, deleted)) ?? { kind: "done", tool }
+    (yield* recordReceipt(ctx, named, namedType ?? target.type, deleted)) ?? { kind: "done", tool }
   );
-}
+});
 
 /** The type of the first record a call's input names, while it still exists. */
-async function namedRecordType(ctx: RepositoryContext, tool: ServerToolName, input: ActionInput) {
+const namedRecordType = Effect.fn("namedRecordType")(function* (
+  ctx: RepositoryContext,
+  tool: ServerToolName,
+  input: ActionInput,
+) {
   const definition: ToolDefinition = mcpTools[tool];
   const target = definition.targets?.find((entry) => "type" in entry);
   const named = target && fieldValues(input, target.field)[0];
   if (!named) return undefined;
-  const [record] = await ctx.db
-    .select({ entityType: entities.entityType })
-    .from(entities)
-    .where(
-      and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, named)),
-    );
+  const [record] = yield* step(() =>
+    ctx.db
+      .select({ entityType: entities.entityType })
+      .from(entities)
+      .where(
+        and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, named)),
+      ),
+  );
   return record?.entityType;
-}
+});
 
-/**
- * Runs an approved call once, after checking that its targets are as they were when it was
- * proposed. `run` names who runs it: an agent's proposal, with the turn that proposed it, or an
- * external assistant's, which has no turn.
- */
-export async function runProposalAction(
+export const runProposalAction = Effect.fn("runProposalAction")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: Agent,
-  proposal: { id: string; action: ProposalAction; targetBasis: unknown },
-  run: Extract<ToolRun, { kind: "proposal" | "external" }>,
+  proposal: {
+    id: string;
+    userAgentId: string;
+    turnId: string | null;
+    action: ProposalAction;
+    targetBasis: unknown;
+  },
 ) {
   const { action } = proposal;
-  const current = await checkProposalAccess(ctx, identity, action);
   const proposed = proposalTargetBasis.safeParse(proposal.targetBasis);
-  if (!proposed.success || canonicalJson(proposed.data) !== canonicalJson(current))
-    throw new ConflictError(staleProposalError);
-  await bindTargets(ctx, proposed.data);
+  if (!proposed.success) return yield* failWork(new ConflictError(staleProposalError));
+  const { turnId, userAgentId } = proposal;
+  let key: string | null = null;
+  let revision: number | null = null;
+  if (turnId) {
+    const [source] = yield* step(() =>
+      ctx.db
+        .select({
+          revision: agentSessions.sourceRevision,
+          key: agentSessions.key,
+          origin: agentSessions.originConversationId,
+          destination: agentSessions.destinationConversationId,
+        })
+        .from(agentTurns)
+        .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+        .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+        .where(
+          and(
+            eq(agentTurns.id, turnId),
+            eq(agentTurns.userAgentId, userAgentId),
+            eq(agentTurns.organizationId, identity.organizationId),
+            eq(agentTurns.ownerUserId, identity.userId),
+            eq(agentTurns.agentActorEntityId, agent.entityId),
+            eq(agentTurns.resetGeneration, agentSessions.resetGeneration),
+            isNull(agentTurns.interruption),
+            eq(userAgents.enabled, true),
+            liveParent(sql`${agentTurns.sessionId}`),
+            currentTaskScope(agentTurns.sessionId),
+          ),
+        ),
+    );
+    if (!source) return yield* failWork(new ConflictError(staleProposalError));
+    for (const conversationId of new Set([source.origin, source.destination]))
+      if (conversationId) yield* step(() => requirePlace(ctx.db, identity, { conversationId }));
+    key = source.key;
+    revision = source.revision;
+  } else {
+    const [external] = yield* step(() =>
+      ctx.db
+        .select({ id: userAgents.id })
+        .from(userAgents)
+        .where(
+          and(
+            eq(userAgents.id, userAgentId),
+            eq(userAgents.kind, "external"),
+            eq(userAgents.enabled, true),
+          ),
+        ),
+    );
+    if (!external) return yield* failWork(new ConflictError(staleProposalError));
+  }
+  const current = yield* checkProposalAccess(ctx, identity, action, key, turnId);
+  if (revision !== null) current.sourceRevision = revision;
+  if (canonicalJson(proposed.data) !== canonicalJson(current))
+    return yield* failWork(new ConflictError(staleProposalError));
+  yield* bindTargets(ctx, proposed.data);
+  if (current.watchRevision !== undefined) {
+    const revision = current.watchRevision;
+    const [bound] = yield* step(() =>
+      ctx.db
+        .update(agentSubscriptions)
+        .set({ revision })
+        .where(
+          and(
+            eq(agentSubscriptions.id, z.uuid().parse(action.input.subscriptionId)),
+            eq(agentSubscriptions.revision, revision),
+            eq(agentSubscriptions.userAgentId, userAgentId),
+          ),
+        )
+        .returning({ id: agentSubscriptions.id }),
+    );
+    if (!bound) return yield* failWork(new ConflictError(staleProposalError));
+  }
   const tool = proposableTool(action.tool);
-  if (!tool) throw new ValidationError("This tool cannot wait for approval.");
+  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
   const noFileContent = async () => {
     throw new Error("Proposal actions cannot read stored file content.");
   };
-  const handlers = serverToolHandlers(ctx, identity, agent, run, {
-    bytes: noFileContent,
-    preview: noFileContent,
-  });
+  const handlers = serverToolHandlers(
+    ctx,
+    identity,
+    agent,
+    turnId
+      ? {
+          kind: "proposal",
+          id: proposal.id,
+          turnId,
+          userAgentId,
+          agentReview: action.agentReview,
+        }
+      : { kind: "external", userAgentId },
+    { bytes: noFileContent, preview: noFileContent },
+  );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.
   const handler = handlers[tool] as (input: McpInput<ServerToolName>) => Promise<object>;
-  const namedType = await namedRecordType(ctx, tool, action.input);
-  const result = await handler(parseInput(tool, action.input, proposal.id));
+  const namedType = yield* namedRecordType(ctx, tool, action.input);
+  const result = yield* step(() => handler(parseInput(tool, action.input, proposal.id)));
   const output = z
     .json()
     .parse(
       JSON.parse(JSON.stringify(mcpTools[tool].output.parse(JSON.parse(JSON.stringify(result))))),
     );
-  return { receipt: await receiptFor(ctx, tool, action.input, output, namedType), output };
-}
+  return { receipt: yield* receiptFor(ctx, tool, action.input, output, namedType), output };
+});

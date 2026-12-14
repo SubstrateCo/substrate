@@ -1,4 +1,5 @@
 import { recordTypesWith } from "@substrate/contracts/records";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
@@ -23,6 +24,44 @@ const ownerContext = () =>
     actorEntityId: f.alice,
     userId: "alice",
   });
+
+test("generic record reads and archive actions use a channel's shared identity", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const channel = await fixture.alice.createConversation({ kind: "channel", name: "Launch" });
+  expect(await fixture.call("get_record", { recordId: channel.id }, turn)).toMatchObject({
+    recordId: channel.id,
+    type: "channel",
+    title: "Launch",
+    detail: { conversationId: channel.id, ownerUserId: "alice", private: false },
+  });
+  for (const archived of [true, false]) {
+    expect(
+      await fixture.call(
+        "archive_record",
+        {
+          requestId: crypto.randomUUID(),
+          recordId: channel.id,
+          archived,
+        },
+        turn,
+      ),
+    ).toEqual({ recordId: channel.id, type: "channel", archived });
+    expect((await fixture.alice.listConversations()).some((row) => row.id === channel.id)).toBe(
+      !archived,
+    );
+    expect(
+      (await fixture.call("list_conversations", {}, turn)).items.some(
+        (row) => row.id === channel.id,
+      ),
+    ).toBe(!archived);
+    expect(
+      (await fixture.call("list_conversations", { state: "archived" }, turn)).items.some(
+        (row) => row.id === channel.id,
+      ),
+    ).toBe(archived);
+  }
+});
 
 test.each(["deal", "table"] as const)(
   "get_record of a %s checks its access once in get_record and once in the domain read",
@@ -287,7 +326,7 @@ test("generic verbs reject a record type they do not cover and name the types th
   const cases = [
     [
       () => tools.archive({ requestId, recordId: event.entityId, archived: true }),
-      "archive_record does not work for a calendar_event. It works for task, project, contact, company, deal.",
+      "archive_record does not work for a calendar_event. It works for task, project, contact, company, deal, channel.",
     ],
     [
       () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
@@ -317,7 +356,7 @@ test("archive_record archives a task, and list_tasks leaves it out unless asked"
       { requestId: crypto.randomUUID(), recordId: task.entityId, archived },
       turn,
     );
-  const listed = async (archived?: "active" | "archived" | "all") =>
+  const listed = async (archived?: RecordArchiveState) =>
     (await fixture.call("list_tasks", archived ? { archived } : {}, turn)).items.map((item) => [
       item.id,
       item.archived,

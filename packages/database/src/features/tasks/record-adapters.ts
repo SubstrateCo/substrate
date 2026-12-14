@@ -52,7 +52,6 @@ export const taskRecordAdapters = {
         AND ${projects.entityId} = ${entityId}
         AND ${matchesWords(searchDocument(title, projects.description), words)})`,
     messages: {
-      // A project's discussion includes its live tasks' references and their discussions.
       referencedIds: (record) =>
         sql`SELECT ${tasks.entityId} FROM ${tasks} WHERE ${liveProjectTasks(record, record.entityId)}`,
       conversationIds: (record) => sql`SELECT ${messagingConversations.id}

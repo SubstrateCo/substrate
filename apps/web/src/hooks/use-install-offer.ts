@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { isAppleMobile } from "@/lib/browser/platform";
 import { isDesktop } from "@/lib/desktop/auth";
-import { isAppleMobile } from "@/lib/push/support";
 import { installOffer, installPromptAvailable, subscribeInstallPrompt } from "@/lib/pwa/install";
 
 export function useInstallOffer() {

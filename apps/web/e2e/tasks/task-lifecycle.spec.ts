@@ -63,10 +63,10 @@ test("move a task with its subtasks, follow its old link, change parent, and del
   await expect(inspector).toHaveCount(0);
   await expect.poll(() => new URL(user.page.url()).searchParams.get("taskId")).toBeNull();
   await expect(
-    user.page.getByRole("button", { name: /^Not started: Destination parent/ }),
+    user.page.getByRole("link", { name: /^Not started: Destination parent/ }),
   ).toBeVisible();
-  await expect(user.page.getByRole("button", { name: /^Not started: Move parent/ })).toHaveCount(0);
-  await expect(user.page.getByRole("button", { name: /^Not started: Move child/ })).toHaveCount(0);
+  await expect(user.page.getByRole("link", { name: /^Not started: Move parent/ })).toHaveCount(0);
+  await expect(user.page.getByRole("link", { name: /^Not started: Move child/ })).toHaveCount(0);
 });
 
 test("moving work to a private project hides it from a viewer, and saving a description keeps another client's title", async ({
@@ -123,7 +123,7 @@ test("moving work to a private project hides it from a viewer, and saving a desc
       title: "Another client’s title",
     });
     await expect(
-      user.page.getByRole("button", { name: /^Not started: Another client’s title/ }),
+      user.page.getByRole("link", { name: /^Not started: Another client’s title/ }),
     ).toBeVisible();
     const saved = user.page.waitForResponse(
       (response) =>

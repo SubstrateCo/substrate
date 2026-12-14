@@ -1,17 +1,19 @@
+import type { MeetingDirection } from "@substrate/contracts/meetings";
+
 import type { MediaSource } from "./types";
 
-export type ConnectionQuality = "healthy" | "tolerable" | "unhealthy" | "bad";
+type ConnectionQuality = "healthy" | "tolerable" | "unhealthy" | "bad";
 export interface MediaStatsBinding {
   trackId: string;
-  direction: "send" | "receive";
+  direction: Exclude<MeetingDirection, "duplex">;
   source: MediaSource;
   participantId?: string;
   expected: boolean;
   muted: boolean;
 }
-export interface MediaTrackMetrics {
+interface MediaTrackMetrics {
   trackId: string;
-  direction: "send" | "receive";
+  direction: MediaStatsBinding["direction"];
   source: MediaSource;
   participantId?: string;
   bytes: number;
@@ -108,7 +110,6 @@ export class MeetingMediaStats {
       const key = `${binding.trackId}:${stat.id}`;
       const before = this.previous.get(key);
       const at = finite(stat.timestamp) ?? now;
-      // A sleep, missing sample or reset is not proof that media stopped during that gap.
       const continuous = before && now - before.sampledAt <= 10_000 && at > before.at;
       const byteDelta = continuous ? delta(bytes, before.bytes) : undefined;
       const progressedAt =
@@ -193,7 +194,7 @@ export class MeetingMediaStats {
           : pair!.currentRoundTripTime! * 1_000,
       availableOutgoingBitrate: finite(pair?.availableOutgoingBitrate),
       relayed: candidate?.candidateType ? candidate.candidateType === "relay" : undefined,
-      // Meet's loss thresholds, with three intervals before warning about sustained degradation.
+      // Meet's loss thresholds.
       quality,
     };
     return { metrics, stalled };

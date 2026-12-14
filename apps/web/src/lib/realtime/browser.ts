@@ -1,8 +1,5 @@
-import {
-  createRealtimeConnection,
-  type RealtimeAPI,
-  type RealtimeUpdate,
-} from "@substrate/contracts/realtime";
+import type { RealtimeAPI, RealtimeUpdate } from "@substrate/contracts/realtime";
+import { createRealtimeConnection } from "@substrate/realtime-client";
 
 import { compatibility } from "@/api/compatibility/client";
 import { z } from "zod";
@@ -57,8 +54,6 @@ export function createBrowserRealtime({
     origin,
     presence: true,
     onIncompatible: compatibilityController.block,
-    // Opaque or malformed readiness is not an authentication failure. The shared transport
-    // stays stopped; a successful bootstrap alone must not start a reconnect loop.
     onCompatibilityUnknown: () => {
       void compatibilityController.check();
     },

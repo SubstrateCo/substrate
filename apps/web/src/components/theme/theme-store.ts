@@ -2,7 +2,7 @@ import type { Theme } from "@substrate/contracts/desktop/window-ipc";
 
 import { preferences } from "@/lib/device-preferences";
 
-type ColorScheme = "light" | "dark";
+type ColorScheme = Exclude<Theme, "system">;
 
 export function createThemeStore() {
   const media = window.matchMedia("(prefers-color-scheme: dark)");

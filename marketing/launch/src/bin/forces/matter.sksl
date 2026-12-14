@@ -1,0 +1,95 @@
+
+// Analytic ray/sphere intersections. The three valence quarks turn around a common centre.
+float3 proton(float2 p,float t){
+    float3 rd=normalize(float3(p,1.8));
+    float3 c=space(p+.017*t)*.62;
+    float closest=10.;
+    float3 flux=float3(0.);
+    float dist=2.42-.09*t;
+    for(int i=0;i<3;i++){
+        float k=float(i);
+        float a=k*2.0944+t*.64;
+        float3 loc=float3(.34*cos(a),.34*sin(a),0.);
+        loc.yz=turn(loc.yz,.52+.38*sin(t*.6));
+        loc.xy=turn(loc.xy,.36);
+        loc.z+=dist;
+        float3 tint=i==0?ice:(i==1?fire:float3(1.,.81,.39));
+        float b=dot(loc,rd);
+        float3 diff=rd*b-loc;
+        float d=length(diff);
+        float rad=.223;
+        float2 uv=diff.xy;
+        float turbulence=fb(uv*17.+.29*t);
+        float wall=abs(d-rad);
+        flux+=tint*(.014/(wall+.008)+.18*exp(-d*2.5))*pow(turbulence+.3,2.);
+        if(d<rad && b<closest){
+            float3 n=(diff-rd*sqrt(rad*rad-d*d))/rad;
+            n.xz=turn(n.xz,t*.27);
+            float veins=fb(n.xy*4.+n.z*2.+t*.15+turbulence);
+            float l=max(0.,dot(n,normalize(float3(-.4,.6,-.7))));
+            c=tint*(.02+pow(veins,4.)*3.7)*(.09+l)+float3(.96,.91,.78)*pow(l,28.)*.5;
+            closest=b;
+        }
+    }
+    float2 q=turn(p,t*.24);
+    float ang=atan(q.y,q.x);
+    float f=fb(q*4.+t*.21);
+    float band=length(q)*dist-.91+.15*sin(ang*3.-t)-.28*f;
+    float fog=pow(fb(q*8.+2.*f),4.);
+    return c+flux+mix(ice,fire,.5+.5*sin(ang*3.))*fog*exp(-abs(band)*6.)*7.;
+}
+// Two luminous fields becoming a single braid viewed down their axis.
+float3 strands(float2 p,float t){
+    float3 c=space(p);
+    float z=1.-smoothstep(.4,4.7,t);
+    for(int i=0;i<38;i++){
+        float k=float(i);
+        float side=mod(k,2.)*2.-1.;
+        float phi=k*2.4+p.x*4.+t;
+        float amp=.016+.082*hash(float2(k,7.));
+        float y=.34*z*side+.15*sin(p.x*4.+t+side*z*2.)+amp*sin(phi);
+        float w=.0013+.003*(1.+cos(phi));
+        float d=abs(y-p.y);
+        float3 col=mix(ice,fire,.5+.5*side);
+        c+=col*(.012*w/(d*d+w*w)*.047+.044*exp(-d*14.))*(.6+.39*cos(phi));
+    }
+    return c+flare(p-float2(0.,.15*sin(t)))*smoothstep(3.,5.9,t);
+}
+// Perspective projection onto a cylindrical wall of photomultiplier tubes.
+float3 chamber(float2 p,float t){
+    float2 q=turn(p,t*.057);
+    float r=length(q)+.0001;
+    float angle=atan(q.y,q.x)/6.2831853;
+    float z=1./r;
+    float2 grid=float2(angle*46.,7.*z-3.2*t);
+    float2 v=fract(grid)-.5;
+    float d=length(v);
+    float light=.36+.64*hash(floor(grid));
+    float3 glass=mix(float3(.06,.18,.24),fire,light*.79);
+    float spec=exp(-length((v-float2(.08,.21))*float2(13.,28.)));
+    float3 unit=glass*(.08+.36*smoothstep(.11,.37,d)+.85*exp(-abs(d-.398)*94.)+spec*3.5);
+    unit*=1.-smoothstep(.4,.43,d);
+    unit+=float3(.22,.34,.4)*.46*smoothstep(.46,.495,max(abs(v.x),abs(v.y)));
+    float haze=exp(-.27*z);
+    float3 col=unit*haze*(.63+.38*cos(angle*31.4))+
+        float3(.013,.055,.088)*(1.-haze);
+    float pulse=exp(-abs(r-.12-.115*t)*55.);
+    return col+ice*(.45*pulse+.07*exp(-r*3.))+spark(p+.01*t,14.)*.22;
+}
+half4 main(float2 coord){
+    float2 p=(coord-.5*iResolution.xy)/iResolution.y;
+    p.y=-p.y;
+    float t=clock;
+    float3 c;
+    if(shot<.5)c=birth(p,t);
+    else if(shot<1.5)c=lens(p,t);
+    else if(shot<2.5)c=planet(p,t);
+    else if(shot<3.5)c=proton(p,t);
+    else if(shot<4.5)c=corona(p,t);
+    else if(shot<5.5)c=strands(p,t);
+    else c=chamber(p,t);
+    c*=1.-.63*dot(p,p);
+    c=pow(max(float3(0.),1.-exp(-1.38*c)),float3(.78));
+    c+=.023*(hash(coord)-.5);
+    return half4(c,1.);
+}

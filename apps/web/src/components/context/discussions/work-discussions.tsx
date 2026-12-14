@@ -2,17 +2,18 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
-import { recordTypes, type EntityType } from "@substrate/contracts/records";
+import { recordTypes, type ActorType, type EntityType } from "@substrate/contracts/records";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ReferencedMessageBody } from "../references/referenced-message-body";
 import { pageMessageContext, type MessageContextState } from "../references/use-message-references";
 import { discussionConversationName } from "./conversation-name";
 import { outsideDiscussion } from "./outside-discussion";
+import type { MessagePageContext } from "@/api/context/links";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -52,7 +53,7 @@ type Discussion = {
   authorImage?: string | null;
   authorAvatar?: AgentAvatarCode | null;
   authorProvider?: ExternalProvider | null;
-  authorType?: "human" | "agent";
+  authorType?: ActorType;
   createdAt: string;
   body: string;
   deletedAt?: string | null;
@@ -73,7 +74,7 @@ export function WorkDiscussions({
   sourceType?: MessageSource["type"];
   label?: string;
   emptyTitle?: string;
-  variant?: "inspector" | "page";
+  variant?: ListVariant;
   /** The section's header action while it lists discussions. */
   actions?: ReactNode;
   visible?: boolean;
@@ -92,16 +93,21 @@ export function WorkDiscussions({
     ...recordDiscussionOptions(organizationId, entityId),
     enabled: visible && omitOwnDiscussion,
   });
-  const conversations = useQuery({
-    ...conversationsQueryOptions(organizationId),
-    enabled: visible,
-  });
   const relatedRows = resourceState(related).data ?? [];
   const shownRows = omitOwnDiscussion
     ? (outsideDiscussion(relatedRows, ownDiscussion.data) ?? [])
     : relatedRows;
+  const conversations = useQuery({
+    ...conversationsQueryOptions(organizationId),
+    enabled: visible && shownRows.length > 0,
+  });
+  const directory = shownRows.length ? conversations.data : undefined;
+  const byId = useMemo(
+    () => directory && new Map(directory.map((entry) => [entry.id, entry])),
+    [directory],
+  );
   const items: Discussion[] = shownRows.map((item) => {
-    const conversation = conversations.data?.find((entry) => entry.id === item.conversationId);
+    const conversation = byId?.get(item.conversationId);
     return {
       ...item,
       conversationKind: conversation?.kind,
@@ -122,23 +128,25 @@ export function WorkDiscussions({
     return true;
   });
   // References resolve in their message's context, as in the conversation itself.
-  const messageIds = new Map<string, string[]>();
+  const messageIds = new Map<string, Set<string>>();
   for (const item of uniqueRows) {
     if (item.deletedAt) continue;
-    const ids = messageIds.get(item.conversationId) ?? [];
-    if (!ids.includes(item.messageId)) ids.push(item.messageId);
+    const ids = messageIds.get(item.conversationId) ?? new Set<string>();
+    ids.add(item.messageId);
     messageIds.set(item.conversationId, ids);
   }
-  const conversationIds = [...messageIds.keys()];
+  const conversationsWithMessages = [...messageIds];
   const pages = useQueries({
-    queries: conversationIds.map((conversationId) => ({
-      ...messagePageOptions(organizationId, conversationId, messageIds.get(conversationId)!),
+    queries: conversationsWithMessages.map(([conversationId, ids]) => ({
+      ...messagePageOptions(organizationId, conversationId, [...ids]),
+      select: indexContexts,
       enabled: visible,
     })),
   });
+  const byConversation = new Map(conversationsWithMessages.map(([id], i) => [id, pages[i]]));
   const contextOf = (item: Discussion) => {
-    const index = conversationIds.indexOf(item.conversationId);
-    return index < 0 ? undefined : pageMessageContext(pages[index], item.messageId);
+    const page = byConversation.get(item.conversationId);
+    return page && pageMessageContext(page, item.messageId);
   };
   const phase = listPhase({
     items: uniqueRows,
@@ -199,6 +207,10 @@ export function WorkDiscussions({
       {body}
     </PanelSection>
   );
+}
+
+function indexContexts(rows: MessagePageContext[]) {
+  return new Map(rows.map((row) => [row.messageId, row]));
 }
 
 type ListVariant = "inspector" | "page";
@@ -274,7 +286,6 @@ function DiscussionItem({
 }) {
   const descriptionId = useId();
   const conversation = discussionConversationName(item);
-  // A record's own discussion is named after its record type, such as "Deal discussion".
   const record = item.discussionType ? recordTypes[item.discussionType].label : "Record";
   const title = `${
     {
@@ -429,7 +440,7 @@ function DiscussionBody({ body, context }: { body: string; context: MessageConte
         overflows && "mask-b-from-70%",
       )}
     >
-      <ReferencedMessageBody context={context} body={body} />
+      <ReferencedMessageBody context={context} body={body} linkPreviews={false} />
     </div>
   );
 }

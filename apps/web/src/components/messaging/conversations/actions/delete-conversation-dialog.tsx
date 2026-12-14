@@ -11,11 +11,7 @@ export function DeleteConversationDialog({
   name,
   deleteLabel = "Delete conversation",
   linkedWork,
-  pending,
-  error,
-  onConfirm,
-  onClose,
-  onRestoreFocus,
+  ...dialog
 }: {
   name: string;
   deleteLabel?: string;
@@ -37,11 +33,7 @@ export function DeleteConversationDialog({
       }
       confirmLabel={deleteLabel}
       destructive
-      pending={pending}
-      error={error}
-      onConfirm={onConfirm}
-      onClose={onClose}
-      onRestoreFocus={onRestoreFocus}
+      {...dialog}
     />
   );
 }

@@ -1,3 +1,5 @@
+import type { MessageAuthorKind } from "@substrate/contracts/messaging/input";
+
 import { user } from "../authentication/schema";
 import { actors } from "./schema";
 import { userAgents } from "./user-agents.schema";
@@ -10,7 +12,7 @@ export interface ActorColumns {
 }
 
 export function actorAuthorKind(ownerUserId: string, actor: ActorColumns = actors) {
-  return sql<"owner" | "member" | "agent">`case
+  return sql<MessageAuthorKind>`case
     when ${actor.type} = 'agent' then 'agent'
     when ${actor.userId} = ${ownerUserId} then 'owner'
     else 'member' end`;

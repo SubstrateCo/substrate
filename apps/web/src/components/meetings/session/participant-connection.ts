@@ -1,6 +1,6 @@
 import type { MeetingSnapshot } from "@substrate/contracts/meetings";
 
-import type { MeetingMediaState } from "../media/types";
+import type { MeetingActiveConnectionState, MeetingMediaState } from "../media/types";
 import type { MeetingParticipantConnection } from "../room/meeting-stage";
 
 /**
@@ -12,7 +12,7 @@ import type { MeetingParticipantConnection } from "../room/meeting-stage";
 export function participantConnection(
   participantId: string,
   localParticipantId: string | undefined,
-  localConnection: "connecting" | "connected" | "reconnecting" | "error",
+  localConnection: MeetingActiveConnectionState,
   tracks: NonNullable<MeetingSnapshot["call"]>["tracks"],
   remote: Pick<MeetingMediaState["remote"][number], "publication" | "stale">[],
 ): MeetingParticipantConnection | undefined {

@@ -21,7 +21,6 @@ export async function messageMeetings(
   const rows = await db
     .select({
       call: meetingCalls,
-      // Ended calls count everyone who took part; live calls count who is present now.
       participantCount: sql<number>`(count(distinct ${meetingEndpoints.actorEntityId}) filter (where ${meetingCalls.endedAt} is not null or (${meetingEndpoints.endedAt} is null and ${meetingEndpoints.heartbeatAt} > now() - interval '20 seconds')))::int`,
     })
     .from(meetingCalls)

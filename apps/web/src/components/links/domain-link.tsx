@@ -2,8 +2,9 @@ import { recognizeUrl, type RecognizedUrl } from "@substrate/contracts/urls";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { Children, useState, type ComponentProps, type ReactNode } from "react";
+import { Children, useState, type ComponentProps } from "react";
 
+import { groupLinks } from "./group-links";
 import githubDark from "./icons/github-dark.svg";
 import githubLight from "./icons/github-light.svg";
 import googleDocs from "./icons/google-docs.svg";
@@ -18,6 +19,7 @@ import xLight from "./icons/x-light.svg";
 import youtube from "./icons/youtube.svg";
 import zoom from "./icons/zoom.svg";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
+import { RowActions } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { Image } from "@/components/ui/image";
 import {
@@ -74,7 +76,7 @@ function LinkIcon({ link }: { link: RecognizedUrl }) {
   );
 }
 
-function useLinkTitle(href: string, enabled = true) {
+function useLinkMetadata(href: string, enabled = true) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery({
     ...linkTitleOptions(organizationId, href),
@@ -90,7 +92,7 @@ export function DomainLink({ href, children, ...props }: ComponentProps<typeof T
   // oxlint-disable-next-line deslop/no-runtime-typeof -- ReactNode is a presentation union; only plain text labels can be replaced safely.
   const text = parts.filter((child): child is string => typeof child === "string");
   const rawLabel = children == null || (parts.length === text.length && text.join("") === href);
-  const title = useLinkTitle(href ?? "", !!link && rawLabel);
+  const metadata = useLinkMetadata(href ?? "", !!link && rawLabel);
   return (
     <TextLink {...props} href={href} title={href}>
       {link && link.provider !== "web" && (
@@ -98,48 +100,101 @@ export function DomainLink({ href, children, ...props }: ComponentProps<typeof T
           <LinkIcon link={link} />
         </span>
       )}
-      {rawLabel ? (title ?? children ?? link?.title ?? href) : children}
+      {rawLabel ? (metadata?.title ?? children ?? link?.title ?? href) : children}
     </TextLink>
   );
 }
 
-export function LinkPreview({ link }: { link: RecognizedUrl }) {
-  const title = useLinkTitle(link.href);
+export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; framed?: boolean }) {
+  const metadata = useLinkMetadata(link.href);
+  const title = metadata?.title ?? link.title;
+  const source = metadata?.author || metadata?.siteName || link.site;
+  const post = link.provider === "x" && metadata?.description;
   return (
-    <Item size="xs">
-      <ItemMedia variant="icon">
-        <LinkIcon link={link} />
-      </ItemMedia>
+    <Item variant={framed ? "outline" : "default"} className="group/row flex-nowrap items-start">
       <ItemContent className="min-w-0">
-        <ItemTitle className="max-w-full">
-          <TextLink href={link.href} title={link.href} className="min-w-0 truncate">
-            {title ?? link.title}
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <LinkIcon link={link} />
+          {metadata?.authorUrl ? (
+            <TextLink variant="quiet" href={metadata.authorUrl} className="min-w-0 truncate">
+              <span className="font-medium text-foreground">{source}</span>
+            </TextLink>
+          ) : (
+            <span className="truncate">{source}</span>
+          )}
+          {link.provider === "x" && metadata?.authorUrl && (
+            <span className="truncate">@{new URL(metadata.authorUrl).pathname.slice(1)}</span>
+          )}
+          {link.provider === "web" && source !== link.hostname && (
+            <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
+          )}
+        </div>
+        <ItemTitle className="block max-w-full">
+          <TextLink
+            href={link.href}
+            title={link.href}
+            variant="quiet"
+            className="min-w-0 wrap-anywhere"
+          >
+            <span className="line-clamp-2">{post || title}</span>
           </TextLink>
         </ItemTitle>
-        <ItemDescription>
-          {link.site === link.hostname ? link.hostname : `${link.site} · ${link.hostname}`}
-        </ItemDescription>
+        {!post && metadata?.description && metadata.description !== title && (
+          <ItemDescription>{metadata.description}</ItemDescription>
+        )}
       </ItemContent>
+      {metadata?.image && (
+        <ItemMedia className="relative">
+          <Image
+            src={metadata.image}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="h-16 w-24 rounded-md object-cover"
+            fallback={
+              <div className="flex h-16 w-24 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                <LinkIcon link={link} />
+              </div>
+            }
+          />
+        </ItemMedia>
+      )}
       <ItemActions>
-        <CopyButton
-          size="icon-sm"
-          label="Copy link"
-          onCopy={() => navigator.clipboard.writeText(link.href)}
-        />
+        <RowActions label="Link actions">
+          <CopyButton
+            size="icon-sm"
+            label="Copy link"
+            onCopy={() => navigator.clipboard.writeText(link.href)}
+          />
+        </RowActions>
       </ItemActions>
     </Item>
   );
 }
 
-export function StandaloneLink({ href, children }: { href: string; children: ReactNode }) {
+export function LinkPreviewGroup({ hrefs }: { hrefs: string[] }) {
   const [hidden, setHidden] = useState(false);
-  const link = recognizeUrl(href);
-  if (!link || link.provider === "web" || hidden) return <p>{children}</p>;
+  const links = groupLinks(hrefs);
+  if (hidden)
+    return (
+      <div className="flex flex-col gap-1">
+        {links.map((link) => (
+          <DomainLink key={link.href} href={link.href}>
+            {link.href}
+          </DomainLink>
+        ))}
+      </div>
+    );
   return (
-    <div className="not-typeset">
-      <LinkPreview link={link} />
+    <div className={`not-typeset @container my-2 w-full ${links.length === 1 ? "max-w-xl" : ""}`}>
+      <div className={links.length === 1 ? "grid gap-2" : "grid gap-2 @2xl:grid-cols-2"}>
+        {links.map((link) => (
+          <LinkPreview key={link.href} link={link} framed />
+        ))}
+      </div>
       <Button variant="ghost" size="xs" onClick={() => setHidden(true)}>
-        Hide preview
+        <span className="text-muted-foreground">
+          {links.length === 1 ? "Hide preview" : "Hide previews"}
+        </span>
       </Button>
     </div>
   );

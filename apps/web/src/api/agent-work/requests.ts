@@ -3,6 +3,7 @@ import type {
   AgentStatusView,
   ownerScopeInput,
   respondRequestInput,
+  ProposalDecision,
 } from "@substrate/contracts/agent-work";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
@@ -34,7 +35,7 @@ export const listAgentStatus = ({
 type RequestAction<T> = ApiInput<T & { requestId: string }>;
 
 const decideProposal =
-  (decision: "approve" | "decline") =>
+  (decision: ProposalDecision) =>
   ({
     data: { requestId, ...json },
     signal,

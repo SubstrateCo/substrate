@@ -3,8 +3,13 @@ import type { ActorType } from "../records/registry.ts";
 import { createTaskFields } from "../tasks/input.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
+import { crmRecordKinds } from "./records.ts";
 import { crmReportFilters, currencyCode } from "./report-input.ts";
 import { z } from "zod";
+
+export type CrmRecordKind = (typeof crmRecordKinds)[number];
+export type CrmInteractionRollupKind = Exclude<CrmRecordKind, "contact">;
+export const ownerAccessDecision = z.enum(["require_existing_access", "keep_restricted"]);
 
 export const crmList = workspaceInput.extend(recordListFields);
 /** The pipeline board reads only open deals, so closed ones do not fill its pages. */
@@ -62,7 +67,7 @@ export const crmWrite = z.discriminatedUnion("action", [
     ownerActorEntityId: z.uuid(),
     expectedOwnerActorEntityId: z.uuid(),
     expectedVersion: z.number().int().min(1).optional(),
-    accessDecision: z.enum(["require_existing_access", "keep_restricted"]),
+    accessDecision: ownerAccessDecision,
   }),
   crmRecord.extend({
     action: z.literal("updateDeal"),
@@ -99,6 +104,7 @@ export const crmWrite = z.discriminatedUnion("action", [
   }),
 ]);
 export type CrmWrite = z.output<typeof crmWrite>;
+export type CrmAccessWrite = Extract<CrmWrite, { action: "assignOwner" | "share" | "revoke" }>;
 export type DealOutcome = Extract<CrmWrite, { action: "transitionDeal" }>["outcome"];
 
 const crmExport = workspaceInput.extend({
@@ -112,6 +118,7 @@ export const crmRecordExport = crmExport.extend({ kind: z.literal("deals") });
 export const contactsExport = crmExport.extend({
   kind: z.enum(["contacts", "companies"]).default("contacts"),
 });
+export type ContactsExport = z.output<typeof contactsExport>;
 
 /** An actor from an authoritative current-organization response. */
 export type RecordActor = {

@@ -61,17 +61,9 @@ test("an unavailable snapshot cannot retain prior publication authority or remot
   });
 });
 
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { resolve, promise };
-}
-
 test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand", async () => {
-  const started = deferred();
-  const release = deferred();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   let persisted: ReceiverDemand[] = [];
   let first = true;
   const write = createReceiverDemandWriter(async (readLatest) => {
@@ -98,7 +90,7 @@ test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand",
 });
 
 test("a heartbeat waiting behind another signaling request uses demand current at dispatch", async () => {
-  const dispatch = deferred();
+  const dispatch = Promise.withResolvers<void>();
   const transmitted: MeetingMediaDemand[] = [];
   const write = createReceiverDemandWriter(async (readLatest) => {
     await dispatch.promise;
@@ -112,6 +104,23 @@ test("a heartbeat waiting behind another signaling request uses demand current a
   await Promise.all([queuedNarrow, restored]);
   const latest = { receivers: camera, sending: ["camera-track"], sources };
   expect(transmitted).toEqual([latest, latest]);
+});
+
+test("a failed heartbeat rejects its caller without blocking the next demand update", async () => {
+  const failure = new Error("Signaling unavailable");
+  const transmitted: MeetingMediaDemand[] = [];
+  let attempts = 0;
+  const write = createReceiverDemandWriter(async (readLatest) => {
+    if (++attempts === 1) throw failure;
+    transmitted.push(readLatest());
+  });
+  const sources = { microphone: false, camera: true, screen: false };
+  const failed = write([], [], sources).catch((error: Error) => error);
+  const receivers: ReceiverDemand[] = [{ participantId: "other", source: "camera" }];
+  const restored = write(receivers, ["camera-track"], sources);
+  expect(await failed).toBe(failure);
+  await restored;
+  expect(transmitted).toEqual([{ receivers, sending: ["camera-track"], sources }]);
 });
 
 describe("meeting receiver demand", () => {
@@ -152,23 +161,37 @@ describe("meeting receiver demand", () => {
     expect(meetingReceiverDemand(["self"], "self", ["self"], true)).toEqual([]);
   });
 
-  test("withdraws remote screens while sharing locally, keeping audio and visible cameras", () => {
+  test("receives other screens alongside the local share, keeping audio and visible cameras", () => {
     expect(
       meetingReceiverDemand(["self", "visible", "offscreen"], "self", ["visible"], true, {
-        localSharing: true,
         activeScreenParticipantIds: ["visible"],
       }),
     ).toEqual([
       { participantId: "visible", source: "microphone" },
       { participantId: "visible", source: "camera" },
+      { participantId: "visible", source: "screen" },
       { participantId: "offscreen", source: "microphone" },
     ]);
   });
 
-  test("receives only the first active remote screen, ignoring local and absent sharers", () => {
+  test("receives every active remote screen, ignoring local and absent sharers", () => {
     expect(
       meetingReceiverDemand(["self", "first", "second"], "self", [], true, {
         activeScreenParticipantIds: ["self", "absent", "second", "first"],
+      }),
+    ).toEqual([
+      { participantId: "first", source: "microphone" },
+      { participantId: "first", source: "screen" },
+      { participantId: "second", source: "microphone" },
+      { participantId: "second", source: "screen" },
+    ]);
+  });
+
+  test("focus receives only the selected share without dropping other participants' audio", () => {
+    expect(
+      meetingReceiverDemand(["self", "first", "second"], "self", [], true, {
+        activeScreenParticipantIds: ["first", "second"],
+        visibleScreenParticipantIds: ["second"],
       }),
     ).toEqual([
       { participantId: "first", source: "microphone" },

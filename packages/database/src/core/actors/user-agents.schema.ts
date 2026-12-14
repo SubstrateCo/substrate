@@ -1,4 +1,9 @@
-import type { AgentKind, AgentOptionalAppId } from "@substrate/contracts/agents";
+import {
+  defaultExecutionLimits,
+  type AgentKind,
+  type ExecutionLimits,
+  type AgentOptionalAppId,
+} from "@substrate/contracts/agents";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
 import { user } from "../authentication/schema";
@@ -44,9 +49,15 @@ export const userAgents = pgTable(
     harness: text("harness", { enum: ["opencode", "claude", "codex"] }),
     model: text("model"),
     memoryModel: text("memory_model"),
-    maxConcurrentTurns: integer("max_concurrent_turns").notNull().default(3),
+    maxConcurrentTurns: integer("max_concurrent_turns").default(3),
+    executionLimits: jsonb("execution_limits")
+      .$type<ExecutionLimits>()
+      .notNull()
+      .default(defaultExecutionLimits),
     avatarCode: text("avatar_code").notNull(),
     enabled: boolean("enabled").notNull().default(true),
+    isDefault: boolean("is_default").notNull().default(false),
+    proactiveEnabled: boolean("proactive_enabled").notNull().default(true),
     disabledApps: jsonb("disabled_apps").$type<AgentOptionalAppId[]>().notNull().default([]),
     substrateGuide: boolean("substrate_guide").notNull().default(true),
     homeDeviceId: uuid("home_device_id"),
@@ -54,6 +65,9 @@ export const userAgents = pgTable(
   },
   (table) => [
     unique("user_agents_owner_id_unique").on(table.userId, table.id),
+    uniqueIndex("user_agents_default_unique")
+      .on(table.userId)
+      .where(sql`${table.isDefault} = true`),
     // Match String.trim() whitespace, including non-breaking spaces and the byte-order mark.
     uniqueIndex("user_agents_workspace_name_unique")
       .on(
@@ -67,14 +81,14 @@ export const userAgents = pgTable(
       foreignColumns: [desktopDevices.userId, desktopDevices.id],
     }),
     check("user_agents_avatar_code_check", sql`${table.avatarCode} ~ '^1[0-9a-z]{5}$'`),
-    check("user_agents_concurrency_check", sql`${table.maxConcurrentTurns} BETWEEN 1 AND 3`),
+    check("user_agents_concurrency_check", sql`${table.maxConcurrentTurns} >= 1`),
     // A harness agent has a harness; an external one has a provider instead, and nothing that
     // runs on a desktop: no harness, home device or models.
     check(
       "user_agents_kind_check",
       sql`(${table.kind} = 'harness') = (${table.harness} IS NOT NULL)
         AND (${table.kind} = 'external') = (${table.provider} IS NOT NULL)
-        AND (${table.kind} = 'harness' OR (${table.homeDeviceId} IS NULL
+        AND (${table.kind} = 'harness' OR (NOT ${table.isDefault} AND ${table.homeDeviceId} IS NULL
           AND ${table.model} IS NULL AND ${table.memoryModel} IS NULL))`,
     ),
   ],

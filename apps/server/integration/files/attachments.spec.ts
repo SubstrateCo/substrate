@@ -68,10 +68,6 @@ test("record attachments enforce workspace, record, origin and download boundari
         404,
       ),
     async () =>
-      expect((await b.request.delete(`${root}/${fileId}`, { headers: { origin } })).status()).toBe(
-        409,
-      ),
-    async () =>
       expect(
         (
           await a.request.get(record(), {
@@ -93,6 +89,16 @@ test("record attachments enforce workspace, record, origin and download boundari
         ).status(),
       ).toBe(404),
   );
+  await rejected(
+    await a.request.delete(record(), {
+      headers: { origin },
+      data: { ...params, organizationId: foreign.id },
+    }),
+    [attachment!.filename],
+  );
+  expect(await result<Attachment[]>(await b.request.get(record(), { params: target }))).toEqual([
+    attachment!,
+  ]);
   await result(await b.request.delete(record(), { headers: { origin }, data: params }));
   expect((await b.request.get(`${record()}/content`, { params, maxRedirects: 0 })).status()).toBe(
     404,

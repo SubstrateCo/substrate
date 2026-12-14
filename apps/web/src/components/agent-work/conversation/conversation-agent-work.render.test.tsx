@@ -97,6 +97,8 @@ const conversation: Conversation = {
   canShare: false,
   canManage: false,
   canDelete: false,
+  archived: false,
+  canArchive: false,
 };
 
 /** The thread of `root`, with the assistant's reply, as the thread pane renders it. */
@@ -172,6 +174,7 @@ test("a failed approval shows its reason under the item's message", async () => 
 const blockedProposal = (deletedRecordIds: string[]) =>
   assistantRequest({
     kind: "proposal",
+    expiresAt: null,
     place: { ...assistantPlace, anchorMessageId: "root" },
     payload: { type: "proposal", summary: "Delete 1 task" },
     proposal: {

@@ -1,10 +1,11 @@
+import type { NumberFilterOperator } from "@substrate/contracts/filters";
+
 import type { ReactNode } from "react";
 
 import type { LucideIcon } from "lucide-react";
 
 type OptionFilterOperator = "is" | "is not";
 type DateFilterOperator = "is" | "is before" | "is after";
-type NumberFilterOperator = "less than" | "equal to" | "greater than" | "between";
 type TextFilterOperator = "contains" | "is" | "is not";
 export type FilterOperator =
   | OptionFilterOperator
@@ -63,5 +64,12 @@ export type FilterField<Id extends string = string> =
   | TextFilterField<Id>;
 
 export type FilterClause = { operator: FilterOperator; values: readonly string[] };
+
+export type FilterEditorProps<Field extends FilterField = FilterField> = {
+  field: Field;
+  clause?: FilterClause;
+  onChange: (clause: FilterClause | undefined) => void;
+  onDone: () => void;
+};
 
 export type FilterValue<Id extends string = string> = Partial<Record<Id, FilterClause>>;

@@ -1,5 +1,6 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
+import { SourceWarning } from "../source-warning";
 import type { RoutineRowActions } from "./routines";
 import { describeSchedule } from "./schedule";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -163,10 +164,11 @@ export function RoutineApprovalView({
         </PropertyList>
       </RecordSection>
       <div className="space-y-4">
+        {!ended && <SourceWarning source="schedule" />}
         {pending && (
           <p className="text-sm text-muted-foreground">
             {routine.enabled
-              ? "Approving allows this routine to run at its next scheduled time."
+              ? "Approving allows scheduled runs when your settings permit them."
               : "Approving saves this version. The routine stays paused until you turn it on."}
           </p>
         )}

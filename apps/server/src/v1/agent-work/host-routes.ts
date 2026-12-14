@@ -9,6 +9,7 @@ import {
   hostReceiptInput,
   hostSubmitItemInput,
   hostSubmitReflectInput,
+  hostQuotaInput,
 } from "@substrate/contracts/agent-work/control";
 
 import { respond, v } from "../../shared/http";
@@ -19,6 +20,9 @@ import { Hono } from "hono";
 
 export function createHostRoutes(host: HostService, scopes: Scopes) {
   return new Hono<ScopeEnv<DeviceScope>>()
+    .post("/host/quota", v("json", hostQuotaInput), scopes.device("json"), async (c) =>
+      respond(c, await host.quota(c.var.scope, c.req.valid("json"))),
+    )
     .post("/host/reconcile", v("json", hostReconcileInput), scopes.device("json"), async (c) =>
       respond(c, await host.reconcile(c.var.scope, c.req.valid("json"))),
     )

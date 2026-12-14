@@ -8,10 +8,41 @@ import { z } from "zod";
 
 /** Tools the agent's host handles itself. Their calls never reach the server. */
 export const localTools = {
+  search_memory: {
+    title: "Search memory",
+    description:
+      "Retrieve stored memory left out of context. Search entry text with query, filter by scope, or pass an id to read one entry. With no filters, browse all live entries. Results are bounded to 4,000 reference tokens; continue with nextCursor and the same filters. An oversized entry is split: offset counts Unicode code points, and complete=false means its text continues on the next page. Private entries remain private: never quote them where other people can read.",
+    readOnly: true,
+    idempotent: true,
+    input: z.strictObject({
+      query: z.string().trim().min(1).max(500).optional(),
+      scope: memoryScopeSchema.optional(),
+      id: z.uuid().optional(),
+      cursor: z
+        .string()
+        .max(200)
+        .optional()
+        .describe("Pass nextCursor unchanged with the same filters."),
+    }),
+    output: z.object({
+      entries: z.array(
+        z.object({
+          id: z.uuid(),
+          scope: memoryScopeSchema,
+          text: z.string(),
+          expiresAt: z.string().nullable(),
+          originPrivate: z.boolean(),
+          offset: z.number().int().min(0),
+          complete: z.boolean(),
+        }),
+      ),
+      nextCursor: z.string().nullable(),
+    }),
+  },
   remember: {
     title: "Remember",
     description:
-      "Keep what you learned, so that later conversations have it. profile: a lasting rule for how your owner wants things done, such as a preference, a default or a procedure; one rule per entry, with when it applies. notes: working state with an expiry, 14 days by default and at most 90. A subscription or routine scope: what you learned there. When your owner changes a rule, pass the old entry's ID in replaces; do not add a second entry. When your owner takes a rule back, call forget; do not replace it with an entry that says it ended. The host records this turn as the source: set sources only when you copy or merge entries, as {kind: 'memory', id}. If full, merge or replace entries first. Only the owner can ask you to remember or forget.",
+      "Save one lasting owner rule and when it applies in profile (interactive only). For profile, sources must cite the supporting owner message or answer's item ID as {kind: 'input', id}. Use replaces for corrections, forget for withdrawals. If full, shorten entries or merge overlapping rules without losing any, then retry. Never use notes as overflow. Notes hold temporary state (14 days by default, 90 max). Keep routine or subscription learning in its scope; unattended or isolated turns can write only to those scopes named in their input. The host records this turn. For copies or merges, cite each source as {kind: 'memory', id}.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({
@@ -26,16 +57,16 @@ export const localTools = {
   forget: {
     title: "Forget",
     description:
-      "Remove one memory entry by ID: your owner took the rule back, or it no longer holds. Removing it is enough; do not add an entry that says it ended. Only the owner can ask you to forget.",
+      "Remove a withdrawn, obsolete or safely consolidated entry by ID. For a profile rule, sources must cite the supporting owner message or answer's item ID as {kind: 'input', id}. Never drop an active rule to make space or replace a withdrawn rule with a note that it ended.",
     readOnly: false,
     idempotent: true,
-    input: z.strictObject({ id: z.uuid() }),
+    input: z.strictObject({ id: z.uuid(), sources: memorySourceReferencesSchema.optional() }),
     output: z.object({ forgotten: z.literal(true) }),
   },
   update_memory: {
     title: "Update memory",
     description:
-      "Apply your background review to memory in one transaction. Every add or replace must name at least one source shown in this review: {kind: 'memory', id} for a memory entry or {kind: 'turn', id} for a transcript turn. The host validates sources, preserves their provenance, and keeps writes private when the review includes private context. Keep owner preferences in profile, expiring work state in notes, and scoped learning in its subscription or routine. Facts about a record belong in that record. If full, merge or replace entries first. An empty operations list records that no changes are needed.",
+      "Apply a background review atomically. For each add or replace, cite sources from this review: {kind: 'memory', id} or {kind: 'turn', id}. Every profile change, including removal, must also cite its supporting owner message or answer's item ID as {kind: 'input', id}. Whole turns and existing memories do not authorize rule changes. The host preserves provenance and privacy. Keep owner rules in profile, temporary state in notes, scoped learning in its routine or subscription, and record facts on the record. If full, shorten entries or merge overlapping rules without losing any. Never use notes as overflow. Send {operations: []} for no changes.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({ operations: z.array(memoryReviewOperationSchema) }),
@@ -44,7 +75,7 @@ export const localTools = {
   save_handoff: {
     title: "Save handoff",
     description:
-      "Save what the next session needs to continue this conversation: the objectives, the open work, and references to reopen. Call it once when asked to hand off.",
+      "Save goals, open work and IDs to reopen. Keep selection rules, not sensitive values. Recheck access next session.",
     readOnly: false,
     idempotent: true,
     input: z

@@ -66,7 +66,7 @@ test("routine tools run on the server; the host handles handoffs and memory", ()
       .filter(([, tool]) => tool.scope === "local")
       .map(([name]) => name)
       .sort(),
-  ).toEqual(["forget", "remember", "save_handoff", "update_memory"]);
+  ).toEqual(["forget", "remember", "save_handoff", "search_memory", "update_memory"]);
 });
 
 test("helper operations are not exposed", () => {
@@ -101,13 +101,16 @@ const externalTable = {
   derived: ["list_subscriptions", "reply", "subscribe", "unsubscribe", "update_subscription"],
   denied: [
     "cancel_wake",
+    "create_agent",
     "create_routine",
     "delete_routine",
     "download_file",
     "get_me",
+    "list_agents",
     "list_my_work",
     "list_routines",
     "list_wakes",
+    "update_agent",
     "update_routine",
     "upload_file",
     "wake_me",
@@ -225,6 +228,8 @@ test("every write with a requestId names what a replay or proposal must check", 
   // Their checks are not about records: a setting, the owner's own sidebar groups, the agent's
   // wake or subscription, a published message, a new channel.
   const special = [
+    "create_agent",
+    "update_agent",
     "create_channel",
     "update_crm_settings",
     "update_sidebar_section",

@@ -5,11 +5,10 @@ import { useState } from "react";
 
 import { CrmResourceBoundary } from "../record-resource-state";
 import { FollowUpEditor } from "./follow-up-editor";
-import { useFollowUpsEnabled } from "./use-follow-ups";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { RecordSectionAction, recordRows } from "@/components/layout/record-section";
-import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
+import { recordRows } from "@/components/layout/record-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
@@ -17,14 +16,9 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { workLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { followUpsOptions } from "@/queries/crm/options";
-import { ListTodo, Plus } from "lucide-react";
+import { ListTodo } from "lucide-react";
 
 export function FollowUps({ entityId, canCreate }: { entityId: string; canCreate: boolean }) {
-  if (!useFollowUpsEnabled()) return null;
-  return <EnabledFollowUps entityId={entityId} canCreate={canCreate} />;
-}
-
-function EnabledFollowUps({ entityId, canCreate }: { entityId: string; canCreate: boolean }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(followUpsOptions(organizationId, entityId));
   const [creating, setCreating] = useState(false);
@@ -34,14 +28,8 @@ function EnabledFollowUps({ entityId, canCreate }: { entityId: string; canCreate
     <PanelSection
       id="followUps"
       empty={tasks?.length === 0}
-      add={
-        canCreate && (
-          <PanelAddAction
-            label="New follow-up"
-            icon={<ListTodo aria-hidden="true" />}
-            onClick={() => setCreating(true)}
-          />
-        )
+      create={
+        canCreate && { label: "New follow-up", icon: ListTodo, onClick: () => setCreating(true) }
       }
       overlay={
         creating && <FollowUpEditor entityId={entityId} onClose={() => setCreating(false)} />
@@ -50,13 +38,6 @@ function EnabledFollowUps({ entityId, canCreate }: { entityId: string; canCreate
       title="Follow-ups"
       count={tasks?.length || undefined}
       description={!!tasks?.length && !state.data?.nextAction && "None of these has a due date."}
-      actions={
-        canCreate && (
-          <RecordSectionAction label="New follow-up" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" />
-          </RecordSectionAction>
-        )
-      }
     >
       <CrmResourceBoundary
         compact

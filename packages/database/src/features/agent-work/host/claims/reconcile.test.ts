@@ -22,11 +22,11 @@ test("reconciliation claims work and returns it again after a lost response", as
 
 test("reconciliation delivers pending input only to the reported live attempt", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Start");
+  const root = await x.alice.sendMessage(x.dm.id, "Start");
   const [claimed] = await x.claim();
   const turnId = claimed!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, turnId, { attempt: 1, droppedItemIds: [] }));
-  await x.alice.sendMessage(x.dm.id, "One more thing");
+  await x.alice.sendMessage(x.dm.id, "One more thing", root.id);
   const reconcile = (attempt: number) =>
     x.run((tx) =>
       reconcileHost(
@@ -130,7 +130,8 @@ test("reconciliation ignores foreign reported turns without exposing their work"
 
 test("reconciliation says when the next delayed item becomes available", async () => {
   const x = await hostFixture(f);
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const rootId = crypto.randomUUID();
+  const session = await x.session({ key: sessionKeys.dm(rootId), kind: "dm" });
   const later = new Date(Date.now() + 120_000);
   await x.item(
     session,
@@ -138,18 +139,21 @@ test("reconciliation says when the next delayed item becomes available", async (
       source: "owner_message",
       messageId: crypto.randomUUID(),
       conversationId: x.dm.id,
-      threadId: null,
+      threadId: rootId,
     },
     { availableAt: later },
   );
   const host = createHostRepository(f.db, x.identity);
   const idle = await host.reconcile({ busySessionIds: [], turns: [] });
   expect(idle.result).toEqual({ turns: [], inputs: [], nextAvailableAt: later.toISOString() });
-  await x.alice.sendMessage(x.dm.id, "Now");
-  // Work available now that the host holds back: the full reconciliation still reports the time.
+  await x.item(session, {
+    source: "owner_message",
+    messageId: rootId,
+    conversationId: x.dm.id,
+    threadId: null,
+  });
   const held = await host.reconcile({ busySessionIds: [session.id], turns: [] });
   expect(held.result).toEqual({ turns: [], inputs: [], nextAvailableAt: later.toISOString() });
-  // A host with live turns cycles anyway and gets no time.
   const busy = await host.reconcile({ busySessionIds: [], turns: [] });
   expect(busy.result.turns).toHaveLength(1);
   expect(busy.result.nextAvailableAt).toBeNull();

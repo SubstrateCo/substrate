@@ -13,7 +13,11 @@ import {
 } from "../../../../errors";
 import { messageEntityReferences } from "../../../context/schema";
 import { meetingCalls } from "../../../meetings/schema";
-import { messageChangeHints, referenceChangeHints } from "../../../realtime/routing";
+import {
+  messageChangeHints,
+  referenceChangeHints,
+  recordChangeHints,
+} from "../../../realtime/routing";
 import {
   claimConversationChange,
   loadConversation,
@@ -29,7 +33,7 @@ import {
   messagingReactions,
 } from "../../schema";
 import { messagingThreadFollowers } from "../../threads/following.schema";
-import { and, eq, exists, inArray, isNull, not, or, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, not, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export interface ThreadTransfer {
@@ -230,7 +234,6 @@ export async function transferThreads(
     identity,
     move,
   );
-  // A sharing or membership change of the destination that commits meanwhile fails this move.
   await claimConversationChange(db, destination);
   await writeMembers(db, destination.id, people, "author");
   try {
@@ -248,17 +251,17 @@ export async function transferThreads(
       .returning({ id: messagingMessages.id });
     if (moved.length !== roots.length) throw new ConflictError(changed);
   } catch (error) {
-    // Someone new replied or reacted in a thread after the check above.
     if (error instanceof Error && isForeignKeyViolation(error)) throw new ConflictError(changed);
     throw error;
   }
   await forgetUnreadableThreads(db, destination.id, roots);
 
   const referenced = await db
-    .selectDistinct({
+    .select({
       entityId: messageEntityReferences.entityId,
       accessEntityId: entities.accessEntityId,
       entityType: entities.entityType,
+      discussion: sql<boolean>`bool_or(${messageEntityReferences.purpose} = 'discussion')`,
     })
     .from(messageEntityReferences)
     .innerJoin(
@@ -268,12 +271,15 @@ export async function transferThreads(
         eq(entities.entityId, messageEntityReferences.entityId),
       ),
     )
-    .where(inArray(messageEntityReferences.messageId, messageIds));
+    .where(inArray(messageEntityReferences.messageId, messageIds))
+    .groupBy(messageEntityReferences.entityId, entities.accessEntityId, entities.entityType);
   for (const hint of [
     ...messageChangeHints({ conversationId: source.id, organizationId: source.organizationId }),
-    // New former members change the destination's people, so it refreshes in full.
     { audience: realtimeKeys.conversation(destination.id), domain: "messaging" as const },
     ...referenceChangeHints(destination.organizationId, referenced),
+    ...referenced
+      .filter((record) => record.discussion)
+      .flatMap((record) => recordChangeHints(destination.organizationId, record, ["discussion"])),
   ])
     ctx.effects.hint(hint);
   return { conversationId: destination.id, threadId: null, messageIds: roots };

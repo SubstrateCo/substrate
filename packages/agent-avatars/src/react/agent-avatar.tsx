@@ -15,14 +15,14 @@ import { AvatarController, type ControllerInput, type Environment } from "../mot
 import { VIEW_BOX } from "../motion/frame/frame.ts";
 import {
   useAvatarModel,
-  useControllerSync,
+  useAvatarHandle,
   useLiveRefs,
   type AgentAvatarHandle,
 } from "../render/hooks.ts";
-import { FRAGMENT_SLOTS, LAYERS } from "../render/paint.ts";
+import { LAYERS } from "../render/paint.ts";
 import { acquirePageSignals, pageSignals } from "../runtime/page-signals.ts";
-import { avatarStride, subscribeFrames, type FrameTask } from "../runtime/ticker.ts";
-import { observeVisibility } from "../runtime/visibility.ts";
+import { subscribeFrames, webFrameSchedule, type FrameTask } from "../runtime/ticker.ts";
+import { observeVisibility, type Visibility } from "../runtime/visibility.ts";
 import { collectNodes, FrameWriter } from "./frame-writer.ts";
 import { readLook, type LookOptions, type LookTarget } from "./look.ts";
 
@@ -85,6 +85,68 @@ interface LiveOptions extends LookOptions {
   seed: string | number;
 }
 
+function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
+  const seed = hashSeed(options().seed);
+  const now = performance.now();
+  let current = options().input;
+  const controller = new AvatarController(seed, current, now);
+  const writer = new FrameWriter(collectNodes(svg));
+  const env: Environment = { lastActivity: now, look: null };
+  let unsubscribe: (() => void) | undefined;
+  let releaseSignals: (() => void) | undefined;
+
+  const task: FrameTask = {
+    due: webFrameSchedule(seed, () => options().size),
+    read: () => {
+      env.look = readLook(svg, options());
+    },
+    write: (time) => {
+      if (releaseSignals) env.lastActivity = pageSignals().lastActivity;
+      const { palette, outline } = options();
+      writer.write(controller.frame(time, env), palette, outline);
+    },
+  };
+
+  function dispose() {
+    unsubscribe?.();
+    unsubscribe = undefined;
+    releaseSignals?.();
+    releaseSignals = undefined;
+  }
+
+  function pause() {
+    if (!unsubscribe) return;
+    dispose();
+    // Freeze animation time without rewriting the SVG on blur or minimize.
+    controller.pause(performance.now());
+    env.look = null;
+  }
+
+  function refresh(focused: boolean) {
+    const o = options();
+    const running = focused && o.live;
+    if (!running) pause();
+    const time = performance.now();
+    if (current !== o.input) {
+      current = o.input;
+      controller.update(current, time);
+    }
+    if (running && (current.sleepAfter > 0 || o.followFocus || o.followPointer || o.lookAt)) {
+      releaseSignals ??= acquirePageSignals();
+      env.lastActivity = pageSignals().lastActivity;
+    } else {
+      releaseSignals?.();
+      releaseSignals = undefined;
+    }
+    if (!unsubscribe) {
+      writer.write(controller.still(time, env), o.palette, o.outline);
+    }
+    if (running) unsubscribe ??= subscribeFrames(task);
+  }
+
+  return { controller, refresh, pause, dispose };
+}
+
 function localPoint(event: PointerEvent<HTMLElement>) {
   const rect = event.currentTarget.getBoundingClientRect();
   return {
@@ -133,68 +195,37 @@ function AgentAvatarView(props: AgentAvatarProps) {
 
   useLayoutEffect(() => {
     const svg = svgRef.current;
-    const initial = optionsRef.current;
-    if (!svg || !initial) return;
-    const options = () => optionsRef.current ?? initial;
-    const controller = new AvatarController(
-      hashSeed(initial.seed),
-      initial.input,
-      performance.now(),
-    );
-    controllerRef.current = controller;
-    const writer = new FrameWriter(collectNodes(svg));
-    const env: Environment = { lastActivity: performance.now(), look: null };
-    const releaseSignals = acquirePageSignals();
-
-    const render = (now: number, still: boolean) => {
-      const o = options();
-      env.lastActivity = pageSignals().lastActivity;
-      const frame = still ? controller.still(now, env) : controller.frame(now, env);
-      writer.write(frame, o.palette, o.outline);
-    };
-
-    const task: FrameTask = {
-      phase: hashSeed(initial.seed) % 2,
-      every: (running) => avatarStride(options().size, running),
-      read: () => {
-        env.look = readLook(svg, options());
-      },
-      write: (now) => render(now, false),
-    };
-
-    let visible = true;
-    let unsubscribe: (() => void) | null = null;
+    if (!svg) return;
+    let visibility: Visibility = "hidden";
+    let runtime: ReturnType<typeof createRuntime> | undefined;
     const refresh = () => {
-      const running = visible && options().live;
-      if (running && !unsubscribe) unsubscribe = subscribeFrames(task);
-      if (!running && unsubscribe) {
-        unsubscribe();
-        unsubscribe = null;
+      if (visibility === "hidden") {
+        runtime?.pause();
+        return;
       }
-      if (!running) render(performance.now(), true);
+      runtime ??= createRuntime(svg, () => optionsRef.current!);
+      controllerRef.current = runtime.controller;
+      runtime.refresh(visibility === "live");
     };
     refreshRef.current = refresh;
 
-    render(performance.now(), !(initial.input.body === "lumen" && initial.live));
-    const unobserve = observeVisibility(svg, (isVisible) => {
-      visible = isVisible;
+    const unobserve = observeVisibility(svg, (next) => {
+      if (visibility === next) return;
+      visibility = next;
       refresh();
     });
-    refresh();
-
     return () => {
       unobserve();
-      unsubscribe?.();
-      releaseSignals();
+      runtime?.dispose();
       controllerRef.current = null;
       refreshRef.current = null;
     };
   }, [id, controllerRef, refreshRef, optionsRef]);
 
-  useControllerSync(ref, controllerRef, refreshRef, model);
+  useAvatarHandle(ref, controllerRef);
   useLayoutEffect(() => {
     refreshRef.current?.();
-  }, [refreshRef, palette, outlineColor]);
+  }, [refreshRef, input, live, palette, outlineColor, followFocus, followPointer, lookAt]);
   const pointerHandlers = interactive
     ? {
         onPointerMove: (event: PointerEvent<HTMLSpanElement>) =>
@@ -235,40 +266,19 @@ function AgentAvatarView(props: AgentAvatarProps) {
         style={{ display: "block", overflow: "visible", width: size, height: size }}
       >
         <g data-part="group">
-          <FragmentSlots layer="back" />
-          <path data-part="body" fill={palette.from} />
           <path
-            data-part="outline"
-            fill="none"
+            data-part="body"
+            fill={palette.from}
             strokeWidth={LAYERS.outlineWidth}
             vectorEffect="non-scaling-stroke"
           />
           {[0, 1].map((i) => (
             <path key={`eye-${i}`} data-part="eye" strokeLinecap="round" strokeLinejoin="round" />
           ))}
-          <FragmentSlots layer="front" />
         </g>
-        {[0, 1, 2].map((i) => (
-          <path
-            key={`particle-${i}`}
-            data-part="particle"
-            opacity={0}
-            strokeWidth={LAYERS.particleStrokeWidth}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
       </svg>
     </span>
   );
 }
 
 export const AgentAvatar = memo(AgentAvatarView);
-
-function FragmentSlots({ layer }: { layer: string }) {
-  return FRAGMENT_SLOTS.map((i) => (
-    <g key={i} data-part={`fragment-${layer}`} opacity={0}>
-      <path data-part="fragment-body" />
-    </g>
-  ));
-}

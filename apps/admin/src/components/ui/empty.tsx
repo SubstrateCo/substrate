@@ -1,15 +1,10 @@
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 
-function Empty({
-  className,
-  variant,
-  ...props
-}: React.ComponentProps<"div"> & { variant: "pane" }) {
+function Empty({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty"
-      data-variant={variant}
       className={cn(
         "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-none border-dashed p-6 text-center text-balance text-foreground",
         className,

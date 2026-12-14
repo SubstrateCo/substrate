@@ -24,7 +24,7 @@ export function PageLayout({
 }: {
   id: string;
   "aria-label": string;
-  mobileView?: "sidebar" | "content";
+  mobileView?: PageLayoutContextValue["mobileView"];
   onMobileBack?: () => void;
   mobileNavigation?: boolean;
   children: ReactNode;

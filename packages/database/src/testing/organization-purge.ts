@@ -1,3 +1,4 @@
+import type { FilePurpose } from "@substrate/contracts/files/input";
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { entityTypes } from "@substrate/contracts/records";
 
@@ -8,6 +9,7 @@ import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
 import { fileUploads, organizationStorage, storedFiles } from "../core/storage/schema";
+import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
@@ -26,7 +28,7 @@ type Fixture = ReturnType<typeof setupDatabase>;
 async function storedFile(
   f: Fixture,
   owner: { organizationId: string; actorEntityId: string } | { userId: string },
-  purpose: "file" | "organization-logo" | "avatar" = "file",
+  purpose: FilePurpose = "file",
 ) {
   const id = crypto.randomUUID();
   const organizationId = "organizationId" in owner ? owner.organizationId : null;
@@ -82,7 +84,16 @@ async function fillRecordDetails(
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
     WHERE r.organization_id = ${org} LIMIT 1`);
   const turn = await insertTurn(db, x.agent, dmTurn(x.hostedByA));
+  await db
+    .update(agentTurns)
+    .set({
+      collaborationRootTurnId: turn.id,
+      collaborationState: "active",
+      quotaFailure: { poolId: "plan", meterId: "weekly", resetsAt: "2026-12-18T09:00:00Z" },
+    })
+    .where(eq(agentTurns.id, turn.id));
   const { agentId, actorId } = x.agent;
+  await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
   await db.execute(sql`
     WITH contact_address AS (
@@ -118,7 +129,13 @@ async function fillRecordDetails(
     ), reference AS (
       INSERT INTO message_entity_references (organization_id, conversation_id, message_id,
         entity_id, entity_type, purpose, created_by_actor_entity_id)
-      VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'source', ${f.alice})
+       VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'source', ${f.alice})
+    ), fixed_discussion AS (
+      UPDATE tasks SET source_thread_discussion = true WHERE entity_id = ${task}
+    ), discussion_reference AS (
+      INSERT INTO message_entity_references (organization_id, conversation_id, message_id,
+        entity_id, entity_type, purpose, created_by_actor_entity_id)
+      VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'discussion', ${f.alice})
     ), record_attachment AS (
       INSERT INTO entity_attachments (organization_id, entity_id, file_organization_id, file_id,
         added_by_actor_entity_id, position)
@@ -152,9 +169,9 @@ async function fillRecordDetails(
     ), work_item AS (
       INSERT INTO agent_work_items (organization_id, user_agent_id, agent_actor_entity_id,
         owner_user_id, session_id, source, source_ref, lane, dedupe_key, available_at,
-        deadline_at, turn_id)
+        deadline_at, turn_id, collaboration_root_turn_id)
       VALUES (${org}, ${agentId}, ${actorId}, 'alice', ${turn.sessionId}, 'message', '{}',
-        'interactive', ${crypto.randomUUID()}, now(), ${day}, ${turn.id})
+        'interactive', ${crypto.randomUUID()}, now(), ${day}, ${turn.id}, ${turn.id})
     ), push AS (
       INSERT INTO agent_pushes (organization_id, user_id, key) VALUES (${org}, 'alice', 'push')
     ), invite AS (
@@ -359,12 +376,27 @@ export async function organizationPurgeFixture(f: Fixture) {
     await approveFixtureParticipants(db, id);
 
   const rootInA = await chatA.sendMessage(hostedByA.id, "A root");
-  await chatB.sendMessage(hostedByA.id, "B reply in A", rootInA.id);
+  await chatB.sendMessage(
+    hostedByA.id,
+    "B reply in A",
+    rootInA.id,
+    crypto.randomUUID(),
+    [],
+    rootInA.id,
+  );
   const rootOfBInA = await chatB.sendMessage(hostedByA.id, "B root in A");
   const rootOfAInB = await chatA.sendMessage(hostedByB.id, "A root in B");
   await chatB.sendMessage(hostedByB.id, "B reply to A in B", rootOfAInB.id);
   const rootInB = await chatB.sendMessage(hostedByB.id, "B root");
   const replyOfAInB = await chatA.sendMessage(hostedByB.id, "A reply in B", rootInB.id);
+  await chatB.sendMessage(
+    hostedByB.id,
+    "Still here",
+    rootInB.id,
+    crypto.randomUUID(),
+    [],
+    replyOfAInB.id,
+  );
   const settledInB = await chatB.sendMessage(hostedByB.id, "B settled by A");
   const keptInB = await chatB.sendMessage(hostedByB.id, "B kept");
   await db
@@ -407,7 +439,7 @@ export async function organizationPurgeFixture(f: Fixture) {
   async function joinWithMedia(organizationId: string, conversationId: string, label: string) {
     const repository = organizationId === f.orgA ? meetingsA : meetingsB;
     turnUsernames.push(`turn-${label}`);
-    const joined = await repository.join(conversationId, `turn-${label}`);
+    const joined = await repository.join(conversationId, `turn-${label}`, undefined, undefined, 15);
     const input = {
       organizationId,
       conversationId,

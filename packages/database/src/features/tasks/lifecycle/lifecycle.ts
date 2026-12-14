@@ -74,8 +74,6 @@ export function taskLifecycle(context: RepositoryContext) {
         await requireTask(ctx, taskId, projectId);
         await requireUnarchived(ctx, [projectId]);
         const subtree = await taskSubtree(ctx, projectId, taskId);
-        // Only the project's readers could see the deleted tasks; the project stays, so its
-        // readers resolve after commit.
         ctx.effects.hint({
           audience: realtimeKeys.entity(scope.organizationId, projectId),
           domain: "access",
@@ -171,7 +169,6 @@ export function taskLifecycle(context: RepositoryContext) {
             .where(and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, taskId)));
           await ctx.touch(taskId);
         }
-        // The readers of both projects see the subtree leave one and enter the other.
         if (projectId !== destinationProjectId)
           for (const project of projectIds)
             ctx.effects.hint({

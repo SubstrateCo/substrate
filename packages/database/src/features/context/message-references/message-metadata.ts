@@ -25,7 +25,6 @@ import { alias } from "drizzle-orm/pg-core";
 
 export async function messageWorkLinks(ctx: RepositoryContext, messageIds: string[]) {
   const work = alias(entities, "work_entity");
-  // A child record's container, such as a task's project or a row's table.
   const container = alias(entities, "work_container");
   const child = sql`${work.accessEntityId} <> ${work.entityId}`;
   const rows = await ctx.db

@@ -2,17 +2,22 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
+import { MailDeliveryError } from "../mail/errors";
 import type { MailService } from "../mail/service";
-import { createFreemailPolicy } from "./freemail/policy";
+import type { RateLimiter } from "../shared/rate-limit/types";
+import { ServiceError } from "../shared/service-result";
 import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
 import { APIError } from "better-auth/api";
 import { expect, spyOn, test } from "bun:test";
-import { doesNotReject, rejects } from "node:assert/strict";
+import { Effect } from "effect";
 
-async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[] = []) {
-  const freemail = createFreemailPolicy();
-  freemail.replace(blockedDomains);
+async function fixture(
+  mail: Partial<MailService> = {},
+  rateLimiter: RateLimiter = {
+    consume: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+  },
+) {
   const hints: RealtimeHint[] = [];
   const invitationChanges: { organizationId: string; email: string }[] = [];
   const purged: string[] = [];
@@ -22,14 +27,15 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
     hints.push(...committed.hints);
     return committed.result;
   };
-  const unexpectedMail = async () => {
-    throw new Error("Hook tests must not send mail.");
-  };
+  const unexpectedMail = () =>
+    Effect.fail(new MailDeliveryError({ cause: new Error("Hook tests must not send mail.") }));
   const auth = createAuth({
+    rateLimiter,
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db,
     mail: {
       resetPassword: unexpectedMail,
+      passwordChanged: () => Effect.void,
       verifyEmail: unexpectedMail,
       organizationInvitation: unexpectedMail,
       sharingInvitation: unexpectedMail,
@@ -43,7 +49,6 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
       },
     },
     calendarSync: { trigger: () => {} },
-    checkEmailDomain: freemail.check,
     organizationPurge: {
       purge: async (organizationId) => {
         purged.push(organizationId);
@@ -52,16 +57,49 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
     },
   });
   const context = await auth.$context;
-  return { options: auth.options, context, hints, invitationChanges, purged, handler: auth.handler };
+  return {
+    options: auth.options,
+    context,
+    hints,
+    invitationChanges,
+    purged,
+    handler: auth.handler,
+  };
 }
+
+test("auth admission failure returns native 503 without touching the database", async () => {
+  const { handler } = await fixture(
+    {},
+    {
+      consume: async () => {
+        throw new ServiceError("SERVICE_UNAVAILABLE", "Rate limiting is unavailable.");
+      },
+    },
+  );
+  const response = await handler(new Request(`${environment.apiURL}/api/auth/ok`));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({
+    message: "Sign-in is temporarily unavailable. Try again shortly.",
+  });
+});
+
+test("auth quota exhaustion preserves its native 429 response and cooldown", async () => {
+  const { handler } = await fixture(
+    {},
+    {
+      consume: async () => ({ allowed: false, retryAfterSeconds: 17 }),
+    },
+  );
+  const response = await handler(new Request(`${environment.apiURL}/api/auth/ok`));
+  expect(response.status).toBe(429);
+  expect(response.headers.get("X-Retry-After")).toBe("17");
+});
 
 test.each(["resetPassword", "verifyEmail"] as const)(
   "%s email failures are logged without rejecting the auth callback",
   async (kind) => {
     const failure = new Error("SMTP unavailable");
-    const send = async () => {
-      throw failure;
-    };
+    const send = () => Effect.fail(new MailDeliveryError({ cause: failure }));
     const { options } = await fixture({ [kind]: send });
     const report = spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -86,7 +124,7 @@ test.each(["resetPassword", "verifyEmail"] as const)(
       expect(report.mock.calls).toEqual([
         [
           kind === "resetPassword" ? "Password reset email failed" : "Verification email failed",
-          "Error",
+          "MailDeliveryError",
         ],
       ]);
     } finally {
@@ -143,7 +181,7 @@ test("an invitation email failure is logged and does not turn the saved invitati
     };
     const result = await options.hooks.after(input);
     expect(result).toBeUndefined();
-    expect(report.mock.calls).toEqual([["Invitation email failed", "Error"]]);
+    expect(report.mock.calls).toEqual([["Invitation email failed", "MailDeliveryError"]]);
     expect(invitationChanges).toEqual([{ organizationId: "org", email: "alice@example.test" }]);
   } finally {
     report.mockRestore();
@@ -151,7 +189,10 @@ test("an invitation email failure is logged and does not turn the saved invitati
 });
 
 test("password reset publishes a valid user hint instead of a bulk-update count", async () => {
-  const { options, hints } = await fixture();
+  const sent: string[] = [];
+  const { options, hints } = await fixture({
+    passwordChanged: (to) => Effect.sync(() => void sent.push(to)),
+  });
   const after = options.databaseHooks.account.update.after;
   await after(1);
   expect(hints).toEqual([]);
@@ -167,6 +208,68 @@ test("password reset publishes a valid user hint instead of a bulk-update count"
     },
   });
   expect(hints).toEqual([{ audience: ["user", "alice"], domain: "session" }]);
+  expect(sent).toEqual(["alice@example.test"]);
+});
+
+test("password changes require revoking other sessions even when the client opts out", async () => {
+  const { options, context } = await fixture();
+  const body = {
+    currentPassword: "old-password",
+    newPassword: "new-password",
+    revokeOtherSessions: false,
+  };
+  const input = {
+    path: "/change-password",
+    context,
+    headers: new Headers({ origin: environment.trustedOrigins[0]! }),
+  };
+  Object.assign(input, { body });
+  await options.hooks.before(input);
+  expect(body.revokeOtherSessions).toBe(true);
+});
+
+test("only successful password changes send a security email and refresh the owner's sessions", async () => {
+  const sent: string[] = [];
+  const { options, context, hints } = await fixture({
+    passwordChanged: (to) => Effect.sync(() => void sent.push(to)),
+  });
+  const after = (returned: APIError | { user: { id: string; email: string }; token: string }) => {
+    const input = {
+      path: "/change-password",
+      context: { ...context, returned },
+      headers: new Headers(),
+    };
+    return options.hooks.after(input);
+  };
+  await after(new APIError("BAD_REQUEST", { message: "Invalid password" }));
+  expect(sent).toEqual([]);
+  expect(hints).toEqual([]);
+  await after({ user: { id: "alice", email: "alice@example.test" }, token: "new-session" });
+  expect(sent).toEqual(["alice@example.test"]);
+  expect(hints).toEqual([{ audience: ["user", "alice"], domain: "session" }]);
+});
+
+test("password-change email failure does not fail a completed password change or expose secrets", async () => {
+  const { options, context, hints } = await fixture({
+    passwordChanged: () =>
+      Effect.fail(new MailDeliveryError({ cause: new Error("SMTP unavailable") })),
+  });
+  const report = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const input = {
+      path: "/change-password",
+      context: {
+        ...context,
+        returned: { user: { id: "alice", email: "alice@example.test" }, token: "secret-session" },
+      },
+      headers: new Headers(),
+    };
+    await options.hooks.after(input);
+    expect(report.mock.calls).toEqual([["Password change email failed", "MailDeliveryError"]]);
+    expect(hints).toEqual([{ audience: ["user", "alice"], domain: "session" }]);
+  } finally {
+    report.mockRestore();
+  }
 });
 
 test("account row updates still notify their owner and empty results do not publish", async () => {
@@ -252,87 +355,4 @@ test("configured invite after hook does not publish failed or malformed results"
     await options.hooks.after(input);
   }
   expect(invitationChanges).toEqual([]);
-});
-
-test("user creation blocks listed domains for password and provider signups", async () => {
-  const { options } = await fixture({}, ["blocked.test"]);
-  const before = options.databaseHooks.user.create.before;
-  const user = {
-    id: "new-user",
-    name: "  New   User  ",
-    email: "new@mail.blocked.test",
-    emailVerified: false,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
-  await rejects(before(user), {
-    status: "FORBIDDEN",
-    body: {
-      code: "EMAIL_DOMAIN_NOT_ALLOWED",
-      message: "Use an email address from an allowed domain.",
-    },
-  });
-  expect(await before({ ...user, email: "new@company.test" })).toMatchObject({
-    data: { email: "new@company.test", name: "New   User" },
-  });
-});
-
-test("email changes cannot bypass the domain policy; other profile edits still work", async () => {
-  const { options } = await fixture({}, ["blocked.test"]);
-  const before = options.databaseHooks.user.update.before;
-  await rejects(before({ email: "new@blocked.test" }), {
-    status: "FORBIDDEN",
-  });
-  expect(await before({ name: "Alice" })).toMatchObject({ data: { name: "Alice" } });
-});
-
-test.each([false, true])(
-  "invitation creation/resend=%s checks the domain before creating or reusing an invitation",
-  async (resend) => {
-    const { handler } = await fixture({}, ["blocked.test"]);
-    const result = await handler(
-      new Request(new URL("/api/auth/organization/invite-member", environment.apiURL), {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: environment.webURL },
-        body: JSON.stringify({ email: "alice@blocked.test", role: "member", resend }),
-      }),
-    );
-    expect(result.status).toBe(403);
-    expect(await result.json()).toMatchObject({
-      code: "EMAIL_DOMAIN_NOT_ALLOWED",
-    });
-  },
-);
-
-test("organization invitation acceptance enforces the saved domain policy", async () => {
-  const { options } = await fixture({}, ["blocked.test"]);
-  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
-  const hooks = plugin!.options.organizationHooks;
-  for (const email of ["alice@blocked.test", "alice@company.test"]) {
-    const user = {
-      id: "alice",
-      name: "Alice",
-      email,
-      emailVerified: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    const organization = { id: "org", name: "Workspace", slug: "workspace", createdAt: new Date() };
-    const invitation = {
-      id: "invite",
-      email,
-      organizationId: "org",
-      inviterId: "owner",
-      role: "member",
-      status: "pending" as const,
-      expiresAt: new Date(),
-      createdAt: new Date(),
-    };
-    const accept = hooks.beforeAcceptInvitation({ invitation, user, organization });
-    if (email === "alice@blocked.test") {
-      await rejects(accept, { status: "FORBIDDEN" });
-    } else {
-      await doesNotReject(accept);
-    }
-  }
 });

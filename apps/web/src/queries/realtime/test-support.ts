@@ -4,6 +4,18 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { createRealtimeCache } from "./cache";
 
+type Change = Extract<RealtimeEvent, { type: "change" }>;
+
+export const testChange = (
+  detail: Omit<Change, "version" | "type" | "id" | "organizationId">,
+): Change => ({
+  version: 1,
+  type: "change",
+  id: crypto.randomUUID(),
+  organizationId: "org",
+  ...detail,
+});
+
 /** A page clock that moves forward on every reading, so reads and ready never share an instant. */
 function pageClock() {
   let time = 0;

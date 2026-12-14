@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 const at = (hours: number, minutes: number, seconds = 0) =>
   new Date(2026, 10, 22, hours, minutes, seconds);
 
-const meeting = (phase: "upcoming" | "started" = "upcoming") => ({
+const meeting = (phase: Parameters<typeof meetingTiming>[0]["phase"] = "upcoming") => ({
   title: "Design review",
   startsAt: at(10, 0).toISOString(),
   endsAt: at(10, 30).toISOString(),

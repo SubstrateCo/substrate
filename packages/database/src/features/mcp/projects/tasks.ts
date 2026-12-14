@@ -6,10 +6,11 @@ import { utcTimestamp } from "@substrate/contracts/timestamps";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { resolveActor } from "../../agent-work/actor-alias";
-import { queryProjects } from "../../projects/queries";
+import { sourceThreadDiscussion } from "../../messaging/discussion-target";
+import { queryProjectSummaries } from "../../projects/queries";
 import { projectRepository } from "../../projects/repository";
 import { linksOfTask } from "../../tasks/links";
-import { queryTasks, queryTaskDetail } from "../../tasks/queries/queries";
+import { queryTaskSummaries, queryTaskDetail } from "../../tasks/queries/queries";
 import { taskRepository } from "../../tasks/repository";
 import { messageFiles, recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
@@ -25,7 +26,11 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
   return {
     async listProjects(input: McpInput<"list_projects">) {
       const p = pagination(scope, "list_projects", input);
-      const rows = await queryProjects(ctx, { offset: p.offset, limit: p.take }, input.archived);
+      const rows = await queryProjectSummaries(
+        ctx,
+        { offset: p.offset, limit: p.take },
+        input.archived,
+      );
       return p.page(
         rows.map((row) => ({ id: row.entityId, name: row.name, archived: !!row.archivedAt })),
       );
@@ -64,7 +69,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
       // The position keeps the microseconds that order the page.
       const position = jsonCursor(scope, "list_tasks", input, taskCursor);
       const assignee = await resolveActor(ctx, identity, input.assigneeActorId);
-      const rows = await queryTasks(ctx, {
+      const rows = await queryTaskSummaries(ctx, {
         projectEntityId: input.projectId,
         archived: input.archived,
         statuses: input.statuses,
@@ -100,6 +105,12 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
     async getTask(taskId: string): Promise<RecordDetail<"task">> {
       const task = await taskRepository(ctx).get(taskId);
       const { detail, source } = await queryTaskDetail(ctx, identity, task);
+      const discussion = (await sourceThreadDiscussion(ctx, identity, taskId)) ?? {
+        kind: "conversation" as const,
+        conversationId: detail!.discussionConversationId,
+        threadId: null,
+        unavailable: false,
+      };
       const [attachments, sourceFiles] = await Promise.all([
         recordFiles(ctx.db, ctx.scope.organizationId, taskId),
         source ? messageFiles(ctx.db, [source.id]) : undefined,
@@ -120,6 +131,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         attachments,
         sourceAttachments: (source && sourceFiles?.get(source.id)) || [],
         discussionConversationId: detail!.discussionConversationId,
+        discussion,
         links: (await linksOfTask(ctx, taskId)).map((link) => {
           const side = link.source?.entityId === taskId ? "source" : "target";
           const other = side === "source" ? link.target : link.source;

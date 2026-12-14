@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 
+import type { ComponentProps } from "react";
+
 import { BillingLockedView } from "./billing-locked-view";
 import { paymentErrorMessage } from "./payment-error";
 import { DeleteWorkspace } from "@/components/organizations/delete-workspace";
@@ -14,7 +16,7 @@ export function BillingLockedScreen({ organizationId }: { organizationId: string
   const data = billing.data;
   if (data && data.state !== "locked" && data.state !== "deletion_due")
     return <Navigate to="/messages" replace />;
-  let status: "loading" | "error" | "ready" = "loading";
+  let status: ComponentProps<typeof BillingLockedView>["status"] = "loading";
   if (data) status = "ready";
   else if (billing.error) status = "error";
   return (

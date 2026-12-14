@@ -1,4 +1,5 @@
 import type { BillingFacts } from "@substrate/contracts/billing";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { AccessDeniedError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
@@ -50,7 +51,7 @@ export function resolvedAgentWorkspace(
   scope: { userId: string; organizationId: string },
   row: {
     userName: string;
-    actor: { entityId: string; name: string; type: "human" | "agent" };
+    actor: { entityId: string; name: string; type: ActorType };
     admin: boolean;
   },
 ) {
@@ -155,7 +156,7 @@ const humanWorkspaceQueries = new WeakMap<
  * the billing routes still resolve a locked workspace.
  */
 export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdentity) {
-  let actor: { entityId: string; name: string; type: "human" | "agent" } | undefined;
+  let actor: { entityId: string; name: string; type: ActorType } | undefined;
   let userName: string;
   let admin: boolean;
   let billing: BillingFacts | null;

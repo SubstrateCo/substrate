@@ -9,7 +9,7 @@ import {
   type QueryTarget,
 } from "./targets";
 import { queryAt } from "./test-support";
-import { expect, test } from "bun:test";
+import { expect, test, vi } from "bun:test";
 
 function controlledReads(client: QueryClient, queryKey: QueryKey, enabled = true) {
   const reads: PromiseWithResolvers<string>[] = [];
@@ -37,6 +37,50 @@ const settled = async (promise: Promise<unknown>) => {
   await Promise.resolve();
   return done;
 };
+
+test("one edit marks inactive targets stale in one cache pass", async () => {
+  const client = new QueryClient();
+  const targets = Array.from({ length: 20 }, (_, i) => ({ queryKey: [...key, i] }));
+  for (const target of targets) client.setQueryData(target.queryKey, "old");
+  client.setQueryData([...key, 20], "other");
+  const scans = vi.spyOn(client.getQueryCache(), "getAll");
+  try {
+    await invalidateTargets(client, targets);
+    expect(targets.every(({ queryKey }) => client.getQueryState(queryKey)?.isInvalidated)).toBe(
+      true,
+    );
+    expect(client.getQueryState([...key, 20])?.isInvalidated).toBe(false);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(1);
+  } finally {
+    scans.mockRestore();
+    client.clear();
+  }
+});
+
+test("an exact label refresh reads the target ID once regardless of cache size", async () => {
+  const client = new QueryClient();
+  const labels = queryKeys.recordLabels("org", ["changed"]);
+  client.setQueryData(labels, "old");
+  for (let i = 0; i < 99; i++) client.setQueryData([...key, i], "other");
+  let reads = 0;
+  const ids = ["changed"];
+  Object.defineProperty(ids, 0, {
+    get() {
+      reads++;
+      return "changed";
+    },
+  });
+  try {
+    await invalidateTargets(client, [
+      { queryKey: queryKeys.recordLabels("org", ids), exact: true },
+    ]);
+    expect(client.getQueryState(labels)?.isInvalidated).toBe(true);
+    expect(client.getQueryState([...key, 0])?.isInvalidated).toBe(false);
+    expect(reads).toBeLessThanOrEqual(1);
+  } finally {
+    client.clear();
+  }
+});
 
 test("an idle active query reads again before the invalidation settles", async () => {
   const client = new QueryClient();
@@ -112,8 +156,10 @@ test("disabled and unobserved queries are marked stale without a read, even afte
     return prefetch.promise;
   };
   void client.query({ queryKey: unobservedKey, queryFn: () => read() });
+  const scans = vi.spyOn(client.getQueryCache(), "getAll");
   try {
     await invalidateTargets(client, [target]);
+    scans.mockClear();
     prefetch.resolve("before change");
     await drain();
     expect(disabled.reads).toHaveLength(0);
@@ -121,7 +167,9 @@ test("disabled and unobserved queries are marked stale without a read, even afte
     expect(client.getQueryData(unobservedKey)).toBe("before change");
     for (const queryKey of [disabledKey, unobservedKey])
       expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+    expect(scans).not.toHaveBeenCalled();
   } finally {
+    scans.mockRestore();
     disabled.stop();
     client.clear();
   }
@@ -163,11 +211,11 @@ test("table edits refresh their rows and labels, leaving other tables and contex
     { key: [...queryKeys.tables("org"), "list"], data: [] },
     { key: [...queryKeys.tables("org"), "table", "table"], data: {} },
     {
-      key: [...queryKeys.tables("org"), "rows", { tableId: "table", limit: 20 }],
-      data: { rows: [{ entityId: "row" }] },
+      key: [...queryKeys.tables("org"), "rows", { tableId: "table", limit: 100 }],
+      data: { rows: Array.from({ length: 100 }, (_, i) => ({ entityId: `page-${i}` })) },
     },
     { key: [...queryKeys.tables("org"), "row", "row"], data: { tableEntityId: "table" } },
-    { key: queryKeys.related("org", "row"), data: [] },
+    { key: queryKeys.related("org", "page-99"), data: [] },
     { key: queryKeys.activity("org", "table"), data: [] },
     { key: queryKeys.recordLabels("org", ["row"]), data: [{ id: "row", location: "table" }] },
     {
@@ -205,8 +253,14 @@ test("table edits refresh their rows and labels, leaving other tables and contex
     ]);
     expect(reads.reduce((sum, count) => sum + count, 0)).toBe(15);
     reads.fill(0);
-    await invalidateTableViews(client, "org", "table", ["row"]);
-    expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+    const related = vi.spyOn(queryKeys, "related");
+    try {
+      await invalidateTableViews(client, "org", "table", ["row"]);
+      expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
+      expect(related.mock.calls.length).toBeLessThanOrEqual(1);
+    } finally {
+      related.mockRestore();
+    }
   } finally {
     stops.forEach((stop) => stop());
     client.clear();
@@ -336,7 +390,6 @@ test("a work change refreshes record labels that show the changed work, or recor
     try {
       await invalidateTargets(client, domainTargets("tasks", "org", undefined, undefined, detail));
       expect(client.getQueryState(task)?.isInvalidated).toBe(true);
-      // A task change leaves its project's other records as they were.
       for (const key of [project, taskLink])
         expect(client.getQueryState(key)?.isInvalidated).toBe(!detail.taskIds);
       for (const key of [other, foreign])
@@ -371,12 +424,59 @@ test("a task change refreshes notification groups only in its workspace", async 
   client.clear();
 });
 
+test("reaction changes match a pending history even when its previous snapshot omits the message", () => {
+  const client = new QueryClient();
+  const query = queryAt(client, queryKeys.messages("org", "conversation"), [{ id: "other" }]);
+  const filter = queryTargetFilter({
+    queryKey: queryKeys.conversationMessages("org", "conversation"),
+    withReactionMessage: "changed",
+  });
+  try {
+    expect(matchQuery(filter, query)).toBe(false);
+    for (const fetchStatus of ["fetching", "paused"] as const) {
+      query.setState({ fetchStatus });
+      expect(matchQuery(filter, query)).toBe(true);
+    }
+    query.setState({ fetchStatus: "idle" });
+    expect(matchQuery(filter, query)).toBe(false);
+    client.setQueryData(query.queryKey, [{ id: "changed" }]);
+    expect(matchQuery(filter, query)).toBe(true);
+  } finally {
+    client.clear();
+  }
+});
+
+test("deleting a root refreshes reply context pages, while editing a reply refreshes only its own", async () => {
+  for (const root of [true, false]) {
+    const client = new QueryClient();
+    const reply = queryKeys.messagePage("org", "conversation", ["reply"]);
+    const sibling = queryKeys.messagePage("org", "conversation", ["sibling"]);
+    const otherConversation = queryKeys.messagePage("org", "other", ["reply"]);
+    const otherWorkspace = queryKeys.messagePage("other", "conversation", ["reply"]);
+    for (const queryKey of [reply, sibling, otherConversation, otherWorkspace])
+      client.setQueryData(queryKey, []);
+    try {
+      await invalidateTargets(
+        client,
+        domainTargets("messaging", "org", "conversation", "edits", {
+          messageId: root ? "root" : "reply",
+          threadId: root ? null : "root",
+        }),
+      );
+      expect(client.getQueryState(reply)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(sibling)?.isInvalidated).toBe(root);
+      expect(client.getQueryState(otherConversation)?.isInvalidated).toBe(false);
+      expect(client.getQueryState(otherWorkspace)?.isInvalidated).toBe(false);
+    } finally {
+      client.clear();
+    }
+  }
+});
+
 test("every data matcher matches a query that has not loaded, and nothing loaded that no query declares", () => {
   const client = new QueryClient();
   const matches = <TData>(target: QueryTarget, queryKey: QueryKey, data?: TData) =>
     matchQuery(queryTargetFilter(target), queryAt(client, queryKey, data));
-  // Message pages and histories declare every key under their prefix, so only related lists and
-  // conversations have undeclared neighbours.
   const cases: { target: QueryTarget; key: QueryKey; undeclared?: QueryKey; data?: unknown }[] = [
     {
       target: { queryKey: queryKeys.messagePages("org"), withLinks: true },

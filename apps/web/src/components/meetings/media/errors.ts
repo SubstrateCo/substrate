@@ -1,5 +1,7 @@
 import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
 
+import type { MediaSource } from "./types";
+
 export function screenCaptureError(
   failure: Exclude<ScreenCaptureFailure, "cancelled"> | "busy",
 ): Error {
@@ -19,9 +21,12 @@ export function screenCaptureError(
 }
 
 export function meetingMediaError(
-  error: Error,
-  source?: "microphone" | "camera" | "screen",
+  // oxlint-disable-next-line deslop/no-unknown-parameters -- Browser media promises may reject with non-Error values. Narrow them here before reading the message.
+  error: unknown,
+  source?: MediaSource,
+  fallback = "Couldn’t update meeting media.",
 ): string {
+  if (!(error instanceof Error)) return fallback;
   let device = "Microphone or camera";
   if (source === "microphone") device = "Microphone";
   if (source === "camera") device = "Camera";

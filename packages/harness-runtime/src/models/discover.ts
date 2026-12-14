@@ -13,6 +13,7 @@ import {
   type AcpPeer,
   type OpenAcpPeer,
 } from "../acp/api.ts";
+import type { AcpLaunch } from "../acp/api.ts";
 import {
   diagnosticError,
   diagnosticLog,
@@ -22,6 +23,8 @@ import { requireAgent } from "../acp/detect/detect.ts";
 import { openAcpPeer } from "../acp/index.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
+import { NativeLifecycleError, type Lifecycle } from "../native.ts";
+import { Cause, Effect, Result } from "effect";
 
 const { discoveryTimeoutMs, authMethodLimit } = runtimeLimits.discovery;
 
@@ -47,16 +50,13 @@ function acpAuth(peer: Pick<AcpPeer, "authMethods" | "capabilities">) {
   };
 }
 
-async function authState(peer: AcpPeer, signal: AbortSignal): Promise<AcpAuthStatus> {
-  if (!peer.capabilities.authStatus) return { state: "unknown" };
-  try {
-    return await peer.authStatus(signal);
-  } catch {
-    return { state: "unknown" };
-  }
+function authState(peer: AcpPeer, signal: AbortSignal) {
+  const unknown = Effect.succeed<AcpAuthStatus>({ state: "unknown" });
+  if (!peer.capabilities.authStatus) return unknown;
+  return peer.authStatus(signal).pipe(Effect.catch(() => unknown));
 }
 
-export async function discoverAcpModels(
+export function discoverAcpModels(
   harness: HarnessKind,
   directory: string,
   signal: AbortSignal,
@@ -64,60 +64,70 @@ export async function discoverAcpModels(
     openPeer: openAcpPeer,
     requireAgent,
   },
-): Promise<Omit<HarnessModelCatalog, "harness">> {
-  const peer = await agents.openPeer(await agents.requireAgent(harness), {
-    cwd: directory,
-    signal,
-    // Discover URL login methods too. Only the dedicated sign-in peer presents requests.
-    onUrl: async () => ({ action: "decline" }),
-  });
-  try {
-    const auth = acpAuth(peer);
-    // RFD get-auth-state: session/options and even session/new may succeed without sign-in, so
-    // a model list proves nothing. Ask auth/status when advertised. On unknown (or a failed
-    // query) fall back to the auth_required error of setup, as the RFD allows.
-    const snapshot = await authState(peer, signal);
-    const state = snapshot.state;
-    const accountAuth = snapshot.accounts ? { ...auth, accounts: snapshot.accounts } : auth;
-    if (state === "unauthenticated") return { status: "sign-in", models: [], auth };
-    try {
-      const models = acpModels(await peer.probeConfigOptions(directory, signal));
+  launch?: AcpLaunch,
+): Lifecycle<Omit<HarnessModelCatalog, "harness">> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const agent = launch ?? (yield* agents.requireAgent(harness));
+      const peer = yield* Effect.acquireRelease(
+        agents.openPeer(agent, {
+          cwd: directory,
+          signal,
+          // Discover URL login methods too. Only the dedicated sign-in peer presents requests.
+          onUrl: async () => ({ action: "decline" }),
+        }),
+        (peer) => peer.close(),
+      );
+      const auth = acpAuth(peer);
+      // RFD get-auth-state: session/options and even session/new may succeed without sign-in, so
+      // a model list proves nothing. Ask auth/status when advertised. On unknown (or a failed
+      // query) fall back to the auth_required error of setup, as the RFD allows.
+      const snapshot = yield* authState(peer, signal);
+      const state = snapshot.state;
+      const accountAuth = snapshot.accounts ? { ...auth, accounts: snapshot.accounts } : auth;
+      if (state === "unauthenticated") return { status: "sign-in" as const, models: [], auth };
+      const probe = yield* Effect.result(peer.probeConfigOptions(directory, signal));
+      if (Result.isFailure(probe)) {
+        const error =
+          probe.failure instanceof NativeLifecycleError ? probe.failure.cause : probe.failure;
+        if (error instanceof HarnessError && error.code === acpAuthRequired)
+          return { status: "sign-in" as const, models: [], auth };
+        return yield* Effect.fail(probe.failure);
+      }
+      const models = acpModels(probe.success);
       // not_required: the RFD says to hide sign-in rather than show "signed in".
       return state === "not_required"
-        ? { status: "ready", models }
-        : { status: "ready", models, auth: accountAuth };
-    } catch (error) {
-      if (error instanceof HarnessError && error.code === acpAuthRequired)
-        return { status: "sign-in", models: [], auth };
-      throw error;
-    }
-  } finally {
-    await peer.close();
-  }
+        ? { status: "ready" as const, models }
+        : { status: "ready" as const, models, auth: accountAuth };
+    }),
+  );
 }
 
-export async function discoverModels(
+export const discoverModels = Effect.fn("harness.discoverModels")(function* (
   harness: HarnessKind,
   directory: string,
   signal: AbortSignal = AbortSignal.timeout(discoveryTimeoutMs),
   log?: AcpDiagnosticLog,
-): Promise<HarnessModelCatalog> {
-  try {
-    const catalog = await discoverAcpModels(
-      harness,
-      directory,
-      AbortSignal.any([signal, AbortSignal.timeout(discoveryTimeoutMs)]),
-      {
-        openPeer: (launch, options) => openAcpPeer(launch, { ...options, log }),
-        requireAgent,
-      },
-    );
-    return harnessModelCatalogSchema.parse({ harness, ...catalog });
-  } catch (error) {
-    diagnosticLog(log, { harness })("acp.discovery.failed", {
-      level: "error",
-      ...diagnosticError(error),
-    });
-    return { harness, status: "unavailable", models: [] };
-  }
-}
+  launch?: AcpLaunch,
+): Effect.fn.Return<HarnessModelCatalog> {
+  return yield* discoverAcpModels(
+    harness,
+    directory,
+    AbortSignal.any([signal, AbortSignal.timeout(discoveryTimeoutMs)]),
+    {
+      openPeer: (launch, options) => openAcpPeer(launch, { ...options, log }),
+      requireAgent,
+    },
+    launch,
+  ).pipe(
+    Effect.map((catalog) => harnessModelCatalogSchema.parse({ harness, ...catalog })),
+    Effect.catchCause((cause) => {
+      const error = Cause.squash(cause);
+      diagnosticLog(log, { harness })("acp.discovery.failed", {
+        level: "error",
+        ...diagnosticError(error),
+      });
+      return Effect.succeed<HarnessModelCatalog>({ harness, status: "unavailable", models: [] });
+    }),
+  );
+});

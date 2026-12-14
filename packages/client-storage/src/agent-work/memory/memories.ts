@@ -11,9 +11,10 @@ import {
 
 import type { LocalTransaction, RunTransaction } from "../../database.ts";
 import { memories } from "../../schema/index.ts";
-import { and, asc, eq, inArray, isNull, lt, min, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, min, or, sql } from "drizzle-orm";
 
 type MemoryRow = typeof memories.$inferSelect;
+type ScopedMemoryRef = { userAgentId: string; kind: "routine" | "subscription"; id: string };
 export interface MemoryOrigin {
   turnId: string | null;
   conversationId: string | null;
@@ -33,6 +34,7 @@ function mergeSources(...groups: readonly (readonly MemorySource[])[]) {
       source.turnId,
       source.conversationId,
       source.threadId,
+      source.inputId,
     ]);
     const previous = sources.get(key);
     sources.set(key, { ...source, private: source.private || previous?.private === true });
@@ -44,6 +46,8 @@ const ofAgent = (organizationId: string, userAgentId: string) =>
   and(eq(memories.organizationId, organizationId), eq(memories.userAgentId, userAgentId));
 const live = (row: MemoryRow, now: number) =>
   row.removedAt === null && (row.expiresAt === null || row.expiresAt > now);
+const liveAt = (now: number) =>
+  and(isNull(memories.removedAt), or(isNull(memories.expiresAt), gt(memories.expiresAt, now)));
 
 function view(row: MemoryRow): MemoryEntry {
   const scope = memoryScopeSchema.parse(
@@ -91,14 +95,42 @@ async function remove(tx: LocalTransaction, row: MemoryRow, now: number) {
 }
 
 export function memoryRepository(run: RunTransaction) {
-  /**
-   * When purgeExpired next has work: the first expiry of a live entry or end of a tombstone's
-   * retention. Undefined until a purge reads it; every apply clears it.
-   */
+  /** Next expiry or tombstone-retention deadline; undefined means not yet known. */
   let purgeDue: number | undefined;
-  /** Counts applies, so that a purge does not keep a due time an apply made stale. */
   let applies = 0;
+  let scopeCache: { key: string; version: number; refs: ScopedMemoryRef[] } | undefined;
   return {
+    scopedRefs: (organizationId: string, userAgentIds: readonly string[], now: number) => {
+      if (!userAgentIds.length) return Promise.resolve([]);
+      const key = JSON.stringify([organizationId, ...userAgentIds.toSorted()]);
+      if (scopeCache?.key === key && scopeCache.version === applies)
+        return Promise.resolve(scopeCache.refs);
+      return run(async (tx) => {
+        const rows = await tx
+          .selectDistinct({
+            userAgentId: memories.userAgentId,
+            kind: memories.scopeKind,
+            id: memories.scopeId,
+          })
+          .from(memories)
+          .where(
+            and(
+              eq(memories.organizationId, organizationId),
+              inArray(memories.userAgentId, [...userAgentIds]),
+              inArray(memories.scopeKind, ["routine", "subscription"]),
+              liveAt(now),
+            ),
+          )
+          .all();
+        const refs = rows.flatMap<ScopedMemoryRef>((row) =>
+          (row.kind === "routine" || row.kind === "subscription") && row.id
+            ? [{ userAgentId: row.userAgentId, kind: row.kind, id: row.id }]
+            : [],
+        );
+        scopeCache = { key, version: applies, refs };
+        return refs;
+      });
+    },
     /** Omit scopes to read every scope, as the keeper and owner do. */
     list: (
       organizationId: string,
@@ -114,12 +146,13 @@ export function memoryRepository(run: RunTransaction) {
           .where(
             and(
               ofAgent(organizationId, userAgentId),
+              liveAt(now),
               scopes && inArray(memories.scopeKey, scopes.map(memoryScopeKey)),
             ),
           )
           .orderBy(asc(memories.createdAt), asc(memories.id))
           .all();
-        return rows.filter((row) => live(row, now)).map(view);
+        return rows.map(view);
       }),
     changedSince: (
       organizationId: string,
@@ -130,23 +163,30 @@ export function memoryRepository(run: RunTransaction) {
     ) =>
       run(async (tx) => {
         if (!scopeKeys.length) return { entries: [], removedIds: [] };
+        // Expiry can remove an entry without a write advancing updatedAt.
+        const removed = sql`coalesce(${memories.removedAt}, ${memories.expiresAt})`;
         const rows = await tx
           .select()
           .from(memories)
           .where(
-            and(ofAgent(organizationId, userAgentId), inArray(memories.scopeKey, [...scopeKeys])),
+            and(
+              ofAgent(organizationId, userAgentId),
+              inArray(memories.scopeKey, [...scopeKeys]),
+              or(
+                and(liveAt(now), gt(memories.updatedAt, since)),
+                sql`${removed} > ${since} AND ${removed} <= ${now}`,
+              ),
+            ),
           )
           .orderBy(asc(memories.updatedAt), asc(memories.id))
           .all();
-        return {
-          entries: rows.filter((row) => live(row, now) && row.updatedAt > since).map(view),
-          removedIds: rows
-            .filter((row) => {
-              const removedAt = row.removedAt ?? row.expiresAt;
-              return !live(row, now) && removedAt !== null && removedAt > since && removedAt <= now;
-            })
-            .map((row) => row.id),
-        };
+        const entries: MemoryEntry[] = [];
+        const removedIds: string[] = [];
+        for (const row of rows) {
+          if (live(row, now)) entries.push(view(row));
+          else removedIds.push(row.id);
+        }
+        return { entries, removedIds };
       }),
     apply: (
       organizationId: string,
@@ -250,15 +290,19 @@ export function memoryRepository(run: RunTransaction) {
           }
         }
         const rows = await tx
-          .select()
+          .select({
+            scopeKey: memories.scopeKey,
+            scopeKind: memories.scopeKind,
+            text: memories.text,
+          })
           .from(memories)
-          .where(ofAgent(organizationId, userAgentId))
+          .where(and(ofAgent(organizationId, userAgentId), liveAt(now)))
           .all();
         const totals = new Map<
           string,
           { chars: number; entries: number; kind: MemoryScope["kind"] }
         >();
-        for (const row of rows.filter((row) => live(row, now))) {
+        for (const row of rows) {
           const total = totals.get(row.scopeKey) ?? { chars: 0, entries: 0, kind: row.scopeKind };
           total.chars += row.text.length;
           total.entries++;
@@ -300,7 +344,6 @@ export function memoryRepository(run: RunTransaction) {
           Number(next?.tombstone ?? Infinity) + memoryLimits.tombstoneRetentionMs + 1,
         );
       });
-      // Set after the commit, and only when no apply ran since this purge began.
       if (applies === seen) purgeDue = due;
     },
   };

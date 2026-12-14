@@ -3,13 +3,13 @@ import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { staleProposalError } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentRequests, entities, member } from "../../../schema";
+import { agentRequests, entities, entityGrants, member } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -90,15 +90,27 @@ test("deleting a project needs owner access, not edit access", async () => {
   expect(await deletedAt(project.entityId)).toBeNull();
 });
 
-test("sharing a project cannot wait for approval", async () => {
-  const { propose } = await proposals();
+test("a proposed project share grants access only after approval", async () => {
+  const { propose, work } = await proposals();
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const error = await rejection(
-    propose("share_record", { recordId: project.entityId, actorId: f.bob, level: "edit" }),
-  );
-  expect(error).toBeInstanceOf(ValidationError);
-  expect(error.message).toBe("This tool cannot wait for approval.");
-  expect(await f.db.select().from(agentRequests)).toEqual([]);
+  const proposalId = await propose("share_record", {
+    recordId: project.entityId,
+    actorId: f.bob,
+    level: "edit",
+  });
+  const grants = () =>
+    f.db
+      .select({ level: entityGrants.level })
+      .from(entityGrants)
+      .where(
+        and(eq(entityGrants.entityId, project.entityId), eq(entityGrants.actorEntityId, f.bob)),
+      );
+  expect(await grants()).toEqual([]);
+  expect((await work.approveProposal(proposalId)).result.outcome).toMatchObject({
+    status: "executed",
+    result: { recordId: project.entityId, actorId: f.bob, level: "edit" },
+  });
+  expect(await grants()).toEqual([{ level: "edit" }]);
 });
 
 test("an approval fails when the task changed after it was proposed", async () => {

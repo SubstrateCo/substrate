@@ -1,8 +1,11 @@
 import { ensureHumanActor } from "../core/actors/provisioning/provisioning";
 import { organizationPair } from "../core/connections/access";
 import { organizationConnections } from "../core/connections/schema";
+import { rootEntityValues } from "../core/entities/identity";
+import { entities } from "../core/entities/schema";
 import type { DatabaseExecutor } from "../core/executor";
 import type { SessionIdentity } from "../core/session/identity";
+import { messagingChannels } from "../features/messaging/channels.schema";
 import { writeMembers } from "../features/messaging/conversations/members";
 import { messagingConversations, messagingParticipants } from "../features/messaging/schema";
 import { createMessagingService } from "../features/messaging/service";
@@ -10,6 +13,18 @@ import { messagingConnections } from "../features/messaging/sharing.schema";
 import { createSharingService } from "../features/messaging/sharing/service";
 import { member, user } from "../schema";
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+
+/** Resource identity for tests that insert conversation rows to exercise lower-level boundaries. */
+export async function channelFixtureValues(
+  db: DatabaseExecutor,
+  organizationId: string,
+  title: string,
+  id = crypto.randomUUID(),
+) {
+  await db.insert(entities).values({ ...rootEntityValues(organizationId, "channel", id), title });
+  await db.insert(messagingChannels).values({ organizationId, entityId: id });
+  return { id, channelEntityId: id, name: null };
+}
 
 /** Connects two organizations, as accepting a connection invitation does. */
 export async function connectOrganizations(db: DatabaseExecutor, a: string, b: string) {

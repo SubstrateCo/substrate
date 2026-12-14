@@ -38,7 +38,6 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       const fields = (Object.keys(value) as (keyof typeof value)[]).filter(
         (key) => value[key] !== undefined,
       );
-      // The guards run in the update, so a concurrent identical write changes nothing.
       const profile = fields.length
         ? await tx
             .update(contacts)

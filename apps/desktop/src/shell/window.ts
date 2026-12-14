@@ -36,13 +36,13 @@ export function createShellWindow(options: {
     minWidth: 320,
     minHeight: 568,
     show: false,
+    paintWhenInitiallyHidden: !options.startHidden,
     ...titleBarOptions(),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
-      backgroundThrottling: false,
       partition: options.partition,
       preload: options.preload,
       additionalArguments: [
@@ -57,9 +57,7 @@ export function createShellWindow(options: {
     window.setTitle(title && title !== "Substrate" ? `${title} — ${options.name}` : options.name);
   });
   window.setMenuBarVisibility(false);
-  window.once("ready-to-show", () => {
-    if (!options.startHidden) window.show();
-  });
+  if (!options.startHidden) window.once("ready-to-show", () => window.show());
   window.on("close", (event) => {
     if (!options.shouldHide()) return;
     event.preventDefault();

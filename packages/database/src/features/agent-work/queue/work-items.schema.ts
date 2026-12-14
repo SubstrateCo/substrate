@@ -31,6 +31,8 @@ export const agentWorkItems = pgTable(
     id: idColumn(),
     ...agentWorkColumns(),
     sessionId: uuid("session_id").notNull(),
+    goalTurnId: uuid("goal_turn_id"),
+    collaborationRootTurnId: uuid("collaboration_root_turn_id"),
     source: text("source").$type<InboxSource>().notNull(),
     sourceRef: jsonb("source_ref").$type<InboxSourceRef>().notNull(),
     body: text("body"),
@@ -50,13 +52,34 @@ export const agentWorkItems = pgTable(
   (table) => [
     ...agentWorkForeignKeys(table, "agent_work_items"),
     foreignKey({
+      name: "agent_work_items_collaboration_fk",
+      columns: [table.organizationId, table.collaborationRootTurnId],
+      foreignColumns: [agentTurns.organizationId, agentTurns.id],
+    }).onDelete("cascade"),
+    index("agent_work_items_collaboration_idx")
+      .on(table.collaborationRootTurnId)
+      .where(sql`${table.collaborationRootTurnId} is not null`),
+    foreignKey({
+      name: "agent_work_items_goal_fk",
+      columns: [table.organizationId, table.goalTurnId],
+      foreignColumns: [agentTurns.organizationId, agentTurns.id],
+    }).onDelete("cascade"),
+    index("agent_work_items_goal_idx")
+      .on(table.organizationId, table.goalTurnId)
+      .where(sql`${table.goalTurnId} is not null`),
+    foreignKey({
       name: "agent_work_items_session_fk",
       columns: [table.organizationId, table.userAgentId, table.sessionId],
       foreignColumns: [agentSessions.organizationId, agentSessions.userAgentId, agentSessions.id],
     }).onDelete("cascade"),
     unique("agent_work_items_dedupe_unique").on(table.userAgentId, table.dedupeKey),
     uniqueIndex("agent_work_items_pending_thread_unique")
-      .on(table.sessionId, sql`(${table.sourceRef}->'thread'->>'id')`)
+      .on(
+        table.sessionId,
+        sql`(${table.sourceRef}->'thread'->>'id')`,
+        sql`coalesce(${table.goalTurnId}, ${table.sessionId})`,
+        sql`coalesce(${table.collaborationRootTurnId}, ${table.sessionId})`,
+      )
       .where(
         sql`${table.source} = 'subscription_event' AND ${table.status} = 'pending' AND ${table.turnId} IS NULL AND ${table.sourceRef}->'thread' IS NOT NULL AND ${table.sourceRef}->'thread'->>'sealed' IS NULL`,
       ),

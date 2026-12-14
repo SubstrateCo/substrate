@@ -1,8 +1,10 @@
 import { realtimeAudience, realtimeDetail, realtimeDomain } from "@substrate/contracts/realtime";
 
 import { environment } from "../../../environment";
+import { BackgroundWorkError } from "../../../shared/background-work-error";
+import { createRedisSubscription } from "../../../shared/redis-subscription";
 import type { Change } from "../hub";
-import { RedisClient } from "bun";
+import { Effect, Queue } from "effect";
 import { z } from "zod";
 
 const changes = z.array(
@@ -25,55 +27,28 @@ export function createRealtimeSubscription({
   url?: string;
   topic?: string;
 }) {
-  let client: RedisClient | undefined;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-  const isStopped = () => stopped;
-
-  async function connect() {
-    if (stopped) return;
-    const current = new RedisClient(url, {
-      autoReconnect: false,
-      enableOfflineQueue: false,
-      connectionTimeout: 1_000,
-    });
-    client = current;
-    function unavailable() {
-      if (stopped || client !== current) return;
-      setAvailable(false);
-      current.onclose = null;
-      current.close();
-      clearTimeout(retry);
-      retry = setTimeout(() => void connect(), 1_000);
-      retry.unref();
-    }
-    current.onclose = unavailable;
-    try {
-      await current.connect();
-      await current.subscribe(topic, (message) => {
-        try {
-          const batch = changes.parse(JSON.parse(message));
-          void receive(batch).catch(unavailable);
-        } catch {
-          unavailable();
-        }
+  return createRedisSubscription(url, "Realtime", setAvailable, ({ client, fail, ready, down }) =>
+    Effect.gen(function* () {
+      const queue = yield* Queue.unbounded<Change[]>();
+      yield* Effect.tryPromise({
+        try: () =>
+          client.subscribe(topic, (message) => {
+            try {
+              Queue.offerUnsafe(queue, changes.parse(JSON.parse(message)));
+            } catch (cause) {
+              fail(cause);
+            }
+          }),
+        catch: (cause) => new BackgroundWorkError({ cause }),
       });
-      if (!isStopped() && client === current) setAvailable(true);
-    } catch {
-      unavailable();
-    }
-  }
-
-  return {
-    start() {
-      setAvailable(false);
-      return connect();
-    },
-    stop() {
-      stopped = true;
-      clearTimeout(retry);
-      setAvailable(false);
-      client?.close();
-    },
-  };
+      ready();
+      for (;;) {
+        const batch = yield* Effect.raceFirst(Queue.take(queue), down);
+        yield* Effect.tryPromise({
+          try: () => receive(batch),
+          catch: (cause) => new BackgroundWorkError({ cause }),
+        });
+      }
+    }),
+  );
 }

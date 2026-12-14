@@ -97,6 +97,7 @@ test("unreadable targets and related endpoints are denied without identifiers, n
   await f
     .forActor(f.alice)
     .permissions.grant({ entityId: target.entityId, actorEntityId: f.bob, level: "view" });
+  await f.db.delete(entityActivity).where(eq(entityActivity.action, "shared"));
   expect(await listRecordActivity(ctx(f.bob), target.entityId, { limit: 1 })).toEqual({
     items: [],
     nextCursor: null,

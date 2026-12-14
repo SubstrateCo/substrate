@@ -1,10 +1,11 @@
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
 import { requireBillingAccess } from "../billing/access";
 import { touchDevice } from "../devices/repository";
 import type { DatabaseExecutor } from "../executor";
-import type { SessionIdentity } from "./identity";
 import { workspaceContext } from "./workspace";
 
-export interface DeviceIdentity extends Pick<SessionIdentity, "userId" | "organizationId"> {
+export interface DeviceIdentity extends WorkspaceIdentity {
   installationId: string;
 }
 

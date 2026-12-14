@@ -104,7 +104,6 @@ export function createBillingService(deps: {
           );
         const before = await readOrganizationBilling(deps.db, scope.organizationId);
         if (!before) throw new Error("The organization has no billing row.");
-        // A payment or resume whose webhook never came shows here, before a second subscription.
         if (before.stripeCustomerId) await work.syncCustomer(before.stripeCustomerId);
         const row = before.stripeCustomerId
           ? await readOrganizationBilling(deps.db, scope.organizationId)

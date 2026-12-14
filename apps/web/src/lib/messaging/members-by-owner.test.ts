@@ -21,6 +21,26 @@ const members = [
 const outline = (groups: ReturnType<typeof membersByOwner<(typeof members)[number]>>) =>
   groups.map((group) => [group.member.name, group.agents.map((member) => member.name)]);
 
+test("grouping reads each agent's owner once across a large conversation", () => {
+  let reads = 0;
+  const people = Array.from({ length: 100 }, (_, i) => person(`person-${i}`));
+  const agents = people.map(({ userId }) => ({
+    ...agent(`agent-${userId}`, userId),
+    get ownerUserId() {
+      reads++;
+      return userId;
+    },
+  }));
+  const groups = membersByOwner([...people, ...agents], () => true);
+  expect(outline(groups)).toEqual(
+    people
+      .map(({ name }) => name)
+      .sort()
+      .map((name) => [name, [`agent-${name}`]]),
+  );
+  expect(reads).toBeLessThanOrEqual(agents.length);
+});
+
 test("each person is followed by their own agents, and agents without a listed owner come last", () => {
   expect(outline(membersByOwner(members, () => true))).toEqual([
     ["Adit", ["Chief"]],

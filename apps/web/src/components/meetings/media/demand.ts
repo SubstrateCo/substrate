@@ -64,7 +64,6 @@ export function createReceiverDemandWriter(
   ): Promise<void> => {
     latest = { receivers: [...demand], sending: [...sending], sources: { ...sources } };
     const result = tail.then(() => send(() => latest));
-    // A failed heartbeat must not poison subsequent demand updates.
     tail = result.then(
       () => undefined,
       () => undefined,
@@ -79,7 +78,7 @@ export function meetingReceiverDemand(
   visibleCameraIds: string[],
   visible: boolean,
   options?: {
-    localSharing?: boolean;
+    visibleScreenParticipantIds?: string[];
     activeScreenParticipantIds?: string[];
     cameraQualities?: Record<string, CameraQuality>;
   },
@@ -99,8 +98,9 @@ export function meetingReceiverDemand(
       }
       if (
         visible &&
-        !options?.localSharing &&
-        (activeRemoteScreens.length === 0 || participantId === activeRemoteScreens[0])
+        (options?.visibleScreenParticipantIds
+          ? options.visibleScreenParticipantIds.includes(participantId)
+          : activeRemoteScreens.length === 0 || activeRemoteScreens.includes(participantId))
       )
         demand.push({ participantId, source: "screen" });
       return demand;

@@ -10,6 +10,17 @@ const rows = [
 ];
 
 describe("related discussions in a record view that shows its own discussion", () => {
+  test("a main channel thread does not hide other threads in that channel", () => {
+    const messages = [
+      { messageId: "root", conversationId: "bugs", threadId: null },
+      { messageId: "reply", conversationId: "bugs", threadId: "root" },
+      { messageId: "other", conversationId: "bugs", threadId: null },
+      { messageId: "other-reply", conversationId: "bugs", threadId: "other" },
+    ];
+    expect(outsideDiscussion(messages, { conversationId: "bugs", threadId: "root" })).toEqual(
+      messages.slice(2),
+    );
+  });
   test("leave out every message of the own discussion and keep references from elsewhere", () => {
     expect(outsideDiscussion(rows, { conversationId: own })?.map((row) => row.messageId)).toEqual([
       "other-task",

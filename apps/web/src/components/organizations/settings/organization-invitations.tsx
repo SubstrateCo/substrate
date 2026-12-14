@@ -12,7 +12,7 @@ export function OrganizationInvitations({
   viewerRole: string;
 }) {
   return (
-    <SettingsPanel title="Invitations" description="Bring new people into this organization.">
+    <SettingsPanel title="Invitations">
       {invitationRoles(viewerRole).length > 0 ? (
         <InvitationManager organizationId={organizationId} viewerRole={viewerRole} framed />
       ) : (

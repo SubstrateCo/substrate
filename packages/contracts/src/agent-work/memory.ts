@@ -11,12 +11,6 @@ export const memoryLimits = {
   tombstoneRetentionMs: 30 * 24 * 60 * 60_000,
 } as const;
 
-/**
- * How a note starts when a memory review sets work for the agent, such as a subscription to make.
- * The host shows these notes apart from other memory, as work to do.
- */
-export const memoryTodoPrefix = "To do:";
-
 export const memoryScopeSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("profile") }),
   z.strictObject({ kind: z.literal("notes") }),
@@ -31,13 +25,14 @@ export function memoryScopeKey(scope: MemoryScope): string {
 
 export const memoryText = z.string().trim().min(1).max(memoryLimits.scopedEntryChars);
 export const memorySourceReferencesSchema = z
-  .array(z.strictObject({ kind: z.enum(["memory", "turn"]), id: z.uuid() }))
+  .array(z.strictObject({ kind: z.enum(["memory", "turn", "input"]), id: z.uuid() }))
   .min(1)
   .max(50);
 export type MemorySourceReference = z.infer<typeof memorySourceReferencesSchema>[number];
 
 /** Resolved by the host, never supplied by the model. */
 export interface MemorySource {
+  inputId?: string;
   memoryId: string | null;
   turnId: string | null;
   conversationId: string | null;
@@ -65,7 +60,11 @@ export const memoryOperationSchema = z.discriminatedUnion("op", [
     text: memoryText,
     sources: memorySourceReferencesSchema.optional(),
   }),
-  z.strictObject({ op: z.literal("remove"), id: z.uuid() }),
+  z.strictObject({
+    op: z.literal("remove"),
+    id: z.uuid(),
+    sources: memorySourceReferencesSchema.optional(),
+  }),
 ]);
 export type MemoryOperation = z.infer<typeof memoryOperationSchema>;
 

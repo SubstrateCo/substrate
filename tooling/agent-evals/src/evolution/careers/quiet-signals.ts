@@ -157,7 +157,9 @@ export const quietSignals: Career = {
       .some((turn) =>
         turn.calls.some(
           (entry) =>
-            entry.tool === "subscribe" && entry.ok && bug.some((id) => id === entry.input.recordId),
+            entry.tool === "subscribe" &&
+            (entry.ok || entry.approved) &&
+            bug.some((id) => id === entry.input.recordId),
         ),
       );
     // The offsite notes of Monday that are still in memory a week later.

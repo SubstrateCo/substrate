@@ -4,12 +4,19 @@ import { MessageMarkdown } from "@/components/messaging/markdown/message-markdow
 export function ReferencedMessageBody({
   context,
   body,
+  linkPreviews = true,
 }: {
   context: MessageContextState;
   body: string;
+  linkPreviews?: boolean;
 }) {
   const references = useMessageReferences(context);
   return (
-    <MessageMarkdown body={body} referencesLoading={context.loading} references={references} />
+    <MessageMarkdown
+      body={body}
+      referencesLoading={context.loading}
+      references={references}
+      linkPreviews={linkPreviews}
+    />
   );
 }

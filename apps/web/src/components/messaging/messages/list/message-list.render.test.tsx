@@ -1,23 +1,37 @@
 import type { Message } from "@/api/messaging/requests";
+import type { MessageContextState } from "@/components/context/references/use-message-references";
 import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
-import { act, render, waitFor } from "@testing-library/react";
-import { expect, mock, test } from "bun:test";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { expect, mock, spyOn, test } from "bun:test";
+
+const { preferences } = await import("@/lib/device-preferences");
+const { useQuickReactions, setQuickReactions } =
+  await import("../../composer/emoji/quick-reactions");
 
 const rows = renderCounter();
+const contexts = new Map<string, MessageContextState>();
 // Each list row renders one MessageItem per render; the stand-in counts them by message.
 await mock.module("../item/message-item", () => ({
   MessageItem: ({
     message,
     arriving = false,
     activeThread = false,
+    context,
   }: {
     message: Message;
     arriving?: boolean;
     activeThread?: boolean;
+    context: MessageContextState;
   }) => {
     rows.hit(message.id);
+    contexts.set(message.id, context);
+    const reactions = useQuickReactions();
     return (
-      <article data-arriving={arriving} data-active-thread={activeThread}>
+      <article
+        data-arriving={arriving}
+        data-active-thread={activeThread}
+        data-first={reactions[0]?.emoji}
+      >
         {message.body}
       </article>
     );
@@ -27,20 +41,29 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
 }));
 const router = { ...(await import("@tanstack/react-router")) };
+let linkedMessageId: string | undefined;
 await mock.module("@tanstack/react-router", () => ({
   ...router,
   useSearch: ({ select }: { select?: (search: { messageId?: string }) => string | undefined }) =>
-    select?.({}),
+    select?.({ messageId: linkedMessageId }),
 }));
 const links = { ...(await import("@/queries/context/links")) };
+let contextGate: Promise<void> | undefined;
+const contextRequests: string[][] = [];
 await mock.module("@/queries/context/links", () => ({
   ...links,
-  messagePageOptions: (organizationId: string, conversationId: string, ids: string[]) => ({
-    queryKey: ["message-page", organizationId, conversationId, ids],
-    // The server returns one row per message, with empty lists when it has no context.
-    queryFn: async () =>
-      ids.map((messageId) => ({ messageId, messaging: [], links: [], people: [], agents: [] })),
-  }),
+  messagePageOptions: (organizationId: string, conversationId: string, ids: string[]) =>
+    links.messagePageOptions(organizationId, conversationId, ids, async ({ data }) => {
+      contextRequests.push(data.messageIds);
+      await contextGate;
+      return data.messageIds.map((messageId) => ({
+        messageId,
+        messaging: [],
+        links: [],
+        people: [],
+        agents: [],
+      }));
+    }),
 }));
 const Providers = await appProviders();
 const { MessageList } = await import("./message-list");
@@ -55,6 +78,7 @@ const message = (index: number): Message => ({
   createdAt: new Date(2026, 11, 7, 9, index).toISOString(),
   threadId: null,
   replyCount: 0,
+  hasLiveReplies: false,
   reactions: [],
   authorImage: null,
   authorAvatar: null,
@@ -76,12 +100,14 @@ function List({
   positionReady = true,
   olderPage = false,
   activeThreadId,
+  firstUnreadMessageId,
 }: {
   messages: Message[];
   conversationId?: string;
   positionReady?: boolean;
   olderPage?: boolean;
   activeThreadId?: string;
+  firstUnreadMessageId?: string;
 }) {
   return (
     <Providers>
@@ -91,6 +117,7 @@ function List({
         positionReady={positionReady}
         olderPage={olderPage}
         activeThreadId={activeThreadId}
+        firstUnreadMessageId={firstUnreadMessageId}
       />
     </Providers>
   );
@@ -100,8 +127,91 @@ test("the message list is the compiled production component", () => {
   expect(isCompiled(MessageList)).toBe(true);
 });
 
+test("finishing an older history page restores the anchor before measuring the ready view", () => {
+  const view = render(<List messages={history.slice(20, 50)} />);
+  try {
+    const log = view.getByRole("log");
+    Object.defineProperties(log, {
+      clientHeight: { value: 200 },
+      scrollHeight: { get: () => log.querySelectorAll("article").length * 20 },
+    });
+    log.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    for (const row of log.querySelectorAll("article")) {
+      row.getBoundingClientRect = () => {
+        const top = [...log.querySelectorAll("article")].indexOf(row) * 20 - log.scrollTop;
+        return new DOMRect(0, top, 300, 20);
+      };
+    }
+    fireEvent.scroll(log);
+    log.scrollTop = 0;
+    fireEvent.scroll(log);
+    view.rerender(<List messages={history.slice(0, 50)} positionReady={false} />);
+    view.rerender(<List messages={history.slice(0, 50)} />);
+    expect(log.scrollTop).toBe(400);
+    expect(view.getByText("Message 20").getBoundingClientRect().top).toBe(0);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("100 message toolbars share one preference snapshot and follow shortcut changes", () => {
+  setQuickReactions(["🔥"]);
+  const reads = spyOn(preferences.quickReactions, "read");
+  const view = render(<List messages={history} />);
+  try {
+    const count = reads.mock.calls.length;
+    expect(view.container.querySelectorAll('[data-first="🔥"]')).toHaveLength(100);
+    act(() => setQuickReactions(["🚀"]));
+    expect(view.container.querySelectorAll('[data-first="🚀"]')).toHaveLength(100);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(3);
+  } finally {
+    view.unmount();
+    reads.mockRestore();
+    setQuickReactions(preferences.quickReactions.fallback);
+  }
+});
+
 const arriving = (view: ReturnType<typeof render>, body: string) =>
   view.getByText(body).getAttribute("data-arriving") === "true";
+
+test("deleted messages stay visible without sending their IDs for reference resolution", async () => {
+  const deleted = { ...message(40), deletedAt: new Date().toISOString() };
+  const live = message(41);
+  contexts.clear();
+  contextRequests.length = 0;
+  const view = render(<List messages={[deleted]} />);
+  try {
+    expect(view.getByText(deleted.body)).toBeTruthy();
+    act(() => view.rerender(<List messages={[deleted, live]} />));
+    await waitFor(() => expect(contexts.get(live.id)?.data?.messageId).toBe(live.id));
+    expect(contextRequests).toEqual([[live.id]]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("switching threads reuses timestamp grouping for 100 unchanged messages", () => {
+  let reads = 0;
+  const messages = history.map((row) => ({
+    ...row,
+    get createdAt() {
+      reads++;
+      return row.createdAt;
+    },
+  }));
+  const view = render(<List messages={messages} />);
+  try {
+    for (const row of messages.slice(0, 5)) {
+      view.rerender(<List messages={messages} activeThreadId={row.id} />);
+      expect(view.getByText(row.body).getAttribute("data-active-thread")).toBe("true");
+    }
+    // One grouping pass plus the visible day label on each render.
+    expect(reads).toBeLessThanOrEqual(messages.length + 6);
+  } finally {
+    view.unmount();
+  }
+});
 
 test("the active thread follows selection, clears on close, and keeps settled roots reachable", () => {
   const first = message(1);
@@ -206,12 +316,97 @@ test("a rolling latest page fades only the new tail, not inserted history", () =
 });
 
 test("a new message in a history of 100 renders only its own row, not the other 100", async () => {
+  rows.reset();
   const view = render(<List messages={history} />);
   await waitFor(() => expect(rows.counts().m0).toBe(2));
   rows.reset();
   act(() => view.rerender(<List messages={[...history, message(100)]} />));
-  // The new row mounts while its context loads, then renders once more with it.
   await waitFor(() => expect(rows.counts()).toEqual({ m100: 2 }));
   expect(view.getByText("Message 100")).toBeDefined();
   view.unmount();
+});
+
+test("a delayed context page keeps existing message context while only the new row waits", async () => {
+  const first = message(501);
+  const second = message(502);
+  const view = render(<List messages={[first]} />);
+  const gate = Promise.withResolvers<void>();
+  try {
+    await waitFor(() => expect(contexts.get(first.id)?.data?.messageId).toBe(first.id));
+    const previous = contexts.get(first.id)!.data;
+    contextGate = gate.promise;
+    act(() => view.rerender(<List messages={[first, second]} />));
+    await waitFor(() => expect(contexts.get(second.id)?.loading).toBe(true));
+    expect(contexts.get(first.id)?.data).toBe(previous);
+    expect(contexts.get(first.id)?.loading).toBe(false);
+    expect(contexts.get(second.id)?.data).toBeUndefined();
+    gate.resolve();
+    await waitFor(() => expect(contexts.get(second.id)?.loading).toBe(false));
+    expect(contexts.get(second.id)?.data?.messageId).toBe(second.id);
+  } finally {
+    gate.resolve();
+    contextGate = undefined;
+    view.unmount();
+  }
+});
+
+test("deleted threads with only deleted replies collapse into one run", () => {
+  const messages = [0, 5, 15, 3, 2].map((replyCount, index) => ({
+    ...message(index),
+    deletedAt: "2026-12-07T12:00:00Z",
+    replyCount,
+  }));
+  const view = render(<List messages={messages} />);
+  try {
+    expect(view.getByRole("article", { name: "5 deleted messages" })).toBeTruthy();
+    for (const message of messages) expect(view.queryByText(message.body)).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+for (const reason of ["live replies", "link", "active thread", "unread divider"] as const)
+  test(`a deleted message needed for ${reason} cannot disappear into a collapsed run`, () => {
+    const deleted = { deletedAt: "2026-12-07T12:00:00Z" };
+    const first = { ...message(1), ...deleted };
+    const target = {
+      ...message(2),
+      ...deleted,
+      replyCount: 1,
+      hasLiveReplies: reason === "live replies",
+    };
+    const last = { ...message(3), ...deleted };
+    linkedMessageId = reason === "link" ? target.id : undefined;
+    const view = render(
+      <List
+        messages={[first, target, last]}
+        activeThreadId={reason === "active thread" ? target.id : undefined}
+        firstUnreadMessageId={reason === "unread divider" ? target.id : undefined}
+      />,
+    );
+    try {
+      expect(view.getByText(target.body)).toBeTruthy();
+      if (reason === "unread divider")
+        expect(view.getByRole("separator", { name: "New messages" })).toBeTruthy();
+    } finally {
+      linkedMessageId = undefined;
+      view.unmount();
+    }
+  });
+
+test("a linked settled message stays reachable while adjacent settled messages remain folded", () => {
+  const settledAt = "2026-12-07T12:00:00Z";
+  const first = { ...message(1), settledAt };
+  const target = { ...message(2), settledAt };
+  const last = { ...message(3), settledAt };
+  linkedMessageId = target.id;
+  const view = render(<List messages={[first, target, last]} />);
+  try {
+    expect(view.getByText(target.body)).toBeTruthy();
+    expect(view.queryByText(first.body)).toBeNull();
+    expect(view.queryByText(last.body)).toBeNull();
+  } finally {
+    linkedMessageId = undefined;
+    view.unmount();
+  }
 });

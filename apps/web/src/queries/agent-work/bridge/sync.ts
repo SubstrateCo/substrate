@@ -15,8 +15,6 @@ export function bridgeChangeTargets(
   if (!change.turnId && !change.userAgentId)
     return [queryKeys.agentWorkLocal(userId, organizationId)];
   const keys: QueryKey[] = [];
-  // A change that names the agent is a turn starting or ending, or a memory write: homed agents
-  // (their live turns) and memory change. Transcript progress names only the turn.
   if (change.userAgentId)
     keys.push(
       queryKeys.agentWorkHomed(userId, organizationId),
@@ -24,7 +22,6 @@ export function bridgeChangeTargets(
     );
   if (change.turnId)
     keys.push(queryKeys.agentWorkTurnEvents(userId, organizationId, change.turnId));
-  // An attempt begins with a lifecycle change that names both the agent and the turn.
   if (change.userAgentId && change.turnId)
     keys.push(queryKeys.agentWorkTurnRuns(userId, organizationId, change.turnId));
   return keys;

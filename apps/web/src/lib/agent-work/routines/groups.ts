@@ -1,11 +1,11 @@
-import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import type { AgentRoutineView, RoutineApprovalState } from "@substrate/contracts/agent-work";
 
 export type RoutineGroup = "needsYou" | "soon" | "later" | "paused" | "ended";
 export type RoutineFilter = "all" | "needsYou" | "active" | "paused" | "ended";
 
 const day = 24 * 60 * 60 * 1000;
 
-export const needsApproval = (routine: Pick<AgentRoutineView, "revision" | "approvedRevision">) =>
+export const needsApproval = (routine: RoutineApprovalState) =>
   routine.approvedRevision !== routine.revision;
 
 export const routineEnded = (

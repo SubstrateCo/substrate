@@ -38,6 +38,8 @@ export const harnessModelCatalogSchema = z.object({
    */
   status: z.enum(["ready", "unavailable", "sign-in"]),
   models: z.array(harnessModelSchema).max(10000),
+  /** When the native probe completed. Cached results retain the original timestamp. */
+  checkedAt: z.number().nonnegative().optional(),
   /**
    * What the agent offers for its own credentials. Absent when the agent did not start, or
    * when it needs no sign-in (auth/status not_required).

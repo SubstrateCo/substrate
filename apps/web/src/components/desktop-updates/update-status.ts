@@ -3,7 +3,9 @@ import type {
   DesktopUpdateStatus,
 } from "@substrate/contracts/desktop/updates-ipc";
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ComponentProps } from "react";
+
+import type { ContentNotice } from "@/components/feedback/content-notice";
 
 type UpdatesSource = Pick<DesktopUpdatesAPI, "get" | "onChange">;
 
@@ -67,7 +69,7 @@ export type UpdateNoticeAction = "install" | "download" | "retry";
 
 interface UpdateNoticeContent {
   key: string;
-  tone: "default" | "error";
+  tone: NonNullable<ComponentProps<typeof ContentNotice>["tone"]>;
   title: string;
   description: string;
   action?: { kind: UpdateNoticeAction; label: string };

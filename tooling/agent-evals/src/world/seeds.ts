@@ -14,7 +14,7 @@ import { account, calendars } from "@substrate/database/schema";
 import { day, type World } from "./world.ts";
 import { eq } from "drizzle-orm";
 
-type OptionalApp = "calendar" | "tables" | "interfaces";
+export type OptionalApp = "calendar" | "tables" | "interfaces";
 
 /** Turns optional apps on, next to the tasks and CRM apps of every world. */
 export const enable = (world: World, ...apps: OptionalApp[]) =>

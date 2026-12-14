@@ -140,6 +140,23 @@ test("an agent builds an interface that its owner owns, and edits it by version"
   });
 });
 
+test("invalid interfaces return actionable feedback before requesting approval", async () => {
+  const fixture = await mcpFixture(f);
+  const error = await rejection(
+    fixture.propose(
+      "create_interface",
+      {
+        requestId: crypto.randomUUID(),
+        name: "Broken",
+        definition: { spec: { root: "page", elements: { page: { type: "Hero" } } } },
+      },
+      dmTurn(fixture.dm.id),
+    ),
+  );
+  expect(error.message).toContain("spec.elements.page.type");
+  expect(await f.db.select().from(agentRequests)).toHaveLength(0);
+});
+
 test("an invalid definition tells the agent each element to fix", async () => {
   const fixture = await mcpFixture(f);
   const error = await rejection(

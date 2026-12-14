@@ -36,7 +36,7 @@ export type McpConnectionDraft = {
   environment: McpValueRow[];
   url: string;
   headers: McpValueRow[];
-  auth: "none" | "oauth";
+  auth: "auto" | "none" | "oauth";
   clientId: string;
   clientSecret: string;
   clientSecretSaved: boolean;
@@ -106,16 +106,18 @@ export function draftFromConnection(
   const stdio = connection?.transport === "stdio" ? connection : undefined;
   const remote = connection && connection.transport !== "stdio" ? connection : undefined;
   const oauth = remote?.auth.type === "oauth" ? remote.auth : undefined;
+  const headers = remote ? rows(remote.headers, remote.secretHeaders) : [];
+  const defaultAuth = remote?.catalogId || headers.length ? "none" : "auto";
   return {
     name: connection?.name ?? "",
     catalogId: connection?.catalogId,
-    transport: connection?.transport ?? "stdio",
+    transport: connection?.transport ?? "http",
     command: stdio?.command ?? "",
     args: (stdio?.args ?? []).map((arg) => newArgRow(arg)),
     environment: stdio ? rows(stdio.environment, stdio.secretEnvironment) : [],
     url: remote?.url ?? "",
-    headers: remote ? rows(remote.headers, remote.secretHeaders) : [],
-    auth: oauth ? "oauth" : "none",
+    headers,
+    auth: oauth ? "oauth" : defaultAuth,
     clientId: oauth?.clientId ?? "",
     clientSecret: "",
     clientSecretSaved: stored.has(oauthClientSecretKey),
@@ -281,7 +283,7 @@ function remoteAuth(
   errors: McpConnectionDraftErrors,
   secrets: McpSecretValues,
 ): McpConnectionAuth {
-  if (draft.auth === "none") return { type: "none" };
+  if (draft.auth !== "oauth") return { type: "none" };
   const auth: Extract<McpConnectionAuth, { type: "oauth" }> = { type: "oauth" };
   const clientId = draft.clientId.trim();
   if (clientId) {

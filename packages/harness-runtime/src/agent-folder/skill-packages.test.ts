@@ -1,14 +1,17 @@
-import {
-  setSkillUpdateFrequency,
-  scanSkillPackages,
-  updateSkillPackages,
-} from "./skill-packages.ts";
+import { runLifecycle } from "../native.ts";
+import * as skills from "./skill-packages.ts";
 import { skillUpdateDue } from "./skill-updates.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+const setSkillUpdateFrequency = (...args: Parameters<typeof skills.setSkillUpdateFrequency>) =>
+  runLifecycle(skills.setSkillUpdateFrequency(...args));
+const scanSkillPackages = (root: string) => runLifecycle(skills.scanSkillPackages(root));
+const updateSkillPackages = (...args: Parameters<typeof skills.updateSkillPackages>) =>
+  runLifecycle(skills.updateSkillPackages(...args));
 
 const day = 86_400_000;
 const state = {

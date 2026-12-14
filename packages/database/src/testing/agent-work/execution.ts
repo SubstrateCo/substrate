@@ -9,6 +9,7 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
+import { executeOwnerInstruction } from "../../features/mcp/execution/execution";
 import { createMessagingService } from "../../features/messaging/service";
 import { actors, messagingMessages, user, userAgents } from "../../schema";
 import { discardEffects } from "../database/connection";
@@ -64,6 +65,16 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
     input: WorkspaceApiRequest["input"],
     spec: TurnSpec,
   ) {
+    if (spec.kind === "interactive")
+      return executeOwnerInstruction(
+        db,
+        { userId: identity.userId, organizationId: identity.organizationId },
+        { ...identity, installationId: spec.installationId },
+        tool,
+        input,
+        await contextFor(identity, spec),
+        execution.unexpectedFileReader,
+      );
     return execution.executeAgentTool(
       db,
       { ...identity, installationId: spec.installationId },
@@ -117,7 +128,7 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
 
   const homeInstallation: string = crypto.randomUUID();
   const turn = {
-    key: sessionKeys.routine(crypto.randomUUID()),
+    key: sessionKeys.dm(crypto.randomUUID()),
     origin: null,
     kind: "interactive",
     installationId: homeInstallation,

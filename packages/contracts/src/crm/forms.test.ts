@@ -45,6 +45,30 @@ test("deal form values map to a valid API write", () => {
   ).toBe(true);
 });
 
+test("an invalid stage does not hide customer and currency errors on a new deal", () => {
+  const result = dealFormSchema({ creating: true }).safeParse({
+    ...deal,
+    stageId: 7,
+    amount: "10",
+    currency: "",
+  });
+  expect(issues(result)).toEqual(
+    expect.arrayContaining([
+      ["companyId", "Choose a company or contact for this deal."],
+      ["currency", "Choose a currency for this amount."],
+    ]),
+  );
+});
+
+test("an invalid transition stage does not hide the required lost reason", () => {
+  const result = dealTransitionFormSchema.safeParse({
+    stageId: 7,
+    outcome: "lost",
+    lostReason: "",
+  });
+  expect(issues(result)).toContainEqual(["lostReason", "Enter a lost reason."]);
+});
+
 test("only a lost deal needs a lost reason", () => {
   const transition = { stageId, outcome: "lost" as const, lostReason: " " };
   expect(issues(dealTransitionFormSchema.safeParse(transition))).toEqual([

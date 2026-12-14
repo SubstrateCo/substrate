@@ -4,8 +4,10 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentRequests } from "../../requests/requests.schema";
 import { agentTurns } from "../../turns/turns.schema";
+import { runWorkflow, step } from "../../workflow";
 import { deliversToInbox, type SubscriptionRow } from "../subscriptions";
 import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { Effect } from "effect";
 
 type Counted = Pick<
   SubscriptionRow,
@@ -20,11 +22,17 @@ const counted = (condition: SQL) =>
  * requests of its session. The event counts are the stored totals. An external agent's
  * subscription has no session, so its figures are its event counts and cost no read.
  */
-export async function subscriptionFigures(
+export function subscriptionFigures(
+  ...args: Parameters<typeof loadSubscriptionFigures>
+): Promise<Map<string, SubscriptionFigures>> {
+  return runWorkflow(loadSubscriptionFigures(...args));
+}
+
+export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(function* (
   db: DatabaseExecutor,
   rows: readonly Counted[],
   since: Date,
-): Promise<Map<string, SubscriptionFigures>> {
+) {
   const figures = new Map<string, SubscriptionFigures>(
     rows.map((row) => [
       row.id,
@@ -44,23 +52,25 @@ export async function subscriptionFigures(
   const agents = [...new Set(sessions.map((row) => row.userAgentId))];
   const keys = sessions.map((row) => sessionKeys.subscription(row.id));
   const byKey = new Map(sessions.map((row) => [sessionKeys.subscription(row.id), row.id]));
-  const turns = await db
-    .select({
-      key: agentSessions.key,
-      turns: sql<number>`count(*)`.mapWith(Number),
-      replies: counted(sql`${agentTurns.outcome} = 'replied'`),
-      silentTurns: counted(sql`${agentTurns.outcome} = 'silent'`),
-    })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .where(
-      and(
-        inArray(agentTurns.userAgentId, agents),
-        inArray(agentSessions.key, keys),
-        gte(agentTurns.createdAt, since),
-      ),
-    )
-    .groupBy(agentSessions.key);
+  const turns = yield* step(() =>
+    db
+      .select({
+        key: agentSessions.key,
+        turns: sql<number>`count(*)`.mapWith(Number),
+        replies: counted(sql`${agentTurns.outcome} = 'replied'`),
+        silentTurns: counted(sql`${agentTurns.outcome} = 'silent'`),
+      })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .where(
+        and(
+          inArray(agentTurns.userAgentId, agents),
+          inArray(agentSessions.key, keys),
+          gte(agentTurns.createdAt, since),
+        ),
+      )
+      .groupBy(agentSessions.key),
+  );
   for (const row of turns) {
     const entry = figures.get(byKey.get(row.key)!);
     if (entry) {
@@ -69,24 +79,26 @@ export async function subscriptionFigures(
       entry.silentTurns = row.silentTurns;
     }
   }
-  const proposals = await db
-    .select({
-      key: agentRequests.sessionKey,
-      proposalsApproved: counted(
-        sql`${agentRequests.status} IN ('executing', 'executed', 'failed')`,
-      ),
-      proposalsDeclined: counted(sql`${agentRequests.outcome}->>'status' = 'declined'`),
-    })
-    .from(agentRequests)
-    .where(
-      and(
-        inArray(agentRequests.userAgentId, agents),
-        inArray(agentRequests.sessionKey, keys),
-        eq(agentRequests.kind, "proposal"),
-        gte(agentRequests.resolvedAt, since),
-      ),
-    )
-    .groupBy(agentRequests.sessionKey);
+  const proposals = yield* step(() =>
+    db
+      .select({
+        key: agentRequests.sessionKey,
+        proposalsApproved: counted(
+          sql`${agentRequests.status} IN ('executing', 'executed', 'failed')`,
+        ),
+        proposalsDeclined: counted(sql`${agentRequests.outcome}->>'status' = 'declined'`),
+      })
+      .from(agentRequests)
+      .where(
+        and(
+          inArray(agentRequests.userAgentId, agents),
+          inArray(agentRequests.sessionKey, keys),
+          eq(agentRequests.kind, "proposal"),
+          gte(agentRequests.resolvedAt, since),
+        ),
+      )
+      .groupBy(agentRequests.sessionKey),
+  );
   for (const row of proposals) {
     // Selected by session key: each row has one.
     const entry = row.key ? figures.get(byKey.get(row.key)!) : undefined;
@@ -96,4 +108,4 @@ export async function subscriptionFigures(
     }
   }
   return figures;
-}
+});

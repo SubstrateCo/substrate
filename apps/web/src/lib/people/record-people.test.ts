@@ -18,7 +18,7 @@ test("record choices join current workspace humans by user identity, not email o
       members,
     ),
   ).toEqual([
-    { id: "actor-one", name: "One", email: "same@example.com" },
-    { id: "actor-two", name: "Two", email: "same@example.com" },
+    { id: "actor-one", entityId: "actor-one", name: "One", email: "same@example.com" },
+    { id: "actor-two", entityId: "actor-two", name: "Two", email: "same@example.com" },
   ]);
 });

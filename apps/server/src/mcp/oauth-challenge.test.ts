@@ -1,3 +1,4 @@
+import { allowRateLimiter } from "../shared/rate-limit/test-support";
 import { createExternalMcpRoutes } from "./endpoint";
 import type { ExternalMcpService } from "./service";
 import { expect, test } from "bun:test";
@@ -17,11 +18,13 @@ const refusing = (refusal: "invalid_token" | "insufficient_scope"): ExternalMcpS
 });
 
 const call = (service: ExternalMcpService) =>
-  new Hono().route("/mcp", createExternalMcpRoutes(service)).request(`/mcp/a/${assistantId}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer header.payload.sig" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-  });
+  new Hono()
+    .route("/mcp", createExternalMcpRoutes(service, allowRateLimiter))
+    .request(`/mcp/a/${assistantId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer header.payload.sig" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
 
 test("a valid token without the mcp scope gets 403 and a challenge naming the scope", async () => {
   const response = await call(refusing("insufficient_scope"));

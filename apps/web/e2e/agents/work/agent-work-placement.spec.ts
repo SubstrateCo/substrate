@@ -8,7 +8,7 @@ import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 import { z } from "zod";
 
-test("claiming queued work keeps its header controls until a reply moves it into a thread", async ({
+test("claimed work keeps one accessible control as a reply moves it into a thread", async ({
   account,
   client,
 }) => {
@@ -22,13 +22,21 @@ test("claiming queued work keeps its header controls until a reply moves it into
   });
   const user = await client(account);
   await visit(user, channel.id);
-  const activity = user.page.getByRole("button", { name: "1 agent active", exact: true });
-  await activity.click();
+  const activity = user.page.getByRole("button", { name: "1 working", exact: true });
+  await expect(activity).toHaveCount(0);
   const pending = user.page.getByRole("dialog", {
-    name: "Agents in this conversation",
+    name: "Agents working",
     exact: true,
   });
-  await expect(pending.getByText("Queued", { exact: true })).toBeVisible();
+  const runs = pending.getByRole("list", { name: `Work by ${agent.name}`, exact: true });
+  const run = runs.getByRole("listitem", {
+    name: `${channel.name} › Please check this.`,
+    exact: true,
+  });
+  const expectOneRun = async () => {
+    await expect(runs.getByRole("listitem")).toHaveCount(1);
+    await expect(run.getByRole("button", { name: "Stop run", exact: true })).toBeVisible();
+  };
   const headers = { "x-substrate-installation": agent.installationId };
   const device = { organizationId: account.organizationId, installationId: agent.installationId };
   const claimed = z.object({
@@ -48,13 +56,14 @@ test("claiming queued work keeps its header controls until a reply moves it into
       return !!turn;
     })
     .toBe(true);
-  await expect(pending.getByRole("button", { name: /^Starting/ })).toBeVisible();
+  await activity.click();
+  await expectOneRun();
   const started = await account.request.post(`/api/v1/agent-work/host/turns/${turn!.id}/start`, {
     headers,
     data: { ...device, attempt: turn!.attempt },
   });
   expect(started.ok()).toBe(true);
-  await expect(pending.getByRole("button", { name: /^Working ·/ })).toBeVisible();
+  await expectOneRun();
   const progress = await account.request.post(
     `/api/v1/agent-work/host/turns/${turn!.id}/progress`,
     {
@@ -83,8 +92,8 @@ test("claiming queued work keeps its header controls until a reply moves it into
       to: { conversationId: channel.id, threadId: source.id },
     },
   );
-  // The reply is in the source's thread, so the work leaves the channel's top level.
-  await expect(activity).toHaveCount(0);
+  // Moving work into a thread must not remove or duplicate its workspace control.
+  await expectOneRun();
   await visit(user, channel.id, "/messages", { messageId: source.id });
   await expect(
     user.page
@@ -92,4 +101,6 @@ test("claiming queued work keeps its header controls until a reply moves it into
       .getByRole("article")
       .filter({ hasText: "I checked it." }),
   ).toBeVisible();
+  await activity.click();
+  await expectOneRun();
 });

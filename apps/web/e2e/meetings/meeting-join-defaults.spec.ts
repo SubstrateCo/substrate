@@ -21,7 +21,7 @@ test("an incoming notice opens a preview without joining, and Join publishes aud
   }
   const callerMeeting = await openMeetingWindow(
     caller.page,
-    caller.page.getByRole("button", { name: "Start call", exact: true }),
+    caller.page.getByRole("button", { name: "Start video call", exact: true }),
   );
   const incoming = recipient.page.waitForEvent("popup");
   await callerMeeting.getByRole("button", { name: "Join meeting", exact: true }).click();
@@ -73,7 +73,7 @@ test("workspace management cannot bypass an open meeting's organization switch g
     await visit(user, channel.id);
     const meeting = await openMeetingWindow(
       user.page,
-      user.page.getByRole("button", { name: "Start call", exact: true }),
+      user.page.getByRole("button", { name: "Start video call", exact: true }),
     );
     await meeting.getByRole("button", { name: "Join meeting", exact: true }).click();
     await expect(

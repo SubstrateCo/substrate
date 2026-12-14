@@ -39,5 +39,6 @@ export const CHARACTERS: Record<AvatarBody, BodyCharacter> = {
   egg,
   diamond,
   gear,
+  ghost: { motions: cloud.motions, springs: cloud.springs },
   lumen: {},
 };

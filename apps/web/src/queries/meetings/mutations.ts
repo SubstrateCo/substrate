@@ -1,4 +1,8 @@
-import type { MeetingSnapshot } from "@substrate/contracts/meetings";
+import type {
+  MeetingDurationMinutes,
+  MeetingExtraMinutes,
+  MeetingSnapshot,
+} from "@substrate/contracts/meetings";
 
 import {
   mutationOptions,
@@ -9,6 +13,7 @@ import {
 
 import {
   endMeeting,
+  extendMeeting,
   joinMeeting,
   leaveMeeting,
   removeMeetingParticipant,
@@ -23,6 +28,7 @@ export function meetingMutationOptions(
   conversationId: string,
   threadId?: string,
   callId?: string,
+  durationMinutes?: MeetingDurationMinutes,
 ) {
   const target = { organizationId, conversationId, threadId };
   const queryKey = queryKeys.meeting(organizationId, conversationId, threadId);
@@ -37,7 +43,6 @@ export function meetingMutationOptions(
   ) => {
     const current = captureSnapshot();
     const ringsKey = queryKeys.meetingRingList(organizationId, conversationId);
-    // A recheck may finish while the mutation response waits for media cleanup.
     if (
       current.query !== previous.query ||
       current.dataUpdateCount !== previous.dataUpdateCount ||
@@ -49,7 +54,7 @@ export function meetingMutationOptions(
     return invalidateTargets(client, [{ queryKey: ringsKey }]);
   };
   const join = mutationOptions({
-    mutationFn: () => joinMeeting({ data: { ...target, callId } }),
+    mutationFn: () => joinMeeting({ data: { ...target, callId, durationMinutes } }),
     onSuccess: (result) => writeMeetingSnapshot(client, queryKey, result.snapshot),
   });
   const leave = mutationOptions({
@@ -69,7 +74,12 @@ export function meetingMutationOptions(
     onMutate: captureSnapshot,
     onSuccess: updateSnapshot,
   });
-  return { join, leave, end, remove };
+  const extend = mutationOptions({
+    mutationFn: (data: { callId: string; participantId: string; minutes: MeetingExtraMinutes }) =>
+      extendMeeting({ data: { ...target, ...data } }),
+    onSuccess: (snapshot) => writeMeetingSnapshot(client, queryKey, snapshot),
+  });
+  return { join, leave, end, remove, extend };
 }
 
 export function useMeetingActions(
@@ -77,6 +87,7 @@ export function useMeetingActions(
   conversationId: string,
   threadId?: string,
   callId?: string,
+  durationMinutes?: MeetingDurationMinutes,
 ) {
   const options = meetingMutationOptions(
     useQueryClient(),
@@ -84,11 +95,13 @@ export function useMeetingActions(
     conversationId,
     threadId,
     callId,
+    durationMinutes,
   );
   return {
     join: useMutation(options.join),
     leave: useMutation(options.leave),
     end: useMutation(options.end),
     remove: useMutation(options.remove),
+    extend: useMutation(options.extend),
   };
 }

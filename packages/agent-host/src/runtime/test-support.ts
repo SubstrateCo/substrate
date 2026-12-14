@@ -1,9 +1,5 @@
 import { AgentWorkStore } from "@substrate/client-storage/agent-work";
-import {
-  agentToolProvider,
-  harnessConfiguration,
-  turnContextSchema,
-} from "@substrate/contracts/agent-tools";
+import { agentToolProvider, harnessConfiguration } from "@substrate/contracts/agent-tools";
 import {
   liveTurnStatuses,
   sessionKeys,
@@ -17,6 +13,7 @@ import {
   type TurnInterruption,
 } from "@substrate/contracts/agent-work";
 import type {
+  HostFinishResult,
   HostItem,
   HostSession,
   HostTurn,
@@ -46,7 +43,7 @@ import {
 } from "@substrate/harness-runtime";
 
 import type { AgentWorkServer, CatalogAgent, HostApi, HostFinish } from "../ports.ts";
-import { AgentWorkServerError } from "../server/agent-work-server.ts";
+import { agentWorkFailure } from "./failures.ts";
 import { createAgentWorkRuntime } from "./runtime.ts";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -250,7 +247,7 @@ function fakeControlPlane(clock: () => number) {
     const turn = turns.get(turnId);
     const holds = turn?.leased === true && live(turn) && turn.turn.attempt === attempt;
     if (!turn || !holds)
-      throw new AgentWorkServerError("CONFLICT", "This device no longer runs this turn.");
+      throw agentWorkFailure("CONFLICT", "This device no longer runs this turn.");
     return turn;
   }
 
@@ -281,7 +278,7 @@ function fakeControlPlane(clock: () => number) {
     const consumed = new Set(input.consumedItemIds ?? []);
     const queued = new Set(input.stillQueuedItemIds ?? []);
     const keep = input.status === "needs_attention";
-    const settled: Record<"consumed" | "requeued" | "uncertain", string[]> = {
+    const settled: Omit<HostFinishResult, "status"> = {
       consumed: [],
       requeued: [],
       uncertain: [],
@@ -321,6 +318,10 @@ function fakeControlPlane(clock: () => number) {
       input: HostReconcileInput["turns"][number],
     ): Promise<HostSteerResult>;
   } = {
+    async quota(_organization, input) {
+      reachable();
+      calls.push({ method: "quota", body: input });
+    },
     async submitReflect(_organization, input) {
       reachable();
       calls.push({ method: "submitReflect", body: input });
@@ -476,8 +477,7 @@ function fakeControlPlane(clock: () => number) {
       }
       if (turn.turn.attempt !== input.attempt) return;
       const entry = turn.items.find((candidate) => candidate.id === receipt.id);
-      if (!entry)
-        throw new AgentWorkServerError("FORBIDDEN", "Input no longer belongs to this turn.");
+      if (!entry) throw agentWorkFailure("FORBIDDEN", "Input no longer belongs to this turn.");
       if (receipt.result === "undelivered") {
         turn.items.splice(turn.items.indexOf(entry), 1);
         entry.status = "pending";
@@ -636,8 +636,13 @@ export async function runtimeFixture(
   const changes: AgentWorkChange[] = [];
   const stillQueued: string[] = [];
   const capabilities = { ...noCapabilities, ...options.capabilities };
-  const timers: { at: number; callback: () => void; cleared: boolean }[] = [];
-  const intervals = new Map<number, () => void>();
+  const timers: {
+    at: number;
+    callback: () => void;
+    cleared: boolean;
+    source: "native" | "runtime";
+  }[] = [];
+  const intervals = new Set<{ milliseconds: number; callback: () => void }>();
   const catalog: CatalogAgent[] = options.agents ?? [
     {
       id: agentId,
@@ -704,8 +709,12 @@ export async function runtimeFixture(
     requestStatus: async () => ({ status: "pending", outcome: null }),
   };
 
-  function later(callback: () => void, milliseconds: number) {
-    const timer = { at: now + milliseconds, callback, cleared: false };
+  function later(
+    callback: () => void,
+    milliseconds: number,
+    source: (typeof timers)[number]["source"] = "native",
+  ) {
+    const timer = { at: now + milliseconds, callback, cleared: false, source };
     timers.push(timer);
     return () => {
       timer.cleared = true;
@@ -746,12 +755,13 @@ export async function runtimeFixture(
     runtime.onHarnessEvent(event);
   }
 
+  const tools = agentToolProvider({ local: (request) => runtime.handleLocalTool(request) });
   async function startHost() {
     host = await createHarnessHost({
       accountDirectory,
       connect,
       clock: { now: () => now, later },
-      tools: agentToolProvider({ local: (request) => runtime.handleLocalTool(request) }),
+      tools,
     });
     unsubscribe = host.subscribe(deliver);
     await host.configure(
@@ -814,7 +824,7 @@ export async function runtimeFixture(
         organizationId,
         store,
         server,
-        transportAvailable: options.transportAvailable,
+        transportAvailable: options.transportAvailable ?? (() => true),
         host: control.api,
         harness: {
           synchronize: async () => {
@@ -851,10 +861,13 @@ export async function runtimeFixture(
           changes.push(change);
         },
         every(callback, milliseconds) {
-          intervals.set(milliseconds, callback);
-          return () => intervals.delete(milliseconds);
+          const interval = { milliseconds, callback };
+          intervals.add(interval);
+          return () => {
+            intervals.delete(interval);
+          };
         },
-        later,
+        later: (callback, milliseconds) => later(callback, milliseconds, "runtime"),
         realtimeLive: () => realtime.live,
       },
     );
@@ -884,22 +897,25 @@ export async function runtimeFixture(
     userAgentId?: string;
     conversationId?: string;
     threadId?: string;
+    dmReplyTo?: { conversationId: string; messageId: string };
     body?: string;
     visible?: boolean;
   }
 
   function ownerItem(input: OwnerMessageInput = {}) {
     const messageId = crypto.randomUUID();
-    const conversationId = input.conversationId ?? crypto.randomUUID();
+    const conversationId =
+      input.dmReplyTo?.conversationId ?? input.conversationId ?? crypto.randomUUID();
+    const threadId = input.dmReplyTo?.messageId ?? input.threadId ?? null;
     const owner = input.threadId
       ? control.session("thread", input.threadId, input.userAgentId)
-      : control.session("dm", conversationId, input.userAgentId);
-    if (input.threadId && owner.origin) owner.origin.conversationId = conversationId;
+      : control.session("dm", threadId ?? messageId, input.userAgentId);
+    owner.origin = { conversationId, threadId: threadId ?? messageId };
     if (input.visible !== false)
       messages.set(messageId, {
         id: messageId,
         conversationId,
-        threadId: input.threadId ?? null,
+        threadId,
         conversationName: "Owner",
         conversationKind: input.threadId ? "channel" : "dm",
         author: { actorId: "owner-actor", name: "Owner", kind: "owner" },
@@ -910,7 +926,7 @@ export async function runtimeFixture(
       source: "owner_message",
       messageId,
       conversationId,
-      threadId: input.threadId ?? null,
+      threadId,
     });
     return { item: entry, session: owner, messageId, conversationId };
   }
@@ -923,8 +939,38 @@ export async function runtimeFixture(
     return matching.at(-1)!;
   }
 
+  async function reply(turnId: string, to?: { conversationId: string; threadId: string | null }) {
+    const { session } = control.turns.get(turnId)!;
+    const place = to ?? session.destination ?? session.origin!;
+    const { attempt } = tools.bind(turnCommand(turnId).context, turnId);
+    await runtime.observeToolCall(
+      {
+        tool: "reply",
+        organizationId,
+        agentId: session.userAgentId,
+        turn: { turnId, attempt },
+        input: { requestId: crypto.randomUUID(), body: "Done", ...(to && { to }) },
+      },
+      {
+        success: true,
+        data: {
+          messageId: crypto.randomUUID(),
+          conversationId: place.conversationId,
+          threadId: place.threadId,
+          questionId: null,
+          createdAt: iso(now),
+        },
+      },
+    );
+  }
+
   return {
     store,
+    reply,
+    async completeWithReply(turnId: string) {
+      await reply(turnId);
+      await this.emit(turnId, { type: "turn.completed", result: { status: "completed" } });
+    },
     /** The local store statements an operation runs, BEGIN and COMMIT included. */
     async storeStatements<T>(operation: () => Promise<T>) {
       await settle();
@@ -943,7 +989,7 @@ export async function runtimeFixture(
      */
     async restart() {
       await settle();
-      runtime.dispose();
+      await runtime.dispose();
       unsubscribe();
       workerSessions.exited();
       open.clear();
@@ -961,9 +1007,13 @@ export async function runtimeFixture(
     toolEndpoint: (sessionId: string) => open.get(sessionId)?.context.lease?.endpoint,
     synchronizations,
     async tick() {
-      intervals.get(30_000)?.();
+      for (const interval of intervals) if (interval.milliseconds === 30_000) interval.callback();
       await settle();
     },
+    scheduled: () => ({
+      intervals: intervals.size,
+      timers: timers.filter((timer) => !timer.cleared && timer.source === "runtime").length,
+    }),
     closedOrganizations,
     realtime,
     requestPosts,
@@ -1004,7 +1054,7 @@ export async function runtimeFixture(
     turns: () =>
       commands.flatMap((command) =>
         command.type === "turn"
-          ? [{ ...command, context: turnContextSchema.parse(command.context) }]
+          ? [{ ...command, context: tools.bind(command.context, command.turnId) }]
           : [],
       ),
     turnCommand,
@@ -1045,7 +1095,7 @@ export async function runtimeFixture(
     async close() {
       await settle();
       unsubscribe();
-      runtime.dispose();
+      await runtime.dispose();
       await host.dispose().catch(() => {});
       store.close();
       await rm(accountDirectory, { recursive: true, force: true });

@@ -1,6 +1,8 @@
 import { outboxClaimLimit, type OutboxBatch } from "@substrate/database/trusted";
 
-import { createWakeLoop, systemTimers, type Timers } from "../../../shared/wake-loop";
+import { BackgroundWorkError } from "../../../shared/background-work-error";
+import { createWakeLoop } from "../../../shared/wake-loop";
+import { Clock, Effect } from "effect";
 
 /**
  * Finds batches that no publish failure announced: a crash, or another instance's failure. Clients
@@ -13,19 +15,19 @@ const outboxRetryMs = 11_000;
 interface Dependencies {
   claim: () => Promise<OutboxBatch[]>;
   send: (message: string) => Promise<void>;
-  finish: (id: string) => Promise<void>;
+  /** Queues the batched outbox delete. Does not wait for it. */
+  finish: (id: string) => void;
   reportFailure: (message: string) => void;
 }
 
-export function createOutboxRelay(
+export const createOutboxRelay = Effect.fn("createOutboxRelay")(function* (
   dependencies: Dependencies,
   {
     claimLimit = outboxClaimLimit,
     maxRounds = 50,
-    timers = systemTimers,
-  }: { claimLimit?: number; maxRounds?: number; timers?: Timers } = {},
+  }: { claimLimit?: number; maxRounds?: number } = {},
 ) {
-  let running: Promise<void> | undefined;
+  const clock = yield* Clock.Clock;
   async function flush() {
     for (let round = 0; round < maxRounds; round++) {
       const batches = await dependencies.claim();
@@ -36,24 +38,26 @@ export function createOutboxRelay(
           dependencies.reportFailure("Realtime relay could not publish; it will retry.");
           return;
         }
-        await dependencies.finish(batch.id);
+        dependencies.finish(batch.id);
       }
       if (batches.length < claimLimit) return;
     }
   }
-  function trigger() {
-    running ??= flush()
-      .catch(() => dependencies.reportFailure("Realtime relay is unavailable; it will retry."))
-      .finally(() => {
-        running = undefined;
-      });
-    return running;
-  }
-  const loop = createWakeLoop(trigger, { backstopMs: outboxBackstopMs, timers });
+  const loop = yield* createWakeLoop(
+    Effect.tryPromise({
+      try: flush,
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    }),
+    {
+      backstopMs: outboxBackstopMs,
+      reportFailure: () =>
+        dependencies.reportFailure("Realtime relay is unavailable; it will retry."),
+    },
+  );
   return {
-    trigger,
+    trigger: loop.wake().pipe(Effect.andThen(loop.idle)),
+    idle: loop.idle,
     /** Called after a publish failure: the relay runs once the stored batch is due. */
-    retry: () => loop.wake(timers.now() + outboxRetryMs),
-    start: () => loop.start(),
+    retry: Effect.suspend(() => loop.wake(clock.currentTimeMillisUnsafe() + outboxRetryMs)),
   };
-}
+});

@@ -28,7 +28,6 @@ test("operator session reads bypass a warmed cache and observe revocation immedi
 
 function setup(session = sessionFixture()) {
   let now = Date.parse("2026-01-01T00:00:00Z");
-  // Each lookup returns a new object, so a kept session is recognised by identity.
   const getSession = mock(async () => structuredClone(session));
   const sessions = cacheSessions(
     { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
@@ -42,7 +41,7 @@ test("a burst of requests with one session cookie reads the session once", async
   const { getSession, read } = setup();
   const [first, second] = await Promise.all([read(), read()]);
   expect(await read()).toBe(first);
-  expect(second).toEqual(sessionFixture());
+  expect(second).toBe(first);
   expect(getSession).toHaveBeenCalledTimes(1);
 });
 
@@ -64,7 +63,6 @@ test("an old cookie snapshot cannot refill the switched workspace's session cach
   const read = (cookie: string) => sessions.api.getSession({ headers: headers(cookie), query });
   await read(oldCookie);
   sessions.forget({ userId: "user-1" });
-  // A request from the old document arrives after the switch invalidates the session.
   await read(oldCookie);
   const [first, second] = await Promise.all([read(newCookie), read(newCookie)]);
   expect(first?.session.activeOrganizationId).toBe("new-workspace");
@@ -72,6 +70,32 @@ test("an old cookie snapshot cannot refill the switched workspace's session cach
   expect(await read(newCookie)).toBe(first);
   expect(getSession).toHaveBeenCalledTimes(3);
 });
+
+test.each([{ userId: "other-user" }, { organizationId: "other-organization" }])(
+  "filtered invalidation drops unresolved sessions even for an unrelated filter: %j",
+  async (filter) => {
+    const pending = Promise.withResolvers<ReturnType<typeof sessionFixture>>();
+    const replacement = sessionFixture();
+    replacement.session.activeOrganizationId = "new-workspace";
+    let lookups = 0;
+    const getSession = mock(() => {
+      lookups += 1;
+      return lookups === 1 ? pending.promise : Promise.resolve(replacement);
+    });
+    const sessions = cacheSessions(
+      { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+      { ttlMs: 60_000, now: () => Date.parse("2026-01-01T00:00:00Z") },
+    );
+    const read = () => sessions.api.getSession({ headers: headers(), query });
+    const stale = read();
+    sessions.forget(filter);
+    expect(await read()).toBe(replacement);
+    pending.resolve(sessionFixture());
+    expect((await stale)?.session.activeOrganizationId).toBe("organization-1");
+    expect(await read()).toBe(replacement);
+    expect(getSession).toHaveBeenCalledTimes(2);
+  },
+);
 
 test("a cached session is read again after the cache time or the session's expiry", async () => {
   const { getSession, read, advance } = setup();
@@ -138,10 +162,8 @@ test("access and profile hints that do not name the person keep every cached ses
       { domain: "access", audience: realtimeKeys.actor("organization-1", "actor-1") },
       { domain: "access", audience: realtimeKeys.entity("organization-1", "project-1") },
       { domain: "tasks", audience: realtimeKeys.organization("organization-1") },
-      // A person's rename also names the person; these only refresh labels.
       { domain: "profile", audience: realtimeKeys.organization("organization-1") },
       { domain: "profile", audience: realtimeKeys.conversation("conversation-1") },
-      // An invitation changes nobody's membership until it is accepted.
       {
         domain: "organization",
         scope: "invitations",
@@ -155,21 +177,22 @@ test("access and profile hints that do not name the person keep every cached ses
   expect(changed).toBe(false);
   expect(forget).not.toHaveBeenCalled();
   expect(getSession).toHaveBeenCalledTimes(1);
-  // Membership changes name the person, and an organization change may be its deletion.
   changesWorkspace(
     [
       { domain: "access", audience: realtimeKeys.user("user-1") },
+      { domain: "profile", audience: realtimeKeys.user("user-1") },
       { domain: "organization", audience: realtimeKeys.organization("organization-1") },
     ],
     forget,
   );
   expect(forget.mock.calls).toEqual([
     [{ userId: "user-1" }],
+    [{ userId: "user-1" }],
     [{ organizationId: "organization-1" }],
   ]);
 });
 
-test("an expired session is never served from the cache, so pruning expired rows cannot leave a stale entry", async () => {
+test("an expired session is read again instead of being served from the cache", async () => {
   const expired = sessionFixture();
   expired.session.expiresAt = new Date(Date.now() - 2 * 24 * 60 * 60_000);
   const getSession = mock(async () => structuredClone(expired));
@@ -179,7 +202,6 @@ test("an expired session is never served from the cache, so pruning expired rows
   );
   const read = () => sessions.api.getSession({ headers: headers(), query });
   const first = await read();
-  // Each read asks Better Auth again, which has deleted or will delete the row.
   expect(await read()).not.toBe(first);
   expect(getSession).toHaveBeenCalledTimes(2);
 });
@@ -212,13 +234,14 @@ test("a missing, failed or mismatched session is never kept", async () => {
   expect(await failing.api.getSession({ headers: headers(), query })).toEqual(sessionFixture());
   expect(flaky).toHaveBeenCalledTimes(2);
 
-  // A cookie that does not name the session Better Auth read is not a cache key for it.
   const { getSession, read } = setup();
-  await read("better-auth.session_token=other-token.signature");
-  await read("better-auth.session_token=other-token.signature");
+  const mismatched = [
+    await read("better-auth.session_token=other-token.signature"),
+    await read("better-auth.session_token=other-token.signature"),
+  ];
+  expect(mismatched).toEqual([sessionFixture(), sessionFixture()]);
   expect(getSession).toHaveBeenCalledTimes(2);
-  // Without a session cookie nothing is cached.
-  await read("unrelated=1");
-  await read("unrelated=1");
+  const cookieless = [await read("unrelated=1"), await read("unrelated=1")];
+  expect(cookieless).toEqual([sessionFixture(), sessionFixture()]);
   expect(getSession).toHaveBeenCalledTimes(4);
 });

@@ -2,7 +2,7 @@ import { QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { createRealtimeHealth } from "./health";
-import { createRealtimeStaleTime } from "./stale-time";
+import { createRealtimeStaleTime, realtimeGcTime } from "./stale-time";
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 
 afterEach(() => {
@@ -34,6 +34,7 @@ const covered = [
   queryKeys.conversationList("org", "conversation"),
   queryKeys.messageUnread("org"),
   queryKeys.messages("org", "conversation"),
+  queryKeys.discussionPreview("org", "conversation"),
   queryKeys.conversationLinks("org", "conversation"),
   queryKeys.projects("org"),
   queryKeys.project("org", "project"),
@@ -43,7 +44,6 @@ const covered = [
   queryKeys.recordDiscussion("org", "record"),
   queryKeys.organizationSummary("org"),
   queryKeys.organizationApps("org", "user"),
-  // Proven in packages/database features/interfaces/coverage.test.ts and tables/coverage.test.ts.
   [...queryKeys.interfaces("org"), "list"],
   [...queryKeys.interfaces("org"), "interface", "interface"],
   [...queryKeys.interfaces("org"), "people", "interface"],
@@ -52,7 +52,6 @@ const covered = [
   [...queryKeys.tables("org"), "people", "table"],
   [...queryKeys.tables("org"), "rows", { tableId: "table" }],
   [...queryKeys.tables("org"), "row", "row"],
-  // Proven in features/crm, features/contacts and files/library coverage tests.
   [...queryKeys.crm("org"), "deals", "list"],
   queryKeys.crmRecord("org", "deals", "deal"),
   queryKeys.crmPipeline("org"),
@@ -98,5 +97,13 @@ describe("realtime stale time", () => {
 
   test("a hint's invalidation still makes a covered query read again while live", async () => {
     expect(await revisitReads(queryKeys.messageUnread("org"), true, true)).toBe(1);
+    expect(await revisitReads(queryKeys.discussionPreview("org", "conversation"), true, true)).toBe(
+      1,
+    );
+  });
+
+  test("discussion previews retain the normal short message-history lifetime", () => {
+    expect(realtimeGcTime(queryKeys.discussionPreview("org", "conversation"))).toBeUndefined();
+    expect(realtimeGcTime(queryKeys.messages("org", "conversation"))).toBeUndefined();
   });
 });

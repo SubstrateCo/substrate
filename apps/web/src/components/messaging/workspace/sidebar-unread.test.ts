@@ -17,7 +17,6 @@ const unread = (counts: Record<string, number>) =>
 
 test("a new message in one conversation gives one sidebar row a new object, not all of them", () => {
   const before = withUnreadCounts(conversations, unread({ c1: 2, c7: 1 }));
-  // Every refetch of the counts returns new row objects; only c7's counts changed.
   const after = withUnreadCounts(conversations, unread({ c1: 2, c7: 2 }));
   const changed = after.filter((row, index) => row !== before[index]);
   expect(changed.map((row) => row.id)).toEqual(["c7"]);

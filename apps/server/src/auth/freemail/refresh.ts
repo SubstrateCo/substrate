@@ -1,4 +1,6 @@
-import { createWakeLoop, type Timers } from "../../shared/wake-loop";
+import { BackgroundWorkError } from "../../shared/background-work-error";
+import { createWakeLoop } from "../../shared/wake-loop";
+import { Clock, Effect } from "effect";
 import { z } from "zod";
 
 const hour = 60 * 60_000;
@@ -52,50 +54,73 @@ async function readList(response: Response) {
   }
 }
 
-export function createFreemailRefresh(deps: {
+export const createFreemailRefresh = Effect.fn("createFreemailRefresh")(function* (deps: {
   store: FreemailStore;
   replace: (domains: string[]) => void;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
-  timers?: Timers;
   reportFailure: () => void;
 }) {
-  const now = () => deps.timers?.now() ?? Date.now();
+  const clock = yield* Clock.Clock;
+  const now = () => clock.currentTimeMillisUnsafe();
   const request = deps.fetch ?? fetch;
   let nextAttemptAt = 0;
-  return createWakeLoop(
-    async () => {
+  return yield* createWakeLoop(
+    Effect.gen(function* () {
       if (nextAttemptAt > now()) return nextAttemptAt;
       nextAttemptAt = now() + retryMs;
-      try {
-        const stored = await deps.store.read();
-        if (stored) deps.replace(stored.domains);
-        const expiresAt = stored?.fetchedAt ? stored.fetchedAt.getTime() + 24 * hour : 0;
-        if (expiresAt > now()) return (nextAttemptAt = expiresAt);
-        const response = await request("https://freemails.asteroid.ai/v1/domains", {
-          signal: AbortSignal.timeout(15_000),
-          redirect: "error",
-          headers: { Accept: "application/json" },
+      const expiresAt = yield* Effect.tryPromise({
+        try: async () => {
+          const stored = await deps.store.read();
+          if (stored) deps.replace(stored.domains);
+          return stored?.fetchedAt ? stored.fetchedAt.getTime() + 24 * hour : 0;
+        },
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      });
+      if (expiresAt > now()) return (nextAttemptAt = expiresAt);
+      const parsed = yield* Effect.tryPromise({
+        try: async (signal) => {
+          const response = await request("https://freemails.asteroid.ai/v1/domains", {
+            signal,
+            redirect: "error",
+            headers: { Accept: "application/json" },
+          });
+          if (!response.ok) {
+            nextAttemptAt = retryAt(response.headers.get("Retry-After"), now());
+            await response.body?.cancel();
+            deps.reportFailure();
+            return;
+          }
+          return readList(response);
+        },
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      }).pipe(
+        // Only network I/O is interruptible; the wake loop still drains persistence.
+        Effect.interruptible,
+        Effect.timeout(15_000),
+      );
+      if (parsed) {
+        yield* Effect.tryPromise({
+          try: async () => {
+            const fetchedAt = new Date(now());
+            await deps.store.save(parsed.domains, fetchedAt);
+            deps.replace(parsed.domains);
+            nextAttemptAt = fetchedAt.getTime() + 24 * hour;
+          },
+          catch: (cause) => new BackgroundWorkError({ cause }),
         });
-        if (!response.ok) {
-          nextAttemptAt = retryAt(response.headers.get("Retry-After"), now());
-          await response.body?.cancel();
-          deps.reportFailure();
-        } else {
-          const parsed = await readList(response);
-          const fetchedAt = new Date(now());
-          await deps.store.save(parsed.domains, fetchedAt);
-          deps.replace(parsed.domains);
-          nextAttemptAt = fetchedAt.getTime() + 24 * hour;
-        }
-      } catch {
-        deps.reportFailure();
       }
       return nextAttemptAt;
-    },
+    }).pipe(
+      Effect.catch(() =>
+        Effect.sync(() => {
+          deps.reportFailure();
+          return nextAttemptAt;
+        }),
+      ),
+    ),
     {
       backstopMs: 24 * hour,
-      timers: deps.timers,
       reportFailure: deps.reportFailure,
     },
   );
-}
+});

@@ -26,8 +26,6 @@ export function SegmentedControl<T extends string>({
     <ToggleGroup
       type="single"
       variant="segmented"
-      size="sm"
-      spacing={0.5}
       aria-label={label}
       value={value}
       disabled={disabled}

@@ -26,13 +26,17 @@ test("profile memory joins the epoch prefix only when there are entries", () => 
   ).toContain("- (private) A preference. [private]");
 });
 
+test("a fresh policy fits in 15,000 characters", () => {
+  expect(runtimePolicy.length).toBeLessThanOrEqual(15000);
+});
+
 test("the policy text changes only together with POLICY_VERSION", () => {
   expect({
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 40,
-    hash: "63c54651897f448366f34ce1da8a536a0f70659804cd0ad9e260408a8390bcfc",
+    version: 54,
+    hash: "3f8403a75afbf04689c5ac33579db41eafda84db0ce5c5e67a430ed995e745de",
   });
 });
 
@@ -58,6 +62,13 @@ test("a session reads each update it missed once, oldest first", () => {
     ),
   );
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
+});
+
+test("existing watches receive both the follow-up routing exception and the report default", () => {
+  const update = policyChangesSince(51)[0]!;
+  expect(update).toContain("reply once in the triggering thread");
+  expect(update).toContain("reply.to.threadId");
+  expect(update).toContain("reports once to the saved destination without to");
 });
 
 test("open sessions receive the complete hybrid tool rules", () => {

@@ -65,6 +65,7 @@ type RingContext = {
   endpoints: (typeof meetingEndpoints.$inferSelect)[];
 };
 type PreloadedRingContext = Omit<RingContext, "members"> & { members?: RingContext["members"] };
+type RingMembers = Pick<RingContext, "call" | "members">;
 
 async function ringContext(db: DatabaseExecutor, ring: Ring, preloaded?: PreloadedRingContext) {
   const call =
@@ -257,10 +258,9 @@ function meetingRingRepository(
     tx: DatabaseExecutor,
     rings: Ring[],
     actorId: string,
-    preloaded?: Map<string, Pick<RingContext, "call" | "members">>,
+    preloaded?: Map<string, RingMembers>,
   ): Promise<MeetingRing[]> {
-    const contexts = new Map<string, Pick<RingContext, "call" | "members">>(preloaded);
-    // Load visibility after reconciliation unless the caller already resolved it in this transaction.
+    const contexts = new Map<string, RingMembers>(preloaded);
     for (const callId of new Set(rings.map((ring) => ring.callId))) {
       if (contexts.has(callId)) continue;
       const [call] = await tx.select().from(meetingCalls).where(eq(meetingCalls.id, callId));
@@ -366,7 +366,6 @@ function meetingRingRepository(
           )
         )
           throw new ConflictError("This participant cannot be rung in this meeting.");
-        // The call claim fences endpoint writes, but an unjoined target can lose membership.
         await reconcileMeetingRings(tx, call.id, { call, endpoints });
         const [inserted] = await tx
           .insert(meetingRings)
@@ -418,7 +417,7 @@ function meetingRingRepository(
           );
         if (!rings.length) return { rings: [] };
         const byCall = new Map<string, RingContext | undefined>();
-        const visibleByCall = new Map<string, Pick<RingContext, "call" | "members">>();
+        const visibleByCall = new Map<string, RingMembers>();
         const result: Ring[] = [];
         for (const ring of rings) {
           let context: RingContext | undefined;
@@ -486,7 +485,6 @@ function meetingRingRepository(
         if (!candidate) throw new AccessDeniedError();
         const call = await claimCall(tx, candidate);
         const currentRing = await owned(tx, input.ringId, actorId, "target");
-        // A ring that is no longer pending still names its caller.
         const members = call.conversationId
           ? await meetingMembers(tx, call.conversationId, {
               actorIds: [actorId, currentRing.callerActorEntityId],
@@ -522,7 +520,6 @@ function meetingRingRepository(
         const actorId = await actor(tx);
         const ring = await owned(tx, input.ringId, actorId, "caller");
         const current = await reconcileRing(tx, ring);
-        // Cancellation remains possible after channel access has been revoked; return no metadata.
         if (current.state === "pending") {
           const [updated] = await tx
             .update(meetingRings)

@@ -2,7 +2,7 @@ import type { PictureKind } from "@substrate/contracts/files/pictures";
 
 import { useState } from "react";
 
-import type { CropArea } from "./crop-image";
+import type { CropArea, CropMode } from "./crop-image";
 import { ImageCropControls } from "./image-crop-controls";
 import { ImageCropper } from "./image-cropper";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -40,7 +40,7 @@ export interface PictureUploadContext {
   onCommit: () => void;
 }
 
-function cropDescription(kind: ImageCropDialogProps["kind"], mode: "fit" | "fill") {
+function cropDescription(kind: ImageCropDialogProps["kind"], mode: CropMode) {
   if (kind === "avatar")
     return "Drag or use the arrow keys to position it. People see it in a circle.";
   if (kind === "project-icon")
@@ -63,7 +63,7 @@ export function ImageCropDialog({
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
-  const [mode, setMode] = useState<"fit" | "fill">(kind === "organization-logo" ? "fit" : "fill");
+  const [mode, setMode] = useState<CropMode>(kind === "organization-logo" ? "fit" : "fill");
   const [area, setArea] = useState<CropArea | null>(null);
   const [mediaFailed, setMediaFailed] = useState(false);
   const upload = usePictureUpload({

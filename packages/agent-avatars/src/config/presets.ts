@@ -18,6 +18,7 @@ export const BODIES = [
   "egg",
   "diamond",
   "gear",
+  "ghost",
 ] as const;
 export type AvatarBody = (typeof BODIES)[number];
 export const AVAILABLE_BODIES = BODIES.filter((body) => body !== "lumen");
@@ -45,6 +46,7 @@ export const BODY_EYES: Record<AvatarBody, EyeStyle> = {
   egg: "round",
   diamond: "square",
   gear: "round",
+  ghost: "tall",
 };
 
 export const FILLS = ["gradient", "solid"] as const;

@@ -111,7 +111,6 @@ test("a heartbeat rejected after finish consumes the lease does not discard the 
     return heartbeat.promise;
   };
   f.client.finish = () => transcript.promise;
-  // The lease renews every 3 s; fake timers run the first renewal at once.
   jest.useFakeTimers();
   try {
     await f.service.start("message");

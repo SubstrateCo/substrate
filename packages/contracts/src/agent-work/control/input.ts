@@ -1,20 +1,45 @@
+import { harnessKinds } from "../../harness-runtime/kinds.ts";
+import { quotaFailureSchema, quotaSnapshotSchema } from "../../harness-runtime/quota.ts";
 import { organizationId } from "../../workspace.ts";
-import { turnAttentionReasons, turnInterruptions, turnOutcomes } from "../sessions/turns.ts";
+import {
+  turnAttentionReasons,
+  turnInterruptions,
+  turnOutcomes,
+  turnProgressStates,
+} from "../sessions/turns.ts";
 import { agentActivityMaxLength } from "../status.ts";
 import { turnSourceMessageSchema, turnUsageSchema } from "./turns.ts";
 import { z } from "zod";
 
 const id = z.uuid();
 const device = { organizationId, installationId: id };
+/** Host command data without the device fields supplied separately by the caller's scope. */
+export type HostCommandBody<T> = Omit<T, keyof typeof device>;
 const attempt = z.number().int().min(1).max(1000);
 const itemIds = (max: number) => z.array(id).max(max).default([]);
 const decidedRequestIds = z.array(id).max(100).optional();
+export const hostQuotaInput = z.strictObject({
+  ...device,
+  userAgentId: id,
+  harness: z.enum(harnessKinds),
+  connectionId: id,
+  snapshot: quotaSnapshotSchema.nullable(),
+  receivedAt: z.iso.datetime({ offset: true }),
+});
+export type HostQuotaInput = z.output<typeof hostQuotaInput>;
+export const memoryScopeRef = z.strictObject({
+  userAgentId: id,
+  kind: z.enum(["routine", "subscription"]),
+  id,
+});
 
 /** POST /host/reconcile: execution facts, then the server's next work decisions. */
 export const hostReconcileInput = z.strictObject({
   ...device,
   /** Folders still in use locally, including attempts the server may have ended. */
   busySessionIds: z.array(z.string().min(1).max(200)).max(20).default([]),
+  /** Local memory scopes to check against server-owned records. No memory text leaves the host. */
+  memoryScopes: z.array(memoryScopeRef).max(1000).optional(),
   turns: z
     .array(
       z.strictObject({
@@ -45,7 +70,7 @@ export const hostProgressInput = z.strictObject({
   ...device,
   attempt,
   /** waiting: the turn waits for the owner. running: it runs again. */
-  state: z.enum(["running", "waiting"]).optional(),
+  state: z.enum(turnProgressStates).optional(),
   activity: z.string().max(agentActivityMaxLength).nullable().optional(),
   usage: turnUsageSchema.optional(),
   /** The turn's visible source messages, for placement. Recorded once, before the turn runs. */
@@ -63,6 +88,7 @@ export const hostFinishInput = z.strictObject({
   status: z.enum(["completed", "cancelled", "interrupted", "needs_attention", "failed"]),
   outcome: z.enum(turnOutcomes).nullable().default(null),
   error: z.string().max(2000).nullable().default(null),
+  quotaFailure: quotaFailureSchema.nullable().optional(),
   attentionReason: z.enum(turnAttentionReasons).nullable().default(null),
   /** Who ended the turn early, when it ended early. */
   interruption: z.enum(turnInterruptions).nullable().default(null),

@@ -10,13 +10,11 @@ test("a library write refreshes the library and the records it touched, not the 
     [...queryKeys.fileLibrary("org"), "list", {}],
     [...queryKeys.fileLibrary("org"), "record", "file"],
     [...queryKeys.fileLibrary("org"), "access", "folder"],
-    // The renamed file's own views, and the task it is attached to.
     queryKeys.related("org", "file"),
     queryKeys.activity("org", "file"),
     queryKeys.recordAttachments("org", "task"),
   ];
   const quiet: QueryKey[] = [
-    // Previews never change; other records' views do not show this file.
     [...queryKeys.fileLibrary("org"), "preview", "file"],
     queryKeys.recordAttachments("org", "other-task"),
     queryKeys.related("org", "other-task"),
@@ -42,7 +40,6 @@ test("a library write refreshes the library and the records it touched, not the 
   });
   try {
     await invalidateFileLibrary(client, "org", { recordIds: ["file", "task"] });
-    // Before: every record's attachments, related and activity views were read again.
     expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0), 0]);
     expect(client.getQueryState(search)?.isInvalidated).toBe(true);
   } finally {
@@ -50,3 +47,26 @@ test("a library write refreshes the library and the records it touched, not the 
     client.clear();
   }
 });
+
+for (const messageId of [undefined, "source-message"]) {
+  test(`a library write ${messageId ? "saved from a message refreshes its source page" : "without a source leaves existing record context alone"}`, async () => {
+    const client = new QueryClient();
+    const library = [...queryKeys.fileLibrary("org"), "list", {}];
+    const source = queryKeys.messagePage("org", "conversation", ["source-message"]);
+    const unrelated = [
+      queryKeys.messagePage("org", "conversation", ["other-message"]),
+      queryKeys.related("org", "existing-record"),
+      queryKeys.activity("org", "existing-record"),
+      queryKeys.recordAttachments("org", "existing-record"),
+    ];
+    for (const key of [library, source, ...unrelated]) client.setQueryData(key, []);
+    try {
+      await invalidateFileLibrary(client, "org", { messageId });
+      expect(client.getQueryState(library)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(source)?.isInvalidated).toBe(!!messageId);
+      for (const key of unrelated) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      client.clear();
+    }
+  });
+}

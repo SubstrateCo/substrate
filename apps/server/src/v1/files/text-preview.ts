@@ -1,0 +1,16 @@
+import type { ObjectStorage } from "../../storage/types";
+
+const previewCharacters = 100_000;
+// Three bytes per UTF-16 code unit, plus room for a cut UTF-8 sequence.
+const previewBytes = previewCharacters * 3 + 3;
+
+export async function textPreview(storage: ObjectStorage, objectKey: string) {
+  const head = await storage.readHead(objectKey, previewBytes);
+  const whole = head.bytes.length >= head.size;
+  const text = new TextDecoder().decode(head.bytes, { stream: !whole });
+  return {
+    text: text.slice(0, previewCharacters),
+    truncated: !whole || text.length > previewCharacters,
+    image: false,
+  };
+}

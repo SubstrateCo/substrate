@@ -43,7 +43,6 @@ test("the reading anchor is the row the old scan chose, at every scroll position
     { top: total / 2 + 7, bottom: total / 2 + 807 },
     { top: total - 300, bottom: total + 500 },
     { top: total + 10, bottom: total + 810 },
-    // A viewport shorter than the row under it: the clipped row holds the position.
     { top: 41, bottom: 45 },
   ];
   for (const viewport of viewports)
@@ -60,4 +59,25 @@ test("a scroll event halfway down 1,000 messages reads about 20 row bounds, not 
   readAnchor(viewport, () => list, null, anywhere);
   expect(before).toBeGreaterThan(490);
   expect(reads).toBeLessThanOrEqual(20);
+});
+
+test("a viewport containing only history placeholders anchors to the first real message below it", () => {
+  const shown = rows([800, 100]).slice(1);
+  expect(readAnchor({ top: 100, bottom: 300 }, () => shown, null, anywhere)).toEqual({
+    node: shown[0]!,
+    top: 700,
+  });
+});
+
+test("a replaced history window cannot reuse a detached reading anchor", () => {
+  const old = rows([100])[0]!;
+  const replacement = rows([40, 100]);
+  expect(
+    readAnchor(
+      { top: 0, bottom: 80 },
+      () => replacement,
+      { node: old, top: 0 },
+      (row) => replacement.includes(row),
+    ),
+  ).toEqual({ node: replacement[0]!, top: 0 });
 });

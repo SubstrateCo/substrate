@@ -15,13 +15,11 @@ test("calendar work is next due at the earliest claimable sync, after its lease"
   const due = new Date(now.getTime() + 60_000);
   await f.db.update(calendars).set({ nextSyncAt: due });
   expect(await nextCalendarWorkAt(f.db, now)).toEqual(due);
-  // A sync another worker holds is due when its lease ends.
   const leased = new Date(now.getTime() + 120_000);
   await f.db
     .update(calendars)
     .set({ syncLeaseToken: crypto.randomUUID(), syncLeaseExpiresAt: leased });
   expect(await nextCalendarWorkAt(f.db, now)).toEqual(leased);
-  // A calendar that the claim skips never makes work due, so the scheduler cannot spin on it.
   await f.db
     .update(organizationApps)
     .set({ enabled: false })

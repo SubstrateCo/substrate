@@ -1,3 +1,5 @@
+import type { OptionalAppId } from "@substrate/contracts/apps";
+
 import { organizationApps } from "../../core/apps/schema";
 import { AccessDeniedError, AppDisabledError } from "../../errors";
 import {
@@ -16,7 +18,7 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-async function setApp(appId: "tasks" | "crm", enabled: boolean) {
+async function setApp(appId: OptionalAppId, enabled: boolean) {
   await f.db
     .insert(organizationApps)
     .values({ organizationId: f.orgA, appId, enabled })

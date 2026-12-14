@@ -71,7 +71,7 @@ for (const theme of reviewThemes("light")) {
     await visit(caller, channel.id);
     const callerMeeting = await openMeetingWindow(
       caller.page,
-      caller.page.getByRole("button", { name: "Start call", exact: true }),
+      caller.page.getByRole("button", { name: "Start video call", exact: true }),
     );
     const previewOpened = recipient.page.waitForEvent("popup");
     let recipientJoins = 0;
@@ -105,9 +105,7 @@ for (const theme of reviewThemes("light")) {
       name: "Incoming meeting call",
       exact: true,
     });
-    await expect(
-      incoming.getByRole("button", { name: "Review and join", exact: true }),
-    ).toBeEnabled();
+    await expect(incoming.getByRole("button", { name: "Answer", exact: true })).toBeEnabled();
     const suspended = await recipient.page.evaluate(async () => {
       const soundWindow: SoundProbeWindow = window;
       const contexts =
@@ -152,7 +150,7 @@ for (const theme of reviewThemes("light")) {
     await visit(recipient, other.id);
     const recipientMeeting = await openMeetingWindow(
       recipient.page,
-      recipient.page.getByRole("button", { name: "Start call", exact: true }),
+      recipient.page.getByRole("button", { name: "Start video call", exact: true }),
     );
     await recipientMeeting
       .getByRole("button", { name: "Join meeting", exact: true })
@@ -164,9 +162,7 @@ for (const theme of reviewThemes("light")) {
     });
     await expect(otherRoom).toBeVisible();
     await callAgain(callerMeeting, room, "busy");
-    await expect(
-      incoming.getByRole("button", { name: "Review and join", exact: true }),
-    ).toBeDisabled();
+    await expect(incoming.getByRole("button", { name: "Answer", exact: true })).toBeDisabled();
     await expect(incoming.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
     await captureMeetingScreen(recipient.page, theme, "incoming-while-busy");
     await incoming.getByRole("button", { name: "Decline", exact: true }).click();

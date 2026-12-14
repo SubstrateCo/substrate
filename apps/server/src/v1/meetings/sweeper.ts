@@ -1,6 +1,9 @@
+import type { MeetingMediaService } from "@substrate/contracts/meetings";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
-import { createWakeLoop, systemTimers, type Timers } from "../../shared/wake-loop";
+import { BackgroundWorkError } from "../../shared/background-work-error";
+import { createWakeLoop } from "../../shared/wake-loop";
+import { Clock, Effect, Scope } from "effect";
 
 /** While a call, ring or cleanup exists, the sweep and the cleanup run this often. */
 const meetingSweepMs = 5_000;
@@ -11,15 +14,14 @@ const meetingBackstopMs = 60_000;
  * Sweeps calls and rings and cleans up media while meeting work exists. Without work it does not
  * tick: a meetings hint from any instance wakes it, and a slow backstop checks again.
  */
-export function createMeetingSweeper(
-  meetings: {
-    hasWork(): Promise<boolean>;
-    sweep(): Promise<void>;
-    cleanupSfu(): Promise<void>;
-    cleanupTurn(): Promise<void>;
-  },
-  timers: Timers = systemTimers,
-) {
+export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* (meetings: {
+  hasWork(): Promise<boolean>;
+  sweep(): Promise<void>;
+  cleanupSfu(): Promise<void>;
+  cleanupTurn(): Promise<void>;
+}) {
+  const clock = yield* Clock.Clock;
+  const cleanupScope = yield* Scope.fork(yield* Effect.scope);
   let sweeping = false;
   async function sweep() {
     if (sweeping) return;
@@ -35,8 +37,8 @@ export function createMeetingSweeper(
       sweeping = false;
     }
   }
-  const cleaning = new Set<"sfu" | "turn">();
-  async function cleanup(provider: "sfu" | "turn") {
+  const cleaning = new Set<MeetingMediaService>();
+  async function cleanup(provider: MeetingMediaService) {
     if (cleaning.has(provider)) return;
     cleaning.add(provider);
     try {
@@ -51,31 +53,33 @@ export function createMeetingSweeper(
       cleaning.delete(provider);
     }
   }
-  const loop = createWakeLoop(
-    async () => {
-      // Most checks find no call, ring or cleanup: one read spares the sweep and the cleanup reads.
-      try {
-        if (!(await meetings.hasWork())) return undefined;
-      } catch (error) {
-        console.error(
-          "Meeting cleanup failed",
-          error instanceof Error ? error.name : "Unknown error",
-        );
-        return undefined;
-      }
-      void sweep();
-      void cleanup("sfu");
-      void cleanup("turn");
-      return timers.now() + meetingSweepMs;
-    },
-    { backstopMs: meetingBackstopMs, timers },
+  const loop = yield* createWakeLoop(
+    Effect.gen(function* () {
+      const hasWork = yield* Effect.tryPromise({
+        try: () => meetings.hasWork(),
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      });
+      if (!hasWork) return undefined;
+      yield* Effect.promise(sweep).pipe(Effect.uninterruptible, Effect.forkIn(cleanupScope));
+      yield* Effect.promise(() => cleanup("sfu")).pipe(
+        Effect.uninterruptible,
+        Effect.forkIn(cleanupScope),
+      );
+      yield* Effect.promise(() => cleanup("turn")).pipe(
+        Effect.uninterruptible,
+        Effect.forkIn(cleanupScope),
+      );
+      return clock.currentTimeMillisUnsafe() + meetingSweepMs;
+    }),
+    { backstopMs: meetingBackstopMs, reportFailure: () => console.error("Meeting cleanup failed") },
   );
   return {
-    start: () => loop.start(),
+    idle: loop.idle,
     /** Called with every hint this instance publishes or receives. */
     changed(hints: readonly Pick<RealtimeHint, "domain">[]) {
-      if (hints.some((hint) => hint.domain === "meetings"))
-        loop.wake(timers.now() + meetingSweepMs);
+      return hints.some((hint) => hint.domain === "meetings")
+        ? loop.wake(clock.currentTimeMillisUnsafe() + meetingSweepMs)
+        : Effect.void;
     },
   };
-}
+});

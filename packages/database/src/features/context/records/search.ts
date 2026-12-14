@@ -1,3 +1,4 @@
+import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
 import { recordTypesWith } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
@@ -24,7 +25,7 @@ export interface RecordSearchInput {
    */
   match: "name" | "content" | "either";
   /** `edit` finds only records the reader can edit that are not archived. */
-  minimum?: "view" | "edit";
+  minimum?: ReadWriteLevel;
   /** A query of entity IDs, in its first column, that results must be in. */
   within?: SQL;
   /** A record that results leave out, such as the anchor of a related search. */
@@ -77,7 +78,6 @@ function matchCondition(
   input: RecordSearchInput,
 ) {
   const title = displayTitle(record);
-  // A record without a title, such as a table row, is found by the label views show for it.
   const name = sql`(${containsText(sql`rec.title`, input.query)}
     OR (btrim(rec.title) = '' AND ${containsText(title, input.query)}))`;
   const content = types.flatMap((type) => {
@@ -90,8 +90,6 @@ function matchCondition(
   });
   const anyContent = content.length ? sql`(${sql.join(content, sql` OR `)})` : sql`false`;
   if (input.match === "name") return name;
-  // Content search matches whole words and word starts, in the title as well as the content, so
-  // types without content columns are found by the words of their title.
   if (input.match === "content")
     return sql`(${matchesWords(searchDocument(title), input.words)} OR ${anyContent})`;
   return sql`(${name} OR ${anyContent})`;

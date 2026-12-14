@@ -127,9 +127,25 @@ test("a replayed access hint rechecks access and the session as it does live", a
   expect(sessions).toContain(true);
 });
 
+test("revocation during replay stops the remaining access hints", async () => {
+  const blocked = Promise.withResolvers<void>();
+  let checks = 0;
+  using f = await syncedWorkspace({
+    revalidate: async (refreshSession) => {
+      if (refreshSession && ++checks === 1) await blocked.promise;
+    },
+  });
+  const replay = f.cache.receive(resumed([change("access"), change("access")]));
+  await advanceTimersAsync(100);
+  expect(checks).toBe(1);
+  await f.cache.forbidden();
+  blocked.resolve();
+  await replay;
+  expect(checks).toBe(2);
+});
+
 test("a resumed ready while the cache is still syncing reads everything", async () => {
   using f = await syncedWorkspace();
-  // The first reconnect starts a full resync; the socket drops again before it settles.
   void f.cache.receive(coveredReady());
   await f.cache.receive(resumed());
   await advanceTimersAsync(100);

@@ -6,10 +6,14 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { useId } from "react";
 
+import { SourceWarning } from "../source-warning";
 import { SubscriptionConversationPicker } from "./subscription-conversation-picker";
+import { SubscriptionFields } from "./subscription-fields";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
+import { SelectField } from "@/components/forms/select-field";
 import { RecordPicker } from "@/components/records/record-picker";
+import { taskStatusOptions } from "@/components/tasks/task-cues/task-options";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -122,7 +126,7 @@ export function SubscriptionEditor({
     >
       {!editing && (
         <FieldSet className="min-w-0">
-          <FieldLegend variant="label">Listen to</FieldLegend>
+          <FieldLegend>Listen to</FieldLegend>
           <SegmentedControl
             aria-label="Listen to"
             value={draft.scope}
@@ -133,6 +137,8 @@ export function SubscriptionEditor({
               form.setFieldValue("recordId", "");
               form.setFieldValue("conversationId", "");
               form.setFieldValue("threadId", "");
+              form.setFieldValue("taskStatus", null);
+              form.setFieldValue("changedFields", []);
             }}
           />
           {draft.scope === "type" && (
@@ -140,7 +146,11 @@ export function SubscriptionEditor({
               idPrefix={fieldId("type")}
               types={types}
               value={draft.recordTypes}
-              onChange={(recordTypes) => form.setFieldValue("recordTypes", recordTypes)}
+              onChange={(recordTypes) => {
+                form.setFieldValue("recordTypes", recordTypes);
+                if (recordTypes.length !== 1 || recordTypes[0] !== "task")
+                  form.setFieldValue("taskStatus", null);
+              }}
             />
           )}
           {draft.scope === "conversation" && (
@@ -185,27 +195,30 @@ export function SubscriptionEditor({
             fieldError("thread")
           ) : (
             <FieldDescription id={fieldId("thread-description")}>
-              Leave empty to watch the whole conversation. A root message ID limits it to that
-              message and its replies, not where it reports.
+              {draft.standing
+                ? "Leave empty to run on every new message. Enter a root message ID to run only on replies in that thread."
+                : "Leave empty to watch the whole conversation. A root message ID limits it to that message and its replies, not where it reports."}
             </FieldDescription>
           )}
         </Field>
       )}
       {hasEventChoice(draft.scope) && (
         <FieldSet className="min-w-0" data-invalid={!!errors.events}>
-          <FieldLegend variant="label">Changes to hear about</FieldLegend>
+          <FieldLegend>Changes to hear about</FieldLegend>
           <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
             {eventGroups.map((group) => (
               <Field key={group} orientation="horizontal">
                 <Checkbox
                   id={fieldId(`event-${group}`)}
                   checked={draft.events.includes(group)}
-                  onCheckedChange={(checked) =>
+                  disabled={pending || draft.taskStatus !== null}
+                  onCheckedChange={(checked) => {
+                    if (group === "content" && !checked) form.setFieldValue("changedFields", []);
                     form.setFieldValue(
                       "events",
                       toggle<EventGroup>(draft.events, group, checked === true),
-                    )
-                  }
+                    );
+                  }}
                 />
                 <FieldContent>
                   <FieldLabel htmlFor={fieldId(`event-${group}`)}>
@@ -217,6 +230,31 @@ export function SubscriptionEditor({
             ))}
           </div>
           {fieldError("events")}
+          {draft.events.includes("progress") &&
+            draft.standing !== undefined &&
+            (draft.scope !== "type" ||
+              (draft.recordTypes.length === 1 && draft.recordTypes[0] === "task")) && (
+              <SelectField
+                label="Only when a task changes to"
+                value={draft.taskStatus ?? ("" as const)}
+                options={[{ value: "", label: "Use selected events" }, ...taskStatusOptions]}
+                disabled={pending}
+                onChange={(status) => {
+                  form.setFieldValue("taskStatus", status || null);
+                  if (status) {
+                    form.setFieldValue("events", ["progress"]);
+                    form.setFieldValue("changedFields", []);
+                  }
+                }}
+              />
+            )}
+          {draft.events.includes("content") && (
+            <SubscriptionFields
+              value={draft.changedFields}
+              onChange={(fields) => form.setFieldValue("changedFields", fields)}
+              disabled={pending}
+            />
+          )}
         </FieldSet>
       )}
       <Field data-invalid={!!errors.instructions}>
@@ -225,7 +263,7 @@ export function SubscriptionEditor({
           id={fieldId("instructions")}
           rows={4}
           maxLength={subscriptionLimits.instructions}
-          placeholder="For example: Tell me when it’s blocked or its due date moves."
+          placeholder="For example: Summarize what changed and suggest a next step."
           value={draft.instructions}
           aria-invalid={errors.instructions ? true : undefined}
           aria-describedby={errors.instructions ? fieldId("instructions-error") : undefined}
@@ -233,25 +271,41 @@ export function SubscriptionEditor({
         />
         {fieldError("instructions")}
       </Field>
-      <Field orientation="horizontal" className="items-center">
-        <FieldContent>
-          <FieldLabel htmlFor={fieldId("include-agents")}>
-            {draft.scope === "conversation"
-              ? "Also hear messages from other agents"
-              : "Also hear changes made by other agents"}
-          </FieldLabel>
-          <FieldDescription>
-            {draft.scope === "conversation"
-              ? `${agentName} never hears its own messages. When this is off, it hears only messages from people.`
-              : `${agentName} never hears about its own changes.`}
-          </FieldDescription>
-        </FieldContent>
-        <Switch
-          id={fieldId("include-agents")}
-          checked={draft.includeAgents}
-          onCheckedChange={(includeAgents) => form.setFieldValue("includeAgents", includeAgents)}
-        />
-      </Field>
+      {draft.standing && (
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor={fieldId("allowReport")}>
+              Allow one report to the selected destination per batch
+            </FieldLabel>
+          </FieldContent>
+          <Switch
+            id={fieldId("allowReport")}
+            checked={draft.allowReport ?? false}
+            onCheckedChange={(value) => form.setFieldValue("allowReport", value)}
+          />
+        </Field>
+      )}
+      {draft.standing === undefined ? (
+        <SourceWarning source="follow" />
+      ) : (
+        <SourceWarning source={draft.standing ? "instruction" : "watch"} />
+      )}
+      {draft.standing !== undefined && (
+        <Field orientation="horizontal" className="items-center">
+          <FieldContent>
+            <FieldLabel htmlFor={fieldId("standing")}>Standing instruction</FieldLabel>
+            <FieldDescription>
+              Keep matching events queued while background activity is paused. The instructions
+              describe what to do when work resumes.
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id={fieldId("standing")}
+            checked={draft.standing ?? false}
+            onCheckedChange={(value) => form.setFieldValue("standing", value)}
+          />
+        </Field>
+      )}
     </FormDialog>
   );
 }

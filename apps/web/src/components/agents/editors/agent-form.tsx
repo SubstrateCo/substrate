@@ -9,6 +9,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useId, useState } from "react";
 
+import { ExecutionLimitFields } from "./execution-limit-fields";
 import { InstructionsField } from "./instructions-field";
 import { ModelPicker } from "@/components/agents/model-picker/model-picker";
 import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
@@ -24,10 +25,20 @@ import {
   SettingsFooter,
   SettingsToggle,
 } from "@/components/layout/settings-section";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { agentFields } from "@/lib/agents/agent-fields";
+import { agentFields, limitsChanged } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
+
+const modelFields = [
+  { key: "model", title: "Model", suffix: "model", description: undefined },
+  {
+    key: "memoryModel",
+    title: "Memory model",
+    suffix: "memory-model",
+    description: "The model it uses to review and organize its memory.",
+  },
+] as const;
 
 function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   return (
@@ -36,24 +47,27 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
     (values.model ?? undefined) !== (saved.model ?? undefined) ||
     (values.memoryModel ?? undefined) !== (saved.memoryModel ?? undefined) ||
     values.instructions !== saved.instructions ||
-    (values.maxConcurrentTurns ?? 3) !== (saved.maxConcurrentTurns ?? 3) ||
+    values.maxConcurrentTurns !== saved.maxConcurrentTurns ||
+    limitsChanged(values.executionLimits, saved.executionLimits) ||
     (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
   );
 }
 
 /** The agent's harness, with a confirmation before a switch, since its setup stays behind. */
 function RuntimeField({
+  local,
   agentId,
   harness,
   disabled,
   onChange,
 }: {
+  local: boolean;
   agentId: string;
   harness: HarnessKind;
   disabled: boolean;
   onChange: (harness: HarnessKind) => void;
 }) {
-  const { readiness } = useHarnessReadiness(agentId);
+  const { readiness } = useHarnessReadiness(agentId, local);
   const [switching, setSwitching] = useState<HarnessKind>();
   const current = harnessLabel(harness);
   const next = switching && harnessLabel(switching);
@@ -65,7 +79,7 @@ function RuntimeField({
         disabled={disabled}
         onValueChange={(value) => value !== harness && setSwitching(value)}
       />
-      <HarnessSetup key={harness} harness={harness} agentId={agentId} />
+      {local && <HarnessSetup key={harness} harness={harness} agentId={agentId} />}
       {switching && (
         <ConfirmDialog
           title={`Switch to ${next}?`}
@@ -84,12 +98,14 @@ function RuntimeField({
 
 /** The agent's saved definition on its settings page. New agents use the new agent dialog. */
 export function AgentForm({
+  local,
   agent,
   pending,
   onSave,
   error: saveError,
   onResetError,
 }: {
+  local: boolean;
   agent: AgentConfiguration;
   pending: boolean;
   onSave: (input: UpdateAgentInput, options: { onSuccess: () => void }) => void;
@@ -110,6 +126,7 @@ export function AgentForm({
     enabled: agent.enabled,
     disabledApps: agent.disabledApps,
     substrateGuide: agent.substrateGuide,
+    executionLimits: agent.executionLimits,
   };
   const form = useForm({
     defaultValues,
@@ -125,10 +142,10 @@ export function AgentForm({
           name: fields.name,
           instructions: fields.instructions,
           harness: fields.harness,
-          // Without a model, the harness's default.
           model: fields.model ?? null,
           memoryModel: fields.memoryModel ?? null,
           maxConcurrentTurns: fields.maxConcurrentTurns,
+          executionLimits: fields.executionLimits,
           substrateGuide: fields.substrateGuide,
         },
         { onSuccess: () => form.reset(value) },
@@ -143,9 +160,6 @@ export function AgentForm({
     >
       {([isSubmitting, dirty]) => {
         const busy = pending || isSubmitting;
-        const submit = () => {
-          if (!busy) return form.handleSubmit();
-        };
         const footer = (
           <SettingsFooter
             dirty={dirty}
@@ -165,12 +179,12 @@ export function AgentForm({
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                void submit();
+                if (!busy) void form.handleSubmit();
               }}
             />
             <UnsavedChangesGuard
               dirty={dirty}
-              description="Your changes to this agent’s name, runtime, model, or instructions aren’t saved."
+              description="Your changes to this agent’s settings aren’t saved."
               name={`Agent settings: ${agent.name}`}
               shouldBlock={({ next }) =>
                 next.routeId !== "/_authenticated/_frame/_workspace/agents" ||
@@ -203,6 +217,7 @@ export function AgentForm({
                   <form.Subscribe selector={(state) => state.values.harness}>
                     {(harness) => (
                       <RuntimeField
+                        local={local}
                         agentId={agent.id}
                         harness={harness}
                         disabled={busy}
@@ -215,79 +230,74 @@ export function AgentForm({
                     )}
                   </form.Subscribe>
                 </SettingsDetail>
-                <form.Subscribe
-                  selector={(state) =>
-                    [state.values.harness, state.values.model, state.values.memoryModel] as const
-                  }
-                >
-                  {([harness, model, memoryModel]) => (
-                    <>
-                      <SettingsDetail title="Model">
-                        <Field>
-                          <FieldLabel htmlFor={`${formId}-model`} className="sr-only">
-                            Model
-                          </FieldLabel>
+                {modelFields.map(({ key, title, description, suffix }) => (
+                  <SettingsDetail key={key} title={title} description={description}>
+                    <Field>
+                      <FieldLabel htmlFor={`${formId}-${suffix}`} className="sr-only">
+                        {title}
+                      </FieldLabel>
+                      <form.Subscribe
+                        selector={({ values }) => [values.harness, values[key]] as const}
+                      >
+                        {([harness, model]) => (
                           <ModelPicker
-                            id={`${formId}-model`}
+                            local={local}
+                            id={`${formId}-${suffix}`}
                             agentId={agent.id}
                             harness={harness}
                             model={model}
+                            memory={key === "memoryModel"}
                             disabled={busy}
-                            onChange={(value) => form.setFieldValue("model", value)}
+                            onChange={(value) => form.setFieldValue(key, value)}
                           />
-                        </Field>
-                      </SettingsDetail>
-                      <SettingsDetail
-                        title="Memory model"
-                        description="The model it uses to review and organize its memory."
-                      >
-                        <Field>
-                          <FieldLabel htmlFor={`${formId}-memory-model`} className="sr-only">
-                            Memory model
-                          </FieldLabel>
-                          <ModelPicker
-                            id={`${formId}-memory-model`}
-                            agentId={agent.id}
-                            harness={harness}
-                            model={memoryModel}
-                            memory
-                            disabled={busy}
-                            onChange={(value) => form.setFieldValue("memoryModel", value)}
-                          />
-                        </Field>
-                      </SettingsDetail>
-                    </>
-                  )}
-                </form.Subscribe>
-                <SettingsDetail
-                  title="Max concurrent turns"
-                  description="Run 1–3 turns at once across conversations and memory reviews. Each conversation runs one turn at a time. The desktop runs at most 3 turns in total. Lowering this limit lets current turns finish."
-                  descriptionId={`${formId}-concurrency-description`}
-                >
+                        )}
+                      </form.Subscribe>
+                    </Field>
+                  </SettingsDetail>
+                ))}
+                <SettingsDetail title="Capacity">
                   <form.Field name="maxConcurrentTurns">
                     {(field) => (
-                      <Field>
-                        <FieldLabel htmlFor={`${formId}-concurrency`} className="sr-only">
-                          Max concurrent turns
-                        </FieldLabel>
-                        <Input
-                          id={`${formId}-concurrency`}
-                          type="number"
-                          min={1}
-                          max={3}
-                          step={1}
-                          value={field.state.value ?? 3}
-                          onBlur={field.handleBlur}
-                          onChange={(event) => field.handleChange(event.target.valueAsNumber)}
-                          aria-invalid={!field.state.meta.isValid}
-                          aria-describedby={`${formId}-concurrency-description`}
+                      <>
+                        <SettingsToggle
+                          id={`${formId}-unlimited`}
+                          label="Unlimited concurrent turns"
+                          description="Run as many conversations and memory reviews as needed. Each conversation runs one turn at a time."
+                          checked={field.state.value === null}
+                          disabled={busy}
+                          onCheckedChange={(unlimited) =>
+                            field.handleChange(unlimited ? null : (agent.maxConcurrentTurns ?? 3))
+                          }
                         />
-                        <FieldError errors={field.state.meta.errors} />
-                      </Field>
+                        {field.state.value !== null && (
+                          <Field>
+                            <FieldLabel htmlFor={`${formId}-concurrency`}>
+                              Max concurrent turns
+                            </FieldLabel>
+                            <Input
+                              id={`${formId}-concurrency`}
+                              type="number"
+                              min={1}
+                              step={1}
+                              disabled={busy}
+                              value={Number.isNaN(field.state.value) ? "" : field.state.value}
+                              onBlur={field.handleBlur}
+                              onChange={(event) => field.handleChange(event.target.valueAsNumber)}
+                              aria-invalid={!field.state.meta.isValid}
+                              aria-describedby={`${formId}-concurrency-description`}
+                            />
+                            <FieldDescription id={`${formId}-concurrency-description`}>
+                              Limits of 3 or more reserve one slot for direct requests. Lowering the
+                              limit lets current turns finish.
+                            </FieldDescription>
+                            <FieldError errors={field.state.meta.errors} />
+                          </Field>
+                        )}
+                      </>
                     )}
                   </form.Field>
                 </SettingsDetail>
-                <SettingsDetail title="Additional instructions (optional)">
+                <SettingsDetail title="Instructions">
                   <form.Subscribe
                     selector={(state) =>
                       [
@@ -303,7 +313,6 @@ export function AgentForm({
                           <InstructionsField
                             field={field}
                             label="Additional instructions (optional)"
-                            hideLabel
                             harness={harness}
                             name={name}
                             agentId={agent.id}
@@ -328,6 +337,16 @@ export function AgentForm({
                     )}
                   </form.Field>
                 </SettingsDetail>
+                <form.Field name="executionLimits">
+                  {(field) => (
+                    <ExecutionLimitFields
+                      limits={field.state.value ?? agent.executionLimits}
+                      onChange={field.handleChange}
+                      onBlur={field.handleBlur}
+                      disabled={busy}
+                    />
+                  )}
+                </form.Field>
               </fieldset>
             </SettingsCard>
           </div>

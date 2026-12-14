@@ -1,3 +1,4 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
@@ -35,7 +36,7 @@ const noticesOf = async (messageId: string) =>
     .map((row) => `${row.recipientActorEntityId}:${row.kind}`)
     .sort();
 
-async function sharedTask(level: "view" | "comment" = "comment") {
+async function sharedTask(level: PermissionLevel = "comment") {
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
@@ -63,7 +64,7 @@ test("an assignee who unfollows a task gets no comments, but still gets mentions
   const id = await alice.tasks.ensureDiscussion(task.entityId);
   await alice.tasks.update(task.entityId, { assigneeActorEntityId: f.bob });
   expect(
-    (await f.db.select().from(notifications)).map(
+    (await f.db.select().from(notifications).where(eq(notifications.entityId, task.entityId))).map(
       (row) => `${row.recipientActorEntityId}:${row.kind}`,
     ),
   ).toEqual([`${f.bob}:assignment`]);
@@ -154,7 +155,6 @@ test("a task's follow state names exactly the people its comments notify", async
     )
       .flat()
       .sort();
-  // Creator, assignee and the mentioned person; carol, the author below, commented.
   expect(await state("carol", task.entityId)).toEqual({ following: true, explicit: false });
   const comment = await f.messaging("carol").sendMessage(id, "Any news?");
   expect(await noticesOf(comment.id)).toEqual((await following()).map((id) => `${id}:reply`));
@@ -186,11 +186,9 @@ test("following a record that the person already follows writes nothing and tell
   const first = await follow("bob", task.entityId, true);
   expect(first.hints.length).toBeGreaterThan(0);
   const again = await measureDatabaseWork(() => follow("bob", task.entityId, true));
-  // Before: 10 statements and 2 hints, the record read twice.
   expect(again.result.result).toEqual({ following: true, explicit: true });
   expect(again.result.hints).toEqual([]);
   expect(again.statements).toBeLessThanOrEqual(7);
-  // A change still writes and hints.
   const unfollowed = await follow("bob", task.entityId, false);
   expect(unfollowed.hints.length).toBeGreaterThan(0);
   expect(await state("bob", task.entityId)).toEqual({ following: false, explicit: true });

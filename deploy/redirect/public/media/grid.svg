@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="480" viewBox="0 0 832 480" fill="#508ee0">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .signal {
+        animation: travel 12s linear infinite;
+      }
+      .reverse {
+        animation-direction: reverse;
+        animation-duration: 17s;
+      }
+      .cell {
+        animation: breathe 9s ease-in-out infinite alternate;
+      }
+    }
+    @keyframes travel {
+      to { stroke-dashoffset: -480; }
+    }
+    @keyframes breathe {
+      from { opacity: .02; }
+      to { opacity: .15; }
+    }
+  </style>
+  <defs>
+    <pattern id="mesh" width="104" height="60" patternUnits="userSpaceOnUse">
+      <path d="M0 15 26 0l78 45M0 45l78-45 26 15M26 60l78-45M78 60 0 15"
+        fill="none" stroke="#508ee0" stroke-opacity=".22"/>
+      <circle cx="52" cy="15" r="1.7" opacity=".5"/>
+    </pattern>
+    <path id="tile" d="M0 0 52-30 104 0 52 30Z"/>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#mesh)"/>
+  <g opacity=".1">
+    <use href="#tile" x="104" y="105"/>
+    <use href="#tile" x="624" y="285"/>
+    <use href="#tile" x="364" y="375"/>
+  </g>
+  <g class="cell" opacity=".08">
+    <use href="#tile" x="52" y="315"/>
+    <use href="#tile" x="520" y="165"/>
+    <use href="#tile" x="728" y="45"/>
+  </g>
+  <g fill="none" stroke="#508ee0" stroke-width="1.5" stroke-linecap="round" opacity=".68">
+    <path class="signal" d="M0 45 832 525M0-435 832 45" pathLength="960" stroke-dasharray="2 6 54 418"/>
+    <path class="signal reverse" d="M0 345 832-135M0 825 832 345" pathLength="960" stroke-dasharray="36 7 2 435"/>
+  </g>
+</svg>

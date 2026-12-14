@@ -5,6 +5,27 @@ import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+test("leaving Settings through a bottom app tab does not trap the app on a route error", async ({
+  actors,
+  client,
+}) => {
+  const channel = await conversation(actors.sender);
+  const user = await client(actors.sender);
+  const { page } = user;
+  await visit(user, channel.id);
+  const navigation = page.getByRole("navigation", { name: "Apps", exact: true });
+  await navigation.getByRole("button", { name: "All apps", exact: true }).tap();
+  await page
+    .getByRole("dialog", { name: "Apps", exact: true })
+    .getByRole("link", { name: "Settings", exact: true })
+    .tap();
+  await expect(page).toHaveURL(/\/settings\/user\/?$/);
+  await navigation.getByRole("link", { name: /^Tasks(?:,|$)/ }).tap();
+  await expect(page).toHaveURL(/\/tasks\/?\?/);
+  expect(new URL(page.url()).searchParams.get("workspaceId")).toBe(actors.sender.organizationId);
+  await expect(page.getByRole("region", { name: "Tasks application", exact: true })).toBeVisible();
+});
+
 test("phone app tabs stay fixed, fit, and reopen each app's last destination", async ({
   actors,
   client,
@@ -44,7 +65,7 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
   ).toBeVisible();
   expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
   await allApps.tap();
-  const messagesApp = apps.getByRole("link", { name: /^Messages(?:,|$)/ });
+  const messagesApp = apps.getByRole("link", { name: /^Chat(?:,|$)/ });
   await expect(messagesApp).toHaveAttribute("href", /^\/messages(?:\?|$)/);
   await messagesApp.tap();
   await expect(
@@ -73,7 +94,7 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
     expect(await navigation.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
-    await expect(navigation.locator("a,button")).toHaveCount(6);
+    await expect(navigation.locator("a,button")).toHaveCount(5);
     await expect(navigation.getByRole("link", { name: /^Inbox/ })).toBeVisible();
     await expect(allApps).toBeVisible();
     for (const control of await navigation.locator("a,button").all()) {

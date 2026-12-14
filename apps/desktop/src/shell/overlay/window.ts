@@ -3,8 +3,11 @@ import {
   type ScreenNotificationEvent,
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
+import { schedule, systemClock, type CancelTimer } from "../../notifications/timers.ts";
 import { emitToRenderer } from "../../transport/realtime/events.ts";
 import { overlayBounds } from "./bounds.ts";
+import { Effect, Exit, Scope } from "effect";
 import {
   BrowserWindow,
   powerMonitor,
@@ -14,26 +17,44 @@ import {
 
 const overlayHideDelayMs = 250;
 const displayChangeDebounceMs = 500;
+const rendererReadyTimeoutMs = 10_000;
 
 export function createOverlayWindow(options: {
   rendererURL: string;
   partition: string;
   preload: string;
   production: boolean;
+  diagnostic: DiagnosticLog;
 }) {
   let window: BrowserWindow | undefined;
   let wanted = false;
-  let hideTimer: ReturnType<typeof setTimeout> | undefined;
-  let recreateTimer: ReturnType<typeof setTimeout> | undefined;
+  let rendererReady = false;
+  let scope = Scope.makeUnsafe();
+  let readyTimer: CancelTimer | undefined;
+  let hideTimer: CancelTimer | undefined;
+  let recreateTimer: CancelTimer | undefined;
   const live = () => (window && !window.isDestroyed() ? window : undefined);
 
-  function ignoreMouse(target = live()) {
-    target?.setIgnoreMouseEvents(true, { forward: true });
+  let interactive = false;
+  function setInteractive(value: boolean) {
+    const target = live();
+    if (!target || value === interactive || (value && !rendererReady)) return;
+    if (value) target.setIgnoreMouseEvents(false);
+    else target.setIgnoreMouseEvents(true, { forward: true });
+    interactive = value;
   }
 
   function place(target: BrowserWindow) {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     target.setBounds(overlayBounds(display.workArea));
+  }
+
+  function showReady() {
+    const target = live();
+    if (!target || !wanted || !rendererReady) return;
+    if (target.isVisible()) return;
+    place(target);
+    target.showInactive();
   }
 
   function create() {
@@ -78,55 +99,98 @@ export function createOverlayWindow(options: {
         visibleOnFullScreen: true,
         skipTransformProcessType: true,
       });
-    ignoreMouse(created);
+    created.setIgnoreMouseEvents(true, { forward: true });
+    interactive = false;
     const contents = created.webContents;
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
     contents.on("will-navigate", (event) => event.preventDefault());
     contents.on("will-redirect", (event) => event.preventDefault());
     contents.on("will-attach-webview", (event) => event.preventDefault());
     window = created;
-    void created.loadURL(`${options.rendererURL}/overlay.html`).catch(console.error);
+    rendererReady = false;
+    let loaded = false;
+    function fail(reason: string, detail?: string) {
+      if (live() !== created) return;
+      const fields = {
+        reason,
+        url: contents.getURL(),
+        loaded,
+        rendererReady,
+        detail: detail ?? null,
+      };
+      options.diagnostic("overlay-failed", fields);
+      console.error("Screen notification overlay failed", fields);
+      created.destroy();
+    }
+    function waitForReady() {
+      if (live() !== created) return;
+      rendererReady = false;
+      loaded = false;
+      if (created.isVisible()) created.hide();
+      readyTimer?.();
+      readyTimer = schedule(scope, systemClock, rendererReadyTimeoutMs, () =>
+        fail("Renderer readiness timed out"),
+      );
+    }
+    created.on("closed", () => {
+      if (window !== created) return;
+      readyTimer?.();
+      readyTimer = undefined;
+      rendererReady = false;
+      window = undefined;
+    });
+    contents.on("did-start-navigation", (_event, _url, inPlace, isMainFrame) => {
+      if (isMainFrame && !inPlace) waitForReady();
+    });
+    contents.on("did-finish-load", () => {
+      loaded = true;
+    });
+    contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
+      if (isMainFrame) fail("Main-frame load failed", `${description} (${code}): ${url}`);
+    });
+    contents.on("render-process-gone", (_event, details) =>
+      fail("Renderer exited", `${details.reason} (${details.exitCode})`),
+    );
+    waitForReady();
+    options.diagnostic("overlay-loading", { url: `${options.rendererURL}/overlay.html` });
+    void created
+      .loadURL(`${options.rendererURL}/overlay.html`)
+      .catch((error) => fail("Load rejected", String(error)));
     return created;
   }
 
   function show() {
-    clearTimeout(hideTimer);
+    hideTimer?.();
     hideTimer = undefined;
     wanted = true;
-    const target = live() ?? create();
-    if (target.isVisible()) return;
-    place(target);
-    target.showInactive();
+    if (!live()) create();
+    showReady();
   }
 
   // Close the overlay when it has no cards: a hidden window keeps a renderer process (about
   // 100 MB) running. show() creates a new one, which calls ready() and replays the cards.
   function hide() {
     wanted = false;
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => {
+    hideTimer?.();
+    hideTimer = schedule(scope, systemClock, overlayHideDelayMs, () => {
       hideTimer = undefined;
       if (wanted) return;
       live()?.destroy();
       window = undefined;
-    }, overlayHideDelayMs);
+    });
   }
 
   // Transparent windows can turn black after display or lock changes. Replace the window; the new
   // overlay calls ready() and replays the cards.
   function recreate() {
     if (!window) return;
-    clearTimeout(recreateTimer);
-    recreateTimer = setTimeout(() => {
+    recreateTimer?.();
+    recreateTimer = schedule(scope, systemClock, displayChangeDebounceMs, () => {
       recreateTimer = undefined;
       if (!window) return;
       live()?.destroy();
-      const created = create();
-      if (wanted) {
-        place(created);
-        created.showInactive();
-      }
-    }, displayChangeDebounceMs);
+      create();
+    });
   }
 
   screen.on("display-metrics-changed", recreate);
@@ -136,25 +200,29 @@ export function createOverlayWindow(options: {
 
   return {
     destroy() {
-      clearTimeout(hideTimer);
-      clearTimeout(recreateTimer);
-      hideTimer = recreateTimer = undefined;
+      Effect.runFork(Scope.close(scope, Exit.void));
+      scope = Scope.makeUnsafe();
+      readyTimer = hideTimer = recreateTimer = undefined;
       wanted = false;
       live()?.destroy();
       window = undefined;
     },
     webContents: () => live()?.webContents,
+    ready() {
+      const target = live();
+      if (!target) return;
+      readyTimer?.();
+      readyTimer = undefined;
+      rendererReady = true;
+      options.diagnostic("overlay-ready", { url: target.webContents.getURL() });
+      showReady();
+    },
     emit(event: ScreenNotificationEvent) {
-      if (event.type === "remove") ignoreMouse();
+      if (event.type === "remove") setInteractive(false);
       emitToRenderer(live(), eventChannel, event, options.rendererURL);
     },
     show,
     hide,
-    setInteractive(value: boolean) {
-      const target = live();
-      if (!target) return;
-      if (value) target.setIgnoreMouseEvents(false);
-      else ignoreMouse(target);
-    },
+    setInteractive,
   };
 }

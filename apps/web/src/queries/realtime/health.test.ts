@@ -14,17 +14,20 @@ describe("realtime health", () => {
     expect(health.isLive("other")).toBe(false);
   });
 
-  test("a dropped socket needs a new sync before it is live again", () => {
-    const health = createRealtimeHealth();
-    const connection = health.open("org");
-    connection.update({ socket: "connected", health: "fresh" });
-    connection.update({ socket: "disconnected" });
-    expect(health.isLive("org")).toBe(false);
-    connection.update({ socket: "connected" });
-    expect(health.isLive("org")).toBe(false);
-    connection.update({ health: "fresh" });
-    expect(health.isLive("org")).toBe(true);
-  });
+  test.each(["disconnected", "connecting", "forbidden"] as const)(
+    "a %s socket needs a new sync before it is live again",
+    (socket) => {
+      const health = createRealtimeHealth();
+      const connection = health.open("org");
+      connection.update({ socket: "connected", health: "fresh" });
+      connection.update({ socket });
+      expect(health.isLive("org")).toBe(false);
+      connection.update({ socket: "connected" });
+      expect(health.isLive("org")).toBe(false);
+      connection.update({ health: "fresh" });
+      expect(health.isLive("org")).toBe(true);
+    },
+  );
 
   test("stale health is not live", () => {
     const health = createRealtimeHealth();

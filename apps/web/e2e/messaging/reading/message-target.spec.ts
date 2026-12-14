@@ -36,7 +36,7 @@ test("a reply permalink in a short thread shows every reply without a jump to la
 });
 
 test("root and reply permalinks retain root reactions outside the timeline and refresh local and remote changes", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   test.setTimeout(45_000);
@@ -62,7 +62,8 @@ test("root and reply permalinks retain root reactions outside the timeline and r
     targets.push({ target, root, messageId: target === "root" ? root.id : reply.id });
   }
   // Many pages after the targets, so their windows do not reach the newest messages.
-  await postAll(actors.sender, { conversationId: channel.id }, numbered("Later message", 0, 200));
+  await postAll(actors.member, { conversationId: channel.id }, numbered("Later message", 0, 100));
+  await postAll(actors.sender, { conversationId: channel.id }, numbered("Later message", 100, 200));
   const viewer = await client(actors.sender);
   let live = false;
   await viewer.page.routeWebSocket("**/api/v1/realtime?*", (socket) => {
@@ -88,9 +89,17 @@ test("root and reply permalinks retain root reactions outside the timeline and r
         exact: true,
       });
     await expect(reaction(1)).toHaveAttribute("aria-pressed", "false");
-    await viewer.page.getByRole("button", { name: "Back to latest", exact: true }).click();
+    const latest = viewer.page.getByRole("button", { name: "Back to latest", exact: true });
+    await latest.click();
+    await expect(latest).toBeHidden();
     await expect(viewer.page.getByText(rootBody, { exact: true })).toHaveCount(1);
+    const toggled = viewer.page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/v1/messaging/reactions" &&
+        response.request().method() === "POST",
+    );
     await reaction(1).click();
+    expect((await toggled).status()).toBe(200);
     await expect(reaction(2)).toHaveAttribute("aria-pressed", "true");
     await reaction(2).click();
     await expect(reaction(1)).toHaveAttribute("aria-pressed", "false");

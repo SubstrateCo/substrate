@@ -1,3 +1,6 @@
+import type { ContextSearchBatchKind } from "@substrate/contracts/context/input";
+import type { ChannelMembership } from "@substrate/contracts/messaging/input";
+
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
@@ -144,7 +147,7 @@ test("channel browse lists readable channels by name with membership and live me
     });
   const channel = (
     row: { id: string; name: string | null },
-    membership: "joined" | "left" | "none",
+    membership: ChannelMembership,
     memberCount: number,
   ) => ({
     id: row.id,
@@ -299,7 +302,7 @@ test("searching several kinds returns each kind's first page in the requested or
   });
   const { db, queries } = recordQueries();
   const context = createContextService(db, { userId: "alice", organizationId: f.orgA });
-  const page = (kind: "person" | "task" | "project") =>
+  const page = (kind: ContextSearchBatchKind) =>
     context.search({ query: "", kind, conversationId: channel.id, limit: 2 });
   const expected = [...(await page("person")), ...(await page("task")), ...(await page("project"))];
   expect(expected.map((row) => row.kind)).toEqual(["person", "person", "task", "task", "project"]);
@@ -366,6 +369,24 @@ test("short fields match substrings, and words match by prefix", async () => {
   expect(await ids("dash, ship!", "message")).toEqual([message.id]);
   expect(await ids("board", "message")).toEqual([]);
   expect(await ids("?!", "message")).toEqual([]);
+});
+
+test("interaction search finds summary substrings beyond the title line while results keep the short title", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const contact = await alice.contacts.createContact({ displayName: "Buyer" });
+  const interaction = await alice.contactInteractions.createInteraction({
+    participants: [contact.entityId],
+    kind: "call",
+    occurredAt: new Date(),
+    summary: "Follow-up call\nPricing deadline confirmed",
+  });
+  const context = createContextService(f.db, { userId: "alice", organizationId: f.orgA });
+  for (const query of ["Pricing deadline", "ricing dead"])
+    expect(await context.search({ query, kind: "contact_interaction" })).toEqual([
+      { id: interaction.entityId, kind: "contact_interaction", title: "Follow-up call" },
+    ]);
+  expect(await context.search({ query: "pric dead", kind: "contact_interaction" })).toEqual([]);
 });
 
 test("identifiers, versions and addresses are found by the same text or by any of their parts", async () => {

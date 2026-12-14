@@ -9,17 +9,21 @@ import {
 import type { AcpProtocolVersion } from "./acp/api.ts";
 import type { AcpDiagnosticFields } from "./acp/connection/diagnostics.ts";
 import { openAcpPeerWith } from "./acp/connection/peer.ts";
+import { createAcpAdapter } from "./acp/test-support.ts";
 import { v1Driver } from "./acp/v1/driver.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFileMinAgeMs, prefixFilePath } from "./agent-folder/prefix-files.ts";
 import { HarnessError } from "./errors.ts";
 import { createHarnessHost } from "./host.ts";
 import type { ConnectNative, HarnessHostOptions, HostClock } from "./host/types.ts";
+import { runtimeLimits } from "./limits.ts";
+import { runLifecycle } from "./native.ts";
 import { startFakeAgent } from "./testing/fake-agent.ts";
 import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 import {
   mkdir,
@@ -163,7 +167,8 @@ test("host disposal waits for an active terminal sign-in to stop", async () => {
   let stopped = false;
   const f = await host({
     signIn: {
-      requireAgent: async () => ({ harness: "codex", command: "fake", args: [], version: "1" }),
+      requireAgent: () =>
+        Effect.succeed({ harness: "codex", command: "fake", args: [], version: "1" }),
       openPeer: (launch, options) =>
         openAcpPeerWith(launch, options, {
           drivers: [v1Driver],
@@ -172,14 +177,15 @@ test("host disposal waits for an active terminal sign-in to stop", async () => {
             startFakeAgent({ authMethods: [{ id: "login", name: "Log in", type: "terminal" }] }),
         }),
       startTerminal: () => ({
-        done: done.promise,
+        done: Effect.promise(() => done.promise),
         write: () => {},
-        cancel: async () => {
-          stopping.resolve();
-          await release.promise;
-          stopped = true;
-          done.resolve(false);
-        },
+        cancel: () =>
+          Effect.promise(async () => {
+            stopping.resolve();
+            await release.promise;
+            stopped = true;
+            done.resolve(false);
+          }),
       }),
     },
   });
@@ -238,6 +244,104 @@ test("a session's host server names the agent and the workspace from its configu
   }
 });
 
+test("each harness uses the named folder for sessions and local skills, across host restarts", async () => {
+  for (const harness of ["opencode", "codex", "claude"] as const) {
+    const id = `${harness}-agent`;
+    const configured = agent({
+      id,
+      harness,
+      directoryName: `Acme--${harness} helper`,
+      sessionTitle: `Acme · ${harness} helper`,
+    });
+    const directory = join(
+      await realpath(root),
+      "orgs",
+      "org-a",
+      "_agents",
+      `acme--${harness}-helper`,
+    );
+    const f = await host();
+    try {
+      await f.host.configure({ organizationId: "org-a", agents: [configured] });
+      await f.host.saveSkill({
+        organizationId: "org-a",
+        agentId: id,
+        harness,
+        skill: { id: "notes", name: "notes", description: "Local notes", content: "Keep these" },
+      });
+      await f.host.execute({ ...open, agentId: id });
+      expect(f.native.state.context).toMatchObject({
+        directory,
+        sessionTitle: `Acme · ${harness} helper`,
+      });
+      await f.host.execute({ ...open, agentId: id, sessionId: "keeper", folder: { keeper: true } });
+      expect(f.native.state.context?.directory).toBe(
+        join(await realpath(root), "orgs", "org-a", "_memory", id),
+      );
+      expect(f.native.state.context?.sessionTitle).toBeUndefined();
+    } finally {
+      await f.host.dispose();
+    }
+    const restarted = await host();
+    try {
+      await restarted.host.configure({
+        organizationId: "org-a",
+        agents: [{ ...configured, directoryName: "Renamed--Helper" }],
+      });
+      const skills = await restarted.host.scanConfiguration({
+        organizationId: "org-a",
+        agentId: id,
+        harness,
+      });
+      expect(skills.skills.map((skill) => skill.id)).toContain("notes");
+      await restarted.host.execute({ ...open, agentId: id, nativeSessionId: "native-new" });
+      expect(restarted.native.state.context?.directory).toBe(directory);
+      expect(restarted.native.state.resumes).toEqual(["native-new"]);
+    } finally {
+      await restarted.host.dispose();
+    }
+  }
+});
+
+test("legacy folders do not receive native titles when new labels are configured", async () => {
+  const f = await host();
+  try {
+    await f.host.configure({
+      organizationId: "org-a",
+      agents: [agent({ directoryName: "Acme--Research", sessionTitle: "Acme · Research" })],
+    });
+    await f.host.execute(open);
+    expect(f.native.state.context?.directory).toBe(
+      join(await realpath(root), "orgs", "org-a", agentId),
+    );
+    expect(f.native.state.context?.sessionTitle).toBeUndefined();
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a named agent in a user workspace leaves its project files untouched", async () => {
+  const project = await mkdtemp(join(tmpdir(), "opencode", "named-workspace-"));
+  const f = await host();
+  try {
+    const id = "named-agent";
+    await f.host.configure({
+      organizationId: "org-a",
+      agents: [agent({ id, directoryName: "Acme--Research", sessionTitle: "Acme · Research" })],
+    });
+    await f.host.execute({ ...open, agentId: id, workspace: project });
+    expect(f.native.state.context).toMatchObject({
+      directory: await realpath(project),
+      managedDirectory: join(await realpath(root), "orgs", "org-a", "_agents", "acme--research"),
+      sessionTitle: "Acme · Research",
+    });
+    expect(await readdir(project)).toEqual([]);
+  } finally {
+    await f.host.dispose();
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("old prefix files go at start and when their last session closes", async () => {
   const folder = join(root, "orgs", "org-a", agentId);
   const prefixes = join(folder, ".substrate", "prefixes");
@@ -258,10 +362,8 @@ test("old prefix files go at start and when their last session closes", async ()
     await f.host.execute(other);
     await f.host.execute({ type: "close", organizationId: "org-a", sessionId: other.sessionId });
     for (let index = 0; index < 5; index++) await flushMicrotasks();
-    // The open session's file stays; the unused one went at start.
     expect(await readdir(prefixes)).toEqual([prefixFilePath(open.prefix).split("/").at(-1)!]);
     await f.host.execute({ type: "close", organizationId: "org-a", sessionId: open.sessionId });
-    // The prune runs after the close, on the file system.
     for (let wait = 0; wait < 50 && (await readdir(prefixes)).length; wait++)
       await new Promise((resolve) => setTimeout(resolve, 10));
     expect(await readdir(prefixes)).toEqual([]);
@@ -397,12 +499,156 @@ test("catalog packages cannot take a managed skill name even while it is disable
   }
 });
 
+test("the host can stop one listed terminal without interrupting its parent or accepting stale controls", async () => {
+  const target = { type: "terminal" as const, sessionId: "fake-session-1", terminalId: "logs" };
+  const peer = startFakeAgent({
+    protocolVersions: [2],
+    defaultTurn: [
+      {
+        v2Update: {
+          sessionUpdate: "terminal_update",
+          terminalId: "logs",
+          capabilities: { cancel: {} },
+        },
+      },
+      { state: { state: "running", background: [{ type: "terminal", terminalId: "logs" }] } },
+      { usage: { used: 10, size: 100 } },
+      { waitForRelease: true },
+      { state: { state: "running", background: [] } },
+      { text: "Finished normally" },
+    ],
+  });
+  const f = await host({
+    connect: async (harness, adapterContext) =>
+      createAcpAdapter(
+        {
+          launch: { harness, command: "fake", args: [], version: "1" },
+          prefixChannel: "instructions",
+          prefix: "",
+          context: adapterContext,
+        },
+        { spawn: () => peer, cache: new Map<string, AcpProtocolVersion>() },
+      ),
+  });
+  const scope = { organizationId: turn.organizationId, sessionId: turn.sessionId };
+  const command = { type: "cancel-work" as const, ...scope, turnId, target };
+  try {
+    await f.host.execute(open);
+    const received = nextEvent(f, (event) => event.type === "usage.updated");
+    await f.host.execute(turn);
+    await received;
+    const inspect = { type: "inspect-session" as const, ...scope };
+    expect(await f.host.execute(inspect)).toMatchObject({ turnId, cancellable: [target] });
+    await rejects(f.host.execute({ ...command, organizationId: "org-b" }), {
+      code: "not-connected",
+    });
+    await rejects(f.host.execute({ ...command, turnId: crypto.randomUUID() }), {
+      code: "turn-not-live",
+    });
+    await rejects(f.host.execute({ ...command, target: { ...target, sessionId: "foreign" } }), {
+      code: "unsupported-capability",
+    });
+    await f.host.execute(command);
+    expect((await f.host.execute(inspect)).cancellable).toEqual([]);
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    peer.release();
+    expect(await completed).toMatchObject({ result: { status: "completed" } });
+    await rejects(f.host.execute(command), { code: "turn-not-live" });
+    expect(peer.record.calls.filter((call) => call.method.endsWith("/cancel"))).toEqual([
+      {
+        method: "terminal/cancel",
+        params: { sessionId: target.sessionId, terminalId: target.terminalId },
+      },
+    ]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("inspection reads only the open session in its own organization", async () => {
+  const native = fakeNative();
+  let probes = 0;
+  const f = await host({
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      inspect: async () => {
+        probes++;
+        return {
+          status: { status: "open" as const, state: { state: "running" as const } },
+          turnId,
+          cancellable: [{ type: "subagent" as const, sessionId: "stale" }],
+          cursors: [],
+        };
+      },
+    }),
+  });
+  const inspect = {
+    type: "inspect-session" as const,
+    organizationId: open.organizationId,
+    sessionId: open.sessionId,
+  };
+  try {
+    await rejects(f.host.execute(inspect), { code: "not-connected" });
+    await f.host.execute(open);
+    await rejects(f.host.execute({ ...inspect, organizationId: "org-b" }), {
+      code: "not-connected",
+    });
+    expect(await f.host.execute(inspect)).toEqual({
+      status: { status: "open", state: { state: "running" } },
+      cancellable: [],
+      cursors: [],
+    });
+    expect(probes).toBe(1);
+    expect(f.events.some((event) => event.type === "turn.completed")).toBe(false);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("explicit replay requires an existing native session and never creates a substitute", async () => {
+  const f = await host();
+  const replay = { ...open, replayFrom: "start" as const };
+  try {
+    await rejects(f.host.execute({ ...replay, nativeSessionId: "lost" }));
+    expect(f.native.state.resumes).toEqual(["lost"]);
+    await f.host.execute({ ...replay, nativeSessionId: "existing" });
+    expect(f.native.state.context?.replayFrom).toBe("start");
+    await rejects(f.host.execute({ ...replay, nativeSessionId: "existing" }), {
+      code: "session-conflict",
+    });
+    expect(f.native.state.resumes).toEqual(["lost", "existing"]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("reusing a session reports the latest command capabilities", async () => {
+  const native = fakeNative();
+  let compact = false;
+  const f = await host({
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      get capabilities() {
+        return { ...capabilities, compact };
+      },
+    }),
+  });
+  try {
+    expect((await f.host.execute(open)).capabilities.compact).toBe(false);
+    compact = true;
+    expect((await f.host.execute(open)).capabilities.compact).toBe(true);
+    expect(native.state.resumes).toHaveLength(1);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("MCP calls are accepted only while a turn is bound to the session", async () => {
   const f = await host();
   const client = new Client({ name: "host-test", version: "1" });
   try {
     await f.host.execute(open);
-    const lease = f.native.state.context!.lease!;
+    const lease = await runLifecycle(f.native.state.context!.lease!.http());
     await client.connect(
       new StreamableHTTPClientTransport(new URL(lease.url), {
         requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
@@ -950,7 +1196,6 @@ test("opens that wait on one pending open never open the same session twice", as
           record.disconnected = true;
         },
       };
-      // The first native process exits as soon as its session opens.
       return first ? { ...adapter, closed: Promise.resolve() } : adapter;
     },
   });
@@ -962,7 +1207,6 @@ test("opens that wait on one pending open never open the same session twice", as
     await first;
     await Promise.all(waiting);
     await f.host.dispose();
-    // One replacement session, and disposal reaches every native process.
     expect(adapters).toHaveLength(2);
     expect(adapters.every((record) => record.disconnected)).toBe(true);
   } finally {
@@ -1092,8 +1336,8 @@ test("close cancels a pending open and revokes its MCP lease", async () => {
     const opened = f.host.execute(open);
     const outcome = opened.catch((error: Error) => error);
     const adapterContext = await connecting.promise;
+    const lease = await runLifecycle(adapterContext.lease!.http());
     const closing = f.host.execute({ ...open, type: "close" });
-    const lease = adapterContext.lease!;
     const response = await fetch(lease.url, {
       method: "POST",
       headers: { Authorization: `Bearer ${lease.token}` },
@@ -1150,6 +1394,39 @@ test("concurrent disposals wait for pending opens and their native cleanup", asy
   expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
 });
 
+test("disposal reports every session cleanup failure, not only the first", async () => {
+  const native = fakeNative();
+  let failed = 0;
+  const f = await host({
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      return {
+        ...adapter,
+        disconnect: async () => {
+          throw new Error(`disconnect failed ${++failed}`);
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute({ ...open, sessionId: "session-b" });
+    let failure: unknown;
+    try {
+      await f.host.dispose();
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(AggregateError);
+    if (failure instanceof AggregateError)
+      expect(
+        failure.errors.map((error) => (error instanceof Error ? error.message : String(error))),
+      ).toEqual(["disconnect failed 1", "disconnect failed 2"].toSorted());
+  } finally {
+    await f.host.dispose().catch(() => {});
+  }
+});
+
 test("a failed disconnect still ends its turn, revokes MCP and allows a fresh open", async () => {
   const native = fakeNative();
   let fail = true;
@@ -1168,7 +1445,7 @@ test("a failed disconnect still ends its turn, revokes MCP and allows a fresh op
   try {
     await f.host.execute(open);
     await f.host.execute(turn);
-    const lease = native.state.context!.lease!;
+    const lease = await runLifecycle(native.state.context!.lease!.http());
     await rejects(f.host.execute({ ...open, type: "close" }), /disconnect failed/);
     expect(f.events.map((event) => event.type)).toEqual([
       "turn.started",
@@ -1334,6 +1611,7 @@ function manualClock() {
   };
   return {
     clock,
+    pending: () => timers.size,
     advance(milliseconds: number) {
       now += milliseconds;
       for (const [callback, due] of timers) {
@@ -1344,6 +1622,267 @@ function manualClock() {
     },
   };
 }
+
+for (const action of ["close", "organization", "dispose"] as const) {
+  test(`${action} bounds a stuck disconnect and ignores its late completion`, async () => {
+    const native = fakeNative();
+    const clock = manualClock();
+    const disconnecting = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let disconnects = 0;
+    const f = await host({
+      clock: clock.clock,
+      connect: async (...args) => {
+        const adapter = await native.connect(...args);
+        return {
+          ...adapter,
+          disconnect: async () => {
+            disconnects++;
+            disconnecting.resolve();
+            await release.promise;
+            await adapter.disconnect();
+          },
+        };
+      },
+    });
+    try {
+      await f.host.execute(open);
+      await f.host.execute(turn);
+      const lease = await runLifecycle(native.state.context!.lease!.http());
+      let closing: Promise<void>;
+      if (action === "close") closing = f.host.execute({ ...open, type: "close" });
+      else if (action === "organization") closing = f.host.closeOrganization("org-a");
+      else closing = f.host.dispose();
+      let finished = false;
+      const outcome = closing
+        .catch((error: Error) => error)
+        .then((result) => {
+          finished = true;
+          return result;
+        });
+      await disconnecting.promise;
+      clock.advance(runtimeLimits.host.disconnectTimeoutMs - 1);
+      await flushMicrotasks();
+      expect(finished).toBe(false);
+      clock.advance(1);
+      await flushMicrotasks();
+      expect(finished).toBe(true);
+      expect(await outcome).toMatchObject({ code: "request-timeout" });
+      expect(f.events.map((event) => event.type)).toEqual([
+        "turn.started",
+        "turn.completed",
+        "session.closed",
+      ]);
+      expect(f.events[1]).toMatchObject({ turnId, result: { status: "failed" } });
+      if (action !== "dispose") {
+        const response = await fetch(lease.url, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${lease.token}` },
+          body: "{}",
+        });
+        expect(response.status).toBe(401);
+        await f.host.execute(open);
+      }
+      release.resolve();
+      await flushMicrotasks();
+      expect(disconnects).toBe(1);
+      expect(f.events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+      expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+      if (action !== "dispose") {
+        await f.host.execute(turn);
+        const completed = nextEvent(f, (event) => event.type === "turn.completed");
+        native.state.finish!({ status: "completed" });
+        await completed;
+        expect(f.events.at(-1)).toMatchObject({
+          type: "turn.completed",
+          result: { status: "completed" },
+        });
+      }
+    } finally {
+      release.resolve();
+      await f.host.dispose().catch(() => {});
+    }
+    expect(clock.pending()).toBe(0);
+  });
+}
+
+test("a turn that completes during interrupt grace cancels escalation", async () => {
+  const clock = manualClock();
+  const f = await host({ interruptGraceMs: 20, clock: clock.clock });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    await f.host.execute({ ...turn, type: "interrupt" });
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    f.native.state.finish!({ status: "completed" });
+    await completed;
+    expect(clock.pending()).toBe(1); // Only the idle-session reaper remains.
+    clock.advance(20);
+    await flushMicrotasks();
+    expect(f.events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(closedEvents(f.events)).toEqual([]);
+    await f.host.execute({
+      ...turn,
+      turnId: "next-turn",
+      context: { ...context, turnId: "next-turn" },
+    });
+    expect(f.events.at(-1)).toMatchObject({ type: "turn.started", turnId: "next-turn" });
+  } finally {
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
+
+test("an interrupt command finishes when grace expires even if its native receipt hangs", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const receipt = Promise.withResolvers<Awaited<ReturnType<NativeAdapter["interrupt"]>>>();
+  const f = await host({
+    interruptGraceMs: 20,
+    clock: clock.clock,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      interrupt: () => receipt.promise,
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    let finished = false;
+    const interrupted = f.host.execute({ ...turn, type: "interrupt" }).then((result) => {
+      finished = true;
+      return result;
+    });
+    clock.advance(19);
+    await flushMicrotasks();
+    expect(finished).toBe(false);
+    clock.advance(1);
+    await flushMicrotasks();
+    expect(finished).toBe(true);
+    expect(await interrupted).toEqual({});
+    expect(f.events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(f.events.find((event) => event.type === "turn.completed")).toMatchObject({
+      result: { status: "interrupted" },
+    });
+    receipt.reject(new Error("late receipt failure"));
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+  } finally {
+    receipt.resolve({});
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
+
+test("disconnect allows native cleanup to finish beyond the short interrupt wait", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const disconnecting = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const f = await host({
+    clock: clock.clock,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      disconnect: async () => {
+        disconnecting.resolve();
+        await release.promise;
+      },
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    let finished = false;
+    const closed = f.host.execute({ ...open, type: "close" }).then(() => {
+      finished = true;
+    });
+    await disconnecting.promise;
+    clock.advance(runtimeLimits.acp.closeTimeoutMs + 1);
+    await flushMicrotasks();
+    expect(finished).toBe(false);
+    release.resolve();
+    await closed;
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+    expect(clock.pending()).toBe(1);
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
+
+for (const failure of ["throw", "hang"] as const) {
+  test(`organization shutdown disconnects even when interrupt ${failure === "throw" ? "throws" : "hangs"}`, async () => {
+    const clock = manualClock();
+    const native = fakeNative();
+    const receipt = Promise.withResolvers<Awaited<ReturnType<NativeAdapter["interrupt"]>>>();
+    const interrupting = Promise.withResolvers<void>();
+    const f = await host({
+      clock: clock.clock,
+      connect: async (...args) => ({
+        ...(await native.connect(...args)),
+        interrupt: () => {
+          interrupting.resolve();
+          if (failure === "throw") throw new Error("interrupt failed");
+          return receipt.promise;
+        },
+      }),
+    });
+    try {
+      await f.host.execute(open);
+      await f.host.execute(turn);
+      const closed = f.host.closeOrganization("org-a");
+      await interrupting.promise;
+      if (failure === "hang") {
+        clock.advance(runtimeLimits.host.nativeCloseWaitMs - 1);
+        await flushMicrotasks();
+        expect(closedEvents(f.events)).toEqual([]);
+        clock.advance(1);
+      }
+      await closed;
+      expect(f.events.map((event) => event.type)).toEqual([
+        "turn.started",
+        "turn.completed",
+        "session.closed",
+      ]);
+      await rejects(f.host.execute(turn), { code: "not-connected" });
+    } finally {
+      receipt.resolve({});
+      await f.host.dispose();
+    }
+    expect(clock.pending()).toBe(0);
+  });
+}
+
+test("late native completion cannot end a turn twice after interrupt escalation", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const f = await host({
+    interruptGraceMs: 20,
+    clock: clock.clock,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      disconnect: async () => {},
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    const finish = native.state.finish!;
+    await f.host.execute({ ...turn, type: "interrupt" });
+    const closed = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(20);
+    await closed;
+    finish({ status: "completed" });
+    await flushMicrotasks();
+    const completed = f.events.filter((event) => event.type === "turn.completed");
+    expect(completed).toHaveLength(1);
+    expect(completed[0]).toMatchObject({ turnId, result: { status: "interrupted" } });
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+  } finally {
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
 
 for (const action of ["close", "organization", "dispose"] as const) {
   test(`${action} bounds a stuck pending open and cleans up its late adapter`, async () => {
@@ -1369,6 +1908,7 @@ for (const action of ["close", "organization", "dispose"] as const) {
     try {
       const opened = f.host.execute(open).catch((error: Error) => error);
       const adapterContext = await connecting.promise;
+      const lease = await runLifecycle(adapterContext.lease!.http());
       let closing: Promise<void>;
       if (action === "close") closing = f.host.execute({ ...open, type: "close" });
       else if (action === "organization") closing = f.host.closeOrganization("org-a");
@@ -1387,7 +1927,6 @@ for (const action of ["close", "organization", "dispose"] as const) {
       expect(await outcome).toMatchObject({ code: "request-timeout" });
       expect(disconnected).toBe(false);
       if (action !== "dispose") {
-        const lease = adapterContext.lease!;
         const response = await fetch(lease.url, {
           method: "POST",
           headers: { Authorization: `Bearer ${lease.token}` },

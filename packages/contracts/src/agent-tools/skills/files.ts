@@ -6,13 +6,12 @@ export const filesGuide: AppGuide = {
   purpose:
     "Store and organize files in folders. Find transcripts, briefs, documents, and other uploads; link them to meetings and other workspace records.",
   rules: [
-    "A folder location is structure; a related record is context. Use link_records for context, never to move a file. A link grants no access.",
-    "Folder contents inherit the top-level folder's access. Saving into a shared folder or attaching a file to a record makes the bytes available to that destination's readers. Do this only when your owner asks.",
+    "link_records adds context, never moves or shares. Top-level folder access is inherited. Shared saves and attachments expose files to destination readers: only on request.",
   ],
   inputs: [
     "list_file_records { query?, parentFolderId?, kind?, view?, cursor?, limit? }; omit parentFolderId to search all locations, null for the root.",
     "create_folder { requestId, name, parentFolderId? }; save_file { requestId, file, name?, parentFolderId?, overwrite? } uses a locator from upload_file or a readable attachment. overwrite true replaces the content of the file with that name there.",
-    "update_file_record { requestId, recordId, name?, parentFolderId?, confirmAccessChange? }; use generic get_record, share_record, delete_records, link_records, unlink_records and list_related on returned entityId.",
+    "update_file_record { requestId, recordId, name?, parentFolderId?, confirmAccessChange? }",
   ],
   skill: {
     id: "substrate-files",

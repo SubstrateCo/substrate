@@ -1,6 +1,7 @@
 import { appEnabled, type AppId } from "../../apps/index.ts";
 import { turnContextSchema } from "../turn-context.ts";
 import { agentWorkTools } from "./agent-work.ts";
+import { agentTools } from "./agents.ts";
 import { calendarTools } from "./calendar.ts";
 import { companyTools } from "./companies.ts";
 import { contactTools } from "./contacts.ts";
@@ -34,6 +35,7 @@ const serverTools = {
   ...fileTools,
   ...fileLibraryTools,
   ...agentWorkTools,
+  ...agentTools,
 } as const satisfies Record<string, ToolDefinition>;
 
 function required<T extends Record<string, ToolDefinition>>(tools: T, apps: readonly AppId[]) {
@@ -87,6 +89,9 @@ const platformSchedules =
  * instead. Local tools need the home device and are denied by their scope.
  */
 export const externalDeniedTools = {
+  list_agents: "Private agent instructions are available only to the owner's harness agents.",
+  create_agent: "Agent creation inherits a home desktop and runtime. An assistant has neither.",
+  update_agent: "Agent settings proposals require an interactive harness session.",
   upload_file:
     "Reads a file from the agent's local folder. An assistant has no folder: it uploads with create_upload and complete_upload.",
   download_file:

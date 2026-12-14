@@ -1,12 +1,16 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 
 import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { Button } from "@/components/ui/button";
+import { ControlTarget } from "@/components/ui/control-target";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { AttachmentDraft, AttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { cn } from "cn";
-import { Paperclip, RefreshCw, X } from "lucide-react";
+import { Camera, FolderOpen, Images, Paperclip, RefreshCw, X } from "lucide-react";
 
 export function AttachFilesButton({
   onFiles,
@@ -21,6 +25,16 @@ export function AttachFilesButton({
   compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const photos = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const [open, setOpen] = useState(false);
+  function selected(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    onFiles(files);
+  }
   const labelledSize = compact ? "xs" : "sm";
   return (
     <>
@@ -31,21 +45,70 @@ export function AttachFilesButton({
         className="hidden"
         aria-label="Choose attachment files"
         disabled={disabled}
-        onChange={(event) => {
-          onFiles(Array.from(event.target.files ?? []));
-          event.target.value = "";
-        }}
+        onChange={selected}
       />
       <IconAction
         label="Attach files"
         type="button"
         size={iconOnly ? "icon-sm" : labelledSize}
         disabled={disabled}
-        onClick={() => input.current?.click()}
+        onClick={() => (phone ? setOpen(true) : input.current?.click())}
       >
         <Paperclip />
         {!iconOnly && "Attach files"}
       </IconAction>
+      {phone && (
+        <>
+          <input
+            hidden
+            type="file"
+            ref={photos}
+            accept="image/*,video/*"
+            multiple
+            onChange={selected}
+            disabled={disabled}
+          />
+          <input
+            hidden
+            type="file"
+            ref={camera}
+            accept="image/*"
+            capture="environment"
+            onChange={selected}
+            disabled={disabled}
+          />
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogHeader>
+                <DialogTitle>Attach files</DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-1 px-2 pb-3">
+                {[
+                  { label: "Photos and videos", Icon: Images, source: photos },
+                  { label: "Take a photo", Icon: Camera, source: camera },
+                  { label: "Browse files", Icon: FolderOpen, source: input },
+                ].map(({ label, Icon, source }) => (
+                  <Button
+                    key={label}
+                    type="button"
+                    variant="ghost"
+                    size="lg"
+                    className="justify-start"
+                    disabled={disabled}
+                    onClick={() => {
+                      source.current?.click();
+                      setOpen(false);
+                    }}
+                  >
+                    <Icon />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </>
   );
 }
@@ -57,36 +120,26 @@ function uploadStatus(item: AttachmentDraft) {
 }
 type DraftListProps = { uploads: AttachmentUploads; disabled?: boolean };
 
-export function AttachmentDraftList({ uploads, disabled }: DraftListProps) {
-  return (
-    <>
-      {!!uploads.items.length && (
-        <ul aria-label="Selected attachments" className="grid gap-2">
-          {uploads.items.map((item) => (
-            <DraftItem
-              key={item.id}
-              item={item}
-              uploads={uploads}
-              disabled={disabled}
-              media={<AttachmentDraftMedia file={item.file} />}
-              status={uploadStatus(item)}
-            />
-          ))}
-        </ul>
-      )}
-      <FormMessage error={uploads.error} />
-    </>
-  );
+export function ComposerDraftStrip(props: DraftListProps) {
+  return <AttachmentDraftList {...props} compact />;
 }
 
-export function ComposerDraftStrip({ uploads, disabled }: DraftListProps) {
+export function AttachmentDraftList({
+  uploads,
+  disabled,
+  compact = false,
+}: DraftListProps & { compact?: boolean }) {
   return (
     <>
       {!!uploads.items.length && (
         <ul
           aria-label="Selected attachments"
-          tabIndex={0}
-          className="flex h-20 w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          tabIndex={compact ? 0 : undefined}
+          className={
+            compact
+              ? "flex h-20 w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              : "grid gap-2"
+          }
         >
           {uploads.items.map((item) => (
             <DraftItem
@@ -94,9 +147,7 @@ export function ComposerDraftStrip({ uploads, disabled }: DraftListProps) {
               item={item}
               uploads={uploads}
               disabled={disabled}
-              className="w-64 max-w-full shrink-0"
-              media={<AttachmentDraftMedia file={item.file} compact />}
-              status={<span className="block truncate">{uploadStatus(item)}</span>}
+              compact={compact}
             />
           ))}
         </ul>
@@ -110,47 +161,48 @@ function DraftItem({
   item,
   uploads,
   disabled,
-  className,
-  media,
-  status,
-}: {
-  item: AttachmentDraft;
-  uploads: AttachmentUploads;
-  disabled?: boolean;
-  className?: string;
-  media: ReactNode;
-  status: ReactNode;
-}) {
+  compact,
+}: DraftListProps & { item: AttachmentDraft; compact: boolean }) {
+  const status = uploadStatus(item);
   return (
-    <Item asChild variant="outline" size="xs" className={cn("min-w-0 flex-nowrap", className)}>
+    <Item
+      asChild
+      variant="outline"
+      size="xs"
+      className={cn("min-w-0 flex-nowrap", compact && "w-64 max-w-full shrink-0")}
+    >
       <li>
-        {media}
+        <AttachmentDraftMedia file={item.file} compact={compact} />
         <ItemContent className="min-w-0">
           <ItemTitle className="max-w-full">
             <span className="truncate">{item.file.name}</span>
           </ItemTitle>
-          <ItemDescription role="status">{status}</ItemDescription>
+          <ItemDescription role="status">
+            {compact ? <span className="block truncate">{status}</span> : status}
+          </ItemDescription>
         </ItemContent>
-        <ItemActions>
-          {item.status === "failed" && (
+        <ControlTarget asChild mode="phone-icons">
+          <ItemActions>
+            {item.status === "failed" && (
+              <IconAction
+                type="button"
+                label={`Retry ${item.file.name}`}
+                disabled={disabled}
+                onClick={() => uploads.retry(item.id)}
+              >
+                <RefreshCw />
+              </IconAction>
+            )}
             <IconAction
               type="button"
-              label={`Retry ${item.file.name}`}
+              label={`Remove ${item.file.name}`}
               disabled={disabled}
-              onClick={() => uploads.retry(item.id)}
+              onClick={() => uploads.remove(item.id)}
             >
-              <RefreshCw />
+              <X />
             </IconAction>
-          )}
-          <IconAction
-            type="button"
-            label={`Remove ${item.file.name}`}
-            disabled={disabled}
-            onClick={() => uploads.remove(item.id)}
-          >
-            <X />
-          </IconAction>
-        </ItemActions>
+          </ItemActions>
+        </ControlTarget>
       </li>
     </Item>
   );

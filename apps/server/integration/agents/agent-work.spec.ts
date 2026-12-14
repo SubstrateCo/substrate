@@ -57,7 +57,7 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
       ).toBe(404),
   );
   const claimed = await claimOne(home);
-  expect(claimed.session.key).toBe(sessionKeys.dm(conversationId));
+  expect(claimed.session.key).toBe(sessionKeys.dm(messageId));
   const sources = await (await home("device/sources", { messageIds: [messageId] })).json();
   expect(sources.data.messages[0]).toMatchObject({ body: "Check the build" });
   expect((await home(`host/turns/${claimed.turn.id}/start`, { attempt: 1 })).ok()).toBe(true);
@@ -115,7 +115,7 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
   );
   expect((await respond(owner, workspace.id)).ok()).toBe(true);
   expect((await respond(owner, workspace.id)).status()).toBe(409);
-  expect((await claimOne(home)).session.key).toBe(sessionKeys.dm(conversationId));
+  expect((await claimOne(home)).session.key).toBe(sessionKeys.dm(messageId));
 });
 
 test("only the home desktop's turn runs tools, and a left conversation's requests are placeholders", async ({
@@ -171,7 +171,7 @@ test("only the home desktop's turn runs tools, and a left conversation's request
   });
   expect(ask.ok()).toBe(true);
   const claimed = await claimOne(host(owner, workspace.id, home));
-  expect(claimed.session.key).toBe(sessionKeys.dm(dmId));
+  expect(claimed.session.key).toBe(sessionKeys.dm((await ask.json()).data.id));
 
   const call = (
     installationId: string | undefined,
@@ -188,35 +188,52 @@ test("only the home desktop's turn runs tools, and a left conversation's request
         input,
       },
     });
-  const reply = (installationId?: string) =>
-    call(installationId, "reply", {
-      requestId: crypto.randomUUID(),
-      to: { conversationId, threadId: rootId },
-      body: `${secret} body`,
-      ask: { question: `${secret} question?`, options: [{ label: `${secret} option` }] },
-    });
+  const report = () => ({
+    requestId: crypto.randomUUID(),
+    to: { conversationId, threadId: rootId },
+    body: `${secret} body`,
+  });
+  expect((await call(home, "list_projects", {})).status()).toBe(409);
+  const started = await host(
+    owner,
+    workspace.id,
+    home,
+  )(`host/turns/${claimed.turn.id}/start`, {
+    attempt: claimed.turn.attempt,
+  });
+  expect(started.ok()).toBe(true);
   await concurrently(
-    async () => expect((await reply(other)).status()).toBe(404),
-    async () => expect((await reply()).status()).toBe(404),
+    async () => expect((await call(other, "reply", report())).status()).toBe(404),
+    async () => expect((await call(undefined, "reply", report())).status()).toBe(404),
     async () => expect((await call(other, "list_projects", {})).status()).toBe(404),
   );
-  const createdRoutine = await call(home, "create_routine", {
+  const schedule = {
     name: "Decision review",
     prompt: "Summarize decisions.",
     cron: "0 */6 * * *",
     timezone: "UTC",
+  };
+  const createdRoutine = await owner.post("/api/v1/agent-work/routines", {
+    headers: { origin },
+    data: {
+      organizationId: workspace.id,
+      agentId,
+      ...schedule,
+      enabled: true,
+      destination: null,
+    },
   });
   expect(createdRoutine.ok()).toBe(true);
   const routine = (await createdRoutine.json()).data;
-  expect(routine.approval).toMatchObject({ status: "pending", revision: 1 });
+  expect(routine).toMatchObject({ revision: 1, approvedRevision: 1 });
   const routinesPath = `/api/v1/agent-work/agents/${agentId}/routines?organizationId=${workspace.id}`;
-  const approvePath = `/api/v1/agent-work/routines/${routine.routineId}/approve`;
+  const approvePath = `/api/v1/agent-work/routines/${routine.id}/approve`;
   await concurrently(
     async () => {
       const ownerRoutines = await owner.get(routinesPath);
       expect(ownerRoutines.ok()).toBe(true);
       expect((await ownerRoutines.json()).data).toMatchObject([
-        { id: routine.routineId, revision: 1, approvedRevision: null },
+        { id: routine.id, revision: 1, approvedRevision: 1 },
       ]);
     },
     async () => expect((await member.get(routinesPath)).status()).toBe(404),
@@ -252,7 +269,31 @@ test("only the home desktop's turn runs tools, and a left conversation's request
       expect(stale.status()).toBe(409);
     },
   );
-  expect((await reply(home)).ok()).toBe(true);
+  const opened = await owner.post("/api/v1/agent-work/device/requests", {
+    headers: { origin, "x-substrate-installation": home },
+    data: {
+      organizationId: workspace.id,
+      installationId: home,
+      turnId: claimed.turn.id,
+      epoch: 0,
+      kind: "permission",
+      mode: "blocking",
+      nativeRequestId: crypto.randomUUID(),
+      conversationId,
+      threadId: rootId,
+      anchorMessageId: rootId,
+      payload: {
+        type: "approval",
+        title: `${secret} permission`,
+        detail: `${secret} detail`,
+        options: [
+          { id: "allow", label: "Approve", style: "approve" },
+          { id: "deny", label: "Decline", style: "deny" },
+        ],
+      },
+    },
+  });
+  expect(opened.ok()).toBe(true);
 
   expect(
     (

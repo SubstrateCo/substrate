@@ -137,9 +137,7 @@ test("presence renews healthy connections from existing pongs at thirty-second i
     await s.manager.pong("alice");
     expect(s.mutations).toBe(before);
     setSystemTime(new Date(now + 30_001));
-    await s.manager.pong("alice");
-    expect(s.mutations).toBe(before + 1);
-    await s.manager.pong("alice");
+    await Promise.all(Array.from({ length: 8 }, async () => s.manager.pong("alice")));
     expect(s.mutations).toBe(before + 1);
     setSystemTime(new Date(now + 60_002));
     await s.manager.pong("alice");
@@ -344,7 +342,7 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
     setSystemTime();
     await manager.close("source");
     await manager.close("viewer");
-    subscription.stop();
+    await subscription.stop();
     const keys = await client.send("KEYS", [`${topic}:*`]);
     if (Array.isArray(keys) && keys.length) await client.send("DEL", keys.map(String));
     store.close();
@@ -369,6 +367,7 @@ test("presence durable preference replay recovers publisher failure and reads la
   const committed = await writePresencePreferences(f.db, s.outsider, { sharing: false });
   if (!committed.outbox) throw new Error("Missing preference outbox");
   let available = false;
+  const published: string[] = [];
   const publish = createRefreshPublisher(
     async (message) => {
       if (!available) throw new Error("Publisher unavailable");
@@ -390,11 +389,12 @@ test("presence durable preference replay recovers publisher failure and reads la
       record: async () => {
         throw new Error("Committed writes already have an outbox");
       },
-      finish: (id) => finishOutbox(f.db, [id]),
+      finish: (id) => published.push(id),
       retry: () => {},
     },
   );
   await publish(committed.hints, committed.outbox);
+  expect(published).toEqual([]);
   expect(
     await f.db.select().from(realtimeOutbox).where(eq(realtimeOutbox.id, committed.outbox.id)),
   ).toHaveLength(1);
@@ -402,6 +402,7 @@ test("presence durable preference replay recovers publisher failure and reads la
   expect(ownerEvents).toEqual([]);
   available = true;
   await publish(committed.hints, committed.outbox);
+  await finishOutbox(f.db, published);
   expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
   expect(ownerEvents.at(-1)).toMatchObject({ type: "change", domain: "presence-preferences" });
   expect(
@@ -476,7 +477,7 @@ test("presence cache loss closes the live socket and a fresh fenced connection r
     await manager.close(fresh.id);
   } finally {
     setSystemTime();
-    hub.stop();
+    await hub.stop();
     const keys = await client.send("KEYS", [`${topic}:*`]);
     if (Array.isArray(keys) && keys.length) await client.send("DEL", keys.map(String));
     store.close();
@@ -543,8 +544,8 @@ test("presence a delivered access change clears a revoked partner even when view
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
     expect(hub.size).toBe(1);
   } finally {
-    subscription.stop();
-    hub.stop();
+    await subscription.stop();
+    await hub.stop();
     client.close();
   }
 });
@@ -613,8 +614,8 @@ test("presence preference application failure disconnects stale watchers and rec
     await s.manager.message(fresh.id, { type: "presence.watch", actorIds: [f.outsider] });
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
   } finally {
-    subscription.stop();
-    hub.stop();
+    await subscription.stop();
+    await hub.stop();
     client.close();
   }
 });

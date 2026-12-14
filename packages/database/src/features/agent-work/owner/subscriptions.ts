@@ -1,6 +1,7 @@
 import type {
   OwnerCreateSubscriptionInput,
   OwnerUpdateSubscriptionInput,
+  SubscriptionConversationKind,
   SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
@@ -58,7 +59,7 @@ async function scopeConversations(ctx: RepositoryContext, rows: SubscriptionRow[
     const conversations = await ctx.db
       .select({
         id: messagingConversations.id,
-        kind: sql<"channel" | "group">`${messagingConversations.kind}`,
+        kind: sql<SubscriptionConversationKind>`${messagingConversations.kind}`,
         title: sql<
           string | null
         >`CASE WHEN ${visibleConversations(ctx.db, viewer)} THEN ${conversationDisplayName(ctx.db, {
@@ -122,12 +123,15 @@ export async function subscriptionViews(
       entityTypes: row.entityTypes,
       groups: row.groups,
       changedFields: row.changedFields,
-      includeAgents: row.includeAgents,
+      taskStatus: row.taskStatus,
+      stopOnCompletion: row.stopOnCompletion,
       status: row.status,
       pauseReason: row.pauseReason,
       createdBy: row.createdBy,
       expiresAt: iso(row.expiresAt),
       instructions: row.instructions,
+      standing: row.standing,
+      allowReport: row.allowReport,
       destination: row.destinationConversationId
         ? { conversationId: row.destinationConversationId, threadId: row.destinationThreadId }
         : null,
@@ -223,15 +227,17 @@ export async function ownerCreateSubscription(
       threadId: input.threadId,
       groups: input.events,
       changedFields: input.changedFields,
-      includeAgents: input.includeAgents,
+      taskStatus: input.taskStatus,
       instructions: input.instructions,
+      standing: input.standing,
+      allowReport: input.allowReport,
     },
     "owner",
   );
   return (await subscriptionViews(ctx, [subscription]))[0]!;
 }
 
-/** The owner changes any field, including other agents' changes. */
+/** The owner changes any field. */
 export async function ownerUpdateSubscription(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -245,9 +251,11 @@ export async function ownerUpdateSubscription(
     {
       groups: changes.events,
       changedFields: changes.changedFields,
+      taskStatus: changes.taskStatus,
       instructions: changes.instructions,
+      standing: changes.standing,
+      allowReport: changes.allowReport,
       paused: changes.paused,
-      includeAgents: changes.includeAgents,
       threadId: changes.threadId,
     } satisfies SubscriptionChanges,
     "owner",

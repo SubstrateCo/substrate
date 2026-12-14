@@ -13,7 +13,6 @@ export function createRealtimeViewing() {
     const views = [...held.values()].flatMap(({ organizationId, ...view }) =>
       organizationId === target?.organizationId ? [view] : [],
     );
-    // A window shows a conversation and a thread; any further view keeps its pane's own reads.
     target.send(views.slice(0, realtimeViewLimit));
   }
   return {

@@ -44,8 +44,6 @@ export async function interactionDirectoryPage(
   if (value.countOperator === "greater than") countCondition = sql`${count} > ${value.count}`;
   if (value.countOperator === "between")
     countCondition = sql`${count} between ${value.count} and ${value.countUntil}`;
-  // A person counts the interactions they took part in; a company, its people's and its linked
-  // ones. Contacts counts the distinct participants of those interactions.
   const interactionsOf =
     value.type === "people"
       ? hasParticipant(context, eq(interactionParticipants.contactEntityId, contacts.entityId))

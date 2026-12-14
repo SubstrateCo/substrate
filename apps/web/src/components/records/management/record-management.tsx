@@ -1,14 +1,13 @@
 import type { CrmRecordCapabilities } from "@substrate/contracts/access/capabilities";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
+import type { RecordTool } from "../detail/record-detail-layout";
 import { RecordOwner, type RecordOwnerProps } from "./record-owner";
 import { RecordSharing } from "./record-sharing";
 import { UserPlus, UserRound } from "lucide-react";
 
 export type ResponsibleRecord = RecordOwnerProps["record"];
-
-export type RecordTool = { label: string; icon: ReactNode; onSelect: () => void };
 
 export function useRecordManagement({
   entityId,
@@ -43,26 +42,11 @@ export function useRecordManagement({
       icon: <UserRound aria-hidden="true" />,
       onSelect: () => setDialog("owner"),
     });
+  const dialogProps = { entityId, name, onClose: () => setDialog(null), onRestoreFocus };
   const dialogs = (
     <>
-      {dialog === "share" && canShare && (
-        <RecordSharing
-          entityId={entityId}
-          name={name}
-          noun={noun}
-          onClose={() => setDialog(null)}
-          onRestoreFocus={onRestoreFocus}
-        />
-      )}
-      {dialog === "owner" && canReassign && (
-        <RecordOwner
-          entityId={entityId}
-          name={name}
-          record={record}
-          onClose={() => setDialog(null)}
-          onRestoreFocus={onRestoreFocus}
-        />
-      )}
+      {dialog === "share" && canShare && <RecordSharing {...dialogProps} noun={noun} />}
+      {dialog === "owner" && canReassign && <RecordOwner {...dialogProps} record={record} />}
     </>
   );
   return { tools, dialogs };

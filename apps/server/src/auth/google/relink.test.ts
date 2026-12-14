@@ -9,6 +9,7 @@ import { createAuthPublisher } from "../realtime/publisher";
 import { createAuth } from "../server";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 const f = setupDatabase();
 
@@ -18,15 +19,15 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     hints.push(...committed.hints);
     return committed.result;
   };
-  const noMail = async () => {
-    throw new Error("Unexpected email");
-  };
+  const noMail = () => Effect.die(new Error("Unexpected email"));
   let syncs = 0;
   const auth = createAuth({
+    rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,
     mail: {
       resetPassword: noMail,
+      passwordChanged: noMail,
       verifyEmail: noMail,
       organizationInvitation: noMail,
       sharingInvitation: noMail,
@@ -34,7 +35,6 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     publish,
     realtime: createAuthPublisher(f.db, publish),
     calendarSync: { trigger: () => syncs++ },
-    checkEmailDomain: () => {},
     organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
   });
   const { calendar, credentialAccountId } = await connectCalendar(f.db, {

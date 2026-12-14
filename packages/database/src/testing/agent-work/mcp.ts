@@ -1,10 +1,11 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
+import { executeOwnerInstruction } from "../../features/mcp/execution/execution";
 import type { FileContentReader } from "../../features/mcp/files";
 import type { setupDatabase } from "../database/database";
 import { agentWorkFixture } from "./agent-work";
-import { executeAgentTool } from "./tool-execution";
+import { executeAgentTool, unexpectedFileReader } from "./tool-execution";
 import { callerOf, type TurnSpec } from "./turns";
 
 type Fixture = ReturnType<typeof setupDatabase>;
@@ -31,20 +32,26 @@ function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
     tool: ServerToolName,
     input: WorkspaceApiRequest["input"],
     spec: TurnSpec,
-  ) =>
-    (
-      await executeAgentTool(
-        f.db,
-        {
-          ...base.agentIdentity,
-          installationId: callerOf(spec, base.agent.identity.installationId),
-        },
-        tool,
-        input,
-        await base.turn(spec),
-        reader,
-      )
+  ) => {
+    const caller = {
+      ...base.agentIdentity,
+      installationId: callerOf(spec, base.agent.identity.installationId),
+    };
+    const context = await base.turn(spec);
+    return (
+      spec.kind === "interactive"
+        ? await executeOwnerInstruction(
+            f.db,
+            base.owner,
+            caller,
+            tool,
+            input,
+            context,
+            reader ?? unexpectedFileReader,
+          )
+        : await executeAgentTool(f.db, caller, tool, input, context, reader)
     ).result;
+  };
   const call = async <K extends ServerToolName>(
     tool: K,
     input: WorkspaceApiRequest["input"],

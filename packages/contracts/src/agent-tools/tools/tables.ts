@@ -90,7 +90,7 @@ export const tableTools = {
     creates: { field: "entityId", type: "table" },
     title: "Create table",
     description:
-      "Create a typed table. All columns are optional. Supply UUID column IDs and option IDs. primaryColumnId names the text, number, url, select or date column that titles rows; it defaults to the first text column. A record column lists the record types it accepts in types. Currency needs an explicit supported currency code; percentage stores fractions. Reuse requestId only for the same request.",
+      "Create a typed table. Keep column and option UUIDs for row writes (schema version 1). primaryColumnId titles rows (text, number, url, select or date; default first text). Record columns require types. Currency needs a code; percentages are fractions.",
     readOnly: false,
     idempotent: true,
     input: createTable,

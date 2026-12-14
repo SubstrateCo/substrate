@@ -1,6 +1,6 @@
-import { meetingConnections } from "../../../../../packages/database/src/schema";
+import { meetingConnections, meetingTracks } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
-import { meetingFixture, offer, subscribedCamera, value } from "./test-support";
+import { meetingFixture, offer, publishNative, subscribedCamera, value } from "./test-support";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -145,7 +145,6 @@ test("a push the SFU refuses for a transient reason keeps the connection for its
   expect(value(await s.service.snapshot(s.bob, s.b)).call!.tracks).toEqual([
     expect.objectContaining({ participantId: s.a.participantId, media }),
   ]);
-  // The retry reuses the mid of the refused attempt. Closing it closes the live publication.
   value(
     await sdk.close(s.alice, s.a, session.sessionId, {
       tracks: [{ mid: "0" }],
@@ -189,7 +188,6 @@ test("an SFU request with an unknown outcome still retires the connection", asyn
 test("a receiver's close that races cleanup of the same mid succeeds and keeps the connection", async () => {
   const s = await fixture();
   const { sdk, sender, receiver, receiverState } = await subscribedCamera(s);
-  // The publisher turns its camera off, so the receiver's subscription is closing.
   value(
     await sdk.close(s.alice, s.a, sender.sessionId, {
       tracks: [{ mid: "1" }],
@@ -209,7 +207,6 @@ test("a receiver's close that races cleanup of the same mid succeeds and keeps t
   });
   const cleanup = s.service.cleanup();
   await inspecting.promise;
-  // The receiver's SDK closes the same mid while cleanup holds the connection.
   const close = sdk.close(s.bob, s.b, receiver.sessionId, {
     tracks: [{ mid: "0" }],
     force: false,
@@ -289,4 +286,99 @@ test("negotiated SDK close withdraws publication and rejects another participant
     force: false,
     sessionDescription: input.sessionDescription,
   });
+});
+
+test("a rejected answer retires its connection even when the provider rejected it before mutation", async () => {
+  const s = await fixture();
+  const { sdk, sender, receiver, remote, receiverState } = await subscribedCamera(s);
+  s.failPulls([], true);
+  value(await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {}));
+  s.interceptNext("/renegotiate", async () =>
+    Response.json({ errorCode: "retryable_transient_error" }, { status: 503 }),
+  );
+  const result = await sdk.answer(s.bob, s.b, receiver.sessionId, {
+    sessionDescription: { type: "answer", sdp: "v=0\r\n" },
+  });
+  expect(result).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  expect((await receiverState()).connection.retiredAt).toBeInstanceOf(Date);
+  const [publisher] = await s.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.providerSessionId, sender.sessionId));
+  expect(publisher.retiredAt).toBeNull();
+  expect(value(await s.service.snapshot(s.bob, s.b)).call?.participants).toHaveLength(2);
+});
+
+test("a negotiated close returns its answer but retains unconfirmed tracks for cleanup", async () => {
+  const s = await fixture();
+  const { sdk, sender } = await publishNative(s, ["audio", "video"]);
+  s.interceptNext("/tracks/close", async () =>
+    Response.json({
+      sessionDescription: { type: "answer", sdp: "partial-close-answer" },
+      tracks: [{ mid: "0" }, { mid: "1", errorCode: "internal_error" }],
+    }),
+  );
+  const result = value(
+    await sdk.close(s.alice, s.a, sender.sessionId, {
+      tracks: [{ mid: "0" }, { mid: "1" }],
+      force: false,
+      sessionDescription: {
+        type: "offer",
+        sdp: "v=0\r\nm=audio 0 RTP/AVP 111\r\na=mid:0\r\na=inactive\r\nm=video 0 RTP/AVP 96\r\na=mid:1\r\na=inactive\r\n",
+      },
+    }),
+  );
+  expect(result.sessionDescription).toEqual({ type: "answer", sdp: "partial-close-answer" });
+  const [connection] = await s.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.providerSessionId, sender.sessionId));
+  expect(connection).toMatchObject({ retiredAt: null, operationId: null, needsAnswer: false });
+  const tracks = () =>
+    s.db
+      .select({ kind: meetingTracks.kind, state: meetingTracks.state })
+      .from(meetingTracks)
+      .where(eq(meetingTracks.connectionId, connection!.id))
+      .orderBy(meetingTracks.kind);
+  expect(await tracks()).toEqual([
+    { kind: "audio", state: "closed" },
+    { kind: "video", state: "closing" },
+  ]);
+  await s.db
+    .update(meetingConnections)
+    .set({ cleanupAt: new Date(0) })
+    .where(eq(meetingConnections.id, connection!.id));
+  await s.service.cleanup();
+  expect(await tracks()).toEqual([
+    { kind: "audio", state: "closed" },
+    { kind: "video", state: "closed" },
+  ]);
+});
+
+test("a rejected negotiated close keeps its tracks pending cleanup without retiring the connection", async () => {
+  const s = await fixture();
+  const { sdk, sender } = await publishNative(s);
+  s.interceptNext("/tracks/close", async () =>
+    Response.json({ errorCode: "retryable_transient_error" }, { status: 503 }),
+  );
+  const result = await sdk.close(s.alice, s.a, sender.sessionId, {
+    tracks: [{ mid: "0" }],
+    force: false,
+    sessionDescription: {
+      type: "offer",
+      sdp: "v=0\r\nm=audio 0 RTP/AVP 111\r\na=mid:0\r\na=inactive\r\n",
+    },
+  });
+  expect(result).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  const [connection] = await s.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.providerSessionId, sender.sessionId));
+  expect(connection).toMatchObject({ retiredAt: null, operationId: null });
+  expect(
+    await s.db
+      .select({ state: meetingTracks.state })
+      .from(meetingTracks)
+      .where(eq(meetingTracks.connectionId, connection!.id)),
+  ).toEqual([{ state: "closing" }]);
 });

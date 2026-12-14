@@ -1,10 +1,8 @@
-import type { DealOutcome } from "@substrate/contracts/crm/input";
-
 import { Link } from "@tanstack/react-router";
 
 import { useMemo } from "react";
 
-import { dealAmount, outcomeLabel, singularLabels, type CrmKind } from "../record-kinds";
+import { singularLabels, type CrmKind } from "../record-kinds";
 import {
   AppTable,
   createAppColumnHelper,
@@ -20,10 +18,7 @@ export type CrmListRow = {
   entityId: string;
   name: string;
   description?: string | null;
-  amount?: string | null;
-  currency?: string | null;
-  outcome?: DealOutcome;
-  stageName?: string;
+  amount?: string;
 };
 
 const column = createAppColumnHelper<CrmListRow>();
@@ -43,7 +38,7 @@ function recordColumns(kind: CrmKind, organizationId: string) {
         </Link>
       ),
     }),
-    column.accessor((row) => (kind === "deals" ? dealStatus(row) : (row.description ?? "")), {
+    column.accessor((row) => row.description ?? "", {
       id: "detail",
       header: { deals: "Stage / outcome", companies: "Domain", contacts: "Notes" }[kind],
       cell: ({ getValue }) => (
@@ -52,14 +47,10 @@ function recordColumns(kind: CrmKind, organizationId: string) {
     }),
     ...(kind === "deals"
       ? [
-          column.accessor(
-            (row) => (row.amount == null ? "" : dealAmount(row.amount, row.currency ?? null)),
-            {
-              id: "amount",
-              header: "Amount",
-              meta: { align: "end", width: "w-36" },
-            },
-          ),
+          column.accessor("amount", {
+            header: "Amount",
+            meta: { align: "end", width: "w-36" },
+          }),
         ]
       : []),
   ]);
@@ -106,11 +97,7 @@ export function RecordList({
         ),
       }}
       renderMobileRow={(row) => {
-        const detail = kind === "deals" ? dealStatus(row) : row.description;
-        const amount =
-          kind === "deals" && row.amount != null
-            ? dealAmount(row.amount, row.currency ?? null)
-            : "";
+        const { description: detail, amount } = row;
         return (
           <div className="min-w-0 space-y-1">
             <Link
@@ -131,9 +118,4 @@ export function RecordList({
       }}
     />
   );
-}
-
-function dealStatus(row: CrmListRow) {
-  if (row.outcome === "open") return row.stageName ?? "Open";
-  return outcomeLabel(row.outcome ?? "open");
 }

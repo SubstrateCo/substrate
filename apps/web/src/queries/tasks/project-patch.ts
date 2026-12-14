@@ -39,7 +39,6 @@ function withTasks(
   for (const task of tasks) {
     const parent = task.parentTaskEntityId;
     if (!parent || open.has(parent)) continue;
-    // An open subtask whose parent is neither listed nor known needs the full read.
     if (!labels.has(parent)) return undefined;
     parents.add(parent);
   }
@@ -75,12 +74,10 @@ export function patchProjectTasks(
     return undefined;
   const patched = withTasks(detail, named, read.tasks);
   if (!patched?.tasks.length) return undefined;
-  // Links that touch a named task are replaced by the read: in place, removed, or added last,
-  // as the newest. A named task is readable, so it is never a link's hidden end.
+  // A named task is readable, so it is never a link's hidden end.
   const touches = (link: ProjectData["links"][number]) =>
     (!!link.source && named.has(link.source.entityId)) ||
     (!!link.target && named.has(link.target.entityId));
-  // The read leaves this project out of the link ends in it, as the detail's read does.
   const fresh = new Map(
     read.links.map((link) => [link.id, expandProjectLink(link, detail.project)] as const),
   );

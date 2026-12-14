@@ -8,6 +8,7 @@ import {
   oauthResource,
 } from "../../../core/authentication/oauth.schema";
 import { setupDatabase } from "../../../testing/database/database";
+import { externalReceivingTools, readSignal } from "../receiving/receiving";
 import {
   authenticateExternalOAuth,
   disconnectExternalOAuth,
@@ -193,6 +194,15 @@ test("disconnect refuses tokens and ends this assistant's grants, but not anothe
       scopes: ["mcp"],
     },
   ]);
+  const identity = await authenticateExternalOAuth(f.db, {
+    userId: "alice",
+    assistantId: assistant.id,
+    issuedAt: new Date(),
+  });
+  const receiving = externalReceivingTools(identity!, { signalBaseUrl: new URL(base).origin });
+  const { signalUrl } = await receiving.configure(f.db, { signalUrl: true });
+  const token = signalUrl!.split("/").at(-1)!;
+  expect((await readSignal(f.db, token, null)).status).toBe(200);
   const committed = await disconnectExternalOAuth(f.db, {
     userId: "alice",
     organizationId: f.orgA,
@@ -200,6 +210,10 @@ test("disconnect refuses tokens and ends this assistant's grants, but not anothe
   });
   expect(committed.hints).toEqual([{ audience: ["user", "alice"], domain: "agents" }]);
   expect(await connectedAt(assistant.id)).toBeNull();
+  expect(await readSignal(f.db, token, null)).toMatchObject({
+    status: 410,
+    reason: "credential_replaced",
+  });
   expect(await f.db.select({ id: oauthRefreshToken.id }).from(oauthRefreshToken)).toEqual([
     { id: "other" },
   ]);

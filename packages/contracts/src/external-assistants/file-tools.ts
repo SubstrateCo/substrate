@@ -20,7 +20,9 @@ export const externalFileTools = {
       contentType: createUploadInput.shape.contentType.describe(
         "The media type, such as text/csv or application/pdf.",
       ),
-      byteSize: createUploadInput.shape.size.describe("The exact size of the file in bytes."),
+      byteSize: createUploadInput.shape.size
+        .max(MAX_FILE_BYTES)
+        .describe("The exact size of the file in bytes."),
     }),
     output: z.object({
       uploadId: id,

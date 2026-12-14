@@ -21,7 +21,13 @@ test("each workspace counts under its own actor, access, apps and agent work", a
     ],
     timeZone: null,
   };
-  expect(await accountAttention(f.db, "alice")).toEqual(expected);
+  const summary = await accountAttention(f.db, "alice");
+  expect({
+    ...summary,
+    organizations: summary.organizations.toSorted((a, b) =>
+      a.organizationId.localeCompare(b.organizationId),
+    ),
+  }).toEqual(expected);
   // Bob's own request and turn only.
   expect(await accountAttention(f.db, "bob")).toEqual({
     count: 2,

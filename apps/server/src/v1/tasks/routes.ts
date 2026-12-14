@@ -37,6 +37,12 @@ export function createTasksRoutes(services: TasksService, scopes: Scopes) {
     .get("/task", v("query", taskLocationRequest), scopes.workspace("query"), async (c) =>
       respond(c, await services.getTask(c.var.scope, c.req.valid("query"))),
     )
+    .get(
+      "/task-inspector",
+      v("query", projectRequest.extend({ taskEntityId: taskLocationRequest.shape.taskEntityId })),
+      scopes.workspace("query"),
+      async (c) => respond(c, await services.getTaskInspector(c.var.scope, c.req.valid("query"))),
+    )
     .get("/projects", v("query", projectList), scopes.workspace("query"), async (c) =>
       respond(c, await services.listProjects(c.var.scope, c.req.valid("query"))),
     )

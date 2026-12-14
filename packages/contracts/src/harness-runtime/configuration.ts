@@ -15,6 +15,10 @@ const harnessAgentSchema = z.object({
   name: z.string().optional(),
   /** The name of the agent's workspace, which its host MCP server shows. */
   organizationName: z.string().optional(),
+  /** Suggested folder name, assigned only when the agent has no managed folder yet. */
+  directoryName: z.string().optional(),
+  /** Initial native session title; never applied to resumed or legacy sessions. */
+  sessionTitle: z.string().optional(),
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
   memoryModel: z.string().optional(),

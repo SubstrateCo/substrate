@@ -11,8 +11,9 @@ import {
 import { entities } from "../../core/entities/schema";
 import { relatedPair } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
+import { organization } from "../../core/organizations/schema";
 import type { Authorized, RepositoryContext } from "../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities } from "../activity/activity";
 import { tasks } from "./tasks.schema";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
@@ -82,6 +83,8 @@ function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLi
     JOIN ${entities} tgt_project ON tgt_project.organization_id = tgt.organization_id
       AND tgt_project.entity_id = tgt.project_entity_id
     WHERE link.organization_id = ${ctx.scope.organizationId} AND ${where}
+      AND ${ctx.readable(sql`src.entity_id`)}
+      AND ${ctx.readable(sql`tgt.entity_id`)}
       AND ${inArray(sql`link.relation_type`, taskLinkKinds)}
       AND NOT EXISTS (
         SELECT 1 FROM ${entities} gone
@@ -148,8 +151,6 @@ export function namedTaskLinkRows(ctx: RepositoryContext, projectEntityId: strin
 }
 
 function linksAround(ctx: RepositoryContext, projectEntityId: string, named?: SQL) {
-  // The links of each chosen task, by index, so links elsewhere are not read. A link between two
-  // chosen tasks comes once, from its source.
   const linksOf = (end: SQL) => sql`
     SELECT * FROM ${entityLinks} end_link
     WHERE end_link.organization_id = project_task.organization_id
@@ -157,16 +158,23 @@ function linksAround(ctx: RepositoryContext, projectEntityId: string, named?: SQ
   const sourceChosen = named
     ? sql`(src.project_entity_id = ${projectEntityId} AND src.entity_id IN (${named}))`
     : sql`src.project_entity_id = ${projectEntityId}`;
-  return sql<
-    TaskLinkRow[]
-  >`coalesce((SELECT json_agg(l ORDER BY l."createdAt", l.id) FROM (${linkRows(
-    ctx,
-    sql`project_task.organization_id = ${ctx.scope.organizationId}
+  // With stale statistics, joining headers first can repeat each link probe millions of times.
+  // Collect the two ends once per selected task before resolving the linked records.
+  return sql<TaskLinkRow[]>`coalesce((WITH candidates AS MATERIALIZED (
+    SELECT link.id, link.organization_id, link.source_entity_id, link.target_entity_id,
+      link.relation_type, link.created_at, project_task.entity_id AS matched_id
+    FROM ${tasks} project_task CROSS JOIN LATERAL (
+      ${linksOf(sql`end_link.source_entity_id`)}
+      UNION ALL ${linksOf(sql`end_link.target_entity_id`)}
+    ) link
+    WHERE project_task.organization_id = ${ctx.scope.organizationId}
       AND project_task.project_entity_id = ${projectEntityId}
       ${named ? sql`AND project_task.entity_id IN (${named})` : sql``}
-      AND (link.source_entity_id = project_task.entity_id OR NOT ${sourceChosen})`,
-    sql`${tasks} project_task CROSS JOIN LATERAL (${linksOf(sql`end_link.source_entity_id`)}
-      UNION ALL ${linksOf(sql`end_link.target_entity_id`)}) link`,
+  )
+  SELECT json_agg(l ORDER BY l."createdAt", l.id) FROM (${linkRows(
+    ctx,
+    sql`(link.source_entity_id = link.matched_id OR NOT ${sourceChosen})`,
+    sql`candidates link`,
   )}) l), '[]'::json)`;
 }
 
@@ -208,9 +216,24 @@ export async function addTaskLink(
       if (reverse) throw new ValidationError("These tasks are already marked as duplicates.");
     }
   };
-  // An existing pair makes the insert conflict; only then is it read, to say which one it is.
-  // An existing link in the other direction cannot pass the cycle check below.
   if (link.relationType === "blocks") {
+    // Cross-project dependencies share one revision. Pair uniqueness alone cannot stop longer cycles.
+    const [graph] = await db
+      .select({ version: organization.taskDependencyVersion })
+      .from(organization)
+      .where(eq(organization.id, scope.organizationId));
+    if (!graph) throw new AccessDeniedError();
+    const [claimed] = await db
+      .update(organization)
+      .set({ taskDependencyVersion: sql`${organization.taskDependencyVersion} + 1` })
+      .where(
+        and(
+          eq(organization.id, scope.organizationId),
+          eq(organization.taskDependencyVersion, graph.version),
+        ),
+      )
+      .returning({ id: organization.id });
+    if (!claimed) throw new ConflictError("Task dependencies changed. Try again.");
     const cycle = await db.execute(sql`
       WITH RECURSIVE blocked(entity_id) AS (
         SELECT ${link.targetEntityId}::uuid
@@ -259,7 +282,8 @@ export async function removeTaskLink(
         ),
         sql`EXISTS (SELECT 1 FROM ${tasks} other WHERE other.organization_id = ${entityLinks.organizationId}
           AND other.entity_id IN (${entityLinks.sourceEntityId}, ${entityLinks.targetEntityId})
-          AND other.entity_id <> ${task.entityId})`,
+          AND other.entity_id <> ${task.entityId}
+          AND ${ctx.readable(sql`other.entity_id`)})`,
       ),
     )
     .returning();

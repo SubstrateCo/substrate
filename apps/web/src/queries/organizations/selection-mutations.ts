@@ -50,7 +50,6 @@ export function useActivateOrganization(destination?: string | null) {
 export function createOrganizationMutationOptions(client: QueryClient, meetingOpen = false) {
   return {
     mutationFn: async (input: { name: string; slug: string }) => {
-      // Creation also changes the active organization.
       if (meetingOpen) throw new Error("Leave or close your meeting before creating a workspace.");
       return unwrap(await authClient.organization.create(input));
     },
@@ -69,7 +68,6 @@ export function acceptInvitationMutationOptions(
 ) {
   return {
     mutationFn: async () => {
-      // Accepting an invitation also changes the active organization.
       if (meetingOpen)
         throw new Error("Leave or close your meeting before accepting a workspace invitation.");
       return unwrap(await authClient.organization.acceptInvitation({ invitationId }));

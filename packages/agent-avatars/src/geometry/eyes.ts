@@ -21,8 +21,19 @@ export const EYE_DIMENSIONS: Record<EyeStyle, EyeDimensions> = {
 
 const KAPPA = 0.5523;
 
+// A pair of open eyes formats 64 coordinates per frame. Share the common
+// hundredths across avatars, without retaining arbitrary gesture coordinates.
+const LIMIT = 2000;
+let coordinates: string[] | undefined;
+function eyeText(value: number): string {
+  const units = Math.round(value * 100);
+  if (!(units >= -LIMIT && units <= LIMIT)) return String(units / 100);
+  coordinates ??= Array.from({ length: LIMIT * 2 + 1 }, () => "");
+  return (coordinates[units + LIMIT] ||= String(units / 100));
+}
+
 function corner(px: number, py: number, bx: number, by: number, ax: number, ay: number) {
-  return `C${fmt(ax + (px - ax) * KAPPA)} ${fmt(ay + (py - ay) * KAPPA)} ${fmt(bx + (px - bx) * KAPPA)} ${fmt(by + (py - by) * KAPPA)} ${fmt(bx)} ${fmt(by)}`;
+  return `C${eyeText(ax + (px - ax) * KAPPA)} ${eyeText(ay + (py - ay) * KAPPA)} ${eyeText(bx + (px - bx) * KAPPA)} ${eyeText(by + (py - by) * KAPPA)} ${eyeText(bx)} ${eyeText(by)}`;
 }
 
 export function openEyePath(
@@ -46,13 +57,13 @@ export function openEyePath(
   const slope = w === 0 ? 0 : (topRight - topLeft) / w;
   const skew = Number.isFinite(slope) ? slope * r : (topRight - topLeft) * (r / w);
   return [
-    `M${fmt(x0)} ${fmt(topLeft + r)}`,
+    `M${eyeText(x0)} ${eyeText(topLeft + r)}`,
     corner(x0, topLeft, x0 + r, topLeft + skew, x0, topLeft + r),
-    `L${fmt(x1 - r)} ${fmt(topRight - skew)}`,
+    `L${eyeText(x1 - r)} ${eyeText(topRight - skew)}`,
     corner(x1, topRight, x1, topRight + r, x1 - r, topRight - skew),
-    `L${fmt(x1)} ${fmt(y1 - r)}`,
+    `L${eyeText(x1)} ${eyeText(y1 - r)}`,
     corner(x1, y1, x1 - r, y1, x1, y1 - r),
-    `L${fmt(x0 + r)} ${fmt(y1)}`,
+    `L${eyeText(x0 + r)} ${eyeText(y1)}`,
     corner(x0, y1, x0, y1 - r, x0 + r, y1),
     "Z",
   ].join("");

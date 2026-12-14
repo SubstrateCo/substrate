@@ -6,8 +6,15 @@ import { userAgents } from "../actors/user-agents.schema";
 import { entities } from "../entities/schema";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
+import { entityGrants } from "./schema";
+import {
+  entityAccessLevel,
+  readableCondition,
+  readableFromCte,
+  withVisibility,
+} from "./visibility";
 import { expect, test } from "bun:test";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -56,6 +63,45 @@ test("every member edits an organization's contacts without grants, and outsider
     ),
   ).toBeInstanceOf(ValidationError);
   expect(await f.accessLevel(f.bob, contact.entityId)).toBe("edit");
+});
+
+test("a stored owner grant cannot elevate a member on a workspace-wide contact", async () => {
+  const contact = await f.forActor(f.alice).contacts.create({ displayName: "Shared" });
+  await promote("bob", "member");
+  await f.db.insert(entityGrants).values({
+    organizationId: f.orgA,
+    entityId: contact.entityId,
+    actorEntityId: f.bob,
+    level: "owner",
+  });
+  const scope = { organizationId: f.orgA, actorEntityId: f.bob };
+  for (const minimum of ["view", "comment", "edit", "owner"] as const) {
+    const [seen] = await f.db.execute<{
+      readable: boolean;
+      typed: boolean;
+      fromCte: boolean;
+      level: string;
+    }>(
+      withVisibility(
+        scope,
+        sql`SELECT
+          ${readableCondition(scope, sql`${contact.entityId}::uuid`, minimum)} AS readable,
+          ${readableCondition(scope, sql`${contact.entityId}::uuid`, minimum, "contact")} AS typed,
+          ${readableFromCte(scope, sql`${contact.entityId}::uuid`, minimum)} AS "fromCte",
+          ${entityAccessLevel(scope, contact.entityId)} AS level`,
+      ),
+    );
+    expect(seen).toEqual({
+      readable: minimum !== "owner",
+      typed: minimum !== "owner",
+      fromCte: minimum !== "owner",
+      level: "edit",
+    });
+  }
+  expect((await context(f.bob).requireAccess(contact.entityId, "edit")).level).toBe("edit");
+  expect(await rejection(context(f.bob).requireAccess(contact.entityId, "owner"))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
 test("admin access is limited to the admin's organization", async () => {

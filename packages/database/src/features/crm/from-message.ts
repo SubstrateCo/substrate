@@ -34,7 +34,6 @@ export async function createCrmFromMessageInContext(
   )
     throw new AccessDeniedError();
   return context.transaction(async (ctx) => {
-    // Companies and contacts are core; only deals need the CRM app.
     if (value.kind === "deal") await requireAppEnabled(ctx, "crm");
     const resolved = await workspaceContext(ctx.db, identity);
     if (resolved.context.scope.actorEntityId !== ctx.scope.actorEntityId)

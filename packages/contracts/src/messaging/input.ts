@@ -1,5 +1,5 @@
 import { attachmentFileIds } from "../files/attachments.ts";
-import { workspaceInput } from "../workspace.ts";
+import { recordListFields, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 /** Input limits. The server validates them here, and the database service applies the same. */
@@ -16,12 +16,20 @@ export type StartableConversationKind = z.infer<typeof conversationKind>;
  */
 export const storedConversationKind = z.enum([...conversationKind.options, "discussion"]);
 export type ConversationKind = z.infer<typeof storedConversationKind>;
+export const messageAuthorKinds = ["owner", "member", "agent"] as const;
+export type MessageAuthorKind = (typeof messageAuthorKinds)[number];
+export const messageMoveDestinations = ["thread", "top_level", "new_thread", "channel"] as const;
+export type MessageMoveDestination = (typeof messageMoveDestinations)[number];
+export type ChannelMembership = "joined" | "left" | "none";
 
 export const isDirectConversation = (kind: ConversationKind) =>
   kind === "dm" || kind === "agent_dm";
 
 /** The Messages list, or only the named conversation, which may be a record discussion. */
-export const conversationListInput = workspaceInput.extend({ conversationId: id.optional() });
+export const conversationListInput = workspaceInput.extend({
+  conversationId: id.optional(),
+  state: recordListFields.archived.unwrap().optional(),
+});
 export const messageListInput = workspaceInput.extend({
   conversationId: id,
   threadId: id.optional(),
@@ -44,7 +52,10 @@ export const messageInput = messageListInput
   .extend({
     body: z.string().trim().max(messagingLimits.body),
     attachmentFileIds: attachmentFileIds.optional(),
+    replyToMessageId: id.optional(),
     requestId: z.uuid().optional(),
+    /** Reject a staged send if the browser has since signed in to a different account. */
+    expectedUserId: z.string().min(1).max(200).optional(),
   })
   .refine((input) => !!input.body || !!input.attachmentFileIds?.length, "Add text or a file.");
 export const reactionInput = workspaceInput.extend({
@@ -66,6 +77,8 @@ export const membersInput = workspaceInput.extend({
   emails: emails.default([]),
 });
 export const conversationTargetInput = workspaceInput.extend({ conversationId: id });
+export const threadPreviewInput = conversationTargetInput.extend({ threadId: id });
+export const archiveChannelInput = conversationTargetInput.extend({ archived: z.boolean() });
 export const addAgentInput = conversationTargetInput.extend({ agentId: id });
 export const removeAgentInput = conversationTargetInput.extend({ actorId: id });
 export const removeMemberInput = conversationTargetInput.extend({ actorId: id });

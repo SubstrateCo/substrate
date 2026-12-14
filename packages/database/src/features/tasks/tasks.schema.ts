@@ -5,7 +5,17 @@ import { entities } from "../../core/entities/schema";
 import { searchDocument } from "../../core/search/indexing";
 import { projects } from "../projects/schema";
 import { sql } from "drizzle-orm";
-import { check, date, foreignKey, index, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 export const tasks = pgTable(
   "tasks",
@@ -18,6 +28,8 @@ export const tasks = pgTable(
     priority: text("priority").$type<TaskPriority>().default("none").notNull(),
     dueDate: date("due_date"),
     labelIds: uuid("label_ids").array().default([]).notNull(),
+    /** Keeps a lost source thread unavailable instead of opening a second conversation. */
+    sourceThreadDiscussion: boolean("source_thread_discussion").default(false).notNull(),
   },
   (table) => [
     foreignKey({

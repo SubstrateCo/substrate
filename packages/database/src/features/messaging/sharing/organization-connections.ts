@@ -45,15 +45,11 @@ export function organizationSharingOperations(db: DatabaseExecutor, scope: Sessi
           { targetOrganizationId: partnerOrganizationId },
         ]);
         const effects = effectsFor(tx);
-        // The channel's readers on both sides see its partners in their conversation lists. The
-        // host's access does not change.
         effects.hint({
           audience: realtimeKeys.conversation(conversationId),
           domain: "messaging",
           scope: "members",
         });
-        // Every member of the partner workspace can now read a public channel. No partner member
-        // reads a private channel yet; the partner's admins list it.
         await hintPartnerReaders(tx, conversation, partnerOrganizationId);
         return { shared: true };
       });

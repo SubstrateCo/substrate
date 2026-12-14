@@ -23,9 +23,9 @@ const trustedOrigin = "https://desktop.substrate.local";
 const BunWebSocket = globalThis.WebSocket as typeof globalThis.WebSocket & {
   new (url: string, options: WebSocketOptions): WebSocket;
 };
-const cleanup: (() => void)[] = [];
-afterEach(() => {
-  for (const close of cleanup.splice(0)) close();
+const cleanup: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for (const close of cleanup.splice(0)) await close();
 });
 
 function fixture(
@@ -55,8 +55,8 @@ function fixture(
     websocket: realtime.websocket,
     fetch: http.fetch,
   });
-  cleanup.push(() => {
-    hub.stop();
+  cleanup.push(async () => {
+    await hub.stop();
     void server.stop(true);
   });
   function connect(query = "?organizationId=org", prefix = "/api/v1") {
@@ -110,7 +110,6 @@ test("presence socket validates untrusted payloads before the typed presence por
       receive: async () => {},
       reauthorize: async () => {},
       preferencesChanged: async () => {},
-      callsChanged: async () => {},
     },
   );
   const valid = f.connect("?organizationId=org&presence=1");
@@ -130,7 +129,7 @@ test("presence socket validates untrusted payloads before the typed presence por
   expect(messages).toBe(1);
 });
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s rejects incompatible websocket connections before reserving a slot",
   async (prefix) => {
     const f = fixture();
@@ -163,7 +162,7 @@ test.each(["/api/v1", "/api/mobile"])(
   },
 );
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s Bun transport upgrades, reconnects, and filters delivery",
   async (prefix) => {
     const f = fixture();
@@ -218,7 +217,7 @@ test.each(["/api/v1", "/api/mobile"])(
   },
 );
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s rejects untrusted origins, unauthenticated cookies, and subscription input",
   async (prefix) => {
     const f = fixture();
@@ -273,7 +272,7 @@ test("shutdown disconnects real sockets and removes all recipients", async () =>
   const f = fixture();
   const peer = f.connect();
   await peer.next();
-  f.hub.stop();
+  await f.hub.stop();
   await peer.closed;
   expect(f.hub.size).toBe(0);
 });

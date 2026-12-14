@@ -1,7 +1,9 @@
+import type { ListLibrary } from "@substrate/contracts/files/library";
+
 import type { FilterField, FilterValue } from "@/components/filters";
 import { Files } from "lucide-react";
 
-export type FileKind = "file" | "folder";
+export type FileKind = NonNullable<ListLibrary["kind"]>;
 export type FileFilterFieldId = "type";
 
 export const fileFilterFields: FilterField<FileFilterFieldId>[] = [

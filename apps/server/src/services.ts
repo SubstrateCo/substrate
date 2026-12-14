@@ -14,11 +14,13 @@ import { createDesktopService, type DesktopConfig } from "./desktop/service";
 import type { StripeBilling } from "./integrations/stripe/types";
 import { createExternalMcpService } from "./mcp/service";
 import type { CommittedPublisher } from "./shared/committed";
+import type { RateLimiter } from "./shared/rate-limit/types";
 import type { SecretBox } from "./shared/secret-box";
 import { createSignalReader } from "./signals/route";
 import type { ObjectStorage } from "./storage/types";
 import { createDeviceService } from "./v1/agent-work/device-service";
 import { createHostService } from "./v1/agent-work/host-service";
+import { createQuotaStore } from "./v1/agent-work/quota-store";
 import { createAgentWorkService } from "./v1/agent-work/service";
 import { createWorkService } from "./v1/agent-work/work-service";
 import { createAgentService } from "./v1/agents/service";
@@ -91,6 +93,7 @@ export function createServices(deps: {
   meetingIce: MeetingIce;
   skillCatalogURL: string;
   fetchLinkTitles: boolean;
+  rateLimiter: RateLimiter;
   /** Stripe billing; without it, organizations keep their local trial and nobody can pay. */
   stripe?: { client: StripeBilling; work: StripeBillingWorkService };
 }) {
@@ -100,6 +103,7 @@ export function createServices(deps: {
     gateway: deps.externalOAuth,
   });
   const stripeWork = deps.stripe?.work;
+  const quotas = createQuotaStore();
   return {
     operator: createOperatorService(deps),
     attention: createAttentionService(),
@@ -107,7 +111,10 @@ export function createServices(deps: {
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
     interfaces: createInterfacesService(deps),
-    linkMetadata: createLinkMetadataService({ fetchTitles: deps.fetchLinkTitles }),
+    linkMetadata: createLinkMetadataService({
+      fetchTitles: deps.fetchLinkTitles,
+      rateLimiter: deps.rateLimiter,
+    }),
     desktop: createDesktopService(deps.desktop),
     calendar: createCalendarService({ ...deps.calendar, publish: deps.publish }),
     integrations: createIntegrationService({
@@ -152,9 +159,9 @@ export function createServices(deps: {
       assistants: externalAssistantRepositories(deps.db),
       issueKey: deps.issueExternalKey,
     }),
-    agentWork: createAgentWorkService(deps),
+    agentWork: createAgentWorkService({ ...deps, quotas }),
     devices: createDeviceService(deps),
-    host: createHostService(deps),
+    host: createHostService({ ...deps, quotas }),
     work: createWorkService(deps),
     mcp: createMcpService(deps),
     externalMcp: createExternalMcpService({

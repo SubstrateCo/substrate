@@ -1,4 +1,5 @@
 import { agentCatalogSchema, harnessCatalog } from "./catalog.ts";
+import { defaultExecutionLimits } from "./input.ts";
 import { expect, test } from "bun:test";
 
 const common = {
@@ -19,6 +20,8 @@ test("one catalog parses agents of both kinds; a host's catalog keeps the harnes
         name: "Scout",
         harness: "opencode",
         maxConcurrentTurns: 3,
+        executionLimits: defaultExecutionLimits,
+        isDefault: true,
         substrateGuide: true,
       },
       {

@@ -1,3 +1,5 @@
+import type { ActorType } from "@substrate/contracts/records";
+
 import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
 import { entities } from "../../../core/entities/schema";
@@ -21,7 +23,7 @@ export interface TaskExportRow {
     | "assigneeActorEntityId"
     | "dueDate"
   >;
-  assignee: { id: string; name: string; type: "human" | "agent" } | null;
+  assignee: { id: string; name: string; type: ActorType } | null;
   updatedAt: Date;
 }
 

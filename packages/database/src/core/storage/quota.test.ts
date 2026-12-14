@@ -6,6 +6,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { rowsVisited, type PlanNode } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
+import { organizationBilling } from "../billing/schema";
 import { invitation, member } from "../organizations/schema";
 import { createStorageRepository } from "./repository";
 import { organizationStorage, storedFiles } from "./schema";
@@ -66,6 +67,35 @@ const usedBytes = async (organizationId: string) =>
   )[0]?.usedBytes ?? 0;
 
 describe("organization storage quota", () => {
+  test("trial and paid uploads have different ceilings but share the same member quota", async () => {
+    const repo = createStorageRepository(f.db);
+    const trial = 100 * 1024 ** 2;
+    await (await upload(repo, alice(), trial)).complete();
+    expect(await rejection(upload(repo, alice(), trial + 1))).toMatchObject({
+      message: expect.stringContaining("100 MiB"),
+    });
+    await f.db
+      .insert(organizationBilling)
+      .values({ organizationId: f.orgA, subscriptionStatus: "active", trialEndsAt: new Date(0) })
+      .onConflictDoUpdate({
+        target: organizationBilling.organizationId,
+        set: { subscriptionStatus: "active" },
+      });
+    await (await upload(repo, alice(), GiB)).complete();
+    expect(await rejection(upload(repo, alice(), GiB + 1))).toMatchObject({
+      message: expect.stringContaining("1 GiB"),
+    });
+    expect(await repo.usage(alice())).toEqual({ usedBytes: trial + GiB, quotaBytes: 20 * GiB });
+    const pending = await upload(repo, alice(), GiB);
+    await f.db
+      .update(organizationBilling)
+      .set({ subscriptionStatus: null, trialEndsAt: new Date(0) })
+      .where(eq(organizationBilling.organizationId, f.orgA));
+    expect(await rejection(pending.complete())).toMatchObject({ name: "BillingRequiredError" });
+    expect(await rejection(upload(repo, alice(), 1))).toMatchObject({
+      name: "BillingRequiredError",
+    });
+  });
   test("the quota is 10 GiB per member; invitations add nothing", async () => {
     const repo = createStorageRepository(f.db);
     expect(STORAGE_BYTES_PER_MEMBER).toBe(10 * GiB);

@@ -99,7 +99,6 @@ function ReferenceContent({ reference, label }: { reference: WorkspaceReference;
         <span className="sr-only">, {status.label}</span>
       </>
     );
-  // A person shows as an @-mention; every other kind uses its kind's icon.
   const Icon = reference.kind === "person" ? AtSign : entityKinds[reference.kind].icon;
   return (
     <>

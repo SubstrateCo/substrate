@@ -4,112 +4,197 @@ import { externalRequestLimits } from "@substrate/contracts/external-assistants"
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { recordTypes } from "@substrate/contracts/records";
 
+import { actors } from "../../../core/actors/schema";
+import { user } from "../../../core/authentication/schema";
+import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { ValidationError } from "../../../errors";
+import { storedFiles } from "../../../core/storage/schema";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import type { Place } from "../../agent-work/place";
-import { createAsyncRequest } from "../../agent-work/requests/async-requests";
+import { createAsyncRequestEffect } from "../../agent-work/requests/async-requests";
 import { checkProposalAccess } from "../../agent-work/requests/proposals";
 import { answerableBy } from "../../agent-work/requests/request-views";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
+import { failWork, runWorkflow, step } from "../../agent-work/workflow";
+import { reviewAgentChange } from "../agents";
 import { turnPlace, type ServerTurn } from "./turn";
 import { and, count, eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 /** What a tool call that waits for the owner returns to the agent. */
 export const approvalPendingMessage =
-  "This call waits for your owner's approval. Do not retry it or work around it. Your owner approves or declines exactly this call, and the result arrives as a new item in a later turn.";
+  "Waiting for owner approval of this exact call. Do not retry or bypass it. Defer any action using a record this call changes until its result arrives next turn, or the proposal will be stale.";
 
-/** What the owner sees for a proposed call: the tool's title, or what a deletion removes. */
-export function proposalSummary(action: { tool: ServerToolName; input: ProposalAction["input"] }) {
+export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function* (
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  agent: { entityId: string; userAgentId: string },
+  from: ServerTurn | { itemId: string | null; place: Place },
+  call: { tool: ServerToolName; input: ProposalAction["input"] },
+) {
+  const action: ProposalAction & { tool: ServerToolName } = { ...call };
+  const turn = "itemId" in from ? null : from;
+  if (!turn) {
+    const [held] = yield* step(() =>
+      ctx.db
+        .select({ count: count() })
+        .from(agentRequests)
+        .where(
+          and(
+            eq(agentRequests.userAgentId, agent.userAgentId),
+            eq(agentRequests.kind, "proposal"),
+            answerableBy("approve"),
+          ),
+        ),
+    );
+    if ((held?.count ?? 0) >= externalRequestLimits.pendingProposals)
+      return yield* failWork(
+        new ValidationError(
+          `${externalRequestLimits.pendingProposals} of your calls already wait for your owner. Tell your owner they wait in Needs you, and propose more after they decide.`,
+        ),
+      );
+  }
+  const targetBasis = yield* checkProposalAccess(
+    ctx,
+    identity,
+    action,
+    turn?.sessionKey ?? null,
+    turn?.turnId ?? null,
+  );
+  if (turn?.sourceRevision != null) targetBasis.sourceRevision = turn.sourceRevision;
+  let summary: string = mcpTools[action.tool].title;
+  if (action.tool === "create_agent" || action.tool === "update_agent") {
+    const review = yield* step(() => reviewAgentChange(ctx, identity, agent.userAgentId, action));
+    action.agentReview = review;
+    const name =
+      review.kind === "create"
+        ? mcpTools.create_agent.input.shape.name.parse(action.input.name)
+        : review.name;
+    summary = `${summary}: ${name}`;
+  }
+  if (action.tool === "share_record") {
+    const { recordId, actorId, level } = mcpTools.share_record.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    const [details] = yield* step(() =>
+      ctx.db
+        .select({ title: entities.title, name: user.name, email: user.email })
+        .from(entities)
+        .innerJoin(actors, eq(actors.organizationId, entities.organizationId))
+        .innerJoin(user, eq(user.id, actors.userId))
+        .where(
+          and(
+            eq(entities.organizationId, identity.organizationId),
+            eq(entities.entityId, recordId),
+            eq(actors.entityId, actorId),
+          ),
+        ),
+    );
+    if (!details) return yield* failWork(new AccessDeniedError());
+    summary = `Give ${JSON.stringify(details.name)} (${details.email}) ${level} access to ${JSON.stringify(details.title || recordId)}`;
+  }
+  if (action.tool === "subscribe") {
+    const watch = mcpTools.subscribe.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    const target = watch.recordId ?? watch.conversationId ?? watch.recordTypes?.join(", ");
+    const duration = watch.stopOnCompletion
+      ? " until the completion report (no reopening alerts)"
+      : "";
+    summary =
+      `Watch ${watch.scope} ${target}${duration} and report privately: ${watch.instructions}`.slice(
+        0,
+        2000,
+      );
+  }
+  if (action.tool === "update_subscription" || action.tool === "unsubscribe") {
+    summary = `${summary}: ${JSON.stringify(action.input)}`.slice(0, 2000);
+  }
+  if (action.tool === "attach_file") {
+    const { recordId, file } = mcpTools.attach_file.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
+    const [details] = yield* step(() =>
+      ctx.db
+        .select({ filename: storedFiles.filename, title: entities.title })
+        .from(storedFiles)
+        .innerJoin(
+          entities,
+          and(
+            eq(entities.entityId, recordId),
+            eq(entities.organizationId, storedFiles.organizationId),
+          ),
+        )
+        .where(
+          and(
+            eq(storedFiles.id, file.fileId),
+            eq(storedFiles.organizationId, identity.organizationId),
+          ),
+        ),
+    );
+    if (!details) return yield* failWork(new AccessDeniedError());
+    summary = `Attach ${JSON.stringify(details.filename)} to ${JSON.stringify(details.title || recordId)} and share with all record readers`;
+  }
+  if (action.tool === "delete_records") {
+    const { recordType, recordIds } = mcpTools.delete_records.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    const type = recordTypes[recordType];
+    summary = `Delete ${recordIds.length} ${(recordIds.length === 1 ? type.label : type.plural).toLowerCase()}`;
+  }
   if (action.tool === "remove_message_attachments") {
     const { attachments } = mcpTools.remove_message_attachments.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    return `Remove ${attachments.length} message attachment${attachments.length === 1 ? "" : "s"}`;
+    summary = `Remove ${attachments.length} message attachment${attachments.length === 1 ? "" : "s"}`;
   }
-  if (action.tool !== "delete_records") return mcpTools[action.tool].title;
-  const { recordType, recordIds } = mcpTools.delete_records.input.parse({
-    ...action.input,
-    requestId: crypto.randomUUID(),
-  });
-  const type = recordTypes[recordType];
-  return `Delete ${recordIds.length} ${(recordIds.length === 1 ? type.label : type.plural).toLowerCase()}`;
-}
-
-/**
- * Where a proposal comes from: a harness agent's turn, or an external agent's inbox item (or none,
- * for work its own platform scheduled) with the place that item gives it.
- */
-export type ProposalSource = ServerTurn | { itemId: string | null; place: Place };
-
-/**
- * An external agent may keep at most `pendingProposals` calls waiting: the server paces a harness
- * agent through its turns, but cannot pace an external one. One count.
- */
-async function requireProposalRoom(ctx: RepositoryContext, userAgentId: string) {
-  const [held] = await ctx.db
-    .select({ count: count() })
-    .from(agentRequests)
-    .where(
-      and(
-        eq(agentRequests.userAgentId, userAgentId),
-        eq(agentRequests.kind, "proposal"),
-        answerableBy("approve"),
-      ),
-    );
-  if ((held?.count ?? 0) >= externalRequestLimits.pendingProposals)
-    throw new ValidationError(
-      `${externalRequestLimits.pendingProposals} of your calls already wait for your owner. Tell your owner they wait in Needs you, and propose more after they decide.`,
-    );
-}
-
-/**
- * The one way an agent of either kind proposes a call that waits for its owner: the access checks
- * (`checkProposalAccess`), then the request. A turn's proposal shows in the turn's place; an inbox
- * item's in the item's place. Without a turn, the agent is external: its waiting calls are capped
- * and expire after `externalRequestLimits.ttlMs`.
- */
-export async function proposeToolCall(
-  ctx: RepositoryContext,
-  identity: SessionIdentity,
-  agent: { entityId: string; userAgentId: string },
-  from: ProposalSource,
-  action: { tool: ServerToolName; input: ProposalAction["input"] },
-) {
-  const inbox = "itemId" in from;
-  if (inbox) await requireProposalRoom(ctx, agent.userAgentId);
-  const targetBasis = await checkProposalAccess(ctx, identity, action);
-  const turn = inbox ? null : turnPlace(from);
-  const proposalId = await createAsyncRequest(ctx.db, {
+  const place = turn && turnPlace(turn);
+  const actionHash = yield* step(() => proposalActionHash(action));
+  const proposalId = yield* createAsyncRequestEffect(ctx.db, {
     organizationId: identity.organizationId,
     userAgentId: agent.userAgentId,
     ownerUserId: identity.userId,
     agentActorEntityId: agent.entityId,
-    origin: inbox ? { itemId: from.itemId } : { turnId: from.turnId, sessionKey: from.sessionKey },
-    place: inbox
-      ? from.place
-      : {
-          conversationId: turn?.conversationId ?? null,
-          threadId: turn?.threadId ?? null,
-          anchorMessageId: null,
-        },
-    expiresAt: inbox ? new Date(Date.now() + externalRequestLimits.ttlMs) : undefined,
+    origin:
+      "itemId" in from
+        ? { itemId: from.itemId }
+        : { sessionKey: from.sessionKey, turnId: from.turnId },
+    expiresAt: turn ? undefined : new Date(Date.now() + externalRequestLimits.ttlMs),
+    place:
+      "itemId" in from
+        ? from.place
+        : {
+            conversationId: place?.conversationId ?? null,
+            threadId: place?.threadId ?? null,
+            // DM sessions span threads. Route the decision back to the proposing turn's root.
+            anchorMessageId: from.sessionKind === "dm" ? (place?.threadId ?? null) : null,
+          },
     request: {
       kind: "proposal",
-      summary: proposalSummary(action),
+      summary,
       action,
-      actionHash: await proposalActionHash(action),
+      actionHash,
       targetBasis,
     },
   });
-  // A harness agent's home host made this call on its own live turn and gets APPROVAL_PENDING
-  // back; the owner's decision hints without a scope. The proposal needs the owner.
-  const hint = {
+  // The home host made this call on its own live turn and gets APPROVAL_PENDING back; the owner's
+  // decision hints without a scope. The proposal needs the owner.
+  ctx.effects.hint({
     audience: realtimeKeys.user(identity.userId),
-    domain: "agent-work" as const,
+    domain: "agent-work",
+    scope: turn ? "host-attention" : undefined,
     workOrganizationId: identity.organizationId,
-  };
-  ctx.effects.hint(inbox ? hint : { ...hint, scope: "host-attention" });
+  });
   return proposalId;
+});
+
+export function proposeToolCall(...args: Parameters<typeof proposeToolCallEffect>) {
+  return runWorkflow(proposeToolCallEffect(...args));
 }

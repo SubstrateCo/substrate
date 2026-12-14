@@ -418,8 +418,134 @@
     {
       "idx": 59,
       "version": "7",
-      "when": 1796919685114,
-      "tag": "0059_external_assistants",
+      "when": 1796919751447,
+      "tag": "0059_channel_resources",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796932930916,
+      "tag": "0060_tiresome_virginia_dare",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797027295951,
+      "tag": "0061_task_source_thread_discussion",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797028172590,
+      "tag": "0062_discussion_thread_lookup",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797037897824,
+      "tag": "0063_agent_attention",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797095364594,
+      "tag": "0064_square_power_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797106833558,
+      "tag": "0065_proactive_assistance",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797106845524,
+      "tag": "0066_retire_attention_levels",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797109637769,
+      "tag": "0067_per_agent_concurrency",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797111891276,
+      "tag": "0068_custom_agent_capacity",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797113814215,
+      "tag": "0069_task_watch_completion",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797130233815,
+      "tag": "0070_agent_execution_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797132602574,
+      "tag": "0071_agent_collaboration",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797208868386,
+      "tag": "0072_relationship_write_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797214481140,
+      "tag": "0073_deleted_agent_memberships",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797272897972,
+      "tag": "0074_pretty_smiling_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797277814709,
+      "tag": "0075_nostalgic_meteorite",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797281081600,
+      "tag": "0076_large_warstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797289307891,
+      "tag": "0077_external_assistants",
       "breakpoints": true
     }
   ]

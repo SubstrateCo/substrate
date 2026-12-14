@@ -9,10 +9,11 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
+import type { MailDeliveryError } from "../../mail/errors";
 import type { LockReason } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
-import { systemTimers, type Timers } from "../../shared/wake-loop";
 import type { OrganizationPurgeService } from "../organizations/purge-service";
+import { Effect } from "effect";
 
 /**
  * How long one instance may mail or purge an organization before another may take over. A purge
@@ -41,9 +42,9 @@ export function createOrganizationDeletion(deps: {
   db: Database;
   purge: Pick<OrganizationPurgeService, "purge">;
   mail: BillingMail;
-  timers?: Timers;
+  now?: () => number;
 }) {
-  const { db, mail, timers = systemTimers } = deps;
+  const { db, mail, now: currentTime = Date.now } = deps;
   /** Failing organizations: when their lease lets a retry in, and the last delay. */
   const retries = new Map<string, { at: number; delayMs: number }>();
   /**
@@ -61,14 +62,17 @@ export function createOrganizationDeletion(deps: {
       (retries.get(organizationId)?.delayMs ?? firstRetryMs / 2) * 2,
       maxRetryMs,
     );
-    const at = timers.now() + delayMs;
+    const at = currentTime() + delayMs;
     retries.set(organizationId, { at, delayMs });
     return new Date(at);
   }
 
   /** Sends to every address; a failure stops at once, so the whole step is retried. */
-  async function sendAll(emails: string[], send: (to: string) => Promise<void>) {
-    for (const to of emails) await send(to);
+  async function sendAll(
+    emails: string[],
+    send: (to: string) => Effect.Effect<void, MailDeliveryError>,
+  ) {
+    await Effect.runPromise(Effect.forEach(emails, send, { concurrency: 1, discard: true }));
   }
 
   async function sendDeleted(organizationId: string) {
@@ -80,7 +84,7 @@ export function createOrganizationDeletion(deps: {
       deletedMails.delete(organizationId);
     } catch (error) {
       const delayMs = Math.min(pending.delayMs * 2, maxRetryMs);
-      deletedMails.set(organizationId, { ...pending, at: timers.now() + delayMs, delayMs });
+      deletedMails.set(organizationId, { ...pending, at: currentTime() + delayMs, delayMs });
       console.warn(
         "Workspace deleted mail failed",
         organizationId,
@@ -90,11 +94,10 @@ export function createOrganizationDeletion(deps: {
   }
 
   async function process(organizationId: string): Promise<DeletionResult> {
-    const now = new Date(timers.now());
+    const now = new Date(currentTime());
     const lease = new Date(now.getTime() + leaseMs);
     const row = await claimDeletion(db, organizationId, now, lease);
     if (!row) return "busy";
-    // Decided again from the row just read, without the lease this instance now holds.
     const step = deletionStep({ ...row, deletionLeaseUntil: null }, now);
     if (!step || step.at > now || (step.kind === "purge" && step.access.state !== "deletion_due")) {
       await releaseDeletion(db, organizationId, lease, null);
@@ -103,9 +106,7 @@ export function createOrganizationDeletion(deps: {
     }
     const reason = reasonOf(row);
     try {
-      // Read before a purge: the organization and its members are gone afterwards.
       const owners = await organizationOwners(db, organizationId);
-      // Without an owner to warn, nothing is sent, so nothing is purged.
       if (!owners?.emails.length) throw new Error("The organization has no owner to notify.");
       if (step.kind === "purge") {
         try {
@@ -122,13 +123,12 @@ export function createOrganizationDeletion(deps: {
         deletedMails.set(organizationId, {
           name: owners.name,
           emails: owners.emails,
-          at: timers.now(),
+          at: currentTime(),
           delayMs: firstRetryMs / 2,
         });
         await sendDeleted(organizationId);
         return "purged";
       }
-      // The purge never comes before this time: it waits 2 days after the final warning.
       const deletionAt = new Date(
         Math.max(step.access.deletionDueAt!.getTime(), now.getTime() + finalWarningLeadMs),
       );
@@ -140,8 +140,7 @@ export function createOrganizationDeletion(deps: {
       );
       await recordDeletionNotice(db, organizationId, lease, {
         notifiedLockAt: step.access.lockedAt!,
-        // Recorded after the send, so the 2 days count from no earlier than the mail.
-        finalWarningSentAt: step.kind === "final_warning" ? new Date(timers.now()) : null,
+        finalWarningSentAt: step.kind === "final_warning" ? new Date(currentTime()) : null,
       });
       retries.delete(organizationId);
       return "notified";
@@ -161,7 +160,6 @@ export function createOrganizationDeletion(deps: {
       const schedule = await deletionSchedule(db, new Date(now), horizonMs);
       const due = schedule.filter(({ step }) => step.at.getTime() <= now);
       const later = schedule.find(({ step }) => step.at.getTime() > now);
-      // A retry whose organization has nothing due now is over: it was paid, purged or taken over.
       const found = new Set(due.map(({ organizationId }) => organizationId));
       for (const [id, retry] of retries) if (retry.at <= now && !found.has(id)) retries.delete(id);
       return {

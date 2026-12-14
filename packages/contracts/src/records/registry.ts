@@ -5,6 +5,7 @@ import { contactRecordTypes } from "../contacts/records.ts";
 import { crmRecordTypes } from "../crm/records.ts";
 import { fileRecordTypes } from "../files/records.ts";
 import { interfaceRecordTypes } from "../interfaces/records.ts";
+import { messagingRecordTypes } from "../messaging/records.ts";
 import { tableRecordTypes } from "../tables/records.ts";
 import { taskRecordTypes } from "../tasks/records.ts";
 
@@ -24,6 +25,7 @@ export const entityTypes = [
   "interface",
   "file",
   "file_folder",
+  "channel",
 ] as const;
 export type EntityType = (typeof entityTypes)[number];
 
@@ -128,6 +130,7 @@ export const recordTypes = {
   file: fileRecordTypes.file,
   file_folder: fileRecordTypes.file_folder,
   actor: coreRecordTypes.actor,
+  channel: messagingRecordTypes.channel,
 } as const satisfies RecordTypes;
 
 type Registry = typeof recordTypes;

@@ -4,6 +4,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 
 import { useId, useRef, useState, type ReactNode } from "react";
 
+import { SourceWarning } from "../../source-warning";
 import {
   describeSchedule,
   parseSchedule,
@@ -15,6 +16,7 @@ import {
   type Schedule,
 } from "../schedule";
 import {
+  fieldOrder,
   routineErrors,
   routineDraftSchema,
   type RoutineDraft,
@@ -48,16 +50,6 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { formatTimeZone } from "@/lib/format/date";
-
-const fieldOrder: readonly RoutineField[] = [
-  "name",
-  "prompt",
-  "cron",
-  "timezone",
-  "expiresAt",
-  "expiresInDays",
-  "maxRuns",
-];
 
 const frequencies = [
   { value: "daily", label: "Every day" },
@@ -160,7 +152,7 @@ export function RoutineEditor({
           {fieldError("prompt")}
         </Field>
         <FieldSet className="min-w-0">
-          <FieldLegend variant="label">Schedule</FieldLegend>
+          <FieldLegend>Schedule</FieldLegend>
           {summary && <FieldDescription aria-live="polite">{summary}</FieldDescription>}
           <SegmentedControl
             aria-label="Repeats"
@@ -223,7 +215,20 @@ export function RoutineEditor({
         </FieldSet>
         <Field orientation="horizontal" className="items-center">
           <FieldContent>
+            <FieldLabel htmlFor={`${id}-report`}>
+              Allow one report to the selected destination per run
+            </FieldLabel>
+          </FieldContent>
+          <Switch
+            id={`${id}-report`}
+            checked={draft.allowReport ?? false}
+            onCheckedChange={(checked) => form.setFieldValue("allowReport", checked)}
+          />
+        </Field>
+        <Field orientation="horizontal" className="items-center">
+          <FieldContent>
             <FieldLabel htmlFor={`${id}-enabled`}>Active</FieldLabel>
+            {draft.enabled && <SourceWarning source="schedule" />}
           </FieldContent>
           <Switch
             id={`${id}-enabled`}

@@ -6,13 +6,14 @@ import {
 
 import { RouterProvider } from "@tanstack/react-router";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { CompatibilityGate, DraftUpdateConsent } from "./compatibility-gate";
 import { compatibility } from "@/api/compatibility/client";
 import { ShortcutsProvider } from "@/components/shortcuts/shortcuts-provider";
 import { isDesktop } from "@/lib/desktop/auth";
-import { compatibilityBridge, updatesBridge } from "@/lib/desktop/bridges";
+import { desktopSafetyBridges } from "@/lib/desktop/safety-bridges";
+import { dismissPhoneOverlay } from "@/lib/navigation/phone-overlay";
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
 import { checkBrowserUpdate } from "@/lib/push/register";
 import { createAppQueryClient, getRouter } from "@/router";
@@ -23,18 +24,16 @@ export function Application({
   queryClient: ReturnType<typeof createAppQueryClient>;
 }) {
   const state = useSyncExternalStore(compatibility.subscribe, compatibility.getSnapshot);
-  const [router, setRouter] = useState<ReturnType<typeof getRouter>>();
-  const routerRef = useRef<ReturnType<typeof getRouter> | undefined>(undefined);
-  useEffect(() => {
-    if (
-      state.status === "compatible" &&
-      !routerRef.current &&
-      compatibility.getSnapshot().status === "compatible"
-    ) {
-      routerRef.current = getRouter(queryClient);
-      setRouter(routerRef.current);
-    }
-  }, [state.status, queryClient]);
+  const [router] = useState(() => getRouter(queryClient));
+  const [desktop] = useState(desktopSafetyBridges);
+  // Register on the mounted router before route-level draft guards.
+  useLayoutEffect(() => {
+    if (isDesktop()) return;
+    return router.history.block({
+      blockerFn: ({ action }) => action === "BACK" && dismissPhoneOverlay(),
+      enableBeforeUnload: false,
+    });
+  }, [router]);
   useEffect(() => {
     const check = () => {
       void compatibility.check();
@@ -49,12 +48,16 @@ export function Application({
       if (parsed.success && !supportsApiProtocol(parsed.data, apiProtocol))
         compatibility.block(parsed.data);
     };
-    const stopNative = compatibilityBridge()?.onChange((native) => {
-      if (native.status === "blocked") compatibility.acceptNativeBlock(native.policy);
-    });
-    const stopPrepare = updatesBridge()?.onPrepare?.(() => confirmDiscardDrafts());
+    const stopNative =
+      desktop.status === "ready"
+        ? desktop.compatibility.onChange((native) => {
+            if (native.status === "blocked") compatibility.acceptNativeBlock(native.policy);
+          })
+        : undefined;
+    const stopPrepare =
+      desktop.status === "ready" ? desktop.prepare(() => confirmDiscardDrafts()) : undefined;
     const worker = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
-    check();
+    if (!isDesktop()) void checkBrowserUpdate().catch(() => {});
     window.addEventListener("focus", check);
     window.addEventListener("online", check);
     document.addEventListener("visibilitychange", visible);
@@ -67,7 +70,7 @@ export function Application({
       stopNative?.();
       stopPrepare?.();
     };
-  }, []);
+  }, [desktop]);
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     if (state.status === "incompatible")
@@ -83,12 +86,10 @@ export function Application({
   }, [state]);
   return (
     <>
-      <CompatibilityGate>
-        {router && (
-          <ShortcutsProvider>
-            <RouterProvider router={router} />
-          </ShortcutsProvider>
-        )}
+      <CompatibilityGate desktopUnavailable={desktop.status === "unavailable"}>
+        <ShortcutsProvider>
+          {desktop.status !== "unavailable" && <RouterProvider router={router} />}
+        </ShortcutsProvider>
       </CompatibilityGate>
       <DraftUpdateConsent />
     </>

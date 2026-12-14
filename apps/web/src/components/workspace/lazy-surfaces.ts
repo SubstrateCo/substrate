@@ -23,3 +23,7 @@ export const LazyWorkspaceSearch = lazy(() =>
     default: module.WorkspaceSearch,
   })),
 );
+
+/** Diagram engines load only for visible fenced diagrams, never for plain Markdown. */
+export const loadMermaidRenderer = () => import("@/components/messaging/markdown/render-mermaid");
+export const loadPlantUmlRenderer = () => import("@/components/messaging/markdown/render-plantuml");

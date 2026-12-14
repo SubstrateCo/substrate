@@ -6,6 +6,7 @@ import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { resolveDesktopLink } from "@substrate/contracts/desktop/links";
 import { defaultMeetingReminderSettings } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
+import * as cacheIPC from "@substrate/contracts/desktop/workspace-cache-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import { noticeURL } from "@substrate/contracts/notifications/notice";
 import { realtimeChannel, realtimeMethods } from "@substrate/contracts/realtime";
@@ -14,14 +15,18 @@ import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
-import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
+import { drainShutdown, quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
+import { startPerformanceLog } from "./app/performance-log.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { clearingHttpCache } from "./auth/http-cache.ts";
+import { createCacheRecovery } from "./cache/recovery.ts";
+import { openThreadedWorkspaceCache } from "./cache/threaded-store.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
+import { flashNotification } from "./notifications/flash.ts";
 import { registerMeetingAlert } from "./notifications/meetings/meeting-alert.ts";
 import {
   setupScreenNotifications,
@@ -38,10 +43,12 @@ import { createDesktopCompatibility } from "./transport/compatibility.ts";
 import { configureProtocols } from "./transport/protocols/protocols.ts";
 import { publicConfigSchema, resolvePublicConfig } from "./transport/protocols/public-config.ts";
 import { emitToRenderer } from "./transport/realtime/events.ts";
+import { createWorkspaceCacheTransport } from "./transport/workspace-cache.ts";
 import { setupDesktopUpdates } from "./updates/desktop-updates.ts";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
@@ -57,6 +64,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 function main() {
+  // Pause hidden painting without delaying ring expiry, badge reconciliation or realtime timers.
+  app.commandLine.appendSwitch("disable-background-timer-throttling");
+  if (process.platform === "win32") {
+    // Electron 43 can report a minimized workspace as visible and its restored window as hidden.
+    // Use explicit window visibility rather than Chromium's Windows occlusion estimates.
+    const disabled = app.commandLine.getSwitchValue("disable-features");
+    app.commandLine.appendSwitch(
+      "disable-features",
+      [disabled, "CalculateNativeWinOcclusion"].filter(Boolean).join(","),
+    );
+  }
   const identity = desktopIdentity(app.isPackaged);
   const desktopScheme = identity.scheme;
   const bundled = app.isPackaged || app.commandLine.hasSwitch("bundled-renderer");
@@ -141,11 +159,15 @@ function main() {
     hidden: startHidden,
   });
   const appSession = () => session.fromPartition(sessionPartition);
+  let workspaceCache: ReturnType<typeof createWorkspaceCacheTransport> | undefined;
   async function stopSession() {
     if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
     attentionSession?.clear();
-    await dictation?.cancel();
-    await services?.shutdown();
+    try {
+      await dictation?.cancel();
+    } finally {
+      await services?.shutdown();
+    }
   }
   const { authClient, handleAuthLink, initializeSession } = createDesktopAuthClient(
     backend,
@@ -154,11 +176,12 @@ function main() {
     () => mainWindow,
     clearingHttpCache(appSession, () => {
       attentionSession?.suspend();
+      void workspaceCache?.reset().catch(console.error);
       void stopSession().catch(console.error);
     }),
     // Another account signed in: the renderer reloads without the last account's previews.
     clearingHttpCache(appSession, async () => {
-      await stopSession();
+      await Promise.all([stopSession(), workspaceCache?.reset().catch(console.error)]);
       attentionSession?.resume();
       if (!smokeTest && compatibility.available()) agentWork?.start();
       const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
@@ -236,10 +259,16 @@ function main() {
       },
     });
     mainWindow = window;
+    workspaceCache?.setHidden(startHidden && !smokeTest);
+    window.on("hide", () => workspaceCache?.setHidden(true));
+    window.on("show", () => workspaceCache?.setHidden(false));
+    window.on("unresponsive", () => timing("window-unresponsive", { msSinceStart: sinceStart() }));
+    window.on("responsive", () => timing("window-responsive", { msSinceStart: sinceStart() }));
     window.webContents.on("render-process-gone", () => void dictation?.cancel());
     if (!windowTimed) {
       windowTimed = true;
-      window.once("ready-to-show", () => timing("window-ready", { msSinceStart: sinceStart() }));
+      if (!startHidden || smokeTest)
+        window.once("ready-to-show", () => timing("window-ready", { msSinceStart: sinceStart() }));
       window.webContents.once("did-finish-load", () =>
         timing("page-loaded", { msSinceStart: sinceStart() }),
       );
@@ -255,16 +284,48 @@ function main() {
     mainWindow?.focus();
   }
 
-  function createTray() {
+  function createTray(recover: () => Promise<void>) {
     const trayIcon =
       process.platform === "darwin"
         ? nativeImage.createFromPath(join(dirname(icon), "trayTemplate.png"))
         : icon;
     tray = new Tray(trayIcon);
     tray.setToolTip(identity.name);
+    const path = join(app.getPath("userData"), "performance.jsonl");
+    const diagnostics = startPerformanceLog({
+      path,
+      version: app.getVersion(),
+      startedAt,
+      metrics: () => app.getAppMetrics(),
+      meetingWindowOpen: () => !!meetingWindow && !meetingWindow.isDestroyed(),
+      workspaceCache: () => workspaceCache?.metrics(),
+      workspace: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return "closed";
+        if (mainWindow.isMinimized()) return "minimized";
+        if (!mainWindow.isVisible()) return "tray";
+        return mainWindow.isFocused() ? "focused" : "background";
+      },
+    });
+    app.once("will-quit", diagnostics.stop);
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: `Open ${identity.name}`, click: showWindow },
+        {
+          label: "Clear Device Cache and Reload…",
+          click: () => {
+            showWindow();
+            void recover().catch(console.error);
+          },
+        },
+        {
+          label: "Show performance log",
+          click: () => {
+            void diagnostics.capture().then(
+              () => shell.showItemInFolder(path),
+              () => shell.showItemInFolder(join(app.getPath("userData"), "timing.log")),
+            );
+          },
+        },
         { type: "separator" },
         { label: "Quit", click: () => app.quit() },
       ]),
@@ -304,13 +365,19 @@ function main() {
       if (process.platform !== "darwin") app.quit();
     });
     let shutdownComplete = false;
-    async function finishShutdown() {
+    let finishing: Promise<void> | undefined;
+    function finishShutdown() {
+      return (finishing ??= drainAndQuit());
+    }
+    async function drainAndQuit() {
       mainWindow?.hide();
+      attentionSession?.suspend();
       tray?.destroy();
       tray = undefined;
       const began = Date.now();
       timing("shutdown-started", { reason: updating ? "update" : "quit" });
-      const shutdown = Promise.all([dictation?.cancel(), services?.shutdown()]).catch(
+      const shutdown = drainShutdown(
+        [() => dictation?.cancel(), () => services?.shutdown(), () => workspaceCache?.close()],
         console.error,
       );
       const result = await settleWithin(shutdown, quitShutdownDeadlineMs);
@@ -329,11 +396,11 @@ function main() {
       quitting = true;
       if (shutdownComplete || !services) return;
       event.preventDefault();
-      void finishShutdown().finally(() => app.quit());
+      if (!finishing) void finishShutdown().finally(() => app.quit());
     });
     void app
       .whenReady()
-      .then(() => {
+      .then(async () => {
         initializeSession();
         const attentionBadge = createNativeAttentionBadge(
           () => mainWindow,
@@ -342,8 +409,8 @@ function main() {
         attentionSession = createAttentionSession({
           apply: attentionBadge.set,
           token: () => sessionTokenCookie(authClient.getCookie()),
-          readIdentity: async () => {
-            const session = await authClient.getSession();
+          readIdentity: async (signal) => {
+            const session = await authClient.getSession({ fetchOptions: { signal } });
             const user = session.data?.user;
             return user ? { userId: user.id, verified: user.emailVerified } : null;
           },
@@ -360,9 +427,44 @@ function main() {
         registerWindowBridge(rendererURL, backend, () => mainWindow);
         registerInterfacesBridge(rendererURL, () => mainWindow);
         const desktopSession = session.fromPartition(sessionPartition);
+        // A meeting window in an older release could register the browser's caching worker.
+        // Remove it before any renderer loads, without clearing cookies or other app storage.
+        await desktopSession.clearStorageData({
+          origin: rendererURL,
+          storages: ["serviceworkers"],
+        });
         const installation = installationId(app.getPath("userData"));
         const accountsDirectory = join(app.getPath("userData"), "accounts");
+        const records = createWorkspaceCacheTransport({
+          enabled: process.env.SUBSTRATE_WORKSPACE_CACHE !== "0",
+          directory: join(app.getPath("userData"), "workspace-cache"),
+          backend,
+          openStore: openThreadedWorkspaceCache,
+          cookie: () => sessionTokenCookie(authClient.getCookie()),
+        });
+        workspaceCache = records;
+        const recover = createCacheRecovery({
+          window: () => mainWindow,
+          offlineURL: errorPageURL,
+          reopen: (window) => window.loadURL(rendererURL),
+          ask: (window, options) => dialog.showMessageBox(window, options),
+          clearRecords: () => records.reset(),
+          clearMedia: () => desktopSession.clearCache(),
+          prepare: () => updates.prepareWindows(),
+        });
+        const dispatchCache = handleBridge(cacheIPC.channel, cacheIPC.methods, {
+          stats: ({ organizationId }) => records.stats(organizationId),
+          clear: ({ organizationId, domain }) => records.clear(organizationId, domain),
+          clearMedia: () => desktopSession.clearCache(),
+          recover,
+        });
+        ipcMain.handle(cacheIPC.channel, (event, method, value) => {
+          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
+            throw new Error("Workspace cache unavailable.");
+          return dispatchCache(method, value);
+        });
         const fetchAPI = desktopAPITransport({
+          workspaceCache: records,
           onIncompatible: compatibility.block,
           blocked: compatibility.blocked,
           available: compatibility.available,
@@ -414,18 +516,13 @@ function main() {
             : undefined,
           emit: (channel, value) => emitToRenderer(mainWindow, channel, value, rendererURL),
           showNotification: ({ title, body, silent, flash }, onClick) => {
-            if (!Notification.isSupported() || mainWindow?.isFocused()) return () => {};
+            if (!Notification.isSupported() || mainWindow?.isFocused()) return undefined;
             const notification = new Notification({ title, body, silent });
             notification.on("click", () => {
               void onClick().catch(() => {});
             });
             notification.show();
-            const away = powerMonitor.getSystemIdleTime() >= 10;
-            const frame = mainWindow;
-            if (frame && (flash === "always" || (flash === "idle" && away))) {
-              frame.flashFrame(true);
-              frame.once("focus", () => frame.flashFrame(false));
-            }
+            flashNotification(mainWindow, flash, powerMonitor);
             return () => notification.close();
           },
           openNotification: (target) => {
@@ -527,7 +624,7 @@ function main() {
           return dispatchSettings(method, value);
         });
         const dispatchHarness = handleBridge(harnessIPC.channel, harnessIPC.methods, {
-          status: () => composed.harness.run("status"),
+          status: (input) => composed.harness.run("status", input),
           synchronize: () => composed.harness.run("synchronize"),
           disconnect: () => composed.shutdown(),
           listModels: (input) => composed.harness.run("listModels", input),
@@ -585,6 +682,21 @@ function main() {
         const appWindows = () => [mainWindow, meetingWindow];
         const allowDisplayCapture = configureScreenCapture(desktopSession, appWindows, rendererURL);
         configurePermissions(desktopSession, appWindows, rendererURL, allowDisplayCapture);
+        async function reloadWorkspace(force: boolean) {
+          const contents = mainWindow?.webContents;
+          if (!contents || contents.isDestroyed()) return;
+          if (!contents.isCrashed()) {
+            try {
+              await updates.prepareWindows();
+            } catch {
+              // The renderer declined the reload or could not confirm draft safety.
+              return;
+            }
+          }
+          if (contents !== mainWindow?.webContents || contents.isDestroyed()) return;
+          if (force) contents.reloadIgnoringCache();
+          else contents.reload();
+        }
         Menu.setApplicationMenu(
           Menu.buildFromTemplate([
             ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
@@ -596,12 +708,17 @@ function main() {
                 {
                   label: "Reload Workspace",
                   accelerator: "CmdOrCtrl+R",
-                  click: () => mainWindow?.webContents.reload(),
+                  click: () => void reloadWorkspace(false),
                 },
                 {
                   label: "Force Reload Workspace",
                   accelerator: "CmdOrCtrl+Shift+R",
-                  click: () => mainWindow?.webContents.reloadIgnoringCache(),
+                  click: () => void reloadWorkspace(true),
+                },
+                {
+                  label: "Clear Device Cache and Reload…",
+                  accelerator: "CmdOrCtrl+Alt+Shift+R",
+                  click: () => void recover().catch(console.error),
                 },
                 { role: "toggleDevTools" },
                 { type: "separator" },
@@ -617,7 +734,7 @@ function main() {
         );
         if (process.platform === "darwin") app.dock?.setIcon(icon);
         createWindow();
-        setupDesktopUpdates({
+        const updates = setupDesktopUpdates({
           enabled: !smokeTest,
           getWindow: () => mainWindow,
           getWorkspaceWindows: () => (mainWindow ? [mainWindow] : []),
@@ -625,12 +742,13 @@ function main() {
           rendererURL,
           prepareInstall: shutdownForUpdate,
           timing,
-        }).start();
+        });
+        updates.start();
         app.on("activate", () => {
           if (!mainWindow) createWindow();
           else mainWindow.show();
         });
-        if (!smokeTest) createTray();
+        if (!smokeTest) createTray(recover);
       })
       .catch((error) => {
         console.error(error);

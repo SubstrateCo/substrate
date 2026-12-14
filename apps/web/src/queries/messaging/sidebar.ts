@@ -40,7 +40,6 @@ function placeConversation(
   client.setQueryData<Conversation[]>(queryKeys.conversationList(organizationId), (list) =>
     list?.map((conversation) => {
       if (conversation.id !== conversationId) return conversation;
-      // A conversation that changes section goes to the end of its new one.
       const sidebarSortKey =
         (conversation.sidebarSectionId ?? null) === sectionId ? conversation.sidebarSortKey : null;
       return { ...conversation, sidebarSectionId: sectionId, sidebarSortKey };

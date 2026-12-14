@@ -296,7 +296,7 @@
   }
   @media (display-mode: standalone), (display-mode: fullscreen) {
     html {
-      touch-action: pan-x pan-y;
+      overscroll-behavior-y: none;
     }
   }
 }
@@ -346,10 +346,9 @@
   -webkit-touch-callout: none;
 }
 
-/* The router snapshots only the phone workspace, not the surrounding app chrome.
-   Snapshots let the outgoing pane leave without mounting duplicate live content. */
+/* Slide the header and pane as one fixed-size surface. The bottom tabs stay live. */
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-  [data-mobile-navigation] {
+  [data-workspace-surface]:has([data-mobile-navigation]) {
     view-transition-name: mobile-navigation;
   }
 

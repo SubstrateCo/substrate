@@ -52,6 +52,7 @@ import {
   hasPendingMeetingRings,
 } from "./features/meetings/rings/rings";
 import { createMessagingRepository } from "./features/messaging/service";
+import { recentShareChannels } from "./features/messaging/share-targets";
 import {
   readSharingInvitation,
   declineSharingInvitation,
@@ -61,6 +62,7 @@ import {
   createSharingService,
   createSharingRepository,
 } from "./features/messaging/sharing/service";
+import { changeResourceAccess } from "./features/notifications/access-changes";
 import {
   accountNotificationRepository,
   notificationPreferencesRepository,
@@ -126,17 +128,21 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
       createSharingService(db, { userId: owner.userId, organizationId }).accept(id),
   });
   return {
+    recentShareChannels: () => recentShareChannels(db, owner.userId),
     attention: () => accountAttention(db, owner.userId),
     agentAlerts: () => agentWorkAlerts(db, owner.userId),
     notifications: domain(
       (db: DatabaseExecutor) => accountNotificationRepository(db, owner.userId),
       ["get"],
     ),
-    push: domain((db) => pushSubscriptionRepository(db, owner.userId), []),
+    push: domain(
+      (db: DatabaseExecutor) => pushSubscriptionRepository(db, owner.userId),
+      ["visible"],
+    ),
     agents: domain(
       (db: DatabaseExecutor) =>
         createAgentRepository(db, owner.userId, owner.installationId, owner.organizationId),
-      ["list"],
+      ["list", "listDevices"],
     ),
     devices: domain(devices, []),
     sharing: domain(sharing, ["invitation"]),
@@ -171,7 +177,7 @@ export class ActorRepositories {
     this.contactInteractions = contextContactInteractionRepository(this.repositoryContext);
     this.entities = entityRepository(this.repositoryContext);
     this.links = linkRepository(this.repositoryContext);
-    this.permissions = permissionRepository(this.repositoryContext);
+    this.permissions = permissionRepository(this.repositoryContext, changeResourceAccess);
     this.projects = projectRepository(this.repositoryContext);
     this.tasks = taskRepository(this.repositoryContext);
     this.crm = crmRepository(this.repositoryContext);
@@ -291,7 +297,7 @@ function standalone(
       /** From the facts the workspace resolution already read: no statement. */
       notice: () => billingNotice(resolved.billing, new Date()),
     },
-    meetings: domain("meetings", ["verifyAccess", "snapshot"]),
+    meetings: domain("meetings", ["verifyAccess", "snapshot", "summaries"]),
     meetingRings: {
       ...meetingRings,
       inbox: async () => {
@@ -372,11 +378,12 @@ function standalone(
       "assignableActors",
       "getDetail",
       "getTasks",
+      "getTaskInspector",
       "archivedTasks",
       "list",
       "exportStart",
     ]),
-    tasks: domain("tasks", ["get", "list", "listLinks", "exportPage", "assigned"]),
+    tasks: domain("tasks", ["get", "getLocation", "list", "listLinks", "exportPage", "assigned"]),
     messaging: domain("messaging", [
       "listConversations",
       "listMembers",
@@ -386,6 +393,8 @@ function standalone(
       "listManagedConversations",
       "listManagedMembers",
       "listMessages",
+      "listMessagePreview",
+      "listThreadPreview",
       "sentMessageRow",
       "listMessageTimes",
       "messageSummary",

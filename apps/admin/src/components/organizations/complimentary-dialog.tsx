@@ -1,5 +1,5 @@
 import { billingNoteMaxLength } from "@substrate/contracts/billing";
-import type { OperatorWorkspace } from "@substrate/contracts/operator";
+import type { OperatorBillingAction, OperatorWorkspace } from "@substrate/contracts/operator";
 
 import { useState } from "react";
 
@@ -16,7 +16,7 @@ export function ComplimentaryDialog({
   onClose,
   onConfirm,
 }: {
-  action: "comp" | "uncomp";
+  action: OperatorBillingAction;
   organization: OperatorWorkspace;
   pending: boolean;
   error: Error | null;

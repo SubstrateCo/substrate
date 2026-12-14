@@ -1,12 +1,15 @@
 import { compatibilityPath, compatibilityPolicySchema } from "@substrate/contracts/compatibility";
 /// <reference lib="webworker" />
-import { pushPayload } from "@substrate/contracts/notifications/push";
+import { trackedPush } from "@substrate/contracts/notifications/push";
 
 import { applyAppBadge, badgeCount } from "../lib/push/app-badge";
 import { applicationServerKey } from "../lib/push/support";
+import { shareDrafts } from "../lib/sharing/browser-store";
 import { createWorkerCompatibility } from "./compatibility";
-import { createPushNotifications } from "./push-notifications";
-import { setCacheNameDetails } from "workbox-core";
+import { createPushNotifications, readPush } from "./push-notifications";
+import { rotateBuilds } from "./rotate-builds";
+import { receiveShare, shareTargetPath } from "./share-target";
+import { cacheNames, setCacheNameDetails } from "workbox-core";
 import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { z } from "zod";
@@ -22,6 +25,23 @@ const compatibility = createWorkerCompatibility(fetch, (policy) => {
 });
 const apiFetch = compatibility.fetch;
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "ROTATE_BUILDS" && event.data.build === __SUBSTRATE_BUILD__) {
+    const source = event.source;
+    if (source && "id" in source)
+      event.waitUntil(
+        rotateBuilds(caches, cacheNames.precache, async () => {
+          const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+          return (
+            tabs.length === 1 &&
+            tabs[0]?.id === source.id &&
+            !self.registration.installing &&
+            !self.registration.waiting
+          );
+        }).catch(() => {
+          // Storage may be unavailable. Retry on the next app launch.
+        }),
+      );
+  }
   if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
   if (event.data?.type === "CLIENT_INCOMPATIBLE") {
     const policy = compatibilityPolicySchema.safeParse(event.data.policy);
@@ -36,11 +56,16 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname === shareTargetPath,
+  ({ request }) => receiveShare(request, shareDrafts.capture),
+  "POST",
+);
+registerRoute(
   ({ url }) => url.origin === self.location.origin && url.pathname === compatibilityPath,
   ({ request }) => fetch(request, { cache: "no-store" }),
 );
 // App pages load from the cache. Requests to the API and the desktop routes always use the
-// network, and no API response is cached, so no workspace data stays after signing out.
+// network. Incoming shares use a separate, expiring cache that is cleared on browser sign-out.
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL("index.html"), {
     denylist: [/^\/api\//, /^\/desktop\//],
@@ -61,16 +86,35 @@ function appURL(url: string) {
 }
 
 const showPushNotification = createPushNotifications(self.registration);
+const visibleResponse = z.object({ success: z.literal(true), data: z.array(trackedPush) });
+
+function syncTray() {
+  return showPushNotification
+    .sync(async (ids) => {
+      const response = await apiFetch("/api/v1/notifications/push/visible", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (response.status === 401) return [];
+      if (!response.ok) return null;
+      const { data } = visibleResponse.parse(await response.json());
+      return data.map((item) => ({ ...item, url: appURL(item.url) }));
+    })
+    .catch(() => {});
+}
+
+self.addEventListener("message", (event) => {
+  // The open app already refreshes its badge from the realtime attention query.
+  if (event.data?.type === "SYNC_NOTIFICATIONS") event.waitUntil(syncTray());
+});
 
 self.addEventListener("push", (event) => {
-  const parsed = pushPayload.safeParse(event.data?.json());
   // Browsers require a visible notification for every push.
-  const { title, body, url, tag } = parsed.success
-    ? parsed.data
-    : { title: "Substrate", body: "Open Substrate to see it.", url: "/notifications", tag: "feed" };
-  event.waitUntil(
-    Promise.all([showPushNotification({ title, body, tag, url: appURL(url) }), refreshAppBadge()]),
-  );
+  const payload = readPush(event.data, appURL);
+  event.waitUntil(Promise.all([showPushNotification(payload).then(syncTray), refreshAppBadge()]));
 });
 
 /** Reads the account's attention count so the closed app's icon badge stays current. */

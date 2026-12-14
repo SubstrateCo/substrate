@@ -8,9 +8,14 @@ export class MediaTestSession {
     for (const dispose of this.cleanup.splice(0)) dispose();
   }
 
-  begin() {
+  begin(page: EventTarget & { hidden: boolean }, stop: () => void) {
     this.stop();
     const generation = this.generation;
+    const onVisibility = () => {
+      if (page.hidden) stop();
+    };
+    page.addEventListener("visibilitychange", onVisibility);
+    this.cleanup.push(() => page.removeEventListener("visibilitychange", onVisibility));
     return {
       current: () => generation === this.generation,
       own: (dispose: () => void) => {

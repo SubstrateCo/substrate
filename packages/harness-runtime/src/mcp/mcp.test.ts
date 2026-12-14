@@ -1,5 +1,6 @@
 import type { ToolCall, ToolCallResult, ToolProvider } from "@substrate/contracts/harness-runtime";
 
+import { runLifecycle } from "../native.ts";
 import {
   testHint,
   testServer,
@@ -51,14 +52,16 @@ async function connected(
   handle?: Parameters<typeof testToolProvider>[0],
   options = leaseOptions(),
   discovery?: ToolProvider["discovery"],
+  available?: ToolProvider<TestBinding>["available"],
 ) {
   const tools = testToolProvider(handle);
-  const host = await createStartupMcp({ ...tools.provider, discovery });
+  const host = await runLifecycle(createStartupMcp({ ...tools.provider, discovery, available }));
   const lease = host.issue(options);
+  const { url, token } = await runLifecycle(lease.http());
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(lease.url), {
-      requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
     }),
   );
   return {
@@ -68,7 +71,7 @@ async function connected(
     client,
     async close() {
       await client.close();
-      await host.close();
+      await runLifecycle(host.close());
     },
   };
 }
@@ -125,6 +128,38 @@ test("discovery returns previews, then exact schemas, and dispatches only leased
     const bounded = await mcp.client.callTool({ name: "find", arguments: { limit: 2 } });
     expect(bounded.structuredContent).toMatchObject({ total: 6, truncated: true });
     expect(JSON.parse(text(bounded)).items).toHaveLength(2);
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("rebinding filters discovery, cached calls and direct tools for just that attempt", async () => {
+  const mcp = await connected(
+    undefined,
+    leaseOptions(),
+    discovery,
+    (name, current) =>
+      current.attempt !== 2 || (name !== "list_projects" && name !== "read_private"),
+  );
+  const find = () => mcp.client.callTool({ name: "find", arguments: { name: "list_projects" } });
+  try {
+    mcp.lease.bind(turn);
+    expect((await find()).structuredContent).toMatchObject({ tool: { name: "list_projects" } });
+    mcp.lease.unbind();
+    mcp.lease.bind({ ...turn, binding: { ...binding, attempt: 2 } });
+    expect((await find()).isError).toBe(true);
+    expect((await mcp.client.listTools()).tools.map((tool) => tool.name)).not.toContain(
+      "read_private",
+    );
+    expect(
+      (await mcp.client.callTool({ name: "run", arguments: { name: "list_projects", input: {} } }))
+        .isError,
+    ).toBe(true);
+    expect(mcp.calls).toHaveLength(0);
+    mcp.lease.unbind();
+    mcp.lease.bind({ ...turn, binding: { ...binding, attempt: 3 } });
+    expect((await find()).structuredContent).toMatchObject({ tool: { name: "list_projects" } });
+    expect((await mcp.client.listTools()).tools.map((tool) => tool.name)).toContain("read_private");
   } finally {
     await mcp.close();
   }
@@ -294,7 +329,6 @@ test("results above the offload limit are written inside the folder and the text
     mcp.lease.bind(turn);
     const result = await mcp.client.callTool({ name: "list_projects", arguments: {} });
     const path = `.substrate/outputs/${binding.turnId}/list_projects-1.json`;
-    // Code reads the whole result; a model reading the text gets the summary and the path.
     expect(result.structuredContent).toEqual({ items, nextCursor: null });
     expect(JSON.parse(text(result))).toMatchObject({ truncated: true, path });
     expect(text(result)).not.toContain(items.at(-1)!.id);
@@ -479,14 +513,17 @@ test("failed calls are logged with the tool, the cause and the session", async (
     if (call.tool === "list_projects") throw new Error("Workspace API answered HTTP 502.");
     return { success: false, error: { code: "NOT_FOUND", message: "Private record title." } };
   });
-  const host = await createStartupMcp(tools.provider, {
-    log: (event, fields) => entries.push({ event, fields }),
-  });
+  const host = await runLifecycle(
+    createStartupMcp(tools.provider, {
+      log: (event, fields) => entries.push({ event, fields }),
+    }),
+  );
   const lease = host.issue(leaseOptions());
+  const { url, token } = await runLifecycle(lease.http());
   const client = new Client({ name: "mcp-test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(lease.url), {
-      requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
     }),
   );
   try {
@@ -520,7 +557,41 @@ test("failed calls are logged with the tool, the cause and the session", async (
     ]);
   } finally {
     await client.close();
-    await host.close();
+    await runLifecycle(host.close());
+  }
+});
+
+test("a failing logger does not replace rejected or unavailable tool results", async () => {
+  const tools = testToolProvider(async (call) => {
+    if (call.tool === "list_projects") throw new Error("provider offline");
+    return { success: false, error: { code: "NOT_FOUND", message: "Missing record." } };
+  });
+  let logAttempts = 0;
+  const host = await runLifecycle(
+    createStartupMcp(tools.provider, {
+      log: () => {
+        logAttempts++;
+        throw new Error("logger offline");
+      },
+    }),
+  );
+  const lease = host.issue(leaseOptions());
+  try {
+    lease.bind(turn);
+    const rejected = await lease.endpoint!.call("delete_record", { recordId: "missing" });
+    expect(rejected.isError).toBe(true);
+    expect(JSON.parse(rejected.content[0].text)).toEqual({
+      code: "NOT_FOUND",
+      message: "Missing record.",
+      hint: testHint("NOT_FOUND"),
+    });
+    const unavailable = await lease.endpoint!.call("list_projects", {});
+    expect(unavailable.isError).toBe(true);
+    expect(unavailable.content[0].text).toContain("unavailable");
+    expect(unavailable.content[0].text).not.toContain("logger offline");
+    expect(logAttempts).toBe(2);
+  } finally {
+    await runLifecycle(host.close());
   }
 });
 
@@ -570,41 +641,45 @@ test("a provider that throws makes the operation unavailable", async () => {
 });
 
 test("loopback MCP rejects revoked, browser and rebound requests", async () => {
-  const host = await createStartupMcp(testToolProvider().provider);
+  const host = await runLifecycle(createStartupMcp(testToolProvider().provider));
   const lease = host.issue(leaseOptions());
+  const { url, token } = await runLifecycle(lease.http());
   try {
-    const headers = { Authorization: `Bearer ${lease.token}` };
-    const forbidden = await fetch(lease.url, {
+    const headers = { Authorization: `Bearer ${token}` };
+    const forbidden = await fetch(url, {
       method: "POST",
       headers: { ...headers, Origin: "https://evil.example" },
       body: "{}",
     });
     expect(forbidden.status).toBe(403);
-    const rebound = await fetch(lease.url, {
+    const rebound = await fetch(url, {
       method: "POST",
       headers: { ...headers, Host: "evil.example" },
       body: "{}",
     });
     expect(rebound.status).toBe(403);
-    const anonymous = await fetch(lease.url, { method: "POST", body: "{}" });
+    const anonymous = await fetch(url, { method: "POST", body: "{}" });
     expect(anonymous.status).toBe(401);
     lease.revoke();
-    const revoked = await fetch(lease.url, { method: "POST", headers, body: "{}" });
+    const revoked = await fetch(url, { method: "POST", headers, body: "{}" });
     expect(revoked.status).toBe(401);
   } finally {
-    await host.close();
+    await runLifecycle(host.close());
   }
 });
 
 test("a lease never expires under a bound turn and expires only after it stays unbound", async () => {
-  const host = await createStartupMcp(testToolProvider().provider, { leaseTtlMs: 60_000 });
+  const host = await runLifecycle(
+    createStartupMcp(testToolProvider().provider, { leaseTtlMs: 60_000 }),
+  );
   const lease = host.issue(leaseOptions());
+  const { url, token } = await runLifecycle(lease.http());
   const client = new Client({ name: "mcp-test", version: "1" });
   const start = Date.now();
   try {
     await client.connect(
-      new StreamableHTTPClientTransport(new URL(lease.url), {
-        requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+      new StreamableHTTPClientTransport(new URL(url), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
       }),
     );
     lease.bind(turn);
@@ -612,32 +687,34 @@ test("a lease never expires under a bound turn and expires only after it stays u
     expect((await client.callTool({ name: "list_projects", arguments: {} })).isError).toBeFalsy();
     lease.unbind();
     setSystemTime(start + 240_000);
-    const expired = await fetch(lease.url, {
+    const expired = await fetch(url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${lease.token}` },
+      headers: { Authorization: `Bearer ${token}` },
       body: "{}",
     });
     expect(expired.status).toBe(401);
   } finally {
     setSystemTime();
     await client.close();
-    await host.close();
+    await runLifecycle(host.close());
   }
 });
 
 test("a lease with the agent's name serves the provider's server for that agent", async () => {
   const tools = testToolProvider();
-  const host = await createStartupMcp({
-    ...tools.provider,
-    serverFor: ({ agentName, organizationId, organizationName }) => ({
-      ...testServer,
-      title: `Test · ${agentName}`,
-      description: `${agentName} in ${organizationName ?? organizationId}.`,
-      instructions: `This is ${agentName}. ${testServer.instructions}`,
+  const host = await runLifecycle(
+    createStartupMcp({
+      ...tools.provider,
+      serverFor: ({ agentName, organizationId, organizationName }) => ({
+        ...testServer,
+        title: `Test · ${agentName}`,
+        description: `${agentName} in ${organizationName ?? organizationId}.`,
+        instructions: `This is ${agentName}. ${testServer.instructions}`,
+      }),
     }),
-  });
+  );
   const serverOf = async (options: McpLeaseOptions) => {
-    const lease = host.issue(options);
+    const lease = await runLifecycle(host.issue(options).http());
     const client = new Client({ name: "mcp-test", version: "1" });
     await client.connect(
       new StreamableHTTPClientTransport(new URL(lease.url), {
@@ -668,13 +745,13 @@ test("a lease with the agent's name serves the provider's server for that agent"
       instructions: testServer.instructions,
     });
   } finally {
-    await host.close();
+    await runLifecycle(host.close());
   }
 });
 
 test("MCP rejects malformed authorization without accepting bare tokens or crashing", async () => {
-  const host = await createStartupMcp(testToolProvider().provider);
-  const lease = host.issue(leaseOptions());
+  const host = await runLifecycle(createStartupMcp(testToolProvider().provider));
+  const lease = await runLifecycle(host.issue(leaseOptions()).http());
   try {
     for (const authorization of [lease.token, `Bearer ${"é".repeat(64)}`, `Basic ${lease.token}`]) {
       const response = await fetch(lease.url, {
@@ -685,6 +762,6 @@ test("MCP rejects malformed authorization without accepting bare tokens or crash
       expect(response.status).toBe(401);
     }
   } finally {
-    await host.close();
+    await runLifecycle(host.close());
   }
 });

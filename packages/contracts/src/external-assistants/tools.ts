@@ -28,15 +28,14 @@ const agentReply = messagingTools.reply;
 /** Changes from the agents' reply description to the assistants': inbox items for turns. */
 export const replyDescriptionChanges: readonly TextChange[] = [
   [
-    "Without a target it replies in the turn's thread; in a DM, in the thread of your owner's latest message.",
-    "Give itemId to answer an inbox item: without to, the reply goes in the item's thread, and the item becomes handled.",
+    "Omit to and topLevel for ordinary answers, assignments and background reports.",
+    "Give itemId to answer an inbox item: without to, the reply goes in the item's thread, and the item becomes handled. An item without a thread, such as a subscription item, requires a destination in to.",
   ],
   [
-    " A background turn without a thread, such as a routine run, already posts at the top level.",
-    " An item without a thread of its own, such as a subscription item, needs to.",
+    "Attach files only in interactive turns on explicit request for this audience:",
+    `Attach files on explicit request for this audience and ${ownerItemRule}:`,
   ],
-  ["then end your turn.", "then end the item. The answer arrives as an answer inbox item."],
-  ["and only in an interactive turn.", `and ${ownerItemRule}.`],
+  ["then stop.", "then end the item. The answer arrives as an answer inbox item."],
 ];
 
 /** Changes to the agents' topLevel description. */
@@ -253,7 +252,7 @@ export const externalStaticTools = {
   subscribe: {
     title: "Subscribe",
     description:
-      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as inbox items with reason subscription, which carry your instructions. Use it when your owner asks you to keep an eye on, watch or follow something. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, top level and thread replies. Changes you make yourself never reach you, and changes by other agents only when your owner includes them. A message that already reaches you as your owner's mention or direct message does not come again. Events that arrive while the subscription's newest item is still unhandled join that item. It is active at once. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
+      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as inbox items with reason subscription, which carry your instructions. Use it when your owner asks you to keep an eye on, watch or follow something. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, or just one thread with threadId. Changes you make yourself never reach you. A message that already reaches you as your owner's mention or direct message does not come again. Events that arrive while the subscription's newest item is still unhandled join that item. It is active at once. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
     readOnly: false,
     idempotent: true,
     input: agentWorkTools.subscribe.input,

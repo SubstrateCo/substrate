@@ -45,7 +45,7 @@ describe("avatar codes", () => {
     });
   });
   test("stored codes keep their meaning: preset lists only ever grow at the end", () => {
-    expect(BODIES.slice(0, 19)).toEqual([
+    expect(BODIES.slice(0, 20)).toEqual([
       "circle",
       "squircle",
       "pill",
@@ -65,6 +65,7 @@ describe("avatar codes", () => {
       "egg",
       "diamond",
       "gear",
+      "ghost",
     ]);
     expect(BODY_COLOR_NAMES.slice(0, 11)).toEqual([
       "slate",

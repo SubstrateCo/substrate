@@ -1,0 +1,186 @@
+import { messagingLimits } from "@substrate/contracts/messaging/input";
+
+import type { ReactNode } from "react";
+
+import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { OptionSelect, type SelectOption } from "@/components/forms/option-select";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+
+export function ShareForm({
+  files,
+  body,
+  workspaceId,
+  conversationId,
+  workspaces,
+  conversations,
+  needsSwitch,
+  locked,
+  pending,
+  error,
+  loadingConversations,
+  conversationsError,
+  canSend,
+  onBodyChange,
+  onBodyBlur,
+  onWorkspaceChange,
+  onConversationChange,
+  onSwitch,
+  onSend,
+  onCancel,
+  onRetryConversations,
+  onReload,
+  recentChannels,
+  switchDestination,
+}: {
+  files?: File[];
+  body: string;
+  workspaceId: string;
+  conversationId: string;
+  workspaces: SelectOption<string>[];
+  conversations: SelectOption<string>[];
+  needsSwitch: boolean;
+  locked: boolean;
+  pending: boolean;
+  error: Error | null;
+  loadingConversations: boolean;
+  conversationsError: boolean;
+  canSend: boolean;
+  onBodyChange: (body: string) => void;
+  onBodyBlur: () => void;
+  onWorkspaceChange: (id: string) => void;
+  onConversationChange: (id: string) => void;
+  onSwitch: () => void;
+  onSend: () => void;
+  onCancel: () => void;
+  onRetryConversations: () => void;
+  onReload: () => void;
+  recentChannels?: ReactNode;
+  switchDestination?: string;
+}) {
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend();
+      }}
+    >
+      <Field>
+        <FieldLabel htmlFor="share-workspace">Workspace</FieldLabel>
+        <OptionSelect
+          value={workspaceId || undefined}
+          onChange={onWorkspaceChange}
+          options={workspaces}
+          disabled={locked || pending}
+          trigger={{ id: "share-workspace", className: "w-full max-md:min-h-11" }}
+          itemClassName="max-md:min-h-11"
+          placeholder="Choose a workspace"
+        />
+        {needsSwitch && (
+          <FieldDescription>
+            {switchDestination && <>Continue to {switchDestination}. </>}
+            Switching also changes the workspace in your other Substrate tabs.
+          </FieldDescription>
+        )}
+      </Field>
+      {!needsSwitch && workspaceId && (
+        <Field>
+          <FieldLabel htmlFor="share-conversation">Conversation</FieldLabel>
+          <OptionSelect
+            value={conversationId || undefined}
+            onChange={onConversationChange}
+            options={conversations}
+            disabled={locked || pending || !conversations.length}
+            trigger={{ id: "share-conversation", className: "w-full max-md:min-h-11" }}
+            itemClassName="max-md:min-h-11"
+            placeholder={loadingConversations ? "Loading conversations…" : "Choose a conversation"}
+          />
+          {!loadingConversations && !conversationsError && !conversations.length && (
+            <FieldDescription>No conversations are available for sending.</FieldDescription>
+          )}
+          {conversationsError && (
+            <FieldDescription>
+              Couldn’t load conversations.{" "}
+              <Button type="button" variant="link" size="sm" onClick={onRetryConversations}>
+                Try again
+              </Button>
+            </FieldDescription>
+          )}
+        </Field>
+      )}
+      {recentChannels}
+      {files?.length ? (
+        <ul aria-label="Shared files" className="space-y-2">
+          {files.map((file, index) => (
+            <li key={`${index}-${file.name}`} className="flex min-w-0 items-center gap-2 text-sm">
+              <AttachmentDraftMedia file={file} compact />
+              <span className="wrap-anywhere">{file.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Field>
+        <FieldLabel htmlFor="share-body">
+          {files?.length ? "Caption (optional)" : "Message"}
+        </FieldLabel>
+        <Textarea
+          id="share-body"
+          rows={3}
+          value={body}
+          maxLength={messagingLimits.body}
+          disabled={locked || pending}
+          onChange={(event) => onBodyChange(event.target.value)}
+          onBlur={onBodyBlur}
+        />
+        {locked && (
+          <FieldDescription>
+            A send was attempted. Retry the same message and destination to avoid duplicates.
+            Cancelling does not undo a message that already reached the server.
+          </FieldDescription>
+        )}
+      </Field>
+      <FormMessage error={error} />
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          touchTarget="medium"
+          type="button"
+          variant="ghost"
+          disabled={pending}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        {error && (
+          <Button
+            touchTarget="medium"
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={onReload}
+          >
+            Reload
+          </Button>
+        )}
+        {needsSwitch ? (
+          <PendingButton touchTarget="medium" type="button" pending={pending} onClick={onSwitch}>
+            Switch workspace to continue
+          </PendingButton>
+        ) : (
+          <PendingButton
+            className="flex-1"
+            touchTarget="medium"
+            type="submit"
+            pending={pending}
+            disabled={!canSend}
+          >
+            {locked ? "Retry send" : "Send message"}
+          </PendingButton>
+        )}
+      </div>
+    </form>
+  );
+}

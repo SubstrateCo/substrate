@@ -14,6 +14,7 @@ export function CopyButton({
   successMessage = "Copied",
   errorMessage = "Couldn’t copy",
   size = "xs",
+  touchTarget,
   grouped = false,
   labelled = false,
 }: {
@@ -22,6 +23,7 @@ export function CopyButton({
   successMessage?: string;
   errorMessage?: string;
   size?: ComponentProps<typeof Button>["size"];
+  touchTarget?: ComponentProps<typeof Button>["touchTarget"];
   grouped?: boolean;
   labelled?: boolean;
 }) {
@@ -45,6 +47,7 @@ export function CopyButton({
     <Button
       type="button"
       size={size}
+      touchTarget={touchTarget}
       variant="ghost"
       aria-label={label}
       aria-busy={copy.isPending}

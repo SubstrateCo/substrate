@@ -12,6 +12,7 @@ export type MeetingWorkspaceContextValue = {
     conversation: Conversation,
     threadId?: string,
     callId?: string,
+    durationMinutes?: MeetingDurationMinutes,
   ) => void;
   /** The meeting open in the meeting window, as the workspace window sees it. */
   selection: MessageLocation | null;
@@ -23,3 +24,4 @@ export const MeetingWorkspaceContext = createContext<MeetingWorkspaceContextValu
 export function useMeetingWorkspace() {
   return useContext(MeetingWorkspaceContext);
 }
+import type { MeetingDurationMinutes } from "@substrate/contracts/meetings";

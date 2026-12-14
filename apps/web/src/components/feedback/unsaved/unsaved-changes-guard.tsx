@@ -3,6 +3,7 @@ import { useBlocker, type ShouldBlockFn } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { registerUnsavedDraft } from "@/lib/navigation/unsaved-drafts";
 
 // It does not use the unload event: Electron would cancel closing the window without asking.
@@ -17,6 +18,7 @@ export function UnsavedChangesGuard({
   name?: string;
   shouldBlock?: ShouldBlockFn;
 }) {
+  const inPanel = !!usePageSheet();
   const blocker = useBlocker({
     shouldBlockFn: shouldBlock ?? (() => true),
     disabled: !dirty,
@@ -34,13 +36,14 @@ export function UnsavedChangesGuard({
           setAsking(names);
         }),
       name,
+      inPanel,
     );
     return () => {
       unregister();
       answer.current?.(false);
       answer.current = null;
     };
-  }, [dirty, name]);
+  }, [dirty, name, inPanel]);
   // A click on plain page content moves focus to the body before the question opens.
   const lastFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {

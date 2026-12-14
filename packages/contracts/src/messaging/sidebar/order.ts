@@ -7,7 +7,6 @@ const digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 /** A fraction between `a` and `b`, where "" is zero and null is one. `a` is below `b`. */
 function midpoint(a: string, b: string | null): string {
   if (b !== null) {
-    // Keep the digits that both share, and find the midpoint of the rest.
     let shared = 0;
     while ((a[shared] ?? digits[0]) === b[shared]) shared++;
     if (shared) return b.slice(0, shared) + midpoint(a.slice(shared), b.slice(shared));
@@ -15,7 +14,6 @@ function midpoint(a: string, b: string | null): string {
   const low = a ? digits.indexOf(a[0]!) : 0;
   const high = b === null ? digits.length : digits.indexOf(b[0]!);
   if (high - low > 1) return digits[Math.round((low + high) / 2)]!;
-  // No digit fits between them: use b's first digit when b is longer, or extend a.
   if (b && b.length > 1) return b[0]!;
   return digits[low]! + midpoint(a.slice(1), null);
 }

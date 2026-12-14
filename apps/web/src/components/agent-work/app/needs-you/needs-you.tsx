@@ -1,4 +1,4 @@
-import { hiddenConversation } from "@substrate/contracts/agent-work";
+import { hiddenConversation, type AgentWorkPlace } from "@substrate/contracts/agent-work";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
@@ -13,11 +13,12 @@ import { useAgentsSearch } from "../use-agents-search";
 import { WorkList, type WorkListGroup } from "../work-list";
 import { WorkConsoleLayout } from "./work-console-layout";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { OptionSelect } from "@/components/forms/option-select";
+import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { RecordSection } from "@/components/layout/record-section";
 import { ActorKindTag } from "@/components/people/actor-avatar";
+import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -48,6 +49,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Bot,
   CheckCheck,
   Hand,
   MessageCircle,
@@ -57,7 +59,8 @@ import {
 /** Where an entry comes from. The row shows `label`; a link shows `text`. */
 type EntrySource = { label: string; text?: string; link?: RecordLink };
 
-const placeLinkClass = "flex w-fit items-center gap-2 text-sm text-primary hover:underline";
+const placeLinkClass =
+  "flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11";
 
 const detailLabels: Record<AttentionGroup, string> = {
   Questions: "Needs your answer",
@@ -139,7 +142,10 @@ export function NeedsYou({
         link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
       };
     }
-    const place = entry.kind === "turn" ? entry.turn.place : entry.item.place;
+    let place: AgentWorkPlace;
+    if (entry.kind === "collaboration") place = entry.collaboration.place;
+    else if (entry.kind === "turn") place = entry.turn.place;
+    else place = entry.item.place;
     const conversation = resourceState(conversations).data?.find(
       (conversation) => conversation.id === place?.conversationId,
     );
@@ -195,18 +201,19 @@ export function NeedsYou({
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
     const assistant = assistantOf(selected);
+    if (selected.kind === "collaboration") turnId = selected.collaboration.id;
     detail = (
       <section
         key={selected.id}
         aria-label="Decision details"
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+          <Button type="button" variant="ghost" size="sm" touchTarget="coarse" onClick={onBack}>
             <ArrowLeft aria-hidden="true" />
             Back to inbox
           </Button>
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="ghost" size="sm" touchTarget="coarse">
             {assistant ? (
               <Link {...assistantLink(organizationId, agent.id)}>
                 Open assistant
@@ -220,9 +227,9 @@ export function NeedsYou({
             )}
           </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <div className="mx-auto grid w-full max-w-3xl content-start gap-6">
-            <header className="grid gap-2">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          <div className="mx-auto grid w-full max-w-3xl min-w-0 content-start gap-6 wrap-anywhere">
+            <header className="grid min-w-0 gap-2">
               <Heading level={2} variant="record">
                 {subjectOf(selected)}
               </Heading>
@@ -231,7 +238,7 @@ export function NeedsYou({
                   status={{ tone: "attention", label: detailLabels[labelGroup(selected)] }}
                 />
                 <AttentionAgentAvatar avatar={avatarOf(selected, agent.id)} name={agent.name} />
-                <span className="text-xs font-medium">{agent.name}</span>
+                <span className="text-sm">{agent.name}</span>
                 {kindTagOf(selected, agent.name)}
                 <span className="text-xs text-muted-foreground">
                   Waiting <Timestamp value={selected.createdAt} />
@@ -242,7 +249,7 @@ export function NeedsYou({
               {place.link ? (
                 <Link {...place.link} className={placeLinkClass}>
                   {place.text ?? place.label}
-                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                  <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
                 </Link>
               ) : (
                 <p className="text-sm text-muted-foreground">{place.label}</p>
@@ -290,20 +297,34 @@ export function NeedsYou({
                 </p>
               )}
               {agents.length > 1 && (
-                <OptionSelect
-                  value={filter}
-                  onChange={(id) =>
+                <FilterBar
+                  aria-label="Needs you filters"
+                  value={filter === "all" ? {} : { agent: { operator: "is", values: [filter] } }}
+                  fields={[
+                    {
+                      id: "agent",
+                      label: "Agent",
+                      icon: Bot,
+                      kind: "option",
+                      operators: ["is"],
+                      options: actorFilterOptions(
+                        agents.map((agent) => ({
+                          type: "agent",
+                          entityId: agent.id,
+                          name: agent.name,
+                          avatar:
+                            agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null,
+                        })),
+                      ),
+                    },
+                  ]}
+                  onValueChange={(value) =>
                     setSearch({
-                      agentFilter: id === "all" ? undefined : id,
+                      agentFilter: value.agent?.values[0],
                       attentionId: undefined,
                       section: "needs-you",
                     })
                   }
-                  options={[
-                    { value: "all", label: "All agents" },
-                    ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
-                  ]}
-                  trigger={{ "aria-label": "Filter by agent", size: "sm", className: "max-w-56" }}
                 />
               )}
             </div>

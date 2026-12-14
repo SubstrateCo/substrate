@@ -138,7 +138,6 @@ test("attaching record files does not reload metadata discarded by the HTTP muta
     query.startsWith('insert into "entity_attachments"'),
   );
   expect(insertedAt).toBeGreaterThanOrEqual(0);
-  // Saved-file backlinks need their own hints, but the mutation must not reload blob metadata.
   expect(
     queries
       .slice(insertedAt + 1)
@@ -279,7 +278,6 @@ test("attachment-only messages replay safely and private files do not become adm
   const repository = await files();
   const read = await measureDatabaseWork(() => repository.messageContent(target));
   expect(read.result.id).toBe(file.id);
-  // Session, conversation and attachment reads. Before: 5, with BEGIN and COMMIT around them.
   expect(read.statements).toBe(3);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
   expect(

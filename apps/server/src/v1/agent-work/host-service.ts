@@ -8,11 +8,14 @@ import type {
   hostReceiptInput,
   hostSubmitItemInput,
   hostSubmitReflectInput,
+  hostQuotaInput,
 } from "@substrate/contracts/agent-work/control";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { DeviceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
+import type { QuotaStore } from "./quota-store";
 import type { z } from "zod";
 
 function body<T extends { organizationId: string; installationId: string }>(input: T) {
@@ -20,8 +23,46 @@ function body<T extends { organizationId: string; installationId: string }>(inpu
   return rest;
 }
 
-export function createHostService({ publish }: { publish: CommittedPublisher }) {
+export function createHostService({
+  publish,
+  quotas,
+}: {
+  publish: CommittedPublisher;
+  quotas: QuotaStore;
+}) {
   return {
+    quota(this: void, scope: DeviceScope, input: z.output<typeof hostQuotaInput>) {
+      return serviceResult(async () => {
+        const authorized = await scope.device.host.quotaScope(body(input));
+        const changed = await quotas.report(
+          {
+            userId: scope.userId,
+            organizationId: scope.organizationId,
+            userAgentId: input.userAgentId,
+            deviceId: authorized.deviceId,
+            harness: input.harness,
+          },
+          {
+            connectionId: input.connectionId,
+            snapshot: input.snapshot,
+            receivedAt: input.receivedAt,
+          },
+        );
+        return changed
+          ? publish({
+              result: {},
+              hints: [
+                {
+                  audience: realtimeKeys.user(scope.userId),
+                  domain: "agent-work",
+                  scope: "activity",
+                  workOrganizationId: scope.organizationId,
+                },
+              ],
+            })
+          : {};
+      });
+    },
     reconcile(this: void, scope: DeviceScope, input: z.output<typeof hostReconcileInput>) {
       return serviceResult(async () => publish(await scope.device.host.reconcile(body(input))));
     },

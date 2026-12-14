@@ -1,23 +1,20 @@
 import { createContext, useContext, useLayoutEffect } from "react";
 
+import { createStoreListeners } from "@/lib/store-listeners";
+
 type Draft = { key: string };
 
 export function createDrafts() {
   let entries: readonly Draft[] = [];
   let keys: readonly string[] = [];
-  const listeners = new Set<() => void>();
+  const { subscribe, notify } = createStoreListeners();
   const update = (next: readonly Draft[]) => {
     entries = next;
     keys = next.map((entry) => entry.key);
-    listeners.forEach((listener) => listener());
+    notify();
   };
   return {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe,
     snapshot: () => keys,
     register(draft: Draft) {
       update([...entries, draft]);

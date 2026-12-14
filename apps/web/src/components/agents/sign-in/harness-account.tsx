@@ -41,30 +41,25 @@ function SignInButton({
   disabled?: boolean;
   onSignIn: (method: HarnessAuthMethod) => void;
 }) {
-  const [only] = methods;
-  if (methods.length === 1)
-    return (
-      <Button
-        type="button"
-        size="xs"
-        variant="outline"
-        className="w-fit"
-        disabled={disabled}
-        onClick={() => onSignIn(only)}
-      >
-        <LogIn aria-hidden="true" />
-        Connect {label}
-      </Button>
-    );
+  const single = methods.length === 1;
+  const button = (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      className="w-fit"
+      disabled={disabled}
+      onClick={single ? () => onSignIn(methods[0]) : undefined}
+    >
+      <LogIn aria-hidden="true" />
+      Connect {label}
+      {!single && <ChevronDown aria-hidden="true" data-icon="inline-end" />}
+    </Button>
+  );
+  if (single) return button;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" size="xs" variant="outline" className="w-fit" disabled={disabled}>
-          <LogIn aria-hidden="true" />
-          Connect {label}
-          <ChevronDown aria-hidden="true" data-icon="inline-end" />
-        </Button>
-      </DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {methods.map((method) => (
           <DropdownMenuItem key={method.id} onSelect={() => onSignIn(method)}>
@@ -133,6 +128,10 @@ export function HarnessAccount({
   const label = harnessLabel(harness);
   const auth = desktop ? catalog.data?.auth : undefined;
   const busy = open || signOut.isPending;
+  const close = () => {
+    setActive(undefined);
+    start.reset();
+  };
 
   function begin(nextHarness: HarnessKind, method: HarnessAuthMethod) {
     send.reset();
@@ -224,14 +223,10 @@ export function HarnessAccount({
           }}
           onCancel={() => {
             if (active.loginId) cancel.mutate(active.loginId);
-            setActive(undefined);
-            start.reset();
+            close();
           }}
           onRetry={() => begin(active.harness, active.method)}
-          onClose={() => {
-            setActive(undefined);
-            start.reset();
-          }}
+          onClose={close}
         />
       )}
       {signingOut && (

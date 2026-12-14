@@ -1,5 +1,10 @@
 import { wakeEvent } from "@substrate/contracts/external-assistants";
-import { claimWakes, finishWake, loadWake } from "@substrate/database/external-assistants";
+import {
+  claimWakes,
+  finishWake,
+  loadWake,
+  wakeRetryDelayMs,
+} from "@substrate/database/external-assistants";
 
 import { assistantDm } from "../../../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import {
@@ -11,9 +16,10 @@ import {
 import { setupDatabase } from "../../../../../../packages/database/src/testing/database/database";
 import { serverSecretBox } from "../../../shared/secret-box";
 import { wakeRequest, type WakeRequest } from "./request";
-import { WakeWorker } from "./worker";
+import { createWakeWorker } from "./worker";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 const f = setupDatabase();
 const box = serverSecretBox("test-secret-with-at-least-32-characters");
@@ -29,8 +35,9 @@ async function hooked(statuses: (number | "down")[]) {
   const sent: WakeRequest[] = [];
   const failures: string[] = [];
   const outcomes: string[] = [];
-  const worker = new WakeWorker({
+  const worker = createWakeWorker({
     claim: () => claimWakes(f.db),
+    retryDelayMs: wakeRetryDelayMs,
     load: (claimed) => loadWake(f.db, claimed),
     build: async (claimed, wake) =>
       wakeRequest(wake, await box.open(wake.secretCiphertext), apiURL, claimed),
@@ -46,10 +53,13 @@ async function hooked(statuses: (number | "down")[]) {
     },
     reportFailure: (message) => failures.push(message),
   });
-  const run = async () => {
-    worker.trigger();
-    await worker.idle();
-  };
+  const run = () =>
+    Effect.runPromise(
+      worker.pipe(
+        Effect.flatMap((loop) => loop.idle),
+        Effect.scoped,
+      ),
+    );
   const message = (body: string) => f.messaging("alice").sendMessage(dm.id, body);
   return { assistant, channel, sent, failures, outcomes, run, message };
 }

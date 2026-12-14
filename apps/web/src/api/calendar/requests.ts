@@ -1,12 +1,11 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 
 type Workspace = { organizationId: string };
 const calendar = api.calendar;
 
-export const getCalendarSettings = ({ data, signal }: ApiInput<Workspace>) =>
-  readResult(calendar.settings.$get({ query: data }, { init: { signal } }));
+export const getCalendarSettings = get(calendar.settings.$get);
 
 export const listProviderCalendars = ({
   data: { credentialAccountId, ...query },
@@ -19,11 +18,7 @@ export const listProviderCalendars = ({
     ),
   );
 
-export const connectCalendars = ({
-  data,
-  signal,
-}: ApiInput<Workspace & { credentialAccountId: string; providerCalendarIds: string[] }>) =>
-  readResult(calendar.connect.$post({ json: data }, { init: { signal } }));
+export const connectCalendars = jsonRequest(calendar.connect.$post);
 
 export const updateCalendar = ({
   data: { calendarEntityId, ...json },
@@ -52,11 +47,7 @@ export const runCalendarAction = ({
 
 export type CalendarAction = "disconnect" | "backfill" | "sync";
 
-export const listCalendarEvents = ({
-  data,
-  signal,
-}: ApiInput<Workspace & { from: string; until: string; calendarEntityIds?: string[] }>) =>
-  readResult(calendar.events.$get({ query: data }, { init: { signal } }));
+export const listCalendarEvents = get(calendar.events.$get);
 
 export const getCalendarEvent = ({
   data: { entityId, ...query },
@@ -80,8 +71,4 @@ export const listContactMeetings = ({
     ),
   );
 
-export const getInteractionSources = ({
-  data,
-  signal,
-}: ApiInput<Workspace & { interactionEntityIds: string[] }>) =>
-  readResult(calendar["interaction-sources"].$post({ json: data }, { init: { signal } }));
+export const getInteractionSources = jsonRequest(calendar["interaction-sources"].$post);

@@ -60,7 +60,6 @@ for (const live of [true, false]) {
         await cache.receive({ ...echo, id: crypto.randomUUID() });
         await advanceTimersAsync(100);
       }
-      // Before, the writer read both and its hint read both again.
       expect(view.reads).toEqual({ list: 1, sections: 1 });
     } finally {
       cache.dispose();

@@ -20,7 +20,7 @@ export const contactsSkill: HarnessSkill = {
 
 ## Approval
 
-Approval, retries, source messages, links and background turns follow the substrate-records skill. When your owner asks you to log a call, add a person or change a detail, that request is the approval, also for the audience of a record made from a message.
+Follow substrate-records for approvals and provenance. Apply changes to one contact sequentially to avoid stale edits.
 
 ## Capture only known facts
 

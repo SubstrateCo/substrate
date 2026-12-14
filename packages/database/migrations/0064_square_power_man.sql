@@ -1,0 +1,4 @@
+ALTER TABLE "file_uploads" DROP CONSTRAINT "file_upload_size";--> statement-breakpoint
+ALTER TABLE "stored_files" DROP CONSTRAINT "stored_file_size";--> statement-breakpoint
+ALTER TABLE "file_uploads" ADD CONSTRAINT "file_upload_size" CHECK ("file_uploads"."size" > 0 AND "file_uploads"."size" <= CASE WHEN "file_uploads"."purpose" = 'file' THEN 1073741824 ELSE 5242880 END);--> statement-breakpoint
+ALTER TABLE "stored_files" ADD CONSTRAINT "stored_file_size" CHECK ("stored_files"."size" > 0 AND "stored_files"."size" <= CASE WHEN "stored_files"."purpose" = 'file' THEN 1073741824 ELSE 5242880 END);

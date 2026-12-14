@@ -11,6 +11,13 @@ export const compatibilityPolicySchema = z.object({
 });
 export type CompatibilityPolicy = z.infer<typeof compatibilityPolicySchema>;
 
+export function sameCompatibilityPolicy(a: CompatibilityPolicy, b: CompatibilityPolicy) {
+  return (
+    a.supportedProtocols.length === b.supportedProtocols.length &&
+    a.supportedProtocols.every((id, i) => id === b.supportedProtocols[i])
+  );
+}
+
 export const compatibilityPolicy: CompatibilityPolicy = {
   supportedProtocols: [apiProtocol],
 };
@@ -36,9 +43,7 @@ export function compatibilityFailure(policy: CompatibilityPolicy = compatibility
 }
 
 export function isProductApiPath(pathname: string): boolean {
-  return ["/api/v1", "/api/mobile"].some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  return pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 }
 
 const compatibilityFailureSchema = z.object({

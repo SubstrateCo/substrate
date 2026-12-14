@@ -7,6 +7,18 @@ export function requireFolder(ctx: RepositoryContext, parentFolderId: string | n
   return ctx.requireStructuralAccess(parentFolderId, "edit", { type: "file_folder" });
 }
 
+/** The caller claims the folder's access container before checking for any direct child. */
+export async function folderHasChildren(ctx: RepositoryContext, folderId: string) {
+  const org = ctx.scope.organizationId;
+  const [row] = await ctx.db.execute<{ hasChildren: boolean }>(sql`SELECT (
+    EXISTS (SELECT 1 FROM ${fileFolders}
+      WHERE organization_id = ${org} AND parent_folder_entity_id = ${folderId})
+    OR EXISTS (SELECT 1 FROM ${libraryFiles}
+      WHERE organization_id = ${org} AND parent_folder_entity_id = ${folderId})
+  ) AS "hasChildren"`);
+  return row!.hasChildren;
+}
+
 /** The caller claims the item's access container before reading or changing its subtree. */
 export async function folderSubtreeIds(ctx: RepositoryContext, recordId: string) {
   const org = ctx.scope.organizationId;

@@ -59,7 +59,15 @@ export function useInterfaceRuntime(organizationId: string, detail: InterfaceDet
     }),
   );
   const run = useSyncExternalStore(runner.subscribe, runner.status);
-  useEffect(() => () => runner.dispose(), [runner]);
+  useEffect(() => {
+    const sync = () => runner.setHidden(document.hidden);
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      runner.dispose();
+    };
+  }, [runner]);
 
   const execute = useCallback(
     async (source: string, params: JsonObject = {}) => {

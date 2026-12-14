@@ -13,6 +13,8 @@ import { numberFormat } from "@/components/table/columns/number-format";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 
+const numericValue = z.number();
+
 /** The text of an empty cell. The grid leaves such a cell blank; details and editors show it. */
 export const notSetText = "Not set";
 
@@ -21,25 +23,29 @@ export function referenceLabel(reference: RecordReference) {
   return reference.title ?? `${recordTypes[reference.entityType].label} you can't open`;
 }
 
+export function actorNames(actors: readonly TableActor[]) {
+  return new Map(actors.map((actor) => [actor.entityId, actor.name]));
+}
+
 export function cellText(
   column: TableColumn,
   value: ReadCellValue | undefined,
-  actors: TableActor[],
+  names: ReadonlyMap<string, string>,
 ): string {
   if (column.type === "record")
     return cellReferences(value).map(referenceLabel).join(", ") || notSetText;
-  return storedCellText(column, writtenCellValue(value), actors);
+  return storedCellText(column, writtenCellValue(value), names);
 }
 
 function storedCellText(
   column: Exclude<TableColumn, { type: "record" }>,
   value: CellValue | undefined,
-  actors: TableActor[],
+  names: ReadonlyMap<string, string>,
 ): string {
   if (value === undefined) return notSetText;
   switch (column.type) {
     case "number": {
-      const parsed = z.number().safeParse(value);
+      const parsed = numericValue.safeParse(value);
       if (!parsed.success) return "Invalid number";
       return numberFormat(undefined, {
         style: column.format === "number" ? "decimal" : column.format,
@@ -50,12 +56,7 @@ function storedCellText(
     }
     case "actor":
       return Array.isArray(value)
-        ? value
-            .map((id) => {
-              const actor = actors.find((actor) => actor.entityId === id);
-              return actor?.name ?? "Unavailable assignee";
-            })
-            .join(", ") || notSetText
+        ? value.map((id) => names.get(id) ?? "Unavailable assignee").join(", ") || notSetText
         : notSetText;
 
     case "select":

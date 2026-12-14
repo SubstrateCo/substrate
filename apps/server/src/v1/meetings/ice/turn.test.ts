@@ -82,6 +82,21 @@ test("the explicit local SFU test override needs no public ICE server", async ()
   await rejects(ice.revoke("previously-issued"), /revocation is not configured/);
 });
 
+test("the local SFU never uses the public TURN API even with configured test credentials", async () => {
+  let requests = 0;
+  const ice = createMeetingIce(
+    { keyId: "test-turn-key", apiToken: "test-turn-token" },
+    async () => {
+      requests++;
+      return new Response(null, { status: 401 });
+    },
+    true,
+  );
+  expect(await ice.issue()).toEqual({ iceServers: [] });
+  expect(requests).toBe(0);
+  expect(ice.canRevoke).toBe(false);
+});
+
 for (const status of [204, 404]) {
   test(`TURN revocation treats ${status} as complete`, async () => {
     let captured: { url: string; init?: RequestInit } | undefined;

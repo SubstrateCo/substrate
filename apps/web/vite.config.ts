@@ -52,15 +52,53 @@ export default defineConfig(({ mode }) => {
         registerType: "prompt",
         injectManifest: {
           globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
-          globIgnores: ["overlay.html"],
+          // PlantUML is large and optional. Fetch it on first use, not on every PWA install.
+          globIgnores: ["overlay.html", "**/render-plantuml-*.js"],
         },
         manifest: {
+          // Keep the identity previously inferred from start_url, even if the launch page changes.
+          id: "/messages",
           name: "Substrate",
           short_name: "Substrate",
           description: "Messages, tasks, agents and CRM in one workspace.",
           start_url: "/messages",
           scope: "/",
-          display: "fullscreen",
+          related_applications: [{ platform: "webapp", url: "/manifest.webmanifest" }],
+          share_target: {
+            action: "/share/receive",
+            method: "POST",
+            enctype: "multipart/form-data",
+            params: {
+              title: "title",
+              text: "text",
+              url: "url",
+              files: [
+                {
+                  name: "files",
+                  accept: [
+                    "image/*",
+                    "video/*",
+                    "audio/*",
+                    "text/*",
+                    "application/pdf",
+                    "application/zip",
+                    "application/octet-stream",
+                  ],
+                },
+              ],
+            },
+          },
+          display: "standalone",
+          shortcuts: [
+            {
+              name: "Review agent requests",
+              short_name: "Needs you",
+              url: "/agents?section=needs-you",
+            },
+            { name: "Inbox", url: "/notifications" },
+            { name: "Tasks", url: "/tasks" },
+            { name: "Agents", url: "/agents" },
+          ],
           // Match the dark --rail: some Android WebAPKs keep this navigation-bar color
           // after page theme changes. This also makes the launch splash dark in both themes.
           theme_color: "#0b0c0e",

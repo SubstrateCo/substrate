@@ -1,5 +1,5 @@
 import type {
-  InteractionKind,
+  InteractionTimelineCursor,
   InteractionTimeline as TimelineInput,
 } from "@substrate/contracts/context/interactions";
 
@@ -14,16 +14,8 @@ import {
   useSourceCalendarField,
 } from "../filters/interaction-filter-fields";
 import {
-  interactionFiltersFrom,
-  interactionFilterValue,
-  type InteractionDays,
-  type InteractionFilters,
   type InteractionLoggedBy,
-  type InteractionOrigin,
   type InteractionScope,
-  sameSourceCalendars,
-  type SourceCalendarFilter,
-  sourceCalendarsOf,
   useInteractionSearch,
 } from "../filters/interaction-filters";
 import { OwnInteractionsNotice } from "../interaction-link";
@@ -43,41 +35,22 @@ import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionTimelineOptions } from "@/queries/context/interactions";
 import { Activity } from "lucide-react";
 
-type Cursor = Pick<TimelineInput, "beforeOccurredAt" | "beforeEntityId">;
-
 export function InteractionTimeline({
   period,
-  days,
-  onDaysChange,
   scope,
-  onScopeChange,
   loggedBy,
-  onLoggedByChange,
-  onSourceCalendarChange,
 }: {
   period: TimelineInput;
-  days: InteractionDays;
-  onDaysChange: (days: InteractionDays) => void;
   scope?: InteractionScope;
-  onScopeChange?: (scope: InteractionScope) => void;
   loggedBy?: InteractionLoggedBy;
-  onLoggedByChange?: (loggedBy: InteractionLoggedBy) => void;
-  onSourceCalendarChange?: (value: SourceCalendarFilter) => void;
 }) {
   const apps = useOrganizationApps();
   const calendarFields = useSourceCalendarField();
-  const [params, setParams] = useInteractionSearch();
+  const { params, setParams, push, listFilters } = useInteractionSearch();
   const search = params.search ?? "";
   const { kind, origin } = params;
   const debounced = useSearchDebounce(search, `${kind}:${origin}`);
-  const filters: InteractionFilters = {
-    days,
-    loggedBy,
-    kind,
-    origin,
-    scope,
-    sourceCalendars: sourceCalendarsOf(period),
-  };
+  const input = { ...period, search: debounced.query, kind, origin };
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <PageToolbar>
@@ -98,58 +71,41 @@ export function InteractionTimeline({
             typeField,
             originField({ calendar: apps.enabled("calendar") }),
             ...(scope ? [scopeField] : []),
-            ...(onSourceCalendarChange ? calendarFields : []),
+            ...calendarFields,
           ]}
-          value={interactionFilterValue(filters)}
-          onValueChange={(value) => {
-            const next = interactionFiltersFrom(value, filters);
-            setParams({ kind: next.kind, origin: next.origin });
-            if (next.sourceCalendars && !sameSourceCalendars(next.sourceCalendars, period))
-              onSourceCalendarChange?.(next.sourceCalendars);
-            if (next.days !== days) onDaysChange(next.days);
-            if (next.scope && next.scope !== scope) onScopeChange?.(next.scope);
-            if (next.loggedBy && next.loggedBy !== loggedBy) onLoggedByChange?.(next.loggedBy);
-          }}
+          {...listFilters({ loggedBy, kind, origin, scope }, ({ kind, origin }) =>
+            setParams({ kind, origin }),
+          )}
         />
       </PageToolbar>
       <TimelinePage
-        key={JSON.stringify([period, debounced.query, kind, origin])}
-        period={period}
-        search={debounced.query}
-        kind={kind}
-        origin={origin}
+        key={JSON.stringify(input)}
+        input={input}
         pending={debounced.pending}
-        onShowEveryone={onLoggedByChange && (() => onLoggedByChange("anyone"))}
+        onShowEveryone={loggedBy && (() => push({ loggedBy: "anyone" }))}
       />
     </div>
   );
 }
 
 function TimelinePage({
-  period,
-  search,
-  kind,
-  origin,
+  input,
   pending,
   onShowEveryone,
 }: {
-  period: TimelineInput;
-  search: string;
-  kind?: InteractionKind;
-  origin?: InteractionOrigin;
+  input: TimelineInput;
   pending: boolean;
   onShowEveryone?: () => void;
 }) {
-  const pages = useCursorPages<Cursor>();
-  const input: TimelineInput = { ...period, search, kind, origin, ...pages.cursor };
+  const pages = useCursorPages<InteractionTimelineCursor>();
   const apps = useOrganizationApps();
   const query = useQuery({
-    ...interactionTimelineOptions(input),
+    ...interactionTimelineOptions({ ...input, ...pages.cursor }),
     enabled: !pending,
     placeholderData: keepPreviousData,
   });
   const sources = useInteractionSources(
-    period.organizationId,
+    input.organizationId,
     query.data?.items ?? [],
     apps.enabled("calendar"),
   );
@@ -158,13 +114,13 @@ function TimelinePage({
   if (!query.data) return <LoadingState label="Loading interactions" rows={5} />;
   const { items, nextCursor } = query.data;
   const filtered =
-    search ||
-    kind ||
-    origin ||
-    period.sourceCalendarEntityIds?.length ||
-    period.excludedSourceCalendarEntityIds?.length;
+    input.search ||
+    input.kind ||
+    input.origin ||
+    input.sourceCalendarEntityIds?.length ||
+    input.excludedSourceCalendarEntityIds?.length;
   const empty =
-    !filtered && period.loggedBy === "me" && onShowEveryone ? (
+    !filtered && input.loggedBy === "me" && onShowEveryone ? (
       <OwnInteractionsNotice onShowEveryone={onShowEveryone} />
     ) : (
       <ContentNotice

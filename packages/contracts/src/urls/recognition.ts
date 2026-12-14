@@ -9,6 +9,15 @@ type UrlProvider =
   | "teams"
   | "web";
 
+export type LinkMetadata = {
+  title: string | null;
+  description?: string;
+  siteName?: string;
+  author?: string;
+  authorUrl?: string;
+  image?: string;
+};
+
 export type RecognizedUrl = {
   href: string;
   hostname: string;
@@ -65,7 +74,12 @@ export function recognizeUrl(href: string): RecognizedUrl | null {
   if (host === "drive.google.com") return identify("google", "Google Drive", "File", "document");
   if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(host))
     return identify("youtube", "YouTube", "Video", "video");
-  if (host === "x.com" || host === "www.x.com") return identify("x", "X", "X");
+  if (["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(host)) {
+    let title = "X";
+    if (path[1] === "status") title = `Post by @${path[0]}`;
+    else if (path[0]) title = `@${path[0]} on X`;
+    return identify("x", "X", title);
+  }
   if (["reddit.com", "www.reddit.com", "old.reddit.com", "redd.it"].includes(host))
     return identify("reddit", "Reddit", "Reddit");
   if (host === "meet.google.com") return identify("meet", "Google Meet", "Meeting", "meeting");

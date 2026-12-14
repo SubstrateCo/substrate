@@ -90,7 +90,7 @@ test("a lease held on one instance reads messages sent through any instance; whe
   expect(await f.messaging("bob").unreadCounts()).toMatchObject([
     { firstUnreadMessageId: missed.result.id },
   ]);
-  b.stop();
+  await b.stop();
 });
 
 test("closing the socket ends its lease at once", async () => {
@@ -115,5 +115,5 @@ test("closing the socket ends its lease at once", async () => {
   }
   const after = await send(dm.id, "after the window closed");
   expect(after.hints).toContainEqual(bobAlert());
-  hub.stop();
+  await hub.stop();
 });

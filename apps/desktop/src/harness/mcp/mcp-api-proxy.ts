@@ -104,12 +104,31 @@ export function createMcpApiProxy(options: {
   isActive: () => boolean;
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
   approval?: ApprovalWaiter;
-  onResult?: (
+  onResult: (
     request: Parameters<WorkspaceApiProxy>[0],
     result: Awaited<ReturnType<WorkspaceApiProxy>>,
     decided?: DecidedInTurn,
   ) => void | Promise<void>;
 }): WorkspaceApiProxy {
+  async function recorded(
+    request: WorkspaceApiRequest,
+    result: WorkspaceApiResult,
+    decided?: DecidedInTurn,
+  ): Promise<WorkspaceApiResult> {
+    try {
+      await options.onResult(request, result, decided);
+      return result;
+    } catch {
+      return {
+        success: false,
+        error: {
+          code: "RESULT_UNAVAILABLE",
+          message:
+            "The server answered, but its result could not be recorded. Do not retry this call.",
+        },
+      };
+    }
+  }
   return async (raw) => {
     const request = mcpCall.parse(raw);
     mcpTools[request.tool].input.parse(request.input);
@@ -139,8 +158,7 @@ export function createMcpApiProxy(options: {
     const requestId =
       !result.success && result.error.code === approvalPendingCode ? result.error.requestId : null;
     if (!requestId || !options.approval) {
-      await options.onResult?.(request, result);
-      return result;
+      return recorded(request, result);
     }
     const release = options.approval.waiting(request, requestId);
     const wait = release !== null;
@@ -153,9 +171,8 @@ export function createMcpApiProxy(options: {
         wait,
         startedAt,
       );
-      if (decided) await options.onResult?.(request, decided, { requestId });
-      else await options.onResult?.(request, result);
-      return decided ?? result;
+      if (decided) return await recorded(request, decided, { requestId });
+      return await recorded(request, result);
     } finally {
       release?.();
     }

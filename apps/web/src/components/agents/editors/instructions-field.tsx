@@ -91,19 +91,33 @@ export function InstructionsField({
   const id = useId();
   const invalid = !field.state.meta.isValid;
   return (
-    <div className="grid gap-3">
-      <Field data-invalid={invalid}>
-        {hideLabel ? (
-          <FieldLabel htmlFor={id} className="sr-only">
-            {label}
-          </FieldLabel>
-        ) : (
-          <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        )}
+    <div
+      className={cn(
+        "grid gap-3",
+        compact &&
+          "max-md:group-has-[textarea:focus]/agent-creator:flex max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1 max-md:group-has-[textarea:focus]/agent-creator:flex-col",
+      )}
+    >
+      <Field
+        data-invalid={invalid}
+        className={
+          compact
+            ? "max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1"
+            : undefined
+        }
+      >
+        <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+          {label}
+        </FieldLabel>
         <Textarea
           id={id}
           placeholder="For example: Review releases and summarize risks."
-          className={cn("max-h-128", compact ? "min-h-24" : "min-h-32")}
+          className={cn(
+            "max-h-128",
+            compact
+              ? "min-h-24 max-md:max-h-40 max-md:group-has-[textarea:focus]/agent-creator:field-sizing-fixed max-md:group-has-[textarea:focus]/agent-creator:max-h-none max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1 max-md:group-has-[textarea:focus]/agent-creator:resize-none"
+              : "min-h-32",
+          )}
           maxLength={agentLimits.instructionsLength}
           value={field.state.value}
           onBlur={field.handleBlur}
@@ -118,7 +132,12 @@ export function InstructionsField({
       </Field>
       {rules && harness && (
         <Collapsible asChild>
-          <div className="group/rules">
+          <div
+            className={cn(
+              "group/rules",
+              compact && "max-md:group-has-[textarea:focus]/agent-creator:hidden",
+            )}
+          >
             <CollapsibleTrigger asChild>
               <Pressable className="flex w-full items-center gap-2 rounded-md py-2 text-sm text-muted-foreground select-none hover:text-foreground">
                 <ChevronRight

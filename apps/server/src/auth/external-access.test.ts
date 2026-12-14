@@ -3,24 +3,25 @@ import { apikey, session } from "@substrate/database/schema";
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
 import { environment } from "../environment";
 import type { CommittedPublisher } from "../shared/committed";
+import { allowRateLimiter } from "../shared/rate-limit/test-support";
 import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 const f = setupDatabase();
 
 function auth() {
   const publish: CommittedPublisher = async (committed) => committed.result;
-  const noMail = async () => {
-    throw new Error("Unexpected email");
-  };
+  const noMail = () => Effect.die(new Error("Unexpected email"));
   return createAuth({
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
-    checkEmailDomain: () => {},
+    rateLimiter: allowRateLimiter,
     organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
     db: f.db,
     mail: {
       resetPassword: noMail,
+      passwordChanged: noMail,
       verifyEmail: noMail,
       organizationInvitation: noMail,
       sharingInvitation: noMail,

@@ -2,7 +2,7 @@ import { createAgentWorkRuntime } from "@substrate/agent-host";
 import { agentId, organizationId, runtimeFixture } from "@substrate/agent-host/testing";
 import { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import type { LocalToolRequest } from "@substrate/contracts/agent-tools/mcp";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentCatalog } from "@substrate/contracts/agents";
 import type { RealtimeDomain, RealtimeUpdate } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -91,7 +91,12 @@ afterEach(async () => {
 });
 
 async function serviceFixture(
-  overrides: Pick<Parameters<typeof createAgentWorkService>[0], "openStore" | "createRuntime"> = {},
+  overrides: Partial<
+    Pick<
+      Parameters<typeof createAgentWorkService>[0],
+      "openStore" | "createRuntime" | "blocked" | "log" | "resetConnections"
+    >
+  > = {},
 ) {
   await mkdir(join(tmpdir(), "opencode"), { recursive: true });
   const root = await mkdtemp(join(tmpdir(), "opencode", "agent-work-service-"));
@@ -103,6 +108,7 @@ async function serviceFixture(
   let userId = "user-1";
   let sessionGate: ReturnType<typeof gate> | undefined;
   let registrationGate: ReturnType<typeof gate> | undefined;
+  let heartbeatGate: ReturnType<typeof gate> | undefined;
   let closeGate: ReturnType<typeof gate> | undefined;
   const closedOrganizations: string[] = [];
   const registeredOrganizations: string[] = [];
@@ -121,6 +127,8 @@ async function serviceFixture(
     device: { name: "Laptop", platform: "win32" },
     accountsDirectory: root,
     notify: () => {},
+    log: () => {},
+    blocked: () => false,
     harness: {
       synchronize: async () => {},
       execute: async () => {
@@ -165,6 +173,7 @@ async function serviceFixture(
         registeredOrganizations.push(organizationId);
         await registrationGate?.wait();
       }
+      if (path.endsWith("/device/heartbeat")) await heartbeatGate?.wait();
       if (path.endsWith("/host/reconcile")) {
         syncedOrganizations.push((await new Response(init.body).json()).organizationId);
         return ok({ turns: claims.splice(0), inputs: [], nextAvailableAt: null });
@@ -178,6 +187,7 @@ async function serviceFixture(
   cleanup = async () => {
     sessionGate?.release();
     registrationGate?.release();
+    heartbeatGate?.release();
     closeGate?.release();
     await service.stop();
     await rm(root, { recursive: true, force: true });
@@ -218,14 +228,22 @@ async function serviceFixture(
           enabled: true,
           disabledApps: [],
           substrateGuide: true,
+          isDefault: false,
           maxConcurrentTurns: 3,
+          executionLimits: defaultExecutionLimits,
           avatar: "100000",
         })),
         organizations: organizations.map((id) => ({ id, name: id })),
         runSettings: organizations.map((organization) => ({
           agentId: `agent-${organization}`,
-          homeDevice: { id: "device-1", name: "Laptop", online: true, current: true },
-          triggers: [],
+          homeDevice: {
+            id: "device-1",
+            name: "Laptop",
+            online: true,
+            current: true,
+            backgroundPaused: false,
+          },
+          proactiveEnabled: true,
         })),
         serverUrl: backend,
       };
@@ -238,6 +256,9 @@ async function serviceFixture(
     },
     holdRegistration() {
       return (registrationGate = gate());
+    },
+    holdHeartbeat() {
+      return (heartbeatGate = gate());
     },
     holdClose() {
       return (closeGate = gate());
@@ -262,6 +283,79 @@ test("calls cannot open agent work before start or after stop", async () => {
   await f.service.call("homedAgents");
   await f.service.stop();
   await expectUnavailable(f.service);
+});
+
+test("a blocked desktop cannot register or open agent work until the gate allows it", async () => {
+  let blocked = true;
+  const f = await serviceFixture({ blocked: () => blocked });
+  f.service.start();
+  await expectUnavailable(f.service);
+  expect(f.sessionChecks()).toBe(0);
+  expect(f.registeredOrganizations).toEqual([]);
+  blocked = false;
+  f.service.start();
+  await f.service.call("homedAgents");
+  expect(f.registeredOrganizations).toHaveLength(1);
+});
+
+test("tool results cannot silently succeed without an organization runtime", async () => {
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  await Promise.resolve(
+    expect(
+      f.service.observeToolCall(
+        { ...unscopedLocalCall, organizationId: "missing-org", tool: "list_projects", input: {} },
+        { success: true, data: [] },
+      ),
+    ).rejects.toThrow("Tool result could not be recorded"),
+  );
+});
+
+test("a failed tool-result write is reported and cannot claim to be recorded", async () => {
+  const logs: string[] = [];
+  const f = await serviceFixture({
+    log: (message) => logs.push(message),
+    createRuntime: (...args) => ({
+      ...createAgentWorkRuntime(...args),
+      observeToolCall: async () => {
+        throw new Error("Transcript storage unavailable.");
+      },
+    }),
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  await Promise.resolve(
+    expect(
+      f.service.observeToolCall(
+        { ...unscopedLocalCall, tool: "list_projects", input: {} },
+        { success: true, data: [] },
+      ),
+    ).rejects.toThrow("Transcript storage unavailable."),
+  );
+  expect(logs).toContain("Tool result could not be recorded.");
+});
+
+test("missing harness runtimes are reported during operation but not after shutdown", async () => {
+  const logs: string[] = [];
+  const f = await serviceFixture({ log: (message) => logs.push(message) });
+  f.service.start();
+  await f.service.call("homedAgents");
+  const event = {
+    type: "session.closed" as const,
+    sessionId: "session-1",
+    organizationId: "missing-org",
+    turnId: null,
+    generation: null,
+    timestamp: Date.now(),
+    reason: "closed" as const,
+  };
+  f.service.onHarnessEvent(event);
+  expect(logs).toContain("Harness event has no organization runtime.");
+  logs.length = 0;
+  await f.service.stop();
+  f.service.onHarnessEvent(event);
+  expect(logs).toEqual([]);
 });
 
 async function liveServiceFixture() {
@@ -400,6 +494,27 @@ test("start during stop waits for retirement before opening another runtime", as
   expect(f.registeredOrganizations).toHaveLength(2);
 });
 
+test("account replacement can finish while the previous session request is still blocked", async () => {
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  const previous = f.holdSession();
+  try {
+    f.service.onRealtime(change("session"));
+    await previous.entered;
+    f.account("user-2");
+    f.organization("org-2");
+    const replacement = f.holdSession();
+    replacement.release();
+    f.service.onRealtime(change("session"));
+    await f.service.call("homedAgents");
+    expect(f.closedOrganizations).toEqual(["org-1"]);
+    expect(f.registeredOrganizations).toEqual(["org-1", "org-2"]);
+  } finally {
+    previous.release();
+  }
+});
+
 test("a session change during verification retries instead of dropping the change", async () => {
   const f = await serviceFixture();
   const pending = f.holdSession();
@@ -424,6 +539,41 @@ test("a completed stop can restart agent work", async () => {
   await f.service.call("homedAgents");
   expect(f.registeredOrganizations).toHaveLength(2);
   expect(f.closedOrganizations).toEqual(["org-1"]);
+});
+
+test("the outgoing account's vault stays open until MCP cleanup finishes", async () => {
+  const closing = gate();
+  let closed = false;
+  const f = await serviceFixture({
+    resetConnections: () => closing.wait(),
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const tracked: AgentWorkStore = Object.create(store, {
+        close: {
+          value: () => {
+            closed = true;
+            store.close();
+          },
+        },
+      });
+      return tracked;
+    },
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  f.account("user-2");
+  f.service.onRealtime(change("session"));
+  const replacement = f.service.call("homedAgents");
+  try {
+    await closing.entered;
+    expect(closed).toBe(false);
+    expect(f.registeredOrganizations).toHaveLength(1);
+  } finally {
+    closing.release();
+  }
+  await replacement;
+  expect(closed).toBe(true);
+  expect(f.registeredOrganizations).toHaveLength(2);
 });
 
 test("an account change retires the old runtime even in the same organization", async () => {
@@ -510,6 +660,134 @@ test("a workspace change during store open closes the stale store before replace
   }
 });
 
+test("an account change during store open closes the old store without starting its runtime", async () => {
+  const pending = gate();
+  const opening = heldOpen(pending);
+  const f = await serviceFixture({ openStore: opening.openStore });
+  try {
+    f.service.start();
+    await pending.entered;
+    f.account("user-2");
+    f.organization("org-2");
+    f.service.onRealtime(change("session"));
+    pending.release();
+    await f.service.call("homedAgents");
+    expect(opening.closed()).toBe(1);
+    expect(f.registeredOrganizations).toEqual(["org-2"]);
+    expect(f.syncedOrganizations.every((id) => id === "org-2")).toBe(true);
+  } finally {
+    pending.release();
+  }
+});
+
+test("stop drains transcript retention before closing the account store", async () => {
+  const pending = gate();
+  let closed = 0;
+  const f = await serviceFixture({
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const prune = store.events.pruneFinished;
+      store.events.pruneFinished = async (...args) => {
+        await pending.wait();
+        return prune(...args);
+      };
+      const counted: AgentWorkStore = Object.create(store, {
+        close: {
+          value: () => {
+            closed++;
+            store.close();
+          },
+        },
+      });
+      return counted;
+    },
+  });
+  try {
+    f.service.start();
+    await f.service.call("homedAgents");
+    await pending.entered;
+    let stopped = false;
+    const stopping = f.service.stop().then(() => {
+      stopped = true;
+    });
+    await flush();
+    expect(closed).toBe(0);
+    expect(stopped).toBe(false);
+    pending.release();
+    await stopping;
+    expect(closed).toBe(1);
+    expect(f.closedOrganizations).toEqual(["org-1"]);
+    await expectUnavailable(f.service);
+  } finally {
+    pending.release();
+  }
+});
+
+test("failed account startup closes partial runtimes and its store before retry", async () => {
+  let closed = 0;
+  let fail = true;
+  const f = await serviceFixture({
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const counted: AgentWorkStore = Object.create(store, {
+        close: {
+          value: () => {
+            closed++;
+            store.close();
+          },
+        },
+      });
+      return counted;
+    },
+    createRuntime(...args) {
+      if (args[0].organizationId === "org-2" && fail) {
+        fail = false;
+        throw new Error("Runtime unavailable.");
+      }
+      return createAgentWorkRuntime(...args);
+    },
+  });
+  f.homeAgentsIn("org-1", "org-2");
+  f.service.start();
+  await expectUnavailable(f.service);
+  expect(closed).toBe(1);
+  expect(f.closedOrganizations).toEqual(["org-1"]);
+  expect(f.registeredOrganizations).toEqual([]);
+  await f.service.call("homedAgents");
+  expect(f.registeredOrganizations).toHaveLength(2);
+  expect([...new Set(f.syncedOrganizations)].sort()).toEqual(["org-1", "org-2"]);
+  await f.service.stop();
+  expect(closed).toBe(2);
+});
+
+test("account retirement drains the old heartbeat before starting replacement runtimes", async () => {
+  jest.useFakeTimers();
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  const pending = f.holdHeartbeat();
+  try {
+    await advanceTimersAsync(60_000);
+    await pending.entered;
+    f.account("user-2");
+    f.organization("org-2");
+    f.service.onRealtime(change("session"));
+    const replacement = f.service.call("homedAgents");
+    await flush();
+    expect(f.registeredOrganizations).toEqual(["org-1"]);
+    pending.release();
+    await replacement;
+    expect(f.closedOrganizations).toEqual(["org-1"]);
+    expect(f.registeredOrganizations).toEqual(["org-1", "org-2"]);
+    await f.service.stop();
+    const heartbeats = f.heartbeats();
+    await advanceTimersAsync(60_000);
+    expect(f.heartbeats()).toBe(heartbeats);
+  } finally {
+    pending.release();
+  }
+});
+
 test("agent work reuses the verified session until a session, access or organization hint or ready", async () => {
   const f = await serviceFixture();
   f.service.start();
@@ -533,6 +811,32 @@ test("agent work reuses the verified session until a session, access or organiza
   await flush();
   expect(f.sessionChecks()).toBe(5);
   expect(f.memberChecks()).toBe(5);
+});
+
+test("a reconnect refreshes agent settings once before reconciling work", async () => {
+  let reads = 0;
+  const f = await serviceFixture({
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const read = store.nativeSessions.openForAgent;
+      store.nativeSessions.openForAgent = (...args) => {
+        reads++;
+        return read(...args);
+      };
+      return store;
+    },
+  });
+  f.homeAgentsIn("org-1");
+  f.service.start();
+  await f.service.call("homedAgents");
+  await flush();
+  const before = reads;
+  const reconciles = f.syncedOrganizations.length;
+  f.service.onRealtime({ version: 1, type: "ready" });
+  await f.service.call("homedAgents");
+  await flush();
+  expect(f.syncedOrganizations.length).toBe(reconciles + 1);
+  expect(reads - before).toBe(1);
 });
 
 test("confirmed session denial blocks access to the previous local runtime", async () => {
@@ -730,6 +1034,43 @@ test("an organization stops running when its last agent moves away", async () =>
   await flush();
   await f.service.call("homedAgents");
   expect(f.closedOrganizations).toEqual(["org-2"]);
+});
+
+test("events from a retiring organization do not report a missing runtime", async () => {
+  const logs: string[] = [];
+  let closing = () => {};
+  const f = await serviceFixture({
+    log: (message) => logs.push(message),
+    createRuntime: (...args) => {
+      const runtime = createAgentWorkRuntime(...args);
+      return {
+        ...runtime,
+        async shutdown() {
+          closing();
+          await runtime.shutdown();
+        },
+      };
+    },
+  });
+  closing = () =>
+    f.service.onHarnessEvent({
+      type: "session.closed",
+      reason: "closed",
+      organizationId: "org-2",
+      sessionId: "old-session",
+      turnId: null,
+      generation: null,
+      timestamp: Date.now(),
+    });
+  f.homeAgentsIn("org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  f.homeAgentsIn();
+  f.service.onRealtime(change("agents"));
+  await flush();
+  await f.service.call("homedAgents");
+  expect(f.closedOrganizations).toEqual(["org-2"]);
+  expect(logs).not.toContain("Harness event has no organization runtime.");
 });
 
 test("local tools reach the runtime of the call's organization", async () => {

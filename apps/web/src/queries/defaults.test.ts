@@ -1,7 +1,12 @@
 import { ApiError, NetworkError } from "@substrate/contracts/http-result";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import {
+  environmentManager,
+  MutationObserver,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
 
 import { AppQueryClient, queryDefaults } from "./defaults";
 import { queryKeys } from "./keys";
@@ -26,7 +31,7 @@ async function readsUntilFailure(error: Error) {
 }
 
 test("a denied, missing or invalid read is sent once", async () => {
-  for (const status of [400, 403, 404, 409]) {
+  for (const status of [400, 403, 404, 409, 429, 503]) {
     const error = new ApiError("NOT_FOUND", "Not found.", status);
     expect(await readsUntilFailure(error)).toEqual({ reads: 1, failure: error });
   }
@@ -34,17 +39,63 @@ test("a denied, missing or invalid read is sent once", async () => {
   expect(await readsUntilFailure(denied)).toEqual({ reads: 1, failure: denied });
 });
 
-test("a network, server, timeout or rate-limit failure is read once more", async () => {
+test("a network, server or timeout failure is read once more", async () => {
   for (const error of [
     new NetworkError(new TypeError("fetch failed")),
     new ApiError("INTERNAL_ERROR", "Failed.", 500),
     new ApiError("INTERNAL_ERROR", "Timed out.", 408),
-    new ApiError("RATE_LIMITED", "Slow down.", 429),
   ])
     expect(await readsUntilFailure(error)).toEqual({ reads: 2, failure: error });
 });
 
+test("discard superseded upload payloads within five seconds but keep active results and message echoes", async () => {
+  vi.useFakeTimers();
+  const wasServer = environmentManager.isServer();
+  environmentManager.setIsServer(() => false);
+  const client = new AppQueryClient();
+  const upload = new MutationObserver(client, {
+    mutationFn: async (file: File) => file.name,
+  });
+  const stop = upload.subscribe(() => {});
+  try {
+    const send = new MutationObserver(client, {
+      mutationKey: [...queryKeys.messages("org", "conversation"), "send"],
+      mutationFn: async () => ({ id: "message" }),
+    });
+    await send.mutate();
+    send.reset();
+    for (let i = 0; i < 10; i++) await upload.mutate(new File(["picture"], `${i}.png`));
+    await advanceTimersAsync(5_000, 1_000);
+    const cached = client.getMutationCache().getAll();
+    expect(cached.filter((item) => item.state.variables instanceof File)).toHaveLength(1);
+    expect(upload.getCurrentResult().data).toBe("9.png");
+    expect(
+      client.getMutationCache().find({ mutationKey: send.options.mutationKey })?.state.data,
+    ).toEqual({ id: "message" });
+  } finally {
+    stop();
+    client.clear();
+    environmentManager.setIsServer(() => wasServer);
+    vi.useRealTimers();
+  }
+});
+
 describe("cache time of unobserved views", () => {
+  test("explicit retention overrides the app's bounded-view cache policy", () => {
+    const client = new AppQueryClient();
+    try {
+      for (const gcTime of [0, 120_000]) {
+        const options = client.defaultQueryOptions({
+          queryKey: queryKeys.projects("org"),
+          gcTime,
+        });
+        expect(options.gcTime).toBe(gcTime);
+      }
+    } finally {
+      client.clear();
+    }
+  });
+
   async function leftFor(queryKey: readonly unknown[], minutes: number) {
     vi.useFakeTimers();
     // A browser: on a server TanStack keeps unobserved queries forever.

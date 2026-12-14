@@ -10,9 +10,13 @@ import { createDesktopRoutes } from "./desktop/routes";
 import { createExternalMcpRoutes } from "./mcp/endpoint";
 import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
-import { requireCompatibleClient, respond } from "./shared/http";
+import { conditionalRead, requireCompatibleClient, respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
+import { ingressLimit, rateFailure, type RateLimitEnv } from "./shared/rate-limit/http";
+import { authRequest, type IpSource } from "./shared/rate-limit/identity";
+import type { RateLimiter } from "./shared/rate-limit/types";
 import type { Scopes } from "./shared/scope/scope";
+import { ServiceError } from "./shared/service-result";
 import { createSignalRoutes } from "./signals/route";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
 import { partytracksErrors } from "./v1/meetings/partytracks-http";
@@ -34,6 +38,8 @@ export interface AppDependencies {
   trustedOrigins: string[];
   realtime?: Pick<ReturnType<typeof createRealtimeRoutes>, "app">;
   measureWork?: boolean;
+  rateLimiter: RateLimiter;
+  clientIpSource?: IpSource;
 }
 
 export function createApp({
@@ -43,13 +49,29 @@ export function createApp({
   trustedOrigins,
   realtime,
   measureWork = false,
+  rateLimiter,
+  clientIpSource = "direct",
 }: AppDependencies) {
-  const app = new Hono();
+  const app = new Hono<RateLimitEnv>();
+  app.use(
+    "/api/*",
+    except(
+      ["/api/v1/realtime", `${authBasePath}/.well-known/*`],
+      cors({
+        origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
+        credentials: true,
+        allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        exposeHeaders: ["Retry-After", "X-Retry-After", "ETag"],
+      }),
+    ),
+  );
+  app.use("/api/*", ingressLimit(rateLimiter, clientIpSource));
+  app.use("/mcp/*", ingressLimit(rateLimiter, clientIpSource));
+  app.use(`${signalPath}/*`, ingressLimit(rateLimiter, clientIpSource));
   // Upgrade handlers must run before response-mutating middleware. Hono owns routing;
   // Bun only receives its websocket callbacks in main.ts.
   if (realtime) {
     app.route("/api/v1", realtime.app);
-    app.route("/api/mobile", realtime.app);
   }
   if (measureWork) {
     app.use("/api/*", async (c, next) => {
@@ -69,7 +91,7 @@ export function createApp({
   // External assistants authenticate with an API key, never a cookie, so their MCP endpoint is
   // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,
   // so it stays out of AppType.
-  app.route("/mcp", createExternalMcpRoutes(services.externalMcp));
+  app.route("/mcp", createExternalMcpRoutes(services.externalMcp, rateLimiter));
   // OAuth discovery is public: registered before the /api middleware, so it gets `*` CORS without
   // credentials and keeps its own short cache lifetime.
   app.route("/.well-known", createDiscoveryRoutes(auth));
@@ -80,32 +102,17 @@ export function createApp({
   app.route(signalPath, createSignalRoutes(services.signals));
   return (
     wired
-      .use(
-        "/api/*",
-        cors({
-          origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
-          credentials: true,
-          allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        }),
-      )
       .get(compatibilityPath, (c) => {
         c.header("Cache-Control", "no-store");
         return c.json(compatibilityPolicy);
       })
-      .use("/api/v1/*", compress())
-      .use("/api/mobile/*", compress())
+      .use("/api/v1/*", conditionalRead(compress()))
       .use("/api/v1/meetings/partytracks/*", partytracksErrors)
-      .use("/api/mobile/meetings/partytracks/*", partytracksErrors)
       .use("/api/*", requireCompatibleClient)
       .use(
         "/api/*",
         except(
-          [
-            "/api/v1/files/pictures/:purpose",
-            "/api/mobile/files/pictures/:purpose",
-            "/api/v1/mcp/call",
-            "/api/mobile/mcp/call",
-          ],
+          ["/api/v1/files/pictures/:purpose", "/api/v1/mcp/call"],
           bodyLimit({
             maxSize: 1024 * 1024,
             onError: (c) =>
@@ -118,22 +125,30 @@ export function createApp({
         await next();
       })
       .use("/api/v1/*", trustedOrigin(trustedOrigins))
-      .use("/api/mobile/*", trustedOrigin(trustedOrigins))
       .use("/api/auth/sign-out", async (c, next) => {
         await next();
         // Image previews stay in the browser cache for a day (D13); the next person on this browser
         // must not see them. The desktop app clears its own cache: its sign-out runs in Node.
         c.header("Clear-Site-Data", '"cache"');
       })
-      .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+      .on(["GET", "POST"], "/api/auth/*", async (c) => {
+        const response = await auth.handler(authRequest(c.req.raw, c.get("rateLimitIp")));
+        const retry = response.headers.get("X-Retry-After");
+        if (retry) c.header("Retry-After", retry);
+        return response;
+      })
       .route("/desktop", createDesktopRoutes(services.desktop))
       // Outside /api/v1: Stripe sends no browser origin and no session; its signature authenticates.
       .route("/api/webhooks/stripe", createStripeWebhookRoutes(services.billing))
       .route("/api/v1", products)
       .route("/api/v1/operator", createOperatorRoutes(services.operator, scopes))
-      .route("/api/mobile", products)
       .notFound((c) => respond(c, publicFailure("NOT_FOUND", "Endpoint not found.")))
       .onError((error, c) => {
+        if (
+          error instanceof ServiceError &&
+          (error.code === "RATE_LIMITED" || error.code === "SERVICE_UNAVAILABLE")
+        )
+          return rateFailure(c, error);
         if (error instanceof HTTPException && error.status === 400) {
           return respond(c, publicFailure("INVALID_INPUT", "Invalid request body."));
         }

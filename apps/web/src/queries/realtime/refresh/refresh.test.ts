@@ -7,8 +7,9 @@ import { messagePageCache } from "../../context/links";
 import { queryKeys } from "../../keys";
 import { testRealtimeCache } from "../test-support";
 import { createOptimisticHolds } from "./optimistic-holds";
-import { createRefresh, everything } from "./refresh";
+import { createRefresh, everything, type RefreshOptions } from "./refresh";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
+import { Effect } from "effect";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -73,6 +74,49 @@ const taskChange = () =>
     taskIds: ["task"],
   }) satisfies RealtimeEvent;
 
+test("a burst of 20 realtime targets refreshes active matches in at most four cache passes", async () => {
+  const client = new QueryClient();
+  const targets = Array.from({ length: 20 }, (_, i) => ({
+    queryKey: ["project", i],
+    refetchType: i % 2 ? ("none" as const) : undefined,
+  }));
+  const reads: number[] = [];
+  const observers = Array.from(
+    { length: 21 },
+    (_, i) =>
+      new QueryObserver(client, {
+        queryKey: ["project", i],
+        initialData: "old",
+        staleTime: Infinity,
+        queryFn: async () => {
+          reads.push(i);
+          return "new";
+        },
+      }),
+  );
+  const stops = observers.map((observer) => observer.subscribe(() => {}));
+  const refresh = createRefresh({
+    queryClient: client,
+    userId: "user",
+    fetchStarts: new WeakMap(),
+    holds: createOptimisticHolds(client),
+    tick: () => 0,
+  });
+  const scans = countScans(client);
+  try {
+    await refresh(targets, { cancelled: () => false, detach: () => {} });
+    expect(reads.sort((a, b) => a - b)).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
+    for (const [i, observer] of observers.entries()) {
+      expect(observer.getCurrentResult().data).toBe(i < 20 && i % 2 === 0 ? "new" : "old");
+      expect(observer.getCurrentResult().isStale).toBe(i % 2 === 1);
+    }
+    expect(scans()).toBeLessThanOrEqual(4);
+  } finally {
+    for (const stop of stops) stop();
+    client.clear();
+  }
+});
+
 async function changeDuringWrite(optimistic: boolean) {
   const client = new QueryClient();
   const projectKey = queryKeys.project("org", "project");
@@ -133,7 +177,7 @@ test("a change held by an optimistic write keeps its value and scans the cache n
   expect(held.scans).toBeLessThanOrEqual(unheld.scans);
 });
 
-async function refreshEverything(inflightReads: "await" | "detach") {
+async function refreshEverything(inflightReads: NonNullable<RefreshOptions["inflightReads"]>) {
   const client = new QueryClient();
   for (let i = 0; i < 20; i++) client.setQueryData(["cached", i], i);
   const responses: PromiseWithResolvers<number>[] = [];
@@ -167,7 +211,7 @@ async function refreshEverything(inflightReads: "await" | "detach") {
     [everything],
     {
       cancelled: () => false,
-      detach: (work) => detached.push(work),
+      detach: (work) => detached.push(Effect.runPromise(work)),
     },
     { inflightReads },
   ).then(() => {

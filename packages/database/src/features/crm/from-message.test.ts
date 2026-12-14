@@ -2,7 +2,14 @@ import { companies } from "../../core/contacts/companies.schema";
 import { commit } from "../../core/effects";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../errors";
-import { entities, entityGrants, contacts, idempotentRequests, member } from "../../schema";
+import {
+  entities,
+  entityGrants,
+  contacts,
+  idempotentRequests,
+  member,
+  organizationApps,
+} from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database/database";
@@ -11,13 +18,20 @@ import { entityActivity } from "../activity/schema";
 import { messageEntityReferences } from "../context/schema";
 import { messagingParticipants } from "../messaging/schema";
 import { createCrmFromMessage, createCrmFromMessageInContext } from "./from-message";
+import { crmDeals } from "./schema";
 import { expect, test } from "bun:test";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
-// The conversation fixture creates a project, which records its own activity.
+// The source's project and channel record their own creation separately.
 const crmActivity = () =>
-  f.db.select().from(entityActivity).where(ne(entityActivity.entityType, "project")).$dynamic();
+  f.db
+    .select()
+    .from(entityActivity)
+    .where(
+      inArray(entityActivity.entityType, ["contact", "company", "deal", "contact_interaction"]),
+    )
+    .$dynamic();
 const identity = () => ({ userId: "alice", organizationId: f.orgA });
 function input(messageId: string) {
   return {
@@ -66,7 +80,6 @@ test("concurrent replay creates one independent root, source, request, and activ
     ["created_from_message", reply.id],
   ]);
   expect(await f.db.select().from(companies)).toHaveLength(1);
-  // Companies are shared with every member, so the source's audience is the whole workspace.
   expect(
     await f.db.select().from(entityGrants).where(eq(entityGrants.entityId, a.result.entityId)),
   ).toEqual([]);
@@ -227,6 +240,45 @@ test("contact creation uses the canonical CRM wrapper and deal creation retains 
   });
   expect((await repos.crm.getDeal(deal.result.entityId)).deal.title).toBe("Sale");
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(2);
+});
+
+test("a disabled CRM app allows companies and contacts from messages but blocks deals", async () => {
+  const { reply, repos } = await contextConversation(f);
+  const [stage] = await repos.crm.ensurePipeline();
+  await f.db
+    .update(organizationApps)
+    .set({ enabled: false })
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
+  const company = await createCrmFromMessage(f.db, identity(), input(reply.id));
+  const contact = await createCrmFromMessage(f.db, identity(), {
+    ...input(reply.id),
+    kind: "contact",
+    fields: { displayName: "Buyer" },
+  });
+  expect((await repos.companies.getCompany(company.result.entityId)).company.name).toBe(
+    "Reviewed company",
+  );
+  expect((await repos.contacts.getContact(contact.result.entityId)).profile.displayName).toBe(
+    "Buyer",
+  );
+  expect(
+    await rejection(
+      createCrmFromMessage(f.db, identity(), {
+        ...input(reply.id),
+        kind: "deal",
+        fields: {
+          title: "Blocked sale",
+          stageId: stage!.id,
+          companyEntityId: company.result.entityId,
+        },
+      }),
+    ),
+  ).toMatchObject({ name: "AppDisabledError" });
+  expect(await f.db.select().from(crmDeals)).toEqual([]);
+  expect(
+    (await f.db.select().from(messageEntityReferences)).map((row) => row.entityId).sort(),
+  ).toEqual([company.result.entityId, contact.result.entityId].sort());
+  expect(await f.db.select().from(idempotentRequests)).toHaveLength(2);
 });
 
 test("invalid deal relationships roll back without leaving a root or source", async () => {

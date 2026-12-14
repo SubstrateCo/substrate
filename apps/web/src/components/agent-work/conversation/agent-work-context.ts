@@ -6,25 +6,16 @@ import {
   type MessageSlot,
   type MessageWork,
 } from "./agent-work-store";
-import type { PaneVisibility } from "./turn-visibility";
 import type { WorkMood } from "@/lib/agent-work/status";
 
 export type AgentWorkRenderer = {
-  forMessages: (
-    messageIds: ReadonlySet<string>,
-    threadId: string | null,
-    visibility: PaneVisibility,
-  ) => AgentWorkRenderer;
+  forMessages: (messageIds: ReadonlySet<string>, threadId: string | null) => AgentWorkRenderer;
   work: (message: { id: string; fromAgent: boolean }) => ReactNode;
   status: (messageId: string) => ReactNode;
-  badge: (messageId: string) => ReactNode;
-  mood: (messageId: string) => WorkMood | null;
-  pendingReply: (messageId: string) => boolean;
   /** The messages with a pending agent reply, one ID per line, sorted. */
   pendingKey: string;
   /** What one message's slots show; a slot renders again only when its part changes. */
   view: (messageId: string) => MessageWork;
-  notice: (threadId: string | null) => ReactNode;
 };
 
 /** A store, not the renderer, so each message slot subscribes to its own message's work. */

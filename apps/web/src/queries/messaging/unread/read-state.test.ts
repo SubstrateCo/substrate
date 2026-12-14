@@ -1,6 +1,6 @@
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { MutationObserver, onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
 import { testRealtimeCache } from "../../realtime/test-support";
@@ -8,9 +8,14 @@ import { expectInvalidates } from "../../test-support";
 import {
   conversationReadOptions,
   invalidateReadState,
+  patchConversationUnread,
+  unreadCountsOptions,
   viewConversation,
+  watchPaneUnread,
   type ConversationReader,
 } from "./read-state";
+import { viewingClock } from "./test-support";
+import type { unreadCounts } from "@/api/messaging/read-state";
 import { expect, test, vi } from "bun:test";
 
 const unread = queryKeys.messageUnread("org");
@@ -20,6 +25,182 @@ const unrelated = [
   queryKeys.messageUnread("other"),
   queryKeys.notificationUnread("other"),
 ];
+
+type UnreadRow = Awaited<ReturnType<typeof unreadCounts>>[number];
+const unreadRow = (conversationId: string, unreadCount: number): UnreadRow => ({
+  conversationId,
+  unreadCount,
+  mentionCount: 0,
+  badgeCount: 0,
+  firstUnreadMessageId: `${conversationId}-first`,
+  unreadReplyThreadIds: [],
+});
+
+test("unrelated successful queries cause no unread lookups in an open pane", () => {
+  const client = new QueryClient();
+  const notify = vi.fn();
+  const stop = watchPaneUnread(client, "org", "conversation")(notify);
+  const cache = client.getQueryCache();
+  const other = cache.build(client, { queryKey: notifications });
+  const lookups = vi.spyOn(cache, "get");
+  try {
+    for (let i = 0; i < 100; i++) other.setData(i);
+    const unrelatedReads = lookups.mock.calls.length;
+    client.setQueryData(unread, [unreadRow("conversation", 1)]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(unrelatedReads).toBe(0);
+  } finally {
+    lookups.mockRestore();
+    stop();
+    client.clear();
+  }
+});
+
+for (const first of ["selected", "list"] as const)
+  test(`a full unread read started during a row read requires fallback when ${first} finishes first`, async () => {
+    const client = new QueryClient();
+    const selected = Promise.withResolvers<UnreadRow[]>();
+    const full = Promise.withResolvers<UnreadRow[]>();
+    const initial = [unreadRow("conversation", 1), unreadRow("other", 2)];
+    const snapshot = [unreadRow("conversation", 3), unreadRow("other", 4)];
+    const observer = new QueryObserver(client, {
+      ...unreadCountsOptions("org"),
+      initialData: initial,
+      staleTime: Infinity,
+      queryFn: () => full.promise,
+    });
+    const stop = observer.subscribe(() => {});
+    try {
+      const pending = patchConversationUnread(
+        client,
+        { organizationId: "org", conversationId: "conversation" },
+        { load: () => selected.promise },
+      );
+      const reading = observer.refetch();
+      expect(observer.getCurrentResult().fetchStatus).toBe("fetching");
+      if (first === "list") {
+        full.resolve(snapshot);
+        await reading;
+      }
+
+      selected.resolve([unreadRow("conversation", 9)]);
+      expect(await pending).toBe(false);
+      expect(client.getQueryData(unread)).toEqual(first === "list" ? snapshot : initial);
+
+      full.resolve(snapshot);
+      await reading;
+      expect(client.getQueryData(unread)).toEqual(snapshot);
+    } finally {
+      selected.resolve([]);
+      full.resolve([]);
+      stop();
+      client.clear();
+    }
+  });
+
+test("an unread row response cannot patch a recreated list with the same key", async () => {
+  const client = new QueryClient();
+  const selected = Promise.withResolvers<UnreadRow[]>();
+  client.setQueryData(unread, [unreadRow("conversation", 1)]);
+  try {
+    const pending = patchConversationUnread(
+      client,
+      { organizationId: "org", conversationId: "conversation" },
+      { load: () => selected.promise },
+    );
+    client.removeQueries({ queryKey: unread, exact: true });
+    const replacement = [unreadRow("conversation", 2), unreadRow("other", 3)];
+    client.setQueryData(unread, replacement);
+
+    selected.resolve([unreadRow("conversation", 9)]);
+    expect(await pending).toBe(false);
+    expect(client.getQueryData(unread)).toEqual(replacement);
+  } finally {
+    selected.resolve([]);
+    client.clear();
+  }
+});
+
+test("an unread row response makes no write after shouldApply becomes false", async () => {
+  const client = new QueryClient();
+  const selected = Promise.withResolvers<UnreadRow[]>();
+  const initial = [unreadRow("conversation", 1), unreadRow("other", 2)];
+  client.setQueryData(unread, initial);
+  let allowed = true;
+  try {
+    const pending = patchConversationUnread(
+      client,
+      { organizationId: "org", conversationId: "conversation" },
+      { load: () => selected.promise, shouldApply: () => allowed },
+    );
+    allowed = false;
+    selected.resolve([]);
+
+    expect(await pending).toBe(false);
+    expect(client.getQueryData(unread)).toEqual(initial);
+  } finally {
+    selected.resolve([]);
+    client.clear();
+  }
+});
+
+test("a repeated unread result neither writes the list nor wakes the pane", async () => {
+  const client = new QueryClient();
+  client.setQueryData(unread, [unreadRow("conversation", 1)]);
+  const notify = vi.fn();
+  const stop = watchPaneUnread(client, "org", "conversation")(notify);
+  try {
+    const before = client.getQueryState(unread)!.dataUpdateCount;
+    for (const conversationId of ["conversation", "already-read"]) {
+      expect(
+        await patchConversationUnread(
+          client,
+          { organizationId: "org", conversationId },
+          {
+            load: async () =>
+              conversationId === "conversation" ? [unreadRow(conversationId, 1)] : [],
+          },
+        ),
+      ).toBe(true);
+    }
+    expect(client.getQueryData(unread)).toEqual([unreadRow("conversation", 1)]);
+    expect(client.getQueryState(unread)!.dataUpdateCount - before).toBe(0);
+    expect(notify).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
+test("a newer unread patch wins without making the older response request fallback", async () => {
+  const client = new QueryClient();
+  const older = Promise.withResolvers<UnreadRow[]>();
+  client.setQueryData(unread, [unreadRow("conversation", 1), unreadRow("other", 2)]);
+  try {
+    const pending = patchConversationUnread(
+      client,
+      { organizationId: "org", conversationId: "conversation" },
+      { load: () => older.promise },
+    );
+    expect(
+      await patchConversationUnread(
+        client,
+        { organizationId: "org", conversationId: "conversation" },
+        { load: async () => [unreadRow("conversation", 3)] },
+      ),
+    ).toBe(true);
+    older.resolve([unreadRow("conversation", 9)]);
+
+    expect(await pending).toBe(true);
+    expect(client.getQueryData(unread)).toEqual([
+      unreadRow("conversation", 3),
+      unreadRow("other", 2),
+    ]);
+  } finally {
+    older.resolve([]);
+    client.clear();
+  }
+});
 
 test("a read that moves the unread marker refreshes unread counts, not notifications", () =>
   expectInvalidates(
@@ -67,7 +248,6 @@ async function readWithEchoFirst(response: "ok" | "lost") {
       .mutate({ conversationId: "conversation", messageId: "message", viewing: true })
       .catch(() => {});
     await advanceTimersAsync(0);
-    // The server commits the read and sends its echo before the response reaches the client.
     await cache.receive({
       version: 1,
       type: "change",
@@ -98,7 +278,36 @@ test("a read whose response is lost after the commit still reads its echo's chan
   expect(await readWithEchoFirst("lost")).toBe(1);
 });
 
-function paneReads(fail: (call: number) => boolean = () => false) {
+test("an offline first read fails instead of waiting to resume when connectivity returns", async () => {
+  vi.useFakeTimers();
+  const wasOnline = onlineManager.isOnline();
+  const client = new QueryClient();
+  const failure = new Error("Offline");
+  const read = vi.fn(async () => {
+    throw failure;
+  });
+  onlineManager.setOnline(false);
+  try {
+    const observer = new MutationObserver(
+      client,
+      conversationReadOptions(client, "org", false, read),
+    );
+    const result = observer
+      .mutate({ conversationId: "conversation", messageId: "message", viewing: true })
+      .catch((error: Error) => error);
+    await advanceTimersAsync(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(observer.getCurrentResult().isPaused).toBe(false);
+    expect(observer.getCurrentResult().status).toBe("error");
+    expect(await result).toBe(failure);
+  } finally {
+    onlineManager.setOnline(wasOnline);
+    client.clear();
+    vi.useRealTimers();
+  }
+});
+
+async function paneReads(fail: (call: number) => boolean = () => false) {
   const reader: ConversationReader = {};
   const sent: {
     messageId: string;
@@ -107,19 +316,20 @@ function paneReads(fail: (call: number) => boolean = () => false) {
     renewal: boolean;
     at: number;
   }[] = [];
-  const start = Date.now();
+  const time = await viewingClock();
   let stop: (() => void) | undefined;
   let onUnread: (() => void) | undefined;
-  const show = (messageId: string) => {
+  const show = (messageId: string, key = "org:conversation:") => {
     stop?.();
     stop = viewConversation(
       reader,
-      "org:conversation:",
+      key,
       async (viewing, first = false, renewal = false) => {
-        sent.push({ messageId, viewing, first, renewal, at: Date.now() - start });
+        sent.push({ messageId, viewing, first, renewal, at: time.clock.currentTimeMillisUnsafe() });
         if (fail(sent.length)) throw new Error("Unavailable");
       },
       {
+        clock: time.clock,
         isForeground: () => true,
         listen: () => () => {},
         watchUnread: (unread) => {
@@ -131,41 +341,70 @@ function paneReads(fail: (call: number) => boolean = () => false) {
       },
     );
   };
-  return { sent, show, stop: () => stop?.(), unreadArrives: () => onUnread?.() };
+  return { ...time, sent, show, stop: () => stop?.(), unreadArrives: () => onUnread?.() };
 }
 
-test("a message that arrives under a fresh viewing lease sends no read; the next renewal carries it", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
+test("switching to another timeline ends the old lease and reads the new timeline", async () => {
+  await using pane = await paneReads();
   try {
     pane.show("first");
-    await advanceTimersAsync(5_000);
+    await pane.advance(5_000);
+    pane.show("reply", "org:conversation:thread");
+    await pane.advance(0);
+    expect(
+      pane.sent
+        .filter(({ messageId }) => messageId === "first")
+        .map(({ viewing, first }) => [viewing, first]),
+    ).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    expect(pane.sent.filter(({ messageId }) => messageId === "reply")).toMatchObject([
+      { messageId: "reply", viewing: true, first: true, renewal: false },
+    ]);
+  } finally {
+    pane.stop();
+    await pane.advance(0);
+  }
+});
+
+test("closing a pane ends its lease and cancels future renewals", async () => {
+  await using pane = await paneReads();
+  pane.show("first");
+  await pane.advance(5_000);
+  pane.stop();
+  await pane.advance(60_000);
+  expect(pane.sent.map(({ viewing }) => viewing)).toEqual([true, false]);
+});
+
+test("a message that arrives under a fresh viewing lease sends no read; the next renewal carries it", async () => {
+  await using pane = await paneReads();
+  try {
+    pane.show("first");
+    await pane.advance(5_000);
     pane.show("second");
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([["first", true]]);
-    await advanceTimersAsync(25_000);
+    await pane.advance(25_000);
     expect(pane.sent.map(({ messageId, viewing, at }) => [messageId, viewing, at])).toEqual([
       ["first", true, 0],
       ["second", true, 30_000],
     ]);
+    expect(pane.sent[1]!.renewal).toBe(true);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("a message still unread under a lease that another device ended is read at once", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
+  await using pane = await paneReads();
   try {
     pane.show("first");
-    await advanceTimersAsync(5_000);
+    await pane.advance(5_000);
     pane.show("second");
-    await advanceTimersAsync(0);
-    // Closing the pane on another device ended the shared lease, so the server left it unread.
+    await pane.advance(0);
     pane.unreadArrives();
-    await advanceTimersAsync(0);
-    // At once, not at the next renewal 30 seconds after the first read.
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
       ["first", true],
       ["second", true],
@@ -173,39 +412,31 @@ test("a message still unread under a lease that another device ended is read at 
     expect(pane.sent[1]!.at).toBeLessThan(6_000);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("only the periodic lease renewal of a read already sent says it is a renewal", async () => {
-  vi.useFakeTimers();
-  const pane = paneReads();
-  try {
-    pane.show("first");
-    await advanceTimersAsync(60_000);
-    pane.stop();
-    await advanceTimersAsync(0);
-    expect(pane.sent.map(({ viewing, first, renewal }) => [viewing, first, renewal])).toEqual([
-      [true, true, false],
-      [true, false, true],
-      [true, false, true],
-      [false, false, false],
-    ]);
-  } finally {
-    vi.useRealTimers();
-  }
+  await using pane = await paneReads();
+  pane.show("first");
+  await pane.advance(60_000);
+  pane.stop();
+  await pane.advance(0);
+  expect(pane.sent.map(({ viewing, first, renewal }) => [viewing, first, renewal])).toEqual([
+    [true, true, false],
+    [true, false, true],
+    [true, false, true],
+    [false, false, false],
+  ]);
 });
 
 test("a message read after its lease failed to renew is sent at once", async () => {
-  vi.useFakeTimers();
-  // The renewal at 30 seconds fails.
-  const pane = paneReads((call) => call === 2);
+  await using pane = await paneReads((call) => call === 2);
   try {
     pane.show("first");
-    await advanceTimersAsync(30_000);
-    await advanceTimersAsync(5_000);
+    await pane.advance(30_000);
+    await pane.advance(5_000);
     pane.show("late");
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
       ["first", true],
       ["first", false],
@@ -213,7 +444,6 @@ test("a message read after its lease failed to renew is sent at once", async () 
     ]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
@@ -224,12 +454,69 @@ test("a read that changes nothing refreshes nothing", () =>
     [unread, notifications, ...unrelated],
   ));
 
+for (const threadId of [undefined, "thread"]) {
+  test(`an unread update before the visible ${threadId ?? "timeline"} message still marks it read`, async () => {
+    const client = new QueryClient();
+    const reader: ConversationReader = {};
+    const sent: string[] = [];
+    const show = (id: string) =>
+      viewConversation(
+        reader,
+        threadId ?? "timeline",
+        async (_, first) => {
+          if (first) sent.push(id);
+        },
+        {
+          isForeground: () => true,
+          listen: () => () => {},
+          watchUnread: watchPaneUnread(client, "org", "conversation", threadId),
+          connection: {
+            isLive: () => true,
+            isOpen: () => true,
+            watchLive: () => () => {},
+            hold: () => {},
+          },
+        },
+      );
+    let stop = show("initial");
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const row = unreadRow("conversation", 1);
+      const elsewhere = [
+        {
+          ...row,
+          firstUnreadMessageId: threadId ? "other" : null,
+          unreadReplyThreadIds: ["other-thread"],
+        },
+      ];
+      client.setQueryData(unread, [
+        {
+          ...row,
+          firstUnreadMessageId: threadId ? null : "new",
+          unreadReplyThreadIds: threadId ? [threadId] : [],
+        },
+      ]);
+      stop();
+      stop = show("new");
+      expect(sent).toEqual(["initial", "new"]);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      client.setQueryData(unread, elsewhere);
+      stop();
+      stop = show("already-read");
+      expect(sent).toEqual(["initial", "new"]);
+    } finally {
+      stop();
+      client.clear();
+    }
+  });
+}
+
 /** A pane whose realtime connection holds its lease while `live`. */
-function livePane() {
+async function livePane(fail: (call: number) => boolean = () => false) {
   const reader: ConversationReader = {};
   const sent: { messageId: string; viewing: boolean; first: boolean; at: number }[] = [];
   const holds: boolean[] = [];
-  const start = Date.now();
+  const time = await viewingClock();
   const state = { live: true, foreground: true, open: true };
   let liveChanged: (() => void) | undefined;
   let sync: (() => void) | undefined;
@@ -241,9 +528,11 @@ function livePane() {
       reader,
       "org:conversation:",
       async (viewing, first = false) => {
-        sent.push({ messageId, viewing, first, at: Date.now() - start });
+        sent.push({ messageId, viewing, first, at: time.clock.currentTimeMillisUnsafe() });
+        if (fail(sent.length)) throw new Error("Unavailable");
       },
       {
+        clock: time.clock,
         isForeground: () => state.foreground,
         listen: (changed) => {
           sync = changed;
@@ -268,6 +557,7 @@ function livePane() {
     );
   };
   return {
+    ...time,
     sent,
     holds,
     show,
@@ -290,57 +580,98 @@ function livePane() {
   };
 }
 
-test("while realtime is live, a focused pane sends one read and nothing for a quiet minute", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+test("a live socket cannot carry a failed first read over to the next message", async () => {
+  await using pane = await livePane((call) => call === 1);
   try {
     pane.show("first");
-    // Before: a renewal every 30 s, 2 requests a minute, and a read to end the lease.
-    await advanceTimersAsync(60_000);
-    pane.stop();
-    await advanceTimersAsync(0);
-    expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
-    // The connection held the lease and lets go of it when the pane closes.
-    expect(pane.holds).toEqual([true, false]);
+    await pane.advance(0);
+    pane.show("second");
+    await pane.advance(30_000);
+    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
+      ["first", true],
+      ["second", true],
+    ]);
   } finally {
-    vi.useRealTimers();
+    pane.stop();
   }
 });
 
-test("while realtime is live, messages arriving after the first 30 s still send no read", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+test("a failed unread correction retries through the cache mutation even on a live socket", async () => {
+  await using pane = await livePane((call) => call === 2);
   try {
     pane.show("first");
-    await advanceTimersAsync(40_000);
+    await pane.advance(0);
     pane.show("second");
-    await advanceTimersAsync(50_000);
-    pane.show("third");
-    await advanceTimersAsync(0);
-    expect(pane.sent.map(({ messageId }) => messageId)).toEqual(["first"]);
-    // If another device ended the shared lease, the unread row shows it and the read goes at once.
     pane.unreadArrives();
-    await advanceTimersAsync(0);
+    await pane.advance(60_000);
+    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
+      ["first", true],
+      ["second", true],
+      ["second", true],
+    ]);
+  } finally {
+    pane.stop();
+  }
+});
+
+test("while realtime is live, a focused pane sends one read and nothing for a quiet minute", async () => {
+  await using pane = await livePane();
+  pane.show("first");
+  await pane.advance(60_000);
+  pane.stop();
+  await pane.advance(0);
+  expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
+  expect(pane.holds).toEqual([true, false]);
+});
+
+test("while realtime is live, messages arriving after the first 30 s still send no read", async () => {
+  await using pane = await livePane();
+  try {
+    pane.show("first");
+    await pane.advance(40_000);
+    pane.show("second");
+    await pane.advance(50_000);
+    pane.show("third");
+    await pane.advance(0);
+    expect(pane.sent.map(({ messageId }) => messageId)).toEqual(["first"]);
+    pane.unreadArrives();
+    await pane.advance(0);
     expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
       ["first", true],
       ["third", true],
     ]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
+  }
+});
+
+test("a failed refocus read is retried only while the pane is visible", async () => {
+  await using pane = await livePane((call) => call === 2);
+  try {
+    pane.show("first");
+    await pane.advance(0);
+    pane.setForeground(false);
+    pane.setForeground(true);
+    await pane.advance(0);
+    pane.setForeground(false);
+    await pane.advance(30_000);
+    expect(pane.sent).toHaveLength(2);
+    pane.setForeground(true);
+    expect(pane.sent[2]).toMatchObject({ first: true, viewing: true });
+  } finally {
+    pane.stop();
   }
 });
 
 test("blur lets the connection go at once without a request; focus reads and holds again", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+  await using pane = await livePane();
   try {
     pane.show("first");
-    await advanceTimersAsync(1_000);
+    await pane.advance(1_000);
     pane.setForeground(false);
     expect(pane.holds).toEqual([true, false]);
     pane.setForeground(true);
-    await advanceTimersAsync(0);
+    await pane.advance(0);
     expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([
       [true, true],
       [true, false],
@@ -348,43 +679,32 @@ test("blur lets the connection go at once without a request; focus reads and hol
     expect(pane.holds).toEqual([true, false, true]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("when the connection drops the pane renews at once and every 30 s, and once when it returns", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
+  await using pane = await livePane();
   try {
     pane.show("first");
-    await advanceTimersAsync(10_000);
+    await pane.advance(10_000);
     pane.setLive(false);
-    await advanceTimersAsync(60_000);
+    await pane.advance(60_000);
     pane.setLive(true);
-    await advanceTimersAsync(60_000);
-    // Seconds after the first read: the drop, two renewals while down, the return, then none.
+    await pane.advance(60_000);
     expect(pane.sent.map(({ at }) => Math.round(at / 1000))).toEqual([0, 10, 30, 60, 70]);
   } finally {
     pane.stop();
-    vi.useRealTimers();
   }
 });
 
 test("signing out sends no read: neither a renewal as the socket ends nor one to end the lease", async () => {
-  vi.useFakeTimers();
-  const pane = livePane();
-  try {
-    pane.show("first");
-    await advanceTimersAsync(10_000);
-    // Before: the lost connection renewed the lease, and the closing pane ended it, both over
-    // HTTP with a session that was already gone (2 requests).
-    pane.close();
-    await advanceTimersAsync(40_000);
-    pane.stop();
-    await advanceTimersAsync(0);
-    expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
-    expect(pane.holds).toEqual([true, false]);
-  } finally {
-    vi.useRealTimers();
-  }
+  await using pane = await livePane();
+  pane.show("first");
+  await pane.advance(10_000);
+  pane.close();
+  await pane.advance(40_000);
+  pane.stop();
+  await pane.advance(0);
+  expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
+  expect(pane.holds).toEqual([true, false]);
 });

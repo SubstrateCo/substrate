@@ -91,6 +91,55 @@ async function seeded(actor: Actor, count = 3) {
   return { table, row: result.rows[0]!, text, budget, rate, approved, status };
 }
 
+test.describe("mobile table editor", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a saved local datetime keeps its instant after reload and switching editors", async ({
+    account,
+    client,
+  }) => {
+    await enable(account);
+    const table = await write<Table>(account, {
+      action: "createTable",
+      requestId: randomUUID(),
+      name: "Schedule",
+      columns: [{ id: randomUUID(), name: "Scheduled", type: "datetime" }],
+    });
+    await write(account, {
+      action: "mutateRows",
+      tableId: table.entityId,
+      requestId: randomUUID(),
+      expectedSchemaVersion: table.schemaVersion,
+      mutations: [{ action: "create", values: {} }],
+    });
+    const user = await client(account);
+    const { page } = user;
+    await visit(user, undefined, "/tables", { tableId: table.entityId });
+    const edit = page.getByRole("button", { name: /^Edit Scheduled:/ });
+    const dialog = page.getByRole("dialog", { name: "Edit Scheduled", exact: true });
+    const scheduled = dialog.getByLabel("Scheduled", { exact: true });
+    const local = "2027-02-10T09:30";
+    await edit.click();
+    await expect(scheduled).toHaveAttribute("type", "datetime-local");
+    await scheduled.fill(local);
+    const saved = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/v1/tables/mutations" &&
+        response.request().method() === "POST",
+    );
+    await dialog.getByRole("button", { name: "Save value", exact: true }).click();
+    expect((await saved).ok()).toBe(true);
+    await page.reload();
+    await edit.click();
+    await expect(scheduled).toHaveValue(local);
+    const instant = await page.evaluate((value) => new Date(value).toISOString(), local);
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expect(scheduled).toHaveValue(instant);
+    await page.setViewportSize({ width: 767, height: 900 });
+    await expect(scheduled).toHaveValue(local);
+  });
+});
+
 test("a stale editor preserves its draft and cannot overwrite a concurrent writer", async ({
   account,
   client,

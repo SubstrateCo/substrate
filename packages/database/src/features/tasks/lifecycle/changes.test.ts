@@ -15,6 +15,7 @@ const task: TaskRow = {
   assigneeActorEntityId: null,
   dueDate: null,
   labelIds: [],
+  sourceThreadDiscussion: false,
 };
 
 test("each changed field records one activity entry, in a fixed order", () => {

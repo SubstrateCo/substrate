@@ -147,7 +147,12 @@ test("a queued agent push is sent as the Needs you list shows it, per preview se
       .onConflictDoUpdate({ target: notificationPreferences.userId, set: { preview } });
     return loadPushDelivery(f.db, claimed!, webURL);
   };
-  const opens = { url: `${webURL}notifications?workspaceId=${f.orgA}`, tag: key };
+  const opens = {
+    id: claimed!.id,
+    kind: "agent",
+    url: `${webURL}notifications?workspaceId=${f.orgA}`,
+    tag: key,
+  } as const;
   expect(await delivery("hidden")).toEqual({
     payload: { title: "An agent has a question", body: "Open Substrate to see it.", ...opens },
     urgency: "high",
@@ -174,6 +179,15 @@ test("an agent push sends nothing once its item is answered or its workspace is 
   const claimed = await claimAgentPushes();
   const claimOf = (key: string) => claimed.find((push) => push.key === key)!;
   await answered.answer();
+  const { push } = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
+  expect(
+    (
+      await push.visible(
+        claimed.map((row) => row.id),
+        webURL,
+      )
+    ).map((row) => row.tag),
+  ).toEqual([muted.key]);
   expect(await loadPushDelivery(f.db, claimOf(answered.key), webURL)).toBeNull();
   await finishPush(f.db, claimOf(answered.key), false);
   expect((await pushOf(answered.key)).pushDueAt).toBeNull();
@@ -219,14 +233,12 @@ test("a delivered agent push is kept while its item waits and removed once it is
   const resolved = await ask("Which day?");
   await queueAgentPushes(f.db, ["alice"]);
   for (const claimed of await claimAgentPushes()) await finishPush(f.db, claimed, false);
-  // A push that still waits to be sent is not removed, even when its item no longer waits.
   await f.db
     .update(agentPushes)
     .set({ pushDueAt: sql`now() + interval '1 minute'` })
     .where(eq(agentPushes.key, resolved.key));
   await resolved.answer();
   expect((await pruneRecords(f.db)).settledAgentPushes).toBe(0);
-  // The waiting item keeps its row, so it is not pushed again.
   expect(await queueAgentPushes(f.db, ["alice"])).toBe(0);
 
   await f.db.update(agentPushes).set({ pushDueAt: null });

@@ -1,12 +1,10 @@
-export interface SessionIdentity {
-  userId: string;
-  organizationId: string;
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
+export interface SessionIdentity extends WorkspaceIdentity {
   actorEntityId?: string;
 }
 
-export interface WorkspaceScope {
-  userId: string;
-  organizationId: string;
+export interface WorkspaceScope extends WorkspaceIdentity {
   actorEntityId: string;
   admin: boolean;
 }

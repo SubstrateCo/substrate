@@ -5,6 +5,7 @@ import {
   type RecordDetail,
 } from "@substrate/contracts/agent-tools/tools";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
+import type { RelationDirection } from "@substrate/contracts/records/relations";
 
 import { joinActorAccount } from "../../../core/actors/joined-profile";
 import { entities } from "../../../core/entities/schema";
@@ -28,11 +29,13 @@ const kinds: Record<Purpose, LinkKind> = {
   source: "origin",
   mention: "mention",
   association: "attachment",
+  discussion: "discussion",
 };
 const purposes: Record<LinkKind, Purpose> = {
   origin: "source",
   mention: "mention",
   attachment: "association",
+  discussion: "discussion",
 };
 
 export async function recordsOfMessages(
@@ -176,7 +179,7 @@ function recordLinks(
         items: rows.flatMap((row) => {
           const other = targets.get(row.id);
           if (!other) return [];
-          let direction: "none" | "outgoing" | "incoming" = "none";
+          let direction: RelationDirection = "none";
           if (row.relation !== "related_to")
             direction = row.sourceEntityId === entityId ? "outgoing" : "incoming";
           return [

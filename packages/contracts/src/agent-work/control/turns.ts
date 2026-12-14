@@ -12,8 +12,9 @@ import { z } from "zod";
 
 const place = z.object({ conversationId: ref, threadId: ref.nullable() });
 
-/** Token counts as the harness reported them. */
+/** Session model and token counts as the harness reported them. */
 export const turnUsageSchema = z.strictObject({
+  model: z.string().trim().min(1).max(500).optional(),
   totalTokens: z.number().min(0).optional(),
   inputTokens: z.number().min(0).optional(),
   outputTokens: z.number().min(0).optional(),
@@ -122,6 +123,15 @@ const hostSteerResult = z.object({
 export type HostSteerResult = z.infer<typeof hostSteerResult>;
 
 export const hostReconcileResult = z.object({
+  removedMemoryScopes: z
+    .array(
+      z.object({
+        userAgentId: z.uuid(),
+        kind: z.enum(["routine", "subscription"]),
+        id: z.uuid(),
+      }),
+    )
+    .optional(),
   /** All live turns leased to this device, including newly claimed and stopping turns. */
   turns: z.array(hostTurn),
   inputs: z.array(

@@ -1,5 +1,9 @@
 import { billingAccess } from "@substrate/contracts/billing";
-import type { OperatorIdentity, OperatorOrganizationDetail } from "@substrate/contracts/operator";
+import type {
+  OperatorBillingAction,
+  OperatorIdentity,
+  OperatorOrganizationDetail,
+} from "@substrate/contracts/operator";
 import {
   billedSeats,
   ensureOrganizationBilling,
@@ -83,7 +87,7 @@ export function createOperatorService(deps: { db: Database; publish: CommittedPu
       organizationId: string,
       input: {
         expectedUserId: string;
-        action: "comp" | "uncomp";
+        action: OperatorBillingAction;
         note: string;
         until: string | null;
       },

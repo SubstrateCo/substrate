@@ -162,7 +162,6 @@ test("unread replies check whether the reader follows each thread once, not once
     ]);
     expect(ids).toEqual([answer.id]);
   }
-  // Five times the replies visit at most about five times the rows: linear, not quadratic.
   expect(large.visited).toBeLessThan(small.visited * 6);
   expect(large.visited).toBeLessThan(20_000);
 });

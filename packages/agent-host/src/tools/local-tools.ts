@@ -2,7 +2,11 @@ import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
+import { excludePrivateMemory } from "../runtime/memory/memory.ts";
+import { runtimeCall, runRuntime, RuntimeWorkError } from "../runtime/work.ts";
 import { memorySources, resolveMemorySources } from "./memory-sources.ts";
+import { searchMemory } from "./search-memory.ts";
+import { Effect } from "effect";
 
 /** What the local tools read of the host. A runner without the full runtime can supply it. */
 export type LocalToolContext = Pick<RuntimeContext, "organizationId" | "now" | "progressed"> & {
@@ -22,7 +26,9 @@ export type LocalToolTurn = Pick<
   | "conversationId"
   | "threadId"
   | "reflection"
->;
+  | "ownerInputSources"
+> &
+  Partial<Pick<LiveTurn, "stopping" | "handoff" | "isolated" | "ownerRecovery" | "items">>;
 
 class ToolError extends Error {
   readonly code: string;
@@ -38,7 +44,7 @@ export function createLocalTools(
 ) {
   function liveTurn(request: LocalToolRequest): LocalToolTurn {
     const live = deps.executor.live.get(request.turn.turnId);
-    const sameAttempt = live?.attempt === request.turn.attempt && !live.released;
+    const sameAttempt = live?.attempt === request.turn.attempt && !live.released && !live.stopping;
     const sameScope =
       live?.sessionId === request.sessionId &&
       live.userAgentId === request.agentId &&
@@ -48,9 +54,39 @@ export function createLocalTools(
     return live;
   }
 
-  async function run(request: LocalToolRequest) {
+  const run = Effect.fn("agentHost.localTool")(function* (request: LocalToolRequest) {
     const live = liveTurn(request);
     const keeper = live.session.kind === "memory";
+    const restricted = live.kind === "unattended" || live.isolated;
+    const recoverySearch =
+      live.ownerRecovery === true &&
+      live.kind === "interactive" &&
+      request.tool === "search_memory";
+    const restrictedMemory = restricted && !keeper && !recoverySearch;
+    if (restrictedMemory && request.tool === "search_memory")
+      throw new ToolError(
+        "FORBIDDEN",
+        "Memory search is not available in unattended or isolated turns. Use only the context supplied to this turn.",
+      );
+    if (restrictedMemory && !(live.handoff && request.tool === "save_handoff")) {
+      const note = request.tool === "remember" && mcpTools.remember.input.parse(request.input);
+      const scoped =
+        note &&
+        live.items?.some(
+          ({ sourceRef }) =>
+            (note.scope.kind === "subscription" &&
+              sourceRef.source === "subscription_event" &&
+              sourceRef.subscriptionId === note.scope.id) ||
+            (note.scope.kind === "routine" &&
+              sourceRef.source === "routine" &&
+              sourceRef.routineId === note.scope.id),
+        );
+      if (!scoped)
+        throw new ToolError(
+          "FORBIDDEN",
+          "This turn can save notes only for its own routine or subscription.",
+        );
+    }
     const origin = {
       turnId: live.turnId,
       conversationId: live.conversationId,
@@ -60,22 +96,51 @@ export function createLocalTools(
     if (request.tool !== "save_handoff") {
       if (keeper !== (request.tool === "update_memory"))
         throw new ToolError("FORBIDDEN", "This memory tool is not available in this folder.");
-      const entries = await context.store.memories.list(
-        context.organizationId,
-        live.userAgentId,
-        undefined,
-        context.now(),
-      );
-      const sources = live.reflection?.sources ?? memorySources(entries);
+      const entries = restrictedMemory
+        ? []
+        : yield* runtimeCall(() =>
+            context.store.memories.list(
+              context.organizationId,
+              live.userAgentId,
+              undefined,
+              context.now(),
+            ),
+          );
+      liveTurn(request);
+      if (request.tool === "search_memory")
+        return searchMemory(
+          excludePrivateMemory(live.session)
+            ? entries.filter((entry) => !entry.originPrivate)
+            : entries,
+          mcpTools.search_memory.input.parse(request.input),
+        );
+      const sources =
+        live.reflection?.sources ?? new Map([...memorySources(entries), ...live.ownerInputSources]);
       if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
       const withSources = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
         operations.map((operation) => {
-          if (operation.op === "remove") return operation;
+          const scope =
+            operation.op === "add"
+              ? operation.scope
+              : entries.find((entry) => entry.id === operation.id)?.scope;
+          if (
+            scope?.kind === "profile" &&
+            !operation.sources?.some(
+              (source) => source.kind === "input" && sources.has(`input:${source.id}`),
+            )
+          )
+            throw new Error(
+              "Profile changes require an owner-authored input shown here. Cite its item ID as {kind: 'input', id}; memory entries and whole transcript turns cannot authorize rule changes.",
+            );
+          if (operation.op === "remove") {
+            resolveMemorySources(operation.sources, sources, false);
+            return operation;
+          }
           // Only a review shows turn IDs. Elsewhere a turn source is a guess, and the entry's
           // origin already records the turn that wrote it.
           const named = keeper
             ? operation.sources
-            : operation.sources?.filter((source) => source.kind === "memory");
+            : operation.sources?.filter((source) => source.kind !== "turn");
           const { sources: _, ...rest } = operation;
           const resolved: (typeof operations)[number] = {
             ...rest,
@@ -91,59 +156,66 @@ export function createLocalTools(
             "Profile memory can change only in an interactive turn or a memory review. Use notes for working state.",
           );
       };
-      const apply = async (operations: Parameters<typeof context.store.memories.apply>[2]) => {
-        try {
-          const result = await context.store.memories.apply(
+      const apply = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
+        runtimeCall(() =>
+          context.store.memories.apply(
             context.organizationId,
             live.userAgentId,
             withSources(operations),
             origin,
             context.now(),
-          );
-          context.progressed({ userAgentId: live.userAgentId });
-          return result;
-        } catch (error) {
-          throw new ToolError(
-            "INVALID_INPUT",
-            error instanceof Error
-              ? error.message
-              : "Memory could not change. Check the entry IDs, text limits and expiry.",
-          );
-        }
-      };
+          ),
+        ).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => context.progressed({ userAgentId: live.userAgentId })),
+          ),
+          Effect.mapError((failure) => {
+            const error = failure instanceof RuntimeWorkError ? failure.cause : failure;
+            return new RuntimeWorkError({
+              cause: new ToolError(
+                "INVALID_INPUT",
+                error instanceof Error
+                  ? error.message
+                  : "Memory could not change. Check the entry IDs, text limits and expiry.",
+              ),
+            });
+          }),
+        );
       if (request.tool === "remember") {
         const input = mcpTools.remember.input.parse(request.input);
         check(input.scope);
-        const result = await apply([{ op: "add", ...input }]);
+        const result = yield* apply([{ op: "add", ...input }]);
         return { id: result.createdIds[0]! };
       }
       if (request.tool === "forget") {
         const input = mcpTools.forget.input.parse(request.input);
         check(entries.find((entry) => entry.id === input.id)?.scope);
-        await apply([{ op: "remove", id: input.id }]);
+        yield* apply([{ op: "remove", ...input }]);
         return { forgotten: true };
       }
       const input = mcpTools.update_memory.input.parse(request.input);
-      const result = await apply(input.operations);
+      const result = yield* apply(input.operations);
       if (live.reflection) live.reflection.committed = true;
       return { applied: result.applied };
     }
     if (keeper) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");
     const input = mcpTools.save_handoff.input.parse(request.input);
-    await context.store.handoffs.save(
-      context.organizationId,
-      live.sessionId,
-      live.epoch,
-      input,
-      context.now(),
+    yield* runtimeCall(() =>
+      context.store.handoffs.save(
+        context.organizationId,
+        live.sessionId,
+        live.epoch,
+        input,
+        context.now(),
+      ),
     );
     return { saved: true };
-  }
+  });
 
   return async function handle(request: LocalToolRequest): Promise<WorkspaceApiResult> {
     try {
       // SAFETY: tool results are plain JSON objects built above.
-      return { success: true, data: (await run(request)) as never };
+      return { success: true, data: (await runRuntime(run(request))) as never };
     } catch (error) {
       if (error instanceof ToolError)
         return { success: false, error: { code: error.code, message: error.message } };

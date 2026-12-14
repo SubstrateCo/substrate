@@ -9,14 +9,14 @@ afterEach(() => {
 
 const { CallDuration } = await import("./call-duration");
 
-test("the live call timer advances, then freezes at the server end time", async () => {
+test("chat hides live duration, then shows the stored total when the call ends", async () => {
   jest.useFakeTimers();
   const started = Date.now() - 59_000;
   const startedAt = new Date(started).toISOString();
   const view = render(<CallDuration startedAt={startedAt} endedAt={null} />);
-  expect(view.getByText("· 59s")).toBeTruthy();
+  expect(view.container.textContent).toBe("");
   await act(() => jest.advanceTimersByTime(2000));
-  expect(view.getByText("· 1m 01s")).toBeTruthy();
+  expect(view.container.textContent).toBe("");
 
   // An end update can arrive late. Use its timestamp, not the clock at receipt.
   view.rerender(

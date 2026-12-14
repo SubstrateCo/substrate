@@ -6,8 +6,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/queries/keys";
 
 export type PresenceSnapshot = Readonly<Partial<Record<string, PresenceState>>>;
-/** The watched actors who are in a call. An actor who is not has no entry. */
-export type PresenceCallsSnapshot = Readonly<Partial<Record<string, true>>>;
 export type PresencePriority = "background" | "foreground" | "self";
 
 export function selectActorPresence<T>(
@@ -33,7 +31,6 @@ export function createPresenceSubscription({
   schedule?: (callback: () => void) => void;
 }) {
   const key = queryKeys.presenceSnapshot(organizationId);
-  const callsKey = queryKeys.presenceCalls(organizationId);
   const registrations = new Map<
     symbol,
     {
@@ -43,17 +40,18 @@ export function createPresenceSubscription({
   >();
   let bridge: Pick<RealtimeAPI, "watchPresence"> | undefined;
   let ready = false;
+  let hidden = false;
   let disposed = false;
   let queued = false;
   let watched: string[] = [];
   let generation = 0;
   const clear = () => {
     queryClient.setQueryData<PresenceSnapshot>(key, {});
-    queryClient.setQueryData<PresenceCallsSnapshot>(callsKey, {});
   };
 
+  const watching = () => ready && !hidden && !disposed;
   function replace(force = false, refresh = false) {
-    if (disposed || !ready || !bridge?.watchPresence) return;
+    if (!watching() || !bridge?.watchPresence) return;
     const ranked = (["self", "foreground", "background"] as const).flatMap((priority) =>
       [...registrations.values()]
         .filter((registration) => registration.priority === priority)
@@ -65,14 +63,9 @@ export function createPresenceSubscription({
       return;
     watched = next;
     const attempt = ++generation;
-    // Keep continuously watched actors stable during navigation. Reconnects and access
-    // rechecks still discard known state before requesting a fresh snapshot.
     if (force) clear();
     else {
       queryClient.setQueryData<PresenceSnapshot>(key, (previous = {}) =>
-        selectActorPresence(previous, next),
-      );
-      queryClient.setQueryData<PresenceCallsSnapshot>(callsKey, (previous = {}) =>
         selectActorPresence(previous, next),
       );
     }
@@ -84,7 +77,7 @@ export function createPresenceSubscription({
   }
 
   function enqueue() {
-    if (queued) return;
+    if (queued || hidden) return;
     queued = true;
     schedule(() => {
       queued = false;
@@ -93,6 +86,21 @@ export function createPresenceSubscription({
   }
 
   return {
+    setHidden(next: boolean) {
+      if (disposed || hidden === next) return;
+      hidden = next;
+      if (!hidden) {
+        // A quick hide/show may be coalesced by the transport. Ask for a fresh snapshot.
+        replace(false, true);
+        return;
+      }
+      if (!watched.length) return;
+      watched = [];
+      generation++;
+      clear();
+      // Also replace the transport's reconnect list while offline.
+      void bridge?.watchPresence?.({ actorIds: [] }).catch(() => {});
+    },
     register(actorIds: readonly string[], priority: PresencePriority = "background") {
       const token = Symbol();
       registrations.set(token, { actorIds, priority });
@@ -131,25 +139,21 @@ export function createPresenceSubscription({
         event.organizationId === organizationId
       ) {
         clear();
-      } else if (event.type === "presence" && ready && event.organizationId === organizationId) {
-        queryClient.setQueryData<PresenceSnapshot>(key, (previous = {}) => {
-          const next = { ...previous };
-          for (const [actorId, state] of event.entries) {
-            if (watched.includes(actorId)) next[actorId] = state;
+      } else if (
+        event.type === "presence" &&
+        watching() &&
+        event.organizationId === organizationId
+      ) {
+        const previous = queryClient.getQueryData<PresenceSnapshot>(key);
+        let next: Partial<Record<string, PresenceState>> | undefined;
+        for (const [actorId, state] of event.entries) {
+          if (!watched.includes(actorId)) continue;
+          if ((next ?? previous)?.[actorId] !== state) {
+            next ??= { ...previous };
+            next[actorId] = state;
           }
-          return next;
-        });
-        // Each entry also says whether its actor is in a call: listed in `calls` or not.
-        const calls = new Set(event.calls);
-        queryClient.setQueryData<PresenceCallsSnapshot>(callsKey, (previous = {}) => {
-          const next = { ...previous };
-          for (const [actorId] of event.entries) {
-            if (!watched.includes(actorId)) continue;
-            if (calls.has(actorId)) next[actorId] = true;
-            else delete next[actorId];
-          }
-          return next;
-        });
+        }
+        if (next) queryClient.setQueryData(key, next);
       }
     },
     dispose() {

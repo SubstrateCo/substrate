@@ -47,7 +47,7 @@ import {
   providerLabels,
   sortAttendees,
 } from "@/lib/calendar/labels";
-import { formatTimeZone, localTimeZone } from "@/lib/format/date";
+import { formatDayLabel, formatTime, formatTimeZone, localTimeZone } from "@/lib/format/date";
 import { calendarSettingsLink, contactLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { calendarEventOptions } from "@/queries/calendar/options";
@@ -104,7 +104,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
   });
   const outcomeId = useId();
   const guestsId = useId();
-  // Lost access redacts the cached event, so its link and provider link go with it.
   const state = resourceState(query);
   const event = state.data;
   if (!event) {
@@ -134,7 +133,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
   }
   if (sectionsPending) return <RecordDetailLoading label="event" />;
   const zone = localTimeZone();
-  const start = eventSpan(event).start;
+  const { start, end } = eventSpan(event);
   const description = plainTextDescription(event.description);
   const cancelled = event.status === "cancelled";
   const outcomeSummary = meetingOutcomeSummary(event.outcome, event.kind);
@@ -158,7 +157,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
           </ActionTooltip>
         ),
       }}
-      // A failed refresh keeps the event and reports through the query's refresh toast.
       archived={false}
       name={
         cancelled ? (
@@ -187,8 +185,25 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
       properties={
         <PropertyList>
           <Property label="When">
-            <div className="space-y-0.5">
-              <p>{eventWhenLabel(event, now)}</p>
+            <div className="w-full space-y-2">
+              {event.allDay ? (
+                <p>{eventWhenLabel(event, now)}</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["Start", start],
+                      ["End", end],
+                    ] as const
+                  ).map(([label, date]) => (
+                    <div key={label} className="rounded-lg bg-inset p-2">
+                      <p className="text-xs text-muted-foreground">{label}</p>
+                      <p className="font-medium tabular-nums">{formatTime(date)}</p>
+                      <p className="text-xs text-muted-foreground">{formatDayLabel(date, now)}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
               {!event.allDay && (
                 <p className="text-xs text-muted-foreground">
                   {`Times in ${formatTimeZone(zone, start)}`}
@@ -201,7 +216,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
           </Property>
           {event.location && (
             <Property label="Location">
-              <MessageMarkdown body={event.location} />
+              <MessageMarkdown body={event.location} linkPreviews={false} />
             </Property>
           )}
           {event.conferenceUrl && (

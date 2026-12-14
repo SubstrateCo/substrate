@@ -73,8 +73,6 @@ export function createRealtimeRelaySource(
       if (at - renewedAt > relayLeaseMs) subscribers.delete(id);
     return subscribers.size > 0;
   };
-  // The changes received since the socket's last ready, at most `relayReplayMs` back. It holds
-  // every change from `coveredFrom` on; before a ready, or while not connected, nothing is covered.
   let recent: { change: Change; at: number }[] = [];
   let coveredFrom: number | undefined;
   const keep = (at: number) => {
@@ -82,7 +80,6 @@ export function createRealtimeRelaySource(
     recent = recent.filter((entry) => entry.at >= from);
     const dropped = recent.length - relayReplayLimit;
     if (dropped <= 0) return;
-    // Coverage starts after the newest change that no longer fits.
     if (coveredFrom !== undefined) coveredFrom = Math.max(coveredFrom, recent[dropped - 1]!.at + 1);
     recent = recent.slice(dropped);
   };
@@ -175,16 +172,12 @@ export function createRelayedRealtime({
       return;
     }
     if (data.type !== "state" || data.id !== id) return;
-    // Only an answer ends a silence: it reports the source's status again.
     const wasSilent = silent;
     heardAt = now();
     silent = false;
     if (!data.fresh && !wasSilent) return;
     emit({ type: "status", status: data.status });
     if (data.status !== "connected") return;
-    // Updates may have been missed. The source's replay proves current every read that started
-    // within its coverage, except those its changes touch; the cache reads the rest. Ages grow by
-    // the time the answer took to arrive.
     const ready: Extract<RealtimeUpdate, { type: "ready" }> = { version: 1, type: "ready" };
     const shift = Math.max(0, now() - data.sentAt);
     if (data.replay && !wasSilent)

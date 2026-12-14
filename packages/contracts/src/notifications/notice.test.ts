@@ -32,15 +32,27 @@ test("clicked alerts open the message, the task, or the feed in their workspace"
 });
 
 test("hidden previews never show names or message text", () => {
-  expect(alertText(row, 1, "hidden")).toEqual({
+  expect(alertText(row, "hidden")).toEqual({
     title: "New message",
-    body: "Open Substrate to see it.",
+    body: "",
   });
-  expect(alertText(row, 3, "sender")).toEqual({ title: "3 new in Launch", body: "From Maya" });
-  expect(alertText(row, 1, "full")).toEqual({
-    title: "New message in Launch",
-    body: "Maya: Ready to ship",
+  expect(alertText(row, "sender")).toEqual({ title: "Maya sent you a message", body: "" });
+  expect(alertText(row, "full")).toEqual({
+    title: "Maya · Launch",
+    body: "Ready to ship",
   });
+});
+
+test("source kind distinguishes direct messages, channel mentions and record comments", () => {
+  const dm = { ...row, sourceKind: "dm" as const, sourceName: "Maya" };
+  expect(alertText(dm, "full").title).toBe("Maya");
+  expect(alertText(dm, "hidden").title).toBe("New direct message");
+  expect(alertText({ ...row, sourceKind: "channel", kind: "mention" }, "full").title).toBe(
+    "Maya mentioned you in #Launch",
+  );
+  const comment = { ...row, sourceKind: "discussion" as const, kind: "reply" as const };
+  expect(alertText(comment, "full").title).toBe("Maya commented on Launch");
+  expect(alertText(comment, "sender")).toEqual({ title: "Maya commented", body: "" });
 });
 
 test("company alerts open the core companies section without CRM", () => {
@@ -76,8 +88,12 @@ test("an assignment alert carries a generic record target and registry label", (
     entityId: "deal",
     location: null,
   });
-  expect(alertText(assignment, 1, "full").title).toBe("Deal assigned: Renewal");
-  expect(alertText(assignment, 1, "hidden").title).toBe("Record assigned to you");
+  expect(alertText(assignment, "full")).toEqual({
+    title: "Maya assigned you a deal",
+    body: "Renewal",
+  });
+  expect(alertText(assignment, "sender")).toEqual({ title: "Maya assigned you a deal", body: "" });
+  expect(alertText(assignment, "hidden")).toEqual({ title: "Deal assigned to you", body: "" });
   expect(noticeURL(noticeTarget(assignment, "org")!, "substrate://app/")).toBe(
     "substrate://app/crm?workspaceId=org&section=deals&recordId=deal",
   );

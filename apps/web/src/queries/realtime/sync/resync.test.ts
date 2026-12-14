@@ -49,7 +49,6 @@ test("a reconnect reads each active query once, through the realtime resync", as
     reads.apps = 0;
     onlineManager.setOnline(false);
     onlineManager.setOnline(true);
-    // The socket reconnects after the browser is online again.
     await advanceTimersAsync(100);
     await cache.receive(coveredReady());
     await advanceTimersAsync(100);

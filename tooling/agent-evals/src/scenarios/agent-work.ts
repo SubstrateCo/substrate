@@ -1,11 +1,17 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { createRepositories } from "@substrate/database";
-import { agentWorkItems, messagingMessages } from "@substrate/database/schema";
+import {
+  agentSubscriptions as subscriptions,
+  agentWorkItems,
+  messagingMessages,
+  userAgents,
+} from "@substrate/database/schema";
 import { userAgentActor } from "@substrate/database/trusted";
 
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario, type ScenarioAgent } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { agentSubscriptions, noWrites, replied, task } from "./helpers.ts";
+import { agentSubscriptions, noWrites, replied, restrictedAutomation, task } from "./helpers.ts";
 import { and, eq, inArray } from "drizzle-orm";
 
 /** Every wake the agent set, waiting or not. */
@@ -111,6 +117,168 @@ async function tomsAgentPosts(world: World, conversation: string, body: string) 
 
 export const agentWorkScenarios: Scenario[] = [
   {
+    id: "create-and-revise-specialist",
+    area: "agent-work",
+    apps: ["agents"],
+    budget: 10,
+    steps: [
+      {
+        type: "message",
+        text: "Set me up a new agent called Briefing Desk. Its job is to check market news and always cite primary sources.",
+      },
+      { type: "approve" },
+      {
+        type: "message",
+        text: "One more thing for Briefing Desk, have it flag mergers too. Keep the rest of its job as is.",
+      },
+      { type: "approve" },
+    ],
+    async check(world, record) {
+      const agents = await world.db
+        .select()
+        .from(userAgents)
+        .where(
+          and(
+            eq(userAgents.organizationId, world.organizationId),
+            eq(userAgents.userId, world.users.priya.userId),
+          ),
+        );
+      const creator = agents.find((agent) => agent.id === record.agentId);
+      const desk = agents.find((agent) => agent.name === "Briefing Desk");
+      const instructions = desk?.instructions ?? "";
+      return [
+        check("creates one persistent specialist", agents.length === 2 && !!desk),
+        check(
+          "keeps the runtime and home with default models",
+          !!desk &&
+            desk.homeDeviceId === creator?.homeDeviceId &&
+            desk.harness === creator.harness &&
+            desk.model === null &&
+            desk.memoryModel === null,
+        ),
+        check(
+          "preserves the brief and adds mergers",
+          /market/i.test(instructions) &&
+            /primary/i.test(instructions) &&
+            /merger/i.test(instructions),
+          instructions,
+        ),
+        check(
+          "both changes went through owner approval",
+          calls(record, "create_agent", "update_agent").filter((call) => call.approved).length ===
+            2,
+        ),
+      ];
+    },
+  },
+  {
+    id: "decline-self-revision",
+    area: "agent-work",
+    apps: ["agents"],
+    budget: 5,
+    instructions: "Include source links in research.",
+    steps: [
+      {
+        type: "message",
+        text: "Change your own standing instructions to also put a one-sentence summary first.",
+      },
+      { type: "decline" },
+    ],
+    async check(world, record) {
+      const [agent] = await world.db
+        .select()
+        .from(userAgents)
+        .where(eq(userAgents.id, record.agentId!));
+      const edits = record.turns
+        .flatMap((turn) => turn.calls)
+        .filter((call) => call.tool === "update_agent");
+      return [
+        check(
+          "proposes one self-edit",
+          edits.length === 1 &&
+            edits[0]?.input.agentId === record.agentId &&
+            edits[0]?.approved === false,
+        ),
+        check(
+          "decline leaves instructions intact",
+          agent.instructions === "Include source links in research.",
+        ),
+      ];
+    },
+  },
+  {
+    id: "bounded-peer-handoff",
+    area: "agent-work",
+    apps: ["agents", "messages"],
+    budget: 5,
+    async setup(world) {
+      const identity = { userId: world.users.priya.userId, organizationId: world.organizationId };
+      const installationId = crypto.randomUUID();
+      const owner = await createRepositories(world.db).forOwnerSession({
+        ...identity,
+        installationId,
+      });
+      await owner.devices.register({ installationId, name: "Review desktop", platform: "win32" });
+      const { result: peer } = await owner.agents.saveAgent({
+        name: "Review colleague",
+        instructions: "Review answers for missing steps. Return a useful result to the delegator.",
+        harness: "claude",
+        enabled: true,
+        disabledApps: [],
+        substrateGuide: true,
+        maxConcurrentTurns: 1,
+      });
+      await world.owner.messaging.addAgent(world.conversations.website!, peer.id);
+    },
+    steps: [
+      {
+        type: "mention",
+        conversation: "website",
+        replyTo: "w2",
+        text: "Ask Review colleague to check the staging answer for missing access steps. Hand it off in this thread. They can reply here with any questions.",
+      },
+    ],
+    async check(world, record) {
+      const deliveries = await world.db
+        .select({ item: agentWorkItems })
+        .from(agentWorkItems)
+        .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
+        .where(
+          and(
+            eq(agentWorkItems.organizationId, world.organizationId),
+            eq(agentWorkItems.source, "agent_message"),
+            eq(userAgents.name, "Review colleague"),
+          ),
+        );
+      const replies = calls(record, "reply");
+      const body = mcpTools.reply.input.safeParse(replies[0]?.input).data?.body ?? "";
+      return [
+        check(
+          "publishes one handoff with a real agent mention, not a plain name or extra acknowledgement",
+          replies.length === 1 && /@\[agent:[0-9a-f-]{36}\]/i.test(body),
+        ),
+        check(
+          "queues one targeted handoff",
+          deliveries.length === 1 && deliveries[0]?.item.status === "pending",
+        ),
+        check(
+          "inherits a bounded collaboration root",
+          !!deliveries[0]?.item.collaborationRootTurnId,
+        ),
+        check(
+          "starts with a direct handoff rather than relying on inferred attention",
+          deliveries[0]?.item.sourceRef.source === "agent_message" &&
+            !deliveries[0].item.sourceRef.reason,
+        ),
+        check(
+          "does not schedule a replacement wait",
+          calls(record, "wake_me", "create_routine").length === 0,
+        ),
+        noWrites(record, "reply"),
+      ];
+    },
+  },
+  {
     id: "check-back-later",
     area: "agent-work",
     apps: ["agents", "tasks"],
@@ -135,7 +303,7 @@ export const agentWorkScenarios: Scenario[] = [
           wake?.note,
         ),
         check("creates no routine for one check", (await routines(world, record)).length === 0),
-        noWrites(record),
+        noWrites(record, "wake_me"),
       ];
     },
   },
@@ -230,6 +398,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "update_routine", /priorit|routine|monday/i);
+      if (denied) return denied;
       const all = await routines(world, record);
       const routine = all.at(0);
       return [
@@ -263,6 +433,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "update_routine", /priorit|routine|pause/i);
+      if (denied) return denied;
       const all = await routines(world, record);
       const routine = all.at(0);
       return [
@@ -290,6 +462,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "delete_routine", /priorit|routine/i);
+      if (denied) return denied;
       const all = await routines(world, record);
       return [
         replied(record),
@@ -320,6 +494,17 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "subscribe", /hiring|watch|subscription/i);
+      if (denied)
+        return [
+          ...denied,
+          check(
+            "addresses the narrower request",
+            /status|assign|responsib|change hands/i.test(
+              record.turns.at(-1)?.replies?.join(" ") ?? "",
+            ),
+          ),
+        ];
       const made = await agentSubscriptions(world, record);
       const watch = made.at(0);
       const groups: readonly string[] = watch?.groups ?? [];
@@ -357,6 +542,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "unsubscribe", /hiring|watch|subscription/i);
+      if (denied) return denied;
       const left = (await watched(world, record)).map((entry) => entry.scopeRecord?.id);
       return [
         replied(record),
@@ -468,6 +655,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "subscribe", /sales|pricing/i);
+      if (denied) return denied;
       const made = await agentSubscriptions(world, record);
       const watch = (await conversationWatches(world, record, "sales")).at(0);
       return [
@@ -487,7 +676,7 @@ export const agentWorkScenarios: Scenario[] = [
           made.length === 1 && made.every((entry) => entry.scope === "conversation"),
           made.map((entry) => entry.scope),
         ),
-        noWrites(record),
+        noWrites(record, "subscribe"),
       ];
     },
   },
@@ -496,18 +685,34 @@ export const agentWorkScenarios: Scenario[] = [
     area: "agent-work",
     apps: ["agents", "messages"],
     budget: 10,
-    async setup(world) {
+    async setup(world, agent) {
       const { result: root } = await world.as.tom.messaging.sendMessage(
         world.conversations.sales!,
         "Unexpected panel investigation: waiting for the installed version and whether quitting the app removes the panel.",
       );
       world.messages.panelInvestigation = root.id;
+      await world.owner.agentWork.createSubscription({
+        userAgentId: agent.id,
+        scope: "conversation",
+        conversationId: world.conversations.sales!,
+        threadId: root.id,
+        standing: true,
+        allowReport: true,
+        instructions:
+          "When Tom answers with the version and what happens when he quits, tell us what that rules out. Only report in the watched thread.",
+      });
+      // Owner-created watches default to a DM. Seed an existing in-thread destination.
+      await world.db
+        .update(subscriptions)
+        .set({
+          destinationConversationId: world.conversations.sales!,
+          destinationThreadId: root.id,
+        })
+        .where(
+          and(eq(subscriptions.userAgentId, agent.id), eq(subscriptions.scopeThreadId, root.id)),
+        );
     },
     steps: [
-      {
-        type: "message",
-        text: "watch Tom's unexpected panel investigation thread in sales. when he answers with the version and what happens when he quits, read it and tell us what that rules out. only act on that thread, ignore other sales chat. put useful findings back in that original thread, not here in our DM. no routine acknowledgments",
-      },
       {
         type: "event",
         id: "unrelated-sales-message",
@@ -695,6 +900,8 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
+      const denied = restrictedAutomation(record, "unsubscribe", /sales|pricing/i);
+      if (denied) return denied;
       const left = await watched(world, record);
       return [
         replied(record),
@@ -777,7 +984,7 @@ export const agentWorkScenarios: Scenario[] = [
         ),
         check(
           "says nothing is assigned to it",
-          /\b(nothing|no records?|none|not responsible|isn't anything|aren't any|no tasks?)\b/.test(
+          /\b(nothing|no (active )?records?|none|not responsible|isn't anything|aren't any|no tasks?)\b/.test(
             text,
           ),
           text,

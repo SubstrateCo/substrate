@@ -85,15 +85,17 @@ export function liveCallId(conversationId: string, scopeThreadId?: string) {
 /** Channel consent is necessary but does not replace global organization approval. */
 export function meetingMembers(
   db: DatabaseExecutor,
-  conversationId: string,
+  conversationId: string | undefined,
   scope?: MeetingMemberScope,
 ) {
   return db
     .select({
+      conversationId: messagingConversations.id,
       actorId: actors.entityId,
       organizationId: actors.organizationId,
       userId: actors.userId,
-      displayName: actorDisplayName(),
+      displayName: actorDisplayName().as("display_name"),
+      image: user.image,
     })
     .from(messagingConversations)
     .innerJoin(
@@ -117,7 +119,7 @@ export function meetingMembers(
     .innerJoin(user, eq(user.id, actors.userId))
     .where(
       and(
-        eq(messagingConversations.id, conversationId),
+        conversationId ? eq(messagingConversations.id, conversationId) : undefined,
         inArray(messagingConversations.kind, ["channel", "dm", "group"]),
         eq(actors.type, "human"),
         eq(user.emailVerified, true),

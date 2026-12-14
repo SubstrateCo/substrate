@@ -130,7 +130,7 @@ test("one quiet turn reaches its maximum wait across a host restart", async () =
 test("owner evidence keeps its five-minute idle window and brings accumulated background evidence", async () => {
   const quiet = await background();
   const owner = await f.message();
-  await f.emit(owner.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.completeWithReply(owner.turnId);
   await f.advance(5 * minute);
   await f.tick();
   expect(f.hostCalls("submitReflect")).toHaveLength(1);

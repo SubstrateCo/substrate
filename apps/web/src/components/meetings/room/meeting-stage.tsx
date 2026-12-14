@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { cameraQuality } from "../media/demand";
 import type { CameraQuality } from "../media/types";
+import { MeetingScreenShares, type MeetingScreenShareView } from "./meeting-screen-shares";
 import { stageLimit, updateStageRoster, type StageRoster } from "./stage-roster";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -168,29 +169,35 @@ function MeetingParticipantTile({
 
 export function MeetingStage({
   participants: allParticipants,
-  screenShare,
+  screenShares,
+  onVisibleSharesChange,
   onVisibleParticipantsChange,
 }: {
   participants: MeetingParticipantView[];
-  screenShare?: { name: string; content: ReactNode };
-  onVisibleParticipantsChange?: (ids: string[], qualities: Record<string, CameraQuality>) => void;
+  screenShares?: MeetingScreenShareView[];
+  onVisibleSharesChange?: (ids: string[] | undefined) => void;
+  onVisibleParticipantsChange?: (qualities: Record<string, CameraQuality>) => void;
 }) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const screenShare = Boolean(screenShares?.length);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0, gap: 0 });
-  const [roster, setRoster] = useState<StageRoster>({ ids: [], activity: {}, speaking: [] });
   const limit = stageLimit(bounds.width, Boolean(screenShare));
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- Roster changes preserve tile positions across speaker and membership changes.
-    setRoster((previous) => {
-      const next = updateStageRoster(previous, allParticipants, limit, focusedId, Date.now());
-      return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
-    });
-  }, [allParticipants, limit, focusedId]);
-  const stageIds = roster.ids.length
-    ? roster.ids
-    : allParticipants.slice(0, limit).map((participant) => participant.id);
-  const participants = stageIds.flatMap((id) => {
+  const nextStage = (previous: StageRoster) => ({
+    allParticipants,
+    limit,
+    focusedId,
+    roster: updateStageRoster(previous, allParticipants, limit, focusedId),
+  });
+  const [stage, setStage] = useState(() => nextStage({ ids: [], activity: {}, speaking: [] }));
+  const { roster } = stage;
+  if (
+    stage.allParticipants !== allParticipants ||
+    stage.limit !== limit ||
+    stage.focusedId !== focusedId
+  )
+    setStage(nextStage(roster));
+  const participants = roster.ids.flatMap((id) => {
     const participant = allParticipants.find((item) => item.id === id);
     return participant ? [participant] : [];
   });
@@ -210,13 +217,9 @@ export function MeetingStage({
   const participantIds = participants.map((participant) => participant.id).join(",");
   const sharing = !!screenShare;
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
+  if (!participantIds && visibleIds.length) setVisibleIds([]);
   useEffect(() => {
-    if (!participantIds) {
-      // oxlint-disable-next-line react/set-state-in-effect -- Clear observations when there are no DOM targets left to report exits.
-      setVisibleIds([]);
-      return;
-    }
-    if (!viewport || !onVisibleParticipantsChange) return;
+    if (!viewport || !participantIds || !onVisibleParticipantsChange) return;
     const visible = new Map<Element, string>();
     const observer = new IntersectionObserver(
       (entries) => {
@@ -256,6 +259,7 @@ export function MeetingStage({
     }
   }
   const qualityPairs = visibleIds
+    .filter((id) => roster.ids.includes(id))
     .map((id) => `${id}:${cameraQuality(id, focused?.id ?? null, sharing, layout.tileWidth)}`)
     .join(",");
   useEffect(() => {
@@ -264,7 +268,7 @@ export function MeetingStage({
       const [id, quality] = pair.split(":");
       if (id && (quality === "high" || quality === "low")) qualities[id] = quality;
     }
-    onVisibleParticipantsChange?.(Object.keys(qualities), qualities);
+    onVisibleParticipantsChange?.(qualities);
   }, [qualityPairs, onVisibleParticipantsChange]);
   if (participants.length === 0)
     return <ContentNotice icon={Users} title="Connecting to the meeting" />;
@@ -289,23 +293,16 @@ export function MeetingStage({
               role={focused && !screenShare ? "group" : undefined}
               aria-label={focused && !screenShare ? participantDescription(focused) : undefined}
               className={cn(
-                "group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border",
+                "group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+                !screenShare && "rounded-lg border",
                 !screenShare && focused?.speaking && "border-primary ring-1 ring-primary",
               )}
             >
               {screenShare ? (
-                <>
-                  <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex">
-                    <p className={tilePill}>
-                      {screenShare.name === "You"
-                        ? "You are sharing"
-                        : `${screenShare.name} is sharing`}
-                    </p>
-                  </div>
-                  <div className="min-h-0 flex-1 overflow-hidden bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-contain">
-                    {screenShare.content}
-                  </div>
-                </>
+                <MeetingScreenShares
+                  shares={screenShares!}
+                  onVisibleSharesChange={onVisibleSharesChange}
+                />
               ) : (
                 focused && (
                   <>

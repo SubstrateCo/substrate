@@ -1,7 +1,5 @@
 import type { ParticleKind } from "../motion/pose.ts";
 
-export const FRAGMENT_SLOTS = [0, 1, 2] as const;
-
 export const LAYERS = {
   outlineWidth: 1.2,
   particleStrokeWidth: 1.6,

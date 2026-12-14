@@ -6,8 +6,8 @@ import {
 } from "@substrate/contracts/interfaces/runtime";
 import { isPublicAddress as isPublicLiteral } from "@substrate/contracts/urls/public-address";
 
-import { lookup, type LookupAddress } from "node:dns";
-import { request } from "node:https";
+import dns, { type LookupAddress } from "node:dns";
+import https from "node:https";
 import type { LookupFunction } from "node:net";
 
 /** Addresses an interface script must never reach: this machine, its networks and reserved ranges. */
@@ -16,9 +16,9 @@ export function isPublicAddress(address: string) {
   return isPublicLiteral(mapped ?? address);
 }
 
-/** Resolves a host and refuses it when any of its addresses is private, at connection time. */
+/** Connection-time DNS guard against private-network access. */
 const publicLookup: LookupFunction = (hostname, options, callback) => {
-  lookup(hostname, { ...options, all: true }, (error, addresses: LookupAddress[]) => {
+  dns.lookup(hostname, { ...options, all: true }, (error, addresses: LookupAddress[]) => {
     if (error) return callback(error, "", 0);
     if (!addresses.length || addresses.some((entry) => !isPublicAddress(entry.address)))
       return callback(
@@ -34,11 +34,7 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
-/**
- * Makes an interface script's web request from the main process. The host must be listed by
- * the interface, the address must be public, redirects are returned rather than followed, and
- * the body is capped.
- */
+/** Main-process HTTPS fetch restricted to the interface's public network hosts. */
 export function interfaceWebFetch(
   hosts: readonly string[],
   input: InterfaceFetchRequest,
@@ -47,7 +43,7 @@ export function interfaceWebFetch(
   if (url.protocol !== "https:" || !hostAllowed(hosts, url.hostname))
     return Promise.reject(new Error(`${url.hostname} is not in this interface's network hosts.`));
   return new Promise((resolve, reject) => {
-    const outgoing = request(
+    const outgoing = https.request(
       url,
       {
         method: input.method,

@@ -128,12 +128,17 @@ test("message attachments: files send without text, persist and download; removi
     await visit(sender, channel.id);
     const zone = page.getByRole("region", { name: "Message attachments", exact: true });
     const input = zone.getByLabel("Choose attachment files");
-    await input.setInputFiles({
-      name: "too-large.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+    await input.evaluate((element: HTMLInputElement) => {
+      const files = new DataTransfer();
+      const file = new File(["x"], "too-large.txt");
+      Object.defineProperty(file, "size", { value: 100 * 1024 ** 2 + 1 });
+      files.items.add(file);
+      element.files = files.files;
+      element.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await expect(zone.getByRole("alert")).toHaveText("Choose files between 1 byte and 5 MiB each.");
+    await expect(zone.getByRole("alert")).toHaveText(
+      "Choose files between 1 byte and 100 MiB each.",
+    );
     await expect(zone.getByRole("list", { name: "Selected attachments" })).toHaveCount(0);
     await zone.getByRole("textbox").fill("Keep this message while the upload retries.");
     await page.route("**/api/v1/files/uploads", (route) => route.abort(), { times: 1 });

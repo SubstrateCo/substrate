@@ -1,3 +1,4 @@
+import { numberValueFormats } from "../formatting.ts";
 import { recordTypesWith } from "../records/registry.ts";
 import { z } from "zod";
 
@@ -26,7 +27,7 @@ export const chartColors = [
   "chart-6",
 ] as const;
 const chartColor = z.enum(chartColors);
-const valueFormat = z.enum(["number", "currency", "percent"]);
+const valueFormat = z.enum(numberValueFormats);
 const currency = z.string().length(3);
 const dataRows = z.array(z.record(z.string(), z.json())).max(500);
 const fieldKey = z.string().min(1).max(100);

@@ -13,8 +13,9 @@ export function createDiagnosticLog(path: string, now = () => Date.now()) {
   return (event: string, fields: DiagnosticFields = {}) => {
     try {
       // A first launch writes before Electron creates the profile folder.
-      mkdirSync(dirname(path), { recursive: true });
-      if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) > maxBytes) {
+      const file = statSync(path, { throwIfNoEntry: false });
+      if (!file) mkdirSync(dirname(path), { recursive: true });
+      else if (file.size > maxBytes) {
         const lines = readFileSync(path, "utf8").split("\n");
         writeFileSync(path, lines.slice(Math.floor(lines.length / 2)).join("\n"));
       }

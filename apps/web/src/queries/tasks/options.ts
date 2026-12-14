@@ -7,6 +7,7 @@ import {
   getProjectTasks,
   getTask,
   getTaskLocation,
+  getTaskInspector,
   listProjects,
 } from "@/api/tasks/requests";
 
@@ -24,6 +25,14 @@ export const archivedProjectsQueryOptions = (organizationId: string) =>
       listProjects({ data: { organizationId, archived: "archived" }, signal }),
     retry: false,
   });
+export function taskNeedsLocation(
+  taskId: string | undefined,
+  projectId: string | undefined,
+  tasks: readonly { entityId: string }[] | undefined,
+) {
+  return !!taskId && (!projectId || !tasks?.some((task) => task.entityId === taskId));
+}
+
 export const taskLocationQueryOptions = (organizationId: string, taskEntityId?: string) =>
   queryOptions({
     queryKey: queryKeys.taskLocation(organizationId, taskEntityId ?? ""),
@@ -36,6 +45,17 @@ export const taskQueryOptions = (organizationId: string, taskEntityId: string) =
   queryOptions({
     queryKey: queryKeys.task(organizationId, taskEntityId),
     queryFn: ({ signal }) => getTask({ data: { organizationId, taskEntityId }, signal }),
+    retry: false,
+  });
+export const taskInspectorOptions = (
+  organizationId: string,
+  projectEntityId: string,
+  taskEntityId: string,
+) =>
+  queryOptions({
+    queryKey: queryKeys.taskInspector(organizationId, projectEntityId, taskEntityId),
+    queryFn: ({ signal }) =>
+      getTaskInspector({ data: { organizationId, projectEntityId, taskEntityId }, signal }),
     retry: false,
   });
 /** The project's archived tasks, a page at a time, for the Archived tab. */

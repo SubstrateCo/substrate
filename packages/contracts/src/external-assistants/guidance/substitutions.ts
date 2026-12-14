@@ -22,19 +22,14 @@ const ownerItem = "for an open inbox item from your owner, passed as itemId";
  */
 const interactiveTurnsOnly: readonly ExternalSubstitution[] = [
   {
-    source: "substrate-tasks",
-    find: "- In an interactive turn, post in it with",
-    replace: "- Post in it with",
-  },
-  {
     source: "substrate-crm",
     find: " These run only in interactive turns.",
     replace: ` These run only ${ownerItem}.`,
   },
   {
     source: "substrate-records",
-    find: "- Sharing runs at once, but only in an interactive turn.",
-    replace: `- Sharing runs at once, but only ${ownerItem}.`,
+    find: "- Grant only the access your owner requested.",
+    replace: `- Sharing runs at once, but only ${ownerItem}. Grant only the access your owner requested.`,
   },
   {
     source: "substrate-messaging",
@@ -58,8 +53,8 @@ const interactiveTurnsOnly: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-tables",
-    find: "Sharing runs at once, only in an interactive turn, when your owner asks for it.",
-    replace: `Sharing runs at once, only ${ownerItem}, when your owner asks for it.`,
+    find: "Sharing and deletion require owner approval.",
+    replace: `Sharing runs at once, only ${ownerItem}. Deletion waits for owner approval.`,
   },
 ];
 
@@ -72,19 +67,9 @@ const backgroundTurns: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-records",
-    find: "## Background turns\n\nIn background turns, read and prepare recommendations. Do not change records unless the routine asks for it: a change runs at once, and only deletions wait for your owner's approval. Otherwise send a plain reply with your recommendation, without ask, then end the turn.\n\n",
+    find: "## Background turns\n\nRecommend changes outside the saved instructions instead of making them. Omit ask and topLevel. Unless your owner specified otherwise, confirm a request or follow-up from a watched conversation once in its triggering thread using reply.to with conversationId and root threadId. Send background reports to the saved destination without reply.to.",
     replace:
-      "## Subscription items\n\nFor a subscription item, read and prepare recommendations. Do not change records unless the subscription's instructions ask for it: a change runs at once, and only deletions wait for your owner's approval. Otherwise send a plain reply with your recommendation, without ask, then end the item.\n\n",
-  },
-  {
-    source: "substrate-contacts",
-    find: "source messages, links and background turns follow",
-    replace: "source messages, links and subscription items follow",
-  },
-  {
-    source: "substrate-crm",
-    find: "source messages, links and background turns follow",
-    replace: "source messages, links and subscription items follow",
+      "## Subscription items\n\nRecommend changes outside the subscription's instructions instead of making them. Unless your owner specified otherwise, answer a request or follow-up once in its triggering thread using reply.to with conversationId and root threadId. Pass itemId and expectedRevision to handle the item.",
   },
 ];
 
@@ -158,8 +143,13 @@ const deniedTools: readonly ExternalSubstitution[] = [
 const items: readonly ExternalSubstitution[] = [
   {
     source: "apps",
-    find: "installs a substrate-* skill with its detailed workflow:",
-    replace: "has a substrate-* skill with its detailed workflow. Load it with get_skill:",
+    find: "Enabled apps (workflows: substrate-* skills):",
+    replace: "Enabled apps (load substrate-* skills with get_skill for workflows):",
+  },
+  {
+    source: "substrate-records",
+    find: "APPROVAL_PENDING means proposed, not done;",
+    replace: "Status approval_pending means proposed, not done;",
   },
   {
     source: "substrate-records",
@@ -169,19 +159,29 @@ const items: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-messaging",
-    find: "- Without a target, `reply` answers in the turn's thread; in a DM, in the thread of your owner's latest message.",
+    find: "- In interactive turns, `reply` without a target answers in the turn's thread; in a DM, in the thread of your owner's latest message.",
     replace: "- With `itemId` and without `to`, `reply` answers in the item's thread.",
   },
   {
     source: "substrate-messaging",
-    find: "- A background turn without a thread, such as a routine run, posts its first reply at the top level without `topLevel`, and its later replies under it. Subscription reports stay in one thread.\n",
+    find: "- Background summaries and alerts use the saved destination. Omit `to` and `topLevel`. The first report starts a thread if needed; later subscription reports share it.\n",
     replace:
-      "- An item without a thread of its own, such as a subscription item, needs `to`. With `itemId` too, the reply also marks the item handled.\n",
+      "- An item without a thread of its own, such as a subscription item, needs `to`. Pass `itemId` and `expectedRevision` to mark a subscription item handled.\n",
   },
   { source: "substrate-messaging", find: "the turn's thread", replace: "the item's thread" },
-  ...["substrate-records", "substrate-contacts", "substrate-tasks", "substrate-crm"].map(
+  ...["substrate-records", "substrate-contacts", "substrate-crm"].map(
     (source): ExternalSubstitution => ({ source, find: "in this turn", replace: "in this item" }),
   ),
+  {
+    source: "substrate-tasks",
+    find: "create the task next turn from the receipt",
+    replace: "create the task from the receipt in the approval_result item",
+  },
+  {
+    source: "substrate-crm",
+    find: "the approval result turn",
+    replace: "the approval_result item",
+  },
   {
     source: "substrate-records",
     find: "a full extra turn",

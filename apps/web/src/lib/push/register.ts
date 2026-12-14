@@ -1,31 +1,32 @@
+import { desktopOrigin } from "@substrate/contracts/desktop/links";
+
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
+import { createStoreListeners } from "@/lib/store-listeners";
 
 type WorkerUpdateState = "idle" | "ready" | "updating" | "unavailable";
 let state: WorkerUpdateState = "idle";
 let registration: ServiceWorkerRegistration | undefined;
 let checking: Promise<void> | undefined;
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createStoreListeners();
 const publish = (next: WorkerUpdateState) => {
   state = next;
-  listeners.forEach((listener) => listener());
+  notify();
 };
 export const browserUpdates = {
   getSnapshot: () => state,
-  subscribe: (listener: () => void) => {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  },
+  subscribe,
 };
 
 /** Never activate or reload a waiting update without the person's consent. */
 export function registerServiceWorker() {
+  // Meeting windows have no auth bridge, but still load the bundled desktop origin.
+  if (typeof location !== "undefined" && location.origin === desktopOrigin) return;
   if (!("serviceWorker" in navigator)) return;
   void navigator.serviceWorker
     .register("/sw.js", { updateViaCache: "none" })
     .then((worker) => {
       registration = worker;
+      worker.active?.postMessage({ type: "ROTATE_BUILDS", build: __SUBSTRATE_BUILD__ });
       const waiting = () => {
         if (worker.waiting && navigator.serviceWorker.controller) publish("ready");
       };

@@ -174,7 +174,6 @@ test("the workspace summary reads the filtered interactions in one statement", a
     recordedMinutes: 75,
     published: 0,
   });
-  // Kinds of one day come in no set order.
   const byDayAndKind = measured.result.activity.toSorted((left, right) =>
     `${left.day} ${left.kind}`.localeCompare(`${right.day} ${right.kind}`),
   );

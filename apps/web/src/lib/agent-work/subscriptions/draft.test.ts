@@ -8,6 +8,41 @@ import {
 } from "./draft";
 import { expect, test } from "bun:test";
 
+test("a task status survives edits and clearing it sends an explicit null", () => {
+  const current = subscription({ standing: true, groups: ["progress"], taskStatus: "completed" });
+  const draft = subscriptionDraft(current);
+  expect(subscriptionDraftErrors(draft, current)).toEqual({});
+  expect(subscriptionCreateFields(draft)).toMatchObject({
+    taskStatus: "completed",
+    events: ["progress"],
+  });
+  expect(subscriptionChanges(current, { ...draft, instructions: "Report completion." })).toEqual({
+    instructions: "Report completion.",
+  });
+  expect(subscriptionChanges(current, { ...draft, taskStatus: null })).toEqual({
+    taskStatus: null,
+  });
+  expect(
+    subscriptionDraftErrors({ ...draft, events: ["progress", "comments"] }, current),
+  ).toHaveProperty("events");
+});
+
+test("content filters persist as sets without revising an unchanged brief", () => {
+  const current = subscription({
+    groups: ["content"],
+    standing: true,
+    changedFields: ["title", "priority"],
+  });
+  const draft = subscriptionDraft(current);
+  expect(subscriptionCreateFields(draft)).toMatchObject({ changedFields: ["title", "priority"] });
+  expect(subscriptionChanges(current, { ...draft, changedFields: ["priority", "title"] })).toEqual(
+    {},
+  );
+  expect(subscriptionChanges(current, { ...draft, changedFields: [] })).toEqual({
+    changedFields: [],
+  });
+});
+
 test("a new subscription must name its target, its events and its instructions", () => {
   const blank = blankSubscriptionDraft();
   expect(subscriptionDraftErrors({ ...blank, events: [] })).toEqual({
@@ -22,7 +57,7 @@ test("a new subscription must name its target, its events and its instructions",
 
 test("an edit keeps its target, and unchanged empty instructions don't block it", () => {
   const builtIn = subscription({ scope: "responsible", scopeRecord: null, instructions: "" });
-  const draft = { ...subscriptionDraft(builtIn), includeAgents: true };
+  const draft = { ...subscriptionDraft(builtIn), allowReport: false };
   expect(subscriptionDraftErrors(draft, builtIn)).toEqual({});
   const cleared = subscription();
   expect(
@@ -45,14 +80,12 @@ test("the create request names a record or the record types, never both", () => 
     recordId: "task",
     events: ["progress", "comments"],
     instructions: "Watch it",
-    includeAgents: false,
   });
   expect(subscriptionCreateFields({ ...draft, scope: "type" })).toEqual({
     scope: "type",
     recordTypes: ["deal"],
     events: ["progress", "comments"],
     instructions: "Watch it",
-    includeAgents: false,
   });
 });
 
@@ -72,7 +105,6 @@ test("a conversation subscription names its conversation and never sends event k
     scope: "conversation",
     conversationId: "c1",
     instructions: "Answer",
-    includeAgents: false,
   });
   const current = subscription({
     scope: "conversation",
@@ -84,9 +116,8 @@ test("a conversation subscription names its conversation and never sends event k
     subscriptionChanges(current, {
       ...subscriptionDraft(current),
       events: [],
-      includeAgents: true,
     }),
-  ).toEqual({ includeAgents: true });
+  ).toEqual({});
 });
 
 test("an update sends only what the owner changed", () => {
@@ -99,10 +130,9 @@ test("an update sends only what the owner changed", () => {
   expect(
     subscriptionChanges(current, {
       ...unchanged,
-      includeAgents: true,
       instructions: "Post a summary. ",
     }),
-  ).toEqual({ includeAgents: true, instructions: "Post a summary." });
+  ).toEqual({ instructions: "Post a summary." });
 });
 
 test("a thread filter survives other edits and can be cleared without changing event kinds", () => {

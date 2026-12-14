@@ -39,6 +39,7 @@ function fixture() {
   const proxy = createMcpApiProxy({
     backend: "https://api.example.com",
     isActive: () => active,
+    onResult: () => {},
     fetchAPI: async (url, init) => {
       requests.push({ url, init });
       // SAFETY: the proxy sends the parsed WorkspaceApiRequest as the body.
@@ -119,6 +120,7 @@ test("an answer that is not a server result names its HTTP status", async () => 
     backend: "https://api.example.com",
     isActive: () => true,
     fetchAPI: async () => new Response("<html>Bad gateway</html>", { status: 502 }),
+    onResult: () => {},
   });
   await rejects(proxy(projects), {
     message: "Workspace API answered HTTP 502 without a result.",
@@ -301,4 +303,27 @@ test("the explicit result sink receives the verified request and its result befo
   });
   expect(await proxy(createProject)).toEqual(result);
   expect(received).toEqual([{ request: createProject, result }]);
+});
+
+test("a completed mutation with an unrecordable result forbids retry instead of claiming success", async () => {
+  let calls = 0;
+  const proxy = createMcpApiProxy({
+    backend: "https://api.example.com",
+    isActive: () => true,
+    fetchAPI: async () => {
+      calls++;
+      return Response.json({ success: true, data: { id: "task" } });
+    },
+    onResult: () => {
+      throw new Error("Runtime unavailable.");
+    },
+  });
+  expect(await proxy(createProject)).toEqual({
+    success: false,
+    error: {
+      code: "RESULT_UNAVAILABLE",
+      message: "The server answered, but its result could not be recorded. Do not retry this call.",
+    },
+  });
+  expect(calls).toBe(1);
 });

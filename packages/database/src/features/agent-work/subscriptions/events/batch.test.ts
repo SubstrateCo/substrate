@@ -1,8 +1,13 @@
-import { subscriptionLimits, subscriptionTiming } from "@substrate/contracts/agent-work";
+import {
+  subscriptionLimits,
+  subscriptionTiming,
+  type RecordSubscriptionScope,
+} from "@substrate/contracts/agent-work";
 
 import { agentTurns } from "../../../../schema";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { startTurn } from "../../host/lifecycle/lifecycle";
 import type { SubscriptionRow } from "../subscriptions";
 import { admitSubscriptionMatches } from "./match";
 import { expect, test } from "bun:test";
@@ -12,7 +17,7 @@ const f = setupDatabase();
 const ms = (date: Date) => date.getTime();
 const at = (time: number) => new Date(time);
 
-async function watching(scope: "record" | "container") {
+async function watching(scope: RecordSubscriptionScope) {
   const x = await subscriptionFixture(f);
   const subscription = await x.subscribe({
     scope,
@@ -40,6 +45,9 @@ async function watching(scope: "record" | "container") {
   const run = async (now: Date) => {
     const [claimed] = await x.claim({}, now);
     expect(claimed?.session.kind).toBe("subscription");
+    await x.run((db) =>
+      startTurn(db, x.identity, claimed!.turn.id, { attempt: 1, droppedItemIds: [] }, now),
+    );
     await f.db
       .update(agentTurns)
       .set({ status: "completed" })
@@ -65,10 +73,8 @@ test("matched events wait as one item per subscription: debounced, then started 
   const items = await x.items();
   expect(items).toHaveLength(1);
   expect(items[0]!.sourceRef).toMatchObject({ activityIds: [first, second], more: 0 });
-  // The debounce would pass the window, so the item starts when the window ends.
   expect(ms(items[0]!.availableAt)).toBe(ms(start) + subscriptionTiming.batchWindowMs);
 
-  // Past the cap, later events only count.
   const many = Array.from({ length: subscriptionLimits.eventIds }, () => crypto.randomUUID());
   await match(many, later);
   const [capped] = await x.items();
@@ -79,6 +85,9 @@ test("matched events wait as one item per subscription: debounced, then started 
   expect(await x.reload(subscription)).toMatchObject({
     eventsMatched: 2 + subscriptionLimits.eventIds,
   });
+  await match([second, many.at(-1)!], later);
+  expect((await x.reload(subscription)).eventsMatched).toBe(2 + subscriptionLimits.eventIds);
+  expect((await x.items())[0]!.sourceRef).toMatchObject({ more: 2 });
 });
 
 test("an event four minutes after a project subscription's last run starts after the debounce, not ten minutes after that run", async () => {
@@ -111,7 +120,6 @@ test("a subscription runs its burst back to back, then waits one refill without 
   const held = crypto.randomUUID();
   await match([held], at(now + 1_000));
   const [item] = await pending();
-  // The first turn's share of the burst is back one refill after it started.
   const earliestStart = claims[0]! + refillMs.container;
   expect(ms(item!.availableAt)).toBe(earliestStart);
   expect(item!.sourceRef).toMatchObject({ activityIds: [held] });

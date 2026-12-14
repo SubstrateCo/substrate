@@ -1,6 +1,7 @@
 import type { PictureKind } from "@substrate/contracts/files/pictures";
 
 import { SegmentedControl } from "../../forms/segmented-control";
+import type { CropMode } from "./crop-image";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -25,9 +26,9 @@ export function ImageCropControls({
   onReset,
 }: {
   kind: PictureKind;
-  mode: "fit" | "fill";
+  mode: CropMode;
   zoom: number;
-  onModeChange: (mode: "fit" | "fill") => void;
+  onModeChange: (mode: CropMode) => void;
   onZoomChange: (zoom: number) => void;
   onRotate: (degrees: number) => void;
   onReset: () => void;

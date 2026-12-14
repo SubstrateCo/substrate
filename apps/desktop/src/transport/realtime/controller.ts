@@ -4,7 +4,8 @@ import {
   type CompatibilityPolicy,
 } from "@substrate/contracts/compatibility";
 import { desktopOrigin } from "@substrate/contracts/desktop/links";
-import { createRealtimeConnection, type RealtimeUpdate } from "@substrate/contracts/realtime";
+import type { RealtimeUpdate } from "@substrate/contracts/realtime";
+import { createRealtimeConnection } from "@substrate/realtime-client";
 
 import type { ClientRequest, IncomingMessage } from "node:http";
 import WebSocket from "ws";
@@ -64,7 +65,6 @@ export function createRealtimeController({
           return;
         }
         if (response.statusCode === 409) {
-          // No body parsing: only an authoritative policy recheck can unblock this client.
           onHandshakeIncompatible?.();
           if (isCurrent()) connection.disconnect();
           socket.terminate();

@@ -19,7 +19,7 @@ fn at(p: (f32, f32)) -> (f32, f32) {
 
 // Fixed points of the Messages page (window coordinates, from the wireframe).
 const DRAFT: (f32, f32) = (330.0, 598.0);
-const APPROVE: (f32, f32) = (383.0, 523.0);
+const APPROVE: (f32, f32) = (383.0, 527.0);
 const REST: (f32, f32) = (640.0, 250.0);
 
 const MESSAGES: usize = 17;
@@ -80,7 +80,7 @@ pub fn story() -> Vec<messages::Message> {
         // 15: the mirror of the 5:01 mail in the first telling.
         Message::agent("4:12 PM", vec![chip(ChipKind::Company, CLIENT_TALK), text(" signed for 120 seats. I moved "), chip(ChipKind::Deal, CLIENT_TALK), text(" to Won.")]).by(AGENT_SALES),
         // 16
-        Message::agent("6:01 PM", vec![text("Today: 6 requests answered, 1 needed you, "), text(client), text(" signed. Nothing is waiting. Go to dinner.")]).by(AGENT_OPS),
+        Message::agent("6:01 PM", vec![text("All six requests are done. "), text(client), text(" signed. Nothing left to review.")]).by(AGENT_OPS),
     ]
 }
 
@@ -179,7 +179,6 @@ fn write_script() -> Act2 {
     arrivals[5] = asked + 2.0;
     b.t = asked + 2.0;
     b.cue("proposal");
-    b.look(at((520.0, 470.0)), 1.16, 1.4);
     // Nothing moves. The decision is the owner's.
     b.wait(1.5);
     b.hurry = 0.5;
@@ -193,7 +192,6 @@ fn write_script() -> Act2 {
     sheets.push(SheetSpan { kind: SheetKind::Email, start: asked + 0.5, end: click + 2.4 });
     pending[6] = click + 0.5;
     arrivals[6] = click + 1.4;
-    b.look((960.0, 540.0), 1.0, 1.0);
     b.move_to(at(REST), CursorKind::Arrow);
     b.t = click + 2.8;
     time(&b, &mut clock, 11, 58);
@@ -203,7 +201,6 @@ fn write_script() -> Act2 {
     time(&b, &mut clock, 13, 15);
     arrivals[7] = b.t;
     b.wait(0.9);
-    b.look(at((560.0, 540.0)), 1.2, 0.6);
     b.click_at(at(DRAFT), CursorKind::Text);
     b.pause(0.2);
     let joke_start = b.t;
@@ -212,7 +209,6 @@ fn write_script() -> Act2 {
     b.enter();
     let joke = (joke_start, b.t);
     arrivals[8] = b.t;
-    b.look((960.0, 540.0), 1.0, 0.8);
     b.move_to(at(REST), CursorKind::Arrow);
     arrivals[9] = b.t + 0.5;
     arrivals[10] = b.t + 1.1;
@@ -235,6 +231,7 @@ fn write_script() -> Act2 {
     b.wait(0.2);
     time(&b, &mut clock, 16, 12);
     notices.push(Notice { at: b.t, kind: ToastKind::MailGood, title: "Dale Whitfield", text: "Signed. Send over the contract." });
+    b.sound(Sound::Chime);
     touches.push((b.t, App::Mail));
     touches.push((b.t + 0.7, App::Crm));
     arrivals[15] = b.t + 0.8;
@@ -242,15 +239,14 @@ fn write_script() -> Act2 {
     b.wait(2.5);
     time(&b, &mut clock, 16, 14);
 
-    // ---- 6:00. The same reminder. This time the owner goes.
+    // ---- End of day. The agent summarizes the work.
     b.wait(0.25);
     time(&b, &mut clock, 18, 0);
-    notices.push(Notice { at: b.t, kind: ToastKind::Reminder, title: "Dinner, 6:30", text: "Starts in 30 minutes" });
     b.wait(1.0);
     b.move_to((2010.0, 150.0), CursorKind::Arrow);
-    b.cue("left");
     time(&b, &mut clock, 18, 1);
     arrivals[16] = b.t + 0.4;
+    b.sound_at(arrivals[16], Sound::Bell);
     b.wait(2.9);
 
     // A new message from a teammate has its own sound here: one soft tone.
@@ -322,11 +318,15 @@ impl Act2 {
                 // A reply that replaces the "Working" row is already in place: it only streams.
                 message.enter = if had_pending { 1.0 } else { kit::span(t, arrive, arrive + 0.45) };
                 match &mut message.kind {
-                    MessageKind::Agent { reveal, .. } => *reveal = kit::span(t, arrive, arrive + 0.9),
+                    MessageKind::Agent { reveal, .. } => {
+                        *reveal = kit::span(t, arrive, arrive + 0.9);
+                        message.highlight = kit::smooth(t, arrive, arrive + 0.45) * (1.0 - kit::smooth(t, arrive + 1.2, arrive + 2.6));
+                    }
                     MessageKind::Person { who, .. } if who.name != cast::YOU.name => {
                         message.highlight = 1.0 - kit::smooth(t, arrive + 0.8, arrive + 2.0);
                     }
                     MessageKind::Proposal { state, approve_hover, approve_press, fold, .. } => {
+                        message.enter = kit::span(t, arrive, arrive + 0.65);
                         *approve_hover = s.after("approve_hover", t);
                         *approve_press = s.ramp("approve", t, 0.0, 0.3);
                         if s.after("approve", t) {
@@ -394,6 +394,7 @@ impl Act2 {
             typing_show: typing.map_or(0.0, |(_, show)| show),
             unread: Vec::new(),
             sheet_w,
+            beside_sheet: 7,
         }
     }
 
@@ -413,7 +414,7 @@ impl Act2 {
                     deal_state: agents::WorkState::Hidden,
                     find_state: agents::WorkState::Hidden,
                     progress: run * (agents::ENTRIES as f32 - 1.0),
-                    elapsed_s: 1 + (local * 20.0) as u32,
+                    elapsed_s: 1 + ((t - self.pending[1]) * 12.0) as u32,
                     pulse: (t * 1.1).fract(),
                     ..agents::View::story()
                 };
@@ -461,23 +462,33 @@ impl Act2 {
             .filter(|(_, glow)| *glow > 0.01)
             .collect();
 
-        let (cx, cy, zoom) = s.camera(t);
         let (x, y, kind, press) = s.cursor(t);
-        let half = (960.0 / zoom, 540.0 / zoom);
-        let (cx, cy) = (cx.clamp(half.0, 1920.0 - half.0), cy.clamp(half.1, 1080.0 - half.1));
-        // Once the owner has left, the window rests.
-        let rest = s.ramp("left", t, 0.3, 1.2);
+        // Keep the desktop anchored. Draw attention to the decision and
+        // the closing message without panning away from the linked record.
+        let decision = kit::smooth(t, self.arrivals[5] + 0.4, self.arrivals[5] + 1.0)
+            * (1.0 - kit::smooth(t, s.at("approve"), s.at("approve") + 0.3));
+        let summary = kit::smooth(t, self.arrivals[16], self.arrivals[16] + 0.65);
+        let focus = decision + summary;
+        let spotlight = if focus > 0.0 {
+            messages::message_rect(ctx, &view, if decision > 0.0 { 5 } else { 16 }).map(|(x, y, w, h)| {
+                let path = format!("M0 0H1200V675H0Z M{x} {y}h{w}v{h}h{}Z", -w);
+                fframes::svgr!(<path d={path} fill-rule="evenodd" fill="#03091a" opacity={focus * 0.58} />)
+            })
+        } else { None };
+        let active = view.messages.iter().find_map(|m| match m.kind {
+            MessageKind::AgentPending { .. } | MessageKind::Proposal { state: ProposalState::Pending, .. } => Some(m.agent),
+            MessageKind::Agent { reveal, .. } if reveal < 1.0 => Some(m.agent),
+            _ => None,
+        });
 
         fframes::svgr!(<g>
-            <g transform={format!("translate({} {}) scale({zoom})", 960.0 - cx * zoom, 540.0 - cy * zoom)}>
-                <g transform={format!("scale({S})")}>
-                    {shell::frame(ctx, &shell_state)}
-                    {messages::page(ctx, &view)}
-                    {sheet}
-                </g>
-                {desktop::cursor(x, y, kind, press)}
+            <g transform={format!("scale({S})")}>
+                {shell::frame_with_activity(ctx, &shell_state, active)}
+                {messages::page(ctx, &view)}
+                {sheet}
+                {spotlight}
             </g>
-            <rect x="0" y="0" width="1920" height="1080" fill="#000000" opacity={rest * 0.22} />
+            {desktop::cursor(x, y, kind, press)}
         </g>)
     }
 
@@ -516,7 +527,7 @@ impl Scene for Act2 {
         fframes::svgr!(<g>
             {self.still(ctx, t)}
             {desktop::toasts(ctx, &self.toasts(t))}
-            {desktop::hud(ctx, self.minutes(t), Mode::Substrate, 1.0, desktop::hud_label(t))}
+            {desktop::hud(ctx, self.minutes(t), Mode::Substrate, 1.0 - kit::smooth(t, self.seconds() - 0.55, self.seconds()), desktop::hud_label(t))}
         </g>)
     }
 }

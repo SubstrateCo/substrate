@@ -1,14 +1,21 @@
-import { useQuery, type QueryKey } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
 import { RecordEditor } from "../changes/record-editor";
-import { sectionLabels, singularLabels, type CrmKind } from "../record-kinds";
+import {
+  dealAmount,
+  outcomeLabel,
+  sectionLabels,
+  singularLabels,
+  type CrmKind,
+} from "../record-kinds";
 import { CrmResourceBoundary } from "../record-resource-state";
 import type { RecordCollectionFilters } from "./record-collection-search";
 import { CrmExport } from "./record-export";
 import { RecordList, type CrmListRow } from "./record-list";
+import type { getBoardDeals } from "@/api/crm/requests";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
@@ -32,10 +39,9 @@ import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { directoryLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { companiesOptions, contactsOptions } from "@/queries/contacts/options";
-import { dealsOptions, pipelineDealsOptions, crmSettingsOptions } from "@/queries/crm/options";
+import { crmSettingsOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
-import { keepPageWhileTurning } from "@/queries/pagination/page-turn";
+import { collectionOptions } from "@/queries/records/collection";
 import { useRecordMutation } from "@/queries/records/mutations";
 import { Archive, Plus } from "lucide-react";
 
@@ -55,94 +61,10 @@ const recordFilterFields: FilterField<RecordFilterFieldId>[] = [
 ];
 
 export type RecordPipelineProps = {
-  stages: ReturnType<typeof useCollectionQueries>["stages"];
-  board: ReturnType<typeof useCollectionQueries>["boardDeals"]["data"];
+  stages: ReturnType<typeof useActiveStages>["stages"];
+  board: Awaited<ReturnType<typeof getBoardDeals>>;
   onCreate?: () => void;
 };
-
-function useCollectionQueries({
-  organizationId,
-  kind,
-  search: { query: search, pending },
-  archived,
-  afterEntityId,
-  board,
-}: {
-  organizationId: string;
-  kind: CrmKind;
-  search: ReturnType<typeof useSearchDebounce>;
-  archived: boolean;
-  afterEntityId: string | undefined;
-  board: boolean;
-}) {
-  const scopedFilters = (section: CrmKind) =>
-    kind === section
-      ? ([search, archived, afterEntityId] as const)
-      : (["", false, undefined] as const);
-  const paged = <T extends { queryKey: QueryKey }>(options: T) => ({
-    ...options,
-    placeholderData: keepPageWhileTurning(options.queryKey),
-  });
-  const companies = useQuery({
-    ...paged(companiesOptions(organizationId, ...scopedFilters("companies"))),
-    enabled: !pending && kind === "companies",
-  });
-  const contacts = useQuery({
-    ...paged(contactsOptions(organizationId, ...scopedFilters("contacts"))),
-    enabled: !pending && kind === "contacts",
-  });
-  const deals = useQuery({
-    ...paged(dealsOptions(organizationId, search, archived, afterEntityId)),
-    enabled: kind === "deals" && !pending && !board,
-  });
-  const boardDeals = useQuery({
-    ...pipelineDealsOptions(organizationId, search),
-    enabled: kind === "deals" && !pending && board,
-  });
-  const { pipeline, stages } = useActiveStages(organizationId, kind === "deals");
-  const settings = useQuery({ ...crmSettingsOptions(organizationId), enabled: kind === "deals" });
-  return { companies, contacts, deals, boardDeals, pipeline, stages, settings };
-}
-
-function collectionRecords(
-  kind: CrmKind,
-  {
-    companies,
-    contacts,
-    deals,
-    pipeline,
-    stages,
-    settings,
-  }: ReturnType<typeof useCollectionQueries>,
-) {
-  const companyState = resourceState(companies);
-  const contactState = resourceState(contacts);
-  const dealState = resourceState(deals);
-  const companyRows = (companyState.data ?? []).map((row) => ({
-    entityId: row.entityId,
-    name: row.name,
-    description: row.domain,
-  }));
-  const contactRows = (contactState.data ?? []).map(({ contact: row }) => ({
-    entityId: row.entityId,
-    name: row.displayName,
-    description: row.notes,
-  }));
-  const dealRows = (dealState.data ?? []).map((row) => ({
-    ...row,
-    name: row.title,
-    stageName: stages.find((stage) => stage.id === row.stageId)?.name,
-  }));
-  return {
-    query: { companies, contacts, deals }[kind],
-    state: { companies: companyState, contacts: contactState, deals: dealState }[kind],
-    rows: { companies: companyRows, contacts: contactRows, deals: dealRows }[kind],
-    stages,
-    canCreate:
-      kind !== "deals" ||
-      (!pipeline.isPending && !pipeline.error && !settings.isPending && !settings.error),
-  };
-}
 
 export function RecordCollection({
   kind,
@@ -160,81 +82,73 @@ export function RecordCollection({
   const mobile = useMediaQuery("(max-width: 767px)");
   const sectionActions = useMobileSectionActions();
   const { organizationId } = useWorkspaceScope();
-  const searchDebounce = useSearchDebounce(
-    search,
-    JSON.stringify([organizationId, kind, archived]),
-  );
-  const debounced = {
-    ...searchDebounce,
-    pending: searchDebounce.pending && (kind !== "deals" || search !== ""),
-  };
+  const debounced = useSearchDebounce(search, JSON.stringify([organizationId, kind, archived]));
   const [creating, setCreating] = useState(false);
   const pages = useCursorPages<string>();
   const navigate = useNavigate();
   const mutation = useRecordMutation(organizationId, kind);
   const showPipeline = !!renderPipeline && kind === "deals" && view === "pipeline" && !archived;
-  const queries = useCollectionQueries({
-    organizationId,
-    kind,
-    search: debounced,
-    archived,
-    afterEntityId: pages.cursor,
-    board: showPipeline,
+  const query = useQuery({
+    ...collectionOptions(
+      organizationId,
+      showPipeline ? "pipeline" : kind,
+      debounced.query,
+      archived,
+      pages.cursor,
+    ),
+    enabled: !debounced.pending || (kind === "deals" && search === ""),
   });
-  const records = collectionRecords(kind, queries);
-  const boardState = resourceState(queries.boardDeals);
+  const { pipeline, stages } = useActiveStages(organizationId, kind === "deals");
+  const settings = useQuery({ ...crmSettingsOptions(organizationId), enabled: kind === "deals" });
+  const needed = kind === "deals" ? [pipeline, settings] : [];
+  const pending = needed.some((dependency) => dependency.isPending);
+  const error = needed.find((dependency) => dependency.error)?.error;
+  const state = resourceState({
+    data: pending ? undefined : query.data,
+    error: query.error ?? error,
+  });
+  const board = Array.isArray(state.data) ? undefined : state.data;
+  const rows: CrmListRow[] = Array.isArray(state.data)
+    ? state.data.map((row) => {
+        if ("contact" in row) {
+          const { entityId, displayName, notes } = row.contact;
+          return { entityId, name: displayName, description: notes };
+        }
+        if ("domain" in row)
+          return { entityId: row.entityId, name: row.name, description: row.domain };
+        return {
+          entityId: row.entityId,
+          name: row.title,
+          description:
+            row.outcome === "open"
+              ? (stages.find((stage) => stage.id === row.stageId)?.name ?? "Open")
+              : outcomeLabel(row.outcome),
+          amount: row.amount == null ? "" : dealAmount(row.amount, row.currency ?? null),
+        };
+      })
+    : [];
   const startCreating = () => {
     mutation.reset();
     setCreating(true);
   };
   const filtered = debounced.query !== "" || archived;
-  const onCreate = records.canCreate ? startCreating : undefined;
-  const pagination = collectionPagination(records.rows, pages);
-  const shown = showPipeline
-    ? {
-        query: queries.boardDeals,
-        state: boardState,
-        loading: pipelineLoading,
-        results: renderPipeline({
-          stages: records.stages,
-          board: boardState.data,
-          onCreate: filtered ? undefined : onCreate,
-        }),
-      }
-    : {
-        query: records.query,
-        state: records.state,
-        loading: <RecordList kind={kind} rows={[]} pagination={pagination} loading />,
-        results: (
-          <RecordList
-            kind={kind}
-            rows={records.rows}
-            fetching={records.query.isFetching}
-            pagination={pagination}
-            filtered={filtered}
-            onCreate={onCreate}
-          />
-        ),
-      };
-  const needed = kind === "deals" ? [queries.pipeline, queries.settings] : [];
-  const neededError = needed.find((query) => query.error)?.error ?? null;
+  const onCreate = pending || error ? undefined : startCreating;
+  const pagination = collectionPagination(rows, pages);
   // The unfiltered empty state shows its own create action, so the header leaves its copy out.
-  const loaded =
-    shown.state.status === "ready" &&
-    !shown.query.isPlaceholderData &&
-    needed.every((query) => query.data !== undefined && !query.error);
-  const shownCount = showPipeline ? boardState.data?.deals.length : records.rows.length;
+  const loaded = state.status === "ready" && !query.isPlaceholderData;
+  const shownCount = board?.deals.length ?? rows.length;
   const emptyStateCreates =
     loaded && shownCount === 0 && !filtered && search === "" && pages.pageIndex === 0;
   const actions = (
-    <RecordCollectionActions
-      kind={kind}
-      archived={archived}
-      search={debounced.query}
-      canCreate={records.canCreate}
-      onCreate={startCreating}
-      showCreate={!emptyStateCreates}
-    />
+    <>
+      <CrmExport kind={kind} archived={archived ? "archived" : "active"} search={debounced.query} />
+      {!emptyStateCreates && (
+        <Button size="sm" disabled={!onCreate} onClick={onCreate}>
+          <Plus aria-hidden />
+          New {singularLabels[kind]}
+        </Button>
+      )}
+    </>
   );
   return (
     <PageBody scroll={showPipeline ? "content" : "page"}>
@@ -246,7 +160,7 @@ export function RecordCollection({
           <MobileSectionActions>{actions}</MobileSectionActions>
         </>
       ) : (
-        <RecordCollectionHeader kind={kind} actions={actions} />
+        <PageHeader title={sectionLabels[kind]} actions={actions} />
       )}
       <PageSection>
         <CollectionToolbar
@@ -289,23 +203,39 @@ export function RecordCollection({
         />
         <CrmResourceBoundary
           noun={kind}
-          state={resourceState({
-            data: needed.some((query) => query.isPending) ? undefined : shown.state.data,
-            error: shown.state.error ?? neededError,
-          })}
+          state={state}
           onRetry={() => {
-            void shown.query.refetch();
-            for (const query of needed) void query.refetch();
+            void query.refetch();
+            for (const dependency of needed) void dependency.refetch();
           }}
-          loading={shown.loading}
+          loading={
+            showPipeline ? (
+              pipelineLoading
+            ) : (
+              <RecordList kind={kind} rows={[]} pagination={pagination} loading />
+            )
+          }
         >
-          {() => shown.results}
+          {() =>
+            board && renderPipeline ? (
+              renderPipeline({ stages, board, onCreate: filtered ? undefined : onCreate })
+            ) : (
+              <RecordList
+                kind={kind}
+                rows={rows}
+                fetching={query.isFetching}
+                pagination={pagination}
+                filtered={filtered}
+                onCreate={onCreate}
+              />
+            )
+          }
         </CrmResourceBoundary>
       </PageSection>
       {creating && (
         <RecordEditor
           kind={kind}
-          defaultCurrency={resourceState(queries.settings).data?.defaultCurrency}
+          defaultCurrency={resourceState(settings).data?.defaultCurrency}
           pending={mutation.isPending}
           error={mutation.error}
           onClose={() => setCreating(false)}
@@ -321,38 +251,6 @@ export function RecordCollection({
         />
       )}
     </PageBody>
-  );
-}
-
-function RecordCollectionHeader({ kind, actions }: { kind: CrmKind; actions: ReactNode }) {
-  return <PageHeader title={sectionLabels[kind]} actions={actions} />;
-}
-
-function RecordCollectionActions({
-  kind,
-  archived,
-  search,
-  canCreate,
-  onCreate,
-  showCreate,
-}: {
-  kind: CrmKind;
-  archived: boolean;
-  search: string;
-  canCreate: boolean;
-  onCreate: () => void;
-  showCreate: boolean;
-}) {
-  return (
-    <>
-      <CrmExport kind={kind} archived={archived ? "archived" : "active"} search={search} />
-      {showCreate && (
-        <Button size="sm" disabled={!canCreate} onClick={onCreate}>
-          <Plus aria-hidden />
-          New {singularLabels[kind]}
-        </Button>
-      )}
-    </>
   );
 }
 

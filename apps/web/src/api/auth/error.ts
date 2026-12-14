@@ -27,6 +27,9 @@ export function isAuthInvitationUnavailable(error: AuthError): boolean {
 
 const messages = new Map([
   ["INVALID_EMAIL_OR_PASSWORD", "Invalid email or password."],
+  ["INVALID_PASSWORD", "Your current password is incorrect."],
+  ["PASSWORD_TOO_SHORT", "Use at least 8 characters for your new password."],
+  ["PASSWORD_TOO_LONG", "Use no more than 128 characters for your new password."],
   ["USER_ALREADY_EXISTS", "An account with this email already exists."],
   ["USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL", "An account with this email already exists."],
   ["ORGANIZATION_ALREADY_EXISTS", "This workspace slug is already taken."],

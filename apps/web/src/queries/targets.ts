@@ -1,6 +1,13 @@
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
 
-import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
+import {
+  hashKey,
+  matchQuery,
+  notifyManager,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 
 import type { CachedShows } from "./cached-data";
 import { calendarEventCache } from "./calendar/options";
@@ -25,11 +32,14 @@ export interface QueryTarget {
   mode?: "reset" | "remove";
   withLinks?: true;
   withMessage?: string;
+  withLabel?: string;
   withReactionMessage?: string;
   inConversation?: string;
   /** Narrows `inConversation` to rows of this thread or its root. */
   inThread?: string;
   withId?: string;
+  /** The record ID immediately after a related-context or activity prefix. */
+  recordIds?: ReadonlySet<unknown>;
   /** Row details whose cached parent is this table, including details not loaded yet. */
   inTable?: string;
   /**
@@ -116,7 +126,6 @@ function discussesWork(
   projectId: string,
   matchesTask: ((id: string) => boolean) | undefined,
 ) {
-  // A discussion's record is the work itself, or a record in the project.
   return (
     !loaded(query) ||
     !!cachedShows(query).subjects?.some((subject) =>
@@ -141,7 +150,6 @@ function searchesMessages(query: Query, prefixLength: number) {
 }
 
 function showsReactionMessage(query: Query, messageId: string) {
-  // A pending page can contain messages absent from its previous snapshot.
   if (!loaded(query) || query.state.fetchStatus !== "idle") return true;
   return !!cachedShows(query).messages?.includes(messageId);
 }
@@ -175,10 +183,12 @@ export function queryTargetFilter(
     mode: _mode,
     withLinks,
     withMessage,
+    withLabel,
     withReactionMessage,
     inConversation,
     inThread,
     withId,
+    recordIds,
     inTable,
     withRows,
     linksTo,
@@ -195,9 +205,11 @@ export function queryTargetFilter(
       predicate(query) &&
       (!withLinks || showsLinks(query)) &&
       (!withMessage || queryKeys.messagePageIds(query.queryKey).includes(withMessage)) &&
+      (!withLabel || matchesLabelBatch(query.queryKey, filter.queryKey.length, withLabel)) &&
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
+      (!recordIds || recordIds.has(query.queryKey[filter.queryKey.length])) &&
       (!inTable || !loaded(query) || tableRowCache.read(query)?.tableEntityId === inTable) &&
       (!withRows || showsRows(query, withRows)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
@@ -207,8 +219,13 @@ export function queryTargetFilter(
   };
 }
 
+function matchesLabelBatch(key: QueryKey, index: number, id: string) {
+  const ids = key[index];
+  return !Array.isArray(ids) || ids.includes(id);
+}
+
 export type ChangeDetail = Partial<
-  Pick<Change, "messageId" | "threadId" | "projectId" | "taskIds">
+  Pick<Change, "messageId" | "threadId" | "projectId" | "taskIds" | "taskAspects">
 >;
 
 function historyTargets(
@@ -220,12 +237,20 @@ function historyTargets(
   if (!conversationId || threadId === undefined || (scope !== "messages" && !messageId))
     return [{ queryKey: queryKeys.conversationMessages(organizationId, conversationId) }];
   const timeline = { queryKey: queryKeys.messages(organizationId, conversationId) };
+  const preview = {
+    queryKey: queryKeys.discussionPreview(organizationId, conversationId),
+    withReactionMessage: threadId ?? undefined,
+  };
   if (threadId === null)
     return scope !== "messages" && messageId
-      ? [timeline, { queryKey: queryKeys.messages(organizationId, conversationId, messageId) }]
-      : [timeline];
+      ? [
+          timeline,
+          preview,
+          { queryKey: queryKeys.messages(organizationId, conversationId, messageId) },
+        ]
+      : [timeline, preview];
   const thread = { queryKey: queryKeys.messages(organizationId, conversationId, threadId) };
-  return scope === "messages" ? [thread, timeline] : [thread];
+  return scope === "messages" ? [thread, timeline, preview] : [thread, preview];
 }
 
 /**
@@ -245,6 +270,10 @@ function changedMessageTargets(
   const rootId = threadId ?? messageId;
   return [
     {
+      queryKey: queryKeys.discussionPreview(organizationId, conversationId),
+      withReactionMessage: rootId,
+    },
+    {
       queryKey: queryKeys.conversationMessages(organizationId, conversationId),
       withReactionMessage: messageId,
     },
@@ -258,7 +287,6 @@ function changedMessageTargets(
       inConversation: conversationId,
       inThread: rootId,
     },
-    // A root's context pages may show the replies it deleted.
     messagePagesTarget(organizationId, conversationId, threadId ? messageId : undefined),
     ...(settled
       ? []
@@ -277,6 +305,10 @@ export function reactionTargets(
   { messageId, threadId }: ChangeDetail,
 ): QueryTarget[] {
   return [
+    {
+      queryKey: queryKeys.discussionPreview(organizationId, conversationId),
+      withReactionMessage: messageId,
+    },
     {
       queryKey:
         threadId === undefined
@@ -300,9 +332,10 @@ function workTargets(
   organizationId: string,
   projectId: string,
   taskIds: string[] | undefined,
+  taskAspects: ChangeDetail["taskAspects"],
 ): QueryTarget[] {
+  const statusOnly = taskAspects?.length === 1;
   const shared: QueryTarget[] = [
-    // CRM timelines list contact interactions, which no work change touches.
     { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
@@ -312,7 +345,6 @@ function workTargets(
       { queryKey: queryKeys.projects(organizationId) },
       { queryKey: queryKeys.tasks(organizationId), withId: projectId },
       { queryKey: [...queryKeys.tasks(organizationId), "location"] },
-      // A container change may reach any of its records' files; attachment keys name only the record.
       { queryKey: queryKeys.recordAttachments(organizationId) },
       { queryKey: queryKeys.related(organizationId, projectId) },
       { queryKey: queryKeys.activity(organizationId, projectId) },
@@ -324,13 +356,20 @@ function workTargets(
     ];
   return [
     { queryKey: queryKeys.project(organizationId, projectId) },
-    // Archived tasks are read apart from the project: its Archived tab and a task opened alone.
-    { queryKey: queryKeys.projectArchivedTasks(organizationId, projectId) },
+    // A changed task can be a parent, child, or link endpoint in another open inspector.
+    { queryKey: queryKeys.taskInspector(organizationId, projectId) },
+    ...(!statusOnly
+      ? [{ queryKey: queryKeys.projectArchivedTasks(organizationId, projectId) }]
+      : []),
     ...taskIds.flatMap((taskId) => [
       { queryKey: queryKeys.projectTask(organizationId, projectId, taskId) },
-      { queryKey: queryKeys.taskLocation(organizationId, taskId) },
-      { queryKey: queryKeys.task(organizationId, taskId) },
-      { queryKey: queryKeys.recordAttachments(organizationId, taskId) },
+      ...(!statusOnly
+        ? [
+            { queryKey: queryKeys.taskLocation(organizationId, taskId) },
+            { queryKey: queryKeys.task(organizationId, taskId) },
+            { queryKey: queryKeys.recordAttachments(organizationId, taskId) },
+          ]
+        : []),
       { queryKey: queryKeys.activity(organizationId, taskId) },
     ]),
     { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
@@ -399,53 +438,34 @@ export function invalidateTableViews(
   tableId: string,
   changedRowIds: string[] = [],
 ) {
-  const rowKeys = client
-    .getQueryCache()
-    .findAll(
-      queryTargetFilter({
-        queryKey: [...queryKeys.tables(organizationId), "row"],
-        inTable: tableId,
-      }),
-    )
-    .map((query) => query.queryKey);
-  const pages = client
-    .getQueryCache()
-    .findAll({ queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] })
-    .map((query) => tableRowsCache.read(query));
-  const cachedLabels = client
-    .getQueryCache()
-    .findAll({ queryKey: queryKeys.recordLabels(organizationId) })
-    .map((query) => recordLabelsCache.read(query));
-  const ids = [
-    ...new Set([
-      tableId,
-      ...changedRowIds,
-      // SAFETY: row detail keys end with the row ID.
-      ...rowKeys.map((key) => key[4] as string),
-      ...pages.flatMap((page) => page?.rows.map((row) => row.entityId) ?? []),
-      ...cachedLabels.flatMap(
-        (labels) =>
-          labels?.filter((label) => label.location === tableId).map((label) => label.id) ?? [],
-      ),
-    ]),
-  ];
-  const labels = client.getQueryCache().findAll({
-    queryKey: queryKeys.recordLabels(organizationId),
-    predicate: (query) => {
-      const requested = query.queryKey[queryKeys.recordLabels(organizationId).length];
-      return !Array.isArray(requested) || requested.some((id) => ids.includes(id));
-    },
+  const cache = client.getQueryCache();
+  const tables = queryKeys.tables(organizationId);
+  const recordIds = new Set([tableId, ...changedRowIds]);
+  const details = queryTargetFilter({ queryKey: [...tables, "row"], inTable: tableId });
+  for (const { queryKey } of cache.findAll(details)) {
+    // SAFETY: row detail keys end with the row ID, including during their first load.
+    const id = queryKey[details.queryKey.length] as string | undefined;
+    if (id) recordIds.add(id);
+  }
+  for (const page of cache.findAll({ queryKey: [...tables, "rows", { tableId }] }))
+    for (const row of tableRowsCache.read(page)?.rows ?? []) recordIds.add(row.entityId);
+  const prefix = queryKeys.recordLabels(organizationId);
+  const cached = cache.findAll({ queryKey: prefix });
+  for (const query of cached)
+    for (const label of recordLabelsCache.read(query) ?? [])
+      if (label.location === tableId) recordIds.add(label.id);
+  const labels = cached.filter(({ queryKey }) => {
+    const requested = queryKey[prefix.length];
+    return !Array.isArray(requested) || requested.some((id) => recordIds.has(id));
   });
   return invalidateTargets(client, [
-    { queryKey: [...queryKeys.tables(organizationId), "list"] },
-    { queryKey: [...queryKeys.tables(organizationId), "table", tableId] },
+    { queryKey: [...tables, "list"] },
+    { queryKey: [...tables, "table", tableId] },
     ...tableDataTargets(organizationId, tableId),
     ...labels.map(({ queryKey }) => ({ queryKey, exact: true })),
-    ...ids.flatMap((id) => [
-      { queryKey: queryKeys.related(organizationId, id) },
-      { queryKey: queryKeys.activity(organizationId, id) },
-    ]),
-    { queryKey: queryKeys.messagePages(organizationId), linksTo: ids },
+    { queryKey: queryKeys.related(organizationId), recordIds },
+    { queryKey: queryKeys.activity(organizationId), recordIds },
+    { queryKey: queryKeys.messagePages(organizationId), linksTo: [...recordIds] },
     ...searchTargets(organizationId),
   ]);
 }
@@ -478,9 +498,7 @@ function membershipTargets(organizationId: string, conversationId?: string): Que
     { queryKey: queryKeys.managedConversations(organizationId) },
     { queryKey: queryKeys.conversationSharing(organizationId) },
     { queryKey: queryKeys.deleteImpact(organizationId, conversationId) },
-    // An agent that joins or leaves changes how its mentions read in the conversation.
     { queryKey: queryKeys.messagePages(organizationId, conversationId) },
-    // Search results show whether the reader joined a channel.
     ...searchTargets(organizationId),
   ];
 }
@@ -493,7 +511,6 @@ function membershipTargets(organizationId: string, conversationId?: string): Que
  */
 function removedTargets(organizationId: string, conversationId: string): QueryTarget[] {
   return [
-    // Reset, not removed: an open view reads again and shows the conversation unavailable.
     ...[
       queryKeys.conversationMessages(organizationId, conversationId),
       queryKeys.conversationLinks(organizationId, conversationId),
@@ -533,15 +550,11 @@ export function domainTargets(
       if (scope === "read")
         return [
           { queryKey: queryKeys.messageUnread(organizationId) },
-          // A follow change names its thread. A read that names only its conversation changes
-          // no follow state.
           ...followTargets(organizationId, conversationId, detail.threadId ?? null),
         ];
-      // Conversation members get their own hint; the workspace sees membership in its lists.
       if (scope === "members") return membershipTargets(organizationId, conversationId);
       if (scope === "removed" && conversationId)
         return removedTargets(organizationId, conversationId);
-      // Sections and placements show only in the person's list and sections.
       if (scope === "sidebar")
         return [
           { queryKey: queryKeys.conversationList(organizationId), exact: true },
@@ -549,15 +562,11 @@ export function domainTargets(
         ];
       if (scope === "reactions" && conversationId)
         return reactionTargets(organizationId, conversationId, detail);
-      // No message, unread count or list changed. The messaging policy refreshes the reader's
-      // agent-work read of the conversation, whose key this workspace-only list cannot name.
       if (scope === "agent-presence") return [];
       const changed = changedMessageTargets(organizationId, conversationId, scope, detail);
       if (changed) return changed;
       return [
         { queryKey: queryKeys.messageUnread(organizationId) },
-        // Writing in a thread, or a mention in it, makes the person follow it. A new message
-        // changes only its own thread's state; a new top-level message changes none.
         ...(scope !== "messages" || detail.threadId === undefined
           ? [{ queryKey: queryKeys.threadFollowing(organizationId) }]
           : followTargets(organizationId, conversationId, detail.threadId)),
@@ -582,7 +591,6 @@ export function domainTargets(
           : []),
         {
           queryKey: queryKeys.messageTargets(organizationId, conversationId),
-          // A new message changes only its thread's root, whose reply count it raises.
           withReactionMessage: previewedMessage(scope, detail),
         },
         ...searchTargets(organizationId).map((target) =>
@@ -592,7 +600,8 @@ export function domainTargets(
         ),
       ];
     case "tasks":
-      if (detail.projectId) return workTargets(organizationId, detail.projectId, detail.taskIds);
+      if (detail.projectId)
+        return workTargets(organizationId, detail.projectId, detail.taskIds, detail.taskAspects);
       return [
         { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
         { queryKey: queryKeys.tasks(organizationId) },
@@ -641,10 +650,7 @@ export async function markStaleAfterInflight(
 ) {
   await promise;
   if (client.getQueryCache().get(query.queryHash) !== query || !shouldMark()) return false;
-  await client.invalidateQueries(
-    { queryKey: query.queryKey, exact: true, refetchType: "none" },
-    { cancelRefetch: false },
-  );
+  query.invalidate();
   return true;
 }
 
@@ -681,43 +687,55 @@ export function invalidateTargets(
   targets: QueryTarget[],
   settledLoads?: ReadonlyMap<Query, Promise<unknown>>,
 ): Promise<void> {
-  const matched = new Map<Query, TargetAction>();
-  for (const target of targets) {
-    const action = targetAction(target);
-    for (const query of client.getQueryCache().findAll(queryTargetFilter(target))) {
-      const current = matched.get(query);
-      if (!current || actions.indexOf(action) > actions.indexOf(current))
-        matched.set(query, action);
-    }
+  if (!targets.length) return Promise.resolve();
+  const filters = targets
+    .map((target) => ({
+      action: targetAction(target),
+      filter: queryTargetFilter(target),
+      hash: target.exact ? hashKey(target.queryKey) : undefined,
+    }))
+    .sort((a, b) => actions.indexOf(b.action) - actions.indexOf(a.action));
+  const matched = {
+    remove: new Set<Query>(),
+    reset: new Set<Query>(),
+    refetch: new Set<Query>(),
+    stale: new Set<Query>(),
+  };
+  for (const query of client.getQueryCache().getAll()) {
+    const match = filters.find(({ filter, hash }) =>
+      hash !== undefined && !query.options.queryKeyHashFn
+        ? query.queryHash === hash && filter.predicate(query)
+        : matchQuery(filter, query),
+    );
+    if (match) matched[match.action].add(query);
   }
-  const withAction = (action: TargetAction) => (query: Query) => matched.get(query) === action;
-  client.removeQueries({ predicate: withAction("remove") });
-  const reset = client.resetQueries({ predicate: withAction("reset") });
-  const refetched = new Set<Query>();
-  for (const [query, action] of matched) {
-    if (action !== "stale" && action !== "refetch") continue;
-    if (action === "refetch" && query.isActive() && !query.isStatic()) {
-      refetched.add(query);
-      // TanStack restarts a read in flight only when the query has data; restart a first load too,
-      // unless it started after the change settled and so already shows it.
-      if (
-        query.state.fetchStatus !== "idle" &&
-        query.state.data === undefined &&
-        (!settledLoads || settledLoads.get(query) === query.promise)
-      )
-        void query.cancel({ silent: true });
-    } else if (query.state.fetchStatus !== "idle")
+  if (matched.remove.size)
+    client.removeQueries({ predicate: (query) => matched.remove.has(query) });
+  const pending = [];
+  if (matched.reset.size)
+    pending.push(client.resetQueries({ predicate: (query) => matched.reset.has(query) }));
+  for (const query of matched.refetch) {
+    if (!query.isActive() || query.isStatic()) {
+      matched.refetch.delete(query);
+      matched.stale.add(query);
+    } else if (
+      query.state.fetchStatus !== "idle" &&
+      query.state.data === undefined &&
+      (!settledLoads || settledLoads.get(query) === query.promise)
+    )
+      void query.cancel({ silent: true });
+  }
+  for (const query of matched.stale) {
+    if (query.state.fetchStatus !== "idle")
       void markStaleAfterInflight(client, query, query.promise).catch(() => {});
   }
-  return Promise.all([
-    reset,
-    client.invalidateQueries({
-      predicate: (query) => {
-        const action = matched.get(query);
-        return action === "stale" || (action === "refetch" && !refetched.has(query));
-      },
-      refetchType: "none",
-    }),
-    client.invalidateQueries({ predicate: (query) => refetched.has(query) }),
-  ]).then(() => {});
+  if (matched.stale.size)
+    notifyManager.batch(() => {
+      const cache = client.getQueryCache();
+      for (const query of matched.stale)
+        if (cache.get(query.queryHash) === query) query.invalidate();
+    });
+  if (matched.refetch.size)
+    pending.push(client.invalidateQueries({ predicate: (query) => matched.refetch.has(query) }));
+  return Promise.all(pending).then(() => {});
 }

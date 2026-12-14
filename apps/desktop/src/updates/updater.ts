@@ -19,8 +19,8 @@ export interface UpdateEngine {
 
 export type UpdateInstall = DesktopUpdateStatus["install"];
 
-/** Owner decision D5: once an hour, as VS Code does, plus at start and after sleep or a lock. */
-export const updateCheckIntervalMs = 60 * 60 * 1000;
+/** Match the default polling interval of Electron's update-electron-app helper. */
+export const updateCheckIntervalMs = 10 * 60 * 1000;
 
 const powerEvents = ["suspend", "resume", "lock-screen", "unlock-screen"] as const;
 type PowerEvent = (typeof powerEvents)[number];
@@ -41,12 +41,14 @@ export function updateInstallMode(platform: NodeJS.Platform, packaged: boolean):
 
 export function createDesktopUpdater(options: {
   engine: UpdateEngine | undefined;
+  cacheReady?: Promise<void>;
   install: UpdateInstall;
   appVersion: string;
   releasePage: (version: string) => string;
   onChange: (status: DesktopUpdateStatus) => void;
   onAttention?: (state: Extract<DesktopUpdateState, { status: "available" | "ready" }>) => void;
   openExternal: (url: string) => Promise<void>;
+  prepareWindows: () => Promise<void>;
   prepareInstall: () => Promise<void>;
   log: (message: string, error: Error) => void;
   /** Checks pause while the system sleeps or is locked, and catch up when it returns. */
@@ -83,7 +85,6 @@ export function createDesktopUpdater(options: {
 
   if (engine) {
     engine.autoDownload = install === "automatic";
-    // Every install must pass renderer draft preparation and native shutdown.
     engine.autoInstallOnAppQuit = false;
     engine.on("update-available", ({ version }) => {
       if (installing || state.status === "downloading") return;
@@ -111,8 +112,6 @@ export function createDesktopUpdater(options: {
     engine.on("update-not-available", () => {
       if (!installing) set({ status: "current" });
     });
-    // A failed check also rejects its promise, and check() reports that. This event alone
-    // reports download failures, which happen after the check has finished.
     engine.on("error", (error) => {
       if (pendingCheck) return;
       log("Desktop update failed.", error);
@@ -127,8 +126,8 @@ export function createDesktopUpdater(options: {
     const previous = state;
     if (manual) set({ status: "checking" });
     try {
+      if (options.cacheReady) await options.cacheReady;
       const result = await engine.checkForUpdates();
-      // The error event reports download failures.
       result?.downloadPromise?.catch(() => {});
       if (state.status === "checking") set(previous);
     } catch (error) {
@@ -182,7 +181,7 @@ export function createDesktopUpdater(options: {
       returned();
     },
   };
-  /** Back from sleep or a lock: check once if the last check is an hour old, then hourly. */
+  /** Back from sleep or a lock: check once if overdue, then resume polling. */
   function returned() {
     if (!started || asleep || locked) return;
     if (!found() && now() - checkedAt >= updateCheckIntervalMs) void check(false);
@@ -211,8 +210,9 @@ export function createDesktopUpdater(options: {
       if (state.status !== "ready") return;
       const ready = state;
       installing = true;
-      set({ status: "installing", version: state.version });
       try {
+        await options.prepareWindows();
+        set({ status: "installing", version: ready.version });
         await options.prepareInstall();
       } catch (error) {
         log(

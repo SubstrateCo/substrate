@@ -37,6 +37,7 @@ import { proposalInput } from "../../agent-work/requests/proposals";
 import { mcpSubscriptionTools } from "../../mcp/agent-work/subscriptions";
 import {
   claimToolCall,
+  parseAgentToolInput,
   pendingReceipt,
   requestIdOf,
   requireToolReplay,
@@ -259,8 +260,7 @@ async function runServerTool(
   await run.requireApps(toolApps(tool));
   run.options.validateInput?.(tool, raw);
   const definition: ToolDefinition = mcpTools[tool];
-  // SAFETY: parsed with the registry entry for `tool`, which its handler takes.
-  const input = definition.input.parse(raw) as McpInput<ServerToolName>;
+  const input = parseAgentToolInput(tool, raw);
   // A follow-up task also needs the CRM app, also when a replay returns its stored result.
   if (tool === "create_task" && mcpTools.create_task.input.parse(input).sourceRecordId)
     await run.requireApps(["crm"]);

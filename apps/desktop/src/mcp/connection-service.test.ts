@@ -1,5 +1,5 @@
 import { AgentWorkStore, oauthStateKey } from "@substrate/client-storage/agent-work";
-import type { HarnessCatalog } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type HarnessCatalog } from "@substrate/contracts/agents";
 import {
   mcpCatalog,
   mcpCatalogEntry,
@@ -9,11 +9,13 @@ import {
 import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
 import { connectionId, createMcpConnectionService } from "./connection-service.ts";
 import type { SecretCipher } from "./vault.ts";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 /** Reversible, and never equal to the plaintext. */
 const cipher: SecretCipher = {
@@ -41,14 +43,16 @@ const agent = (id: string): HarnessCatalog["agents"][number] => ({
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 });
 const home = (agentId: string, current: boolean): HarnessCatalog["runSettings"][number] => ({
   agentId,
-  homeDevice: { id: "device-1", name: "Desktop", online: true, current },
-  triggers: [],
+  homeDevice: { id: "device-1", name: "Desktop", online: true, current, backgroundPaused: false },
+  proactiveEnabled: true,
 });
 /** agent-1 runs on this desktop; agent-2 runs on another one. */
 const catalog: HarnessCatalog = {
@@ -67,7 +71,7 @@ const connected: ProbeResult = {
   ],
 };
 
-function service(probes: ProbeTarget[] = [], result: ProbeResult = connected) {
+function service(probes: ProbeTarget[] = [], result: ProbeResult = connected, fetch?: FetchLike) {
   return createMcpConnectionService({
     organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
     store: async (organizationId) => {
@@ -77,6 +81,7 @@ function service(probes: ProbeTarget[] = [], result: ProbeResult = connected) {
     cipher,
     openBrowser: () => {},
     now: () => 5_000,
+    fetch,
     probe: async (target) => {
       probes.push(target);
       return result;
@@ -84,9 +89,362 @@ function service(probes: ProbeTarget[] = [], result: ProbeResult = connected) {
   });
 }
 
+const custom = {
+  name: "Docs",
+  transport: "http",
+  url: "https://docs.example/mcp",
+  auth: { type: "none" },
+};
+
+test("Connect follows the HTTP challenge and leaves OAuth sign-in to the owner", async () => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const { origin, pathname } = new URL(request.url);
+      if (pathname === "/auth/resource")
+        return Response.json({
+          resource: `${origin}/mcp`,
+          authorization_servers: ["https://accounts.example"],
+        });
+      if (pathname !== "/mcp") return new Response(null, { status: 404 });
+      return new Response(null, {
+        status: 401,
+        headers: {
+          "WWW-Authenticate": `Bearer resource_metadata="${origin}/auth/resource", scope="docs.read"`,
+        },
+      });
+    },
+  });
+  const mcp = createMcpConnectionService({
+    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+    store: async () => store.mcpConnections,
+    cipher,
+    openBrowser: () => {
+      throw new Error("Unexpected sign-in");
+    },
+  });
+  const connection = { ...custom, url: new URL("/mcp", server.url).href };
+  try {
+    expect(await mcp.save({ connection, discoverAuth: true, agentId: "agent-1" })).toMatchObject({
+      signInRequired: true,
+    });
+    expect(await mcp.list()).toMatchObject([
+      {
+        connection: { auth: { type: "oauth", scopes: ["docs.read"] } },
+        signIn: "signed-out",
+        agentIds: ["agent-1"],
+      },
+    ]);
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("a bare Bearer challenge uses OAuth when the well-known resource identifies its issuer", async () => {
+  const mcp = service(
+    [],
+    {
+      test: { status: "sign-in-required", message: "Unauthorized" },
+      challenge: { scheme: "bearer" },
+      icons: [],
+    },
+    async (url) =>
+      String(url) === "https://docs.example/.well-known/oauth-protected-resource/mcp"
+        ? Response.json({ resource: custom.url, authorization_servers: ["https://auth.example"] })
+        : new Response(null, { status: 404 }),
+  );
+  expect(await mcp.save({ connection: custom, discoverAuth: true })).toMatchObject({
+    signInRequired: true,
+  });
+});
+
+test("a known endpoint can request its API key without asking the owner to name the header", async () => {
+  const connection = { ...custom, url: "https://mcp.exa.ai/mcp" };
+  const mcp = service(
+    [],
+    {
+      test: { status: "sign-in-required", message: "Unauthorized" },
+      challenge: {},
+      icons: [],
+    },
+    async () => new Response(null, { status: 404 }),
+  );
+  expect(await mcp.save({ connection, discoverAuth: true })).toEqual({
+    credentialsRequired: "catalog",
+  });
+  const probes: ProbeTarget[] = [];
+  const verified = service(probes);
+  await verified.save({
+    connection: { ...connection, secretHeaders: ["x-api-key"] },
+    discoverAuth: true,
+    secrets: { "x-api-key": "private-key" },
+  });
+  expect(probes).toEqual([
+    { transport: "http", url: connection.url, headers: { "x-api-key": "private-key" } },
+  ]);
+  expect(JSON.stringify(await verified.list())).not.toContain("private-key");
+});
+
+for (const scheme of ["basic", "bearer"] as const) {
+  test(`Connect asks for ${scheme} credentials and rejects invalid values before saving`, async () => {
+    const mcp = service(
+      [],
+      {
+        test: { status: "sign-in-required", message: "Unauthorized" },
+        challenge: { scheme },
+        icons: [],
+      },
+      async () => new Response(null, { status: 404 }),
+    );
+    expect(await mcp.save({ connection: custom, discoverAuth: true })).toEqual({
+      credentialsRequired: scheme,
+    });
+    await rejects(
+      mcp.save({
+        connection: { ...custom, secretHeaders: ["Authorization"] },
+        secrets: { Authorization: `${scheme} invalid` },
+        discoverAuth: true,
+      }),
+      /rejected/,
+    );
+    expect(await mcp.list()).toEqual([]);
+  });
+}
+
+test("an unrecognized challenge leaves setup open for manual credentials without adding the server", async () => {
+  const mcp = service(
+    [],
+    {
+      test: { status: "sign-in-required", message: "Unauthorized" },
+      challenge: {},
+      icons: [],
+    },
+    async () => new Response(null, { status: 404 }),
+  );
+  await rejects(mcp.save({ connection: custom, discoverAuth: true }), /Advanced settings/);
+  expect(await mcp.list()).toEqual([]);
+});
+
+async function heldRefresh() {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const tokenRequests: URLSearchParams[] = [];
+  const base = "https://oauth.example";
+  const metadata = {
+    issuer: base,
+    authorization_endpoint: `${base}/authorize`,
+    token_endpoint: `${base}/token`,
+    response_types_supported: ["code"],
+    code_challenge_methods_supported: ["S256"],
+  };
+  const mcp = service([], connected, async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.pathname === "/token") {
+      tokenRequests.push(new URLSearchParams(await request.text()));
+      started.resolve();
+      await release.promise;
+      return Response.json({
+        access_token: "access-2",
+        refresh_token: "refresh-2",
+        token_type: "Bearer",
+        expires_in: 3600,
+      });
+    }
+    throw new Error(`Unexpected OAuth request: ${url}`);
+  });
+  await mcp.save({
+    connection: {
+      id: "docs",
+      name: "Docs",
+      transport: "http",
+      url: `${base}/mcp`,
+      auth: { type: "oauth", clientId: "app" },
+    },
+  });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "docs",
+    cipher.encrypt(
+      JSON.stringify({
+        discovery: {
+          authorizationServerUrl: base,
+          resourceMetadata: { resource: `${base}/mcp`, authorization_servers: [base] },
+          authorizationServerMetadata: metadata,
+        },
+        tokens: {
+          access_token: "access-1",
+          refresh_token: "refresh-1",
+          token_type: "Bearer",
+          expires_in: 1,
+          obtainedAt: 0,
+        },
+      }),
+    ),
+    1,
+  );
+  return {
+    mcp,
+    started: started.promise,
+    release: release.resolve,
+    tokenRequests,
+    credentials: () => mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
+  };
+}
+
+for (const cancel of ["cancel", "account reset", "sign out"] as const) {
+  test(`${cancel} during stalled discovery releases the listener and never opens a late browser`, async () => {
+    const started = Promise.withResolvers<void>();
+    const blocked = Promise.withResolvers<void>();
+    let closed = 0;
+    let opened = 0;
+    const mcp = createMcpConnectionService({
+      organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+      store: async () => store.mcpConnections,
+      cipher,
+      openBrowser: () => {
+        opened++;
+      },
+      listen: async () => ({
+        redirectUri: "http://127.0.0.1:45678/oauth/callback",
+        received: new Promise<URLSearchParams>(() => {}),
+        close: () => {
+          closed++;
+        },
+      }),
+      fetch: async () => {
+        started.resolve();
+        await blocked.promise;
+        return new Response(null, { status: 404 });
+      },
+    });
+    await mcp.save({
+      connection: {
+        id: "docs",
+        name: "Docs",
+        transport: "http",
+        url: "https://oauth.example/mcp",
+        auth: { type: "oauth", clientId: "app" },
+      },
+    });
+    const pending = mcp.signIn({ id: "docs" }).catch((error: Error) => error.message);
+    await started.promise;
+    if (cancel === "cancel") await mcp.cancelSignIn({ id: "docs" });
+    else if (cancel === "account reset") await mcp.reset();
+    else await mcp.signOut({ id: "docs" });
+    await setImmediate();
+    const closedAtCancel = closed;
+    blocked.resolve();
+    const result = await pending;
+    expect(closedAtCancel).toBe(1);
+    expect(closed).toBe(1);
+    expect(result).toBe("Sign-in was cancelled.");
+    expect(opened).toBe(0);
+    expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+      status: "sign-in-required",
+    });
+  });
+}
+
+test("an account reset interrupts a blocked refresh without writing late tokens", async () => {
+  const refresh = await heldRefresh();
+  const result = refresh.credentials().then(
+    () => "ready",
+    () => "cancelled",
+  );
+  await refresh.started;
+  await refresh.mcp.reset();
+  const settled = await Promise.race([result, setImmediate("waiting")]);
+  refresh.release();
+  await result;
+  await setImmediate();
+  expect(settled).toBe("cancelled");
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!)).tokens.access_token).toBe("access-1");
+});
+
+test("a provider timeout releases the connection for sign-out before a late token arrives", async () => {
+  const refresh = await heldRefresh();
+  jest.useFakeTimers();
+  try {
+    const failed = rejects(refresh.credentials(), /did not respond in time/);
+    await refresh.started;
+    jest.advanceTimersByTime(30_000);
+    await failed;
+    await refresh.mcp.signOut({ id: "docs" });
+  } finally {
+    jest.useRealTimers();
+    refresh.release();
+  }
+  await setImmediate();
+  expect(await refresh.credentials()).toEqual({ status: "sign-in-required" });
+});
+
+test("sign-out waits for an in-flight refresh and removes its stored tokens", async () => {
+  const refresh = await heldRefresh();
+  const credentials = refresh.credentials();
+  await Promise.race([refresh.started, credentials]);
+  const signedOut = refresh.mcp.signOut({ id: "docs" });
+  // Let sign-out reach the connection lock while the token response is held.
+  await setImmediate();
+  refresh.release();
+  const [resolved] = await Promise.all([credentials, signedOut]);
+  expect(resolved).toMatchObject({ headers: { Authorization: "Bearer access-2" } });
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!)).tokens).toBeUndefined();
+  expect(await refresh.credentials()).toEqual({ status: "sign-in-required" });
+});
+
+test("concurrent credentials reuse the token saved by an in-flight refresh", async () => {
+  const refresh = await heldRefresh();
+  const first = refresh.credentials();
+  await Promise.race([refresh.started, first]);
+  const second = refresh.credentials();
+  // Both calls must overlap before the first token response is released.
+  await setImmediate();
+  refresh.release();
+  const credentials = await Promise.all([first, second]);
+  expect(credentials).toEqual([
+    { status: "ready", headers: { Authorization: "Bearer access-2" }, environment: {} },
+    { status: "ready", headers: { Authorization: "Bearer access-2" }, environment: {} },
+  ]);
+  expect(refresh.tokenRequests.map((request) => request.get("refresh_token"))).toEqual([
+    "refresh-1",
+  ]);
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!)).tokens).toMatchObject({
+    access_token: "access-2",
+    refresh_token: "refresh-2",
+  });
+});
+
+test("changing the OAuth client during a refresh does not restore the old client's tokens", async () => {
+  const refresh = await heldRefresh();
+  const credentials = refresh.credentials();
+  await Promise.race([refresh.started, credentials]);
+  const saved = refresh.mcp.save({
+    connection: {
+      id: "docs",
+      name: "Docs",
+      transport: "http",
+      url: "https://oauth.example/mcp",
+      auth: { type: "oauth", clientId: "new-app" },
+    },
+  });
+  // Let save overlap the held refresh, including its OAuth state invalidation.
+  await setImmediate();
+  refresh.release();
+  await Promise.all([credentials, saved]);
+  const secrets = await store.mcpConnections.secrets("org-1", "docs");
+  const state = secrets[oauthStateKey] ? JSON.parse(cipher.decrypt(secrets[oauthStateKey])) : {};
+  expect(state.tokens).toBeUndefined();
+  expect(await refresh.credentials()).toEqual({ status: "sign-in-required" });
+});
+
 test("secret values are stored sealed, listed by name only, and given only to the worker", async () => {
   const mcp = service();
-  const { id } = await mcp.save({
+  const saved = await mcp.save({
     connection: {
       name: "GitHub",
       transport: "http",
@@ -97,7 +455,7 @@ test("secret values are stored sealed, listed by name only, and given only to th
     secrets: { Authorization: "Bearer ghp_example" },
     agentId: "agent-1",
   });
-  expect(id).toBe("github");
+  expect(saved).toMatchObject({ id: "github" });
   const sealed = await store.mcpConnections.secrets("org-1", "github");
   expect(JSON.stringify(sealed)).not.toContain("ghp_example");
   const [listed] = await mcp.list();
@@ -121,7 +479,7 @@ test("a new connection gets a free ID from its name, and only home agents can us
   const mcp = service();
   const stdio = { name: "Files", transport: "stdio", command: "files-mcp" } as const;
   await mcp.save({ connection: stdio });
-  expect((await mcp.save({ connection: stdio })).id).toBe("files-2");
+  expect(await mcp.save({ connection: stdio })).toMatchObject({ id: "files-2" });
   await rejects(mcp.save({ connection: stdio, agentId: "agent-2" }), { name: "AgentNotHomedHere" });
   await rejects(mcp.setAgent({ agentId: "agent-2", connectionId: "files", enabled: true }));
   await mcp.setAgent({ agentId: "agent-1", connectionId: "files", enabled: true });
@@ -163,18 +521,15 @@ test("a connection moved to another origin never sends the old origin's secrets"
   await mcp.save({ connection, secrets: { Authorization: "Bearer old" } });
   const sentHeaders = () => probes.map((probe) => probe.transport !== "stdio" && probe.headers);
 
-  // The same origin keeps the secret.
   probes.length = 0;
   await mcp.save({ connection: { ...connection, url: "https://mcp.example.com/v2/mcp" } });
   expect(sentHeaders()).toEqual([{ Authorization: "Bearer old" }]);
 
-  // Another port is another origin. The save contacts it at once, without the old secret.
   probes.length = 0;
   await mcp.save({ connection: { ...connection, url: "https://mcp.example.com:8443/mcp" } });
   expect(sentHeaders()).toEqual([{}]);
   expect(await store.mcpConnections.secrets("org-1", "docs")).toEqual({});
 
-  // A secret sent again with the move is kept.
   probes.length = 0;
   await mcp.save({
     connection: { ...connection, url: "https://other.example/mcp" },
@@ -207,7 +562,10 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
     auth: { type: "oauth", clientId: "app" },
   } as const;
   await mcp.save({ connection, secrets: { [oauthClientSecretKey]: "client-secret" } });
-  const signedIn = { tokens: { access_token: "token", token_type: "Bearer", obtainedAt: 5_000 } };
+  const signedIn = {
+    client: { client_id: "registered-app" },
+    tokens: { access_token: "token", token_type: "Bearer", obtainedAt: 5_000 },
+  };
   await store.mcpConnections.setOAuthState(
     "org-1",
     "linear",
@@ -218,7 +576,6 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
   expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toMatchObject({
     headers: { Authorization: "Bearer token" },
   });
-  // Renaming keeps the sign-in; a new URL does not.
   await mcp.save({ connection: { ...connection, name: "Linear (work)" } });
   expect((await mcp.list())[0]?.signIn).toBe("signed-in");
   await mcp.save({ connection: { ...connection, url: "https://mcp.linear.app/mcp/readonly" } });
@@ -241,6 +598,40 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
   expect(Object.keys(await store.mcpConnections.secrets("org-1", "linear"))).toContain(
     oauthStateKey,
   );
+  const secrets = await store.mcpConnections.secrets("org-1", "linear");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!))).toEqual({
+    client: signedIn.client,
+  });
+});
+
+test("changing only the OAuth client ends the old client's sign-in", async () => {
+  const mcp = service();
+  const connection = {
+    id: "docs",
+    name: "Docs",
+    transport: "http",
+    url: "https://docs.example/mcp",
+    auth: { type: "oauth", clientId: "old-client" },
+  } as const;
+  await mcp.save({ connection });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "docs",
+    cipher.encrypt(
+      JSON.stringify({
+        tokens: { access_token: "token", token_type: "Bearer", obtainedAt: 5_000 },
+      }),
+    ),
+    1,
+  );
+  expect((await mcp.list())[0]?.signIn).toBe("signed-in");
+  await mcp.save({
+    connection: { ...connection, auth: { type: "oauth", clientId: "new-client" } },
+  });
+  expect((await mcp.list())[0]?.signIn).toBe("signed-out");
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+    status: "sign-in-required",
+  });
 });
 
 test("a connection test sends the plain and secret settings together", async () => {
@@ -286,7 +677,6 @@ test("a free-tier connection that hits its rate limit says how to get higher lim
     status: "failed",
     message: expect.stringContaining("free tier's rate limit"),
   });
-  // A server that isn't a catalog free tier keeps the server's own error.
   expect(await mcp.test({ id: "custom" })).toEqual(limited.test);
   expect(
     probes.every((probe) => probe.transport !== "stdio" && !Object.keys(probe.headers).length),
@@ -303,7 +693,6 @@ test("a server's own light icon is kept after a test, and a local command is not
   expect((await mcp.list())[0]?.icon).toBeNull();
   await mcp.test({ id: "files" });
   expect((await mcp.list())[0]?.icon).toBe(pngIcon);
-  // A new command is another server: its icon is unknown until it answers.
   await mcp.save({
     connection: { id: "files", name: "Files", transport: "stdio", command: "other" },
   });

@@ -26,7 +26,7 @@ When your owner asks where a customer or deal stands, or prepares for a call, th
 
 ## Approval
 
-Approval, retries, source messages, links and background turns follow the substrate-records skill. When your owner asks you to log a call, add a lead, update a deal or create a follow-up, that request is the approval, also for the readers of a record made from a message and of a follow-up task.
+Follow substrate-records. Resolve project, assignee and existing follow-ups before making changes. Retain their IDs.
 
 ## Capture only known facts
 
@@ -59,8 +59,8 @@ Approval, retries, source messages, links and background turns follow the substr
 ## Follow-up work
 
 - Use the existing task domain and an accessible project, not a separate reminder store or a hidden project. Resolve the assignee with list_assignees. Ask your owner if the assignee is ambiguous. If your owner named no project and none clearly fits, use the closest one and say which you used; a task is easy to move.
-- Create a follow-up with the task app's create tool, its project, and sourceRecordId set to the deal, company, contact or interaction. The task text is visible to the project's readers; your owner's request for the follow-up in this turn is the approval. The dueDate is date-only (YYYY-MM-DD); do not invent a due time or amount. sourceRecordId preserves the structured source and contextual link to the record.
-- Preserve structured source and CRM links through sourceRecordId. If the tasks app is not enabled, explain the missing connection; do not claim that an unrelated task is a linked CRM follow-up.
+- A follow-up requires the tasks app, a project and sourceRecordId (deal, company, contact or interaction). Text alone is not a link. Project readers see the task. Use date-only dueDate (YYYY-MM-DD); never invent a time or amount.
+- Logging a call or changing a deal can invalidate a related proposal. If pending, defer the follow-up task to the approval result turn. Use the confirmed interaction or updated record as sourceRecordId.
 - Before creating another, list a record's open follow-ups with the task app's list tool, sourceRecordId and the open statuses.
 - Reschedule or complete the original task. A customer reply does not silently complete it. Creating or linking a task does not send an email or calendar invite.
 
@@ -76,8 +76,10 @@ export const crmGuide: AppGuide = {
   app: "crm",
   title: "CRM",
   purpose:
-    'Sales deals and the pipeline, who owns a deal, and follow-ups on deals and customers. A fact about how a deal stands belongs here, also when your owner says "make a note", "add a task" or "remember this". People, the companies they work at, and the calls, meetings and notes with them are contacts, companies and interactions, which every workspace has.',
-  rules: [],
+    'Sales pipeline, deals, owners and follow-ups. Deal status belongs here even if called a "note" or "task". Contacts, companies and interactions are always available.',
+  rules: [
+    "CRM sync: update records, not memory or tasks. For requested follow-ups, resolve project, assignee and duplicates before proposing.",
+  ],
   inputs: [
     "list_crm_records { search?, kind?, outcome?, stageId?, ownerActorId?, companyEntityId?, closeFrom?, closeBefore? }; the fields after kind filter deals",
     "update_crm_deal { requestId, entityId, expectedVersion, stageId?, outcome?, amount?, currency?, ... }",

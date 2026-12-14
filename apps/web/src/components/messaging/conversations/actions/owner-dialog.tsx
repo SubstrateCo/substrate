@@ -11,16 +11,10 @@ export type OwnerCandidate = { userId: string; name: string; image?: string | nu
 
 /** Asks for the next owner of a conversation before an owner leaves it or hands it over. */
 export function OwnerDialog({
-  title,
-  description,
-  confirmLabel,
-  destructive = false,
   candidates,
   pending,
-  error,
   onConfirm,
-  onClose,
-  onRestoreFocus,
+  ...dialog
 }: {
   title: string;
   description: string;
@@ -38,17 +32,11 @@ export function OwnerDialog({
   const chosen = candidates.find((person) => person.userId === owner);
   return (
     <ConfirmDialog
-      title={title}
-      description={description}
-      confirmLabel={confirmLabel}
-      destructive={destructive}
+      {...dialog}
       confirmDisabled={!owner}
       status={owner ? "" : "Choose a new owner"}
       pending={pending}
-      error={error}
       onConfirm={() => owner && onConfirm(owner)}
-      onClose={onClose}
-      onRestoreFocus={onRestoreFocus}
     >
       <Field>
         <FieldLabel htmlFor={`${id}-owner`}>New owner</FieldLabel>

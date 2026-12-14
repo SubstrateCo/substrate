@@ -63,7 +63,6 @@ test("a local clock ahead of the server keeps the ring's remaining lifetime", ()
       rings: [{ id: ringId, state: "pending", expiresAt: "2026-12-05T10:00:30.000Z" }],
     },
   });
-  // The local clock is one minute ahead: by the raw expiry the ring ended 35 s ago.
   const receivedAt = Date.parse(serverNow) + 60_000;
   expect(incomingCallFromInbox(body, ringId, receivedAt)).toEqual({
     id: ringId,

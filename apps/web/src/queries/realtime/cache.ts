@@ -16,7 +16,9 @@ import {
 } from "@tanstack/react-query";
 
 import { messageContextChanged } from "../context/empty-context";
+import { createContextPatcher } from "../context/message-patch";
 import { isLinkMetadataKey, queryKeys } from "../keys";
+import { createBurstPatcher } from "../messaging/burst-patcher";
 import {
   canPatchConversationList,
   patchListedConversation,
@@ -25,7 +27,6 @@ import { messageChangeKey } from "../messaging/messages/mutations";
 import {
   appendNewMessages,
   canAppendNewMessages,
-  refreshReplyCount,
   replyCountUpdate,
   type MessageLocation,
 } from "../messaging/messages/new-messages";
@@ -34,6 +35,7 @@ import {
   patchMessageReactions,
   reactionChangeKey,
 } from "../messaging/messages/reactions";
+import { createReplyCountPatcher } from "../messaging/messages/reply-count-patcher";
 import { messageHistoryCache } from "../messaging/options";
 import {
   canPatchUnread,
@@ -43,12 +45,13 @@ import {
 import { writtenAlongBy } from "../organizations/options";
 import { queryTargetFilter } from "../targets";
 import { canPatchProject, createProjectPatcher } from "../tasks/realtime-patch";
+import { forgetWorkspaceCache } from "../workspace-cache";
 import { privateQueries, recheckPrivate, resetPrivate } from "./access/private-access";
 import { changePolicy, readsRoute, type Change, type RealtimeQueryTarget } from "./domain-policy";
 import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
 import { createOptimisticHolds } from "./refresh/optimistic-holds";
 import { createRefresh, everything, keepsHarnessRead } from "./refresh/refresh";
-import { createWorkQueue, type WorkJob } from "./refresh/work-queue";
+import { attempt, createWorkQueue, type WorkJob } from "./refresh/work-queue";
 import {
   realtimeSyncMachine,
   type RealtimeSyncEvent,
@@ -58,6 +61,7 @@ import { isAccessFailure } from "@/api/access-failure";
 import { unreadCounts } from "@/api/messaging/read-state";
 import { listConversations, listMessages, loadMessageSummary } from "@/api/messaging/requests";
 import { getProjectTasks } from "@/api/tasks/requests";
+import { Effect } from "effect";
 
 export type RealtimeHealth = "syncing" | "fresh" | "stale";
 
@@ -150,6 +154,7 @@ function refreshedBySender(client: QueryClient, event: Change, userId: string): 
     });
   if (!sent) return [];
   return [
+    queryKeys.discussionPreview(organizationId, conversationId),
     queryKeys.conversationLinks(organizationId, conversationId),
     queryKeys.messageTargets(organizationId, conversationId),
     ...queryKeys.searches(organizationId),
@@ -261,6 +266,7 @@ export function createRealtimeCache({
   loadUnread = unreadCounts,
   loadConversations = listConversations,
   loadProjectTasks = getProjectTasks,
+  loadContext,
   now = () => performance.now(),
 }: {
   queryClient: QueryClient;
@@ -279,6 +285,7 @@ export function createRealtimeCache({
   loadUnread?: typeof unreadCounts;
   loadConversations?: typeof listConversations;
   loadProjectTasks?: typeof getProjectTasks;
+  loadContext?: Parameters<typeof createContextPatcher>[2];
   /**
    * Milliseconds since the page started, on a monotonic clock. The query cache holds only what
    * this page read, so a read the cache did not see started at 0 or later.
@@ -293,23 +300,41 @@ export function createRealtimeCache({
   };
   const queue = createWorkQueue();
   const batch = createChangeBatch();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelFlush: (() => void) | undefined;
   let state: RealtimeSyncState = "idle";
   let syncedAt: number | undefined;
   /** When the last read of everything started: an initial sync, a resync or a reconcile. */
   let fullSyncAt: number | undefined;
   let readyCount = 0;
-  // Private values loaded under an older trust epoch must not be written back.
   let trust = 0;
   const trusted = (epoch: number) => epoch === trust;
   const disposed = () => state === "disposed";
   let clock = 0;
   const fetchStarts = new WeakMap<Query, number>();
+  const successfulStarts = new WeakMap<Query, number>();
   const readStarts = new WeakMap<Query, number>();
   const readStart = (query: Query) => readStarts.get(query) ?? 0;
   const isPrivate = privateQueries(organizationId, userId);
   const holds = createOptimisticHolds(queryClient);
   const refresh = createRefresh({ queryClient, userId, fetchStarts, holds, tick: () => ++clock });
+  const contextPatcher = createContextPatcher(queryClient, batchMs, loadContext);
+  const replyPatcher = createReplyCountPatcher({
+    client: queryClient,
+    delayMs: batchMs,
+    load: loadSummary,
+  });
+  const unreadPatcher = createBurstPatcher<NonNullable<ReturnType<typeof unreadConversation>>>(
+    batchMs,
+    (row) => hashKey([row.organizationId, row.conversationId]),
+    async (row, shouldApply) => {
+      if (
+        !canPatchUnread(queryClient, row.organizationId) ||
+        holds.holders().has(hashKey(queryKeys.messageUnread(row.organizationId)))
+      )
+        return false;
+      return patchConversationUnread(queryClient, row, { load: loadUnread, shouldApply });
+    },
+  );
   const projects =
     organizationId === null
       ? undefined
@@ -317,7 +342,7 @@ export function createRealtimeCache({
           client: queryClient,
           organizationId,
           delayMs: batchMs,
-          readStartedAfter: (query, at) => (fetchStarts.get(query) ?? 0) > at,
+          readStartedAfter: (query, at) => (successfulStarts.get(query) ?? 0) > at,
           load: loadProjectTasks,
         });
 
@@ -337,11 +362,13 @@ export function createRealtimeCache({
     if (event.action.type === "fetch") {
       fetchStarts.set(event.query, ++clock);
       readStarts.set(event.query, now());
+    } else if (event.action.type === "success" && !event.action.manual) {
+      // Cancellation restores the old success state. Only a completed read covers queued hints.
+      successfulStarts.set(event.query, fetchStarts.get(event.query) ?? 0);
     }
     const { query, action } = event;
     const denied = action.type === "error" && isAccessFailure(action.error);
     if (!denied || !isPrivate(query)) return;
-    // What this read writes along with its own data was not read separately: it goes too.
     const along = queryClient.getQueryCache().findAll({
       predicate: (other) => {
         const carrier = writtenAlongBy(other.queryKey);
@@ -354,25 +381,23 @@ export function createRealtimeCache({
   });
 
   function takeBatch() {
-    clearTimeout(timer);
-    timer = undefined;
+    cancelFlush?.();
+    cancelFlush = undefined;
     return batch.take();
   }
   function schedule() {
-    if (disposed() || timer !== undefined || queue.pending("flush")) return;
-    timer = setTimeout(() => {
-      timer = undefined;
+    if (disposed() || cancelFlush || queue.pending("flush")) return;
+    cancelFlush = queue.schedule(batchMs, () => {
+      cancelFlush = undefined;
       void queue
         .enqueue("flush", flush)
         .catch(() => {})
         .finally(() => {
           if (batch.size) schedule();
         });
-    }, batchMs);
+    });
   }
-  let activity:
-    | { timer: ReturnType<typeof setTimeout>; targets: RealtimeQueryTarget[]; at?: number }
-    | undefined;
+  let activity: { targets: RealtimeQueryTarget[]; at?: number } | undefined;
   /**
    * Refreshes the first activity change at once and opens a window. Changes inside it wait for
    * its end and refresh together, so the last change is never dropped.
@@ -385,54 +410,53 @@ export function createRealtimeCache({
     }
     batch.add(targets, at);
     schedule();
-    activity = {
-      targets: [],
-      timer: setTimeout(() => {
-        const ended = activity;
-        activity = undefined;
-        if (ended?.at !== undefined && !disposed()) addActivity(ended.targets, ended.at);
-      }, activityWindowMs),
-    };
-  }
-  function dropActivity() {
-    clearTimeout(activity?.timer);
-    activity = undefined;
+    activity = { targets: [] };
+    queue.schedule(activityWindowMs, () => {
+      const ended = activity;
+      activity = undefined;
+      if (ended?.at !== undefined && !disposed()) addActivity(ended.targets, ended.at);
+    });
   }
   function restore({ targets, route, since }: BatchedChanges) {
     if (since === undefined || disposed()) return;
     batch.add(targets, since, route);
     schedule();
   }
-  async function flush(job: WorkJob) {
+  const flush = Effect.fnUntraced(function* (job: WorkJob) {
     const { targets, route, since } = batch.take();
     const epoch = trust;
-    await refresh(targets, job, { since });
-    // A recheck since then revalidates the route itself.
-    if (route && trusted(epoch) && !job.cancelled()) await revalidate(true);
-  }
+    yield* attempt(() => refresh(targets, job, { since }));
+    if (route && trusted(epoch)) yield* attempt(() => revalidate(true));
+  });
 
   /** Rechecks private values now and returns the rest of the recheck, to run as queued work. */
-  function recheckAccess() {
+  function recheckAccess({ discard = true } = {}) {
     const epoch = ++trust;
+    if (discard) void forgetWorkspaceCache(organizationId);
+    unreadPatcher.clear();
+    replyPatcher.clear();
+    contextPatcher.clear();
     // Link titles stay: no access change alters a third-party page, and revocation clears them.
     const reset = recheckPrivate(
       queryClient,
       (query) => isPrivate(query) && !isLinkMetadataKey(query.queryKey),
     );
-    return async (job: WorkJob) => {
-      await reset;
+    return Effect.fnUntraced(function* (job: WorkJob) {
+      yield* attempt(() => reset);
       if (!trusted(epoch)) return;
-      await refresh(
-        [
-          { queryKey: queryKeys.session },
-          { queryKey: queryKeys.organizations },
-          { queryKey: queryKeys.userInvitations },
-          { queryKey: queryKeys.sharingInvitations },
-        ],
-        job,
+      yield* attempt(() =>
+        refresh(
+          [
+            { queryKey: queryKeys.session },
+            { queryKey: queryKeys.organizations },
+            { queryKey: queryKeys.userInvitations },
+            { queryKey: queryKeys.sharingInvitations },
+          ],
+          job,
+        ),
       );
-      if (trusted(epoch)) await revalidate(true);
-    };
+      if (trusted(epoch)) yield* attempt(() => revalidate(true));
+    });
   }
   function accessChange() {
     return queue.enqueue("access", recheckAccess(), ["access"]).catch((error: Error) => {
@@ -443,73 +467,71 @@ export function createRealtimeCache({
 
   function revoke() {
     trust++;
+    void forgetWorkspaceCache(organizationId);
+    unreadPatcher.clear();
+    replyPatcher.clear();
+    contextPatcher.clear();
     takeBatch();
-    dropActivity();
-    // Held refreshes belong to the work that revocation cancels.
+    activity = undefined;
     holds.releaseAll();
     transition("forbidden");
-    return queue.preempt("revoke", async (job) => {
-      const stopped = () => job.cancelled() || disposed();
-      await resetPrivate(
-        queryClient,
-        organizationId,
-        (query) =>
-          isPrivate(query) ||
-          partialMatchKey(query.queryKey, queryKeys.user(userId)) ||
-          partialMatchKey(query.queryKey, queryKeys.session),
-      );
-      if (stopped()) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.userInvitations }),
-      ]);
-      if (!stopped()) await revalidate(true);
-    });
+    return queue.preempt("revoke", () =>
+      Effect.gen(function* () {
+        yield* attempt(() =>
+          resetPrivate(
+            queryClient,
+            organizationId,
+            (query) =>
+              isPrivate(query) ||
+              partialMatchKey(query.queryKey, queryKeys.user(userId)) ||
+              partialMatchKey(query.queryKey, queryKeys.session),
+          ),
+        );
+        yield* attempt(() =>
+          Promise.all([
+            queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
+            queryClient.invalidateQueries({ queryKey: queryKeys.userInvitations }),
+          ]),
+        );
+        yield* attempt(() => revalidate(true));
+      }),
+    );
   }
 
-  function ready(replay: RealtimeReplay | undefined, resumed: boolean) {
+  async function ready(replay: RealtimeReplay | undefined, resumed: boolean) {
     const count = ++readyCount;
-    // The server replayed every hint since this cache's last cursor, and the cache was current
-    // then: apply the hints as they would have arrived live, instead of reading everything.
-    if (resumed && count > 1 && state === "live") return resume(replay?.changes ?? [], count);
-    expectNoEchoes();
-    messageContextChanged(queryClient);
+    const current = queue.current();
+    const resume = resumed && count > 1 && state === "live";
+    if (!resume) {
+      expectNoEchoes();
+      messageContextChanged(queryClient);
+    }
     const startedAt = Date.now();
     const readyAt = now();
     transition("ready");
-    const work =
-      count === 1 ? queue.enqueue("sync", (job) => initialSync(job, readyAt, replay)) : resync();
-    return work.then(
-      () => {
-        if (count !== readyCount) return;
-        fullSyncAt = startedAt;
-        transition("synced", startedAt);
-      },
-      (error: Error) => {
-        if (count === readyCount) transition("syncFailed");
-        throw error;
-      },
-    );
+    try {
+      if (resume) {
+        // Use the live path in order, including access checks and duplicate suppression.
+        for (const { ageMs: _ageMs, ...change } of replay?.changes ?? []) {
+          if (!current() || disposed()) return;
+          await api.receive(change);
+        }
+      } else if (count === 1) {
+        await queue.enqueue("sync", (job) => initialSync(job, readyAt, replay));
+      } else await resync();
+    } catch (error) {
+      if (current() && count === readyCount) transition("syncFailed");
+      throw error;
+    }
+    if (!current() || count !== readyCount) return;
+    if (!resume) fullSyncAt = startedAt;
+    transition("synced", startedAt);
   }
-  /**
-   * Applies replayed hints in order, through the live path: access hints still recheck access,
-   * and hints this cache already received are skipped by id.
-   */
-  function resume(changes: RealtimeReplay["changes"], count: number) {
-    const startedAt = Date.now();
-    transition("ready");
-    const work = (async () => {
-      for (const { ageMs: _ageMs, ...change } of changes) await api.receive(change);
-    })();
-    return work.then(
-      () => {
-        if (count === readyCount) transition("synced", startedAt);
-      },
-      (error: Error) => {
-        if (count === readyCount) transition("syncFailed");
-        throw error;
-      },
-    );
+  function firstChange(id: string) {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    if (seen.size > 1000) seen.delete(seen.values().next().value!);
+    return true;
   }
   /** Whether a read of the page that the predicate selects started before `cutoff`. */
   function readBefore(cutoff: number, selects: (query: Query) => boolean = () => true) {
@@ -526,13 +548,13 @@ export function createRealtimeCache({
    */
   function replayed(changes: RealtimeReplay["changes"], readyAt: number) {
     const marks: { cutoff: number; touches: (query: Query) => boolean }[] = [];
-    let access = false;
-    let route = false;
+    // Only the newest hint in each group can require a wider recheck.
+    let accessCutoff = 0;
+    let routeCutoff = 0;
     for (const { ageMs, ...event } of changes) {
-      if (seen.has(event.id)) continue;
-      seen.add(event.id);
-      if (seen.size > 1000) seen.delete(seen.values().next().value!);
+      if (!firstChange(event.id)) continue;
       const cutoff = readyAt - ageMs;
+      if (cutoff <= 0) continue;
       const policy = changePolicy(event);
       const lane = policy.lane(event);
       if (lane.kind === "immediate") {
@@ -544,24 +566,33 @@ export function createRealtimeCache({
         ...policy.targets(event, userId),
         ...(policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : []),
       ];
+      const filters = targets.map((target) => queryTargetFilter(target));
       marks.push({
         cutoff,
-        touches: (query) => targets.some((target) => matchQuery(queryTargetFilter(target), query)),
+        touches: (query) => filters.some((filter) => matchQuery(filter, query)),
       });
-      access ||= lane.kind === "access" && readBefore(cutoff, isPrivate);
-      route ||= readsRoute(policy, event) && readBefore(cutoff);
+      if (lane.kind === "access") accessCutoff = Math.max(accessCutoff, cutoff);
+      if (readsRoute(policy, event)) routeCutoff = Math.max(routeCutoff, cutoff);
     }
-    return { marks, access, route };
+    return {
+      marks,
+      access: accessCutoff > 0 && readBefore(accessCutoff, isPrivate),
+      route: routeCutoff > 0 && readBefore(routeCutoff),
+    };
   }
   /**
    * Refreshes what a read sent before ready may have missed. Replay names every change that
    * arrived at the server within `coveredMs` before ready; older servers send none, so every read
    * sent before ready is read again.
    */
-  async function initialSync(job: WorkJob, readyAt: number, replay: RealtimeReplay | undefined) {
+  const initialSync = Effect.fnUntraced(function* (
+    job: WorkJob,
+    readyAt: number,
+    replay: RealtimeReplay | undefined,
+  ) {
     const covered = readyAt - (replay?.coveredMs ?? 0);
     const missed = replayed(replay?.changes ?? [], readyAt);
-    if (missed.access) await recheckAccess()(job);
+    if (missed.access) yield* recheckAccess()(job);
     const epoch = trust;
     const current = () => trusted(epoch) && !job.cancelled();
     const refreshing = refresh([everything], job, {
@@ -577,9 +608,9 @@ export function createRealtimeCache({
     const sessionRead = session
       ? queryClient.query({ ...session.options, queryKey: session.queryKey, staleTime: Infinity })
       : Promise.resolve();
-    await Promise.all([refreshing, sessionRead, loaded(current)]);
-    if (current()) await revalidate(missed.route);
-  }
+    yield* attempt(() => Promise.all([refreshing, sessionRead, loaded(current)]));
+    if (current()) yield* attempt(() => revalidate(missed.route));
+  });
   async function loaded(current: () => boolean) {
     for (let round = 0; round < 5 && current(); round++) {
       const reading = queryClient.getQueryCache().findAll({
@@ -605,21 +636,16 @@ export function createRealtimeCache({
     expectNoEchoes();
     messageContextChanged(queryClient);
     const since = ++clock;
-    const recheck = recheckAccess();
-    // Reading everything again covers the batched changes and any queued recheck.
+    // A gap alone is not revocation. Reauthorize the saved pages with conditional requests.
+    const recheck = recheckAccess({ discard: false });
     const superseded = takeBatch();
     return queue.enqueue(
       "resync",
-      async (job) => {
-        try {
-          await recheck(job);
-        } catch (error) {
-          restore(superseded);
-          throw error;
-        }
-        // Reads started before a reconnect may never settle; they are repeated once they do.
-        if (!job.cancelled()) await refresh([everything], job, { since, inflightReads: "detach" });
-      },
+      (job) =>
+        Effect.gen(function* () {
+          yield* recheck(job).pipe(Effect.tapError(() => Effect.sync(() => restore(superseded))));
+          yield* attempt(() => refresh([everything], job, { since, inflightReads: "detach" }));
+        }),
       ["access", "flush"],
     );
   }
@@ -646,25 +672,26 @@ export function createRealtimeCache({
         !keepsHarnessRead(query, userId) &&
         query.state.status === "error",
     });
-  async function reconcileAll(job: WorkJob, startedAt: number) {
-    try {
-      await refresh([everything], job);
-      if (job.cancelled()) return;
+  const reconcileAll = Effect.fnUntraced(
+    function* (job: WorkJob, startedAt: number) {
+      yield* attempt(() => refresh([everything], job));
       const failed = failedReads();
-      if (failed.some((query) => isAccessFailure(query.state.error))) await recheckAccess()(job);
-      else await revalidate();
-      if (job.cancelled()) return;
+      if (failed.some((query) => isAccessFailure(query.state.error))) yield* recheckAccess()(job);
+      else yield* attempt(() => revalidate());
       if (!failed.length) fullSyncAt = startedAt;
       transition(failed.length ? "failed" : "reconciled", startedAt);
-    } catch (error) {
-      if (!job.cancelled()) {
-        if (failedReads().some((query) => isAccessFailure(query.state.error)))
-          await recheckAccess()(job);
-        if (!job.cancelled()) transition("failed");
-      }
-      throw error;
-    }
-  }
+    },
+    (work, job) =>
+      work.pipe(
+        Effect.tapError(() =>
+          Effect.gen(function* () {
+            if (failedReads().some((query) => isAccessFailure(query.state.error)))
+              yield* recheckAccess()(job);
+            transition("failed");
+          }),
+        ),
+      ),
+  );
 
   const api = {
     forbidden: revoke,
@@ -682,9 +709,7 @@ export function createRealtimeCache({
         await queryClient.invalidateQueries(lane.filter);
         return;
       }
-      if (event.organizationId !== organizationId || seen.has(event.id)) return;
-      seen.add(event.id);
-      if (seen.size > 1000) seen.delete(seen.values().next().value!);
+      if (event.organizationId !== organizationId || !firstChange(event.id)) return;
       if (event.domain === "context" || (event.domain === "messaging" && event.scope === "edits"))
         messageContextChanged(queryClient, event.messageId);
       const attention = policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : [];
@@ -711,6 +736,25 @@ export function createRealtimeCache({
         return;
       }
       const epoch = trust;
+      const contextOrg = event.domain === "context" ? organizationId : null;
+      if (contextOrg && event.messageId && event.conversationId) {
+        const pages = targets.filter((target) => target.withMessage === event.messageId);
+        targets = targets.filter((target) => !pages.includes(target));
+        contextPatcher.patch(
+          {
+            organizationId: contextOrg,
+            conversationId: event.conversationId,
+            messageId: event.messageId,
+          },
+          {
+            shouldApply: () => trusted(epoch),
+            fallback: () => {
+              batch.add(pages, at);
+              schedule();
+            },
+          },
+        );
+      }
       const location = newMessageLocation(event);
       const narrow = (
         threadId: string | undefined,
@@ -752,20 +796,18 @@ export function createRealtimeCache({
       const unread = unreadConversation(event);
       const unreadKey = unread && hashKey(queryKeys.messageUnread(unread.organizationId));
       const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
-      // A held list waits for its read to settle, then reads whole.
       const patchable =
         !!unread &&
         canPatchUnread(queryClient, unread.organizationId) &&
         !holds.holders().has(unreadKey!);
       if (unread && unreadTargets.length && patchable) {
         targets = targets.filter((target) => !unreadTargets.includes(target));
-        void patchConversationUnread(queryClient, unread, {
-          load: loadUnread,
+        unreadPatcher.patch(unread, {
           shouldApply: () => trusted(epoch),
-        }).then((applied) => {
-          if (applied || !trusted(epoch)) return;
-          batch.add(unreadTargets, at);
-          schedule();
+          fallback: () => {
+            batch.add(unreadTargets, at);
+            schedule();
+          },
         });
       }
       const member = membershipChange(event);
@@ -788,7 +830,6 @@ export function createRealtimeCache({
           schedule();
         });
       }
-      // A change of named tasks patches the cached project detail with a read of those tasks.
       const work = changedWork(event);
       const projectKey = work && hashKey(queryKeys.project(work.organizationId, work.projectId));
       const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);
@@ -806,20 +847,31 @@ export function createRealtimeCache({
       }
       const replyUpdate = location?.threadId && replyCountUpdate(queryClient, location);
       if (replyUpdate === "none") narrow(undefined);
-      if (replyUpdate === "root")
-        narrow(undefined, (shouldApply) =>
-          refreshReplyCount(queryClient, location!, { load: loadSummary, shouldApply }),
-        );
+      if (location && replyUpdate === "root") {
+        const root = hashKey(queryKeys.messages(location.organizationId, location.conversationId));
+        const taken = targets.filter((target) => hashKey(target.queryKey) === root);
+        targets = targets.filter((target) => !taken.includes(target));
+        replyPatcher.patch(location, {
+          shouldApply: () => trusted(epoch),
+          fallback: () => {
+            batch.add(taken, at);
+            schedule();
+          },
+        });
+      }
       batch.add(targets, at, readsRoute(policy, event));
       schedule();
     },
     dispose() {
       transition("dispose");
       trust++;
+      unreadPatcher.clear();
+      replyPatcher.clear();
+      contextPatcher.clear();
       queue.clear();
       holds.releaseAll();
       takeBatch();
-      dropActivity();
+      activity = undefined;
       projects?.dispose();
       unsubscribeCache();
       void queryClient.cancelQueries({ predicate: isPrivate });

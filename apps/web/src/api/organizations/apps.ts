@@ -1,13 +1,5 @@
-import type { AppId } from "@substrate/contracts/apps";
-import { type ApiInput, readResult } from "@substrate/contracts/http-result";
+import { api, get, jsonRequest } from "../client";
 
-import { api } from "../client";
+export const getOrganizationApps = get(api.organizations.apps.$get);
 
-export const getOrganizationApps = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
-  readResult(api.organizations.apps.$get({ query: data }, { init: { signal } }));
-
-export const updateOrganizationApps = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; enabledApps: AppId[] }>) =>
-  readResult(api.organizations.apps.$patch({ json: data }, { init: { signal } }));
+export const updateOrganizationApps = jsonRequest(api.organizations.apps.$patch);

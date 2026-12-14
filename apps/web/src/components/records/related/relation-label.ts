@@ -1,5 +1,7 @@
+import type { RelationDirection } from "@substrate/contracts/records/relations";
+
 // oxlint-disable-next-line deslop/prefer-literal-union -- Structural relation names are adapter-owned strings, not only entity-link relations.
-export function relationLabel(relation: string, direction?: "none" | "incoming" | "outgoing") {
+export function relationLabel(relation: string, direction?: RelationDirection) {
   if (relation === "related_to") return "Related record";
   if (relation === "created_from")
     return direction === "incoming" ? "Created from this record" : "Created from";
@@ -12,7 +14,7 @@ export function relationLabel(relation: string, direction?: "none" | "incoming" 
  * caption that only names the kind, or a plain link, is dropped; a real relation stays.
  */
 export function relationCaption(
-  record: { relation: string; direction?: "none" | "incoming" | "outgoing" },
+  record: { relation: string; direction?: RelationDirection },
   kindLabel: string,
   oneKind: boolean,
 ) {

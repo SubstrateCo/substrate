@@ -7,19 +7,75 @@ import {
   subscriptionFixture,
 } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
 import { endDeletedAgentWork } from "../turns/stop";
 import {
   conversationFilterRefused,
   conversationKindRefused,
-  includeAgentsRefused,
+  createSubscription,
   updateSubscription,
-  type SubscriptionRow,
+  type NewSubscription,
 } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("only the owner can authorize a thread wait or extend it to every new message", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "bob" }, "Review");
+  const condition = { threadId: root.id, standing: true };
+  expect(await rejection(x.subscribeTo(x.channel.id, condition, "agent"))).toBeInstanceOf(
+    ValidationError,
+  );
+  const watch = await x.subscribeTo(x.channel.id, condition);
+  expect(
+    await rejection(x.run((db) => updateSubscription(db, watch, { threadId: null }, "agent"))),
+  ).toBeInstanceOf(ValidationError);
+  await x.post({ userId: "bob" }, "Unrelated");
+  const reply = await x.post({ userId: "bob" }, "Yes", root.id);
+  expect((await x.items()).map(({ sourceRef }) => sourceRef)).toEqual([
+    expect.objectContaining({ messageIds: [reply.id] }),
+  ]);
+  await x.run((db) => updateSubscription(db, watch, { threadId: null }, "owner"));
+  const message = await x.post({ userId: "bob" }, "Another topic");
+  expect(
+    (await x.items()).filter((item) => item.status === "pending").map((item) => item.sourceRef),
+  ).toEqual([expect.objectContaining({ messageIds: [message.id] })]);
+});
+
+test("a status condition matches only transitions to its target and revising it revokes queued work", async () => {
+  const x = await subscriptionFixture(f);
+  const condition = {
+    scope: "record",
+    groups: ["progress"],
+    taskStatus: "completed",
+    instructions: "Summarize the outcome.",
+    standing: true,
+    allowReport: true,
+  } satisfies NewSubscription;
+  expect(
+    await rejection(x.subscribe({ ...condition, recordId: x.project.entityId })),
+  ).toBeInstanceOf(ValidationError);
+  const watch = await x.subscribe({ ...condition, recordId: x.task.entityId });
+  await x.alice.tasks.update(x.task.entityId, { status: "in_progress" });
+  expect(await x.items()).toEqual([]);
+  await x.alice.tasks.update(x.task.entityId, { status: "completed" });
+  await x.alice.tasks.update(x.task.entityId, { status: "completed", title: "Done" });
+  expect((await x.reload(watch)).eventsMatched).toBe(1);
+  const revised = await x.run((db) =>
+    updateSubscription(db, watch, { taskStatus: "in_review" }, "owner"),
+  );
+  expect(revised).toMatchObject({
+    taskStatus: "in_review",
+    revision: watch.revision + 1,
+    allowReport: false,
+  });
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+  await x.alice.tasks.update(x.task.entityId, { status: "in_review" });
+  expect((await x.reload(watch)).eventsMatched).toBe(2);
+});
 
 async function refused(work: Promise<unknown>, message: string) {
   const error = await rejection(work);
@@ -27,11 +83,9 @@ async function refused(work: Promise<unknown>, message: string) {
   expect(error.message).toBe(message);
 }
 
-test("an agent subscribes at once, but only its owner includes agents", async () => {
+test("an agent subscribes at once", async () => {
   const x = await subscriptionFixture(f);
   const record = { scope: "record" as const, recordId: x.task.entityId, instructions: "Watch." };
-  await refused(x.subscribe({ ...record, includeAgents: true }, "agent"), includeAgentsRefused);
-
   const created = await x.subscribe(record, "agent");
   expect(created).toMatchObject({
     status: "active",
@@ -39,17 +93,6 @@ test("an agent subscribes at once, but only its owner includes agents", async ()
     groups: ["lifecycle", "responsibility", "progress", "content", "related", "comments"],
     destinationConversationId: x.dm.id,
   });
-  const update = (
-    row: SubscriptionRow,
-    changes: Parameters<typeof updateSubscription>[2],
-    caller: "agent" | "owner",
-  ) => x.run((tx) => updateSubscription(tx, row, changes, caller));
-  await refused(update(created, { includeAgents: true }, "agent"), includeAgentsRefused);
-
-  const included = await update(created, { includeAgents: true }, "owner");
-  expect(included).toMatchObject({ includeAgents: true });
-  const excluded = await update(included, { includeAgents: false }, "agent");
-  expect(excluded).toMatchObject({ includeAgents: false });
 });
 
 test("instructions longer than the limit are refused on subscribe and on update", async () => {
@@ -99,6 +142,35 @@ test("the same target returns the existing subscription, and each agent has a li
     x.subscribe({ scope: "record", recordId: x.task.entityId, instructions: "One more" }, "agent"),
   );
   expect(error).toBeInstanceOf(ValidationError);
+});
+
+test("concurrent subscriptions to the same target return the same saved subscription", async () => {
+  const x = await subscriptionFixture(f);
+  const input = { scope: "record" as const, recordId: x.task.entityId, instructions: "Watch." };
+  const held = Promise.withResolvers<number>();
+  const release = Promise.withResolvers<void>();
+  const creating = f.db.transaction(async (tx) => {
+    const result = await createSubscription(tx, { ...x.agentRef, kind: "harness" }, input, "agent");
+    held.resolve(await backendOf(tx));
+    await release.promise;
+    return result.subscription;
+  });
+  let raced: ReturnType<typeof x.subscribe> | undefined;
+  try {
+    const holder = await held.promise;
+    raced = x.subscribe(input, "agent");
+    await untilBlockedBy(holder, raced);
+  } finally {
+    release.resolve();
+    await creating;
+  }
+  const first = await creating;
+  expect((await raced).id).toBe(first.id);
+  const rows = await f.db
+    .select({ id: agentSubscriptions.id })
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.scopeEntityId, x.task.entityId));
+  expect(rows).toEqual([{ id: first.id }]);
 });
 
 test("an agent cannot subscribe to a record its owner cannot read, nor resume its owner's pause", async () => {
@@ -169,6 +241,51 @@ test("deleting a conversation removes the subscriptions to it", async () => {
   expect(
     await f.db.select().from(agentSubscriptions).where(eq(agentSubscriptions.id, subscription.id)),
   ).toEqual([]);
+});
+
+test("deleting a watched thread removes its subscription and drops queued events before channel archive", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "alice" }, "Review");
+  const watch = await x.subscribeTo(x.channel.id, { threadId: root.id });
+  await x.post({ userId: "bob" }, "Please check", root.id);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+
+  await f.messaging("alice").deleteMessage(root.id);
+  await f.messaging("alice").setChannelArchived(x.channel.id, true);
+
+  expect(await x.reload(watch)).toBeUndefined();
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+});
+
+test("deleting a report destination removes the record subscription and drops queued events", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
+  const root = await x.post({ userId: "alice" }, "Report here");
+  const watch = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Watch.",
+    destination: { conversationId: x.channel.id, threadId: root.id },
+  });
+  await x.alice.tasks.update(x.task.entityId, { title: "Ready" });
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+
+  await f.messaging("alice").deleteMessage(root.id);
+
+  expect(await x.reload(watch)).toBeUndefined();
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+});
+
+test("deleting a reply and archiving its channel preserve subscriptions to the live thread", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "alice" }, "Review");
+  const watch = await x.subscribeTo(x.channel.id, { threadId: root.id });
+  const reply = await x.post({ userId: "alice" }, "More detail", root.id);
+
+  await f.messaging("alice").deleteMessage(reply.id);
+  await f.messaging("alice").setChannelArchived(x.channel.id, true);
+
+  expect(await x.reload(watch)).toMatchObject({ id: watch.id, status: "active" });
 });
 
 test("deleting an agent removes its subscriptions", async () => {

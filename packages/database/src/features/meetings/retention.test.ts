@@ -108,7 +108,6 @@ test("media state of calls ended over a day ago is deleted once its cleanup fini
   expect(await remaining(recent.call.id)).toEqual(one);
   expect(await remaining(releasing.call.id)).toEqual(one);
 
-  // The call stays, and its timeline message still shows the ended call.
   const shown = await messageMeetings(f.db, [old.call.messageId!]);
   expect(shown.get(old.call.messageId!)?.meeting).toMatchObject({
     id: old.call.id,

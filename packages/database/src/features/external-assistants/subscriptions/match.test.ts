@@ -8,15 +8,17 @@ import {
   entityGrants,
   externalInboxItems,
 } from "../../../schema";
-import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
+import {
+  conversationSubscriptionFixture,
+  subscriptionFixture,
+} from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordActivities } from "../../activity/activity";
 import { admitSubscriptionMatches } from "../../agent-work/subscriptions/events/match";
 import { assistantSettings } from "../identity/test-support";
-import { asAssistant, inboxOf, joinConversation } from "../inbox/test-support";
-import { eventsBy, subscribedAssistant } from "./test-support";
+import { asAssistant, externalAssistant, inboxOf, joinConversation } from "../inbox/test-support";
+import { callAs, eventsBy, subscribedAssistant } from "./test-support";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -53,24 +55,59 @@ test("a burst of changes by the owner and another member is one item; the assist
   });
 });
 
-test("an internal agent's change reaches the assistant only when included, within the hop limit", async () => {
+test("replaying a matched event does not append it or advance the inbox revision", async () => {
+  const x = await subscribedAssistant(f);
+  const watch = await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  await x.alice.tasks.update(x.task.entityId, { title: "Changed" });
+  const subscription = await x.reload(watch.subscriptionId);
+  const items = await x.items();
+  const events = items[0]!.sourceRef.activityIds!.map((activityId) => ({
+    activityId,
+    entityId: x.task.entityId,
+  }));
+  expect(events.length).toBeGreaterThan(0);
+  await f.db.transaction((tx) => admitSubscriptionMatches(tx, f.orgA, [{ subscription, events }]));
+  expect(await x.items()).toEqual(items);
+  expect((await x.reload(watch.subscriptionId)).eventsMatched).toBe(events.length);
+});
+
+test("an external assistant's writes do not wake other agents watching a task or channel", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const a = await subscribedAssistant(f);
+  const writer = await externalAssistant(f, "alice", "Writer");
+  await joinConversation(f, x.channel.id, writer);
+  await x.subscribe({ scope: "record", recordId: x.task.entityId, instructions: "Watch it." });
+  await x.subscribeTo();
+  await a.subscribe({ scope: "record", recordId: x.task.entityId });
+  await a.subscribe({ scope: "conversation", conversationId: x.channel.id });
+
+  await callAs(f, writer, "update_task", {
+    requestId: crypto.randomUUID(),
+    taskId: x.task.entityId,
+    changes: { title: "By the assistant" },
+  });
+  await asAssistant(f, writer).reply({
+    to: { conversationId: x.channel.id },
+    topLevel: true,
+    body: "Updated",
+  });
+  expect((await eventsBy(f, x.task.entityId, [writer.actorId])).length).toBeGreaterThan(0);
+  expect(await x.items()).toEqual([]);
+  expect(await a.items()).toEqual([]);
+
+  await x.alice.tasks.update(x.task.entityId, { title: "By the owner" });
+  await x.post({ userId: "alice" }, "Thanks");
+  expect(await x.items()).toHaveLength(2);
+  expect(await a.items()).toHaveLength(2);
+});
+
+test("an internal agent's change reaches the assistant from a turn within the hop limit", async () => {
   const x = await subscriptionFixture(f);
   const a = await subscribedAssistant(f);
-  const subscription = await a.subscribe({ scope: "record", recordId: x.task.entityId });
+  await a.subscribe({ scope: "record", recordId: x.task.entityId });
   const ids = async () => (await a.items()).flatMap((item) => item.sourceRef.activityIds ?? []);
   await f.forActor(x.agent.actorId).tasks.update(x.task.entityId, { title: "By the agent" });
   expect(await a.items()).toEqual([]);
-  const unheard = await eventsBy(f, x.task.entityId, [x.agent.actorId]);
-
-  // Only the owner includes other agents' changes, through the agents' owner settings.
-  const owner = await ownerAgentWork(f.db, { userId: "alice", organizationId: f.orgA });
-  await owner.updateSubscription(subscription.subscriptionId, { includeAgents: true });
-  await f.forActor(x.agent.actorId).tasks.update(x.task.entityId, { title: "Again" });
-  const included = (await eventsBy(f, x.task.entityId, [x.agent.actorId])).filter(
-    (id) => !unheard.includes(id),
-  );
-  expect(included.length).toBeGreaterThan(0);
-  expect(await ids()).toEqual(included);
 
   // A second agent runs a subscription turn that is already at the hop limit.
   const writer = await x.sibling("Writer");
@@ -85,21 +122,19 @@ test("an internal agent's change reaches the assistant only when included, withi
     },
   );
   await x.run((tx) =>
-    admitSubscriptionMatches(
-      tx,
-      f.orgA,
-      [
-        {
-          subscription: watched,
-          events: [{ activityId: crypto.randomUUID(), entityId: x.project.entityId }],
-        },
-      ],
-      new Date(),
-      subscriptionLimits.agentHops,
-    ),
+    admitSubscriptionMatches(tx, f.orgA, [
+      {
+        subscription: watched,
+        events: [{ activityId: crypto.randomUUID(), entityId: x.project.entityId }],
+      },
+    ]),
   );
   const [claimed] = await x.claim({}, new Date(Date.now() + 70_000));
   const turnId = claimed!.turn.id;
+  await f.db
+    .update(agentWorkItems)
+    .set({ agentHops: subscriptionLimits.agentHops })
+    .where(eq(agentWorkItems.turnId, turnId));
   const writeInTurn = () =>
     x.run((tx) =>
       recordActivities(
@@ -111,9 +146,8 @@ test("an internal agent's change reaches the assistant only when included, withi
         [{ entityId: x.task.entityId, action: "title_changed" }],
       ),
     );
-  const before = await ids();
   await writeInTurn();
-  expect(await ids()).toEqual(before);
+  expect(await ids()).toEqual([]);
 
   await f.db
     .update(agentWorkItems)
@@ -121,7 +155,8 @@ test("an internal agent's change reaches the assistant only when included, withi
     .where(eq(agentWorkItems.turnId, turnId));
   await writeInTurn();
   const written = await eventsBy(f, x.task.entityId, [writer.actorId]);
-  expect(await ids()).toEqual([...before, ...written.slice(-1)]);
+  expect(written).toHaveLength(2);
+  expect(await ids()).toEqual(written.slice(-1));
 });
 
 test("a change the owner cannot read, or can no longer read, makes no item", async () => {

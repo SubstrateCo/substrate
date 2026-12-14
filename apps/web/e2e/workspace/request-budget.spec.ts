@@ -28,6 +28,7 @@ const shell = [
   "GET /api/v1/messaging/unread",
   // It carries the app settings too.
   "GET /api/v1/organizations/current",
+  "POST /api/v1/agents/list",
 ];
 
 test("messaging stays within its request budget and reuses loaded data", async ({
@@ -70,20 +71,21 @@ test("messaging stays within its request budget and reuses loaded data", async (
   await test.step("a cold load reads the shell and conversation, then refreshes unread state", async () => {
     await visit(window, open.id);
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
-    expect(await requests.take("messaging-cold-load")).toEqual(
+    const cold = await requests.take("messaging-cold-load");
+    const messageReads = cold.filter((path) => path === "GET /api/v1/messaging/messages");
+    // The first unread message can reuse a fast latest-page response; otherwise it needs its own window.
+    expect(messageReads.length).toBeGreaterThanOrEqual(1);
+    expect(messageReads.length).toBeLessThanOrEqual(2);
+    expect(cold.filter((path) => path !== "GET /api/v1/messaging/messages")).toEqual(
       [
         ...shell,
         "GET /api/v1/messaging/unread",
         "GET /api/v1/agent-work/conversations/:id/work",
-        "GET /api/v1/agent-work/status",
         "GET /api/v1/connections",
         "GET /api/v1/meetings/snapshot",
+        "GET /api/v1/meetings/summaries",
         "GET /api/v1/messaging/conversations",
-        // A channel's members load on demand, not with the conversation list.
-        "GET /api/v1/messaging/conversations/members",
-        "GET /api/v1/messaging/messages",
         "GET /api/v1/messaging/sidebar/sections",
-        "POST /api/v1/agents/list",
         "POST /api/v1/context/message-page",
         // The first read starts the viewing lease; one renewal follows when realtime becomes live.
         "POST /api/v1/messaging/read",
@@ -99,7 +101,8 @@ test("messaging stays within its request budget and reuses loaded data", async (
     expect(await requests.take("messaging-next-conversation")).toEqual([
       "GET /api/v1/agent-work/conversations/:id/work",
       "GET /api/v1/meetings/snapshot",
-      "GET /api/v1/messaging/conversations/members",
+      // Keep the live latest page and open a separate window around the first unread message.
+      "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",
@@ -138,6 +141,24 @@ test("messaging stays within its request budget and reuses loaded data", async (
     await composer.pressSequentially("Two words @");
     expect(await requests.take("messaging-typing")).toEqual(["POST /api/v1/context/search"]);
   });
+});
+
+test("empty project discussions do not download the conversation list", async ({
+  account,
+  client,
+}) => {
+  await storeTimeZone(account);
+  const work = await project(account);
+  const window = await client(account);
+  const requests = requestsOf(window);
+  await visit(window, undefined, "/tasks", { projectId: work.entityId });
+  await expect(window.page.getByRole("heading", { name: work.name }).first()).toBeVisible();
+  expect(await requests.take("before-discussions")).not.toContain(
+    "GET /api/v1/messaging/conversations",
+  );
+  await window.page.getByRole("tab", { name: "Discussions", exact: true }).click();
+  await expect(window.page.getByText("No discussions yet", { exact: true })).toBeVisible();
+  expect(await requests.take("empty-project-discussions")).toEqual(["GET /api/v1/context/related"]);
 });
 
 test("tasks and the deals board read each list once", async ({ account, client }) => {

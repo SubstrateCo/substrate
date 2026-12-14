@@ -11,7 +11,6 @@ import {
   contextSearch,
   contextRecordLabels,
   contextSourceTask,
-  contextNotificationPage,
   contextRecordLink,
 } from "@substrate/contracts/context/input";
 import {
@@ -108,13 +107,6 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
       scopes.workspace("json"),
       async (c) =>
         respond(c, await services.markNotificationGroupRead(c.var.scope, c.req.valid("json"))),
-    )
-    .get(
-      "/notifications/page",
-      v("query", contextNotificationPage),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(c, await services.getNotificationPage(c.var.scope, c.req.valid("query"))),
     )
     .post(
       "/notifications/read-all",

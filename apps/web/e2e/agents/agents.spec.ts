@@ -6,11 +6,11 @@ import { z } from "zod";
 const settings = (page: Page) => page.getByRole("region", { name: "Agent settings", exact: true });
 
 const openSettings = (page: Page) =>
-  page.getByRole("radio", { name: "Settings", exact: true }).click();
+  page.getByRole("tab", { name: "Settings", exact: true }).click();
 
 /** Settings fill the agent's pane until the owner goes back to its messages. */
 const closeSettings = (page: Page) =>
-  page.getByRole("radio", { name: "Messages", exact: true }).click();
+  page.getByRole("tab", { name: "Messages", exact: true }).click();
 
 test("selecting an agent opens its existing messages and settings keep the conversation intact", async ({
   account,
@@ -38,8 +38,8 @@ test("selecting an agent opens its existing messages and settings keep the conve
   const user = await client(account);
   await visit(user, undefined, "/agents");
   await user.page.getByRole("link", { name: agent.name }).click();
-  await expect(user.page.getByRole("radio", { name: "Messages", exact: true })).toHaveAttribute(
-    "aria-checked",
+  await expect(user.page.getByRole("tab", { name: "Messages", exact: true })).toHaveAttribute(
+    "aria-selected",
     "true",
   );
   const header = user.page

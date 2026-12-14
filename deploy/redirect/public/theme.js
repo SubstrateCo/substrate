@@ -2,6 +2,8 @@
   const root = document.documentElement;
   const system = window.matchMedia("(prefers-color-scheme: dark)");
   const key = "substrate-landing-theme";
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const initialColor = themeColor.content;
   let button;
   function readPreference() {
     try {
@@ -17,7 +19,7 @@
     const mode = preference ?? (system.matches ? "dark" : "light");
     const dark = mode === "dark";
     root.dataset.theme = mode;
-    document.querySelector('meta[name="theme-color"]').content = dark ? "#101213" : "#195daa";
+    themeColor.content = dark ? "#101213" : initialColor;
     if (!button) return;
     button.setAttribute("aria-pressed", String(dark));
     button.title = dark ? "Switch to light mode" : "Switch to dark mode";
@@ -141,6 +143,7 @@
 
     // Without scripting the same headings stay with their articles and every image is visible.
     tour.querySelector(".current-agent-heading").append(...headings);
+    tour.append(tour.querySelector(".roster-band"));
     for (const link of links) {
       const row = document.createElement("div");
       row.className = "screen-dots";
@@ -173,10 +176,10 @@
       index = screens.indexOf(screen);
       const owner = screen.closest(".workflow");
       agents.forEach((agent, position) => {
-        agent.hidden = agent !== owner;
-        headings[position].hidden = agent.hidden;
+        agent.inert = agent !== owner;
+        headings[position].inert = agent.inert;
       });
-      for (const item of screens) item.hidden = item !== screen;
+      for (const item of screens) item.inert = item !== screen;
       for (const link of links) {
         const selected = link.hash === `#${owner.id}`;
         if (selected) link.setAttribute("aria-current", "true");

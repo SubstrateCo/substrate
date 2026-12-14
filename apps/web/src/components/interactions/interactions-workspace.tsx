@@ -1,5 +1,6 @@
+import type { InteractionCalendarFilter } from "@substrate/contracts/context/interactions";
+
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 
 import { useState } from "react";
 
@@ -19,14 +20,15 @@ import {
   type InteractionDays,
   type InteractionLoggedBy,
   sameSourceCalendars,
-  type SourceCalendarFilter,
+  useInteractionSearch,
 } from "./filters/interaction-filters";
 import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
+import type { InteractionProfileTab, InteractionSection } from "./interaction-types";
 import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { MobileSectionNav, type MobileSectionItem } from "@/components/layout/mobile-section-nav";
+import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageContent,
@@ -45,8 +47,6 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
 import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
-
-type InteractionSection = "dashboard" | "timeline" | "people" | "companies" | "person" | "company";
 
 const sections = [
   { value: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -84,13 +84,13 @@ export function InteractionsWorkspace({
   section: InteractionSection;
   days: InteractionDays;
   loggedBy: InteractionLoggedBy;
-  sourceCalendars: SourceCalendarFilter;
+  sourceCalendars: InteractionCalendarFilter;
   profileId?: string;
   recordId?: string;
-  tab?: "activity" | "map";
+  tab?: InteractionProfileTab;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const navigate = useNavigate({ from: "/interactions/" });
+  const { push } = useInteractionSearch();
   const dismiss = usePanelReturn();
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
@@ -103,25 +103,23 @@ export function InteractionsWorkspace({
       New interaction
     </Button>
   );
-  const setSearch = (
-    value: SourceCalendarFilter | { days: InteractionDays } | { loggedBy: InteractionLoggedBy },
-  ) =>
-    void navigate({
-      to: "/interactions",
-      search: (previous) => ({ ...previous, ...value }),
-    });
-  const setDays = (days: InteractionDays) => setSearch({ days });
-  const setLoggedBy = (loggedBy: InteractionLoggedBy) => setSearch({ loggedBy });
-  const sectionLink = (value: InteractionSection, linkDays: InteractionDays) => ({
+  const sectionLink = (value: InteractionSection) => ({
     to: "/interactions" as const,
     search: {
       workspaceId: organizationId,
       section: value,
-      days: linkDays,
+      days: sectionDays(value, days),
       loggedBy,
       ...sourceCalendars,
     },
   });
+  const items = sections.map(({ value, label, icon }) => ({
+    key: value,
+    label,
+    icon,
+    link: sectionLink(value),
+    current: directorySectionOf(section) === value,
+  }));
   const { period, dates } = interactionWindow(
     organizationId,
     activeDays === "all" ? 30 : Number(activeDays),
@@ -141,13 +139,14 @@ export function InteractionsWorkspace({
             value={interactionFilterValue(current)}
             onValueChange={(value) => {
               const next = interactionFiltersFrom(value, current);
-              if (next.days !== activeDays) setDays(next.days);
-              else if (next.loggedBy && next.loggedBy !== loggedBy) setLoggedBy(next.loggedBy);
+              if (next.days !== activeDays) push({ days: next.days });
+              else if (next.loggedBy && next.loggedBy !== loggedBy)
+                push({ loggedBy: next.loggedBy });
               else if (
                 next.sourceCalendars &&
                 !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
               )
-                setSearch(next.sourceCalendars);
+                push(next.sourceCalendars);
             }}
           />
         </div>
@@ -156,7 +155,7 @@ export function InteractionsWorkspace({
           period={{ ...sourcePeriod, loggedBy: mine }}
           dates={dates}
           days={activeDays === "7" ? "7" : "30"}
-          onShowEveryone={() => setLoggedBy("anyone")}
+          onShowEveryone={() => push({ loggedBy: "anyone" })}
         />
       </div>
     );
@@ -165,23 +164,12 @@ export function InteractionsWorkspace({
       <InteractionTimeline
         key={activeDays}
         period={{ ...filter, loggedBy: mine }}
-        days={activeDays}
-        onDaysChange={setDays}
         loggedBy={loggedBy}
-        onSourceCalendarChange={setSearch}
-        onLoggedByChange={setLoggedBy}
       />
     );
   else if (section === "people" || section === "companies")
     content = (
-      <InteractionDirectory
-        key={`${section}:${activeDays}`}
-        period={filter}
-        days={activeDays}
-        onDaysChange={setDays}
-        type={section}
-        onSourceCalendarChange={setSearch}
-      />
+      <InteractionDirectory key={`${section}:${activeDays}`} period={filter} type={section} />
     );
   else if (!profileId)
     content = (
@@ -198,10 +186,7 @@ export function InteractionsWorkspace({
         type={section === "person" ? "person" : "company"}
         period={filter}
         tab={tab ?? "activity"}
-        days={activeDays}
-        onDaysChange={setDays}
         createAction={createButton}
-        onSourceCalendarChange={setSearch}
       />
     );
   return (
@@ -212,22 +197,16 @@ export function InteractionsWorkspace({
           <MobileSectionNav
             label="Interactions views"
             actions={!showsProfile ? createButton : undefined}
-            current={
-              sections.find((item) => item.value === directorySectionOf(section))?.label ??
-              "Timeline"
-            }
+            current={items.find((item) => item.current)?.label ?? "Timeline"}
             items={[
-              ...sections.map<MobileSectionItem>(({ value, label, icon: Icon }) => ({
-                key: value,
-                label,
+              ...items.map(({ icon: Icon, ...item }) => ({
+                ...item,
                 icon: <Icon aria-hidden="true" />,
-                link: sectionLink(value, sectionDays(value, days)),
-                current: directorySectionOf(section) === value,
               })),
               {
                 key: "timeline",
                 label: "Timeline",
-                link: sectionLink("timeline", days),
+                link: sectionLink("timeline"),
                 current: section === "timeline",
               },
             ]}
@@ -236,16 +215,7 @@ export function InteractionsWorkspace({
       >
         <PageSidebarHeader title="Interactions" />
         <PageSidebarContent>
-          <SidebarNav
-            label="Interactions views"
-            items={sections.map(({ value, label, icon }) => ({
-              key: value,
-              label,
-              icon,
-              link: sectionLink(value, sectionDays(value, days)),
-              current: directorySectionOf(section) === value,
-            }))}
-          />
+          <SidebarNav label="Interactions views" items={items} />
         </PageSidebarContent>
       </PageSidebar>
       <PageContent className="@container">

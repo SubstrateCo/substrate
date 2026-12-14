@@ -8,7 +8,11 @@ import { useRef } from "react";
 import { AttachmentList } from "./attachment-list";
 import { AttachFilesButton, AttachmentDraftList } from "./attachment-picker";
 import { FileDropZone } from "./file-drop-zone";
-import { recordAttachmentUrl } from "@/api/files/attachments";
+import {
+  recordAttachmentUrl,
+  recordAttachmentPlaybackUrl,
+  getRecordAttachmentTextPreview,
+} from "@/api/files/attachments";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -29,6 +33,7 @@ import { useRecordAttachmentMutations } from "@/queries/attachments/mutations";
 import { recordAttachmentsOptions } from "@/queries/files/attachments";
 import {
   useAttachmentUploads,
+  useUploadLimit,
   type AttachmentUploads,
 } from "@/queries/files/use-attachment-uploads";
 import { Trash2 } from "lucide-react";
@@ -74,12 +79,18 @@ function AttachmentDrafts({
   );
 }
 
-function AttachmentEmptyState({ canEdit, hasDrafts }: { canEdit: boolean; hasDrafts: boolean }) {
+function AttachmentEmptyState({
+  canEdit,
+  uploads,
+}: {
+  canEdit: boolean;
+  uploads: AttachmentUploads;
+}) {
   if (!canEdit) return <ContentNotice variant="inline" title="No attachments" />;
-  if (hasDrafts) return null;
+  if (uploads.items.length) return null;
   return (
     <SettingsNote>
-      {`Drop files here, or choose Attach files. Up to ${MAX_ATTACHMENTS} files, 5 MiB each.`}
+      {`Drop files here, or choose Attach files. Up to ${MAX_ATTACHMENTS} files, ${uploads.limitLabel} each.`}
     </SettingsNote>
   );
 }
@@ -107,7 +118,7 @@ export function RecordAttachments({
     // Record containers settle the first attempt before mounting this section.
     retryOnMount: false,
   });
-  const uploads = useAttachmentUploads(query.data?.length ?? 0);
+  const uploads = useAttachmentUploads(useUploadLimit(organizationId), query.data?.length ?? 0);
   const removing = useStateDialog<{ id: string; filename: string }>(heading);
   const { add, remove } = useRecordAttachmentMutations(target);
   const canAttach = canEdit && query.isSuccess;
@@ -178,14 +189,16 @@ export function RecordAttachments({
               phase={listPhase({ items: query.data, loading: query.isPending, error: query.error })}
               loading={<LoadingState label="Loading attachments" variant="compact" rows={1} />}
               error={loadError}
-              empty={
-                <AttachmentEmptyState canEdit={canEdit} hasDrafts={uploads.items.length > 0} />
-              }
+              empty={<AttachmentEmptyState canEdit={canEdit} uploads={uploads} />}
             >
               {(attachments) => (
                 <AttachmentList
                   attachments={attachments}
                   href={(attachment) => recordAttachmentUrl(target, attachment.id)}
+                  playbackHref={(attachment) => recordAttachmentPlaybackUrl(target, attachment.id)}
+                  loadTextPreview={(attachment, signal) =>
+                    getRecordAttachmentTextPreview(target, attachment.id, signal)
+                  }
                   renderActions={
                     canEdit
                       ? (attachment) => (

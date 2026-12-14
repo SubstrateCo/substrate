@@ -1,48 +1,40 @@
-import type { Timers } from "./wake-loop";
+import { Effect, Layer, ManagedRuntime, Scope } from "effect";
+import { TestClock } from "effect/testing";
 
-/**
- * Timers that fire only when a test advances the clock. After each timer, `idle` lets its work
- * finish; pass the worker's own idle check when that work does real I/O.
- */
-export function fakeTimers(start = 0, idle?: () => Promise<void>) {
-  let now = start;
-  let next = 0;
-  const pending = new Map<number, { at: number; run: () => void }>();
-  const timers: Timers = {
-    now: () => now,
-    setTimeout(run, ms) {
-      const id = next++;
-      pending.set(id, { at: now + ms, run });
-      return () => pending.delete(id);
-    },
-  };
-  const settle = async () => {
-    for (let index = 0; index < 20; index++) await Promise.resolve();
-    await idle?.();
-  };
+/** An Effect test clock for request and database fixtures with Promise entry points. */
+export async function effectClock(start = 0, idle: () => Effect.Effect<void> = () => Effect.void) {
+  const runtime = ManagedRuntime.make(
+    Layer.merge(TestClock.layer(), Layer.effect(Scope.Scope, Effect.scope)),
+  );
+  await runtime.runPromise(TestClock.setTime(start));
+  const clock = await runtime.runPromise(TestClock.testClockWith(Effect.succeed));
+  const settle = () =>
+    runtime.runPromise(
+      Effect.gen(function* () {
+        yield* idle();
+        yield* Effect.yieldNow;
+      }),
+    );
   return {
-    timers,
-    /** Timers still waiting. */
-    pending: () => [...pending.values()].map(({ at }) => at).sort((a, b) => a - b),
-    /** Moves the clock forward, firing each timer that falls due and letting its work settle. */
+    run: runtime.runPromise,
+    runSync: runtime.runSync,
+    now: () => clock.currentTimeMillisUnsafe(),
     async advance(ms: number) {
-      const until = now + ms;
       await settle();
-      for (let fired = 0; ; fired++) {
-        if (fired > 10_000) throw new Error("Timers keep firing without the clock moving on.");
-        const due = [...pending.entries()]
-          .filter(([, timer]) => timer.at <= until)
-          .sort(([, a], [, b]) => a.at - b.at)
-          .at(0);
-        if (!due) break;
-        pending.delete(due[0]);
-        now = Math.max(now, due[1].at);
-        due[1].run();
+      const until = clock.currentTimeMillisUnsafe() + ms;
+      // Real database I/O is not a test-clock sleep. Settle it at each deadline before moving on.
+      for (;;) {
+        const next = clock.stateUnsafe().sleeps.at(0)?.[0];
+        if (next === undefined || next > until) break;
+        await runtime.runPromise(TestClock.setTime(next));
         await settle();
       }
-      now = until;
+      await runtime.runPromise(TestClock.setTime(until));
       await settle();
     },
+    pending: () => clock.stateUnsafe().sleeps.map(([at]) => at),
     settle,
+    stop: runtime.dispose,
+    [Symbol.asyncDispose]: runtime.dispose,
   };
 }

@@ -1,6 +1,7 @@
 import { desktopIdentity } from "@substrate/contracts/desktop/identity";
 import { desktopOrigin } from "@substrate/contracts/desktop/links";
 
+import { ipSources } from "./shared/rate-limit/identity";
 import { BlockList, isIP } from "node:net";
 import { z } from "zod";
 
@@ -47,6 +48,7 @@ const httpsURL = required().refine((value) => {
 }, "Use an HTTPS URL without credentials.");
 
 const nonblank = required().refine((value) => value.trim().length > 0, "Required.");
+const binaryFlag = z.enum(["0", "1"]);
 const variables = z
   .object({
     NODE_ENV: z.string().optional(),
@@ -66,14 +68,8 @@ const variables = z
     BETTER_AUTH_SECRET: required().min(32, "Use at least 32 characters."),
     DATABASE_URL: required(),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
-    SUBSTRATE_MEASURE_WORK: z
-      .enum(["0", "1"])
-      .default("0")
-      .transform((value) => value === "1"),
-    SUBSTRATE_FETCH_LINK_TITLES: z
-      .enum(["0", "1"])
-      .default("1")
-      .transform((value) => value === "1"),
+    SUBSTRATE_MEASURE_WORK: binaryFlag.default("0").transform((value) => value === "1"),
+    SUBSTRATE_FETCH_LINK_TITLES: binaryFlag.default("1").transform((value) => value === "1"),
     SMTP_HOST: required(),
     SMTP_PORT: port.default(587),
     SMTP_SECURE: z
@@ -89,6 +85,9 @@ const variables = z
     S3_ACCESS_KEY_ID: nonblank,
     S3_SECRET_ACCESS_KEY: nonblank,
     VALKEY_URL: nonblank,
+    AI_GATEWAY_API_KEY: nonblank,
+    AGENT_DECISION_MODEL: nonblank,
+    SUBSTRATE_CLIENT_IP_SOURCE: z.enum(ipSources).default("direct"),
     REALTIME_CHANNEL: z.string().default("substrate:realtime:v1"),
     POSTHOG_API_KEY: z.string().trim().min(1),
     SUBSTRATE_WINDOWS_DOWNLOAD_URL: httpsURL,
@@ -144,8 +143,7 @@ const variables = z
       .optional(),
     // Kill switch: "1" mails owners of locked workspaces and deletes those whose lock ran out.
     // Off by default; set it to "0" to stop every deletion and its mails at once.
-    SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: z
-      .enum(["0", "1"])
+    SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: binaryFlag
       .default("0")
       .transform((value) => value === "1"),
   })
@@ -231,6 +229,7 @@ const variables = z
       ],
       authSecret: env.BETTER_AUTH_SECRET,
       databaseURL: env.DATABASE_URL,
+      decisionGateway: { apiKey: env.AI_GATEWAY_API_KEY, model: env.AGENT_DECISION_MODEL },
       databasePoolSize: env.DATABASE_POOL_SIZE,
       measureWork: env.SUBSTRATE_MEASURE_WORK,
       fetchLinkTitles: env.SUBSTRATE_FETCH_LINK_TITLES,
@@ -249,6 +248,7 @@ const variables = z
         secretAccessKey: env.S3_SECRET_ACCESS_KEY,
       },
       valkeyURL: env.VALKEY_URL,
+      clientIpSource: env.SUBSTRATE_CLIENT_IP_SOURCE,
       realtimeChannel: env.REALTIME_CHANNEL,
       posthogApiKey: env.POSTHOG_API_KEY,
       meetingSfu: {

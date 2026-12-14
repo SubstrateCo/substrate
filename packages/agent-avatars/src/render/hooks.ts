@@ -98,6 +98,13 @@ export function useControllerSync(
     refresh.current?.();
   }, [controller, refresh, input, live]);
 
+  useAvatarHandle(ref, controller);
+}
+
+export function useAvatarHandle(
+  ref: Ref<AgentAvatarHandle> | undefined,
+  controller: RefObject<AvatarController | null>,
+) {
   useImperativeHandle(
     ref,
     () => ({

@@ -1,3 +1,4 @@
+import { permissionLevels } from "@substrate/contracts/access/levels";
 import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 import { shouldAlert } from "@substrate/contracts/notifications/alerts";
@@ -44,7 +45,7 @@ import {
   notificationPreferences,
   notificationWorkspacePreferences,
 } from "./preferences/preferences.schema";
-import { visibleRecordTarget } from "./record-target";
+import { visibleNotificationRecord } from "./record-target";
 import { notifications } from "./schema";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -109,7 +110,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           actorAvatar: joinedActorAvatar(actor),
           actorProvider: joinedActorProvider(actor),
           activityAction: entityActivity.action,
-          // How a record update ended is read from the record now; the event does not store it.
+          accessLevel: sql<string | null>`${entityActivity.changes}->'after'->>'level'`,
           recordState: sql<
             TaskStatus | DealOutcome | null
           >`CASE WHEN ${notifications.kind} = 'update' THEN coalesce(
@@ -134,6 +135,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           and(
             eq(noticeEntity.organizationId, notifications.organizationId),
             eq(noticeEntity.entityId, notifications.entityId),
+            ctx.readable(noticeEntity.entityId),
           ),
         )
         .leftJoin(
@@ -155,7 +157,13 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         .leftJoin(
           entityActivity,
           and(
-            inArray(notifications.kind, ["assignment", "update"]),
+            inArray(notifications.kind, [
+              "assignment",
+              "update",
+              "access_granted",
+              "access_changed",
+              "access_removed",
+            ]),
             eq(entityActivity.organizationId, notifications.organizationId),
             eq(entityActivity.entityId, notifications.entityId),
             sql`${entityActivity.id}::text = ${notifications.eventKey}`,
@@ -178,10 +186,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
             ids ? inArray(notifications.id, ids) : undefined,
             boundary,
             or(
-              and(
-                isNotNull(notifications.entityId),
-                visibleRecordTarget(ctx, notifications.entityId),
-              ),
+              and(isNotNull(notifications.entityId), visibleNotificationRecord(ctx)),
               and(
                 isNull(notifications.entityId),
                 isNotNull(messagingConversations.id),
@@ -217,10 +222,12 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           accountPreferences: _account,
           workspacePreferences: _workspace,
           conversationPreferences,
+          accessLevel,
           ...row
         }) =>
           toFeedItem({
             ...row,
+            accessLevel: permissionLevels.find((level) => level === accessLevel) ?? null,
             alert: shouldAlert({
               kind: row.kind,
               conversationKind: row.entityId ? null : conversationKind,

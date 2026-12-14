@@ -5,42 +5,14 @@ import { queryOptions } from "@tanstack/react-query";
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import {
-  getBoardDeals,
   getDeal,
   getPipeline,
-  listDeals,
   getFollowUps,
   getCrmSettings,
   getCrmTimeline,
 } from "@/api/crm/requests";
 
-export const dealsOptions = (
-  organizationId: string,
-  search = "",
-  archived = false,
-  afterEntityId?: string,
-) =>
-  queryOptions({
-    queryKey: queryKeys.crmList(organizationId, "deals", search, archived, afterEntityId),
-    meta: { refreshError: "Couldn’t refresh deals" },
-    queryFn: ({ signal }) =>
-      listDeals({
-        data: { organizationId, search, archived: archived ? "archived" : "active", afterEntityId },
-        signal,
-      }),
-    retry: false,
-  });
 export const pipelineDealLimit = crmBoardLimit;
-
-/** The open deals of the pipeline board, in one read. */
-export const pipelineDealsOptions = (organizationId: string, search = "") =>
-  queryOptions({
-    queryKey: [...queryKeys.crmList(organizationId, "deals", search, false), "pipeline"],
-    meta: { refreshError: "Couldn’t refresh deals" },
-    queryFn: ({ signal }) =>
-      getBoardDeals({ data: { organizationId, search: search || undefined }, signal }),
-    retry: false,
-  });
 export const dealOptions = (organizationId: string, entityId: string) =>
   queryOptions({
     queryKey: queryKeys.crmRecord(organizationId, "deals", entityId),

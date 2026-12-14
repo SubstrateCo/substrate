@@ -23,6 +23,21 @@ const message = (id: string, author: string, createdAt: string, extra: Partial<M
 const layout = (messages: Message[]) =>
   messageRows(messages).map(({ message, newDay, grouped }) => [message.id, newDay, grouped]);
 
+test("timeline grouping reads each timestamp once and breaks groups at midnight", () => {
+  let reads = 0;
+  const messages = Array.from({ length: 100 }, (_, index) => ({
+    ...message(String(index), "alice", at(8, 23, 0)),
+    get createdAt() {
+      reads++;
+      return at(8, 23, index);
+    },
+  }));
+  const rows = messageRows(messages);
+  expect(rows.flatMap((row) => (row.newDay ? [row.message.id] : []))).toEqual(["0", "60"]);
+  expect(rows.filter((row) => row.grouped)).toHaveLength(98);
+  expect(reads).toBeLessThanOrEqual(messages.length);
+});
+
 test("consecutive messages from one author within five minutes share a header", () => {
   expect(
     layout([
@@ -51,7 +66,7 @@ test("a new day starts a new group and gets a divider", () => {
 const deleted = { deletedAt: at(8, 12, 0) };
 
 const timeline = (messages: Message[], pinned?: (message: Message) => boolean) =>
-  timelineRows(messages, pinned).map((entry) =>
+  timelineRows(messageRows(messages), pinned).map((entry) =>
     entry.kind === "message"
       ? [entry.message.id, entry.grouped]
       : {
@@ -95,6 +110,59 @@ test("adjacent deleted messages from several authors collapse into one run", () 
       authors: ["b", "c"],
     },
   ]);
+});
+
+test("run authors keep actor identities separate from name-only authors", () => {
+  expect(
+    timeline([
+      message("a", "alice", at(8, 9, 0), deleted),
+      message("b", "alice", at(8, 9, 1), { ...deleted, authorActorEntityId: null }),
+      message("c", "alice", at(8, 9, 2), { ...deleted, authorActorEntityId: "other-alice" }),
+      message("d", "renamed", at(8, 9, 3), { ...deleted, authorActorEntityId: "alice" }),
+      message("e", "alice", at(8, 9, 4), { ...deleted, authorActorEntityId: undefined }),
+      message("f", "alice", at(8, 9, 5), { ...deleted, authorActorEntityId: "" }),
+    ]),
+  ).toEqual([
+    {
+      run: [
+        ["a", false],
+        ["b", false],
+        ["c", false],
+        ["d", false],
+        ["e", false],
+        ["f", true],
+      ],
+      authors: ["a", "b", "c"],
+    },
+  ]);
+});
+
+test("collapsed runs collect authors within a linear identity-read budget", () => {
+  for (const size of [32, 256]) {
+    for (const state of [deleted, { settledAt: at(8, 12, 0) }]) {
+      let identityReads = 0;
+      const messages = Array.from({ length: size * 2 }, (_, index) => ({
+        ...message(String(index), `author-${index % size}`, at(8, 9, 0), state),
+        get authorActorEntityId() {
+          identityReads++;
+          return `author-${index % size}`;
+        },
+      }));
+
+      const entries = timelineRows(messageRows(messages));
+      const reads = identityReads;
+      expect(entries).toHaveLength(1);
+      const run = entries[0]!;
+      expect(run.kind).toBe("deletedAt" in state ? "deleted-run" : "settled-run");
+      if (run.kind === "message") throw new Error("Expected a collapsed run");
+      expect(run.rows.map((row) => row.message)).toEqual(messages);
+      expect(run.authors.map((author) => author.id)).toEqual(
+        messages.slice(0, size).map((message) => message.id),
+      );
+      // Includes adjacent-message grouping and run deduplication, not just Set lookups.
+      expect(reads).toBeLessThanOrEqual(4 * messages.length);
+    }
+  }
 });
 
 test("the message after a run shows its header", () => {
@@ -141,12 +209,14 @@ test("a pinned deleted message splits the run and keeps its own row", () => {
 });
 
 test("a new day starts a new run", () => {
-  const entries = timelineRows([
-    message("a", "alice", at(7, 23, 58), deleted),
-    message("b", "alice", at(7, 23, 59), deleted),
-    message("c", "alice", at(8, 0, 1), deleted),
-    message("d", "alice", at(8, 0, 2), deleted),
-  ]);
+  const entries = timelineRows(
+    messageRows([
+      message("a", "alice", at(7, 23, 58), deleted),
+      message("b", "alice", at(7, 23, 59), deleted),
+      message("c", "alice", at(8, 0, 1), deleted),
+      message("d", "alice", at(8, 0, 2), deleted),
+    ]),
+  );
   expect(entries.map((entry) => entry.kind === "deleted-run" && [entry.id, entry.newDay])).toEqual([
     ["a", true],
     ["c", true],
@@ -156,7 +226,11 @@ test("a new day starts a new run", () => {
 const settled = { settledAt: at(8, 12, 0) };
 
 const folds = (messages: Message[], open?: (message: Message) => boolean) =>
-  timelineRows(messages, undefined, open && ((row) => !!row.settledAt && !open(row))).map((entry) =>
+  timelineRows(
+    messageRows(messages),
+    undefined,
+    open && ((row) => !!row.settledAt && !open(row)),
+  ).map((entry) =>
     entry.kind === "message"
       ? [entry.message.id, entry.grouped]
       : [entry.kind, entry.rows.map(({ message }) => message.id)],

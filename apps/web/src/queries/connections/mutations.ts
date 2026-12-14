@@ -4,9 +4,9 @@ import { disconnectConnection, inviteConnection, revokeConnection } from "@/api/
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
-type ConnectionAction =
-  | { kind: "invite"; email: string }
-  | { kind: "disconnect" | "revoke"; id: string };
+export type ConnectionRemovalAction = { kind: "disconnect" | "revoke"; id: string };
+
+type ConnectionAction = { kind: "invite"; email: string } | ConnectionRemovalAction;
 
 export function useConnectionAction(organizationId: string) {
   const client = useQueryClient();

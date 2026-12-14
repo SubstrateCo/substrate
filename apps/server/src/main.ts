@@ -5,15 +5,11 @@ import {
   fireReviews,
   pruneRecords,
   recordOutbox,
-  saveFreemailList,
-  readFreemailList,
   resolveMessageAnalytics,
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
 import { createExternalOAuthGateway } from "./auth/external-oauth";
-import { createFreemailPolicy } from "./auth/freemail/policy";
-import { createFreemailRefresh } from "./auth/freemail/refresh";
 import { createGoogleLinkTickets } from "./auth/google/link";
 import { createAuthPublisher } from "./auth/realtime/publisher";
 import { createAuth } from "./auth/server";
@@ -21,18 +17,24 @@ import { createSessionApi } from "./auth/session-api";
 import { cacheSessions } from "./auth/session-cache";
 import { environment } from "./environment";
 import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
+import { runServer } from "./infrastructure/lifecycle";
 import { createAnalytics } from "./integrations/posthog/analytics";
 import { createPostHog } from "./integrations/posthog/client";
 import { createStripeBilling } from "./integrations/stripe/client";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
+import { BackgroundWorkError } from "./shared/background-work-error";
 import { createCommittedPublisher } from "./shared/committed";
+import { createRateLimiter } from "./shared/rate-limit/store";
 import { createScopes } from "./shared/scope/scope";
 import { serverSecretBox } from "./shared/secret-box";
+import { createWakeLoop } from "./shared/wake-loop";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
+import { decisionModel } from "./v1/agent-work/decision-gateway";
 import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
 import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
+import { createThreadDecisions } from "./v1/agent-work/thread-decisions";
 import { createOrganizationDeletion } from "./v1/billing/deletion";
 import { createOrganizationDeletionLoop } from "./v1/billing/deletion-loop";
 import { createStripeBillingWork } from "./v1/billing/stripe-billing";
@@ -50,276 +52,298 @@ import { createMeetingSweeper } from "./v1/meetings/sweeper";
 import { createSharingMail } from "./v1/messaging/sharing/mail";
 import { createPush } from "./v1/notifications/push";
 import { createOutboxRelay } from "./v1/realtime/fanout/outbox-relay";
-import { batchOutboxFinish, createRedisPublisher } from "./v1/realtime/fanout/publisher";
+import { createOutboxFinisher, createRedisPublisher } from "./v1/realtime/fanout/publisher";
 import { createRealtimeRoutes } from "./v1/realtime/routes";
 import { createRealtimeService } from "./v1/realtime/service";
-import { Effect, Exit, Scope } from "effect";
+import { Cause, Effect, Exit, Scope } from "effect";
 
-const { db, close: closeDatabase } = createServerDatabase();
-const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDatabase();
-const { mail, billingMail, close: closeMail } = createSmtpMail();
-const posthog = environment.posthogApiKey ? createPostHog(environment.posthogApiKey) : undefined;
-const analytics = createAnalytics(posthog, (fact) => resolveMessageAnalytics(readOnlyDb, fact));
-const freemail = createFreemailPolicy();
-const freemailRefresh = createFreemailRefresh({
-  store: {
-    read: () => readFreemailList(db),
-    save: (domains, fetchedAt) => saveFreemailList(db, domains, fetchedAt),
-  },
-  replace: freemail.replace,
-  reportFailure: () => console.warn("Freemail list refresh failed; keeping the last saved list."),
-});
-const published = batchOutboxFinish((ids) => finishOutbox(db, ids));
-const refresh = createRedisPublisher({
-  record: async (hints) => {
-    await recordOutbox(db, hints);
-  },
-  finish: published.finish,
-  retry: () => outboxRelay.retry(),
-});
-const outboxRelay = createOutboxRelay({
-  claim: () => claimOutbox(db),
-  send: refresh.send,
-  // Claimed batches wait at least 5 s before another claim, far beyond the 50 ms delete batch.
-  finish: published.finish,
-  reportFailure: (message) => console.warn(message),
-});
-const repositories = createRepositories(db, { workspaceCacheMs: 30_000 });
-function forgetWorkspaces(filter?: { userId?: string; organizationId?: string }) {
-  repositories.forgetWorkspaces(filter);
-  sessions.forget(filter);
-}
-const publish = createCommittedPublisher({
-  analytics,
-  publish: (hints, stored) => {
-    changesWorkspace(hints, forgetWorkspaces);
-    meetingSweeper.changed(hints);
-    leaseSweeper.changed(hints);
-    stripeBillingLoop?.changed(hints);
-    return refresh.publish(hints, stored);
-  },
-  sharingMail: { trigger: () => sharingMail.trigger() },
-  push: {
-    trigger: () => Effect.runSync(push.trigger),
-    queueAgentWork: (userIds) => Effect.runSync(push.queueAgentWork(userIds)),
-  },
-  routines: { wake: () => routineScheduler.wake() },
-  wakes: { trigger: () => wakes.trigger() },
-});
-const stripeClient = environment.stripe ? createStripeBilling(environment.stripe) : undefined;
-const stripe = stripeClient && {
-  client: stripeClient,
-  work: createStripeBillingWork({ db, publish, stripe: stripeClient }),
-};
-const stripeBillingLoop = stripe && createStripeBillingLoop({ db, work: stripe.work });
-const sharingMail = createSharingMail({ db, mail, publish });
-const routineScheduler = createRoutineScheduler({ db, publish });
-const leaseSweeper = createLeaseSweeper({ db, publish });
-// Webhook sender keys are sealed with BETTER_AUTH_SECRET, as calendar tokens are.
-const secretBox = serverSecretBox(environment.authSecret);
-const sendWake = createWakeSender();
-const wakes = createWakeDelivery({
-  db,
-  publish,
-  box: secretBox,
-  send: sendWake,
-  apiURL: environment.apiURL,
-});
-const auth = createAuth({
-  analytics,
-  db,
-  mail,
-  publish,
-  realtime: createAuthPublisher(db, publish),
-  calendarSync: { trigger: () => Effect.runSync(calendarSync.trigger) },
-  checkEmailDomain: freemail.check,
-  organizationPurge: {
-    purge: (organizationId) => services.organizationPurge.purge(organizationId),
-  },
-});
-const storage = createS3Storage();
-const calendarProviders = createCalendarProviders(auth);
-const realtime = createRealtimeService({
-  db,
-  auth,
-  onChanges: (changes) => {
-    changesWorkspace(changes, forgetWorkspaces);
-    meetingSweeper.changed(changes);
-    leaseSweeper.changed(changes);
-    stripeBillingLoop?.changed(changes);
-  },
-});
-// Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
-const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });
-const services = createServices({
-  db,
-  readOnlyDb,
-  storage,
-  images: createSharpImageCodec(),
-  publish,
-  apiURL: environment.apiURL,
-  issueExternalKey: createExternalKeyIssuer(auth),
-  externalOAuth: createExternalOAuthGateway(auth, { apiURL: environment.apiURL }),
-  secretBox,
-  sendWake,
-  postWake: createWakePoster(),
-  desktop: {
-    desktopScheme: environment.desktopScheme,
-    webURL: environment.webURL,
-    windowsDownloadURL: environment.windowsDownloadURL,
-    macDownloadURL: environment.macDownloadURL,
-  },
-  calendar: {
-    providers: calendarProviders,
-    triggerSync: () => Effect.runSync(calendarSync.trigger),
-  },
-  googleLink: createGoogleLinkTickets(auth, {
-    apiURL: environment.apiURL,
-    webURL: environment.webURL,
-  }),
-  pushPublicKey: environment.push.publicKey,
-  skillCatalogURL: environment.skillCatalogURL,
-  fetchLinkTitles: environment.fetchLinkTitles,
-  stripe,
-  meetingSfu: createCloudflareSfu(environment.meetingSfu),
-  meetingIce: createMeetingIce(
-    environment.meetingTurn,
-    undefined,
-    environment.meetingSfu.apiURL !== "https://rtc.live.cloudflare.com/v1",
-  ),
-});
-const meetingSweeper = createMeetingSweeper(services.meetings);
-const scopes = createScopes({
-  api: sessions.api,
-  repositories,
-});
-const realtimeRoutes = createRealtimeRoutes(realtime.hub, environment.trustedOrigins);
-const app = createApp({
-  auth,
-  services,
-  scopes,
-  trustedOrigins: environment.trustedOrigins,
-  realtime: realtimeRoutes,
-  measureWork: environment.measureWork,
-});
-const pushScope = Effect.runSync(Scope.make());
-const push = Effect.runSync(
-  createPush({ db, config: environment.push, webURL: environment.webURL }).pipe(
-    Effect.provideService(Scope.Scope, pushScope),
-  ),
-);
-const stopPush = () => Effect.runPromise(Scope.close(pushScope, Exit.void));
-const stopFreemailRefresh = freemailRefresh.start();
-await freemailRefresh.idle();
-await realtime.start();
-const stopSharingMail = sharingMail.start();
-const stopWakes = wakes.start();
-const calendarSyncScope = Effect.runSync(Scope.make());
-const calendarSync = Effect.runSync(
-  createCalendarSync({ db, publish, providers: calendarProviders }).pipe(
-    Effect.provideService(Scope.Scope, calendarSyncScope),
-  ),
-);
-const stopCalendarSync = () => Effect.runPromise(Scope.close(calendarSyncScope, Exit.void));
-const stopOutboxRelay = outboxRelay.start();
-const server = Bun.serve({
-  port: environment.port,
-  websocket: realtimeRoutes.websocket,
-  fetch: app.fetch,
-});
-console.log(`Substrate API listening on ${server.url}`);
+const program = runServer(
+  (lifecycle) =>
+    Effect.gen(function* () {
+      const runSync = Effect.runSyncWith(yield* Effect.context());
+      const { db } = yield* Effect.acquireRelease(Effect.sync(createServerDatabase), (database) =>
+        Effect.promise(() => database.close()),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
+      const rateLimiter = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          createRateLimiter({
+            url: environment.valkeyURL,
+            prefix: `${environment.realtimeChannel}:rate:v1`,
+          }),
+        ),
+        (limiter) => Effect.sync(() => limiter.close()),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
+      const { db: readOnlyDb } = yield* Effect.acquireRelease(
+        Effect.sync(createReadOnlyServerDatabase),
+        (database) => Effect.promise(() => database.close()),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
+      const posthog = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          environment.posthogApiKey ? createPostHog(environment.posthogApiKey) : undefined,
+        ),
+        (client) =>
+          Effect.promise(async () => {
+            await client?.shutdown();
+          }),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
+      const analytics = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          createAnalytics(posthog, (fact) => resolveMessageAnalytics(readOnlyDb, fact)),
+        ),
+        (client) => Effect.promise(() => client.drain()),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
+      const { mail, billingMail } = yield* createSmtpMail().pipe(
+        Effect.provideService(Scope.Scope, lifecycle.clients),
+      );
+      const published = yield* createOutboxFinisher((ids) => finishOutbox(db, ids)).pipe(
+        Effect.provideService(Scope.Scope, lifecycle.outbox),
+      );
+      const refresh = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          createRedisPublisher({
+            record: async (hints) => {
+              await recordOutbox(db, hints);
+            },
+            finish: published.finish,
+            retry: () => runSync(outboxRelay.retry),
+          }),
+        ),
+        (publisher) => Effect.sync(() => publisher.close()),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
+      const outboxRelay = yield* createOutboxRelay({
+        claim: () => claimOutbox(db),
+        send: refresh.send,
+        // Claimed batches wait at least 5 s before another claim, far beyond the 50 ms delete batch.
+        finish: published.finish,
+        reportFailure: (message) => console.warn(message),
+      }).pipe(Effect.provideService(Scope.Scope, lifecycle.outbox));
+      const repositories = createRepositories(db, { workspaceCacheMs: 30_000 });
+      function forgetWorkspaces(filter?: { userId?: string; organizationId?: string }) {
+        repositories.forgetWorkspaces(filter);
+        sessions.forget(filter);
+      }
+      const publish = createCommittedPublisher({
+        analytics,
+        publish: (hints, stored) => {
+          changesWorkspace(hints, forgetWorkspaces);
+          runSync(meetingSweeper.changed(hints));
+          runSync(leaseSweeper.changed(hints));
+          runSync(stripeBillingLoop?.changed(hints) ?? Effect.void);
+          return refresh.publish(hints, stored);
+        },
+        sharingMail: { trigger: () => runSync(sharingMail.trigger) },
+        push: {
+          trigger: () => runSync(push.trigger),
+          queueAgentWork: (userIds) => runSync(push.queueAgentWork(userIds)),
+        },
+        routines: { wake: () => runSync(routineScheduler.wake()) },
+        wakes: { trigger: () => runSync(wakes.wake()) },
+        threadDecisions: { wake: () => runSync(threadDecisions.wake(Date.now() + 750)) },
+      });
+      const gateway = decisionModel(environment.decisionGateway);
+      const threadDecisions = yield* createThreadDecisions({ db, model: gateway, publish }).pipe(
+        Effect.provideService(Scope.Scope, lifecycle.workers),
+      );
+      const stripeClient = environment.stripe ? createStripeBilling(environment.stripe) : undefined;
+      const stripe = stripeClient && {
+        client: stripeClient,
+        work: createStripeBillingWork({ db, publish, stripe: stripeClient }),
+      };
+      const stripeBillingLoop =
+        stripe &&
+        (yield* createStripeBillingLoop({ db, work: stripe.work }).pipe(
+          Effect.provideService(Scope.Scope, lifecycle.workers),
+        ));
+      const routineScheduler = yield* createRoutineScheduler({ db, publish }).pipe(
+        Effect.provideService(Scope.Scope, lifecycle.workers),
+      );
+      const leaseSweeper = yield* createLeaseSweeper({ db, publish }).pipe(
+        Effect.provideService(Scope.Scope, lifecycle.workers),
+      );
+      const auth = createAuth({
+        rateLimiter,
+        analytics,
+        db,
+        mail,
+        publish,
+        realtime: createAuthPublisher(db, publish),
+        calendarSync: { trigger: () => runSync(calendarSync.trigger) },
+        organizationPurge: {
+          purge: (organizationId) => services.organizationPurge.purge(organizationId),
+        },
+      });
+      const storage = createS3Storage();
+      const secretBox = serverSecretBox(environment.authSecret);
+      const sendWake = createWakeSender();
+      const wakes = yield* createWakeDelivery({
+        db,
+        publish,
+        box: secretBox,
+        send: sendWake,
+        apiURL: environment.apiURL,
+      }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
+      const calendarProviders = createCalendarProviders(auth);
+      const realtime = createRealtimeService({
+        db,
+        auth,
+        onChanges: (changes) => {
+          changesWorkspace(changes, forgetWorkspaces);
+          runSync(meetingSweeper.changed(changes));
+          runSync(leaseSweeper.changed(changes));
+          runSync(stripeBillingLoop?.changed(changes) ?? Effect.void);
+        },
+      });
+      // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
+      const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });
+      const services = createServices({
+        rateLimiter,
+        db,
+        readOnlyDb,
+        storage,
+        images: createSharpImageCodec(),
+        publish,
+        apiURL: environment.apiURL,
+        issueExternalKey: createExternalKeyIssuer(auth),
+        externalOAuth: createExternalOAuthGateway(auth, { apiURL: environment.apiURL }),
+        secretBox,
+        sendWake,
+        postWake: createWakePoster(),
+        desktop: {
+          desktopScheme: environment.desktopScheme,
+          webURL: environment.webURL,
+          windowsDownloadURL: environment.windowsDownloadURL,
+          macDownloadURL: environment.macDownloadURL,
+        },
+        calendar: {
+          providers: calendarProviders,
+          triggerSync: () => runSync(calendarSync.trigger),
+        },
+        googleLink: createGoogleLinkTickets(auth, {
+          apiURL: environment.apiURL,
+          webURL: environment.webURL,
+        }),
+        pushPublicKey: environment.push.publicKey,
+        skillCatalogURL: environment.skillCatalogURL,
+        fetchLinkTitles: environment.fetchLinkTitles,
+        stripe,
+        meetingSfu: createCloudflareSfu(environment.meetingSfu),
+        meetingIce: createMeetingIce(
+          environment.meetingTurn,
+          undefined,
+          environment.meetingSfu.apiURL !== "https://rtc.live.cloudflare.com/v1",
+        ),
+      });
+      const meetingSweeper = yield* createMeetingSweeper(services.meetings).pipe(
+        Effect.provideService(Scope.Scope, lifecycle.workers),
+      );
+      const scopes = createScopes({
+        rateLimiter,
+        api: sessions.api,
+        repositories,
+      });
+      const realtimeRoutes = createRealtimeRoutes(realtime.hub, environment.trustedOrigins);
+      const app = createApp({
+        rateLimiter,
+        clientIpSource: environment.clientIpSource,
+        auth,
+        services,
+        scopes,
+        trustedOrigins: environment.trustedOrigins,
+        realtime: realtimeRoutes,
+        measureWork: environment.measureWork,
+      });
+      const push = yield* createPush({
+        db,
+        desktopActive: realtime.desktopActive,
+        config: environment.push,
+        webURL: environment.webURL,
+      }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
+      const sharingMail = yield* createSharingMail({ db, mail, publish }).pipe(
+        Effect.provideService(Scope.Scope, lifecycle.workers),
+      );
+      const calendarSync = yield* createCalendarSync({
+        db,
+        publish,
+        providers: calendarProviders,
+      }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
+      yield* realtime.start.pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
+      const server = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            port: environment.port,
+            websocket: realtimeRoutes.websocket,
+            fetch: app.fetch,
+          }),
+        ),
+        (listener) => Effect.promise(() => listener.stop(true)),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.requests));
+      console.log(`Substrate API listening on ${server.url}`);
 
-let cleaning = false;
-async function cleanup() {
-  if (cleaning) return;
-  cleaning = true;
-  try {
-    await services.files.cleanup();
-  } catch (error) {
-    console.error("Storage cleanup failed", error instanceof Error ? error.name : "Unknown error");
-  }
-  try {
-    await pruneRecords(db);
-  } catch (error) {
-    console.error("Record cleanup failed", error instanceof Error ? error.name : "Unknown error");
-  } finally {
-    cleaning = false;
-  }
-}
-void cleanup();
-const cleanupTimer = setInterval(() => void cleanup(), 60 * 60_000);
-cleanupTimer.unref();
+      async function cleanup() {
+        try {
+          await services.files.cleanup();
+        } catch (error) {
+          console.error(
+            "Storage cleanup failed",
+            error instanceof Error ? error.name : "Unknown error",
+          );
+        }
+        try {
+          await pruneRecords(db);
+        } catch (error) {
+          console.error(
+            "Record cleanup failed",
+            error instanceof Error ? error.name : "Unknown error",
+          );
+        }
+      }
+      yield* createWakeLoop(
+        Effect.tryPromise({
+          try: cleanup,
+          catch: (cause) => new BackgroundWorkError({ cause }),
+        }),
+        { backstopMs: 60 * 60_000 },
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
 
-const stopLeaseSweeper = leaseSweeper.start();
+      // Without Stripe nobody can pay, so no locked workspace is ever deleted.
+      if (stripe)
+        yield* createOrganizationDeletionLoop({
+          enabled: environment.deleteLockedOrganizations,
+          deletion: createOrganizationDeletion({
+            db,
+            purge: services.organizationPurge,
+            mail: billingMail,
+          }),
+        }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
 
-const stopMeetingSweeper = meetingSweeper.start();
-
-const stopRoutineScheduler = routineScheduler.start();
-
-const stopStripeBilling = stripeBillingLoop?.start() ?? (async () => {});
-
-// Without Stripe nobody can pay, so no locked workspace is ever deleted.
-const organizationDeletion =
-  stripe &&
-  createOrganizationDeletionLoop({
-    enabled: environment.deleteLockedOrganizations,
-    deletion: createOrganizationDeletion({
-      db,
-      purge: services.organizationPurge,
-      mail: billingMail,
+      async function scheduleReviews() {
+        try {
+          await publish(await fireReviews(db));
+        } catch (error) {
+          console.error(
+            "Subscription review scheduling failed",
+            error instanceof Error ? error.name : "Unknown error",
+          );
+        }
+      }
+      yield* createWakeLoop(
+        Effect.tryPromise({
+          try: scheduleReviews,
+          catch: (cause) => new BackgroundWorkError({ cause }),
+        }),
+        { backstopMs: 10 * 60_000 },
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
     }),
-  });
-const stopOrganizationDeletion = organizationDeletion?.start() ?? (async () => {});
-
-let reviewing = false;
-async function scheduleReviews() {
-  if (reviewing) return;
-  reviewing = true;
-  try {
-    await publish(await fireReviews(db));
-  } catch (error) {
-    console.error(
-      "Subscription review scheduling failed",
-      error instanceof Error ? error.name : "Unknown error",
-    );
-  } finally {
-    reviewing = false;
-  }
-}
-const reviewTimer = setInterval(() => void scheduleReviews(), 10 * 60_000);
-reviewTimer.unref();
-
-let stopping = false;
-function shutdown() {
-  if (stopping) return;
-  stopping = true;
-  clearInterval(cleanupTimer);
-  void stopLeaseSweeper();
-  void stopMeetingSweeper();
-  void stopRoutineScheduler();
-  void stopStripeBilling();
-  void stopOrganizationDeletion();
-  clearInterval(reviewTimer);
-  realtime.stop();
-  void server
-    .stop(true)
-    .then(() => stopSharingMail())
-    .then(() => stopPush())
-    .then(() => stopWakes())
-    .then(() => stopCalendarSync())
-    .then(() => stopOutboxRelay())
-    .then(() => stopFreemailRefresh())
-    .then(() => published.flush())
-    .then(() => refresh.close())
-    .then(() => closeMail())
-    .then(() => analytics.drain())
-    .then(() => closeDatabase())
-    .then(() => closeReadOnlyDatabase())
-    .then(() => posthog?.shutdown())
-    .catch(() => {
-      console.error("Server shutdown failed");
+  {
+    reportFailure: (phase, cause) => {
+      console.error(`Server ${phase} shutdown failed`, Cause.pretty(cause));
       process.exitCode = 1;
-    });
+    },
+  },
+);
+
+const exit = await Effect.runPromiseExit(program);
+if (Exit.isFailure(exit)) {
+  console.error("Server startup failed", Cause.pretty(exit.cause));
+  process.exitCode = 1;
 }
-process.once("SIGINT", shutdown);
-process.once("SIGTERM", shutdown);

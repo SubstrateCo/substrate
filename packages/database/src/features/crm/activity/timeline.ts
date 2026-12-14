@@ -1,4 +1,4 @@
-import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
+import type { CrmInteractionRollupKind, CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { contactAffiliations } from "../../../core/contacts/companies.schema";
 import { hasParticipant } from "../../../core/contacts/interactions/interaction-workspace.repository";
@@ -25,7 +25,7 @@ type Options = {
 
 export function interactionScope(
   context: RepositoryContext,
-  entityType: "company" | "deal",
+  entityType: CrmInteractionRollupKind,
   entityId: string | SQLWrapper,
   linkedOnly = false,
 ) {
@@ -43,7 +43,6 @@ export function interactionScope(
   );
   if (linkedOnly) return linked;
   const table = entityType === "company" ? contactAffiliations : crmDealContacts;
-  // An interaction with any of the record's people belongs to it.
   return or(
     linked,
     hasParticipant(
@@ -71,7 +70,7 @@ export function interactionScope(
 
 async function scopeMembers(
   context: RepositoryContext,
-  entityType: "company" | "deal",
+  entityType: CrmInteractionRollupKind,
   entityId: string,
   linkedOnly: boolean,
 ) {
@@ -120,7 +119,6 @@ export async function timeline(
   entityId: string,
   options: Options = {},
 ) {
-  // Access checks the record's app: deals need CRM; contacts and companies are core.
   const access = await context.requireAccess(entityId, "view");
   const { entity } = access;
   if (Boolean(options.beforeOccurredAt) !== Boolean(options.beforeEntityId))

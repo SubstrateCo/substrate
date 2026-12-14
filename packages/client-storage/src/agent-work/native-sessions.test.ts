@@ -99,6 +99,70 @@ test("memory delivery advances once and rotation and reset clear its cursor", as
   expect((await nativeSessions.get("org-1", id))!.memoryCursor).toBeNull();
 });
 
+test("thread delivery advances by timestamp without rewriting older or equivalent positions", async () => {
+  const id = await session();
+  const { nativeSessions } = fixture.store;
+  await nativeSessions.advanceThreadCursor("org-1", id, "2026-12-01T00:00:00.000Z", 1);
+  const later = "2026-12-01T00:00:02.000Z";
+  await nativeSessions.advanceThreadCursor("org-1", id, later, 2);
+  expect(await nativeSessions.get("org-1", id)).toMatchObject({
+    threadCursor: later,
+    updatedAt: 2,
+  });
+  for (const [index, cursor] of [
+    "2026-12-01T00:00:01.000Z",
+    later,
+    "2026-12-01T01:00:02.000+01:00",
+    "2026-12-01T02:00:01.000+02:00",
+  ].entries()) {
+    await nativeSessions.advanceThreadCursor("org-1", id, cursor, 3 + index);
+    expect(await nativeSessions.get("org-1", id)).toMatchObject({
+      threadCursor: later,
+      updatedAt: 2,
+    });
+  }
+  const next = "2026-11-30T19:00:03.000-05:00";
+  await nativeSessions.advanceThreadCursor("org-1", id, next, 10);
+  expect(await nativeSessions.get("org-1", id)).toMatchObject({
+    threadCursor: next,
+    updatedAt: 10,
+  });
+});
+
+for (const action of ["rotate", "reset"] as const) {
+  test(`${action} clears only its session's thread cursor and starts delivery afresh`, async () => {
+    const { nativeSessions } = fixture.store;
+    const id = await session();
+    const sibling = await session();
+    await nativeSessions.ensure(
+      "org-2",
+      { sessionId: id, userAgentId: "agent-1", harness: "claude" },
+      0,
+    );
+    const cursor = "2026-12-01T00:00:02.000Z";
+    for (const [organizationId, sessionId] of [
+      ["org-1", id],
+      ["org-1", sibling],
+      ["org-2", id],
+    ] as const) {
+      await nativeSessions.advanceThreadCursor(organizationId, sessionId, cursor, 1);
+    }
+    const siblingBefore = await nativeSessions.get("org-1", sibling);
+    const otherBefore = await nativeSessions.get("org-2", id);
+    if (action === "rotate") await nativeSessions.rotate("org-1", id, 2);
+    else await nativeSessions.applyReset("org-1", id, 1, 2);
+    expect(await nativeSessions.get("org-1", id)).toMatchObject({
+      epoch: 1,
+      threadCursor: null,
+    });
+    const earlier = "2026-12-01T00:00:01.000Z";
+    await nativeSessions.advanceThreadCursor("org-1", id, earlier, 3);
+    expect((await nativeSessions.get("org-1", id))!.threadCursor).toBe(earlier);
+    expect(await nativeSessions.get("org-1", sibling)).toEqual(siblingBefore);
+    expect(await nativeSessions.get("org-2", id)).toEqual(otherBefore);
+  });
+}
+
 test("epoch bookkeeping fails for a session of another organization and returns the turn count", async () => {
   const id = await session();
   const { nativeSessions } = fixture.store;
@@ -120,6 +184,26 @@ test("epoch bookkeeping fails for a session of another organization and returns 
     rotation: "turns",
   });
   expect(await nativeSessions.get("org-1", id)).toMatchObject({ epochTurns: 2, memoryCursor: 5 });
+});
+
+test("policy acknowledgments advance without rewriting the prefix or older and equal versions", async () => {
+  const id = await session();
+  const { nativeSessions } = fixture.store;
+  await open(id);
+  await nativeSessions.readPolicyChanges("org-1", id, 3, 2);
+  expect(await nativeSessions.get("org-1", id)).toMatchObject({
+    policyVersion: 3,
+    prefix: "prefix",
+    updatedAt: 2,
+  });
+  for (const [index, version] of [2, 3].entries()) {
+    await nativeSessions.readPolicyChanges("org-1", id, version, 3 + index);
+    expect(await nativeSessions.get("org-1", id)).toMatchObject({
+      policyVersion: 3,
+      prefix: "prefix",
+      updatedAt: 2,
+    });
+  }
 });
 
 test("outdated policy lists open sessions of one organization that do not rotate yet", async () => {

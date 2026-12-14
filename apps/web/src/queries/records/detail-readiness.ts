@@ -5,9 +5,8 @@ import { useState } from "react";
 import { relatedRecordsOptions } from "./related";
 import { contactMeetingsOptions } from "@/queries/calendar/options";
 import { recordDiscussionOptions, relatedContextOptions } from "@/queries/context/links";
-import { followUpsOptions } from "@/queries/crm/options";
 import { recordAttachmentsOptions } from "@/queries/files/attachments";
-import { messagesQueryOptions } from "@/queries/messaging/options";
+import { discussionPreviewOptions } from "@/queries/messaging/options";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 
 /**
@@ -18,7 +17,7 @@ import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 type HidingSections = {
   discussion?: boolean;
   relatedContext?: boolean;
-  followUps?: boolean;
+  followUpsPending?: boolean;
   /** The contact whose meetings the panel lists. */
   meetingsOf?: string;
 };
@@ -48,16 +47,12 @@ export function useRecordSectionsPending(
   });
   const conversationId = discussion.data?.conversationId ?? null;
   const messages = useQuery({
-    ...messagesQueryOptions(organizationId, conversationId),
+    ...discussionPreviewOptions(organizationId, conversationId, discussion.data?.threadId),
     enabled: enabled && !!hiding.discussion && !!conversationId,
   });
   const relatedContext = useQuery({
     ...relatedContextOptions(organizationId, entityId),
     enabled: enabled && !!hiding.relatedContext,
-  });
-  const followUps = useQuery({
-    ...followUpsOptions(organizationId, entityId),
-    enabled: enabled && !!hiding.followUps,
   });
   const meetings = useQuery({
     ...contactMeetingsOptions(organizationId, hiding.meetingsOf ?? ""),
@@ -74,10 +69,8 @@ export function useRecordSectionsPending(
       (!!hiding.discussion &&
         (!discussion.isFetched || (!!conversationId && !messages.isFetched))) ||
       (!!hiding.relatedContext && !relatedContext.isFetched) ||
-      (!!hiding.followUps && !followUps.isFetched) ||
+      !!hiding.followUpsPending ||
       (!!hiding.meetingsOf && !meetings.isFetched));
-  // Wait only for the first load. A read that starts later, such as the messages of a discussion
-  // the person just started, must not unmount the open record and the work in it.
   const [shown, setShown] = useState<string | null>(null);
   if (!pending && enabled && shown !== entityId) setShown(entityId);
   return pending && shown !== entityId;

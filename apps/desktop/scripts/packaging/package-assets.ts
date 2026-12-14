@@ -39,9 +39,7 @@ async function installedPackage(name: string, fromDirectory: string): Promise<st
   } catch {
     try {
       entry = require.resolve(name);
-    } catch {
-      /* An asset-only package can have no entry point. */
-    }
+    } catch {}
   }
   if (entry) {
     for (let directory = dirname(await realpath(entry)); ;) {
@@ -55,7 +53,6 @@ async function installedPackage(name: string, fromDirectory: string): Promise<st
       directory = parent;
     }
   }
-  // Native optional packages can contain only binaries, with neither main nor exports.
   for (const searchPath of require.resolve.paths(name) ?? []) {
     const directory = join(searchPath, name);
     try {
@@ -163,7 +160,6 @@ export async function stageInstalledPackages(options: {
         dependencies.get(dependency) ??
           manifest.peerDependenciesMeta[dependency]?.optional === true,
       );
-    // optionalDependencies override dependencies, as they do during package installation.
     for (const dependency of Object.keys(manifest.optionalDependencies))
       dependencies.set(dependency, true);
     const pending: (() => Promise<string>)[] = [];

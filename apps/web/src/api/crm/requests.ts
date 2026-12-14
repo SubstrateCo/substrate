@@ -1,7 +1,7 @@
-import type { CrmTimelineMode, CrmWrite, DealOutcome } from "@substrate/contracts/crm/input";
+import type { CrmTimelineMode, DealOutcome } from "@substrate/contracts/crm/input";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 import type { RecordListInput } from "../records/input";
 
 export const listDeals = ({
@@ -9,24 +9,12 @@ export const listDeals = ({
   signal,
 }: ApiInput<RecordListInput & { outcome?: DealOutcome }>) =>
   readResult(api.crm.deals.$get({ query: { ...data, limit: "100" } }, { init: { signal } }));
-export const getBoardDeals = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; search?: string }>) =>
-  readResult(api.crm.board.$get({ query: data }, { init: { signal } }));
-export const getDeal = ({ data, signal }: ApiInput<{ organizationId: string; entityId: string }>) =>
-  readResult(api.crm.deal.$get({ query: data }, { init: { signal } }));
-export const getPipeline = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
-  readResult(api.crm.pipeline.$get({ query: data }, { init: { signal } }));
-export const getOwnedDeals = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
-  readResult(api.crm["owned-deals"].$get({ query: data }, { init: { signal } }));
-export const getFollowUps = ({
-  data,
-  signal,
-}: ApiInput<{ organizationId: string; entityId: string }>) =>
-  readResult(api.crm["follow-ups"].$get({ query: data }, { init: { signal } }));
-export const getCrmSettings = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
-  readResult(api.crm.settings.$get({ query: data }, { init: { signal } }));
+export const getBoardDeals = get(api.crm.board.$get);
+export const getDeal = get(api.crm.deal.$get);
+export const getPipeline = get(api.crm.pipeline.$get);
+export const getOwnedDeals = get(api.crm["owned-deals"].$get);
+export const getFollowUps = get(api.crm["follow-ups"].$get);
+export const getCrmSettings = get(api.crm.settings.$get);
 export const getCrmTimeline = ({
   data,
   signal,
@@ -37,5 +25,4 @@ export const getCrmTimeline = ({
   beforeOccurredAt?: string;
   beforeEntityId?: string;
 }>) => readResult(api.crm.timeline.$get({ query: { ...data, limit: "50" } }, { init: { signal } }));
-export const mutateCrm = ({ data, signal }: ApiInput<CrmWrite>) =>
-  readResult(api.crm.mutations.$post({ json: data }, { init: { signal } }));
+export const mutateCrm = jsonRequest(api.crm.mutations.$post);

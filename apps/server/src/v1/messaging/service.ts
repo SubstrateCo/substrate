@@ -1,6 +1,8 @@
 import type {
   conversationListInput,
+  archiveChannelInput,
   messageListInput,
+  threadPreviewInput,
   conversationInput,
   messageInput,
   reactionInput,
@@ -26,8 +28,8 @@ import type { conversationLinksInput } from "@substrate/contracts/urls/input";
 import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { createCommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope/types";
-import { serviceResult } from "../../shared/service-result";
+import type { UserScope, WorkspaceScope } from "../../shared/scope/types";
+import { ServiceError, serviceResult } from "../../shared/service-result";
 import { contentLinks } from "./link-content";
 import type { z } from "zod";
 
@@ -37,6 +39,23 @@ export function createMessagingService({
   publish: ReturnType<typeof createCommittedPublisher>;
 }) {
   return {
+    recentShareChannels(this: void, scope: UserScope) {
+      return serviceResult(() => scope.owner.recentShareChannels());
+    },
+    setChannelArchived(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof archiveChannelInput>,
+    ) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.setChannelArchived(
+            input.conversationId,
+            input.archived,
+          ),
+        ),
+      );
+    },
     editMessage(this: void, scope: WorkspaceScope, input: z.output<typeof editMessageInput>) {
       return serviceResult(async () =>
         publish(await scope.repositories.messaging.editMessage(input.messageId, input.body)),
@@ -77,7 +96,7 @@ export function createMessagingService({
       input: z.output<typeof conversationListInput>,
     ) {
       return serviceResult(() =>
-        scope.repositories.messaging.listConversations(input.conversationId),
+        scope.repositories.messaging.listConversations(input.conversationId, input.state),
       );
     },
     listMembers(
@@ -90,6 +109,24 @@ export function createMessagingService({
     listMessages(this: void, scope: WorkspaceScope, input: z.output<typeof messageListInput>) {
       return serviceResult(() =>
         scope.repositories.messaging.listMessages(input.conversationId, input.threadId, input),
+      );
+    },
+    listMessagePreview(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof conversationTargetInput>,
+    ) {
+      return serviceResult(() =>
+        scope.repositories.messaging.listMessagePreview(input.conversationId),
+      );
+    },
+    listThreadPreview(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof threadPreviewInput>,
+    ) {
+      return serviceResult(() =>
+        scope.repositories.messaging.listThreadPreview(input.conversationId, input.threadId),
       );
     },
     /** The host compares only IDs and times with its session's cursor; it reads bodies as sources. */
@@ -105,7 +142,6 @@ export function createMessagingService({
     },
     listLinks(this: void, scope: WorkspaceScope, input: z.output<typeof conversationLinksInput>) {
       return serviceResult(async () => {
-        // Read past messages without links, and offer a next page only when an older link exists.
         const pageSize = 50;
         const items = [];
         let beforeMessageId = input.beforeMessageId;
@@ -140,6 +176,11 @@ export function createMessagingService({
     },
     sendMessage(this: void, scope: WorkspaceScope, input: z.output<typeof messageInput>) {
       return serviceResult(async () => {
+        if (input.expectedUserId && input.expectedUserId !== scope.userId)
+          throw new ServiceError(
+            "FORBIDDEN",
+            "The signed-in account changed. Reload before sending.",
+          );
         const { messaging } = scope.repositories;
         const sent = await publish(
           await messaging.sendMessage(
@@ -148,10 +189,9 @@ export function createMessagingService({
             input.threadId,
             input.requestId,
             input.attachmentFileIds,
+            input.replyToMessageId,
           ),
         );
-        // The sender's history appends this row instead of reading the page again. The message
-        // is sent either way, so a failed read returns the plain view.
         return (await messaging.sentMessageRow(sent).catch(() => undefined)) ?? sent;
       });
     },

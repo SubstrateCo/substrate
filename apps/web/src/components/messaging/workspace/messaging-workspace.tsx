@@ -2,6 +2,7 @@ import type { StartableConversationKind } from "@substrate/contracts/messaging/i
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import { recordTypes } from "@substrate/contracts/records";
+import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -20,10 +21,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageContent, PageLayout, SidebarNav } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import {
-  ChannelCreateActions,
-  DirectMessageCreateMenu,
-} from "@/components/messaging/conversations/create/conversation-create-menu";
+import { DirectMessageCreateMenu } from "@/components/messaging/conversations/create/conversation-create-menu";
 import { CreateConversationDialog } from "@/components/messaging/conversations/create/create-conversation-dialog";
 import { ConversationHeader } from "@/components/messaging/conversations/header/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
@@ -38,14 +36,14 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
-import { recentConversations, visitConversation } from "@/lib/messaging/recent-conversations";
+import { visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { connectionOptions } from "@/queries/connections/options";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
-import { Globe, MessageCircle, Unlink } from "lucide-react";
+import { Globe, MessageCircle, Plus, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 type DirectMessageTarget =
@@ -68,7 +66,8 @@ export function MessagingWorkspace({
   sheet?: boolean;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
-  const conversations = useQuery(conversationsQueryOptions(organizationId));
+  const [listState, setListState] = useState<RecordArchiveView>("active");
+  const conversations = useQuery(conversationsQueryOptions(organizationId, undefined, listState));
   const listed =
     !conversationId || !!conversations.data?.some((item) => item.id === conversationId);
   const selection = useQuery({
@@ -80,9 +79,7 @@ export function MessagingWorkspace({
   const lastConversationId = usePreference(
     preferences.lastConversation({ userId, organizationId }),
   );
-  const visitedIds = usePreference(preferences.recentConversations({ userId, organizationId }));
   const isMobile = useMediaQuery("(max-width: 767px)");
-  // Only the new message menu shows these, so they load when it opens.
   const [messageMenuOpen, setMessageMenuOpen] = useState(false);
   const {
     people,
@@ -91,7 +88,6 @@ export function MessagingWorkspace({
   } = useDirectMessageTargets(organizationId, userId, messageMenuOpen);
   const navigate = useNavigate({ from: "/messages" });
   const dismiss = usePanelReturn();
-  // A phone opened on Messages without a conversation starts at the list, like other chat apps.
   const [sidebarOpen, setSidebarOpen] = useState(
     () => !conversationId && window.matchMedia("(max-width: 767px)").matches,
   );
@@ -124,7 +120,8 @@ export function MessagingWorkspace({
   const visibleConversations = resource.data ?? [];
   const sidebarConversations = withUnreadCounts(
     visibleConversations.filter(
-      (conversation) => conversation.joined && conversation.kind !== "discussion",
+      (conversation) =>
+        (listState === "archived" || conversation.joined) && conversation.kind !== "discussion",
     ),
     unread.error ? undefined : unread.data,
   ).filter((conversation) => shownInSidebar(conversation, conversationId));
@@ -139,7 +136,6 @@ export function MessagingWorkspace({
       )
     : restored;
   useRestoreSelection("/messages", conversationId ? undefined : selected?.id);
-  // Only a sidebar conversation is reopened, so a linked record discussion is not remembered.
   const sidebarSelectedId =
     conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
   useEffect(() => {
@@ -161,12 +157,15 @@ export function MessagingWorkspace({
   const create = (kind: StartableConversationKind) => openCreate({ kind });
   const state = resource.status;
   const [creatingFromHeader, setCreatingFromHeader] = useState(false);
+  const createFromHeader = () => {
+    setCreatingFromHeader(true);
+    create("channel");
+  };
   const createConversation = (kind: StartableConversationKind) => {
     setCreatingFromHeader(false);
     create(kind);
   };
   const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
-    // Leaving or deleting the open conversation from its row also closes it, as the header does.
     if (removedId === selected?.id)
       await navigate({ to: "/messages", search: { workspaceId: organizationId } });
   });
@@ -182,17 +181,14 @@ export function MessagingWorkspace({
         }
       >
         <ConversationSidebar
-          onCreate={() => {
-            setCreatingFromHeader(true);
-            create("channel");
-          }}
+          archived={listState === "archived"}
+          onShowArchived={() => setListState("archived")}
+          onBackToMessages={() => setListState("active")}
+          onCreate={createFromHeader}
           state={state}
           invitations={<SharingInbox organizationId={organizationId} />}
           loading={loading}
           conversations={sidebarConversations}
-          recentConversations={
-            isMobile ? recentConversations(sidebarConversations, visitedIds) : []
-          }
           viewerId={userId}
           selectedId={selected?.id}
           onSelect={() => {
@@ -205,10 +201,9 @@ export function MessagingWorkspace({
             openCreate({ kind: "channel", section });
           }}
           renderSectionActions={(section) =>
-            section === "channel" ? (
-              <ChannelCreateActions onCreate={createConversation} />
-            ) : (
+            section === "channel" ? null : (
               <DirectMessageCreateMenu
+                onNewChannel={isMobile ? createFromHeader : undefined}
                 people={people}
                 agents={agents}
                 onCreate={createConversation}
@@ -332,13 +327,20 @@ function WorkspaceSelection({
 
 function WorkspaceEmpty({ onCreate }: { onCreate: (kind: StartableConversationKind) => void }) {
   const { openSearch } = useWorkspaceSearch();
+  const mobile = useMediaQuery("(max-width: 767px)");
   return (
     <ContentNotice
       icon={MessageCircle}
       title="Your conversations start here"
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          <Button onClick={() => onCreate("channel")}>New channel</Button>
+          <Button
+            size={mobile ? "icon-sm" : "default"}
+            aria-label="New channel"
+            onClick={() => onCreate("channel")}
+          >
+            {mobile ? <Plus aria-hidden="true" /> : "New channel"}
+          </Button>
           <Button variant="outline" onClick={() => openSearch("channel")}>
             Browse channels
           </Button>

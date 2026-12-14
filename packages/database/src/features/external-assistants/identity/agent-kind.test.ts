@@ -1,4 +1,5 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { RepositoryContext } from "../../../core/repository-context";
@@ -123,6 +124,8 @@ test("the agents' list covers both kinds; harness settings, status and owner wor
   for (const write of [
     () => agents.updateAgent({ id: assistant.id, name: "Muse", harness: "claude" }),
     () => agents.updateAgent({ id: assistant.id, model: null }),
+    () => agents.updateAgent({ id: assistant.id, isDefault: true }),
+    () => agents.updateAgent({ id: assistant.id, executionLimits: defaultExecutionLimits }),
     () => agents.updateAgent({ id: agent.agentId, name: "Atlas", label: "Work" }),
   ])
     expect(await rejection(write())).toBeInstanceOf(AccessDeniedError);

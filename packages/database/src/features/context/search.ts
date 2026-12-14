@@ -1,7 +1,7 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextSearchBatchKind, ContextSearchKind } from "@substrate/contracts/context/input";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
-import type { ConversationKind } from "@substrate/contracts/messaging/input";
+import type { ChannelMembership, ConversationKind } from "@substrate/contracts/messaging/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinActorAccount, joinedActorName, memberPicture } from "../../core/actors/joined-profile";
@@ -22,6 +22,7 @@ import {
   publicChannel,
   visibleConversations,
 } from "../messaging/access";
+import { activeChannel, conversationName } from "../messaging/channel-record";
 import { conversationDisplayName } from "../messaging/display-name";
 import {
   messagingConversations,
@@ -29,7 +30,10 @@ import {
   messagingParticipants,
 } from "../messaging/schema";
 import { messageExcerpts } from "./message-references/message-excerpt";
-import { bodyMessagingReferences } from "./message-references/messaging-references";
+import {
+  bodyMessagingReferences,
+  type MessagingReference,
+} from "./message-references/messaging-references";
 import { relatedIds, requireRelatedAnchor } from "./records/related";
 import { searchableTypes, searchRecords } from "./records/search";
 import { messageEntityReferences } from "./schema";
@@ -49,7 +53,6 @@ import {
 } from "drizzle-orm";
 import { alias, type PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
-type ChannelMembership = "joined" | "left" | "none";
 interface SearchResult {
   id: string;
   kind: Exclude<ContextSearchKind, "all">;
@@ -155,7 +158,7 @@ export async function contextSearch(
         and(eq(entities.organizationId, scope.organizationId), eq(entities.entityId, anchorId)),
       );
     signal?.throwIfAborted();
-    if (entity) {
+    if (entity && entity.entityType !== "channel") {
       const anchor = await requireRelatedAnchor(ctx, anchorId);
       signal?.throwIfAborted();
       anchorKind = "entity";
@@ -223,7 +226,7 @@ export async function contextSearch(
         inArray(messagingMessages.id, relatedReferenceIds(messageEntityReferences.messageId)),
       );
     } else if (anchorKind === "message") {
-      const ids = (kind: "channel" | "thread") =>
+      const ids = (kind: MessagingReference["kind"]) =>
         anchorReferences.flatMap((reference) => (reference.kind === kind ? [reference.id] : []));
       const threadIds = ids("thread");
       relatedConversations = or(
@@ -277,9 +280,10 @@ export async function contextSearch(
         and(
           visibleConversations(db, scope),
           relatedConversations,
+          activeChannel(),
           query
             ? or(
-                containsText(messagingConversations.name, query),
+                containsText(conversationName(), query),
                 exists(
                   db
                     .select({ id: entities.entityId })
@@ -307,11 +311,11 @@ export async function contextSearch(
   }
   if (kind === "channel") {
     const me = alias(messagingParticipants, "me");
-    const nameKey = sql`(lower(${messagingConversations.name}), ${messagingConversations.id})`;
+    const nameKey = sql`(lower(${conversationName()}), ${messagingConversations.id})`;
     const rows = await db
       .select({
         id: messagingConversations.id,
-        title: sql<string>`${messagingConversations.name}`,
+        title: sql<string>`${conversationName()}`,
         private: messagingConversations.private,
         membership: sql<ChannelMembership>`case when ${me.actorEntityId} is null then 'none'
           when ${me.leftAt} is null then 'joined' else 'left' end`,
@@ -340,13 +344,18 @@ export async function contextSearch(
           eq(messagingConversations.kind, "channel"),
           eq(messagingConversations.organizationId, scope.organizationId),
           relatedConversations,
-          query ? containsText(messagingConversations.name, query) : undefined,
+          activeChannel(),
+          query ? containsText(conversationName(), query) : undefined,
           input.after
-            ? sql`${nameKey} > (select lower(a.name), a.id from ${messagingConversations} a where a.id = ${input.after}::uuid)`
+            ? sql`${nameKey} > (SELECT lower(${conversationName()}), ${messagingConversations.id}
+                FROM ${messagingConversations}
+                WHERE ${messagingConversations.id} = ${input.after}::uuid
+                  AND ${messagingConversations.organizationId} = ${scope.organizationId}
+                  AND ${visibleConversations(db, scope)} AND ${activeChannel()})`
             : undefined,
         ),
       )
-      .orderBy(sql`lower(${messagingConversations.name})`, asc(messagingConversations.id))
+      .orderBy(sql`lower(${conversationName()})`, asc(messagingConversations.id))
       .limit(limit);
     signal?.throwIfAborted();
     return rows.map((row) => ({ ...row, kind: "channel" as const, conversationId: row.id }));
@@ -355,7 +364,7 @@ export async function contextSearch(
     const threads = db
       .select({
         ...messageResultColumns(),
-        conversationName: sql<string>`${messagingConversations.name}`,
+        conversationName: sql<string>`${conversationName()}`,
       })
       .from(messagingMessages)
       .$dynamic();
@@ -372,7 +381,7 @@ export async function contextSearch(
           query
             ? or(
                 matchesWords(searchDocument(messagingMessages.body), words),
-                containsText(messagingConversations.name, query),
+                containsText(conversationName(), query),
                 sql`exists (
           select 1 from messaging_messages replies where replies.conversation_id = ${messagingMessages.conversationId}
             and replies.thread_id = ${messagingMessages.id} and ${matchesWords(searchDocument(sql`replies.body`), words)}

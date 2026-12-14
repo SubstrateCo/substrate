@@ -11,6 +11,7 @@ import {
   type EnvelopeTurn,
   type MemoryEntry,
   type ProposalOutcome,
+  type RequestInboxSource,
   type TriggerDefinition,
 } from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
@@ -113,7 +114,7 @@ export function localTime(
 }
 
 export const unsentAnswerNudge =
-  "You ended the turn without calling reply, so your owner saw nothing. If you wrote an answer, send it now with the reply tool. Do not repeat work that is already done.";
+  "Check completed tool results, subagent results and published replies. If the result was published elsewhere, send only a brief in-place confirmation with reply, omitting to and topLevel; do not duplicate the publication. Otherwise finish the request and send the answer or a confirmed blocker with reply in the current conversation, following the owner's requested placement. Never repeat completed work.";
 
 const replyReminder =
   "Your owner reads only what you send with the reply tool. Plain text is not sent.";
@@ -151,6 +152,13 @@ export function renderEnvelope(turn: EnvelopeTurn) {
     );
   if (turn.kind === "interactive" && turn.items.some((item) => item.source === "owner_message"))
     parts.push(`<reminder>${replyReminder}</reminder>`);
+  else if (
+    turn.session === "thread" &&
+    turn.items.some((item) => item.source === "approval_result")
+  )
+    parts.push(
+      "<reminder>The owner sees the decision. Continue requested work, but don't post a receipt or repeat a status update.</reminder>",
+    );
   parts.push("</turn>");
   return parts.join("\n");
 }
@@ -179,7 +187,7 @@ function outcomeLine(outcome: ProposalOutcome | null) {
   }
 }
 
-function decisionLines(source: "answer" | "approval_result", request: AgentWakeRequestDetail) {
+function decisionLines(source: RequestInboxSource, request: AgentWakeRequestDetail) {
   const { payload } = request;
   if (source === "approval_result")
     return [
@@ -290,7 +298,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
   message: (item, context) => {
     const ref = item.sourceRef;
     const base = itemBase(item);
-    if (ref.source !== "owner_message") return null;
+    if (ref.source !== "owner_message" && ref.source !== "agent_message") return null;
     const message = context.messages.get(ref.messageId);
     if (!message) return null;
     return {
@@ -300,7 +308,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       conversationId: message.conversationId,
       threadId: message.threadId,
       messageId: ref.messageId,
-      body: message.body,
+      body: [message.body, item.body].filter(Boolean).join("\n"),
       attachments: message.attachments,
     };
   },
@@ -345,7 +353,7 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
       authorKind: "owner",
       body: [
         item.body ?? `Your owner made you responsible for record ${ref.entityId}.`,
-        "Read the current record, its parent context and linked source messages. Carry out the requested work, preserve other people's edits, and update progress only to match verified results. Report the result or a blocking question here; assignment alone is not a request to post progress in the record's discussion.",
+        "Read only the assigned record. Preserve others' edits. Report results or blockers privately with reply (omit to and topLevel).",
       ].join("\n"),
     };
   },

@@ -1,9 +1,11 @@
-import type {
-  createFolder,
-  saveFile,
-  updateFileRecord,
-  ListLibrary,
+import {
+  filePreviewKind,
+  type createFolder,
+  type saveFile,
+  type updateFileRecord,
+  type ListLibrary,
 } from "@substrate/contracts/files/library";
+import { videoContentType } from "@substrate/contracts/files/media";
 import type { PermissionLevel } from "@substrate/database";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -12,13 +14,10 @@ import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "./agent-file-reader";
 import type { ImageCodec } from "./images/codec";
+import { mediaContent, type PlaybackRequest } from "./media-content";
+import { textPreview } from "./text-preview";
 import type { z } from "zod";
 
-const previewImages = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-const previewCharacters = 100_000;
-// A UTF-16 code unit takes at most 3 UTF-8 bytes. The 3 more bytes cover a sequence cut at the
-// end, so a longer object always gives more than `previewCharacters` code units.
-const previewBytes = previewCharacters * 3 + 3;
 export function createLibraryService(deps: {
   publish: CommittedPublisher;
   storage: ObjectStorage;
@@ -88,29 +87,23 @@ export function createLibraryService(deps: {
           }),
         };
       }),
+    playback: (scope: WorkspaceScope, recordId: string, request: PlaybackRequest) =>
+      serviceResult(async () => {
+        const file = await scope.repositories.library.content(recordId);
+        const contentType = videoContentType(file.contentType, file.name) ?? file.contentType;
+        return mediaContent(deps.storage, { ...file, contentType }, request);
+      }),
     preview: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
-        if (
-          file.contentType.startsWith("text/") ||
-          ["application/json", "application/xml"].includes(file.contentType)
-        ) {
-          const head = await deps.storage.readHead(file.objectKey, previewBytes);
-          const whole = head.bytes.length >= head.size;
-          // A cut object keeps its last incomplete UTF-8 sequence out of the text.
-          const text = new TextDecoder().decode(head.bytes, { stream: !whole });
-          return {
-            text: text.slice(0, previewCharacters),
-            truncated: !whole || text.length > previewCharacters,
-            image: false,
-          };
-        }
-        return { text: null, truncated: false, image: previewImages.has(file.contentType) };
+        const kind = filePreviewKind(file.contentType, file.name);
+        if (kind === "text") return textPreview(deps.storage, file.objectKey);
+        return { text: null, truncated: false, image: kind === "image" };
       }),
     image: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
-        if (!previewImages.has(file.contentType))
+        if (filePreviewKind(file.contentType, file.name) !== "image")
           throw new ServiceError("NOT_FOUND", "Image preview unavailable.");
         const bytes = await reader.preview(file.objectKey);
         if (!bytes) throw new ServiceError("NOT_FOUND", "Image preview unavailable.");

@@ -140,7 +140,7 @@ export const contactTools = {
         id: id
           .optional()
           .describe("The detail's ID from the contact payload. Needed to update or remove."),
-        type: z.enum(["email", "phone"]).optional().describe("Identifier: email or phone."),
+        type: contactIdentifierSearch.shape.type.optional().describe("Identifier: email or phone."),
         value: z
           .string()
           .trim()

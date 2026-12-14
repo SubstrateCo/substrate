@@ -7,19 +7,20 @@ import { harnessOptions } from "@/lib/agents/harness/harness-meta";
 import { harnessReadiness, type HarnessReadiness } from "@/lib/agents/harness/harness-readiness";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
-import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
+import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
 
 /**
  * Whether each harness can run here. Only installed harnesses read their catalog, which starts
  * the CLI, to learn whether the account is signed in.
  */
-export function useHarnessReadiness(agentId?: string) {
+export function useHarnessReadiness(agentId?: string, local = true) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = !!harnessBridge();
+  const desktop = local && !!harnessBridge();
   const status = useQuery({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
   });
+  const recheck = useHarnessRecheck(userId, organizationId);
   const inspection = (harness: HarnessKind) =>
     status.data?.find((entry) => entry.harness === harness);
   const catalogs = useQueries({
@@ -43,5 +44,12 @@ export function useHarnessReadiness(agentId?: string) {
       ];
     }),
   ) as Record<HarnessKind, HarnessReadiness>;
-  return { readiness, checking: status.isFetching, recheck: () => void status.refetch() };
+  return {
+    readiness,
+    checking:
+      status.isFetching ||
+      recheck.isPending ||
+      harnessOptions.some((option) => readiness[option.value] === "checking"),
+    recheck: () => recheck.mutate(),
+  };
 }

@@ -56,7 +56,6 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
             title="No meetings with this contact in your connected calendars"
           />
         }
-        // A failed refresh keeps the list and reports through the query's refresh toast.
       >
         {(rows) => (
           <ul className={recordRows}>

@@ -1,5 +1,7 @@
 export const testEnvironment = {
   SERVER_PORT: "3001",
+  AI_GATEWAY_API_KEY: "test-gateway-key",
+  AGENT_DECISION_MODEL: "typesafe-ai/jev-1.14.0",
   SMTP_USER: "substrate",
   SMTP_PASSWORD: "substrate-test",
   S3_ENDPOINT: "http://localhost:4566",

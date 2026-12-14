@@ -1,3 +1,5 @@
+import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
+
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
@@ -27,7 +29,7 @@ test("members and admins cannot reach owner billing controls through settings or
   const organization: { members: { id: string; user: { email: string } }[] } =
     await response.json();
   const memberId = organization.members.find((row) => row.user.email === member.email)!.id;
-  const setRole = (role: "admin" | "member") =>
+  const setRole = (role: Exclude<OrganizationRole, "owner">) =>
     sender.request.post("/api/auth/organization/update-member-role", {
       headers: { origin: process.env.PLAYWRIGHT_BASE_URL! },
       data: { organizationId: sender.organizationId, memberId, role },

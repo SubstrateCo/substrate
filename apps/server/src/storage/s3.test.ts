@@ -60,6 +60,39 @@ test("read enforces byte limits", async () => {
   }
 });
 
+test("a seek streams only its requested storage bytes, not the complete object", async () => {
+  const ranges: (string | null)[] = [];
+  let sentBytes = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      ranges.push(request.headers.get("range"));
+      const body = "345";
+      sentBytes += body.length;
+      return new Response(body, {
+        status: 206,
+        headers: { "content-range": "bytes 3-5/1000000", "content-length": "3" },
+      });
+    },
+  });
+  try {
+    const storage = createS3Storage({
+      endpoint: server.url.href,
+      region: "us-east-1",
+      bucket: "test",
+      accessKeyId: "test",
+      secretAccessKey: "test",
+    });
+    const body = await storage.stream("video", { start: 3, end: 5 });
+    expect(await new Response(body).text()).toBe("345");
+    expect(ranges).toEqual(["bytes=3-5"]);
+    expect(sentBytes).toBe(3);
+  } finally {
+    await server.stop(true);
+  }
+});
+
 test("readHead asks for a byte range and reports the whole object's size", async () => {
   const ranges: (string | null)[] = [];
   const server = Bun.serve({

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { FilterClause, TextFilterField } from "../types";
+import type { FilterEditorProps, TextFilterField } from "../types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,12 +10,7 @@ export function TextEditor({
   clause,
   onChange,
   onDone,
-}: {
-  field: TextFilterField;
-  clause?: FilterClause;
-  onChange: (clause: FilterClause | undefined) => void;
-  onDone: () => void;
-}) {
+}: FilterEditorProps<TextFilterField>) {
   const [value, setValue] = useState(clause?.values[0] ?? "");
   return (
     <form

@@ -1,5 +1,6 @@
 import { agentAlert, type AgentAlert } from "@substrate/contracts/attention";
 import { contextTargetTypes } from "@substrate/contracts/context/input";
+import { storedConversationKind } from "@substrate/contracts/messaging/input";
 import { notificationKinds } from "@substrate/contracts/notifications/alerts";
 import { accountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 import { utcTimestamp } from "@substrate/contracts/timestamps";
@@ -28,7 +29,10 @@ const feed = z.object({
         actorName: z.string().max(500).nullable().default(null),
         excerpt: z.string().max(2000).nullable().default(null),
         source: z
-          .object({ name: z.string().max(500) })
+          .object({
+            name: z.string().max(500),
+            kind: storedConversationKind.or(z.literal("record")).optional(),
+          })
           .nullable()
           .default(null),
       }),
@@ -53,6 +57,7 @@ const unreadLimit = 100;
 export async function readNotificationFeed(
   options: FeedOptions,
   organizationId: string,
+  signal?: AbortSignal,
 ): Promise<MessageNotice[]> {
   const rows: MessageNotice[] = [];
   let after: string | null = null;
@@ -62,11 +67,12 @@ export async function readNotificationFeed(
     url.searchParams.set("filter", "unread");
     url.searchParams.set("limit", String(pageSize));
     if (after) url.searchParams.set("after", after);
-    const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+    signal?.throwIfAborted();
+    const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error", signal });
     if (!response.ok) throw new Error("Notifications unavailable.");
     const page = feed.parse(await response.json()).data;
     for (const { source, ...row } of page.items)
-      rows.push({ ...row, sourceName: source?.name ?? null });
+      rows.push({ ...row, sourceName: source?.name ?? null, sourceKind: source?.kind });
     after = page.nextCursor;
   } while (after && rows.length < unreadLimit);
   return rows;
@@ -75,9 +81,12 @@ export async function readNotificationFeed(
 const agentAlerts = z.object({ success: z.literal(true), data: z.array(agentAlert) });
 
 /** The account's agent Needs you items and routines awaiting approval, in every workspace. */
-export async function readAgentAlerts(options: FeedOptions): Promise<AgentAlert[]> {
+export async function readAgentAlerts(
+  options: FeedOptions,
+  signal?: AbortSignal,
+): Promise<AgentAlert[]> {
   const url = new URL("/api/v1/attention/agent-alerts", options.backend);
-  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error", signal });
   if (!response.ok) throw new Error("Agent alerts unavailable.");
   return agentAlerts.parse(await response.json()).data;
 }

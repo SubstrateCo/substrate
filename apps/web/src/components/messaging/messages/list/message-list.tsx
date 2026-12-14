@@ -1,17 +1,24 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 
-import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { MessageListRow } from "./message-list-row";
 import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-anchor";
 import { useMessageRows } from "./use-message-rows";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
-import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
-import { timelineRows } from "@/components/messaging/messages/list/message-grouping";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
+import { messageRows, timelineRows } from "@/components/messaging/messages/list/message-grouping";
 import { MessageRun } from "@/components/messaging/messages/list/message-run";
-import { messageAuthor } from "@/components/messaging/messages/message-author";
 import {
   HistoryEdgeContent,
   type HistoryEdge,
@@ -19,7 +26,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel, isSameDay } from "@/lib/format/date";
-import { messagePageOptions } from "@/queries/context/links";
+import type { ConversationOpeningPosition } from "@/lib/messaging/conversations";
+import { messageContextIds, messagePageOptions } from "@/queries/context/links";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
 export function MessageList({
@@ -33,6 +41,7 @@ export function MessageList({
   olderPage = false,
   sending = false,
   canPost = true,
+  readOnly = false,
   canMoveThreads = false,
   firstUnreadMessageId,
   unreadReplies,
@@ -57,25 +66,19 @@ export function MessageList({
   olderPage?: boolean;
   sending?: boolean;
   canPost?: boolean;
+  readOnly?: boolean;
   /** Top-level messages can move, with their replies, to another channel. */
   canMoveThreads?: boolean;
   firstUnreadMessageId?: string | null;
   unreadReplies?: ReadonlyMap<string, number>;
   positionReady?: boolean;
-  openingPosition?: "unread" | "latest";
+  openingPosition?: ConversationOpeningPosition;
   onLatestVisibleChange?: (visible: boolean) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const context = useQuery({
-    ...messagePageOptions(
-      organizationId,
-      conversationId,
-      messages.map((message) => message.id),
-    ),
-    // A loaded page adds messages; the shown ones keep their context while it loads.
+    ...messagePageOptions(organizationId, conversationId, messageContextIds(messages)),
     placeholderData: keepPreviousData,
-    // A new message gives the page a new key and fresh rows. Selecting shares the result with
-    // the previous one, so a row whose context is equal keeps its object and does not render.
     select: samePage,
   });
   const contextById = new Map(context.data?.map((row) => [row.messageId, row]));
@@ -105,7 +108,6 @@ export function MessageList({
       clientWidth: node.clientWidth,
     };
     const below = node.scrollHeight - node.scrollTop - node.clientHeight;
-    // The end of an older window is not the latest message, so it is not followed.
     follow.current = below < 100 && !olderPage;
     if (positioned.current) {
       const reach = node.clientHeight * loadReach;
@@ -163,9 +165,9 @@ export function MessageList({
       restorePosition();
     measure();
   };
-  const position = useEffectEvent(() => {
+  const position = useEffectEvent((newestId: string | undefined) => {
     const node = container.current;
-    if (!node || !positionReady) return;
+    if (!node) return;
     if (!positioned.current) {
       positioned.current = true;
       const divider =
@@ -175,28 +177,31 @@ export function MessageList({
       const lastRow = messageArticles(node).at(-1);
       if (divider)
         node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
-      // Placeholders for newer messages sit below an older window: open at its last message.
       else if (olderPage && lastRow)
         node.scrollTop +=
           lastRow.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
       else node.scrollTop = node.scrollHeight;
-    } else if (follow.current) node.scrollTop = node.scrollHeight;
-    else if (!olderPage && !showedOlderPage.current) setUnseen(true);
+    } else {
+      // A history page can become ready before ResizeObserver restores its previous anchor.
+      restorePosition();
+      const liveUpdate = newestId && !olderPage && !showedOlderPage.current;
+      if (!follow.current && liveUpdate) setUnseen(true);
+    }
     // Setting the same scroll position fires no scroll event, so measure here too.
     measure();
   });
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Position only when the newest message changes or the first position becomes known.
-  useLayoutEffect(() => position(), [lastId, positionReady]);
+  useLayoutEffect(() => {
+    if (positionReady) position(lastId);
+  }, [lastId, positionReady]);
   useLayoutEffect(() => {
     showedOlderPage.current = olderPage;
   });
   const checkEdges = useEffectEvent(() => {
     if (positioned.current) onScroll();
   });
-  // An edge that can load again, as after a page loads, loads at once if the reader is near it.
-  // A loaded page may have just changed the layout, so this restores the position first.
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Check only when an edge's status changes.
-  useLayoutEffect(() => checkEdges(), [older?.status, newer?.status]);
+  useLayoutEffect(() => {
+    if (older?.status === "more" || newer?.status === "more") checkEdges();
+  }, [older?.status, newer?.status]);
   const followLatest = useEffectEvent(() => {
     scrollToLatest();
     measure();
@@ -220,17 +225,15 @@ export function MessageList({
   }, []);
   const showLatest = away && !olderPage;
   const showUnread = !away && !olderPage && openingPosition === "latest" && unreadAbove;
-  // A deleted message stays out of a collapsed run when it is something to reach: it has
-  // thread replies, a link targets it, or the unread divider sits on it.
+  const groupedRows = useMemo(() => messageRows(messages), [messages]);
   const pinned = (message: Message) =>
-    message.replyCount > 0 ||
+    message.hasLiveReplies ||
     message.id === linkedMessageId ||
     message.id === activeThreadId ||
     message.id === firstUnreadMessageId;
-  // A linked settled message stays open, so the link lands on its text.
   const settled = (message: Message) =>
     !!message.settledAt && message.id !== linkedMessageId && message.id !== activeThreadId;
-  const messageRows = useMessageRows(messages, conversationId, positionReady && !olderPage);
+  const rowStates = useMessageRows(messages, conversationId, positionReady && !olderPage);
   const toggleRun = (id: string, open: boolean) =>
     setOpenRuns((current) => {
       const next = new Set(current);
@@ -238,25 +241,17 @@ export function MessageList({
       else next.delete(id);
       return next;
     });
-  const runAuthors = (authors: Message[]) =>
-    authors.map((author) => ({ key: author.id, actor: messageAuthor(author) }));
-  const settlers = (rows: { message: Message }[]) =>
-    listNames([
-      ...new Set(
-        rows.flatMap(({ message }) => (message.settledByName ? [message.settledByName] : [])),
-      ),
-    ]);
-  const unreadIn = (rows: { message: Message }[]) =>
-    rows.reduce((total, { message }) => total + (unreadReplies?.get(message.id) ?? 0), 0);
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageListRow
+      key={message.id}
       message={message}
-      grouped={grouped && !pendingAgentReply(messageRows.get(message.id)?.previousId ?? "")}
-      arriving={messageRows.get(message.id)?.arriving ?? false}
+      grouped={grouped && !pendingAgentReply(rowStates.get(message.id)?.previousId ?? "")}
+      arriving={rowStates.get(message.id)?.arriving ?? false}
       activeThread={message.id === activeThreadId}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}
+      readOnly={readOnly}
       canMoveThread={canMoveThreads}
       context={contextById.get(message.id)}
       contextLoading={
@@ -266,7 +261,7 @@ export function MessageList({
       onContextRetry={context.refetch}
     />
   );
-  return (
+  const list = (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={container}
@@ -279,27 +274,27 @@ export function MessageList({
         <div ref={content}>
           {header}
           {older && <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} />}
-          {timelineRows(messages, pinned, settled).map((entry, index) => {
+          {timelineRows(groupedRows, pinned, settled).map((entry, index) => {
             const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
+            const dayLabel =
+              entry.newDay &&
+              !(index === 0 && previousDate && isSameDay(previousDate, first.createdAt)) &&
+              formatDayLabel(first.createdAt);
             return (
               <Fragment key={entry.kind === "message" ? entry.message.id : `run:${entry.id}`}>
-                {entry.newDay &&
-                  !(index === 0 && previousDate && isSameDay(previousDate, first.createdAt)) && (
-                    <div
-                      role="separator"
-                      aria-label={formatDayLabel(first.createdAt)}
-                      className="flex items-center gap-3 px-4 pt-3 pb-1"
-                    >
-                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                      <span
-                        aria-hidden="true"
-                        className="text-xs font-medium text-muted-foreground"
-                      >
-                        {formatDayLabel(first.createdAt)}
-                      </span>
-                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                    </div>
-                  )}
+                {dayLabel && (
+                  <div
+                    role="separator"
+                    aria-label={dayLabel}
+                    className="flex items-center gap-3 px-4 pt-3 pb-1"
+                  >
+                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                    <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
+                      {dayLabel}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                  </div>
+                )}
                 {first.id === firstUnreadMessageId && (
                   <div
                     role="separator"
@@ -314,38 +309,16 @@ export function MessageList({
                     <span aria-hidden="true" className="h-px flex-1 bg-primary" />
                   </div>
                 )}
-                {entry.kind === "message" && item(entry)}
-                {entry.kind === "settled-run" && (
+                {entry.kind === "message" ? (
+                  item(entry)
+                ) : (
                   <MessageRun
-                    title={
-                      entry.rows.length === 1
-                        ? "1 settled thread"
-                        : `${entry.rows.length} settled threads`
-                    }
-                    description={`Settled by ${settlers(entry.rows)}`}
-                    createdAt={first.createdAt}
-                    authors={runAuthors(entry.authors)}
-                    unread={unreadIn(entry.rows)}
+                    run={entry}
+                    unreadReplies={unreadReplies}
                     open={openRuns.has(entry.id)}
                     onOpenChange={(open) => toggleRun(entry.id, open)}
                   >
-                    {entry.rows.map((row) => (
-                      <Fragment key={row.message.id}>{item(row)}</Fragment>
-                    ))}
-                  </MessageRun>
-                )}
-                {entry.kind === "deleted-run" && (
-                  <MessageRun
-                    title={`${entry.rows.length} deleted messages`}
-                    description={`Deleted by ${actorNames(runAuthors(entry.authors))}`}
-                    createdAt={first.createdAt}
-                    authors={runAuthors(entry.authors)}
-                    open={openRuns.has(entry.id)}
-                    onOpenChange={(open) => toggleRun(entry.id, open)}
-                  >
-                    {entry.rows.map((row) => (
-                      <Fragment key={row.message.id}>{item(row)}</Fragment>
-                    ))}
+                    {entry.rows.map(item)}
                   </MessageRun>
                 )}
               </Fragment>
@@ -366,22 +339,22 @@ export function MessageList({
           )}
         </div>
       )}
-      {showLatest && !unseen && (
+      {((showLatest && !unseen) || showUnread) && (
         <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
-          <Button type="button" variant="outline" size="sm" onClick={scrollToLatest}>
-            <ArrowDown aria-hidden="true" /> Jump to latest
-          </Button>
-        </span>
-      )}
-      {showUnread && (
-        <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
-          <Button type="button" variant="outline" size="sm" onClick={scrollToUnread}>
-            <ArrowUp aria-hidden="true" /> Jump to first unread
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={showUnread ? scrollToUnread : scrollToLatest}
+          >
+            {showUnread ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
+            {showUnread ? "Jump to first unread" : "Jump to latest"}
           </Button>
         </span>
       )}
     </div>
   );
+  return <QuickReactionProvider>{list}</QuickReactionProvider>;
 }
 
 /**

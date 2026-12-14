@@ -1,7 +1,7 @@
-/** Chromium's install event. The TypeScript DOM library does not declare it. */
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+import { createInstallPrompt } from "./install-prompt";
+
+interface InstalledAppsNavigator extends Navigator {
+  getInstalledRelatedApps?(): Promise<{ platform: string }[]>;
 }
 
 /** How the app can help someone install it, or null when it cannot or need not. */
@@ -27,42 +27,31 @@ export function showsInstallNotice(offer: InstallOffer, mobile: boolean) {
   return offer === "apple-guide" || (offer === "prompt" && mobile);
 }
 
-let deferred: BeforeInstallPromptEvent | null = null;
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const listener of listeners) listener();
-};
+const install = createInstallPrompt(async () => {
+  // The manifest declares only Substrate itself as a related web app.
+  const browser: InstalledAppsNavigator = navigator;
+  const apps = await browser.getInstalledRelatedApps?.();
+  return apps?.some((app) => app.platform === "webapp");
+});
 
 /**
- * Keeps the browser's install event for a later click. The browser fires it once, often before
- * the app renders. Its own install bar still shows, because the event is not cancelled.
+ * Suppresses the browser's automatic banner and offers one controlled install action instead.
+ * Recheck on return to a tab: the person may have installed or removed the app elsewhere.
  */
 export function captureInstallPrompt() {
+  void install.refresh();
   window.addEventListener("beforeinstallprompt", (event) => {
     // SAFETY: browsers fire beforeinstallprompt only as a BeforeInstallPromptEvent.
-    deferred = event as BeforeInstallPromptEvent;
-    changed();
+    install.capture(event as Event & { prompt(): Promise<void> });
   });
-  window.addEventListener("appinstalled", () => {
-    deferred = null;
-    changed();
+  window.addEventListener("appinstalled", () => install.markInstalled());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void install.refresh();
   });
 }
 
-export function subscribeInstallPrompt(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export const installPromptAvailable = () => deferred !== null;
+export const subscribeInstallPrompt = install.subscribe;
+export const installPromptAvailable = install.getSnapshot;
 
 /** Opens the browser's install dialog. The browser lets each event open it only once. */
-export async function promptInstall() {
-  const event = deferred;
-  if (!event) return;
-  deferred = null;
-  changed();
-  await event.prompt();
-}
+export const promptInstall = install.prompt;

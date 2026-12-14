@@ -6,7 +6,7 @@ import {
 } from "@substrate/contracts/auth/roles";
 
 const roleDescriptions = {
-  member: "Works in the channels and projects they are added to.",
+  member: "",
   admin: "Manages settings and conversations, invites people, and can remove members.",
   owner: "Full control, including invitations, roles, and other owners.",
 } satisfies Record<OrganizationRole, string>;

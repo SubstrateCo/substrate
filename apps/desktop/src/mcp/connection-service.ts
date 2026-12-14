@@ -2,6 +2,7 @@ import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import { oauthStateKey } from "@substrate/client-storage/agent-work";
 import type { HarnessCatalog } from "@substrate/contracts/agents";
 import {
+  catalogTokenForUrl,
   harnessIdSchema,
   mcpCatalog,
   mcpCatalogEntry,
@@ -18,7 +19,9 @@ import {
 import type { rendererMcpSchemas } from "@substrate/contracts/harness/ipc";
 
 import { requireHomedHere } from "../harness/controller/local-configuration.ts";
-import { probeConnection, type ProbeResult, type ProbeTarget } from "./connection-probe.ts";
+import { discoverAuth } from "./auth-discovery.ts";
+import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
+import { createConnectionWork } from "./connection-work.ts";
 import {
   accessToken,
   readOAuthState,
@@ -33,10 +36,11 @@ import {
 import { iconDataUri, pickIcon, type IconFetch } from "./server-icon.ts";
 import type { SecretCipher } from "./vault.ts";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { setTimeout } from "node:timers/promises";
+import { Effect } from "effect";
 import type { z } from "zod";
 
 type ConnectionStore = AgentWorkStore["mcpConnections"];
+type ConnectionWork = ReturnType<typeof createConnectionWork>;
 type Input<K extends keyof typeof rendererMcpSchemas> = z.output<(typeof rendererMcpSchemas)[K]>;
 
 class McpConnectionError extends Error {
@@ -94,32 +98,22 @@ export function createMcpConnectionService(options: {
   openBrowser: (url: string) => void;
   now?: () => number;
   fetch?: FetchLike;
-  probe?: (target: ProbeTarget) => Promise<ProbeResult>;
+  probe?: (target: ProbeTarget, signal?: AbortSignal) => Promise<ProbeResult>;
   /** Downloads a server's icon. */
   fetchIcon?: IconFetch;
   listen?: (port: number) => Promise<LoopbackCallback>;
 }) {
   const now = options.now ?? (() => Date.now());
-  const probe = options.probe ?? probeConnection;
-  const signIns = new Map<string, AbortController>();
+  let work = createConnectionWork();
   /** Catalog logos downloaded in this run, by catalog ID. A failed one is tried again later. */
   const catalogLogos = new Map<string, string>();
-  /** OAuth state changes run one at a time per connection, so refreshes don't race. */
-  const locks = new Map<string, Promise<unknown>>();
-  function locked<T>(key: string, task: () => Promise<T>): Promise<T> {
-    const previous = locks.get(key) ?? Promise.resolve();
-    const result = previous.then(task, task);
-    const settled = result.catch(() => {});
-    locks.set(key, settled);
-    void settled.then(() => {
-      if (locks.get(key) === settled) locks.delete(key);
-    });
-    return result;
-  }
 
   async function scope() {
+    const owner = work;
     const { organizationId, catalog } = await options.organization();
-    return { organizationId, catalog, store: await options.store(organizationId) };
+    const store = await options.store(organizationId);
+    owner.signal.throwIfAborted();
+    return { organizationId, catalog, store, owner };
   }
 
   async function required(store: ConnectionStore, organizationId: string, id: string) {
@@ -166,8 +160,10 @@ export function createMcpConnectionService(options: {
     organizationId: string,
     connection: McpConnection,
     refresh: boolean,
+    owner: ConnectionWork,
   ): Promise<McpCredentials> {
     const secrets = await store.secrets(organizationId, connection.id);
+    owner.signal.throwIfAborted();
     const open = (name: string) =>
       Object.hasOwn(secrets, name) ? options.cipher.decrypt(secrets[name]) : undefined;
     const pick = (names: string[]) =>
@@ -181,11 +177,12 @@ export function createMcpConnectionService(options: {
       return { status: "ready", headers: {}, environment: pick(connection.secretEnvironment) };
     const headers = pick(connection.secretHeaders);
     if (connection.auth.type !== "oauth") return { status: "ready", headers, environment: {} };
-    return locked(`${organizationId}/${connection.id}`, async () => {
+    return owner.locked(`${organizationId}/${connection.id}`, async () => {
       const oauth = await oauthConnection(store, organizationId, connection);
       const before = JSON.stringify(oauth.state);
       try {
-        const token = await accessToken(oauth, refresh);
+        const token = await accessToken(oauth, refresh, owner.signal);
+        owner.signal.throwIfAborted();
         return {
           status: "ready" as const,
           headers: { ...headers, Authorization: `Bearer ${token}` },
@@ -195,7 +192,7 @@ export function createMcpConnectionService(options: {
         if (error instanceof SignInRequired) return { status: "sign-in-required" as const };
         throw error;
       } finally {
-        if (JSON.stringify(oauth.state) !== before)
+        if (!owner.signal.aborted && JSON.stringify(oauth.state) !== before)
           await saveOAuthState(store, organizationId, connection.id, oauth.state);
       }
     });
@@ -223,8 +220,11 @@ export function createMcpConnectionService(options: {
     store: ConnectionStore,
     organizationId: string,
     connection: McpConnection,
+    owner: ConnectionWork,
+    signal = owner.signal,
   ): Promise<ProbeResult> {
-    const credentials = await resolve(store, organizationId, connection, false).catch(
+    signal.throwIfAborted();
+    const credentials = await resolve(store, organizationId, connection, false, owner).catch(
       () => undefined,
     );
     if (!credentials)
@@ -240,6 +240,8 @@ export function createMcpConnectionService(options: {
         test: { status: "sign-in-required", message: "Sign in to use this connection." },
         icons: [],
       };
+    const probe = options.probe ?? (await import("./connection-probe.ts")).probeConnection;
+    signal.throwIfAborted();
     const result = await probe(
       connection.transport === "stdio"
         ? {
@@ -253,7 +255,9 @@ export function createMcpConnectionService(options: {
             url: connection.url,
             headers: { ...connection.headers, ...credentials.headers },
           },
+      signal,
     );
+    signal.throwIfAborted();
     if (result.test.status === "failed" && freeTier(connection) && rateLimited(result.test.message))
       return {
         test: {
@@ -263,27 +267,55 @@ export function createMcpConnectionService(options: {
         },
         icons: [],
       };
-    if (result.test.status === "connected") {
-      const icon = pickIcon(result.icons);
-      // A local command can reach any host itself; a remote server names icons on its own origin.
-      const origin = connection.transport === "stdio" ? undefined : new URL(connection.url).origin;
-      const uri = icon && (await iconDataUri(icon, options.fetchIcon, origin));
-      await store.setIcon(organizationId, connection.id, uri ?? null);
-    }
+    if (result.test.status === "connected")
+      await saveIcon(store, organizationId, connection, result, signal);
     return result;
   }
 
+  async function saveIcon(
+    store: ConnectionStore,
+    organizationId: string,
+    connection: McpConnection,
+    result: ProbeResult,
+    signal: AbortSignal,
+  ) {
+    const icon = pickIcon(result.icons);
+    // A local command can reach any host itself; a remote server names icons on its own origin.
+    const origin = connection.transport === "stdio" ? undefined : new URL(connection.url).origin;
+    const uri = icon && (await iconDataUri(icon, options.fetchIcon, origin, signal));
+    signal.throwIfAborted();
+    await store.setIcon(organizationId, connection.id, uri ?? null);
+  }
+
   /** Best effort, and bounded: an icon never holds up a save or a sign-in for long. */
-  async function refreshIcon(store: ConnectionStore, organizationId: string, id: string) {
+  async function refreshIcon(
+    store: ConnectionStore,
+    organizationId: string,
+    id: string,
+    owner: ConnectionWork,
+  ) {
+    if (owner.signal.aborted) return;
     const found = await store.get(organizationId, id);
     if (!found) return;
-    await Promise.race([
-      connect(store, organizationId, found.connection).catch(() => undefined),
-      setTimeout(iconWaitMs),
-    ]);
+    await Effect.runPromise(
+      Effect.promise((signal) =>
+        connect(
+          store,
+          organizationId,
+          found.connection,
+          owner,
+          AbortSignal.any([signal, owner.signal]),
+        ).catch(() => undefined),
+      ).pipe(Effect.timeoutOption(iconWaitMs)),
+    );
   }
 
   return {
+    reset() {
+      const previous = work;
+      work = createConnectionWork();
+      return previous.close();
+    },
     /** Servers name their icon only after sign-in, so the catalog brings its own logos. */
     async catalogLogos(): Promise<Record<string, string>> {
       await Promise.all(
@@ -311,41 +343,108 @@ export function createMcpConnectionService(options: {
       );
     },
     async save(input: Input<"save">) {
-      const { organizationId, catalog, store } = await scope();
+      const { organizationId, catalog, store, owner } = await scope();
       if (input.agentId) requireHomedHere(await catalog(), input.agentId);
+      const changes: Record<string, string | null> = {};
+      for (const [name, value] of Object.entries(input.secrets ?? {}))
+        changes[name] = value === null ? null : options.cipher.encrypt(value);
+      let checked: ProbeResult | undefined;
+      let auth = input.connection.auth;
+      if (input.discoverAuth) {
+        const draft = mcpConnectionSchema.parse({
+          ...input.connection,
+          id: input.connection.id ?? "preview",
+        });
+        if (draft.transport === "stdio" || draft.auth.type !== "none")
+          throw new McpConnectionError(
+            "Automatic detection requires a remote server without OAuth configured.",
+          );
+        const token = catalogTokenForUrl(draft.url);
+        const [header] = draft.secretHeaders;
+        const credential = header && input.secrets?.[header];
+        const verifying =
+          header && credential && (header === "Authorization" || header === token?.header);
+        if (
+          draft.secretHeaders.length > 1 ||
+          (header && !verifying) ||
+          Object.keys(draft.headers).length
+        )
+          throw new McpConnectionError("Use automatic detection without custom headers.");
+        const probe = options.probe ?? (await import("./connection-probe.ts")).probeConnection;
+        checked = await probe(
+          {
+            transport: draft.transport,
+            url: draft.url,
+            headers: header && credential ? { [header]: credential } : {},
+          },
+          owner.signal,
+        );
+        if (checked.test.status === "failed")
+          throw new McpConnectionError(
+            "Could not connect. Check the URL or use Advanced settings to configure access.",
+          );
+        if (checked.test.status === "sign-in-required") {
+          if (verifying)
+            throw new McpConnectionError(
+              "The server rejected those credentials. Check them and try again.",
+            );
+          const detected = await discoverAuth(
+            draft.url,
+            checked.challenge,
+            owner.signal,
+            options.fetch,
+          );
+          if (!detected)
+            throw new McpConnectionError(
+              "This server requires credentials. Open Advanced settings to add a header or choose OAuth.",
+            );
+          if (detected.credentialsRequired)
+            return { credentialsRequired: detected.credentialsRequired };
+          auth = { type: "oauth", scopes: detected.scopes };
+          changes[oauthStateKey] = options.cipher.encrypt(
+            JSON.stringify({ discovery: detected.discovery }),
+          );
+        }
+        owner.signal.throwIfAborted();
+      }
       const existing = await store.list(organizationId);
       const id =
         input.connection.id ??
         connectionId(input.connection.name, new Set(existing.map((entry) => entry.connection.id)));
-      const connection = mcpConnectionSchema.parse({ ...input.connection, id });
-      const before = existing.find((entry) => entry.connection.id === id)?.connection;
-      const changes: Record<string, string | null> = {};
-      for (const [name, value] of Object.entries(input.secrets ?? {}))
-        changes[name] = value === null ? null : options.cipher.encrypt(value);
-      // A sign-in belongs to one server and one client. Changing either needs a new sign-in.
-      const oauth = remoteOAuth(connection);
-      const previous = before && remoteOAuth(before);
-      if (
-        oauth &&
-        previous &&
-        (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
-      )
-        changes[oauthStateKey] = null;
-      // A secret never follows a connection to another origin: the owner enters it again.
-      const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
-      await store.save(organizationId, connection, now(), changes, moved);
-      if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
-      // A remote server can be asked for its icon at once. A local command runs only when the
-      // owner tests it or a session starts it.
-      if (before && target(before) !== target(connection))
-        await store.setIcon(organizationId, id, null);
-      if (connection.transport !== "stdio") await refreshIcon(store, organizationId, id);
+      const connection = mcpConnectionSchema.parse({ ...input.connection, id, auth });
+      await owner.locked(`${organizationId}/${id}`, async () => {
+        const before = (await store.get(organizationId, id))?.connection;
+        const oauth = remoteOAuth(connection);
+        const previous = before && remoteOAuth(before);
+        if (
+          oauth &&
+          previous &&
+          (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
+        )
+          changes[oauthStateKey] ??= null;
+        const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
+        await store.save(organizationId, connection, now(), changes, moved);
+        if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
+        if (before && target(before) !== target(connection))
+          await store.setIcon(organizationId, id, null);
+      });
+      if (checked?.test.status === "sign-in-required") return { id, signInRequired: true };
+      if (checked)
+        await saveIcon(
+          store,
+          organizationId,
+          connection,
+          checked,
+          AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
+        ).catch(() => undefined);
+      else if (connection.transport !== "stdio")
+        await refreshIcon(store, organizationId, id, owner);
       return { id };
     },
     async delete({ id }: Input<"delete">) {
-      const { organizationId, store } = await scope();
-      signIns.get(`${organizationId}/${id}`)?.abort();
-      await locked(`${organizationId}/${id}`, () => store.delete(organizationId, id));
+      const { organizationId, store, owner } = await scope();
+      await owner.cancel(`${organizationId}/${id}`);
+      await owner.locked(`${organizationId}/${id}`, () => store.delete(organizationId, id));
     },
     async setAgent({ agentId, connectionId: id, enabled }: Input<"setAgent">) {
       const { organizationId, catalog, store } = await scope();
@@ -353,59 +452,57 @@ export function createMcpConnectionService(options: {
       await store.setAgent(organizationId, agentId, id, enabled, now());
     },
     async test({ id }: Input<"test">): Promise<McpConnectionTest> {
-      const { organizationId, store } = await scope();
+      const { organizationId, store, owner } = await scope();
       const connection = await required(store, organizationId, id);
-      return (await connect(store, organizationId, connection)).test;
+      return (await connect(store, organizationId, connection, owner)).test;
     },
     async signIn({ id }: Input<"signIn">) {
-      const { organizationId, store } = await scope();
+      const { organizationId, store, owner } = await scope();
       const key = `${organizationId}/${id}`;
-      signIns.get(key)?.abort();
-      const controller = new AbortController();
-      signIns.set(key, controller);
       try {
-        await locked(key, async () => {
-          const connection = await required(store, organizationId, id);
-          const oauth = await oauthConnection(store, organizationId, connection);
-          try {
-            await signIn(oauth, {
+        await owner.signIn(
+          key,
+          Effect.gen(function* () {
+            const connection = yield* Effect.promise(() => required(store, organizationId, id));
+            const oauth = yield* Effect.promise(() =>
+              oauthConnection(store, organizationId, connection),
+            );
+            yield* signIn(oauth, {
               openBrowser: options.openBrowser,
-              signal: controller.signal,
               listen: options.listen,
             });
-          } catch (error) {
-            if (error instanceof SignInFailed) throw new McpConnectionError(error.message);
-            throw new McpConnectionError(
-              `${connection.name} sign-in failed: ${error instanceof Error ? error.message : "unknown error"}`,
+            yield* Effect.uninterruptible(
+              Effect.promise(() => saveOAuthState(store, organizationId, id, oauth.state)),
             );
-          }
-          await saveOAuthState(store, organizationId, id, oauth.state);
-        });
-      } finally {
-        if (signIns.get(key) === controller) signIns.delete(key);
+          }),
+        );
+      } catch (error) {
+        if (error instanceof SignInFailed || error instanceof SignInRequired)
+          throw new McpConnectionError(error.message);
+        throw error;
       }
-      // Now the server answers, so it can name its icon.
-      await refreshIcon(store, organizationId, id);
+      await refreshIcon(store, organizationId, id, owner);
     },
     async cancelSignIn({ id }: Input<"cancelSignIn">) {
-      const { organizationId } = await scope();
-      signIns.get(`${organizationId}/${id}`)?.abort();
+      const { organizationId, owner } = await scope();
+      await owner.cancel(`${organizationId}/${id}`);
     },
     async signOut({ id }: Input<"signOut">) {
-      const { organizationId, store } = await scope();
-      await locked(`${organizationId}/${id}`, async () => {
+      const { organizationId, store, owner } = await scope();
+      await owner.cancel(`${organizationId}/${id}`);
+      await owner.locked(`${organizationId}/${id}`, async () => {
         const connection = await required(store, organizationId, id);
         const oauth = await oauthConnection(store, organizationId, connection);
-        // Keep the client registration; only the tokens end.
         await saveOAuthState(store, organizationId, id, { ...oauth.state, tokens: undefined });
       });
     },
     /** For the harness worker: the credentials of one connection, refreshed when asked. */
     async credentials(raw: McpCredentialRequest): Promise<McpCredentials> {
       const request = mcpCredentialRequestSchema.parse(raw);
+      const owner = work;
       const store = await options.store(request.organizationId);
       const connection = await required(store, request.organizationId, request.connectionId);
-      return resolve(store, request.organizationId, connection, request.refresh === true);
+      return resolve(store, request.organizationId, connection, request.refresh === true, owner);
     },
   };
 }

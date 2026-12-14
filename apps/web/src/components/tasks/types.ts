@@ -1,5 +1,6 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ActorType } from "@substrate/contracts/records";
 import type { taskFields } from "@substrate/contracts/tasks/input";
 import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
@@ -48,14 +49,14 @@ export interface ProjectDetail {
     name: string;
     image?: string | null;
     avatar: AgentAvatarCode | null;
-    type: "human" | "agent";
+    type: ActorType;
   })[];
   actors: {
     entityId: string;
     name: string;
     image?: string | null;
     avatar: AgentAvatarCode | null;
-    type: "human" | "agent";
+    type: ActorType;
     assignable: boolean;
     email: string | null;
   }[];

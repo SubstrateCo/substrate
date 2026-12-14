@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { queryKeys } from "@/queries/keys";
+import { invalidateTargets } from "@/queries/targets";
 
 export function HarnessAuthUpdates({
   userId,
@@ -14,12 +15,28 @@ export function HarnessAuthUpdates({
 }) {
   const client = useQueryClient();
   useEffect(() => {
-    return harnessBridge()?.onAuthChange((change) => {
+    const bridge = harnessBridge();
+    if (!bridge) return;
+    const auth = bridge.onAuthChange((change) => {
       if (change.organizationId !== organizationId) return;
-      void client.invalidateQueries({
-        queryKey: queryKeys.harnessModels(userId, organizationId, change.harness).slice(0, -1),
-      });
+      void invalidateTargets(client, [
+        {
+          queryKey: queryKeys.harnessModels(userId, organizationId, change.harness).slice(0, -1),
+        },
+      ]);
     });
+    const status = bridge.onStatusChange((change) => {
+      if (change.organizationId !== organizationId) return;
+      void invalidateTargets(client, [
+        {
+          queryKey: queryKeys.harnessStatus(userId, organizationId),
+        },
+      ]);
+    });
+    return () => {
+      auth();
+      status();
+    };
   }, [client, userId, organizationId]);
   return null;
 }

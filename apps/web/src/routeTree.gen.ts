@@ -18,6 +18,7 @@ import { Route as PublicGuestRouteRouteImport } from './routes/_public/_guest/ro
 import { Route as PublicDownloadRouteImport } from './routes/_public/download'
 import { Route as PublicForgotPasswordRouteImport } from './routes/_public/forgot-password'
 import { Route as PublicResetPasswordRouteImport } from './routes/_public/reset-password'
+import { Route as PublicShareRouteImport } from './routes/_public/share'
 import { Route as PublicVerifyEmailRouteImport } from './routes/_public/verify-email'
 import { Route as AuthenticatedFrameWorkspaceRouteRouteImport } from './routes/_authenticated/_frame/_workspace/route'
 import { Route as AuthenticatedFrameSettingsRouteRouteImport } from './routes/_authenticated/_frame/settings/route'
@@ -35,6 +36,7 @@ import { Route as AuthenticatedFrameSettingsOrganizationRouteRouteImport } from 
 import { Route as AuthenticatedStandaloneAcceptInvitationInvitationIdRouteImport } from './routes/_authenticated/_standalone/accept-invitation/$invitationId'
 import { Route as AuthenticatedStandaloneAcceptSharingInvitationIdRouteImport } from './routes/_authenticated/_standalone/accept-sharing/$invitationId'
 import { Route as AuthenticatedStandaloneSetupCompleteRouteImport } from './routes/_authenticated/_standalone/setup/complete'
+import { Route as AuthenticatedStandaloneShareDraftIdRouteImport } from './routes/_authenticated/_standalone/share/$draftId'
 import { Route as AuthenticatedFrameWorkspaceCalendarIndexRouteImport } from './routes/_authenticated/_frame/_workspace/calendar/index'
 import { Route as AuthenticatedFrameWorkspaceContactsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/index'
 import { Route as AuthenticatedFrameWorkspaceCrmIndexRouteImport } from './routes/_authenticated/_frame/_workspace/crm/index'
@@ -51,6 +53,7 @@ import { Route as AuthenticatedFrameSettingsOrganizationInvitationsRouteImport }
 import { Route as AuthenticatedFrameSettingsOrganizationMembersRouteImport } from './routes/_authenticated/_frame/settings/organization/members'
 import { Route as AuthenticatedFrameSettingsOrganizationSharingRouteImport } from './routes/_authenticated/_frame/settings/organization/sharing'
 import { Route as AuthenticatedFrameSettingsUserIndexRouteImport } from './routes/_authenticated/_frame/settings/user/index'
+import { Route as AuthenticatedFrameSettingsUserDevicesRouteImport } from './routes/_authenticated/_frame/settings/user/devices'
 import { Route as AuthenticatedFrameSettingsUserInvitationsRouteImport } from './routes/_authenticated/_frame/settings/user/invitations'
 import { Route as AuthenticatedFrameSettingsUserMediaRouteImport } from './routes/_authenticated/_frame/settings/user/media'
 import { Route as AuthenticatedFrameSettingsUserNotificationsRouteImport } from './routes/_authenticated/_frame/settings/user/notifications'
@@ -95,6 +98,11 @@ const PublicForgotPasswordRoute = PublicForgotPasswordRouteImport.update({
 const PublicResetPasswordRoute = PublicResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => PublicRouteRoute,
+} as any)
+const PublicShareRoute = PublicShareRouteImport.update({
+  id: '/share',
+  path: '/share',
   getParentRoute: () => PublicRouteRoute,
 } as any)
 const PublicVerifyEmailRoute = PublicVerifyEmailRouteImport.update({
@@ -194,6 +202,12 @@ const AuthenticatedStandaloneSetupCompleteRoute =
     path: '/setup/complete',
     getParentRoute: () => AuthenticatedStandaloneRouteRoute,
   } as any)
+const AuthenticatedStandaloneShareDraftIdRoute =
+  AuthenticatedStandaloneShareDraftIdRouteImport.update({
+    id: '/share/$draftId',
+    path: '/share/$draftId',
+    getParentRoute: () => AuthenticatedStandaloneRouteRoute,
+  } as any)
 const AuthenticatedFrameWorkspaceCalendarIndexRoute =
   AuthenticatedFrameWorkspaceCalendarIndexRouteImport.update({
     id: '/calendar/',
@@ -290,6 +304,12 @@ const AuthenticatedFrameSettingsUserIndexRoute =
     path: '/user/',
     getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
   } as any)
+const AuthenticatedFrameSettingsUserDevicesRoute =
+  AuthenticatedFrameSettingsUserDevicesRouteImport.update({
+    id: '/user/devices',
+    path: '/user/devices',
+    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+  } as any)
 const AuthenticatedFrameSettingsUserInvitationsRoute =
   AuthenticatedFrameSettingsUserInvitationsRouteImport.update({
     id: '/user/invitations',
@@ -320,6 +340,7 @@ export interface FileRoutesByFullPath {
   '/download': typeof PublicDownloadRoute
   '/forgot-password': typeof PublicForgotPasswordRoute
   '/reset-password': typeof PublicResetPasswordRoute
+  '/share': typeof PublicShareRoute
   '/verify-email': typeof PublicVerifyEmailRoute
   '/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
   '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
@@ -336,12 +357,14 @@ export interface FileRoutesByFullPath {
   '/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
+  '/share/$draftId': typeof AuthenticatedStandaloneShareDraftIdRoute
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
   '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
+  '/settings/user/devices': typeof AuthenticatedFrameSettingsUserDevicesRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
   '/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
@@ -362,6 +385,7 @@ export interface FileRoutesByTo {
   '/download': typeof PublicDownloadRoute
   '/forgot-password': typeof PublicForgotPasswordRoute
   '/reset-password': typeof PublicResetPasswordRoute
+  '/share': typeof PublicShareRoute
   '/verify-email': typeof PublicVerifyEmailRoute
   '/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
   '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
@@ -377,12 +401,14 @@ export interface FileRoutesByTo {
   '/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
+  '/share/$draftId': typeof AuthenticatedStandaloneShareDraftIdRoute
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
   '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
+  '/settings/user/devices': typeof AuthenticatedFrameSettingsUserDevicesRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
   '/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
@@ -408,6 +434,7 @@ export interface FileRoutesById {
   '/_public/download': typeof PublicDownloadRoute
   '/_public/forgot-password': typeof PublicForgotPasswordRoute
   '/_public/reset-password': typeof PublicResetPasswordRoute
+  '/_public/share': typeof PublicShareRoute
   '/_public/verify-email': typeof PublicVerifyEmailRoute
   '/_public/': typeof PublicIndexRoute
   '/_authenticated/_frame/_workspace': typeof AuthenticatedFrameWorkspaceRouteRouteWithChildren
@@ -426,12 +453,14 @@ export interface FileRoutesById {
   '/_authenticated/_standalone/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
   '/_authenticated/_standalone/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/_authenticated/_standalone/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
+  '/_authenticated/_standalone/share/$draftId': typeof AuthenticatedStandaloneShareDraftIdRoute
   '/_authenticated/_frame/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
   '/_authenticated/_frame/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/_authenticated/_frame/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
   '/_authenticated/_frame/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/_authenticated/_frame/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
   '/_authenticated/_frame/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
+  '/_authenticated/_frame/settings/user/devices': typeof AuthenticatedFrameSettingsUserDevicesRoute
   '/_authenticated/_frame/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/_authenticated/_frame/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
   '/_authenticated/_frame/settings/user/notifications': typeof AuthenticatedFrameSettingsUserNotificationsRoute
@@ -454,6 +483,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/forgot-password'
     | '/reset-password'
+    | '/share'
     | '/verify-email'
     | '/settings'
     | '/billing-locked'
@@ -470,12 +500,14 @@ export interface FileRouteTypes {
     | '/accept-invitation/$invitationId'
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
+    | '/share/$draftId'
     | '/settings/organization/apps'
     | '/settings/organization/billing'
     | '/settings/organization/conversations'
     | '/settings/organization/invitations'
     | '/settings/organization/members'
     | '/settings/organization/sharing'
+    | '/settings/user/devices'
     | '/settings/user/invitations'
     | '/settings/user/media'
     | '/settings/user/notifications'
@@ -496,6 +528,7 @@ export interface FileRouteTypes {
     | '/download'
     | '/forgot-password'
     | '/reset-password'
+    | '/share'
     | '/verify-email'
     | '/settings'
     | '/billing-locked'
@@ -511,12 +544,14 @@ export interface FileRouteTypes {
     | '/accept-invitation/$invitationId'
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
+    | '/share/$draftId'
     | '/settings/organization/apps'
     | '/settings/organization/billing'
     | '/settings/organization/conversations'
     | '/settings/organization/invitations'
     | '/settings/organization/members'
     | '/settings/organization/sharing'
+    | '/settings/user/devices'
     | '/settings/user/invitations'
     | '/settings/user/media'
     | '/settings/user/notifications'
@@ -541,6 +576,7 @@ export interface FileRouteTypes {
     | '/_public/download'
     | '/_public/forgot-password'
     | '/_public/reset-password'
+    | '/_public/share'
     | '/_public/verify-email'
     | '/_public/'
     | '/_authenticated/_frame/_workspace'
@@ -559,12 +595,14 @@ export interface FileRouteTypes {
     | '/_authenticated/_standalone/accept-invitation/$invitationId'
     | '/_authenticated/_standalone/accept-sharing/$invitationId'
     | '/_authenticated/_standalone/setup/complete'
+    | '/_authenticated/_standalone/share/$draftId'
     | '/_authenticated/_frame/settings/organization/apps'
     | '/_authenticated/_frame/settings/organization/billing'
     | '/_authenticated/_frame/settings/organization/conversations'
     | '/_authenticated/_frame/settings/organization/invitations'
     | '/_authenticated/_frame/settings/organization/members'
     | '/_authenticated/_frame/settings/organization/sharing'
+    | '/_authenticated/_frame/settings/user/devices'
     | '/_authenticated/_frame/settings/user/invitations'
     | '/_authenticated/_frame/settings/user/media'
     | '/_authenticated/_frame/settings/user/notifications'
@@ -649,6 +687,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof PublicResetPasswordRouteImport
+      parentRoute: typeof PublicRouteRoute
+    }
+    '/_public/share': {
+      id: '/_public/share'
+      path: '/share'
+      fullPath: '/share'
+      preLoaderRoute: typeof PublicShareRouteImport
       parentRoute: typeof PublicRouteRoute
     }
     '/_public/verify-email': {
@@ -770,6 +815,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStandaloneSetupCompleteRouteImport
       parentRoute: typeof AuthenticatedStandaloneRouteRoute
     }
+    '/_authenticated/_standalone/share/$draftId': {
+      id: '/_authenticated/_standalone/share/$draftId'
+      path: '/share/$draftId'
+      fullPath: '/share/$draftId'
+      preLoaderRoute: typeof AuthenticatedStandaloneShareDraftIdRouteImport
+      parentRoute: typeof AuthenticatedStandaloneRouteRoute
+    }
     '/_authenticated/_frame/_workspace/calendar/': {
       id: '/_authenticated/_frame/_workspace/calendar/'
       path: '/calendar'
@@ -880,6 +932,13 @@ declare module '@tanstack/react-router' {
       path: '/user'
       fullPath: '/settings/user/'
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserIndexRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+    }
+    '/_authenticated/_frame/settings/user/devices': {
+      id: '/_authenticated/_frame/settings/user/devices'
+      path: '/user/devices'
+      fullPath: '/settings/user/devices'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsUserDevicesRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
     }
     '/_authenticated/_frame/settings/user/invitations': {
@@ -996,6 +1055,7 @@ const AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren =
 
 interface AuthenticatedFrameSettingsRouteRouteChildren {
   AuthenticatedFrameSettingsOrganizationRouteRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
+  AuthenticatedFrameSettingsUserDevicesRoute: typeof AuthenticatedFrameSettingsUserDevicesRoute
   AuthenticatedFrameSettingsUserInvitationsRoute: typeof AuthenticatedFrameSettingsUserInvitationsRoute
   AuthenticatedFrameSettingsUserMediaRoute: typeof AuthenticatedFrameSettingsUserMediaRoute
   AuthenticatedFrameSettingsUserNotificationsRoute: typeof AuthenticatedFrameSettingsUserNotificationsRoute
@@ -1007,6 +1067,8 @@ const AuthenticatedFrameSettingsRouteRouteChildren: AuthenticatedFrameSettingsRo
   {
     AuthenticatedFrameSettingsOrganizationRouteRoute:
       AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren,
+    AuthenticatedFrameSettingsUserDevicesRoute:
+      AuthenticatedFrameSettingsUserDevicesRoute,
     AuthenticatedFrameSettingsUserInvitationsRoute:
       AuthenticatedFrameSettingsUserInvitationsRoute,
     AuthenticatedFrameSettingsUserMediaRoute:
@@ -1049,6 +1111,7 @@ interface AuthenticatedStandaloneRouteRouteChildren {
   AuthenticatedStandaloneAcceptInvitationInvitationIdRoute: typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
   AuthenticatedStandaloneAcceptSharingInvitationIdRoute: typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   AuthenticatedStandaloneSetupCompleteRoute: typeof AuthenticatedStandaloneSetupCompleteRoute
+  AuthenticatedStandaloneShareDraftIdRoute: typeof AuthenticatedStandaloneShareDraftIdRoute
 }
 
 const AuthenticatedStandaloneRouteRouteChildren: AuthenticatedStandaloneRouteRouteChildren =
@@ -1065,6 +1128,8 @@ const AuthenticatedStandaloneRouteRouteChildren: AuthenticatedStandaloneRouteRou
       AuthenticatedStandaloneAcceptSharingInvitationIdRoute,
     AuthenticatedStandaloneSetupCompleteRoute:
       AuthenticatedStandaloneSetupCompleteRoute,
+    AuthenticatedStandaloneShareDraftIdRoute:
+      AuthenticatedStandaloneShareDraftIdRoute,
   }
 
 const AuthenticatedStandaloneRouteRouteWithChildren =
@@ -1104,6 +1169,7 @@ interface PublicRouteRouteChildren {
   PublicDownloadRoute: typeof PublicDownloadRoute
   PublicForgotPasswordRoute: typeof PublicForgotPasswordRoute
   PublicResetPasswordRoute: typeof PublicResetPasswordRoute
+  PublicShareRoute: typeof PublicShareRoute
   PublicVerifyEmailRoute: typeof PublicVerifyEmailRoute
   PublicIndexRoute: typeof PublicIndexRoute
   PublicOauthConsentRoute: typeof PublicOauthConsentRoute
@@ -1114,6 +1180,7 @@ const PublicRouteRouteChildren: PublicRouteRouteChildren = {
   PublicDownloadRoute: PublicDownloadRoute,
   PublicForgotPasswordRoute: PublicForgotPasswordRoute,
   PublicResetPasswordRoute: PublicResetPasswordRoute,
+  PublicShareRoute: PublicShareRoute,
   PublicVerifyEmailRoute: PublicVerifyEmailRoute,
   PublicIndexRoute: PublicIndexRoute,
   PublicOauthConsentRoute: PublicOauthConsentRoute,

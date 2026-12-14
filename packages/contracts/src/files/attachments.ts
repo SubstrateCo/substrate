@@ -2,6 +2,8 @@ import { organizationId, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 export const MAX_ATTACHMENTS = 10;
+export const attachmentRemovalStatuses = ["removed", "missing_or_removed"] as const;
+export type AttachmentRemovalStatus = (typeof attachmentRemovalStatuses)[number];
 export const attachmentLocator = z.discriminatedUnion("type", [
   z.object({ type: z.literal("file_record"), recordId: z.uuid() }).strict(),
   z

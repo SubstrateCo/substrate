@@ -1,4 +1,5 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type { TaskRecordType } from "@substrate/contracts/tasks/records";
 
 import { joinActorAccount } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
@@ -9,6 +10,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { searchableTypes, searchRecords, type SearchableType } from "../../context/records/search";
 import { visibleConversations } from "../../messaging/access";
+import { activeChannel, conversationName } from "../../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { tasks } from "../../tasks/tasks.schema";
 import { excerpt, iso } from "../formatting";
@@ -21,7 +23,7 @@ type Timestamp = Date | string;
 type Task = typeof tasks.$inferSelect;
 type WorkRow =
   | {
-      type: Exclude<SearchableType, "task" | "project">;
+      type: Exclude<SearchableType, TaskRecordType>;
       id: string;
       title: string;
       archived: boolean;
@@ -78,7 +80,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
    */
   const workRows = async (
     types: readonly WorkType[],
-    match: "name" | "content",
+    match: McpInput<"search">["match"],
     query: string,
     p: Page,
   ) => {
@@ -149,7 +151,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
     return db
       .select({
         id: messagingConversations.id,
-        title: sql<string>`${messagingConversations.name}`,
+        title: sql<string>`${conversationName()}`,
         kind: messagingConversations.kind,
         at: lastActivity,
       })
@@ -157,7 +159,8 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
       .where(
         and(
           visibleConversations(db, identity),
-          containsText(messagingConversations.name, query),
+          activeChannel(),
+          containsText(conversationName(), query),
           older,
         ),
       )

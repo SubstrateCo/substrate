@@ -3,6 +3,7 @@ import type {
   InteractionTimeline,
   InteractionWrite,
   InteractionDirectory,
+  InteractionProfileType,
 } from "@substrate/contracts/context/interactions";
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -55,7 +56,7 @@ export const interactionRecordOptions = (organizationId: string, entityId: strin
 export const interactionProfileOptions = (
   organizationId: string,
   entityId: string,
-  type: "person" | "company",
+  type: InteractionProfileType,
 ) =>
   queryOptions({
     queryKey: [...queryKeys.contactInteractions(organizationId), "profile", entityId, type],

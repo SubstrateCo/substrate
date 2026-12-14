@@ -9,18 +9,20 @@ import {
 import { expect } from "@playwright/test";
 
 test("a shared channel delivers live messages both ways across organizations", async ({
-  actors,
+  account,
+  partnerAccount,
   client,
 }) => {
-  const [sender, partner] = await Promise.all([client(actors.sender), client(actors.partner)]);
+  const [sender, partner] = await Promise.all([client(account), client(partnerAccount)]);
   await Promise.all([visit(sender), visit(partner)]);
   const name = `partner-${crypto.randomUUID()}`;
   await sender.page
     .getByRole("complementary", { name: "Conversations", exact: true })
-    .getByRole("button", { name: "New channel", exact: true })
+    .getByRole("button", { name: "Create channel or section", exact: true })
     .click();
-  await sender.page.getByLabel("Channel name").fill(name);
-  await sender.page.getByLabel("Make this channel private").check();
+  const dialog = sender.page.getByRole("dialog", { name: "New channel", exact: true });
+  await dialog.getByLabel("Channel name", { exact: true }).fill(name);
+  await dialog.getByLabel("Make this channel private", { exact: true }).check();
   const created = sender.page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/v1/messaging/conversations" &&
@@ -28,14 +30,11 @@ test("a shared channel delivers live messages both ways across organizations", a
   );
   const [response] = await Promise.all([
     created,
-    sender.page
-      .locator("form")
-      .getByRole("button", { name: "Create channel", exact: true })
-      .click(),
+    dialog.getByRole("button", { name: "Create channel", exact: true }).click(),
   ]);
   expect(response.ok()).toBe(true);
   const { data: channel } = await response.json();
-  await sharePartnerChannel(actors.sender, actors.partner, channel.id);
+  await sharePartnerChannel(account, partnerAccount, channel.id);
   await expect(sender.page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
   const partnerSince = partner.events.length;
   const outgoing = `Across organizations ${channel.id}`;

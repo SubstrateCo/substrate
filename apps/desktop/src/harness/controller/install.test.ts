@@ -18,6 +18,8 @@ describe("desktop harness updates", () => {
       status: "running",
       output: "> claude update\n",
       cursor: 16,
+      hasMore: false,
+      outputTruncated: false,
     });
     expect(f.calls.at(-1)).toEqual({
       method: "installHarness",

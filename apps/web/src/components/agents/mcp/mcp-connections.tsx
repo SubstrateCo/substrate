@@ -12,14 +12,13 @@ import { useRef, useState } from "react";
 import {
   BuiltInGroup,
   CatalogRow,
-  ConfigurationList,
   ConfigurationSearch,
   ConfigurationStatus,
 } from "../device/configuration-page";
 import { configurationSections, matchesSearch } from "../device/configuration-sections";
-import { AddConnectionDialog } from "./add-connection-dialog";
+import { AddConnection } from "./add-connection-dialog";
 import { ConnectionBadge } from "./connection-badge";
-import { McpSignInDialog, McpTestDialog, type SignInState } from "./connection-dialogs";
+import { McpSignIn, McpTestDialog } from "./connection-dialogs";
 import { McpConnectionEditor } from "./connection-editor";
 import {
   agentLimitReached,
@@ -29,13 +28,15 @@ import {
   needsSignIn,
   usesOAuth,
 } from "./connection-labels";
+import type { CredentialChallenge } from "./server-credentials";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsNote, SettingsSection } from "@/components/layout/settings-section";
+import { SettingsList, SettingsNote, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,9 +75,14 @@ import { toast } from "sonner";
 
 type McpDialog =
   | { kind: "add" }
-  | { kind: "edit"; view?: McpConnectionView }
+  | {
+      kind: "edit";
+      view?: McpConnectionView;
+      challenge?: CredentialChallenge;
+    }
   | { kind: "test"; view: McpConnectionView }
   | { kind: "signIn" }
+  | { kind: "prompt"; id: string; name: string }
   | { kind: "delete"; view: McpConnectionView };
 
 /** The agent's MCP page: the desktop's connections, which this agent uses, and their dialogs. */
@@ -91,7 +97,7 @@ export function McpConnections({
   const controller = mcpConnectionsController(organizationId, !!homeDevice?.current);
   const available = !!controller;
   const list = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
-  const logos = useQuery(mcpCatalogLogosOptions(userId, available ? controller : undefined)).data;
+  const logos = useQuery(mcpCatalogLogosOptions(userId, controller)).data;
   const mutations = useMcpConnectionMutations(userId, organizationId, controller);
   const container = useRef<HTMLDivElement>(null);
   const { value: dialog, open, close, restoreFocus } = useStateDialog<McpDialog>(container);
@@ -115,15 +121,15 @@ export function McpConnections({
       },
     });
   };
-  const signIn: SignInState = {
-    pending: mutations.signIn.isPending,
-    error: mutations.signIn.error,
-    onRetry: () => signingIn && startSignIn(signingIn.id, signingIn.name),
-    onCancel: () => {
-      if (signingIn) mutations.cancelSignIn.mutate(signingIn.id);
-      closeDialog();
-    },
+  const dismiss = () => {
+    if (signingIn && mutations.signIn.isPending) mutations.cancelSignIn.mutate(signingIn.id);
+    closeDialog();
   };
+  const modal = modalDialogProps({
+    pending: mutations.save.isPending,
+    onClose: dismiss,
+    onRestoreFocus: restoreFocus,
+  });
   const setAgent = (view: McpConnectionView, enabled: boolean) => {
     const name = view.connection.name;
     mutations.setAgent.mutate(
@@ -296,24 +302,14 @@ export function McpConnections({
               onChange={setQuery}
             />
           )}
-          {available && list.error ? (
-            <ErrorState
-              variant="compact"
-              title="Couldn't read this desktop's connections"
-              onRetry={() => void list.refetch()}
-            />
-          ) : (
-            <ConfigurationStatus
-              available={available}
-              homeDeviceName={homeDevice?.name}
-              section="mcps"
-              pending={list.isPending}
-              error={null}
-              onRetry={() => void list.refetch()}
-            />
-          )}
+          <ConfigurationStatus
+            available={available}
+            homeDeviceName={homeDevice?.name}
+            section="mcps"
+            query={list}
+          />
           {shownViews && (
-            <ConfigurationList label={copy.listTitle}>
+            <SettingsList label={copy.listTitle}>
               {used.length ? (
                 used.map((view) => row(view, true))
               ) : (
@@ -321,11 +317,11 @@ export function McpConnections({
                   {query.trim() ? "No connections match." : "This agent uses no connections yet."}
                 </li>
               )}
-            </ConfigurationList>
+            </SettingsList>
           )}
         </SettingsSection>
         {shownViews && hasOthers && (
-          <ConfigurationList
+          <SettingsList
             title="Other connections on this desktop"
             description="Other agents use these. Use one here without setting it up again."
           >
@@ -336,7 +332,7 @@ export function McpConnections({
                 No connections match.
               </li>
             )}
-          </ConfigurationList>
+          </SettingsList>
         )}
         {full && (
           <SettingsNote icon={<Info />}>
@@ -350,78 +346,115 @@ export function McpConnections({
           count={1}
           noun="server"
         >
-          <ConfigurationList label="Built-in server">
+          <SettingsList label="Built-in server">
             <CatalogRow
               name="substrate"
               detail="Your Substrate workspace"
               picture={<Blocks aria-hidden="true" className="text-muted-foreground" />}
             />
-          </ConfigurationList>
+          </SettingsList>
         </BuiltInGroup>
       </div>
-      {dialog?.kind === "add" && (
-        <AddConnectionDialog
-          addedCatalogIds={
-            new Set(
-              views.flatMap((view) =>
-                view.connection.catalogId ? [view.connection.catalogId] : [],
-              ),
-            )
-          }
-          logos={logos}
-          saving={mutations.save.isPending}
-          saveError={mutations.save.error}
-          signIn={signIn}
-          onSave={(input, onSaved) =>
-            mutations.save.mutate({ ...input, agentId }, { onSuccess: ({ id }) => onSaved(id) })
-          }
-          onResetSave={() => mutations.save.reset()}
-          onSignIn={startSignIn}
-          onAdded={(name) => {
-            toast.success(`${name} added.`);
-            closeDialog();
-          }}
-          onCustom={() => {
-            mutations.save.reset();
-            open({ kind: "edit" });
-          }}
-          onClose={closeDialog}
-          onRestoreFocus={restoreFocus}
-        />
+      {(dialog?.kind === "add" || dialog?.kind === "signIn") && (
+        <Dialog {...modal.root}>
+          <DialogContent size={dialog.kind === "add" ? "lg" : "default"} {...modal.content}>
+            {signingIn ? (
+              <McpSignIn
+                name={signingIn.name}
+                added={dialog.kind === "add"}
+                pending={mutations.signIn.isPending}
+                error={mutations.signIn.error}
+                onRetry={() => startSignIn(signingIn.id, signingIn.name)}
+                onClose={dismiss}
+              />
+            ) : (
+              <AddConnection
+                addedCatalogIds={
+                  new Set(views.flatMap(({ connection }) => connection.catalogId ?? []))
+                }
+                logos={logos}
+                saving={mutations.save.isPending}
+                saveError={mutations.save.error}
+                onSave={(input, name, signIn) =>
+                  mutations.save.mutate(
+                    { ...input, agentId },
+                    {
+                      onSuccess: (saved) => {
+                        if ("credentialsRequired" in saved) return;
+                        if (signIn) return startSignIn(saved.id, name);
+                        toast.success(`${name} added.`);
+                        closeDialog();
+                      },
+                    },
+                  )
+                }
+                onResetSave={mutations.save.reset}
+                onCustom={() => {
+                  mutations.save.reset();
+                  open({ kind: "edit" });
+                }}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
       )}
       {dialog?.kind === "edit" && (
         <McpConnectionEditor
           view={dialog.view}
+          challenge={dialog.challenge}
+          onBack={() => {
+            mutations.save.reset();
+            open({ kind: "edit", view: dialog.view });
+          }}
           existingIds={views.map((view) => view.connection.id)}
           pending={mutations.save.isPending}
           error={mutations.save.error}
           onClose={closeDialog}
           onRestoreFocus={restoreFocus}
-          onSave={({ connection, secrets }) => {
+          onSave={({ connection, secrets, discoverAuth }) => {
             const editing = !!dialog.view;
             mutations.save.mutate(
               editing
-                ? { connection, secrets }
-                : { connection: { ...connection, id: undefined }, secrets, agentId },
+                ? { connection, secrets, discoverAuth }
+                : { connection: { ...connection, id: undefined }, secrets, agentId, discoverAuth },
               {
-                onSuccess: ({ id }) => {
+                onSuccess: (saved) => {
+                  if ("credentialsRequired" in saved) {
+                    open({
+                      ...dialog,
+                      challenge: { scheme: saved.credentialsRequired, connection },
+                    });
+                    return;
+                  }
+                  const { id, signInRequired } = saved;
+                  if (
+                    signInRequired ||
+                    (usesOAuth(connection) && dialog.view?.signIn !== "signed-in")
+                  ) {
+                    mutations.save.reset();
+                    open({ kind: "prompt", id, name: connection.name });
+                    return;
+                  }
                   toast.success(
                     editing ? `${connection.name} saved.` : `${connection.name} added.`,
                   );
-                  if (editing || !usesOAuth(connection)) return closeDialog();
-                  mutations.save.reset();
-                  open({ kind: "signIn" });
-                  startSignIn(id, connection.name);
+                  closeDialog();
                 },
               },
             );
           }}
         />
       )}
-      {dialog?.kind === "signIn" && signingIn && (
-        <McpSignInDialog
-          name={signingIn.name}
-          state={signIn}
+      {dialog?.kind === "prompt" && (
+        <ConfirmDialog
+          title={`Sign in to ${dialog.name}`}
+          description="This server requires browser sign-in before your agent can use it."
+          cancelLabel="Later"
+          confirmLabel="Sign in"
+          onConfirm={() => {
+            open({ kind: "signIn" });
+            startSignIn(dialog.id, dialog.name);
+          }}
           onClose={closeDialog}
           onRestoreFocus={restoreFocus}
         />
@@ -431,6 +464,7 @@ export function McpConnections({
           view={dialog.view}
           controller={controller}
           onSignIn={() => signInTo(dialog.view)}
+          onEdit={() => open({ kind: "edit", view: dialog.view })}
           onClose={closeDialog}
           onRestoreFocus={restoreFocus}
         />

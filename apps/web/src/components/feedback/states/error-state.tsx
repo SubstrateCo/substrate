@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import { ContentNotice } from "../content-notice";
 import { RetryLink } from "./retry-link";
 import { Button } from "@/components/ui/button";
@@ -12,7 +14,7 @@ export function ErrorState({
   title: string;
   description?: string;
   onRetry?: () => void;
-  variant?: "pane" | "compact" | "inline";
+  variant?: ComponentProps<typeof ContentNotice>["variant"];
 }) {
   return (
     <ContentNotice

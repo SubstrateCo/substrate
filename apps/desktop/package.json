@@ -1,6 +1,6 @@
 {
   "name": "@substrate/desktop",
-  "version": "0.1.55",
+  "version": "0.1.75",
   "private": true,
   "description": "The connected Substrate desktop workspace",
   "author": "Substrate",
@@ -24,8 +24,10 @@
     "@substrate/client-storage": "workspace:*",
     "@substrate/contracts": "workspace:*",
     "@substrate/harness-runtime": "workspace:*",
+    "@substrate/realtime-client": "workspace:*",
     "better-auth": "catalog:auth",
     "conf": "^16.0.0",
+    "effect": "^4.2.1",
     "electron-updater": "^6.8.11",
     "ws": "^8.22.1",
     "zod": "catalog:"
@@ -52,6 +54,8 @@
     ],
     "afterPack": "./scripts/packaging/after-pack.mjs",
     "asarUnpack": [
+      "workspace-cache-worker.mjs",
+      "workspace-cache-migrations/**",
       "harness-worker-entry.mjs",
       "client-storage-migrations/**",
       "node_modules/**/*"
@@ -79,6 +83,7 @@
       "executableName": "Substrate"
     },
     "nsis": {
+      "include": "scripts/packaging/installer.nsh",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "${productName}-Setup.${ext}"

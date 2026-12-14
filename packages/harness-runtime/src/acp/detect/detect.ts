@@ -1,11 +1,13 @@
 import type { HarnessKind, HarnessMissingCode } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../../errors.ts";
+import { nativeCall, type NativeLifecycleError } from "../../native.ts";
 import { binaryVersion, findCommands, isWindowsNative } from "../../process/process.ts";
 import { searchPath } from "../../process/shell-path.ts";
 import type { AcpLaunch } from "../api.ts";
 import { acpManifest, type AcpManifestEntry } from "./manifest.ts";
 import { followNpmShim } from "./npm-shim.ts";
+import { Effect } from "effect";
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
@@ -15,7 +17,7 @@ export interface DetectEnvironment {
   env: Record<string, string | undefined>;
   platform: NodeJS.Platform;
   arch: string;
-  searchPath(): Promise<string>;
+  searchPath: typeof searchPath;
   execPath: string;
   resolvePackage(name: string): string | undefined;
 }
@@ -117,19 +119,19 @@ const packageManifestSchema = z
     }),
   );
 
-async function locateCli(
+const locateCli = Effect.fnUntraced(function* (
   name: string,
   path: string,
   environment: DetectEnvironment,
-): Promise<{ command: string } | Missing> {
+): Effect.fn.Return<{ command: string } | Missing> {
   const { platform } = environment;
   let missing: Missing = { code: "not-installed", reason: `${name} is not on PATH.` };
-  for (const match of await findCommands(name, path, {
+  for (const match of yield* findCommands(name, path, {
     platform,
     pathext: environment.env.PATHEXT,
   })) {
     if (platform !== "win32" || isWindowsNative(match)) return { command: match };
-    const command = await followNpmShim(name, match, environment.arch);
+    const command = yield* followNpmShim(name, match, environment.arch);
     if (command) return { command };
     missing = {
       code: "launcher-script",
@@ -137,23 +139,22 @@ async function locateCli(
     };
   }
   return missing;
-}
+});
 
-async function detectCli(
+const detectCli = Effect.fnUntraced(function* (
   entry: AcpManifestEntry,
   path: string,
   environment: DetectEnvironment,
-): Promise<DetectedCli | Missing> {
+): Effect.fn.Return<DetectedCli | Missing, NativeLifecycleError> {
   const name = entry.locate.cli;
-  const located = await locateCli(name, path, environment);
+  const located = yield* locateCli(name, path, environment);
   if ("reason" in located) return located;
   const { command } = located;
-  let version: string | undefined;
-  try {
-    version = parseVersion(await binaryVersion(command));
-  } catch {
+  const output = yield* binaryVersion(command).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  if (output === undefined) {
     return { code: "broken", reason: `${name} --version failed.` };
   }
+  const version = parseVersion(output);
   if (!version) return { code: "broken", reason: `${name} reported no version.` };
   if (entry.minVersion && compareVersions(version, entry.minVersion) < 0)
     return {
@@ -162,27 +163,31 @@ async function detectCli(
       cli: { command, version },
     };
   return { command, version };
-}
+});
 
-async function adapterScript(
+const adapterScript = Effect.fnUntraced(function* (
   locate: AcpManifestEntry["locate"] & { kind: "adapter" },
   environment: DetectEnvironment,
-): Promise<string | undefined> {
+) {
   const manifestPath = environment.resolvePackage(locate.package);
   if (!manifestPath) return undefined;
-  const manifest = packageManifestSchema.safeParse(await readFile(manifestPath, "utf8"));
+  const manifest = packageManifestSchema.safeParse(
+    yield* nativeCall(() => readFile(manifestPath, "utf8")),
+  );
   const bin = manifest.data?.bin(locate.bin);
   if (!bin) return undefined;
-  return realpath(resolve(dirname(manifestPath), bin)).catch(() => undefined);
-}
+  return yield* nativeCall(() => realpath(resolve(dirname(manifestPath), bin))).pipe(
+    Effect.catch(() => Effect.succeed(undefined)),
+  );
+});
 
-export async function inspectAgent(
+export const inspectAgent = Effect.fn("harness.detect")(function* (
   harness: HarnessKind,
   environment: DetectEnvironment = defaultEnvironment(),
-): Promise<AgentDetection> {
+): Effect.fn.Return<AgentDetection, NativeLifecycleError> {
   const entry: AcpManifestEntry = acpManifest[harness];
-  const path = await environment.searchPath();
-  const cli = await detectCli(entry, path, environment);
+  const path = yield* environment.searchPath();
+  const cli = yield* detectCli(entry, path, environment);
   if ("reason" in cli) return { harness, ...cli };
   const { locate } = entry;
   if (locate.kind === "native")
@@ -197,7 +202,7 @@ export async function inspectAgent(
         version: cli.version,
       },
     };
-  const script = await adapterScript(locate, environment);
+  const script = yield* adapterScript(locate, environment);
   if (!script)
     return {
       harness,
@@ -216,13 +221,15 @@ export async function inspectAgent(
       version: cli.version,
     },
   };
-}
+});
 
-export async function requireAgent(harness: HarnessKind): Promise<AcpLaunch> {
-  const detection = await inspectAgent(harness);
+export const requireAgent = Effect.fnUntraced(function* (harness: HarnessKind) {
+  const detection = yield* inspectAgent(harness);
   if (detection.launch) return detection.launch;
-  throw new HarnessError(
-    "binary-not-found",
-    `The ${harness} agent was not detected: ${detection.reason} Install its CLI and sign in with it.`,
+  return yield* Effect.fail(
+    new HarnessError(
+      "binary-not-found",
+      `The ${harness} agent was not detected: ${detection.reason} Install its CLI and sign in with it.`,
+    ),
   );
-}
+});

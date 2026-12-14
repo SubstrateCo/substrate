@@ -1,8 +1,118 @@
-import { DesktopSessionAuthority } from "./desktop-session-authority.ts";
+import { DesktopSessionAuthority, HarnessAccessDenied } from "./desktop-session-authority.ts";
 import { afterEach, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
 afterEach(() => jest.useRealTimers());
+
+test("workspace names are shared until invalidation and do not survive an account change", async () => {
+  let calls = 0;
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (url) => {
+      expect(new URL(url).pathname).toBe("/api/auth/organization/list");
+      calls++;
+      return Response.json([{ id: "org", name: calls === 1 ? "Acme" : "Renamed" }]);
+    },
+  });
+  const first = authority.organizationNames();
+  expect(authority.organizationNames()).toBe(first);
+  expect(await first).toEqual([{ id: "org", name: "Acme" }]);
+  authority.invalidateCatalog();
+  expect(await authority.organizationNames()).toEqual([{ id: "org", name: "Renamed" }]);
+  authority.invalidate();
+  await authority.organizationNames();
+  expect(calls).toBe(3);
+});
+
+test("a denied workspace-name read invalidates authority and can be retried", async () => {
+  let denied = true;
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async () =>
+      denied ? new Response(null, { status: 403 }) : Response.json([{ id: "org", name: "Acme" }]),
+  });
+  await rejects(authority.organizationNames(), HarnessAccessDenied);
+  expect(authority.generation).toBe(1);
+  denied = false;
+  expect(await authority.organizationNames()).toEqual([{ id: "org", name: "Acme" }]);
+});
+
+test("a session change releases pending reads even when the transport ignores abort", async () => {
+  const blocked = Promise.withResolvers<Response>();
+  const signals: AbortSignal[] = [];
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (_, init) => {
+      signals.push(init.signal!);
+      return blocked.promise;
+    },
+  });
+  const results: string[] = [];
+  const reads = [
+    authority.verify(),
+    authority.catalog(),
+    authority.appSettings("org"),
+    authority.organizationNames(),
+  ].map((read) => read.catch((error: Error) => results.push(error.message)));
+  authority.invalidate();
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(results).toEqual(Array(4).fill("Session changed."));
+    expect(signals.filter((signal) => signal.aborted)).toHaveLength(4);
+  } finally {
+    blocked.resolve(new Response(null, { status: 403 }));
+    await Promise.all(reads);
+  }
+});
+
+test("a stale catalog denial preserves the newly verified session and catalog", async () => {
+  const oldResponse = Promise.withResolvers<Response>();
+  let catalogCalls = 0;
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (url) => {
+      if (new URL(url).pathname === "/api/auth/get-session")
+        return Response.json({
+          user: { id: "user", emailVerified: true },
+          session: { activeOrganizationId: "org" },
+        });
+      if (url.includes("get-active-member-role")) return Response.json({ role: "owner" });
+      catalogCalls++;
+      if (catalogCalls === 1) return oldResponse.promise;
+      return Response.json({
+        success: true,
+        data: { agents: [], runSettings: [], serverUrl: "https://api.example.test" },
+      });
+    },
+  });
+  let changes = 0;
+  authority.onChange(() => {
+    changes++;
+  });
+  const old = authority.catalog();
+  authority.invalidate();
+  const auth = await authority.verify();
+  const generation = authority.generation;
+  const current = authority.catalog();
+  await current;
+
+  oldResponse.resolve(new Response(null, { status: 403 }));
+  await rejects(old, /Session changed\./);
+  expect(authority.generation).toBe(generation);
+  expect(authority.identity).toBe(auth.identity);
+  expect(changes).toBe(1);
+  expect(authority.catalog()).toBe(current);
+  expect(catalogCalls).toBe(2);
+});
+
+test("a current catalog denial invalidates the session", async () => {
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async () => new Response(null, { status: 403 }),
+  });
+  await rejects(authority.catalog(), HarnessAccessDenied);
+  expect(authority.generation).toBe(1);
+});
 
 test("local authority rechecks after five minutes even without a realtime hint", async () => {
   jest.useFakeTimers();
@@ -21,7 +131,6 @@ test("local authority rechecks after five minutes even without a realtime hint",
     },
   });
   await authority.verify();
-  // Five session reads in five minutes before; one now.
   for (let minute = 1; minute < 5; minute++) {
     jest.advanceTimersByTime(60_000);
     await authority.verify();
@@ -32,7 +141,6 @@ test("local authority rechecks after five minutes even without a realtime hint",
   jest.advanceTimersByTime(1);
   await authority.verify();
   expect(checks).toBe(2);
-  // A cleared cache reads again at once.
   authority.invalidate();
   await authority.verify();
   expect(checks).toBe(3);
@@ -103,8 +211,27 @@ test("app settings come from the server and refresh after a workspace hint", asy
   enabledApps = ["messages", "agents"];
   authority.invalidate();
   expect((await authority.appSettings("org")).enabledApps).not.toContain("tasks");
-  // A newer server can add apps; this build keeps the ones it knows.
   enabledApps = ["messages", "agents", "future-app", "tasks"];
   authority.invalidate();
   expect((await authority.appSettings("org")).enabledApps).toEqual(["messages", "agents", "tasks"]);
+});
+
+test("confirm permits an active-workspace change but rejects another account", async () => {
+  let userId = "user";
+  let organizationId = "org";
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (url) =>
+      new URL(url).pathname === "/api/auth/get-session"
+        ? Response.json({
+            user: { id: userId, emailVerified: true },
+            session: { activeOrganizationId: organizationId },
+          })
+        : Response.json({ role: "member" }),
+  });
+  const auth = await authority.verify();
+  organizationId = "other-org";
+  await authority.confirm(auth);
+  userId = "another-user";
+  await rejects(authority.confirm(auth), /Account changed\./);
 });

@@ -1,6 +1,7 @@
 import { HarnessError } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
+import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 
 const { requestTimeoutMs } = runtimeLimits.requests;
@@ -11,7 +12,6 @@ export class PendingRequests {
     {
       resolve(value: JsonValue | undefined): void;
       reject(error: Error): void;
-      timer: ReturnType<typeof setTimeout>;
     }
   >();
 
@@ -21,33 +21,47 @@ export class PendingRequests {
     signal?: AbortSignal,
   ): Promise<R> {
     const id = randomUUID();
-    return new Promise((resolve, reject) => {
+    const cancelled = () => new HarnessError("request-cancelled", "Native request was cancelled.");
+    const wait = Effect.callback<R, Error>((resume) => {
       const finish = () => {
-        clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
         this.requests.delete(id);
       };
       const abort = () => {
         finish();
-        reject(new HarnessError("request-cancelled", "Native request was cancelled."));
+        resume(Effect.fail(cancelled()));
       };
-      const timer = setTimeout(abort, requestTimeoutMs);
       this.requests.set(id, {
         resolve: (value) => {
           const parsed = parse(value);
           finish();
-          resolve(parsed);
+          resume(Effect.succeed(parsed));
         },
         reject: (error) => {
           finish();
-          reject(error);
+          resume(Effect.fail(error));
         },
-        timer,
       });
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted) abort();
-      else emit(id);
+      else {
+        try {
+          emit(id);
+        } catch (error) {
+          finish();
+          throw error;
+        }
+      }
+      return Effect.sync(finish);
     });
+    return Effect.runPromise(
+      wait.pipe(
+        Effect.timeoutOrElse({
+          duration: requestTimeoutMs,
+          orElse: () => Effect.fail(cancelled()),
+        }),
+      ),
+    );
   }
   respond(id: string, value: JsonValue | undefined): void {
     const request = this.requests.get(id);

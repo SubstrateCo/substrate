@@ -101,7 +101,6 @@ test("only the person's own joined DMs, groups and agent DMs can be hidden", asy
     AccessDeniedError,
   );
 
-  // Another organization's person is not in this DM, and a left group is no longer Bob's to hide.
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   expect(
     await rejection(f.messaging("outsider", f.orgB).hideConversation(dm.id, true)),
@@ -139,7 +138,6 @@ test("hiding refreshes only the person's own devices", async () => {
       true,
     ),
   );
-  // The sidebar scope refreshes only the person's list and sections.
   expect(hints).toEqual([
     { audience: realtimeKeys.actor(f.orgA, f.alice), domain: "messaging", scope: "sidebar" },
   ]);

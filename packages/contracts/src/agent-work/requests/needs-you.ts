@@ -26,6 +26,7 @@ export function needsYouItems(
   statuses: readonly AgentStatusView[] | undefined,
 ) {
   const requests = data?.requests ?? [];
+  const collaborations = data?.collaborations ?? [];
   const turns = (data?.turns ?? []).map((turn) => ({
     ...turn,
     uncertainItemIds: (data?.items ?? [])
@@ -38,17 +39,18 @@ export function needsYouItems(
     ...requests.map((request) => request.userAgentId),
     ...turns.map((turn) => turn.userAgentId),
     ...items.map((item) => item.userAgentId),
+    ...collaborations.map((chain) => chain.userAgentId),
   ]);
   const agents = (statuses ?? []).filter(
     (status) => status.state === "needs_you" && !explained.has(status.userAgentId),
   );
-  return { requests, turns, items, agents };
+  return { requests, turns, items, agents, collaborations };
 }
 
 export function needsYouCount(
   data: AgentNeedsYou | undefined,
   statuses: readonly AgentStatusView[] | undefined,
 ) {
-  const { requests, turns, items, agents } = needsYouItems(data, statuses);
-  return requests.length + turns.length + items.length + agents.length;
+  const { requests, turns, items, agents, collaborations } = needsYouItems(data, statuses);
+  return requests.length + turns.length + items.length + agents.length + collaborations.length;
 }

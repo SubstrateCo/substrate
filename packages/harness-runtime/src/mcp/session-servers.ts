@@ -2,31 +2,28 @@ import type { HarnessCommand, HarnessEventBody } from "@substrate/contracts/harn
 
 import type { ResolvedMcpServer } from "../adapters/types.ts";
 import { HarnessError } from "../errors.ts";
-import {
-  createMcpProxy,
-  type McpCredentialSource,
-  type McpProxy,
-  type McpProxyLease,
-} from "./mcp-proxy.ts";
+import { nativeCall, type Lifecycle } from "../native.ts";
+import { createMcpProxy, type McpCredentialSource, type McpProxy } from "./mcp-proxy.ts";
+import { Effect } from "effect";
 
 /** Native agents get local environments or proxy tokens, never remote server credentials. */
 export function createSessionServers(
   credentials?: McpCredentialSource,
-  startProxy: (credentials: McpCredentialSource) => Promise<McpProxy> = createMcpProxy,
+  startProxy: (credentials: McpCredentialSource) => Lifecycle<McpProxy> = createMcpProxy,
 ) {
-  let proxy: Promise<McpProxy> | undefined;
+  let proxy: Lifecycle<McpProxy> | undefined;
   let closed = false;
-  let closing: Promise<void> | undefined;
-  const assertOpen = () => {
-    if (closed) throw new HarnessError("disposed", "MCP session servers are closed.");
-  };
+  let closing: Lifecycle<void> | undefined;
+  const assertOpen = Effect.fnUntraced(function* () {
+    if (closed)
+      return yield* Effect.fail(new HarnessError("disposed", "MCP session servers are closed."));
+  });
   return {
-    async resolve(
+    resolve: Effect.fn("harness.resolveServers")(function* (
       command: Extract<HarnessCommand, { type: "open" }>,
-      routes: McpProxyLease[],
       notice: (body: HarnessEventBody) => void,
-    ): Promise<ResolvedMcpServer[]> {
-      assertOpen();
+    ) {
+      yield* assertOpen();
       const resolved: ResolvedMcpServer[] = [];
       const leftOut = (name: string, reason: string) =>
         notice({
@@ -42,11 +39,13 @@ export function createSessionServers(
         if (server.transport === "stdio") {
           const environment = { ...server.environment };
           if (server.credentials) {
-            const secrets = await credentials!({
-              organizationId: command.organizationId,
-              connectionId: server.id,
-            }).catch(() => undefined);
-            assertOpen();
+            const secrets = yield* nativeCall(() =>
+              credentials!({
+                organizationId: command.organizationId,
+                connectionId: server.id,
+              }),
+            ).pipe(Effect.catch(() => Effect.succeed(undefined)));
+            yield* assertOpen();
             if (secrets?.status !== "ready") {
               leftOut(server.name, "its saved secrets could not be read.");
               continue;
@@ -69,15 +68,18 @@ export function createSessionServers(
           });
         } else {
           if (!proxy) {
-            const starting = startProxy(credentials!);
-            proxy = starting;
-            // A failed start is not kept: the next session tries again.
-            void starting.catch(() => {
-              if (proxy === starting) proxy = undefined;
-            });
+            proxy = yield* Effect.cached(
+              startProxy(credentials!).pipe(
+                Effect.onError(() =>
+                  Effect.sync(() => {
+                    proxy = undefined;
+                  }),
+                ),
+              ),
+            );
           }
-          const current = await proxy;
-          assertOpen();
+          const current = yield* proxy;
+          yield* assertOpen();
           const route = current.issue({
             organizationId: command.organizationId,
             connectionId: server.id,
@@ -86,7 +88,7 @@ export function createSessionServers(
             url: server.url,
             headers: server.headers ?? {},
           });
-          routes.push(route);
+          yield* Effect.addFinalizer(() => Effect.sync(() => route.revoke()));
           resolved.push({
             name: server.name,
             transport: server.transport,
@@ -96,14 +98,18 @@ export function createSessionServers(
         }
       }
       return resolved;
-    },
-    close() {
+    }),
+    close: Effect.fnUntraced(function* () {
       closed = true;
-      closing ??= (async () => {
-        await (await proxy?.catch(() => undefined))?.close();
-      })();
-      return closing;
-    },
+      if (!proxy) return;
+      closing ??= yield* Effect.cached(
+        proxy.pipe(
+          Effect.catch(() => Effect.succeed(undefined)),
+          Effect.flatMap((current) => (current ? current.close() : Effect.void)),
+        ),
+      );
+      yield* closing;
+    }),
   };
 }
 

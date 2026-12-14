@@ -158,6 +158,8 @@ export interface CalendarView extends ProviderCalendar {
   syncWindowStart: string;
 }
 
+export type CalendarConnectionState = Pick<CalendarView, "credentialAccountId" | "syncStatus">;
+
 /** A linked provider account and the calendars connected from it in this organization. */
 export interface CalendarAccountView {
   credentialAccountId: string;
@@ -203,7 +205,15 @@ export interface CalendarEventSummary {
   icalUid: string | null;
 }
 
-export type AttendeeRole = "self" | "contact" | "new_contact" | "member" | "resource" | "declined";
+export const attendeeRoles = [
+  "self",
+  "contact",
+  "new_contact",
+  "member",
+  "resource",
+  "declined",
+] as const;
+export type AttendeeRole = (typeof attendeeRoles)[number];
 
 export interface CalendarAttendeeView extends Pick<
   ProviderCalendarAttendee,

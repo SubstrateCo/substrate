@@ -20,9 +20,11 @@ import { member } from "../../core/organizations/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
+import { hasTaskWork, taskWorkChanged } from "../agent-work/admission/task-scope";
 import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/events/match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
 import { visibleConversations } from "../messaging/access";
+import { conversationName } from "../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { workChangeHints, workHint } from "../realtime/routing";
 import { notifyAssignment } from "./events";
@@ -136,6 +138,7 @@ export async function recordActivities(
     .values(rows)
     .returning({
       id: entityActivity.id,
+      hasTaskWork,
       entityId: entityActivity.entityId,
       entityType: entityActivity.entityType,
       action: entityActivity.action,
@@ -160,9 +163,7 @@ export async function recordActivities(
       ...responsibleColumns(entityActivity),
       ...subscriptionColumns(entityActivity),
     });
-  // A change that makes an agent responsible for a record can wake that agent.
   const { items: woken, delivered } = await admitResponsibleChanges(ctx, written);
-  // Agents subscribed to these records hear about the change, unless it already woke them.
   const subscribed = await matchActivities(
     ctx.db,
     ctx.scope.organizationId,
@@ -183,9 +184,20 @@ export async function recordActivities(
     ctx.scope.turnId,
   );
   for (const hint of subscribed) ctx.effects.hint(hint);
+  await taskWorkChanged(ctx, written);
+  const statusOnlyTasks = new Map<string, boolean>();
+  for (const row of rows)
+    if (row.entityType === "task")
+      statusOnlyTasks.set(
+        row.entityId,
+        statusOnlyTasks.get(row.entityId) !== false &&
+          row.action === "status_changed" &&
+          !row.changedFields.length,
+      );
   for (const row of rows) {
-    const named = aspects(row.entityId) ?? ["detail", "activity"];
-    // No aspects: the caller hints this record itself.
+    const named: RecordAspect[] =
+      aspects(row.entityId) ??
+      (statusOnlyTasks.get(row.entityId) ? ["activity"] : ["detail", "activity"]);
     if (named.length)
       ctx.effects.hint(
         recordHint(
@@ -199,8 +211,7 @@ export async function recordActivities(
         ),
       );
   }
-  // The responsible person's Focus may now list or drop the record, in every workspace they see.
-  // A person changing their own record sees it here; their other workspaces read it at the backstop.
+  // Self-edits are visible here; the person's other workspaces refresh at the backstop.
   for (const event of written)
     if (
       event.responsibleUserId &&
@@ -216,7 +227,6 @@ export async function recordActivities(
     )
       await notifyAssignment(ctx, event.entityId, event.responsibleActorEntityId, event.id);
   }
-  // Task views refresh from work hints; other records refresh from their callers' hints.
   const tasks = new Set(rows.flatMap((row) => (row.entityType === "task" ? [row.entityId] : [])));
   const projects = new Map<string, string[]>();
   const unplaced = [];
@@ -226,7 +236,15 @@ export async function recordActivities(
     else unplaced.push(task);
   }
   for (const [project, ids] of projects)
-    ctx.effects.hint(workHint(ctx.scope.organizationId, project, ids));
+    ctx.effects.hint(
+      workHint(
+        ctx.scope.organizationId,
+        project,
+        ids,
+        "tasks",
+        ids.every((id) => statusOnlyTasks.get(id)) ? ["status"] : undefined,
+      ),
+    );
   for (const hint of await workChangeHints(ctx.db, ctx.scope.organizationId, unplaced))
     ctx.effects.hint(hint);
   return written.map(({ id, action }) => ({ id, action }));
@@ -276,8 +294,6 @@ export async function listActivity(
   const { organizationId } = ctx.scope;
   const order = (event: { id: SQLWrapper; createdAt: SQLWrapper }) =>
     after !== undefined ? [asc(event.id)] : [desc(event.createdAt), desc(event.id)];
-  // The page reads only this record's events, newest first along the page index, and stops at
-  // the limit. The names, pictures and messages are joined to the page rows afterwards.
   const events = ctx.db
     .select({
       id: entityActivity.id,
@@ -294,7 +310,6 @@ export async function listActivity(
       changes: changes
         ? entityActivity.changes
         : sql<StoredActivity["changes"]>`NULL`.as("changes"),
-      // Microseconds, so the cursor names the exact position in the order of the page index.
       cursorCreatedAt:
         sql<string>`to_char(${entityActivity.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
           "cursor_created_at",
@@ -373,7 +388,7 @@ export async function listActivity(
         string | null
       >`case when ${actors.type} = 'human' and ${member.id} is not null then ${user.image} end`,
       threadId: messagingMessages.threadId,
-      conversationName: messagingConversations.name,
+      conversationName: conversationName(),
     })
     .from(events)
     .innerJoin(

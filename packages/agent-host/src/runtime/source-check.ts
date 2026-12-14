@@ -5,7 +5,11 @@ function sourceOf(item: HostItem): string[] {
   const { recheck } = triggerRegistry[item.source];
   const ref = item.sourceRef;
   if (ref.source === "thread_context") return ref.messageIds;
-  if (recheck === "owner_source" && ref.source === "owner_message") return [ref.messageId];
+  if (
+    recheck === "owner_source" &&
+    (ref.source === "owner_message" || ref.source === "agent_message")
+  )
+    return [ref.messageId];
   return [];
 }
 

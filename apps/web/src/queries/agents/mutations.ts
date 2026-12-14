@@ -87,9 +87,14 @@ export function useUpdateAgent(userId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: updateAgent,
-    onSuccess: (saved) =>
+    onSuccess: (saved, input) =>
       patchAgents(client, userId, (agents) =>
-        agents.map((agent) => (agent.id === saved.id ? saved : agent)),
+        agents.map((agent) => {
+          if (agent.id === saved.id) return saved;
+          if (input.isDefault && agent.kind === "harness" && agent.isDefault)
+            return { ...agent, isDefault: false };
+          return agent;
+        }),
       ),
     onError: () => void invalidateAgents(client, userId),
   });
@@ -122,8 +127,15 @@ export function useAgentMutations(userId: string) {
 
 export function useAgentRunSettingsMutations(userId: string, agentId: string) {
   const client = useQueryClient();
-  const onSuccess = () => invalidateAgents(client, userId);
-  const home = useMutation({ mutationFn: () => setAgentHomeDevice(agentId), onSuccess });
+  const onSuccess = () =>
+    invalidateTargets(client, [
+      { queryKey: queryKeys.agents(userId) },
+      { queryKey: queryKeys.agentWork(userId) },
+    ]);
+  const home = useMutation({
+    mutationFn: (deviceId: string) => setAgentHomeDevice(agentId, deviceId),
+    onSuccess,
+  });
   const triggers = useMutation({ mutationFn: saveAgentTriggers, onSuccess });
   return { home, triggers };
 }

@@ -42,5 +42,5 @@ test("publishes without polling and isolates a failed recipient", async () => {
   expect(received).toMatchObject([{ type: "change", domain: "tasks" }]);
   expect(failures).toHaveLength(1);
   expect(hub.size).toBe(1);
-  hub.stop();
+  await hub.stop();
 });

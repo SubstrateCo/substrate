@@ -23,13 +23,14 @@ function unchangedSince(query: Query, updates: number | undefined) {
   return settled && query.state.dataUpdateCount === updates;
 }
 
-/** Whether a cached project detail is loaded and settled, so a patch can update it. */
+/** Whether an active project detail is loaded and settled, so a patch read is useful. */
 export function canPatchProject(client: QueryClient, organizationId: string, projectId: string) {
   const query = client
     .getQueryCache()
     .find({ queryKey: queryKeys.project(organizationId, projectId), exact: true });
   return (
     !!query &&
+    query.isActive() &&
     query.state.data !== undefined &&
     query.state.fetchStatus === "idle" &&
     !query.state.isInvalidated
@@ -64,9 +65,14 @@ export function createProjectPatcher({
     const query = client.getQueryCache().find({ queryKey: key, exact: true });
     const updates = query?.state.dataUpdateCount;
     let applied = false;
-    // More tasks than one hint may name is a bulk change: read the detail whole.
-    if (ids.length > realtimeTaskLimit) {
+    if (ids.length > realtimeTaskLimit || !canPatchProject(client, organizationId, projectId)) {
       for (const waiter of waiters) waiter.resolve(false);
+      return;
+    }
+    const latest = Math.max(...waiters.map((waiter) => waiter.at));
+    // A successful detail read during the batch delay already covers every queued hint.
+    if (query?.state.status === "success" && readStartedAfter(query, latest)) {
+      for (const waiter of waiters) waiter.resolve(true);
       return;
     }
     try {
@@ -74,7 +80,6 @@ export function createProjectPatcher({
         data: { organizationId, projectEntityId: projectId, taskEntityIds: ids },
       });
       const current = client.getQueryCache().find({ queryKey: key, exact: true });
-      const latest = Math.max(...waiters.map((waiter) => waiter.at));
       if (!current || current.state.data === undefined) applied = true;
       else if (readStartedAfter(current, latest)) applied = true;
       else if (current === query && unchangedSince(current, updates)) {

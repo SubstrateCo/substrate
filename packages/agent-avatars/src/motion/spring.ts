@@ -20,6 +20,11 @@ export class Spring {
     this.config = config;
   }
 
+  advance(target: number, dt: number): number {
+    if (this.value === target && this.velocity === 0) return this.value;
+    return this.step(target, dt);
+  }
+
   step(target: number, dt: number): number {
     const { stiffness, damping } = this.config;
     let left = dt;

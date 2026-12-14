@@ -20,7 +20,7 @@ import { entityActivity } from "../activity/schema";
 import { related } from "../context/records/related";
 import { projectRepository } from "../projects/repository";
 import { tablesRepository } from "./repository";
-import { dataTables, tableRowReferences } from "./schema";
+import { dataTables, tableRowReferences, tableRows } from "./schema";
 import { beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -83,6 +83,12 @@ test("cells keep their order, replace on update and never write entity links", a
     { action: "create", values: { [column.id]: [second.entityId, first.entityId] } },
   ]);
   const row = rows[0]!;
+  expect(
+    await f.db
+      .select({ values: tableRows.values })
+      .from(tableRows)
+      .where(eq(tableRows.entityId, row.entityId)),
+  ).toEqual([{ values: {} }]);
   expect(cellReferences(row.values[column.id]).map((reference) => reference.title)).toEqual([
     "Second",
     "First",
@@ -99,7 +105,6 @@ test("cells keep their order, replace on update and never write entity links", a
     { entityType: "project", entityId: first.entityId, title: "First" },
   ]);
   expect(await f.db.select().from(entityLinks)).toEqual([]);
-  // Activity keeps record IDs, not titles that a later reader may not be allowed to see.
   const [updated] = await f.db
     .select({ changes: entityActivity.changes })
     .from(entityActivity)
@@ -175,7 +180,6 @@ test("writers need edit on the table and view on each new record; readers see lo
   expect((await repo(f.bob).getRow(table.entityId, row.entityId)).values[column.id]).toEqual([
     { entityType: "project", entityId: secret.entityId, title: null },
   ]);
-  // Bob keeps the record he cannot open and adds one he can.
   await write(
     [
       {
@@ -191,6 +195,14 @@ test("writers need edit on the table and view on each new record; readers see lo
     { entityType: "project", entityId: secret.entityId, title: "Secret" },
     { entityType: "project", entityId: shared.entityId, title: "Shared" },
   ]);
+  const [audit] = await f.db
+    .select({ changes: entityActivity.changes })
+    .from(entityActivity)
+    .where(eq(entityActivity.action, "row_updated"));
+  expect(audit!.changes).toEqual({
+    before: { [column.id]: [secret.entityId] },
+    after: { [column.id]: [secret.entityId, shared.entityId] },
+  });
 });
 
 test("deleted records and records of disabled apps leave the cell; archived ones cannot be added", async () => {
@@ -217,6 +229,20 @@ test("deleted records and records of disabled apps leave the cell; archived ones
     }),
   );
   expect(empty.rows.map((item) => item.entityId)).toEqual([row.entityId]);
+  const updated = await write([
+    {
+      action: "update",
+      rowId: row.entityId,
+      expectedVersion: 1,
+      set: { [column.id]: [gone.entityId, deal.entityId] },
+    },
+  ]);
+  expect(updated.rows[0]!.values).toEqual({});
+  const [audit] = await f.db
+    .select({ changes: entityActivity.changes })
+    .from(entityActivity)
+    .where(eq(entityActivity.action, "row_updated"));
+  expect(audit!.changes).toEqual({ before: {}, after: {} });
   const archived = await project("Archived");
   await projectRepository(context()).archive(archived.entityId);
   expect(

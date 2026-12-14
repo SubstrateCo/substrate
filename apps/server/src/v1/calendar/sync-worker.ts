@@ -1,6 +1,9 @@
 import type { ProviderSyncResult } from "@substrate/contracts/calendar";
 import type { ValidationError } from "@substrate/database";
-import type { CalendarSyncPersistenceError } from "@substrate/database/calendar";
+import type {
+  CalendarSyncFailure,
+  CalendarSyncPersistenceError,
+} from "@substrate/database/calendar";
 
 import {
   CalendarAccessRequired,
@@ -11,7 +14,7 @@ import {
 import { Effect, Result } from "effect";
 
 export interface SyncFailure {
-  outcome: "retry" | "reauth_required" | "reset";
+  outcome: CalendarSyncFailure;
   errorCode: string;
 }
 

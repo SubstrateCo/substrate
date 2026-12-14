@@ -29,7 +29,6 @@ async function started(emails = ["bob@example.com"]) {
   });
   await meetings().enable(channel.id);
   const joined = await meetings().join(channel.id);
-  // These tests ring by hand; `conversation-calls.test.ts` covers the rings a call start sends.
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {
     organizationId: f.orgA,
@@ -53,7 +52,10 @@ test("a ring is an invitation, not admission or a channel grant", async () => {
   expect(Date.parse(ring.expiresAt) - Date.parse(ring.createdAt)).toBeGreaterThan(29_000);
   expect((await rings("bob").inbox()).rings.map((r) => r.id)).toEqual([ring.id]);
   expect(await f.db.select().from(messagingParticipants)).toEqual(before);
-  await rings("bob").respond({ organizationId: f.orgA, ringId: ring.id, response: "accepted" });
+  const response = { organizationId: f.orgA, ringId: ring.id, response: "accepted" as const };
+  const accepted = await rings("bob").respond(response);
+  expect(accepted).toMatchObject({ state: "accepted", callerDisplayName: "Alice" });
+  expect(await rings("bob").respond(response)).toEqual(accepted);
   expect(await f.db.select().from(meetingEndpoints)).toHaveLength(1);
   const joined = await meetings("bob").join(input.conversationId);
   expect(joined.snapshot.call?.participants.map((p) => p.actorId)).toContain(f.bob);
@@ -208,6 +210,22 @@ test("non-recipients cannot read, respond to, or cancel another person's ring", 
   expect((await rings("bob").inbox()).rings.map((r) => r.id)).toEqual([ring.id]);
 });
 
+test("a caller removed from the channel can cancel its ring without receiving channel metadata", async () => {
+  const input = await started(["outside@example.com", "bob@example.com"]);
+  await f.db.update(organizationConnections).set({ approval: "active" });
+  const joined = await meetings("outsider", f.orgB).join(input.conversationId);
+  const ring = await rings("outsider", f.orgB).create({
+    ...input,
+    organizationId: f.orgB,
+    participantId: joined.participantId,
+    targetActorId: f.bob,
+  });
+  await f.messaging("outsider", f.orgB).leaveConversation(input.conversationId);
+  expect(await rings("outsider", f.orgB).cancel({ ringId: ring.id })).toEqual({ ringId: ring.id });
+  const [stored] = await f.db.select().from(meetingRings).where(eq(meetingRings.id, ring.id));
+  expect(stored?.state).toBe("cancelled");
+});
+
 test("external rings require active global approval and live channel consent on create and accept", async () => {
   const input = { ...(await started(["outside@example.com"])), targetActorId: f.outsider };
   await f.db.update(organizationConnections).set({ approval: "limited" });
@@ -269,7 +287,6 @@ test("caller leave and rejoin cannot revive a ring from the old endpoint", async
   expect(await rings("bob").inbox()).toEqual({ rings: [] });
   const [stored] = await f.db.select().from(meetingRings).where(eq(meetingRings.id, ring.id));
   expect(stored?.state).toBe("cancelled");
-  // The rejoin starts a new call, which rings Bob for that call only.
   const rejoined = await meetings().join(input.conversationId);
   expect((await rings("bob").inbox()).rings.map((r) => r.callId)).toEqual([
     rejoined.snapshot.call!.id,
@@ -375,7 +392,6 @@ test("call end fences accept and never leaves a pending ring visible", async () 
     meetings().end(input),
     rings("bob").respond({ organizationId: f.orgA, ringId: ring.id, response: "accepted" }),
   ]);
-  // Either operation can win the call claim. Finish the end if its first attempt lost.
   const [call] = await f.db.select().from(meetingCalls).where(eq(meetingCalls.id, input.callId));
   if (!call?.endedAt) await meetings().end(input);
   expect(

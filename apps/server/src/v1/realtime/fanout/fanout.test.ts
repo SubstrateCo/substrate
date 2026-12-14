@@ -60,8 +60,8 @@ test("a change another instance publishes through Valkey is replayed to a later 
     ]);
   } finally {
     publisher.close();
-    subscription.stop();
-    hub.stop();
+    await subscription.stop();
+    await hub.stop();
   }
 });
 
@@ -143,7 +143,7 @@ test("Valkey fan-out reaches both hubs, with local permission checks and recover
     ]);
 
     const first = peers[0]!;
-    first.subscription.stop();
+    await first.subscription.stop();
     expect(first.hub.size).toBe(0);
     await publish([{ audience: realtimeKeys.user("org-a"), domain: "agents" }]);
     first.subscription = first.subscribe();
@@ -159,8 +159,8 @@ test("Valkey fan-out reaches both hubs, with local permission checks and recover
   } finally {
     publisher.close();
     for (const peer of peers) {
-      peer.subscription.stop();
-      peer.hub.stop();
+      await peer.subscription.stop();
+      await peer.hub.stop();
     }
   }
 });

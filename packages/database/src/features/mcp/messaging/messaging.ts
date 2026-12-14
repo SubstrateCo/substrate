@@ -7,10 +7,15 @@ import { user } from "../../../core/authentication/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
-import { requireMessage, visibleConversations } from "../../messaging/access";
+import { requireMessage, visibleConversations, liveAgentMember } from "../../messaging/access";
+import { activeChannel } from "../../messaging/channel-record";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { joinSettler, settlerSelection } from "../../messaging/messages/settler";
-import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "../../messaging/schema";
 import { placements } from "../../messaging/sidebar/sidebar-store";
 import { messageFiles } from "../files";
 import { excerpt, iso } from "../formatting";
@@ -19,7 +24,7 @@ import { recordsOfMessages } from "../records/links";
 import { authorSelection } from "./authors";
 import { settledOf } from "./settled";
 import { findSidebarOwner } from "./sidebar";
-import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 
 export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIdentity) {
   const { db, scope } = ctx;
@@ -29,6 +34,8 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
   const lastReplyAt = sql<string | null>`(select max(r.created_at)::text ${replies()})`;
   return {
     async listConversations(input: McpInput<"list_conversations">) {
+      const state = input.state ?? "active";
+      const lifecycle = state === "archived" ? sql`NOT (${activeChannel()})` : activeChannel();
       const p = newestFirstPagination(scope, "list_conversations", input);
       const lastActivity = sql<Date | null>`(select max(m.created_at) from ${messagingMessages} m where m.conversation_id = ${messagingConversations.id})`;
       const activeAt = newest(sql`coalesce(${lastActivity}, ${messagingConversations.createdAt})`);
@@ -36,6 +43,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         .select({
           id: messagingConversations.id,
           kind: messagingConversations.kind,
+          archived: sql<boolean>`NOT (${activeChannel()})`,
           name: conversationDisplayName(db, {
             userId: identity.userId,
             excludeActorId: scope.actorEntityId,
@@ -47,6 +55,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         .where(
           and(
             visibleConversations(db, identity),
+            state === "all" ? undefined : lifecycle,
             input.kind ? eq(messagingConversations.kind, input.kind) : undefined,
             input.activeSince
               ? sql`${lastActivity} >= ${input.activeSince}::timestamptz`
@@ -69,6 +78,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         items: page.items.map((row) => ({
           id: row.id,
           kind: row.kind,
+          archived: row.archived,
           name: row.name,
           lastActivityAt: row.lastActivityAt ? iso(row.lastActivityAt) : null,
           sidebarSection: sections.get(row.id) ?? null,
@@ -210,6 +220,29 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
       });
       return {
         conversationId: message.conversationId,
+        teammates: await db
+          .select({
+            actorId: actors.entityId,
+            name: userAgents.name,
+            hasHome: sql<boolean>`${userAgents.homeDeviceId} is not null`,
+          })
+          .from(actors)
+          .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+          .innerJoin(
+            messagingParticipants,
+            eq(messagingParticipants.actorEntityId, actors.entityId),
+          )
+          .where(
+            and(
+              eq(userAgents.userId, identity.userId),
+              eq(actors.organizationId, scope.organizationId),
+              eq(userAgents.enabled, true),
+              isNull(userAgents.deletedAt),
+              liveAgentMember(message.conversationId),
+            ),
+          )
+          .orderBy(userAgents.name, actors.entityId)
+          .limit(32),
         root: { ...format(root), settled: settledOf(rootRow) },
         replies: p.page(rows.map(format)),
       };

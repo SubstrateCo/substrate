@@ -1,15 +1,3 @@
-import type { AgentTriggerSetting, SaveAgentTriggersInput } from "@substrate/contracts/agents";
-
-export function triggersInput(
-  agentId: string,
-  triggers: readonly AgentTriggerSetting[],
-): SaveAgentTriggersInput {
-  return {
-    agentId,
-    triggers: triggers.map((trigger) => ({ kind: trigger.kind, enabled: trigger.enabled })),
-  };
-}
-
 export function homeDeviceLabel(
   device: { name: string; online: boolean; current: boolean } | null,
 ) {

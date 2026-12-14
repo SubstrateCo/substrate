@@ -10,6 +10,7 @@ import { humanAdminActors } from "../../core/organizations/roles";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { archiveDeal } from "../crm/deals/lifecycle";
+import { archiveChannel, deleteChannel } from "../messaging/channels";
 import { deleteArchivedProject, setProjectArchived } from "../projects/lifecycle";
 import { readerHints } from "../realtime/routing";
 import { deleteContainerRecords } from "./deleted-records";
@@ -59,6 +60,10 @@ export function resourceRepository(context: RepositoryContext) {
           ),
         ]);
         switch (input.type) {
+          case "channel":
+            if (input.action === "delete") await deleteChannel(ctx, input.entityId);
+            else await archiveChannel(ctx, input.entityId, input.action === "archive");
+            break;
           case "project":
             if (input.action === "delete") await deleteArchivedProject(ctx, input.entityId);
             else await setProjectArchived(ctx, input.entityId, input.action === "archive");

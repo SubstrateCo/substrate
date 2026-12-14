@@ -1,30 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+
+const clocks = new Map<number, ReturnType<typeof createClock>>();
+
+function createClock(interval: number) {
+  const listeners = new Set<(now: number) => void>();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  function tick() {
+    const now = Date.now();
+    for (const notify of listeners) notify(now);
+  }
+  function resync() {
+    clearInterval(timer);
+    if (document.visibilityState === "hidden") return;
+    tick();
+    timer = setInterval(tick, interval);
+  }
+  document.addEventListener("visibilitychange", resync);
+  resync();
+  return (notify: (now: number) => void, previous: number) => {
+    listeners.add(notify);
+    // Catch up a paused or slower clock without advancing a fresh subscriber.
+    const now = Date.now();
+    if (now - previous >= interval) notify(now);
+    return () => {
+      listeners.delete(notify);
+      if (listeners.size) return;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", resync);
+      clocks.delete(interval);
+    };
+  };
+}
 
 export function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(Date.now);
+  const lastTick = useEffectEvent(() => now);
   useEffect(() => {
     if (!active) return;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const start = () => {
-      clearInterval(timer);
-      timer = undefined;
-      if (document.visibilityState === "hidden") return;
-      timer = setInterval(() => setNow(Date.now()), interval);
-    };
-    const resync = () => {
-      if (document.visibilityState !== "hidden") setNow(Date.now());
-      start();
-    };
-    // A clock that was paused, or ticked slower, is stale when it starts; a fresh one keeps its
-    // value, so this does not render again.
-    // oxlint-disable-next-line react/set-state-in-effect -- Refreshes a stale time when the clock starts; an equal value skips the render.
-    setNow((previous) => (Date.now() - previous >= interval ? Date.now() : previous));
-    start();
-    document.addEventListener("visibilitychange", resync);
-    return () => {
-      document.removeEventListener("visibilitychange", resync);
-      clearInterval(timer);
-    };
+    let subscribe = clocks.get(interval);
+    if (!subscribe) {
+      subscribe = createClock(interval);
+      clocks.set(interval, subscribe);
+    }
+    return subscribe(setNow, lastTick());
   }, [active, interval]);
   return now;
 }

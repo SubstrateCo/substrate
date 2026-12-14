@@ -1,6 +1,7 @@
 import { partialMatchKey, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "@/queries/keys";
+import { forgetWorkspaceCache } from "@/queries/workspace-cache";
 
 export async function clearAppData(client: QueryClient, organizationId: string, userId: string) {
   const prefixes = [
@@ -16,6 +17,6 @@ export async function clearAppData(client: QueryClient, organizationId: string, 
     predicate: (query: { queryKey: readonly unknown[] }) =>
       prefixes.some((prefix) => partialMatchKey(query.queryKey, prefix)),
   };
-  await client.cancelQueries(filters);
+  await Promise.all([client.cancelQueries(filters), forgetWorkspaceCache(organizationId)]);
   client.removeQueries(filters);
 }

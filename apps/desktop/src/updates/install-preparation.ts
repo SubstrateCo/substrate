@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+export class DraftCheckTimeout extends Error {}
+
 /** No reply, stale replies, and renderer failure must never authorize an install. */
 export function createInstallPreparation(options: {
   send: (request: { id: string }) => void;
@@ -27,7 +29,11 @@ export function createInstallPreparation(options: {
       const result = Promise.withResolvers<void>();
       const id = randomUUID();
       pending = { id, resolve: () => result.resolve(), reject: result.reject };
-      const timer = setTimeout(cancel, options.timeoutMs ?? 30_000);
+      const timer = setTimeout(
+        () =>
+          result.reject(new DraftCheckTimeout("Renderer could not prepare drafts for the update.")),
+        options.timeoutMs ?? 30_000,
+      );
       try {
         options.send({ id });
         await result.promise;

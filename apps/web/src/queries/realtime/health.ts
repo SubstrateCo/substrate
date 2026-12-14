@@ -3,6 +3,7 @@ import type { RealtimeStatus } from "@substrate/contracts/realtime";
 import { useSyncExternalStore } from "react";
 
 import type { RealtimeHealth } from "./cache";
+import { createStoreListeners } from "@/lib/store-listeners";
 
 interface Connection {
   organizationId: string | null;
@@ -16,10 +17,7 @@ interface Connection {
  */
 export function createRealtimeHealth() {
   let current: Connection | undefined;
-  const listeners = new Set<() => void>();
-  const notify = () => {
-    for (const listener of listeners) listener();
-  };
+  const { subscribe, notify } = createStoreListeners();
   /** The organization whose hints keep the cache current, or `undefined` when none do. */
   const liveOrganization = (): string | null | undefined => {
     if (current?.socket !== "connected" || current.health !== "fresh") return undefined;
@@ -43,7 +41,6 @@ export function createRealtimeHealth() {
         update(change: Partial<Omit<Connection, "organizationId">>) {
           if (current !== connection) return;
           Object.assign(connection, change);
-          // Hints may have been missed while the socket was down; only the next sync restores trust.
           if (change.socket && change.socket !== "connected") connection.health = "syncing";
           notify();
         },
@@ -54,10 +51,7 @@ export function createRealtimeHealth() {
         },
       };
     },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
+    subscribe,
   };
 }
 

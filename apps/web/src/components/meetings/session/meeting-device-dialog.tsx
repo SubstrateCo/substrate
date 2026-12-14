@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { MediaDeviceSelect } from "@/components/media-settings/media-device-select";
 import { MeetingRingSoundNotice } from "@/components/meetings/ringing/meeting-ring-inbox";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { Button } from "@/components/ui/button";
@@ -13,17 +14,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { useNow } from "@/hooks/timing/use-now";
 import {
   resolveMediaDeviceId,
+  mediaDeviceChoices,
   setMediaDevicePreference,
   useMediaDevicePreferences,
 } from "@/lib/device-preferences/media";
@@ -86,39 +81,19 @@ export function MeetingDeviceDialog({
     const preference = meetingRingPreference(userId);
     preference.write({ ...preference.read(), ...patch });
   };
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Speaker routing is an optional browser capability.
-  const outputSupported = typeof HTMLMediaElement.prototype.setSinkId === "function";
-  const fields = [
-    {
-      kind: "audioinput",
-      label: "Microphone",
-      saved: preferences.microphoneId,
-      onChange: (deviceId) => setMediaDevicePreference(userId, "microphoneId", deviceId),
-    },
-    {
-      kind: "videoinput",
-      label: "Camera",
-      saved: preferences.cameraId,
-      onChange: (deviceId) => setMediaDevicePreference(userId, "cameraId", deviceId),
-    },
-    {
-      kind: "audiooutput",
-      label: "Speaker",
-      saved: preferences.speakerId,
-      onChange: (deviceId) => setMediaDevicePreference(userId, "speakerId", deviceId),
-    },
-    {
-      kind: "audiooutput",
-      label: "Ring speaker",
-      saved: ring.speakerId,
-      onChange: (speakerId) => setRing({ speakerId }),
-    },
-  ] satisfies {
-    kind: MediaDeviceKind;
-    label: string;
-    saved: string;
-    onChange: (id: string) => void;
-  }[];
+  const { microphone, camera, speaker } = mediaDeviceChoices(preferences, devices);
+  const value = resolveMediaDeviceId(ring.speakerId, "audiooutput", devices);
+  const ringSpeaker = {
+    ...speaker,
+    label: "Ring speaker",
+    value,
+    missing: Boolean(ring.speakerId && !value),
+    onChange: (speakerId: string) => setRing({ speakerId }),
+  };
+  const fields = [microphone, camera, speaker].map((choice) => ({
+    ...choice,
+    onChange: (deviceId: string) => setMediaDevicePreference(userId, choice.preference, deviceId),
+  }));
   return (
     <Dialog
       open
@@ -135,37 +110,22 @@ export function MeetingDeviceDialog({
         </DialogHeader>
         <DialogBody>
           <div className="flex flex-col gap-4">
-            {fields.map(({ kind, label, saved, onChange }) => {
-              const options = devices.filter((device) => device.kind === kind && device.deviceId);
-              const resolved = resolveMediaDeviceId(saved, kind, devices);
-              const unsupported = kind === "audiooutput" && !outputSupported;
+            {[...fields, ringSpeaker].map((choice) => {
+              const fieldId = `${id}-${choice.label.replaceAll(" ", "-")}`;
               return (
-                <Field key={label}>
-                  <FieldLabel htmlFor={`${id}-${label.replaceAll(" ", "-")}`}>{label}</FieldLabel>
-                  <Select
-                    value={resolved || "system-default"}
-                    onValueChange={(value) => onChange(value === "system-default" ? "" : value)}
-                    disabled={unsupported}
-                  >
-                    <SelectTrigger id={`${id}-${label.replaceAll(" ", "-")}`} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="system-default">System default</SelectItem>
-                      {options.map((device, index) => (
-                        <SelectItem key={device.deviceId} value={device.deviceId}>
-                          {device.label || `${label} ${index + 1}`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {unsupported ? (
+                <Field key={choice.label}>
+                  <FieldLabel htmlFor={fieldId}>{choice.label}</FieldLabel>
+                  <MediaDeviceSelect
+                    choice={choice}
+                    meetingFieldId={fieldId}
+                    onChange={choice.onChange}
+                  />
+                  {choice.disabled ? (
                     <FieldDescription>
                       Speaker selection is not available here. Use your system sound settings.
                     </FieldDescription>
                   ) : (
-                    saved &&
-                    !resolved && (
+                    choice.missing && (
                       <FieldDescription>
                         Your saved device is unavailable. Using the system default until it returns.
                       </FieldDescription>

@@ -11,7 +11,7 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useState } from "react";
 
 import { TaskBlockedCue } from "../list/task-list-item";
-import type { Task } from "../types";
+import type { ProjectDetail, Task } from "../types";
 import { blockedTaskIds, taskRelations, type TaskRelation } from "./task-relations";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -19,33 +19,34 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { RecordSectionAction } from "@/components/layout/record-section";
-import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedRecords, type RecordRelation } from "@/components/records/related/related-records";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
-import { useLoadedProject } from "@/queries/tasks/use-project";
-import { Link2, Plus, Unlink } from "lucide-react";
+import { Link2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 const initialRelation: TaskLinkRelation = "blocked_by";
 
-export function TaskLinks({ task }: { task: Task }) {
+export function TaskLinks({
+  task,
+  detail,
+}: {
+  task: Task;
+  detail: Pick<ProjectDetail, "level" | "project" | "tasks" | "links">;
+}) {
   const { organizationId } = useWorkspaceScope();
-  const { resource } = useLoadedProject(organizationId, task.projectEntityId);
-  // An archived task takes no new links and keeps the ones it has until it is restored.
   const { canEdit } = taskCapabilities({
-    level: resource.data?.level,
+    level: detail.level,
     archived: isArchivedTask(task),
-    projectArchived: !!resource.data?.project.archivedAt,
+    projectArchived: !!detail.project.archivedAt,
   });
   const write = useTasksMutation(organizationId);
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<TaskRelation | null>(null);
-  const detail = resource.data;
-  const target = detail && {
+  const target = {
     organizationId,
     projectEntityId: detail.project.entityId,
     taskEntityId: task.entityId,
@@ -58,7 +59,6 @@ export function TaskLinks({ task }: { task: Task }) {
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: taskLinkFormSchema },
     onSubmit: ({ value }) => {
-      if (!target) return;
       write.mutate(
         { ...target, action: "addTaskLink", ...value },
         {
@@ -68,7 +68,6 @@ export function TaskLinks({ task }: { task: Task }) {
     },
   });
   const otherTaskEntityId = useSelector(form.store, (state) => state.values.otherTaskEntityId);
-  if (!detail || !target) return null;
   const pending = write.isPending;
   const visible = taskRelations(detail.links, task.entityId).filter(
     (row) => row.other && row.relation !== "related_to",
@@ -82,26 +81,11 @@ export function TaskLinks({ task }: { task: Task }) {
     <PanelSection
       id="taskLinks"
       empty={!visible.length}
-      add={
-        canEdit && (
-          <PanelAddAction
-            label="Link a task"
-            icon={<Link2 aria-hidden="true" />}
-            onClick={openPicker}
-          />
-        )
-      }
+      create={canEdit && { label: "Link a task", icon: Link2, onClick: openPicker }}
       aria-label="Linked tasks"
       title="Linked tasks"
       count={visible.length || undefined}
       cue={blockedTaskIds(detail.links, detail.tasks).has(task.entityId) && <TaskBlockedCue />}
-      actions={
-        canEdit && (
-          <RecordSectionAction label="Link a task" onClick={openPicker}>
-            <Plus aria-hidden="true" />
-          </RecordSectionAction>
-        )
-      }
       overlay={
         <>
           {canEdit && open && (

@@ -1,3 +1,4 @@
+export type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 export type { Database, Transaction } from "./core/executor";
 export { createRepositories } from "./repositories";
 export { BillingRequiredError } from "./core/billing/access";

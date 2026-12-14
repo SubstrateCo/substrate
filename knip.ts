@@ -11,6 +11,7 @@ export default {
     "apps/desktop": {
       // Bun's custom bundlers and Electron load these outside the import graph.
       entry: [
+        "src/**/*.tear.ts",
         "src/preload.ts",
         "src/overlay-preload.ts",
         "src/meeting-preload.ts",
@@ -38,34 +39,20 @@ export default {
       bun: true,
     },
     "apps/web": {
-      // Vite, TanStack Router, and Playwright discover renderer and test entries.
-      entry: ["e2e/test-support/screenshots.ts"],
+      // Bun discovery misses src in `bun test --parallel src scripts`.
+      entry: [
+        "{src,scripts}/**/*.test.{ts,tsx}",
+        "src/**/*.tear.ts",
+        "e2e/test-support/screenshots.ts",
+      ],
       project: ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.ts"],
     },
     "apps/admin": {
       project: ["src/**/*.{ts,tsx,css}", "*.config.ts"],
-      // Keep the copied shadcn catalog available as the operator UI grows.
-      ignore: ["src/components/ui/**"],
-    },
-    "apps/mobile": {
-      // Metro picks `.web` files over their native siblings when it bundles for web.
-      // NativeWind's Metro wrapper reads tailwind.config from the working directory, so knip
-      // cannot load metro.config.js as a plugin; it reads its imports as an entry instead.
-      entry: ["src/**/*.web.{ts,tsx}", "metro.config.js"],
-      project: ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.{js,ts}", "*.css"],
-      metro: false,
-      // Vendored React Native Reusables components retain their upstream exports.
-      ignore: ["src/components/ui/**"],
-      ignoreDependencies: [
-        // babel.config.js resolves NativeWind's Babel plugins from this app at runtime.
-        "react-native-css-interop",
-        "@babel/plugin-transform-react-jsx",
-        // Knip's Expo plugin assumes OTA updates; this app does not use them.
-        "expo-updates",
-      ],
     },
     // Package entry points come from each package.json exports map.
     "packages/agent-avatars": {
+      entry: ["src/**/*.tear.ts"],
       project: ["src/**/*.{ts,tsx}", "playground/**/*.{ts,tsx}"],
     },
     "packages/agent-host": {
@@ -73,15 +60,16 @@ export default {
       project: ["src/**/*.ts"],
     },
     "packages/client-storage": {
-      entry: [],
+      entry: ["src/**/*.tear.ts"],
       project: ["src/**/*.ts", "*.config.ts"],
+      drizzle: { config: ["drizzle.config.ts", "workspace-cache.drizzle.config.ts"] },
     },
     "packages/contracts": {
       entry: [],
       project: ["src/**/*.{js,ts}"],
     },
     "packages/database": {
-      entry: ["src/**/*.test.ts"],
+      entry: ["src/**/*.{test,tear}.ts"],
       project: ["src/**/*.ts", "*.config.ts"],
       bun: true,
     },

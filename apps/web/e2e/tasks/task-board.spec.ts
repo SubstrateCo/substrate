@@ -44,7 +44,7 @@ async function dragCard(page: Page, title: string, status: string, cancel = fals
   const board = page.getByRole("region", { name: "Task board", exact: true });
   await drag(
     page,
-    board.getByRole("button", { name: `Open ${title}`, exact: true }),
+    board.getByRole("link", { name: `Open ${title}`, exact: true }),
     () => board.getByRole("region", { name: status, exact: true }),
     cancel,
   );
@@ -91,7 +91,7 @@ test("board moves persist, filters survive view switches, and failed and cancele
     const progress = board.getByRole("region", { name: "In progress", exact: true });
     await dragCard(page, "Design the onboarding flow", "In progress");
     await expect(
-      progress.getByRole("button", { name: "Open Design the onboarding flow", exact: true }),
+      progress.getByRole("link", { name: "Open Design the onboarding flow", exact: true }),
     ).toBeVisible();
     await expect
       .poll(
@@ -104,17 +104,15 @@ test("board moves persist, filters survive view switches, and failed and cancele
     await page.getByRole("searchbox", { name: "Search tasks" }).fill("onboarding");
     await page.getByRole("radio", { name: "List", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: /^In progress: Design the onboarding flow/ }),
+      page.getByRole("link", { name: /^In progress: Design the onboarding flow/ }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /In progress: Connect workspace data/ }),
+      page.getByRole("link", { name: /In progress: Connect workspace data/ }),
     ).toHaveCount(0);
     await page.getByRole("radio", { name: "Board", exact: true }).click();
     await expect(page.getByRole("searchbox", { name: "Search tasks" })).toHaveValue("onboarding");
     await page.getByRole("searchbox", { name: "Search tasks" }).fill("");
-    await board
-      .getByRole("button", { name: "Open Design the onboarding flow", exact: true })
-      .click();
+    await board.getByRole("link", { name: "Open Design the onboarding flow", exact: true }).click();
     await expect(
       page
         .getByRole("region", { name: "Task details", exact: true })
@@ -131,7 +129,7 @@ test("board moves persist, filters survive view switches, and failed and cancele
     await expect(
       board
         .getByRole("region", { name: "In review", exact: true })
-        .getByRole("button", { name: "Open Design the onboarding flow", exact: true }),
+        .getByRole("link", { name: "Open Design the onboarding flow", exact: true }),
     ).toBeVisible();
     await expect
       .poll(
@@ -146,7 +144,7 @@ test("board moves persist, filters survive view switches, and failed and cancele
     await expect(
       board
         .getByRole("region", { name: "In review", exact: true })
-        .getByRole("button", { name: "Open Design the onboarding flow", exact: true }),
+        .getByRole("link", { name: "Open Design the onboarding flow", exact: true }),
     ).toBeVisible();
     await page.getByRole("tab", { name: "Discussions", exact: true }).click();
     await expect(page.getByRole("radio", { name: "Board", exact: true })).toHaveCount(0);
@@ -173,7 +171,7 @@ test("board moves persist, filters survive view switches, and failed and cancele
     );
     await dragCard(user.page, "Move safely", "In progress", true);
     await expect(
-      original.getByRole("button", { name: "Open Move safely", exact: true }),
+      original.getByRole("link", { name: "Open Move safely", exact: true }),
     ).toBeVisible();
     expect((await detail(actors.sender, created.entityId)).tasks[0]?.status).toBe("not_started");
     const release = Promise.withResolvers<void>();
@@ -193,17 +191,17 @@ test("board moves persist, filters survive view switches, and failed and cancele
       await expect(
         board
           .getByRole("region", { name: "In progress", exact: true })
-          .getByRole("button", { name: "Open Move safely", exact: true }),
+          .getByRole("link", { name: "Open Move safely", exact: true }),
       ).toBeVisible();
       await dragCard(user.page, "Move safely", "In review");
       await expect(
         board
           .getByRole("region", { name: "In progress", exact: true })
-          .getByRole("button", { name: "Open Move safely", exact: true }),
+          .getByRole("link", { name: "Open Move safely", exact: true }),
       ).toBeVisible();
       release.resolve();
       await expect(
-        original.getByRole("button", { name: "Open Move safely", exact: true }),
+        original.getByRole("link", { name: "Open Move safely", exact: true }),
       ).toBeVisible();
       await expect(
         user.page.getByText("Couldn't change the status. It was set back.", { exact: true }),
@@ -245,11 +243,11 @@ test("list rows drag into another status, including one with no tasks yet", asyn
   await visit(user, undefined, "/tasks", { projectId: created.entityId });
   const tasks = page.getByRole("region", { name: "Project tasks", exact: true });
   const group = (status: string) => tasks.getByRole("group", { name: status, exact: true });
-  const row = (title: string) => page.getByRole("button", { name: new RegExp(`: ${title}`) });
+  const row = (title: string) => page.getByRole("link", { name: new RegExp(`: ${title}`) });
   await expect(group("Completed")).toHaveCount(0);
   await drag(page, row("Design the onboarding flow"), () => group("Completed"));
   await expect(
-    group("Completed").getByRole("button", { name: /^Completed: Design the onboarding flow/ }),
+    group("Completed").getByRole("link", { name: /^Completed: Design the onboarding flow/ }),
   ).toBeVisible();
   await expect(group("Not started")).toHaveCount(0);
   const statuses = async () =>

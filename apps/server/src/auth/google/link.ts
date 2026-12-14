@@ -72,7 +72,7 @@ export function createGoogleLinkTickets(
     async create(
       session: AuthSession["session"],
       product: GoogleProduct,
-      destination: "desktop" | "web",
+      destination: z.input<typeof storedTicket>["destination"],
     ) {
       const context = await auth.$context;
       const ticket = randomBytes(32).toString("base64url");

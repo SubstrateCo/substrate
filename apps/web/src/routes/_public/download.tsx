@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { DownloadScreen } from "@/components/onboarding/download-screen";
-import { isMobileBrowser } from "@/lib/desktop/installer";
+import { isMobileBrowser } from "@/lib/browser/platform";
 import { desktopReleaseQueryOptions } from "@/queries/desktop/release";
 
 export const Route = createFileRoute("/_public/download")({

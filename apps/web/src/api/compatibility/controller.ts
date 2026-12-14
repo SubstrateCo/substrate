@@ -4,6 +4,7 @@ import {
   compatibilityPolicy,
   compatibilityPolicySchema,
   createCompatibilityFetch,
+  sameCompatibilityPolicy,
   supportsApiProtocol,
   type CompatibilityPolicy,
 } from "@substrate/contracts/compatibility";
@@ -26,6 +27,12 @@ export function createCompatibilityController(
   let pendingExplicit = false;
   const listeners = new Set<() => void>();
   const publish = (next: CompatibilityState) => {
+    if (
+      state.status === "compatible" &&
+      next.status === "compatible" &&
+      sameCompatibilityPolicy(state.policy, next.policy)
+    )
+      return;
     state = next;
     listeners.forEach((listener) => listener());
   };

@@ -78,13 +78,11 @@ test("sharing hints the organizations whose access changed and the partner admin
     domain: "messaging" as const,
     scope: "members" as const,
   });
-  // Every member of B can now read a public channel; A's access is unchanged.
   const open = await channel(false, "Open");
   expect(await share(open.id)).toEqual([
     members(open.id),
     { audience: realtimeKeys.organization(f.orgB), domain: "access" },
   ]);
-  // No one in B can read a private channel yet; only B's admins see it in their sharing list.
   const closed = await channel(true, "Closed");
   expect(await share(closed.id)).toEqual([
     members(closed.id),
@@ -104,7 +102,6 @@ test("removing partners hints the people who leave and the channel's readers, no
     scope: "members" as const,
   });
   const leaves = { audience: realtimeKeys.user("outsider"), domain: "access" as const };
-  // Alice, the host participant, keeps her access and gets no access hint.
   const removed = await sharedChannel();
   expect(
     await committed((tx) =>
@@ -234,9 +231,9 @@ test("channel readers see the host and all active partner organizations, but not
   await host().addMembers(c.id, ["carol@example.com"]);
   const [row] = await partner().listConversations();
   expect(row!.organizations).toEqual([
-    { id: f.orgA, name: "A", host: true, own: false },
-    { id: f.orgB, name: "B", host: false, own: true },
-    { id: "org-c", name: "C", host: false, own: false },
+    { id: f.orgA, name: "A", logo: null, host: true, own: false },
+    { id: f.orgB, name: "B", logo: null, host: false, own: true },
+    { id: "org-c", name: "C", logo: null, host: false, own: false },
   ]);
   expect(await partner().listMembers(c.id)).toEqual(
     expect.arrayContaining([expect.objectContaining({ userId: "carol", organizationId: "org-c" })]),
@@ -248,6 +245,24 @@ test("channel readers see the host and all active partner organizations, but not
   ]);
   await sharing().disconnect(c.id, f.orgB);
   expect(await partner().listConversations()).toEqual([]);
+});
+
+test("shared channel lists include the opposing organization's logo for each workspace", async () => {
+  const c = await sharedChannel();
+  await f.db
+    .update(schema.organization)
+    .set({ logo: "/substrate.png" })
+    .where(eq(schema.organization.id, f.orgA));
+  await f.db
+    .update(schema.organization)
+    .set({ logo: "/linear.png" })
+    .where(eq(schema.organization.id, f.orgB));
+  const opposing = async (service: ReturnType<typeof host>) =>
+    (await service.listConversations())
+      .find((row) => row.id === c.id)!
+      .organizations.filter((org) => !org.own);
+  expect(await opposing(host())).toMatchObject([{ id: f.orgB, logo: "/linear.png" }]);
+  expect(await opposing(partner())).toMatchObject([{ id: f.orgA, logo: "/substrate.png" }]);
 });
 
 test("a public shared channel reaches the partner workspace before anyone joins, until sharing stops", async () => {
@@ -423,7 +438,6 @@ test("a partner admin who cannot open a private shared channel does not see its 
   await connectOrganizations(f.db, f.orgA, f.orgB);
   await sharing().shareWithOrganization(c.id, f.orgB);
   await host().addMembers(c.id, ["bob@example.com"]);
-  // Organization roles open no private resource: the row says only that the channel exists.
   const [hidden] = await sharing("outsider", f.orgB).listConversations();
   expect(hidden).toMatchObject({
     id: c.id,
@@ -436,13 +450,11 @@ test("a partner admin who cannot open a private shared channel does not see its 
     status: "connected",
   });
   expect(JSON.stringify(hidden)).not.toMatch(/Acquisition|Alice|Bob/);
-  // Once a member, they see it like any channel they read.
   await host().addMembers(c.id, ["outside@example.com"]);
   expect((await sharing("outsider", f.orgB).listConversations())[0]).toMatchObject({
     accessible: true,
     displayName: "Acquisition plan",
   });
-  // The host's admin manages the channel's metadata without reading it, as for resources.
   expect((await sharing().listConversations())[0]).toMatchObject({
     displayName: "Acquisition plan",
   });

@@ -11,19 +11,17 @@ import { WorkspaceTile } from "../workspace-tile";
 import { CreateOrganizationForm } from "./create-organization-form";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ItemButton } from "@/components/layout/item-button";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
-import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
+import { useUserInvitations } from "@/components/organizations/invitations/use-user-invitations";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isInvitationExpired } from "@/lib/organizations/invitations";
 import { roleLabel } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
-import { userInvitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 import { ChevronRight, Plus } from "lucide-react";
@@ -33,15 +31,9 @@ type Workspace = { id: string; name: string; logo?: string | null };
 
 export function OrganizationSelection({ destination = "/messages" }: { destination?: string }) {
   const organizations = useQuery(organizationsQueryOptions());
-  const invitations = useQuery(userInvitationsQueryOptions());
-  const now = useExpiryTime(invitations.data?.map((item) => item.expiresAt));
+  const { invitations, pending, decline } = useUserInvitations();
   const select = useActivateOrganization(destination);
   const meetingOrganizationId = useMeetingWorkspace()?.selection?.organizationId;
-  const decline = useDeclineInvitationConfirm();
-  const pending = (resourceState(invitations).data ?? []).map((item) => ({
-    ...item,
-    expired: isInvitationExpired(item.expiresAt, now),
-  }));
   const workspaces = resourceState(organizations);
   const { data, error } = workspaces;
   const loading = workspaces.status === "loading" || invitations.isPending;
@@ -55,8 +47,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
       (firstChoice.current ?? creationHeading.current)?.focus();
     }
     retryOrigin.current = null;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Move focus once a retried load has rendered its result.
-  }, [loading, error, data]);
+  });
 
   const listed = data ?? [];
   const hasInvitations = pending.some((invitation) => !invitation.expired);
@@ -198,30 +189,28 @@ function WorkspaceList({
             !!meetingOrganizationId && organization?.id !== meetingOrganizationId;
           return (
             <li key={organization?.id ?? index}>
-              <Item asChild size="xs">
-                <button
-                  ref={index === 0 ? firstChoiceRef : undefined}
-                  type="button"
-                  className="flex-nowrap text-left font-medium hover:bg-row-hover disabled:pointer-events-none disabled:opacity-60 aria-busy:opacity-100"
-                  disabled={loading || openingId !== undefined || meetingBlocked}
-                  aria-label={loading ? "Loading workspace" : undefined}
-                  aria-busy={opening}
-                  onClick={() => organization && onSelect(organization.id)}
-                >
-                  <WorkspaceTile
-                    name={organization?.name}
-                    logo={organization?.logo}
-                    opening={opening}
-                  />
-                  <span className="min-w-0 flex-1 truncate" title={organization?.name}>
-                    {organization?.name ?? <SkeletonText width="9rem" />}
-                  </span>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
-                  />
-                </button>
-              </Item>
+              <ItemButton
+                size="xs"
+                ref={index === 0 ? firstChoiceRef : undefined}
+                className="flex-nowrap font-medium"
+                disabled={loading || openingId !== undefined || meetingBlocked}
+                aria-label={loading ? "Loading workspace" : undefined}
+                aria-busy={opening}
+                onClick={() => organization && onSelect(organization.id)}
+              >
+                <WorkspaceTile
+                  name={organization?.name}
+                  logo={organization?.logo}
+                  opening={opening}
+                />
+                <span className="min-w-0 flex-1 truncate" title={organization?.name}>
+                  {organization?.name ?? <SkeletonText width="9rem" />}
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
+                />
+              </ItemButton>
             </li>
           );
         })}

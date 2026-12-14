@@ -1,3 +1,5 @@
+import type { OperatorBillingAction } from "@substrate/contracts/operator";
+
 import { user } from "../authentication/schema";
 import { organization } from "../organizations/schema";
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
@@ -20,7 +22,7 @@ export const operatorBillingAudit = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     operatorUserId: text("operator_user_id").references(() => user.id, { onDelete: "set null" }),
     operatorEmail: text("operator_email").notNull(),
-    action: text("action").$type<"comp" | "uncomp">().notNull(),
+    action: text("action").$type<OperatorBillingAction>().notNull(),
     reason: text("reason").notNull(),
     before: jsonb("before").$type<OperatorBillingFacts>().notNull(),
     after: jsonb("after").$type<OperatorBillingFacts>().notNull(),

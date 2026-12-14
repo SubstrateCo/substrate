@@ -62,7 +62,7 @@ test("a DM root notification with one reply opens its existing thread", async ({
 });
 
 test("a reply notification locates the reply in its parent thread beyond the latest page", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {

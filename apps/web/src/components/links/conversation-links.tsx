@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
+import { groupLinks } from "./group-links";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -17,25 +18,52 @@ import { resourceState } from "@/lib/resource-state";
 import { conversationLinksOptions } from "@/queries/messaging/links";
 import { Link2 } from "lucide-react";
 
-export function ConversationLinks({
-  conversationId,
-  onMessage,
-}: {
+type LinksTarget = {
   conversationId: string;
   onMessage: (messageId: string) => void;
-}) {
+};
+
+const OpenLinks = createContext<((target: LinksTarget) => void) | null>(null);
+
+/** A transient sheet replaces the record sheet, unmounting the button that opened it. */
+export function ConversationLinksProvider({ children }: { children: ReactNode }) {
+  const [target, setTarget] = useState<LinksTarget | null>(null);
+  return (
+    <OpenLinks value={setTarget}>
+      {children}
+      {target && (
+        <ConversationLinksSheet
+          {...target}
+          open
+          onOpenChange={(open) => {
+            if (!open) setTarget(null);
+          }}
+        />
+      )}
+    </OpenLinks>
+  );
+}
+
+export function ConversationLinks({ conversationId, onMessage }: LinksTarget) {
+  const openLinks = useContext(OpenLinks);
   const [open, setOpen] = useState(false);
+  const show = () => {
+    if (openLinks) openLinks({ conversationId, onMessage });
+    else setOpen(true);
+  };
   return (
     <>
-      <IconAction label="Shared links" onClick={() => setOpen(true)}>
+      <IconAction label="Shared links" onClick={show}>
         <Link2 />
       </IconAction>
-      <ConversationLinksSheet
-        conversationId={conversationId}
-        onMessage={onMessage}
-        open={open}
-        onOpenChange={setOpen}
-      />
+      {!openLinks && (
+        <ConversationLinksSheet
+          conversationId={conversationId}
+          onMessage={onMessage}
+          open={open}
+          onOpenChange={setOpen}
+        />
+      )}
     </>
   );
 }
@@ -53,7 +81,7 @@ export function ConversationLinksSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <PageSheet open={open} onOpenChange={setOpen} label="Shared links">
+    <PageSheet open={open} onOpenChange={setOpen} label="Shared links" transient>
       <PageSheetHeader title="Shared links" />
       <PageSheetBody className="flex flex-col">
         {open && (
@@ -113,7 +141,7 @@ function ConversationLinksContent({
                 {source.threadId ? "Jump to reply" : "Jump to message"}
               </Button>
             </div>
-            {source.links.map((link) => (
+            {groupLinks(source.links.map((link) => link.href)).map((link) => (
               <LinkPreview key={link.href} link={link} />
             ))}
           </li>

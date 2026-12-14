@@ -20,6 +20,7 @@ export type InboxSubscriptionMatch = {
 
 /** The newest item's ID lists hold at most this many IDs each, as `InboxSourceRef` allows. */
 const eventIdCap = subscriptionLimits.eventIds;
+type EventIdKey = "activityIds" | "messageIds";
 
 /**
  * One statement for all matches. For each subscription it appends the event IDs to its newest
@@ -27,7 +28,7 @@ const eventIdCap = subscriptionLimits.eventIds;
  * within the cap (a guarded update that bumps the revision). Otherwise it inserts item
  * `<itemSequence + 1>` with ON CONFLICT DO NOTHING, and moves the subscription's sequence there.
  * It also counts the matched events, and queues a wake for each new or grown item (a wake still
- * waiting for that item absorbs it). Returns the subscriptions whose events found an item.
+ * waiting for that item absorbs it). Returns each written subscription's current sequence.
  */
 async function writeEvents(db: DatabaseExecutor, matches: readonly InboxSubscriptionMatch[]) {
   const input = matches.map(({ subscription, activityIds, messageIds }) => {
@@ -41,22 +42,21 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly InboxSubscrip
       organization_id: subscription.organizationId,
       sequence: subscription.itemSequence,
       source,
-      activity_ids: activityIds.slice(0, eventIdCap),
-      message_ids: messageIds.slice(0, eventIdCap),
+      activity_ids: activityIds,
+      message_ids: messageIds,
       events: activityIds.length + messageIds.length,
     };
   });
-  const list = (key: "activityIds" | "messageIds", added: SQL, current: SQL) =>
+  const list = (key: EventIdKey, added: SQL, current: SQL) =>
     sql`CASE WHEN jsonb_array_length(${added}) > 0
       THEN jsonb_build_object(${key}::text, ${current} || ${added}) ELSE '{}'::jsonb END`;
-  const fits = (key: "activityIds" | "messageIds", added: SQL) =>
+  const fits = (key: EventIdKey, added: SQL) =>
     sql`jsonb_array_length(coalesce(item.source_ref -> ${key}::text, '[]'::jsonb)) + jsonb_array_length(${added}) <= ${eventIdCap}`;
   const activities = sql.raw("batch.activity_ids");
   const messages = sql.raw("batch.message_ids");
   const empty = sql.raw("'[]'::jsonb");
-  const current = (key: "activityIds" | "messageIds") =>
-    sql`coalesce(item.source_ref -> ${key}::text, '[]'::jsonb)`;
-  const rows = await db.execute<{ subscription_id: string; queued: number }>(sql`
+  const current = (key: EventIdKey) => sql`coalesce(item.source_ref -> ${key}::text, '[]'::jsonb)`;
+  const rows = await db.execute<{ id: string; item_sequence: number; queued: number }>(sql`
     WITH batch AS (
       SELECT * FROM jsonb_to_recordset(${JSON.stringify(input)}::jsonb) AS matched(
         subscription_id uuid, assistant_id uuid, organization_id text, sequence integer,
@@ -105,16 +105,13 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly InboxSubscrip
       WHERE counted_subscription.id = batch.subscription_id
         AND (counted_subscription.id IN (SELECT appended.subscription_id FROM appended)
           OR counted_subscription.id IN (SELECT started.subscription_id FROM started))
-      RETURNING counted_subscription.id
+      RETURNING counted_subscription.id, counted_subscription.item_sequence
     )
-    SELECT appended.subscription_id::text AS subscription_id,
-      (SELECT count(*) FROM queued)::int AS queued FROM appended
-    UNION ALL
-    SELECT started.subscription_id::text, (SELECT count(*) FROM queued)::int FROM started
+    SELECT id, item_sequence, (SELECT count(*) FROM queued)::int AS queued FROM counted
   `);
   const written = [...rows];
   wakesQueued(db, written[0]?.queued ?? 0);
-  return new Set(written.map((row) => row.subscription_id));
+  return new Map(written.map((row) => [row.id, row.item_sequence]));
 }
 
 /**
@@ -126,15 +123,31 @@ export async function deliverSubscriptionEventsToInbox(
   db: DatabaseExecutor,
   matches: readonly InboxSubscriptionMatch[],
 ) {
-  if (!matches.length) return;
-  const written = await writeEvents(db, matches);
-  const raced = matches.filter((match) => !written.has(match.subscription.id));
-  if (!raced.length) return;
-  await writeEvents(
-    db,
-    raced.map((match) => ({
-      ...match,
-      subscription: { ...match.subscription, itemSequence: match.subscription.itemSequence + 1 },
-    })),
-  );
+  let pending = matches;
+  for (let offset = 0; pending.length; offset += eventIdCap) {
+    const end = offset + eventIdCap;
+    const batch = pending.map(({ subscription, activityIds, messageIds }) => ({
+      subscription,
+      activityIds: activityIds.slice(offset, end),
+      messageIds: messageIds.slice(offset, end),
+    }));
+    const written = await writeEvents(db, batch);
+    const raced = batch.filter((match) => !written.has(match.subscription.id));
+    if (raced.length) {
+      const retry = raced.map(({ subscription, ...events }) => ({
+        ...events,
+        subscription: { ...subscription, itemSequence: subscription.itemSequence + 1 },
+      }));
+      for (const [id, sequence] of await writeEvents(db, retry)) written.set(id, sequence);
+    }
+    const next: InboxSubscriptionMatch[] = [];
+    for (const match of pending) {
+      const itemSequence = written.get(match.subscription.id);
+      if (itemSequence === undefined) throw new Error("Concurrent subscription inbox write failed");
+      if (match.activityIds.length > end || match.messageIds.length > end) {
+        next.push({ ...match, subscription: { ...match.subscription, itemSequence } });
+      }
+    }
+    pending = next;
+  }
 }

@@ -74,7 +74,6 @@ test("presence fanout subscribes only to interested users, reference counts loca
       organizationId: null,
     });
     expect(first).toEqual([{ type: "state", userId: "target", state: "active" }]);
-    // NUMSUB is a product-level check: an uninterested server never receives the payload.
     await a.release("target", "state");
     expect(await subscribers(state)).toBe(1);
     await a.release("target", "state");
@@ -85,8 +84,61 @@ test("presence fanout subscribes only to interested users, reference counts loca
     await b.release("other", "state");
     expect(await subscribers(`${topic}:state:other`)).toBe(0);
   } finally {
-    a.stop();
-    b.stop();
+    await a.stop();
+    await b.stop();
     publisher.close();
   }
 });
+
+test.each(["malformed", "rejected"] as const)(
+  "a %s publication attempt reconnects and restores every retained interest",
+  async (failure) => {
+    const topic = `${environment.realtimeChannel}:presence-reconnect-test:${crypto.randomUUID()}`;
+    const reconnected = Promise.withResolvers<void>();
+    const disconnected = Promise.withResolvers<void>();
+    const state = Promise.withResolvers<PresencePublication>();
+    const preferences = Promise.withResolvers<PresencePublication>();
+    let ready = 0;
+    let rejectNext = failure === "rejected";
+    const subscription = createPresenceSubscription(
+      topic,
+      async (publication) => {
+        if (rejectNext) {
+          rejectNext = false;
+          throw new Error("Receiver unavailable");
+        }
+        if (publication.type === "state") state.resolve(publication);
+        else preferences.resolve(publication);
+      },
+      (available) => {
+        if (available) {
+          if (++ready === 2) reconnected.resolve();
+        } else if (ready) disconnected.resolve();
+      },
+    );
+    const publisher = new RedisClient(environment.valkeyURL);
+    await publisher.connect();
+    try {
+      await subscription.start();
+      await subscription.retain("target", "state");
+      await subscription.retain("target", "preferences");
+      const current = { type: "state", userId: "target", state: "away" } as const;
+      await publisher.publish(
+        `${topic}:state:target`,
+        failure === "malformed" ? "not JSON" : JSON.stringify(current),
+      );
+      await disconnected.promise;
+      await reconnected.promise;
+      expect(await publisher.publish(`${topic}:state:target`, JSON.stringify(current))).toBe(1);
+      const changed = { type: "preferences", userId: "target", organizationId: null } as const;
+      expect(await publisher.publish(`${topic}:preferences:target`, JSON.stringify(changed))).toBe(
+        1,
+      );
+      expect(await state.promise).toEqual(current);
+      expect(await preferences.promise).toEqual(changed);
+    } finally {
+      await subscription.stop();
+      publisher.close();
+    }
+  },
+);

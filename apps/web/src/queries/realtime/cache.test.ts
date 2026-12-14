@@ -21,6 +21,73 @@ function change(
   return { version: 1, type: "change", id: crypto.randomUUID(), organizationId, domain } as const;
 }
 
+for (const kind of ["append", "reply count", "reaction", "conversation list"] as const) {
+  for (const state of ["inactive", "disabled"] as const) {
+    test(`inactive patch budget: ${kind} with ${state} cache reads nothing until revisit`, async () => {
+      const client = new QueryClient();
+      const key =
+        kind === "conversation list"
+          ? queryKeys.conversationList("org")
+          : [...queryKeys.messages("org", "conversation"), {}];
+      const old = [{ id: "root", replyCount: 0, reactions: [] }];
+      const fresh = [{ id: "root", replyCount: 1, reactions: [] }];
+      client.setQueryData(key, old);
+      const reads = { patch: 0, full: 0 };
+      const cache = testRealtimeCache(client, {
+        loadMessages: async () => {
+          reads.patch++;
+          return [];
+        },
+        loadSummary: async () => {
+          reads.patch++;
+          return { replyCount: 1, hasLiveReplies: true, reactions: [] };
+        },
+        loadConversations: async () => {
+          reads.patch++;
+          return [];
+        },
+      });
+      const disabledStop =
+        state === "disabled"
+          ? new QueryObserver(client, { queryKey: key, enabled: false }).subscribe(() => {})
+          : undefined;
+      let revisitStop: (() => void) | undefined;
+      try {
+        let scope: "messages" | "reactions" | "members" = "messages";
+        if (kind === "reaction") scope = "reactions";
+        if (kind === "conversation list") scope = "members";
+        await cache.receive({
+          ...change("messaging"),
+          conversationId: "conversation",
+          scope,
+          messageId: kind === "reaction" ? "root" : "new",
+          threadId: kind === "reply count" ? "root" : null,
+        });
+        await advanceTimersAsync(100);
+        expect(reads).toEqual({ patch: 0, full: 0 });
+        expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+        const read = async () => {
+          reads.full++;
+          return fresh;
+        };
+        revisitStop = new QueryObserver(client, {
+          queryKey: key,
+          staleTime: Infinity,
+          queryFn: () => read(),
+        }).subscribe(() => {});
+        await advanceTimersAsync(1);
+        expect(reads).toEqual({ patch: 0, full: 1 });
+        expect(client.getQueryData(key)).toEqual(fresh);
+      } finally {
+        revisitStop?.();
+        disabledStop?.();
+        cache.dispose();
+        client.clear();
+      }
+    });
+  }
+}
+
 for (const conversationId of ["conversation", undefined]) {
   test(`meeting hints refresh ${conversationId ? "only that conversation snapshot" : "only meeting rings"} without attention`, async () => {
     const client = new QueryClient();
@@ -882,6 +949,58 @@ test("selected discussion caches stay separate and a task hint refreshes only it
   }
 });
 
+test("a named reference change reads one row across overlapping message pages", async () => {
+  const client = new QueryClient();
+  const reads: string[][] = [];
+  const row = (messageId: string) => ({
+    messageId,
+    links: [],
+    messaging: [],
+    agents: [],
+    people: [],
+  });
+  const pages = [
+    ["a", "message"],
+    ["message", "b"],
+  ].map((ids) => {
+    const key = queryKeys.messagePage("org", "conversation", ids);
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      staleTime: Infinity,
+      initialData: ids.map((id) => ({ ...row(id), stale: true })),
+      queryFn: async () => {
+        reads.push(ids);
+        return [];
+      },
+    });
+    return { key, ids, stop: observer.subscribe(() => {}) };
+  });
+  const cache = testRealtimeCache(client, {
+    batchMs: 5,
+    loadContext: async ({ data }) => {
+      reads.push(data.messageIds);
+      return data.messageIds.map(row);
+    },
+  });
+  try {
+    await cache.receive({
+      ...change("context"),
+      conversationId: "conversation",
+      messageId: "message",
+    });
+    await advanceTimersAsync(25);
+    expect(reads).toEqual([["message"]]);
+    for (const { key, ids } of pages)
+      expect(client.getQueryData(key)).toEqual(
+        ids.map((id) => (id === "message" ? row(id) : { ...row(id), stale: true })),
+      );
+  } finally {
+    cache.dispose();
+    for (const page of pages) page.stop();
+    client.clear();
+  }
+});
+
 test("a message reference hint refreshes only that message's context pages", () => {
   const event = {
     ...change("context"),
@@ -998,8 +1117,10 @@ test("a running turn's activity hints refresh at most once per 3 seconds and nev
   const client = new QueryClient();
   let server = 0;
   let reads = 0;
+  const readTimes: number[] = [];
   const read = async () => {
     reads++;
+    readTimes.push(Date.now());
     return server;
   };
   const observer = new QueryObserver(client, {
@@ -1015,10 +1136,11 @@ test("a running turn's activity hints refresh at most once per 3 seconds and nev
     for (let hint = 1; hint <= 20; hint++) {
       server = hint;
       await cache.receive({ ...change("agent-work"), scope: "activity" });
-      await advanceTimersAsync(500);
+      await advanceTimersAsync(500, 50);
     }
-    await advanceTimersAsync(10_000);
+    await advanceTimersAsync(10_000, 50);
     expect(reads).toBe(5);
+    expect(readTimes.slice(1).every((time, index) => time - readTimes[index]! >= 3_000)).toBe(true);
     expect(observer.getCurrentResult().data).toBe(20);
   } finally {
     cache.dispose();
@@ -1077,11 +1199,11 @@ test("an agent-work activity hint refreshes what shows a turn's activity, not wh
   client.clear();
 });
 
-test("another workspace's agent work refreshes no agent-work view of this one", () => {
+test("another workspace's agent work refreshes device counts without refreshing all work", () => {
   const agentWork = { queryKey: queryKeys.agentWork("user", "org") };
   expect(
     realtimeQueryTargets({ ...change("agent-work"), workOrganizationId: "other" }, "user"),
-  ).not.toContainEqual(agentWork);
+  ).toEqual([{ queryKey: [...agentWork.queryKey, "activity"] }]);
   expect(
     realtimeQueryTargets({ ...change("agent-work"), workOrganizationId: "org" }, "user"),
   ).toContainEqual(agentWork);
@@ -1445,6 +1567,40 @@ test("a task hint refreshes one mounted fifty-message context page, and a denied
     await reset;
     expect(observer.getCurrentResult().data).toBeUndefined();
   } finally {
+    cache.dispose();
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("an access recheck replaces a batched refresh's pending route revalidation", async () => {
+  const client = new QueryClient();
+  const first = Promise.withResolvers<string[]>();
+  let reads = 0;
+  const queryFn = async () => (++reads === 1 ? first.promise : ["after"]);
+  const observer = new QueryObserver(client, {
+    queryKey: queryKeys.organizationSummary("org"),
+    initialData: ["before"],
+    staleTime: Infinity,
+    queryFn,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const revalidate = vi.fn(async () => {});
+  const cache = testRealtimeCache(client, { batchMs: 5, revalidate });
+  try {
+    await cache.receive(change("organization"));
+    await advanceTimersAsync(10);
+    expect(reads).toBe(1);
+    await cache.receive(change("access"));
+    expect(observer.getCurrentResult().data).toEqual(["after"]);
+    expect(revalidate).toHaveBeenCalledTimes(1);
+    expect(revalidate).toHaveBeenCalledWith(true);
+    first.resolve(["before"]);
+    await advanceTimersAsync(10);
+    expect(revalidate).toHaveBeenCalledTimes(1);
+    expect(observer.getCurrentResult().data).toEqual(["after"]);
+  } finally {
+    first.resolve([]);
     cache.dispose();
     unsubscribe();
     client.clear();

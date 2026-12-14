@@ -4,6 +4,7 @@ import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-upd
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
 import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-window-route";
+import { EnableNotificationsPrompt } from "@/components/pwa/enable-notifications-prompt";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
 import { usePushSync } from "@/hooks/use-push-sync";
@@ -43,6 +44,7 @@ function AuthenticatedLayout() {
             organizationId={session.session.activeOrganizationId ?? null}
           />
           <InstallAppNotice />
+          <EnableNotificationsPrompt key={session.user.id} userId={session.user.id} />
         </>
       )}
       {meetingWindow ? (

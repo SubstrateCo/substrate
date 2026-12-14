@@ -14,7 +14,11 @@ import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { ensureExternalOAuthResource } from "@substrate/database/external-assistants";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
-import { ensureHumanActor, ensureOrganizationBilling } from "@substrate/database/trusted";
+import {
+  ensureHumanActor,
+  ensureOrganizationBilling,
+  initializeNotificationPreviews,
+} from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
 import { clearOperatorMfa, verifyOperatorMfa } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
@@ -24,6 +28,7 @@ import type { Analytics } from "../integrations/posthog/analytics";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
+import type { RateLimiter } from "../shared/rate-limit/types";
 import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
 import {
   apiKeyRateLimit,
@@ -56,13 +61,13 @@ import {
   readPictureMutation,
   protectUserPicture,
 } from "./picture-policy";
+import { authAdmissionHandler, authIpOptions, authRateLimit } from "./rate-limit";
 import type { createAuthPublisher } from "./realtime/publisher";
 import { normalizeUserName } from "./user-name";
 import { apiKey } from "@better-auth/api-key";
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { electron } from "@better-auth/electron";
-import { expo } from "@better-auth/expo";
 import {
   getOAuthProviderState,
   oauthProvider,
@@ -71,10 +76,12 @@ import {
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { admin, jwt, organization, twoFactor } from "better-auth/plugins";
+import { Effect } from "effect";
 import { z } from "zod";
 
 const accountOwner = z.object({ userId: z.string() });
 const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calendarProviders) });
+const passwordChangeResult = z.object({ user: z.object({ id: z.string(), email: z.string() }) });
 
 export function createAuth(deps: {
   analytics: Pick<Analytics, "identifyUser" | "identifyOrganization">;
@@ -85,9 +92,9 @@ export function createAuth(deps: {
   calendarSync: { trigger: () => void };
   /** How Client ID Metadata Documents are fetched. Tests serve their own documents. */
   fetchClientMetadata?: ClientMetadataResourceFetch;
-  checkEmailDomain: (email: string) => void;
   /** Stripe provisioning runs after the billing row exists, outside the creation request. */
   organizationPurge: Pick<OrganizationPurgeService, "purge">;
+  rateLimiter: RateLimiter;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
   const recordOperatorMfa = createOperatorMfaRecorder((token) => verifyOperatorMfa(db, token));
@@ -99,6 +106,18 @@ export function createAuth(deps: {
     publishOrganizationChange,
     publishOrganizationDeletion,
   } = deps.realtime;
+  const passwordChanged = async (user: { id: string; email: string }) => {
+    await publishSessionChange({ userId: user.id });
+    try {
+      await Effect.runPromise(mail.passwordChanged(user.email));
+    } catch (error) {
+      // The password has changed already. A failed notice must not invite a retry with the old one.
+      console.error(
+        "Password change email failed",
+        error instanceof Error ? error.name : "Unknown error",
+      );
+    }
+  };
   const provisionMember = async (input: {
     organization: { id: string };
     user: { id: string; name: string };
@@ -119,13 +138,15 @@ export function createAuth(deps: {
     publishInvitationChange,
   });
 
-  return betterAuth({
+  const auth = betterAuth({
     appName: "Substrate",
     baseURL: environment.apiURL,
     trustedOrigins: environment.trustedOrigins,
     secret: environment.authSecret,
     disabledPaths: disabledAuthPaths,
     database: drizzleAdapter(db, { provider: "pg", schema }),
+    rateLimit: authRateLimit(deps.rateLimiter),
+    advanced: { ipAddress: authIpOptions },
     session: { cookieCache: { enabled: true, maxAge: 60 } },
     socialProviders: calendarSocialProviders(environment.calendarProviders),
     account: {
@@ -144,7 +165,7 @@ export function createAuth(deps: {
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         try {
-          await mail.resetPassword(user.email, url);
+          await Effect.runPromise(mail.resetPassword(user.email, url));
         } catch (error) {
           console.error(
             "Password reset email failed",
@@ -153,7 +174,7 @@ export function createAuth(deps: {
         }
       },
       onPasswordReset: async ({ user }) => {
-        await publishSessionChange({ userId: user.id });
+        await passwordChanged(user);
       },
     },
     emailVerification: {
@@ -161,7 +182,7 @@ export function createAuth(deps: {
       sendOnSignIn: true,
       sendVerificationEmail: async ({ user, url }) => {
         try {
-          await mail.verifyEmail(user.email, url);
+          await Effect.runPromise(mail.verifyEmail(user.email, url));
         } catch (error) {
           console.error(
             "Verification email failed",
@@ -180,15 +201,14 @@ export function createAuth(deps: {
         create: {
           after: async (user) => {
             deps.analytics.identifyUser(user);
+            await initializeNotificationPreviews(deps.db, user.id);
           },
           before: async (user) => {
-            deps.checkEmailDomain(user.email);
             return { data: protectUserPicture(normalizeUserName(user), true) };
           },
         },
         update: {
           before: async (user) => {
-            if (user.email !== undefined) deps.checkEmailDomain(user.email);
             return { data: protectUserPicture(normalizeUserName(user)) };
           },
           after: publishProfileChange,
@@ -236,14 +256,14 @@ export function createAuth(deps: {
           if (assistantId)
             await ensureExternalOAuthResource(db, { assistantId, identifier: resource });
         }
+        if (ctx.path === "/change-password") {
+          if (!isTrustedOrigin(ctx.headers?.get("origin"), environment.trustedOrigins))
+            throw new APIError("FORBIDDEN", { message: "Invalid request origin." });
+          if (ctx.body) ctx.body.revokeOtherSessions = true;
+        }
         if (ctx.path === "/two-factor/enable" || ctx.path === "/two-factor/disable") {
           const current = await getSessionFromCtx(ctx, { disableCookieCache: true });
           if (current) await clearOperatorMfa(db, current.user.id);
-        }
-        // Better Auth resends pending invitations before beforeCreateInvitation runs.
-        if (ctx.path === "/organization/invite-member") {
-          const invitation = z.object({ email: z.string() }).safeParse(ctx.body);
-          if (invitation.success) deps.checkEmailDomain(invitation.data.email);
         }
         const { provider } = requestedProvider.parse(ctx.body);
         if (isCalendarProviderSignIn(ctx.path, provider))
@@ -267,6 +287,10 @@ export function createAuth(deps: {
         await authorizePictureMutation(mutation, session, createStorageRepository(db));
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/change-password") {
+          const changed = passwordChangeResult.safeParse(ctx.context.returned);
+          if (changed.success) await passwordChanged(changed.data.user);
+        }
         if (
           ctx.path === "/two-factor/verify-totp" ||
           ctx.path === "/two-factor/verify-backup-code"
@@ -303,12 +327,6 @@ export function createAuth(deps: {
       }),
       twoFactor({ issuer: "Substrate" }),
       electron(),
-      {
-        ...expo({ disableOriginOverride: true }),
-        // The default initializer trusts every Expo Go origin in development.
-        // Installed mobile clients use our one explicit scheme in every environment.
-        init: undefined,
-      },
       organization({
         ac,
         roles,
@@ -316,9 +334,6 @@ export function createAuth(deps: {
         allowUserToCreateOrganization: (user) => user.emailVerified,
         requireEmailVerificationOnInvitation: true,
         organizationHooks: {
-          beforeAcceptInvitation: async ({ invitation }) => {
-            deps.checkEmailDomain(invitation.email);
-          },
           beforeCreateOrganization: async ({ organization }) => {
             if (organization.logo != null)
               throw new APIError("BAD_REQUEST", {
@@ -371,10 +386,12 @@ export function createAuth(deps: {
         },
         sendInvitationEmail: async ({ id, email, organization }, request) => {
           try {
-            await mail.organizationInvitation(
-              email,
-              { id, organizationName: organization.name },
-              request,
+            await Effect.runPromise(
+              mail.organizationInvitation(
+                email,
+                { id, organizationName: organization.name },
+                request,
+              ),
             );
           } catch (error) {
             console.error(
@@ -428,5 +445,6 @@ export function createAuth(deps: {
       cimd({ fetchClientMetadataResource: deps.fetchClientMetadata ?? createMetadataFetch() }),
     ],
   });
+  return { ...auth, handler: authAdmissionHandler(auth.handler) };
 }
 export type Auth = ReturnType<typeof createAuth>;

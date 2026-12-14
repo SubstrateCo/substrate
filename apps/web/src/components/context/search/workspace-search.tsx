@@ -11,14 +11,13 @@ import {
   searchResultItems,
   type PersonSearchMatch,
 } from "./results/search-items";
-import { ChannelSearchResult, SearchResult, SearchResultLoading } from "./results/search-result";
+import { SearchResult, SearchResultLoading } from "./results/search-result";
 import { searchRowClass, SearchRowFrame } from "./results/search-row";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -113,15 +112,10 @@ export function WorkspaceSearch({
   const panel = useRef<HTMLElement>(null);
   const [panelTop, setPanelTop] = useState(0);
   const isMac = desktopPlatform() === "darwin";
-  useLayoutEffect(() => {
-    const measure = () => setPanelTop(panel.current?.getBoundingClientRect().top ?? 0);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
   const [container, setContainer] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const reveal = () => {
+      setPanelTop(panel.current?.getBoundingClientRect().top ?? 0);
       if (window.matchMedia("(max-width: 767px)").matches)
         panel.current
           ?.querySelector<HTMLElement>(`[data-search-kind="${kind}"]`)
@@ -147,7 +141,6 @@ export function WorkspaceSearch({
     if (!search.pending)
       void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch());
   };
-  // People and agents that match the search. Choosing one opens your direct message with them.
   const peopleResults = kind === "all" && people.length > 0 && (
     <CommandGroup heading="People">
       {people.map((match) => (
@@ -184,16 +177,19 @@ export function WorkspaceSearch({
   );
   let emptyTitle = trimmed ? `No results for “${trimmed}”` : "Nothing here yet";
   if (browsing) emptyTitle = "No channels yet";
-  let list = (
+  const showGroup = items.length > 0 || (loading && !error);
+  const list = (
     <>
-      {error && <div className="px-3">{errorState}</div>}
+      {error && items.length > 0 && <div className="px-3">{errorState}</div>}
       {peopleResults}
-      <CommandGroup heading={heading}>
-        {items.map((item) =>
-          item.kind === "channel" ? (
-            <ChannelSearchResult
+      {showGroup ? (
+        <CommandGroup heading={heading}>
+          {!items.length && <SearchResultLoading browsing={browsing} />}
+          {items.map((item) => (
+            <SearchResult
               key={item.id}
               item={item}
+              query={trimmed}
               joining={join.isPending && join.variables === item.id}
               onJoin={() =>
                 join.mutate(item.id, {
@@ -204,45 +200,10 @@ export function WorkspaceSearch({
                 })
               }
             />
-          ) : (
-            <SearchResult key={item.id} item={item} query={trimmed} />
-          ),
-        )}
-      </CommandGroup>
-      {hasMore && (
-        <div className="px-2 pb-2 text-center">
-          <PendingButton
-            variant="ghost"
-            size="sm"
-            pending={results.isFetchingNextPage}
-            onClick={() => {
-              if (!search.pending && !results.isFetching) void results.fetchNextPage();
-            }}
-          >
-            Show more
-          </PendingButton>
-        </div>
-      )}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none sticky bottom-0 -mt-4 h-4 bg-linear-to-t from-popover to-transparent"
-      />
-    </>
-  );
-  if (loading && items.length === 0 && !error)
-    list = (
-      <>
-        {peopleResults}
-        <CommandGroup heading={heading}>
-          <SearchResultLoading browsing={browsing} />
+          ))}
         </CommandGroup>
-      </>
-    );
-  else if (items.length === 0)
-    list = (
-      <>
-        {peopleResults}
-        {(!peopleResults || error) && (
+      ) : (
+        (!peopleResults || error) && (
           <div className="flex h-36 flex-col justify-center px-3">
             {error ? (
               errorState
@@ -259,14 +220,35 @@ export function WorkspaceSearch({
               </div>
             )}
           </div>
-        )}
-      </>
-    );
+        )
+      )}
+      {items.length > 0 && hasMore && (
+        <div className="px-2 pb-2 text-center">
+          <PendingButton
+            variant="ghost"
+            size="sm"
+            pending={results.isFetchingNextPage}
+            onClick={() => {
+              if (!search.pending && !results.isFetching) void results.fetchNextPage();
+            }}
+          >
+            Show more
+          </PendingButton>
+        </div>
+      )}
+      {items.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none sticky bottom-0 -mt-4 h-4 bg-linear-to-t from-popover to-transparent"
+        />
+      )}
+    </>
+  );
   return (
     <section
       ref={panel}
       aria-label="Workspace search"
-      className="flex h-96 max-h-(--panel-max-height) min-h-0 min-w-0 flex-col overflow-hidden bg-popover"
+      className="flex h-96 min-h-0 min-w-0 flex-col overflow-hidden bg-popover max-md:flex-1 md:max-h-(--panel-max-height)"
       style={{ "--panel-max-height": `calc(100dvh - ${panelTop}px - var(--spacing) * 2)` }}
       onKeyDown={(event) => {
         if (
@@ -309,7 +291,7 @@ export function WorkspaceSearch({
           </CommandList>
         </TabsContent>
       </Tabs>
-      <footer className="flex shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
+      <footer className="hidden shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground md:flex">
         <span className="min-w-0 flex-1 truncate tabular-nums">
           {loading ? (
             "Searching…"
@@ -326,9 +308,6 @@ export function WorkspaceSearch({
           <Hint keys={[isMac ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
           <Hint keys={["Esc"]} label="Close" />
         </span>
-        <Button variant="ghost" size="selection" className="shrink-0 md:hidden" onClick={onClose}>
-          Close
-        </Button>
       </footer>
     </section>
   );

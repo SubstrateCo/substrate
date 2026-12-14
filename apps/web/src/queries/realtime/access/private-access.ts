@@ -34,17 +34,22 @@ export function writtenAlongRead(
 }
 
 /** Drops unmounted values and reads mounted ones again, keeping them on screen meanwhile. */
-export function recheckPrivate(queryClient: QueryClient, predicate: QueryPredicate) {
-  for (const query of queryClient.getQueryCache().findAll({ predicate })) {
-    if (query.getObserversCount() === 0)
-      queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
-    // A disabled query is not read again, so nothing would check its value.
+export function recheckPrivate(
+  queryClient: QueryClient,
+  predicate: QueryPredicate,
+  options?: { throwOnError: boolean },
+) {
+  const cache = queryClient.getQueryCache();
+  for (const query of cache.findAll({ predicate })) {
+    if (query.getObserversCount() === 0) cache.remove(query);
     else if (query.isDisabled()) query.reset();
   }
   const along = (query: Query) => writtenAlongRead(queryClient, query, predicate);
-  // Cancels reads in flight: they may have started before the access change.
   return Promise.all([
-    queryClient.invalidateQueries({ predicate: (query) => predicate(query) && !along(query) }),
+    queryClient.invalidateQueries(
+      { predicate: (query) => predicate(query) && !along(query) },
+      options,
+    ),
     queryClient.invalidateQueries({
       predicate: (query) => predicate(query) && along(query),
       refetchType: "none",
@@ -58,7 +63,8 @@ export function resetPrivate(
   organizationId: string | null,
   predicate: QueryPredicate,
 ) {
-  const queries = queryClient.getQueryCache().findAll({ predicate });
+  const cache = queryClient.getQueryCache();
+  const queries = cache.findAll({ predicate });
   const placeholders = organizationId
     ? [queryKeys.conversationMessages(organizationId), queryKeys.messagePages(organizationId)]
     : [];
@@ -69,7 +75,7 @@ export function resetPrivate(
   for (const query of queries) {
     if (query.getObserversCount() === 0) {
       query.reset();
-      queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+      cache.remove(query);
     }
   }
   // Reset mounted queries in place: removal detaches their observers from later updates.

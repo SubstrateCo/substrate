@@ -1,8 +1,12 @@
+import { ConflictError } from "../../../../errors";
 import { agentTurns, agentWorkItems } from "../../../../schema";
 import { hostWork } from "../../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
-import { maxAutoRecoveries } from "./recovery";
+import { rejection } from "../../../../testing/rejection";
+import { stopTurn } from "../../owner/commands";
+import { runWorkflow } from "../../workflow";
+import { maxAutoRecoveries, recoverTurnEffect } from "./recovery";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -49,9 +53,59 @@ test("a started turn continues as its next attempt a few times, then needs the o
   expect((await x.items()).map((item) => item.status)).toEqual(["submitted"]);
 });
 
+test("recovery charges the interrupted attempt once and starts a fresh usage sample", async () => {
+  const x = await claimed();
+  const id = x.turn.turn.id;
+  await f.db
+    .update(agentTurns)
+    .set({ usage: { totalTokens: 321 } })
+    .where(eq(agentTurns.id, id));
+  await x.recover(1);
+  await x.host.start(id, { attempt: 2, droppedItemIds: [] });
+  expect(await x.turnRow(id)).toMatchObject({ goalTokens: 321, goalStarts: 2, usage: null });
+  await x.recover(2);
+  expect((await x.turnRow(id)).goalTokens).toBe(321);
+});
+
+test("late recovery evidence from an old attempt cannot interrupt its replacement", async () => {
+  const x = await claimed();
+  const id = x.turn.turn.id;
+  const old = await x.turnRow(id);
+  await x.recover(1);
+  await x.host.start(id, { attempt: 2, droppedItemIds: [] });
+  // Another request had already read attempt one before the first recovery committed.
+  const late = x.run((tx) =>
+    runWorkflow(
+      recoverTurnEffect(tx, old, { unfinishedTool: true }, x.identity.deviceId, new Date()),
+    ),
+  );
+  expect(await rejection(late)).toBeInstanceOf(ConflictError);
+  expect(await x.turnRow(id)).toMatchObject({
+    status: "running",
+    attempt: 2,
+    attentionReason: null,
+  });
+});
+
 test("a turn continues when its only unfinished calls are Substrate tool calls", async () => {
   const replayable = await claimed();
   expect(await replayable.recover(1, true, true)).toEqual({ action: "continue" });
+});
+
+test("stopping a retry before start cannot charge the previous attempt a second time", async () => {
+  const x = await claimed();
+  const id = x.turn.turn.id;
+  await x.host.progress(id, { attempt: 1, consumedItemIds: [], usage: { totalTokens: 7 } });
+  await x.recover(1);
+  const charged = await x.turnRow(id);
+  expect(charged.goalTokens).toBe(7);
+  await x.run((tx) => stopTurn(tx, x.owner, id));
+  expect(await x.recover(2)).toEqual({ action: "cancelled" });
+  expect(await x.turnRow(id)).toMatchObject({
+    goalStarts: 1,
+    goalTokens: 7,
+    goalElapsedMs: charged.goalElapsedMs,
+  });
 });
 
 test("an unfinished tool call or unconfirmed steered input needs the owner", async () => {

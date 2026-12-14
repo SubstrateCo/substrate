@@ -104,7 +104,6 @@ export function linkOperations(
             authorName: row.authorName,
             body: row.body!,
           })),
-          // Page by source messages, not by links, to keep each request bounded.
           nextCursor: rows.length > pageSize ? messages.at(-1)!.messageId : null,
         };
       });

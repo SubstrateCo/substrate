@@ -1,0 +1,106 @@
+float2 rotate2(float2 p,float a){return float2(p.x*cos(a)-p.y*sin(a),p.x*sin(a)+p.y*cos(a));}
+// Interpretive field lines and particle tracks, rather than a literal detector event.
+float3 field(float2 p,float t){
+    float3 sum=float3(.002,.006,.016);
+    float split=smoothstep(2.7,3.5,t);
+    float x=p.x+.075*t;
+    float2 origin=float2(-.32+.035*t,.09);
+    for(int i=0;i<84;i++){
+        float j=float(i);
+        float seed=hash(float2(j,7.));
+        float phase=j*2.39996+2.7*x+t*.92;
+        float side=mod(j,3.)-1.;
+        float depth=cos(phase);
+        float y=.09+.18*sin(x*3.-t*.7)+(.12+.11*seed)*sin(phase)
+            +.012*sin(x*17.+j+t)+side*.06;
+        float width=.00086+.008*pow(.5+.5*depth,5.);
+        float d=abs(p.y-y);
+        float3 tint=side<0.?float3(.12,.53,1.):(side>0.?float3(1.,.32,.07):float3(1.,.85,.52));
+        float power=.03+.8*pow(seed,3.);
+        float pulse=.4+.6*pow(.5+.5*cos(x*10.-t*3.+j),4.);
+        sum+=tint*power*pulse*(.00072*width/(d*d+width*width)+.038*exp(-d*13.))*(1.-split);
+        float2 q=rotate2(p-origin,j*2.4+.05*t);
+        float len=.22+seed*.92;
+        float u=clamp((t-2.82)*(.38+seed*.61),0.,len);
+        float curve=(hash(float2(j,19.))-.5)*1.8;
+        float h=abs(q.y-curve*q.x*q.x);
+        float trail=smoothstep(-.003,.002,q.x)*(1.-smoothstep(u,u+.012,q.x));
+        float head=length(q-float2(u,curve*u*u));
+        sum+=tint*power*split*(trail*(.28*exp(-h*580.)+.037*exp(-h*65.))+
+              (.009/(head+.004))*exp(-head*25.));
+    }
+    sum+=float3(.67,.83,1.)*.015*split/(.005+length(p-origin));
+    sum+=float3(.65,.84,1.)*exp(-abs(t-3.)*7.-length(p-origin)*3.);
+    return 1.-exp(-sum*3.5);
+}
+float3 filaments(float2 p,float t){
+    float3 c=float3(.001,.003,.008);
+    for(int i=0;i<6;i++){
+        float z=float(i)+1.;
+        float2 q=turn(p,.82*z+.008*t)*(2.7+z*.92)*exp(-.017*z*t)+z*24.;
+        float2 warp=float2(fb(q),fb(q+18.));
+        float2 flow=q+.95*warp;
+        float a=abs(noise(flow)-.5);
+        float b=abs(noise(flow*1.65)-.5);
+        float web=exp(-a*44.)+.44*exp(-b*55.);
+        float nodes=exp(-(a+b)*33.);
+        float dust=noise(flow*82.)*noise(flow*21.);
+        float3 hue=mix(float3(.17,.48,.82),float3(.84,.94,1.),warp.x);
+        c+=hue*(web*.29* dust+nodes*(.1+1.75*dust)+.56*spark(q,8.));
+    }
+    return c*(.46+.84*smoothstep(.02,.41,length(p)));
+}
+float3 prominence(float2 p,float t){
+    float2 q=turn(p,.12-.035*t)/(1.+.058*t);
+    float height=q.y+.137+.28*q.x*q.x;
+    float2 uv=float2(q.x*8.,height*15.-t*.23);
+    float n=fb(uv+fb(uv*1.9));
+    float h=height+.022*(n-.5);
+    float3 amber=float3(1.,.24,.035);
+    float3 c=amber*(.16*exp(-abs(h)*9.)+pow(n,4.)*7.*exp(-abs(h)*22.));
+    c+=amber*pow(n,3.)*3.1*(1.-smoothstep(-.006,.002,h));
+    for(int i=0;i<45;i++){
+        float k=float(i);
+        float a=hash(float2(k,41.));
+        float b=hash(float2(k,17.));
+        float y=height+.01;
+        float x=q.x+.15*y-.09*(a-.5)+.011*sin(10.*y+t+k);
+        float2 v=float2(x,(y-.095)*(.63+.28*b));
+        float d=abs(length(v)-(.13+.074*a+.009*t)+.012*(n-.5));
+        float phase=atan(v.y,v.x);
+        float plasma=.42+.58*noise(float2(phase*7.+t*3.,k));
+        float w=.001+.004*b;
+        c+=float3(1.,.42+.28*a,.12)*plasma*(.35*exp(-d/w)+.022*exp(-d*22.))*smoothstep(-.018,.01,y);
+    }
+    return c+fire*.45*exp(-length(q-float2(-.17,-.13))*13.);
+}
+float3 inspiral(float2 p,float t){
+    float u=smoothstep(.05,2.87,t);
+    float angle=1.9*t+.19*t*t*t;
+    float2 q=turn(p-float2(0.,.055),angle);
+    float r=length(q);
+    float sep=.202*sqrt(max(0.,1.-u));
+    float2 spiral=turn(q,-5.*log(r+.13));
+    float n=fb(spiral*6.+fb(spiral*12.));
+    float d=abs(spiral.y+.053*(n-.5));
+    float3 c=float3(.46,.17,.6)*exp(-d*8.-r*2.)*(.12+n*n*1.4);
+    for(int i=0;i<2;i++){
+        float2 delta=q-float2(i==0?sep:-sep,0.);
+        float radius=length(delta);
+        c+=float3(1.,.21,.044)*exp(-radius*18.)*2.5;
+        c+=float3(1.,.71,.32)*exp(-radius*radius*610.)*3.5;
+    }
+    return c+flare(p-float2(0.,.055))*smoothstep(2.5,3.,t)*2.;
+}
+half4 main(float2 coord){
+    float2 p=(coord-.5*iResolution.xy)/iResolution.y;
+    p.y=-p.y;
+    float3 c=float3(0.);
+    if(shot==0.)c=filaments(p,clock);
+    if(shot==1.)c=lens((p-float2(0.,.029))*1.12,clock);
+    if(shot==2.)c=prominence(p,clock);
+    if(shot==3.)return half4(field(p,clock)*(1.-.52*dot(p,p)),1.);
+    if(shot==4.)c=inspiral(p,clock)+.23*space(p);
+    c*=1.-.73*dot(p,p);
+    return half4(pow(max(float3(0.),1.-exp(-1.38*c)),float3(.8)),1.);
+}

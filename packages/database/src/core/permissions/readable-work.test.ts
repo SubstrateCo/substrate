@@ -39,7 +39,6 @@ test("a typed readable check finds exactly the readable records of that type", a
   const made = new Map<string, EntityType>();
   for (const type of entityTypes)
     if (type !== "actor") made.set((await recordFixtures[type](ctx)).entityId, type);
-  // Folders and files also live inside folders, where the folder is their container.
   const library = libraryRepository(ctx);
   const folder = await library.createFolder(
     createFolder.parse({ requestId: crypto.randomUUID(), name: "Outer" }),
@@ -53,7 +52,6 @@ test("a typed readable check finds exactly the readable records of that type", a
   );
   made.set(folder.entityId, "file_folder").set(inner.entityId, "file_folder");
   const alice = f.forActor(f.alice);
-  // Bob reads some records through grants on their containers and others as a member.
   for (const [entityId, type] of made)
     if (["project", "deal", "file_folder", "table"].includes(type) && entityId !== inner.entityId)
       await alice.permissions.grant({ entityId, actorEntityId: f.bob, level: "view" });
@@ -71,7 +69,6 @@ test("a typed readable check finds exactly the readable records of that type", a
       for (const row of rows) expect(row.typed).toBe(row.any && row.type === type);
     }
   }
-  // The comparison covers records that Bob reads and records that he does not.
   const bob = { organizationId: f.orgA, actorEntityId: f.bob };
   const seen = await f.db.execute<{ readable: boolean }>(
     sql`SELECT ${readableCondition(bob, sql`e.entity_id`)} AS readable
@@ -106,7 +103,6 @@ test("a typed readable check does not read the records of containers that cannot
     visited.deal.push(typedDeal.rows);
     visited.contact.push(typedContact.rows);
   }
-  // The tasks in Alice's project hold neither type, so 2,000 more of them add no rows.
   expect(visited.deal[1]).toBe(visited.deal[0]!);
   expect(visited.contact[1]).toBe(visited.contact[0]!);
 });

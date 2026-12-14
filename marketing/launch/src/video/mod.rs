@@ -7,6 +7,7 @@ use fframes::{AudioMap, Color, Duration, FFramesContext, Frame, Scene, Scenes, S
 
 pub mod act1;
 pub mod act2;
+mod clock;
 pub mod desktop;
 pub mod outro;
 pub mod rewind;

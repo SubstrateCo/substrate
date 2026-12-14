@@ -1,22 +1,16 @@
 import type {
-  contextEntity,
-  contextFollow,
-  contextMessage,
   contextRelated,
-  contextMessagePage,
   contextTargets,
-  contextLink,
   contextRecordLabels,
   RecordLabel,
   RecordLinkInput,
 } from "@substrate/contracts/context/input";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 import type { z } from "zod";
 
-export const getMessagePage = ({ data, signal }: ApiInput<z.input<typeof contextMessagePage>>) =>
-  readResult(api.context["message-page"].$post({ json: data }, { init: { signal } }));
+export const getMessagePage = jsonRequest(api.context["message-page"].$post);
 export type MessagePageContext = Awaited<ReturnType<typeof getMessagePage>>[number];
 export const getRelatedContext = ({ data, signal }: ApiInput<z.input<typeof contextRelated>>) =>
   readResult(
@@ -38,8 +32,7 @@ export const getMessageTargets = async ({
   }));
 export type MessageTarget = Awaited<ReturnType<typeof getMessageTargets>>[number];
 /** Where a message is now, after its thread moved to another channel. */
-export const getMessageLocation = ({ data, signal }: ApiInput<z.input<typeof contextMessage>>) =>
-  readResult(api.context["message-location"].$get({ query: data }, { init: { signal } }));
+export const getMessageLocation = get(api.context["message-location"].$get);
 export const getRecordLabels = ({
   data,
   signal,
@@ -48,19 +41,14 @@ export const getRecordLabels = ({
     (result) => result.items,
   );
 /** The record's own discussion, or null while nobody has opened it. */
-export const getRecordDiscussion = ({ data, signal }: ApiInput<z.input<typeof contextEntity>>) =>
-  readResult(api.context.discussion.$get({ query: data }, { init: { signal } }));
+export const getRecordDiscussion = get(api.context.discussion.$get);
 /** Opens the record's own discussion, creating it on first use. */
-export const openRecordDiscussion = ({ data, signal }: ApiInput<z.input<typeof contextEntity>>) =>
-  readResult(api.context.discussion.$post({ json: data }, { init: { signal } }));
+export const openRecordDiscussion = jsonRequest(api.context.discussion.$post);
 /** Whether the person follows the record's discussion, and whether by their own choice. */
-export const getRecordFollowing = ({ data, signal }: ApiInput<z.input<typeof contextEntity>>) =>
-  readResult(api.context.following.$get({ query: data }, { init: { signal } }));
+export const getRecordFollowing = get(api.context.following.$get);
 /** Follows or unfollows the record's discussion, opening it on first use. */
-export const followRecord = ({ data, signal }: ApiInput<z.input<typeof contextFollow>>) =>
-  readResult(api.context.follow.$post({ json: data }, { init: { signal } }));
-export const attachWork = ({ data, signal }: ApiInput<z.input<typeof contextLink>>) =>
-  readResult(api.context.links.$post({ json: data }, { init: { signal } }));
+export const followRecord = jsonRequest(api.context.follow.$post);
+export const attachWork = jsonRequest(api.context.links.$post);
 export const changeRecordLink = ({ data, signal }: ApiInput<RecordLinkInput>, remove: boolean) =>
   readResult(
     api.context["record-links"][remove ? "$delete" : "$post"]({ json: data }, { init: { signal } }),

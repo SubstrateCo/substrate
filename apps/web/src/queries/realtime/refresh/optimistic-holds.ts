@@ -9,6 +9,7 @@ import { hashKey, type Mutation, type QueryClient, type QueryKey } from "@tansta
  */
 interface MutationMeta extends Record<string, unknown> {
   optimistic?: readonly QueryKey[];
+  optimisticFor?: (mutation: Mutation) => readonly QueryKey[];
 }
 
 declare module "@tanstack/react-query" {
@@ -23,16 +24,24 @@ function holds(mutation: Mutation) {
 
 export function createOptimisticHolds(queryClient: QueryClient) {
   const mutations = queryClient.getMutationCache();
-  const waiting = new Map<() => boolean, () => void>();
+  const waiting = new Map<() => void, Mutation[]>();
   let unsubscribe: (() => void) | undefined;
+  let present: Set<Mutation> | undefined;
+  function stillHeld(mutation: Mutation) {
+    if (!holds(mutation)) return false;
+    present ??= new Set(mutations.getAll());
+    return present.has(mutation);
+  }
   function stop() {
     unsubscribe?.();
     unsubscribe = undefined;
+    present = undefined;
   }
   function check() {
-    for (const [released, resolve] of waiting)
-      if (released()) {
-        waiting.delete(released);
+    present = undefined;
+    for (const [resolve, holding] of waiting)
+      if (!holding.some(stillHeld)) {
+        waiting.delete(resolve);
         resolve();
       }
     if (!waiting.size) stop();
@@ -43,27 +52,30 @@ export function createOptimisticHolds(queryClient: QueryClient) {
       const held = new Map<string, Mutation[]>();
       for (const mutation of mutations.getAll()) {
         if (!holds(mutation)) continue;
-        for (const queryKey of mutation.options.meta?.optimistic ?? []) {
+        const meta = mutation.options.meta;
+        const keys = meta?.optimisticFor?.(mutation) ?? meta?.optimistic;
+        for (const queryKey of keys ?? []) {
           const hash = hashKey(queryKey);
-          held.set(hash, [...(held.get(hash) ?? []), mutation]);
+          const group = held.get(hash);
+          if (group) group.push(mutation);
+          else held.set(hash, [mutation]);
         }
       }
       return held;
     },
     /** Resolves once none of these mutations holds, or when every hold is released. */
     released(holding: Mutation[]) {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      waiting.set(
-        () =>
-          holding.every((mutation) => !holds(mutation) || !mutations.getAll().includes(mutation)),
-        resolve,
-      );
       unsubscribe ??= mutations.subscribe(check);
-      check();
+      if (!holding.some(stillHeld)) {
+        if (!waiting.size) stop();
+        return Promise.resolve();
+      }
+      const { promise, resolve } = Promise.withResolvers<void>();
+      waiting.set(resolve, holding);
       return promise;
     },
     releaseAll() {
-      for (const resolve of waiting.values()) resolve();
+      for (const resolve of waiting.keys()) resolve();
       waiting.clear();
       stop();
     },

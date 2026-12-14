@@ -21,7 +21,10 @@ const row = (conversationId: string, unreadCount: number): Row => ({
   unreadReplyThreadIds: [],
 });
 
-function fixture(stored: Row[], { fail = false } = {}) {
+function fixture(
+  stored: Row[],
+  { fail = false, load }: { fail?: boolean; load?: () => Promise<Row[]> } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fullReads: number[] = [];
   const oneReads: (string | undefined)[] = [];
@@ -38,11 +41,13 @@ function fixture(stored: Row[], { fail = false } = {}) {
   const loadUnread = (async ({ data }: Parameters<typeof unreadCounts>[0]) => {
     oneReads.push(data.conversationId);
     if (fail) throw new Error("Unavailable");
+    if (load) return load();
     return stored.filter((item) => item.conversationId === data.conversationId);
   }) as typeof unreadCounts;
   const cache = testRealtimeCache(client, { batchMs: 5, loadUnread });
   return {
     client,
+    cache,
     observer,
     fullReads,
     oneReads,
@@ -112,6 +117,180 @@ test("a new message recounts only its conversation's unread row", async () => {
     expect(f.fullReads).toEqual([]);
     expect(f.observer.getCurrentResult().data).toEqual([row("b", 3), row("c", 1)]);
   } finally {
+    f.close();
+  }
+});
+
+test("an unread hint burst uses at most two row reads and preserves its trailing change", async () => {
+  const first = Promise.withResolvers<Row[]>();
+  const stored = [row("a", 1), row("b", 2)];
+  let reads = 0;
+  const f = fixture(stored, {
+    load: async () => {
+      reads++;
+      return reads === 1 ? first.promise : stored.filter((item) => item.conversationId === "a");
+    },
+  });
+  try {
+    await f.loaded();
+    await f.hint("a");
+    for (let i = 0; i < 20; i++) await f.hint("a");
+    stored[0] = row("a", 22);
+    first.resolve([row("a", 2)]);
+    await advanceTimersAsync(30);
+    expect(f.oneReads).toEqual(["a", "a"]);
+    expect(f.fullReads).toEqual([]);
+    expect(f.observer.getCurrentResult().data).toEqual([row("a", 22), row("b", 2)]);
+  } finally {
+    first.resolve([]);
+    f.close();
+  }
+});
+
+test("settled unread reads still coalesce a burst without mixing conversations", async () => {
+  const stored = [row("a", 1), row("b", 2)];
+  const f = fixture(stored);
+  try {
+    await f.loaded();
+    for (let i = 0; i < 10; i++) {
+      await f.hint("a");
+      await f.hint("b");
+    }
+    stored[0] = row("a", 11);
+    stored[1] = row("b", 12);
+    await advanceTimersAsync(30);
+    expect(f.oneReads.filter((id) => id === "a")).toHaveLength(2);
+    expect(f.oneReads.filter((id) => id === "b")).toHaveLength(2);
+    expect(f.fullReads).toEqual([]);
+    expect(f.observer.getCurrentResult().data).toEqual(stored);
+    // Once the burst ends, the next hint must start a new read.
+    stored[0] = row("a", 13);
+    await f.hint("a");
+    await advanceTimersAsync(30);
+    expect(f.oneReads.filter((id) => id === "a")).toHaveLength(3);
+    expect(f.observer.getCurrentResult().data).toEqual(stored);
+  } finally {
+    f.close();
+  }
+});
+
+test("a failed trailing unread recount falls back to the complete list", async () => {
+  const stored = [row("a", 1)];
+  let reads = 0;
+  const f = fixture(stored, {
+    load: async () => {
+      if (++reads > 1) throw new Error("Unavailable");
+      return [row("a", 2)];
+    },
+  });
+  try {
+    await f.loaded();
+    await f.hint("a");
+    await f.hint("a");
+    stored[0] = row("a", 3);
+    await advanceTimersAsync(30);
+    expect(f.oneReads).toEqual(["a", "a"]);
+    expect(f.fullReads).toEqual([1]);
+    expect(f.observer.getCurrentResult().data).toEqual(stored);
+  } finally {
+    f.close();
+  }
+});
+
+for (const change of ["access", "forbidden", "dispose"] as const)
+  for (const phase of ["inflight", "settled"] as const)
+    test(`${change} drops a trailing unread read while the leading read is ${phase}`, async () => {
+      const first = Promise.withResolvers<Row[]>();
+      const stored = [row("a", 1)];
+      const f = fixture(stored, { load: () => first.promise });
+      try {
+        await f.loaded();
+        await f.hint("a");
+        await f.hint("a");
+        if (phase === "settled") {
+          first.resolve([row("a", 2)]);
+          await advanceTimersAsync(0);
+        }
+        stored.length = 0;
+        if (change === "dispose") f.cache.dispose();
+        else if (change === "forbidden") await f.cache.forbidden();
+        else
+          await f.cache.receive({
+            version: 1,
+            type: "change",
+            id: crypto.randomUUID(),
+            organizationId: "org",
+            domain: "access",
+          });
+        const before = f.observer.getCurrentResult().data;
+        const fullReads = f.fullReads.length;
+        first.resolve([row("a", 99)]);
+        await advanceTimersAsync(30);
+        expect(f.oneReads).toEqual(["a"]);
+        expect(f.fullReads).toHaveLength(fullReads);
+        expect(f.observer.getCurrentResult().data).toEqual(before);
+        if (change !== "dispose") expect(before).toEqual([]);
+      } finally {
+        first.resolve([]);
+        f.close();
+      }
+    });
+
+test("a hint received during the trailing unread read is not lost", async () => {
+  const trailing = Promise.withResolvers<Row[]>();
+  const stored = [row("a", 1)];
+  let reads = 0;
+  const f = fixture(stored, {
+    load: async () => (++reads === 2 ? trailing.promise : stored.map((item) => ({ ...item }))),
+  });
+  try {
+    await f.loaded();
+    await f.hint("a");
+    await f.hint("a");
+    await advanceTimersAsync(6);
+    expect(f.oneReads).toEqual(["a", "a"]);
+    await f.hint("a");
+    stored[0] = row("a", 4);
+    trailing.resolve([row("a", 3)]);
+    await advanceTimersAsync(30);
+    expect(f.oneReads).toEqual(["a", "a", "a"]);
+    expect(f.fullReads).toEqual([]);
+    expect(f.observer.getCurrentResult().data).toEqual(stored);
+  } finally {
+    trailing.resolve([]);
+    f.close();
+  }
+});
+
+test("a trailing unread read waits for an optimistic write that started during the burst", async () => {
+  const stored = [row("a", 1)];
+  const f = fixture(stored);
+  const commit = Promise.withResolvers<void>();
+  try {
+    await f.loaded();
+    await f.hint("a");
+    await f.hint("a");
+    await advanceTimersAsync(0);
+    const update = new MutationObserver(f.client, {
+      meta: { optimistic: [queryKeys.messageUnread("org")] },
+      mutationFn: () => commit.promise,
+      onMutate: () => {
+        f.client.setQueryData(queryKeys.messageUnread("org"), []);
+      },
+    }).mutate();
+    await advanceTimersAsync(20);
+    expect(f.oneReads).toEqual(["a"]);
+    expect(f.fullReads).toEqual([]);
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+    stored[0] = row("a", 3);
+    commit.resolve();
+    await update;
+    await advanceTimersAsync(20);
+    expect(f.oneReads).toEqual(["a"]);
+    expect(f.fullReads).toEqual([1]);
+    expect(f.observer.getCurrentResult().data).toEqual(stored);
+  } finally {
+    commit.resolve();
     f.close();
   }
 });
@@ -226,6 +405,99 @@ test("a failed recount reads the whole list instead", async () => {
     expect(f.fullReads).toEqual([1]);
     expect(f.observer.getCurrentResult().data).toEqual([row("a", 2)]);
   } finally {
+    f.close();
+  }
+});
+
+for (const change of ["access", "forbidden"] as const)
+  test(`a recount started before ${change} cannot restore an old unread row`, async () => {
+    const recount = Promise.withResolvers<Row[]>();
+    const stored = [row("a", 1)];
+    const f = fixture(stored, { load: () => recount.promise });
+    try {
+      await f.loaded();
+      await f.hint("a");
+      expect(f.oneReads).toEqual(["a"]);
+      stored.length = 0;
+      if (change === "forbidden") await f.cache.forbidden();
+      else
+        await f.cache.receive({
+          version: 1,
+          type: "change",
+          id: crypto.randomUUID(),
+          organizationId: "org",
+          domain: "access",
+        });
+      expect(f.observer.getCurrentResult().data).toEqual([]);
+      recount.resolve([row("a", 9)]);
+      await advanceTimersAsync(10);
+      expect(f.observer.getCurrentResult().data).toEqual([]);
+      expect(f.oneReads).toEqual(["a"]);
+    } finally {
+      recount.resolve([]);
+      f.close();
+    }
+  });
+
+test("an optimistic unread write holds a hint until settlement, then reads the whole list once", async () => {
+  const stored = [row("a", 1)];
+  const f = fixture(stored);
+  const commit = Promise.withResolvers<void>();
+  try {
+    await f.loaded();
+    const update = new MutationObserver(f.client, {
+      meta: { optimistic: [queryKeys.messageUnread("org")] },
+      mutationFn: () => commit.promise,
+      onMutate: () => {
+        f.client.setQueryData(queryKeys.messageUnread("org"), []);
+      },
+    }).mutate();
+    await advanceTimersAsync(0);
+    await f.hint("a");
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([]);
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+    stored[0] = row("a", 2);
+    commit.resolve();
+    await update;
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([1]);
+    expect(f.observer.getCurrentResult().data).toEqual([row("a", 2)]);
+  } finally {
+    commit.resolve();
+    f.close();
+  }
+});
+
+test("revocation cancels a held unread refresh even when the optimistic write later settles", async () => {
+  const stored = [row("a", 1)];
+  const f = fixture(stored);
+  const commit = Promise.withResolvers<void>();
+  try {
+    await f.loaded();
+    const update = new MutationObserver(f.client, {
+      meta: { optimistic: [queryKeys.messageUnread("org")] },
+      mutationFn: () => commit.promise,
+    }).mutate();
+    await advanceTimersAsync(0);
+    await f.hint("a");
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([]);
+    stored.length = 0;
+    await f.cache.forbidden();
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+    expect(f.fullReads).toEqual([1]);
+    commit.resolve();
+    await update;
+    await advanceTimersAsync(10);
+    expect(f.oneReads).toEqual([]);
+    expect(f.fullReads).toEqual([1]);
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+  } finally {
+    commit.resolve();
     f.close();
   }
 });

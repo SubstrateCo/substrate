@@ -1,24 +1,34 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import type { FileSource } from "@substrate/contracts/files/attachments";
+import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
-import { AccessDeniedError } from "../../errors";
+import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordSource } from "../context/source";
 import { requireMessage } from "../messaging/access";
+import { bindSourceThread } from "../messaging/discussion-target";
 import { sendMessageAs } from "../messaging/messages/messages";
 import { projectRepository } from "../projects/repository";
 import { taskRepository } from "../tasks/repository";
 import { resolveActor } from "./actor-alias";
 
-type Agent = { entityId: string; name: string; type: "human" | "agent" };
+type Agent = { entityId: string; name: string; type: ActorType };
 
 export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, agent: Agent) {
   const { db: tx } = ctx;
   const tasks = taskRepository(ctx);
   const projects = projectRepository(ctx);
   return {
-    async createTask({ sourceMessageId, ...value }: Omit<McpInput<"create_task">, "requestId">) {
+    async createTask({
+      sourceMessageId,
+      useSourceThreadAsDiscussion,
+      ...value
+    }: Omit<McpInput<"create_task">, "requestId">) {
+      if (useSourceThreadAsDiscussion && !sourceMessageId)
+        throw new ValidationError(
+          "Set sourceMessageId to a channel message when useSourceThreadAsDiscussion is true.",
+        );
       let source;
       if (sourceMessageId) {
         source = await requireMessage(tx, identity, sourceMessageId);
@@ -38,7 +48,9 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
           { entityId: task.entityId, entityType: "task", accessEntityId: task.projectEntityId },
           source,
         );
-      return task;
+      if (useSourceThreadAsDiscussion)
+        await bindSourceThread(ctx, identity, task.entityId, sourceMessageId!);
+      return { ...task, sourceThreadDiscussion: !!useSourceThreadAsDiscussion };
     },
     /** Changes the supplied fields first, then moves the task when projectId or parentTaskId is set. */
     async updateTask({ taskId, changes }: Pick<McpInput<"update_task">, "taskId" | "changes">) {
@@ -55,7 +67,6 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         if (projectId === undefined && parentTaskId === undefined)
           return labelIds === undefined ? task : tasks.update(taskId, { labelIds });
         const destination = projectId ?? task.projectEntityId;
-        // A task that changes project leaves its old parent behind unless a new one is named.
         let parent = parentTaskId;
         if (parent === undefined)
           parent = destination === task.projectEntityId ? task.parentTaskEntityId : null;

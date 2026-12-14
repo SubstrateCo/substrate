@@ -38,12 +38,35 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 - Keep database schemas in separate domain files, such as authentication, actors, entities, contacts, and CRM.
 - Split repositories and tests by domain. Keep test files beside the code they test, with shared fixtures in a test-support module.
 - Use index files for public exports, not implementation.
+- For web and admin, expand a primitive API or its approved inventory only with explicit user approval and evidence from two distinct, independent places that the existing API cannot serve.
+- API and inventory reductions need no two-place evidence or expansion approval. Delete variants when their last use goes. Never update the primitive baseline automatically or just to pass a check.
+
+## Effect adoption
+
+This repository uses the Effect Typescript library.
+
+Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
+**completely**, and follow the links in the file when required.
+
+If you need to learn more about particular Effect apis and concepts that the
+guide doesn't cover, search through the source code in `node_modules/effect/src`.
+
+- Prefer Effect (Effect.ts) in application code where it provides a clear benefit. Take reasonable opportunities to adopt it within the task's scope.
+- Do not turn a small fix into an Effect migration.
+- When a task touches large parts of a system or subsystem, assess whether an Effect migration is worthwhile. Ask the user to approve the scope before starting that migration.
 
 ## Performance
 
 - Put per-change results in the PR description or commit body: workflow and conditions, metric, before → after, and evidence labeled measured, derived from code, or unverified.
 - Prove a reduction with a test that states the work budget and the behaviour and fails on the old code.
 - Use the `reducing-physical-work` skill for the method.
+
+## Testing
+
+- Start with the smallest existing test that covers the change. If coverage is missing, add a focused regression test to the appropriate suite. Reuse its fixtures and helpers.
+- Use the root test commands and their filters. For example, run `bun run test:e2e -- -- e2e/crm/` for CRM or `bun run test:e2e` to reuse cached groups. Use `--force` only when you need fresh execution.
+- Use a custom script or inline probe only when the existing tools cannot answer a specific question. State the gap first. Keep temporary scripts untracked and remove them when done. Put lasting regression coverage in the standard suite.
+- In Playwright, wait for observable results such as a response, a saved value, or new media frames. Use the browser clock for timer logic. Wait in real time only when elapsed time is part of the behavior under test.
 
 ## Scripts
 
@@ -58,6 +81,8 @@ bun run lint       # Run type-aware linting and apply fixes.
 bun run format     # Format files in place.
 bun run typecheck  # Run Bun and workspace type checks.
 bun run test       # Run workspace tests.
+bun run test:integration  # Run server HTTP tests.
+bun run test:e2e          # Run browser workflows.
 ```
 
 <!-- BEGIN:turborepo-agent-rules -->

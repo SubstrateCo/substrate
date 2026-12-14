@@ -66,7 +66,9 @@ test("project members and available actors join current names, pictures and agen
       avatar: "131005",
     });
     expect(result.actors.find((row) => row.name === "Zoe")?.avatar).toBeNull();
-    expect(result.actors.find((row) => row.entityId === agent.actorId)?.assignable).toBe(false);
+    expect(result.actors.find((row) => row.entityId === agent.actorId)?.assignable).toBe(
+      viewer === f.alice,
+    );
   }
   const metadataQueries = queries.filter(
     (query) => query.includes('left join "user"') && query.includes('left join "member"'),

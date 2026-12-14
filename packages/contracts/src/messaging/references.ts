@@ -46,7 +46,6 @@ export type ReferenceQuery = {
   query: string;
 };
 
-// "user:" and "agent:" pick people and agents, and a record type name picks that type.
 const mentionPrefix = new RegExp(`^(user|agent|${referenceEntityKinds.join("|")})s?:`, "i");
 const triggerThenUpToFourWords = /(?:^|\s)([@#])((?:[^\s@#[\]]+(?: [^\s@#[\]]+){0,3} ?)?)$/;
 
@@ -82,7 +81,7 @@ export function referenceQuery(draft: string, caret: number): ReferenceQuery | n
   };
 }
 
-export type MessageReferencePurpose = "source" | "mention" | "association";
+export type MessageReferencePurpose = "source" | "mention" | "association" | "discussion";
 
 type WorkLink = { entityId: string; purpose: MessageReferencePurpose; canRemove: boolean };
 

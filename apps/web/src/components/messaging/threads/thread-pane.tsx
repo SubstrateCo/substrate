@@ -7,15 +7,15 @@ import { Composer } from "../composer/composer";
 import { MessageItem } from "../messages/item/message-item";
 import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
+import { ReplyTarget } from "./reply-target";
 import { ThreadFollowAction } from "./thread-follow-action";
 import type { MessageTarget } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import {
   AgentWorkMessages,
-  AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
-import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
+import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -25,6 +25,8 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
+import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
@@ -32,7 +34,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
-import { messagePageOptions } from "@/queries/context/links";
+import { messageContextIds, messagePageOptions } from "@/queries/context/links";
 import { useConversationRead } from "@/queries/messaging/unread/read-state";
 import { MessagesSquare, X } from "lucide-react";
 
@@ -52,6 +54,7 @@ export function ThreadPane({
   canPost?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const readOnly = !root || !!root.deletedAt || !!root.settledAt;
   const { messages: replies, history } = useMessageHistory({
     organizationId,
     conversationId,
@@ -63,6 +66,9 @@ export function ThreadPane({
   const replyRows = rows.filter((message) => message.id !== threadId);
   const empty = !!resource.data && !replyRows.length && !history.hasPrevious;
   const [latestVisible, setLatestVisible] = useState(false);
+  const [replyId, setReplyId] = useState<string>();
+  const target =
+    replyId && [root, ...replyRows].find((row) => row?.id === replyId && !row.deletedAt);
   useConversationRead(
     organizationId,
     conversationId,
@@ -82,57 +88,75 @@ export function ThreadPane({
     </>
   );
   return (
-    <AgentWorkMessages
-      messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
-      threadId={threadId}
-    >
-      {resource.status === "error" || resource.status === "unavailable" ? (
-        <PaneState
-          label="Thread unavailable"
-          error={replies.error}
-          onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
-        />
-      ) : (
-        <>
-          {!resource.data ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
-              <div className="shrink-0">{rootMessage}</div>
-              <MessageLoading label="Loading replies" />
-            </div>
-          ) : (
-            <MessageList
-              messages={replyRows}
-              conversationId={conversationId}
-              olderPage={history.hasPrevious}
-              sending={history.sending}
-              canPost={canPost}
-              previousDate={root?.createdAt}
-              onLatestVisibleChange={setLatestVisible}
-              header={
-                <>
-                  {rootMessage}
-                  {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
-                </>
-              }
-              older={history.older}
-              newer={history.newer}
-              itemsLabel="replies"
-              footer={<JumpToLatest label="Latest replies" {...history} />}
-            />
-          )}
-          <div className="mt-auto shrink-0">
-            <AgentWorkNotice threadId={threadId} />
-            {canPost && (
-              <Composer
+    <ReplyTarget value={canPost && !readOnly ? setReplyId : null}>
+      <AgentWorkMessages
+        messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
+        threadId={threadId}
+      >
+        {resource.status === "error" || resource.status === "unavailable" ? (
+          <PaneState
+            label="Thread unavailable"
+            error={replies.error}
+            onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
+          />
+        ) : (
+          <>
+            {!resource.data ? (
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
+                <div className="shrink-0">
+                  <QuickReactionProvider>{rootMessage}</QuickReactionProvider>
+                </div>
+                <MessageLoading label="Loading replies" />
+              </div>
+            ) : (
+              <MessageList
+                messages={replyRows}
                 conversationId={conversationId}
-                threadId={threadId}
-                label="Reply in thread"
+                olderPage={history.hasPrevious}
+                sending={history.sending}
+                canPost={canPost}
+                readOnly={readOnly}
+                previousDate={root?.createdAt}
+                onLatestVisibleChange={setLatestVisible}
+                header={
+                  <>
+                    {rootMessage}
+                    {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
+                  </>
+                }
+                older={history.older}
+                newer={history.newer}
+                itemsLabel="replies"
+                footer={<JumpToLatest label="Latest replies" {...history} />}
               />
             )}
-          </div>
-        </>
-      )}
-    </AgentWorkMessages>
+            <div className="mt-auto shrink-0">
+              {target && canPost && !readOnly && (
+                <div className="flex items-center gap-2 px-4 text-sm">
+                  <span className="truncate">
+                    Replying to {target.authorName}: {target.body}
+                  </span>
+                  <IconAction label="Cancel direct reply" onClick={() => setReplyId(undefined)}>
+                    <X aria-hidden="true" />
+                  </IconAction>
+                </div>
+              )}
+              {canPost && !readOnly && (
+                <Composer
+                  conversationId={conversationId}
+                  threadId={threadId}
+                  label="Reply in thread"
+                  replyToMessageId={target ? target.id : undefined}
+                  onReplySent={(id) =>
+                    setReplyId((current) => (current === id ? undefined : current))
+                  }
+                />
+              )}
+            </div>
+          </>
+        )}
+      </AgentWorkMessages>
+    </ReplyTarget>
   );
 }
 
@@ -142,8 +166,8 @@ function useRootContext(
   contextMessageIds: string[],
   root?: Message,
 ): MessageContextState {
-  const reuseContext = !!root && contextMessageIds.includes(root.id);
-  const rootMessageIds = root ? [root.id] : [];
+  const reuseContext = !!root && !root.deletedAt && contextMessageIds.includes(root.id);
+  const rootMessageIds = root && !root.deletedAt ? [root.id] : [];
   const rootContext = useQuery({
     ...messagePageOptions(
       organizationId,
@@ -168,7 +192,7 @@ export function ConversationAside({
   conversation: Conversation;
   messageId?: string;
   turnId?: string;
-  target: UseQueryResult<MessageTarget>;
+  target: Pick<UseQueryResult<MessageTarget>, "data" | "error">;
   timeline: Message[];
   onTranscriptClose: () => void;
   onThreadClose: () => void;
@@ -209,10 +233,13 @@ function ThreadAside({
 }) {
   const { organizationId } = useWorkspaceScope();
   const close = useRef<HTMLButtonElement>(null);
+  useAsideDismiss(onClose, true, "Thread");
   useEffect(() => {
     const previous = document.activeElement;
     return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true });
     };
   }, []);
   useFocusWhenCovered(close);
@@ -236,14 +263,18 @@ function ThreadAside({
         }
         actions={
           <>
-            {activeThreadId && <AgentWorkHeader threadId={activeThreadId} />}
-            {activeThreadId && conversation.joined && conversation.kind !== "discussion" && (
-              <ThreadFollowAction
-                organizationId={organizationId}
-                conversationId={conversation.id}
-                threadId={activeThreadId}
-              />
-            )}
+            <MobileActivityTarget header="thread" />
+            {activeThreadId &&
+              !thread.root.deletedAt &&
+              !thread.root.settledAt &&
+              conversation.joined &&
+              conversation.kind !== "discussion" && (
+                <ThreadFollowAction
+                  organizationId={organizationId}
+                  conversationId={conversation.id}
+                  threadId={activeThreadId}
+                />
+              )}
             <IconAction label="Close thread" ref={close} onClick={onClose}>
               <X />
             </IconAction>
@@ -255,7 +286,7 @@ function ThreadAside({
           key={activeThreadId}
           conversationId={conversation.id}
           threadId={activeThreadId}
-          contextMessageIds={timeline.map((message) => message.id)}
+          contextMessageIds={messageContextIds(timeline)}
           root={thread.root}
           targetMessage={thread.message}
           canPost={conversation.canPost}

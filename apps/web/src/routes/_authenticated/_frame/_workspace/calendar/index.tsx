@@ -2,16 +2,18 @@ import { googleLinkOutcomes } from "@substrate/contracts/integrations/google-lin
 
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import { calendarSections } from "@/components/calendar/workspace/calendar-sections";
 import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-workspace";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
+import { calendarViewModes } from "@/lib/calendar/events/days";
 import { preferences } from "@/lib/device-preferences";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar/")({
   component: CalendarRoute,
   validateSearch: z.object({
-    section: z.enum(["calendar", "settings"]).optional().catch(undefined),
-    view: z.enum(["agenda", "week", "month"]).optional(),
+    section: z.enum(calendarSections).optional().catch(undefined),
+    view: z.enum(calendarViewModes).optional(),
     date: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -26,7 +28,12 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
     if (search.section !== "settings" && !search.view)
       throw redirect({
         to: "/calendar",
-        search: { ...search, view: preferences.calendarView.read() },
+        search: {
+          ...search,
+          view:
+            preferences.calendarView.read() ??
+            (window.matchMedia("(max-width: 767px)").matches ? "agenda" : "week"),
+        },
         replace: true,
         resetScroll: false,
       });

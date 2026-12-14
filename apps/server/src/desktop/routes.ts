@@ -1,4 +1,4 @@
-import { desktopPath } from "@substrate/contracts/desktop/links";
+import { desktopPath, installerPlatforms } from "@substrate/contracts/desktop/links";
 
 import { htmlPage, setHtmlPageHeaders } from "../shared/html-page";
 import { respond, validationHook } from "../shared/http";
@@ -18,7 +18,7 @@ export function createDesktopRoutes(service: DesktopService) {
       "/download",
       zValidator(
         "query",
-        z.object({ platform: z.enum(["windows", "mac"]).default("windows") }),
+        z.object({ platform: z.enum(installerPlatforms).default("windows") }),
         validationHook,
       ),
       (c) => {

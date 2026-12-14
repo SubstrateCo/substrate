@@ -152,13 +152,14 @@ test("an ordinary member’s connection request waits for an admin, and approval
 });
 
 test("stopping sharing clears a partner’s open messages without a reload", async ({
-  actors,
+  account,
+  partnerAccount,
   client,
 }) => {
-  const c = await conversation(actors.sender, [], [actors.partner]);
+  const c = await conversation(account, [], [partnerAccount]);
   const body = `Remove cached partner content ${c.id}`;
-  await post(actors.sender, "messaging/messages", { conversationId: c.id, body });
-  const [sender, partner] = await Promise.all([client(actors.sender), client(actors.partner)]);
+  await post(account, "messaging/messages", { conversationId: c.id, body });
+  const [sender, partner] = await Promise.all([client(account), client(partnerAccount)]);
   await Promise.all([visit(sender, c.id), visit(partner, c.id)]);
   await expect(partner.page.getByText(body, { exact: true })).toBeVisible();
   await sender.page.getByRole("button", { name: "Conversation actions", exact: true }).click();
@@ -167,7 +168,7 @@ test("stopping sharing clears a partner’s open messages without a reload", asy
   await sharing.getByRole("button", { name: "Stop sharing", exact: true }).click();
   await sender.page
     .getByRole("dialog", {
-      name: `Stop sharing with ${actors.partner.organizationName}?`,
+      name: `Stop sharing with ${partnerAccount.organizationName}?`,
       exact: true,
     })
     .getByRole("button", { name: "Stop sharing", exact: true })
@@ -176,7 +177,7 @@ test("stopping sharing clears a partner’s open messages without a reload", asy
   await expect(partner.page.getByText(body, { exact: true })).toHaveCount(0);
   await expect(conversationButton(partner.page, c.name)).toHaveCount(0);
   const messages = await protocolRequest(partner.page.request).get("/api/v1/messaging/messages", {
-    params: { organizationId: actors.partner.organizationId, conversationId: c.id },
+    params: { organizationId: partnerAccount.organizationId, conversationId: c.id },
   });
   expect(messages.status()).toBe(404);
 });

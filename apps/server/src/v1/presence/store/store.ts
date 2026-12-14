@@ -1,4 +1,8 @@
-import type { PresenceActivity, PresenceState } from "@substrate/contracts/presence";
+import {
+  presenceState,
+  type PresenceActivity,
+  type PresenceState,
+} from "@substrate/contracts/presence";
 import type { PresencePerson, StoredPresencePreferences } from "@substrate/database/trusted";
 
 import { environment } from "../../../environment";
@@ -11,7 +15,7 @@ export const presencePublication = z.union([
     .object({
       type: z.literal("state"),
       userId: z.string(),
-      state: z.enum(["active", "away", "offline"]),
+      state: presenceState,
     })
     .strict(),
   z
@@ -65,7 +69,7 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
       topic,
     ]);
     const [state, accepted] = z
-      .tuple([z.enum(["active", "away", "offline"]), z.boolean()])
+      .tuple([presenceState, z.boolean()])
       .parse(JSON.parse(String(result)));
     if (!accepted && (operation === "open" || operation === "renew"))
       throw new Error("Presence connection lease expired");
@@ -73,6 +77,14 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
   }
   return {
     mutate,
+    /** Private delivery hint only. Presence outages must not block a push. */
+    async desktopActive(userId: string) {
+      if (!client.connected) return false;
+      const until = await client
+        .hget(`${prefix}person:${userId}`, "desktopUntil")
+        .catch(() => null);
+      return Number(until) > Date.now();
+    },
     /**
      * Recomputes the people whose lease, preference freshness or away status ran out. Returns when
      * the next one is due on this server's clock, or undefined when nobody is due.
@@ -90,7 +102,6 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
             await client.send("ZRANGEBYSCORE", [due, "-inf", String(now), "LIMIT", "0", "128"]),
           );
         await Promise.all(people.map((userId) => mutate({ userId }, "read")));
-        // More may be due: sweep again at once.
         if (people.length === 128 && batch === 3) return Date.now();
         if (people.length < 128) break;
       }

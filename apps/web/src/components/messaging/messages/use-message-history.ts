@@ -1,12 +1,13 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { Message } from "@/api/messaging/requests";
 import type { HistoryEdge } from "@/components/messaging/messages/message-history";
 import {
   hasOlder,
   joinHistory,
+  seedHistoryPage,
   withNewer,
   withOlder,
   type HistoryCursor,
@@ -15,6 +16,7 @@ import { useSendingMessage } from "@/queries/messaging/messages/messages";
 import { messagesQueryOptions } from "@/queries/messaging/options";
 
 type HistoryWindow = {
+  sending: boolean;
   target?: string;
   pages: HistoryCursor[];
   /** The window shown until a page of `pages` loads. */
@@ -46,6 +48,7 @@ export function useMessageHistory({
 }) {
   const client = useQueryClient();
   const [current, setWindow] = useState<HistoryWindow>(() => ({
+    sending: false,
     target: aroundMessageId,
     pages: aroundMessageId ? [{ aroundMessageId }] : [],
   }));
@@ -57,7 +60,6 @@ export function useMessageHistory({
     combine: pageQueries,
   });
   const pages: PageQuery[] = loaded.slice(0, current.pages.length);
-  // The joined rows keep their identity until a page changes, so unchanged rows skip rendering.
   const shown = useMemo(
     () =>
       joinHistory(
@@ -66,7 +68,6 @@ export function useMessageHistory({
       ),
     [loaded, current.pages.length, latest.data],
   );
-  // Until the new window loads, keep the previous one in place instead of a loading state.
   const opening: PageQuery[] = current.pages.length ? pages : [latest];
   const previous =
     !shown.rows && current.previous && !opening.some((page) => page.error)
@@ -89,36 +90,34 @@ export function useMessageHistory({
         previous: current.pages,
       };
   }
+  const sending = useSendingMessage(organizationId, conversationId, threadId);
+  if (sending !== current.sending) {
+    next = { ...next, sending };
+    if (sending && !live) next = { ...next, pages: [], previous: current.pages };
+  }
   if (next !== current) setWindow(next);
 
   const move = (pages: HistoryCursor[]) => setWindow({ ...current, pages, previous: undefined });
   const onLatest = () => setWindow({ ...current, pages: [], previous: current.pages });
-  const sending = useSendingMessage(organizationId, conversationId, threadId);
-  const followSend = useEffectEvent(() => {
-    if (!live) onLatest();
-  });
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- A send starts in the mutation cache; the history follows it to the latest page.
-    if (sending) followSend();
-  }, [sending]);
 
   const settled = rows !== undefined && !placeholder;
   const first = opening[0]!;
   const last = pages.at(-1);
   const older = settled
     ? edge(first, hasOlder(current.pages[0], first.data ?? []), () => {
-        if (!first.data) return;
-        if (current.pages.length) return move(withOlder(current.pages, first.data));
-        // The latest page becomes a fixed page that ends at its newest message: reuse its rows.
-        const fixed = withOlder([], first.data);
-        client.setQueryData(options(fixed[1]!).queryKey, first.data);
+        const data = first.data;
+        if (!data) return;
+        if (current.pages.length) return move(withOlder(current.pages, data));
+        const fixed = withOlder([], data);
+        client.setQueryData<Message[]>(options(fixed[1]!).queryKey, (cached) =>
+          seedHistoryPage(data, cached),
+        );
         move(fixed);
       })
     : ended;
   const newer =
     settled && !live && last
-      ? // An empty last page reached the newest message; the latest page joins it.
-        edge(last, !!last.data?.length, () => move(withNewer(current.pages, rows.at(-1))))
+      ? edge(last, !!last.data?.length, () => move(withNewer(current.pages, rows.at(-1))))
       : ended;
 
   const failed = [...pages, ...(live ? [latest] : [])].filter((page) => page.error);

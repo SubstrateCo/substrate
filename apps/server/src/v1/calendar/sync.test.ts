@@ -33,7 +33,6 @@ const setup = Effect.fnUntraced(function* ({
   const clock = yield* Clock.Clock;
   const runs: number[] = [];
   const { db } = recordQueries((query) => {
-    // Each run ends by reading when calendar work is next due.
     if (query.startsWith("SELECT LEAST")) runs.push(clock.currentTimeMillisUnsafe() - start);
     if (
       failRecording &&
@@ -143,7 +142,6 @@ test("a full batch of meetings that cannot be recorded waits for the backstop", 
       yield* TestClock.adjust(5 * minute);
       yield* s.calendarSync.idle;
       yield* TestClock.adjust(5 * minute - 1_000);
-      // One more run shows the batch did not change; then only the backstop runs.
       expect(s.runs).toEqual([0, 1_000, 1_000 + 5 * minute]);
     }),
   );

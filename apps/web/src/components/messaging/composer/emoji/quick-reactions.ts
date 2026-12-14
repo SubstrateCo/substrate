@@ -1,5 +1,7 @@
 import { emojiCategories, type Emoji } from "@substrate/contracts/messaging/emoji";
 
+import { createContext, useContext } from "react";
+
 import { preferences, usePreference } from "@/lib/device-preferences";
 
 const emojiByCharacter = new Map(
@@ -26,23 +28,19 @@ export function rememberEmoji(emoji: string) {
   preferences.recentEmojis.write(next.slice(0, recentLimit));
 }
 
-const quickReactionCount = 3;
-export const defaultQuickReactions = ["😂", "👍", "🙌"] as const;
+const quickReactionLimit = 6;
+export const defaultQuickReactions = preferences.quickReactions.fallback;
 
 export function normalizeQuickReactions(values: string[]): string[] {
-  const picked: string[] = [];
-  for (let slot = 0; slot < quickReactionCount; slot++) {
-    const value = values[slot];
-    if (value && findEmoji(value) && !picked.includes(value)) picked.push(value);
-    else picked.push("");
-  }
-  const spare = defaultQuickReactions.filter((emoji) => !picked.includes(emoji));
-  return picked.map((emoji) => emoji || spare.shift()!);
+  return values
+    .slice(0, quickReactionLimit)
+    .map((emoji, index) => (findEmoji(emoji) && values.indexOf(emoji) === index ? emoji : ""));
 }
 
 export function replaceQuickReaction(current: string[], slot: number, emoji: string): string[] {
   const next = [...current];
   const existing = next.indexOf(emoji);
+  if (!next[slot] && existing !== -1) return next;
   if (existing !== -1) next[existing] = next[slot]!;
   next[slot] = emoji;
   return next;
@@ -50,11 +48,17 @@ export function replaceQuickReaction(current: string[], slot: number, emoji: str
 
 export function setQuickReactions(next: string[]) {
   const valid = normalizeQuickReactions(next);
-  // The defaults are stored as no value, so a later change to the defaults reaches everyone.
-  preferences.quickReactions.write(valid.join() === defaultQuickReactions.join() ? [] : valid);
+  preferences.quickReactions.write(valid);
 }
 
-export function useQuickReactions(): Emoji[] {
+export function useQuickReactionSlots(): (Emoji | undefined)[] {
   const stored = usePreference(preferences.quickReactions);
-  return normalizeQuickReactions(stored).map((emoji) => findEmoji(emoji)!);
+  const normalized = normalizeQuickReactions(stored);
+  return Array.from({ length: quickReactionLimit }, (_, slot) => findEmoji(normalized[slot] ?? ""));
+}
+
+export const QuickReactions = createContext<Emoji[]>([]);
+
+export function useQuickReactions() {
+  return useContext(QuickReactions);
 }

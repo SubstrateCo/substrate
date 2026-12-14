@@ -4,6 +4,7 @@ import { z } from "zod";
 
 export const operatorLookupInput = z.object({ query: z.string().trim().min(1).max(200) });
 export const operatorWorkspaceInput = z.object({ organizationId: z.string().min(1).max(200) });
+export type OperatorBillingAction = "comp" | "uncomp";
 export const operatorCompInput = z
   .object({
     expectedUserId: z.string().trim().min(1).max(200),
@@ -47,7 +48,7 @@ export interface OperatorOrganizationDetail {
   history: {
     id: string;
     operatorEmail: string;
-    action: "comp" | "uncomp";
+    action: OperatorBillingAction;
     reason: string;
     createdAt: string;
   }[];

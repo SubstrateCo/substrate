@@ -9,7 +9,13 @@ import { workspaceInput } from "@substrate/contracts/workspace";
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { LibraryService } from "./library-service";
-import { previewKeepSeconds, privateFileResponse, privateRedirect } from "./private-response";
+import {
+  mediaResponse,
+  playbackRequest,
+  previewKeepSeconds,
+  privateFileResponse,
+  privateRedirect,
+} from "./private-response";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -48,8 +54,11 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
       const input = c.req.valid("json");
       return respond(c, await service.attach(c.var.scope, input.recordId, input.fileRecordId));
     })
-    .get("/content", v("query", recordQuery), scopes.workspace("query"), async (c) =>
-      respond(c, await service.content(c.var.scope, c.req.valid("query").recordId)),
+    .get("/playback", v("query", recordQuery), scopes.workspace("query"), async (c) =>
+      mediaResponse(
+        c,
+        await service.playback(c.var.scope, c.req.valid("query").recordId, playbackRequest(c)),
+      ),
     )
     .get("/download", v("query", recordQuery), scopes.workspace("query"), async (c) => {
       const result = await service.content(c.var.scope, c.req.valid("query").recordId);

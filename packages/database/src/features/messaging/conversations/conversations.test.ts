@@ -257,6 +257,9 @@ test("unnamed DMs and groups have participant display names", async () => {
   expect(await service("bob").listConversations()).toEqual(
     expect.arrayContaining([expect.objectContaining({ id: dm.id, name: "Alice" })]),
   );
+  expect(
+    (await service("alice").listManagedConversations()).find((row) => row.id === group.id),
+  ).toMatchObject({ name: "Alice, Bob, Outsider", memberCount: 3 });
 });
 
 test("disabled actors and unverified callers cannot use messaging", async () => {

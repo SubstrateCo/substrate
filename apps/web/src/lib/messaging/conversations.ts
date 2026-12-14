@@ -3,6 +3,9 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
 import type { listConversations } from "@/api/messaging/requests";
 
+export const conversationOpeningPositions = ["unread", "latest"] as const;
+export type ConversationOpeningPosition = (typeof conversationOpeningPositions)[number];
+
 export type Conversation = Awaited<ReturnType<typeof listConversations>>[number] & {
   unreadCount?: number;
   mentionCount?: number;

@@ -182,7 +182,6 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
           input: error,
           attempt: count,
         }: Schedule.InputMetadata<GoogleError | z.ZodError>) {
-          // Refresh consumes an attempt, but is allowed once even after HTTP retries run out.
           if (error instanceof GoogleReauthRequired && refreshToken) {
             if (refreshed)
               return yield* Effect.fail(
@@ -199,7 +198,15 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
                 if (error instanceof GoogleError) return error;
                 throw error;
               },
-            });
+            }).pipe(
+              Effect.timeoutOrElse({
+                duration: requestTimeoutMs,
+                orElse: () =>
+                  Effect.fail(
+                    new GoogleUnavailable("provider_unreachable", "Google is unreachable."),
+                  ),
+              }),
+            );
             return [undefined, Duration.zero] satisfies [void, Duration.Duration];
           }
           const retry = count - 1;

@@ -28,7 +28,6 @@ import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-dra
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody, PageContent, useMobileSectionActions } from "@/components/layout/page-layout";
-import { SettingsContent } from "@/components/layout/settings-page";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -66,7 +65,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   const newTaskButton = useRef<HTMLButtonElement>(null);
   const creationFocus = useFocusReturn(newTaskButton);
   const openTaskId = taskId ?? null;
-  // The open list has open tasks only; an archived task opens through its own read.
   const opened = useProjectTask(organizationId, projectEntityId, detail, openTaskId);
   if (!detail)
     return <ProjectPaneState state={resource.status} onRetry={() => void project.refetch()} />;
@@ -94,7 +92,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
         workspaceId: organizationId,
         projectId: projectEntityId,
         taskId: id,
-        // An archived task opens over the Archived tab, so closing it returns there.
         tab: tab === "archived" ? tab : undefined,
       }),
       resetScroll: false,
@@ -171,7 +168,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 detail={detail}
                 canEdit={canEdit}
                 selectedId={openTaskId}
-                onSelect={selectTask}
+                onSelect={() => setCreating(null)}
                 onShowArchived={() => selectTab("archived")}
                 onCreate={canEdit ? createTask : undefined}
               />
@@ -181,7 +178,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 detail={detail}
                 canEdit={canEdit}
                 selectedId={openTaskId}
-                onSelect={selectTask}
+                onSelect={() => setCreating(null)}
               />
             </TabsContent>
             <TabsContent value="discussions" className="flex min-h-0 flex-col">
@@ -197,19 +194,28 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               value="settings"
               forceMount
               hidden={tab !== "settings"}
-              className="min-h-0"
+              className="flex min-h-0 flex-col"
             >
-              <PageBody width="reading">
-                <SettingsContent>
-                  {capabilities.canEdit && <ProjectForm project={detail.project} />}
-                  {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
-                  {capabilities.canArchive &&
-                    (detail.project.archivedAt ? (
-                      <ProjectDelete project={detail.project} />
-                    ) : (
-                      <ProjectArchive project={detail.project} />
-                    ))}
-                </SettingsContent>
+              <PageBody
+                width="reading"
+                scroll="content"
+                header={
+                  capabilities.canEdit && (
+                    <div className="@container/content">
+                      <ProjectForm project={detail.project} />
+                    </div>
+                  )
+                }
+                footer={
+                  capabilities.canArchive &&
+                  (detail.project.archivedAt ? (
+                    <ProjectDelete project={detail.project} />
+                  ) : (
+                    <ProjectArchive project={detail.project} />
+                  ))
+                }
+              >
+                {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
               </PageBody>
             </TabsContent>
           </PageBody>
@@ -235,7 +241,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
           opened &&
           opened.state.status !== "ready" && (
             <OpenedTaskState
-              state={opened.state}
+              status={opened.state.status}
               description="This task was removed or you no longer have access. Choose another task."
               onRetry={opened.refetch}
             />

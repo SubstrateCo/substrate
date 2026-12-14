@@ -174,6 +174,20 @@ describe("derived agent status", () => {
 });
 
 describe("agent page header status", () => {
+  test("disabled takes priority over offline, even without a live status", () => {
+    const offline = status({ state: "queued", device: { id: "d", name: "Mac", online: false } });
+    expect(agentHeaderStatus(offline, "dm", false)?.label).toBe("Disabled");
+    expect(agentHeaderStatus(undefined, "dm", false)).toMatchObject({
+      tone: "attention",
+      label: "Disabled",
+    });
+    expect(agentHeaderStatus(offline, "dm", true)).toMatchObject({
+      tone: "attention",
+      label: "Offline",
+    });
+    expect(agentHeaderStatus(undefined, "dm", true)).toBeNull();
+  });
+
   test("idle shows nothing; other states show one short word", () => {
     expect(agentHeaderStatus(status(), "dm")).toBeNull();
     expect(agentHeaderStatus(status({ state: "needs_you" }), "dm")).toMatchObject({
@@ -194,7 +208,7 @@ describe("agent page header status", () => {
         status({ state: "working", device: { id: "d", name: "MacBook", online: false } }),
         "dm",
       )?.label,
-    ).toBe("MacBook is offline");
+    ).toBe("Offline");
   });
 
   test("working names its place only when that place is not this page's conversation", () => {

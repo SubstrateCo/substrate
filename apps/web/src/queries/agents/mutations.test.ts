@@ -1,4 +1,8 @@
-import type { AgentCatalog, AgentConfiguration } from "@substrate/contracts/agents";
+import {
+  defaultExecutionLimits,
+  type AgentCatalog,
+  type AgentConfiguration,
+} from "@substrate/contracts/agents";
 
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
@@ -17,7 +21,9 @@ const agent = (id: string, avatar: string): AgentConfiguration => ({
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar,
 });
 const catalog = (): AgentCatalog => ({

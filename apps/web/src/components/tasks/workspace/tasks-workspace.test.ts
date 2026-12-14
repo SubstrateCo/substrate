@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import { taskNeedsLocation } from "./tasks-workspace";
+import { taskNeedsLocation } from "@/queries/tasks/options";
 import { expect, test } from "bun:test";
 
 test("task links reuse loaded project membership but still locate missing or moved tasks", async () => {

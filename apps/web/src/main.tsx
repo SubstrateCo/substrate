@@ -6,14 +6,17 @@ import { createRoot } from "react-dom/client";
 import { createAppQueryClient } from "./router";
 import { Application } from "@/components/compatibility/application";
 import { DesktopFrame } from "@/components/desktop/desktop-frame";
+import { PhoneOverlay } from "@/components/pwa/phone-overlay";
 import { ScrollbarVisibility } from "@/components/scroll/scrollbar-visibility";
 import { ThemeProvider } from "@/components/theme/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
+import { ThemedToaster } from "@/components/theme/themed-toaster";
+import { OverlayAccessoryProvider } from "@/components/ui/overlay-accessory";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isDesktop } from "@/lib/desktop/auth";
 import { schemaIssueMessage } from "@/lib/forms/validation-messages";
 import { registerServiceWorker } from "@/lib/push/register";
 import { captureInstallPrompt } from "@/lib/pwa/install";
+import { canStageShares, shareDrafts } from "@/lib/sharing/browser-store";
 import { z } from "zod";
 import "./styles.css";
 
@@ -22,9 +25,14 @@ z.config({ customError: schemaIssueMessage });
 if (!isDesktop()) {
   registerServiceWorker();
   captureInstallPrompt();
+  if (canStageShares()) void shareDrafts.prune().catch(() => {});
 }
 
 const queryClient = createAppQueryClient();
+
+function renderPhoneOverlay(draggable: boolean) {
+  return <PhoneOverlay draggable={draggable} />;
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -32,10 +40,12 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider delayDuration={350}>
-          <DesktopFrame>
-            <Application queryClient={queryClient} />
-            <Toaster position="bottom-right" closeButton />
-          </DesktopFrame>
+          <OverlayAccessoryProvider value={renderPhoneOverlay}>
+            <DesktopFrame>
+              <Application queryClient={queryClient} />
+              <ThemedToaster position="bottom-right" closeButton />
+            </DesktopFrame>
+          </OverlayAccessoryProvider>
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>

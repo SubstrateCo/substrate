@@ -23,6 +23,8 @@ const conversation = (id: string, createdAt: string, memberCount = 2): Conversat
   createdAt,
   subject: null,
   canPost: true,
+  archived: false,
+  canArchive: false,
   organizations: [],
   partner: false,
   members: [],
@@ -98,12 +100,29 @@ function fixture(stored: Conversation[], { fail = false } = {}) {
 
 const ids = (rows: Conversation[] | undefined) => rows?.map((row) => row.id);
 
+test("a membership hint cannot put an archived channel back in the active list", async () => {
+  const stored = [conversation("a", "2026-01-01")];
+  const f = fixture(stored);
+  try {
+    await f.loaded();
+    stored[0] = { ...stored[0]!, archived: true, canPost: false };
+    await f.hint("a");
+    await advanceTimersAsync(10);
+    expect(ids(f.list.getCurrentResult().data)).toEqual([]);
+    stored[0] = { ...stored[0]!, archived: false, canPost: true };
+    await f.hint("a");
+    await advanceTimersAsync(10);
+    expect(ids(f.list.getCurrentResult().data)).toEqual(["a"]);
+  } finally {
+    f.close();
+  }
+});
+
 test("a membership change reads only its conversation into the Messages list", async () => {
   const stored = [conversation("a", "2026-01-01"), conversation("c", "2026-01-03")];
   const f = fixture(stored);
   try {
     await f.loaded();
-    // Someone joins b, which the reader now sees; c gains a member; a is no longer visible.
     stored.splice(1, 0, conversation("b", "2026-01-02"));
     stored[2] = conversation("c", "2026-01-03", 3);
     stored.splice(0, 1);

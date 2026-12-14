@@ -5,6 +5,7 @@ import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
 import { PresenceSettings } from "@/components/presence/presence-settings";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
+import { PasswordSettings } from "@/components/settings/profile/password-settings";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { resourceState } from "@/lib/resource-state";
@@ -73,6 +74,7 @@ export function UserProfile() {
                   )}
                 </div>
               </SettingsDetail>
+              <PasswordSettings />
               {organizationId && <PresenceSettings organizationId={organizationId} />}
             </>
           )}

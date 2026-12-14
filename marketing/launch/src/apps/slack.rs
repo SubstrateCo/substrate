@@ -254,8 +254,7 @@ const DAY_H: f32 = 40.0;
 const NEW_H: f32 = 22.0;
 
 fn grow(enter: f32) -> f32 {
-    let p = (enter / 0.6).clamp(0.0, 1.0);
-    1.0 - (1.0 - p).powi(3)
+    kit::smooth(enter, 0.0, 0.9)
 }
 
 fn reveal(enter: f32) -> f32 {
@@ -267,8 +266,8 @@ fn layout(ctx: &FFramesContext<'_, '_>, view: &View) -> Vec<Slot> {
     if view.intro {
         items.push((Item::Intro, INTRO_H, INTRO_H, Vec::new()));
     }
-    if view.day_divider && !view.messages.is_empty() {
-        items.push((Item::Day, DAY_H, DAY_H, Vec::new()));
+    if view.day_divider && let Some(first) = view.messages.first() {
+        items.push((Item::Day, DAY_H * grow(first.enter), DAY_H, Vec::new()));
     }
     for (i, message) in view.messages.iter().enumerate() {
         let g = grow(message.enter);
@@ -632,8 +631,8 @@ fn message_list<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
             Item::Day => {
                 let label_w = kit::tw(ctx, "Today", 11.5, SEMIBOLD);
                 let w = label_w + 34.0;
-                let cy = slot.top + DAY_H / 2.0;
-                Some(fframes::svgr!(<g>
+                let cy = slot.top + slot.height / 2.0;
+                Some(fframes::svgr!(<g opacity={kit::smooth(slot.height, 16.0, DAY_H)}>
                     <rect x={MAIN_X + 16.0} y={cy - 0.5} width={BOX_RIGHT - MAIN_X - 32.0} height="1" fill="#ffffff" fill-opacity="0.1" />
                     <rect x={center_x - w / 2.0} y={cy - 12.0} width={w} height="24" rx="12" fill={MAIN_BG} stroke="#ffffff" stroke-opacity="0.16" stroke-width="1" />
                     <text x={center_x - w / 2.0 + 13.0} y={cy + 4.0} font-size="11.5" font-weight={SEMIBOLD} fill={TEXT}>"Today"</text>

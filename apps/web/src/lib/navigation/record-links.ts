@@ -1,9 +1,9 @@
 import type { ContextTargetType } from "@substrate/contracts/context/input";
-import type { CrmExport } from "@substrate/contracts/crm/input";
+import type { CrmExport, CrmRecordKind } from "@substrate/contracts/crm/input";
 
 import { linkOptions } from "@tanstack/react-router";
 
-import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
+import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 
 export function workLink(organizationId: string, projectEntityId: string, taskEntityId?: string) {
   return linkOptions({
@@ -57,7 +57,7 @@ function recordOverlayLink(organizationId: string, entityId: string) {
     resetScroll: false,
   });
 }
-export type MessageSource = { type: "deal" | "company" | "contact"; entityId: string };
+export type MessageSource = { type: CrmRecordKind; entityId: string };
 
 export function messageLink(
   organizationId: string,
@@ -88,8 +88,10 @@ export function agentLink(
     itemId?: string;
     attentionId?: string;
     messageId?: string;
-    section?: "routines" | "needs-you" | "marketplace";
+    section?: AgentSection;
     routineDraft?: string;
+    routineId?: string;
+    subscriptionId?: string;
   },
 ) {
   const { view, section, ...rest } = target ?? {};

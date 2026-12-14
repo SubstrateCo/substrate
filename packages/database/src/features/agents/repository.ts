@@ -1,7 +1,6 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import {
   agentAvatarCode,
-  agentTriggerKinds,
   type SaveAgentTriggersInput,
   type AgentCatalog,
   type AgentConfiguration,
@@ -24,9 +23,12 @@ import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member, organization } from "../../core/organizations/schema";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
-import { endMovedLeases } from "../agent-work/host/leases/lease";
+import { discardInferredReplies, discardObservations } from "../agent-work/admission/activity";
+import { endMovedLeasesEffect } from "../agent-work/host/leases/lease";
+import { refreshLimitWarnings } from "../agent-work/owner/execution-limits";
 import { cancelAgentRequests } from "../agent-work/requests/decisions";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
+import { failWork, runWorkflow, step } from "../agent-work/workflow";
 import {
   createExternalAssistantRepository,
   endExternalConnection,
@@ -35,10 +37,11 @@ import {
   joinExternalConnection,
   updateExternalConnection,
 } from "../external-assistants/identity/repository";
+import { endAgentParticipations } from "../messaging/conversations/agent-memberships";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
-import { userAgentTriggers } from "./triggers.schema";
-import { and, eq, getTableColumns, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, getTableColumns, isNull, sql, type SQL } from "drizzle-orm";
+import { Effect } from "effect";
 
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
@@ -52,9 +55,11 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
     // (user_agents_kind_check).
     harness: row.harness as HarnessKind,
     enabled: row.enabled,
+    isDefault: row.isDefault,
     disabledApps: row.disabledApps,
     substrateGuide: row.substrateGuide,
     maxConcurrentTurns: row.maxConcurrentTurns,
+    executionLimits: row.executionLimits,
   };
   if (row.model !== null) result.model = row.model;
   if (row.memoryModel !== null) result.memoryModel = row.memoryModel;
@@ -80,10 +85,11 @@ const ownedBy = (owner: AgentOwner, id: string) =>
     isNull(userAgents.deletedAt),
   );
 
-function agentWriteError(error: Error): never {
+export function agentSaveError(error: Error): never {
   return mapPostgresError(error, {
     uniqueConstraint: {
       user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
+      user_agents_default_unique: "Your default agent changed. Try again.",
     },
   });
 }
@@ -108,10 +114,19 @@ export async function writeOwnAgent(
       previousName: sql<string>`old.name`,
       previousEnabled: sql<boolean>`old.enabled`,
       previousAvatar: sql<string>`old.avatar_code`,
+      limitsChanged: sql<boolean>`old.execution_limits is distinct from new.execution_limits`,
     })
-    .catch(agentWriteError);
+    .catch(agentSaveError);
   if (!updated) throw new AccessDeniedError();
-  const { previousName, previousEnabled, previousAvatar, ...row } = updated;
+  const { previousName, previousEnabled, previousAvatar, limitsChanged, ...row } = updated;
+  if (limitsChanged) {
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(row.userId),
+      domain: "agent-work",
+      workOrganizationId: row.organizationId,
+    });
+    await refreshLimitWarnings(db, row.id);
+  }
   const shown =
     previousName !== row.name ||
     previousEnabled !== row.enabled ||
@@ -154,7 +169,7 @@ export async function insertOwnAgent(
       avatarCode: generateAvatarCode(id),
     })
     .returning()
-    .catch(agentWriteError);
+    .catch(agentSaveError);
   await createActor(tx, { organizationId: owner.organizationId, type: "agent", userAgentId: id });
   effectsFor(tx).track({
     event: "agent_created",
@@ -173,7 +188,11 @@ export async function insertOwnAgent(
  * messages it wrote keep their author. In the caller's transaction.
  */
 export async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: string) {
-  const { row } = await writeOwnAgent(tx, owner, id, { deletedAt: new Date(), enabled: false });
+  const { row } = await writeOwnAgent(tx, owner, id, {
+    deletedAt: new Date(),
+    enabled: false,
+    isDefault: false,
+  });
   effectsFor(tx).track({
     event: "agent_deleted",
     id: row.id,
@@ -190,6 +209,7 @@ export async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id
     organizationId: row.organizationId,
   });
   await deleteAgentDirectMessages(tx, owner.userId, row.id);
+  await endAgentParticipations(tx, row.id);
   return row;
 }
 
@@ -235,7 +255,12 @@ export function createAgentRepository(
         .select({
           agent: userAgents,
           organizationName: organization.name,
-          device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
+          device: {
+            id: desktopDevices.id,
+            name: desktopDevices.name,
+            online: deviceOnline,
+            backgroundPaused: desktopDevices.backgroundPaused,
+          },
           ...externalConnectionColumns,
         })
         .from(userAgents)
@@ -252,7 +277,8 @@ export function createAgentRepository(
   }
   type AgentRow = Awaited<ReturnType<typeof selectAgents>>[number];
   function view(row: AgentRow): AgentView {
-    if (row.agent.kind === "harness" || !row.connection) return configuration(row.agent);
+    if (row.agent.kind === "harness") return configuration(row.agent);
+    if (!row.connection) throw new AccessDeniedError();
     return externalAgentView(
       row.agent,
       row.connection,
@@ -271,28 +297,99 @@ export function createAgentRepository(
   async function currentDevice() {
     return installationId ? findDevice(db, userId, installationId) : null;
   }
-  // External agents have their own settings, with their connection (external-assistants).
-  const ownAgent = (id: string) =>
-    and(
-      eq(userAgents.id, id),
-      eq(userAgents.userId, userId),
-      isNull(userAgents.deletedAt),
-      harnessAgent,
-    );
-  async function updateOwnAgent(id: string, values: Partial<typeof userAgents.$inferInsert>) {
-    await writeOwnAgent(db, harnessOwner, id, values);
-    await changed(db, false);
-    return null;
+  async function targetDevice(deviceId?: string) {
+    if (!deviceId) return currentDevice();
+    const [device] = await db
+      .select({ id: desktopDevices.id })
+      .from(desktopDevices)
+      .where(and(eq(desktopDevices.userId, userId), eq(desktopDevices.id, deviceId)));
+    if (!device) throw new AccessDeniedError();
+    return device;
   }
-  /** A harness agent on the calling desktop, created with its actor by `insertOwnAgent`. */
-  async function createAgent(
-    values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
+  async function clearDefault(tx: DatabaseExecutor) {
+    await tx
+      .update(userAgents)
+      .set({ isDefault: false })
+      .where(and(eq(userAgents.userId, userId), harnessAgent, eq(userAgents.isDefault, true)));
+  }
+  const updateOwnAgent = Effect.fn("updateOwnAgent")(function* (
+    id: string,
+    values: Partial<typeof userAgents.$inferInsert>,
   ) {
-    const workspace = { userId, organizationId: activeOrganization() };
-    const homeDeviceId = (await currentDevice())?.id ?? null;
-    return db.transaction((tx) => insertOwnAgent(tx, workspace, { ...values, homeDeviceId }));
-  }
+    yield* step(() => writeOwnAgent(db, harnessOwner, id, values));
+    yield* step(() => changed(db, false));
+    return null;
+  });
+  const setHomeDevice = Effect.fn("setHomeDevice")(function* (id: string, deviceId?: string) {
+    const device = yield* step(() => targetDevice(deviceId));
+    if (!device)
+      return yield* failWork(
+        new ValidationError("Open Substrate on the desktop that should run it."),
+      );
+    yield* updateOwnAgent(id, { homeDeviceId: device.id });
+    yield* endMovedLeasesEffect(db, id, device.id);
+    return null;
+  });
+  const saveTriggers = Effect.fn("saveTriggers")(function* (input: SaveAgentTriggersInput) {
+    if ("proactiveEnabled" in input) {
+      yield* updateOwnAgent(input.agentId, { proactiveEnabled: input.proactiveEnabled });
+      if (!input.proactiveEnabled) yield* step(() => discardInferredReplies(db, input.agentId));
+      return null;
+    }
+    const [device] = yield* step(() =>
+      db
+        .update(desktopDevices)
+        .set({ backgroundPaused: input.backgroundPaused })
+        .where(
+          and(
+            eq(desktopDevices.id, input.deviceId),
+            eq(desktopDevices.userId, userId),
+            exists(
+              db
+                .select({ id: userAgents.id })
+                .from(userAgents)
+                .where(
+                  and(
+                    ownedBy(harnessOwner, input.agentId),
+                    eq(userAgents.homeDeviceId, input.deviceId),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .returning({ id: desktopDevices.id }),
+    );
+    if (!device) return yield* failWork(new AccessDeniedError());
+    if (input.backgroundPaused)
+      yield* step(() =>
+        discardObservations(
+          db,
+          and(eq(userAgents.userId, userId), eq(userAgents.homeDeviceId, device.id)),
+        ),
+      );
+    yield* step(() => changed(db, false));
+    return null;
+  });
   return {
+    async listDevices() {
+      const rows = await db
+        .select({
+          id: desktopDevices.id,
+          name: desktopDevices.name,
+          platform: desktopDevices.platform,
+          lastSeenAt: desktopDevices.lastSeenAt,
+          online: deviceOnline,
+          backgroundPaused: desktopDevices.backgroundPaused,
+          installationId: desktopDevices.installationId,
+        })
+        .from(desktopDevices)
+        .where(eq(desktopDevices.userId, userId))
+        .orderBy(desc(desktopDevices.lastSeenAt), desktopDevices.id);
+      return rows.map(({ installationId: key, ...device }) => ({
+        ...device,
+        current: key === installationId,
+      }));
+    },
     /**
      * The owner's agents of both kinds, in the active workspace or in all. Run settings are a
      * harness agent's only. The server adds its own URL (`AgentCatalog.serverUrl`).
@@ -304,13 +401,6 @@ export function createAgentRepository(
       // IDs are UUIDv7: this is creation order.
       const rows = await selectAgents(db, inWorkspace).orderBy(userAgents.id);
       const harnessRows = rows.filter((row) => row.agent.kind === "harness");
-      const ids = harnessRows.map((row) => row.agent.id);
-      const overrides = ids.length
-        ? await db
-            .select()
-            .from(userAgentTriggers)
-            .where(inArray(userAgentTriggers.userAgentId, ids))
-        : [];
       const current = await currentDevice();
       const organizations = new Map(
         rows.map((row) => [row.agent.organizationId, row.organizationName]),
@@ -321,62 +411,48 @@ export function createAgentRepository(
         runSettings: harnessRows.map(({ agent, device }) => ({
           agentId: agent.id,
           homeDevice: device?.id ? { ...device, current: device.id === current?.id } : null,
-          triggers: agentTriggerKinds.map((kind) => {
-            const row = overrides.find(
-              (override) => override.userAgentId === agent.id && override.kind === kind,
-            );
-            return { kind, enabled: row?.enabled ?? true };
-          }),
+          proactiveEnabled: agent.proactiveEnabled,
         })),
       };
     },
     /** A new harness agent of the active workspace. `updateAgent` changes it later. */
-    async saveAgent(input: SaveAgentValues): Promise<AgentConfiguration> {
-      const row = await createAgent({
-        name: input.name.trim(),
-        instructions: input.instructions,
-        harness: input.harness,
-        model: input.model ?? null,
-        memoryModel: input.memoryModel ?? null,
-        maxConcurrentTurns: input.maxConcurrentTurns,
-        enabled: input.enabled,
-        disabledApps: input.disabledApps,
-        substrateGuide: input.substrateGuide,
+    async saveAgent(
+      input: SaveAgentValues,
+      creation?: { proactiveEnabled: boolean },
+    ): Promise<AgentConfiguration> {
+      const workspace = { userId, organizationId: activeOrganization() };
+      const homeDeviceId = (await targetDevice(input.homeDeviceId))?.id ?? null;
+      const row = await db.transaction(async (tx) => {
+        if (input.isDefault) await clearDefault(tx);
+        return insertOwnAgent(tx, workspace, {
+          name: input.name,
+          instructions: input.instructions,
+          harness: input.harness,
+          model: input.model ?? null,
+          memoryModel: input.memoryModel ?? null,
+          maxConcurrentTurns: input.maxConcurrentTurns,
+          executionLimits: input.executionLimits,
+          enabled: input.enabled,
+          isDefault: input.isDefault,
+          disabledApps: input.disabledApps,
+          substrateGuide: input.substrateGuide,
+          proactiveEnabled: creation?.proactiveEnabled,
+          homeDeviceId,
+        });
       });
       if (row.enabled) effectsFor(db).routinesChanged();
       await changed(db);
       return configuration(row);
     },
     /**
-     * Moves the agent to the calling desktop. Its folder on the old device is not copied, and
-     * its live turns there end now, so that their work resumes here.
+     * Moves the agent to the selected desktop. Its folder stays on the old device and
+     * its live turns there end now.
      */
-    async setHomeDevice(id: string): Promise<null> {
-      const device = await currentDevice();
-      if (!device) throw new ValidationError("Open Substrate on the desktop that should run it.");
-      await updateOwnAgent(id, { homeDeviceId: device.id });
-      await endMovedLeases(db, id, device.id);
-      return null;
+    setHomeDevice(id: string, deviceId?: string): Promise<null> {
+      return runWorkflow(setHomeDevice(id, deviceId));
     },
-    async saveTriggers(input: SaveAgentTriggersInput): Promise<null> {
-      return db.transaction(async (tx) => {
-        const [agent] = await tx
-          .select({ id: userAgents.id })
-          .from(userAgents)
-          .where(ownAgent(input.agentId));
-        if (!agent) throw new AccessDeniedError();
-        const triggers = [...new Map(input.triggers.map((trigger) => [trigger.kind, trigger]))];
-        if (triggers.length)
-          await tx
-            .insert(userAgentTriggers)
-            .values(triggers.map(([, trigger]) => ({ userAgentId: agent.id, ...trigger })))
-            .onConflictDoUpdate({
-              target: [userAgentTriggers.userAgentId, userAgentTriggers.kind],
-              set: { enabled: sql`excluded.enabled`, updatedAt: new Date() },
-            });
-        if (triggers.length) await changed(tx, false);
-        return null;
-      });
+    saveTriggers(input: SaveAgentTriggersInput): Promise<null> {
+      return runWorkflow(saveTriggers(input));
     },
     /**
      * Connects another provider's assistant as an external agent of the active workspace: the agent
@@ -403,6 +479,9 @@ export function createAgentRepository(
       }
       const harnessValues: Partial<typeof userAgents.$inferInsert> = {};
       if (input.harness !== undefined) harnessValues.harness = input.harness;
+      if (input.isDefault !== undefined) harnessValues.isDefault = input.isDefault;
+      if (input.executionLimits !== undefined)
+        harnessValues.executionLimits = input.executionLimits;
       if (input.model !== undefined) harnessValues.model = input.model;
       if (input.memoryModel !== undefined) harnessValues.memoryModel = input.memoryModel;
       if (input.maxConcurrentTurns !== undefined)
@@ -420,7 +499,12 @@ export function createAgentRepository(
       let shown = false;
       let kind: AgentKind;
       if (Object.keys(write).length) {
-        const written = await writeOwnAgent(db, owner, input.id, write);
+        const written = input.isDefault
+          ? await db.transaction(async (tx) => {
+              await clearDefault(tx);
+              return writeOwnAgent(tx, owner, input.id, write);
+            })
+          : await writeOwnAgent(db, owner, input.id, write);
         ({ shown } = written);
         kind = written.row.kind;
       } else kind = (await read(db, input.id)).kind;

@@ -1,0 +1,1 @@
+ALTER TABLE "agent_subscriptions" ADD COLUMN "stop_on_completion" boolean DEFAULT false NOT NULL;

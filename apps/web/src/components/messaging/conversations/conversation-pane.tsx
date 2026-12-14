@@ -26,19 +26,14 @@ import {
 } from "./conversation-source";
 import {
   ConversationHeader,
+  ConversationPeopleSheets,
   MembersButton,
-  MembersSheet,
-  OrganizationsSheet,
   type HeaderMember,
 } from "./header/conversation-header";
 import { AddMembersDialog } from "./members/add-members-dialog";
 import { RemoveMemberDialog } from "./members/remove-member-action";
-import {
-  AgentWorkMessages,
-  AgentWorkNotice,
-} from "@/components/agent-work/conversation/agent-work-slot";
+import { AgentWorkMessages } from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
-import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -65,10 +60,10 @@ import {
 import { messageThreadId } from "@/lib/messaging/message-navigation";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { messageLocationOptions, messageTargetOptions } from "@/queries/context/links";
-import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
+import { messageLocationOptions } from "@/queries/context/links";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
+import { useConversationTarget } from "@/queries/messaging/use-conversation-target";
 import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
 
 export function ConversationPane({
@@ -111,9 +106,8 @@ export function ConversationPane({
   };
   const { join } = useConversationManagement(organizationId);
   const { subject } = conversation;
-  const target = useQuery(messageTargetOptions(organizationId, conversation.id, messageId));
+  const target = useConversationTarget(organizationId, conversation.id, messageId);
   const threadMessageId = messageThreadId(messageId, messageView, target.data);
-  // A link names the channel a thread was in when the link was copied. Find where it is now.
   const location = useQuery(
     messageLocationOptions(organizationId, target.error ? messageId : undefined),
   );
@@ -124,7 +118,6 @@ export function ConversationPane({
     location.data?.conversationId !== conversation.id
       ? location.data?.conversationId
       : undefined;
-  // A redirect must not restart when query results or router state re-render the pane.
   useEffect(() => {
     if (relocatedConversationId && messageId) {
       const link = messageLink(organizationId, relocatedConversationId, messageId);
@@ -141,35 +134,40 @@ export function ConversationPane({
   const addingMembers = dialog.value?.kind === "addMembers";
   const wide = useMediaQuery("(min-width: 768px)");
   const [panel, setPanel] = useState<"members" | "organizations" | "links">();
-  const { messages, history } = useMessageHistory({
-    organizationId,
-    conversationId: conversation.id,
-    aroundMessageId: target.data?.root.id,
-  });
-  const timeline = messages.data ?? [];
   const opening = useOpeningUnread(
     organizationId,
     conversation.id,
     messageId && !turnId ? target.data?.root.id : undefined,
   );
+  const openingPosition = usePreference(preferences.conversationOpening);
+  const { messages, history } = useMessageHistory({
+    organizationId,
+    conversationId: conversation.id,
+    aroundMessageId:
+      target.data?.root.id ??
+      (!messageId && openingPosition === "unread" ? (opening.messageId ?? undefined) : undefined),
+  });
+  const timeline = messages.data ?? [];
+  const positionReady =
+    opening.ready && !messages.isPlaceholderData && (!messageId || !!target.data);
   const [latestVisibleIn, setLatestVisibleIn] = useState<string>();
   const canMarkRead =
-    opening.ready &&
-    latestVisibleIn === conversation.id &&
-    !messages.error &&
-    !messages.isPlaceholderData &&
-    !history.hasPrevious;
+    positionReady && latestVisibleIn === conversation.id && !messages.error && !history.hasPrevious;
   useConversationRead(
     organizationId,
     conversation.id,
     canMarkRead ? timeline.at(-1)?.id : undefined,
   );
-  const openingPosition = usePreference(preferences.conversationOpening);
   const resource = resourceState(messages);
   const unavailable = resource.status === "unavailable";
+  const blocked = unavailable || resource.status === "error";
+  const view = subject ? "discussion" : "open";
   const title = unavailable ? "Conversation unavailable" : conversationName(conversation);
   const agentMembers = conversation.members.filter((member) => member.type === "agent");
-  const members = useConversationMembers(organizationId, conversation);
+  const channel =
+    conversation.kind === "channel"
+      ? { organizationId, conversationId: conversation.id, count: conversation.memberCount }
+      : undefined;
   const memberRemoval = (member: HeaderMember) =>
     canRemoveMember(conversation, userId, member)
       ? {
@@ -188,26 +186,29 @@ export function ConversationPane({
       <UserPlus />
     </IconAction>
   );
-  const headerMembers = members ?? agentMembers;
+  const headerMembers = conversation.members;
+  const count = channel?.count ?? headerMembers.length;
+  const people = {
+    channel,
+    members: headerMembers,
+    organizations: conversation.organizations,
+    memberRemoval,
+  };
   const canAddMembers = conversation.canManage || canManageOwnAgents(conversation);
+  const direct = conversation.kind === "dm" || conversation.kind === "agent_dm";
   // Below md the conversation header keeps only the call and the More menu, so the name has room.
   const compact = !wide && !subject;
   const onLinkMessage = (id: string) => navigateConversation({ messageId: id });
   const menuItems = (
     <>
-      {compact &&
-        headerMembers.length > 0 &&
-        conversation.kind !== "dm" &&
-        conversation.kind !== "agent_dm" && (
-          <DropdownMenuItem onSelect={() => setPanel("members")}>
-            <Users />
-            Members{" "}
-            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {headerMembers.length}
-            </span>
-          </DropdownMenuItem>
-        )}
-      {compact && canAddMembers && ["dm", "agent_dm"].includes(conversation.kind) && (
+      {compact && count > 0 && !direct && (
+        <DropdownMenuItem onSelect={() => setPanel("members")}>
+          <Users />
+          Members{" "}
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>
+        </DropdownMenuItem>
+      )}
+      {compact && canAddMembers && direct && (
         <DropdownMenuItem onSelect={() => dialog.open({ kind: "addMembers" })}>
           <UserPlus />
           Add people and agents
@@ -231,12 +232,10 @@ export function ConversationPane({
       {conversation.joined && ["channel", "dm", "group"].includes(conversation.kind) && (
         <ChannelMeetingAction organizationId={organizationId} conversation={conversation} />
       )}
-      <MembersSheet
-        open={panel === "members"}
+      <ConversationPeopleSheets
+        {...people}
+        panel={panel}
         onOpenChange={closePanel}
-        members={headerMembers}
-        organizations={conversation.organizations}
-        memberRemoval={memberRemoval}
         onInvite={
           canAddMembers
             ? () => {
@@ -245,12 +244,6 @@ export function ConversationPane({
               }
             : undefined
         }
-      />
-      <OrganizationsSheet
-        open={panel === "organizations"}
-        onOpenChange={closePanel}
-        organizations={conversation.organizations}
-        members={headerMembers}
       />
       <ConversationLinksSheet
         conversationId={conversation.id}
@@ -267,9 +260,66 @@ export function ConversationPane({
       )}
     </>
   );
+  let paneHeader = header;
+  if (header === undefined) {
+    const heading = { title, viewerId: userId, visibility: unavailable ? undefined : conversation };
+    if (blocked) paneHeader = <ConversationHeader {...heading} />;
+    else if (subject)
+      paneHeader = (
+        <>
+          <PageHeader
+            variant="pane"
+            title={<DiscussionSubjectLink subject={subject} />}
+            icon={<DiscussionSubjectIcon subject={subject} />}
+            actions={
+              <>
+                {agentMembers.length > 0 && <MembersButton {...people} members={agentMembers} />}
+                {canManageOwnAgents(conversation) && addMembers}
+                {actions}
+              </>
+            }
+          />
+          <DiscussionOrigin subject={subject} />
+        </>
+      );
+    else
+      paneHeader = (
+        <>
+          <ConversationHeader
+            {...heading}
+            {...people}
+            addMembers={canAddMembers && addMembers}
+            onInvite={
+              canAddMembers ? (trigger) => dialog.open({ kind: "addMembers" }, trigger) : undefined
+            }
+            actions={actions}
+          />
+          {source && <ConversationSource source={source} />}
+        </>
+      );
+  }
   const composer = (
     <>
-      <AgentWorkNotice threadId={null} />
+      {!subject && canJoin(conversation) && (
+        <InlineNotice
+          icon={Hash}
+          className="mx-3 mb-1 w-auto"
+          error={
+            join.error && actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
+          }
+          action={
+            <PendingButton
+              size="sm"
+              pending={join.isPending}
+              onClick={() => join.mutate(conversation.id)}
+            >
+              Join channel
+            </PendingButton>
+          }
+        >
+          You’re not in this channel. Join it, or post a message, to add it to your sidebar.
+        </InlineNotice>
+      )}
       {conversation.canPost ? (
         <Composer
           conversationId={conversation.id}
@@ -277,7 +327,9 @@ export function ConversationPane({
         />
       ) : (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          Can view this discussion. Comment access is required to send messages.
+          {conversation.archived
+            ? "Archived. Existing calls and agent work can finish. New activity is disabled."
+            : "Can view this discussion. Comment access is required to send messages."}
         </p>
       )}
     </>
@@ -287,7 +339,20 @@ export function ConversationPane({
   else if (conversation.kind === "channel")
     emptyTitle = `Welcome to ${conversationLabel({ kind: "channel", private: conversation.private, name: title })}`;
   let messageContent: ReactNode;
-  if (target.error)
+  if (blocked)
+    messageContent = (
+      <PaneState
+        label={unavailable ? title : "Couldn’t load messages"}
+        description={
+          unavailable ? "This conversation was removed or you no longer have access." : undefined
+        }
+        error={messages.error}
+        onRetry={unavailable ? undefined : () => messages.refetch()}
+      />
+    );
+  else if (resource.status === "loading")
+    messageContent = <MessageLoading label="Loading messages" />;
+  else if (target.error)
     messageContent = (
       <ErrorState
         variant="compact"
@@ -301,7 +366,7 @@ export function ConversationPane({
         key={conversation.id}
         firstUnreadMessageId={opening.messageId}
         unreadReplies={opening.unreadReplies}
-        positionReady={opening.ready}
+        positionReady={positionReady}
         onLatestVisibleChange={(visible: boolean) =>
           setLatestVisibleIn(visible ? conversation.id : undefined)
         }
@@ -327,7 +392,7 @@ export function ConversationPane({
         older={history.older}
         newer={history.newer}
         footer={<JumpToLatest {...history} />}
-        onThread={(id) => navigateConversation({ messageId: id })}
+        onThread={onLinkMessage}
       />
     );
   return (
@@ -339,108 +404,19 @@ export function ConversationPane({
         messageIds={new Set(timeline.map((message) => message.id))}
         threadId={null}
       >
-        {resource.status === "error" || unavailable ? (
-          <ConversationPaneLayout
-            key="blocked"
-            title={title}
-            header={header}
-            defaultHeader={
-              <ConversationHeader
-                title={title}
-                visibility={unavailable ? undefined : conversation}
-                viewerId={userId}
-              />
-            }
+        <PageLayout key={blocked ? "blocked" : view} id="conversation" aria-label="Conversation">
+          <PageContent
+            variant="pane"
+            scroll="content"
+            role="region"
+            aria-label={title}
+            header={paneHeader}
+            footer={blocked ? undefined : composer}
           >
-            <PaneState
-              label={unavailable ? "Conversation unavailable" : "Couldn’t load messages"}
-              description={
-                unavailable
-                  ? "This conversation was removed or you no longer have access."
-                  : undefined
-              }
-              error={messages.error}
-              onRetry={unavailable ? undefined : () => messages.refetch()}
-            />
-          </ConversationPaneLayout>
-        ) : (
-          <ConversationPaneLayout
-            key={subject ? "discussion" : "open"}
-            title={title}
-            header={header}
-            defaultHeader={
-              subject ? (
-                <>
-                  <PageHeader
-                    variant="pane"
-                    title={<DiscussionSubjectLink subject={subject} />}
-                    icon={<DiscussionSubjectIcon subject={subject} />}
-                    actions={
-                      <>
-                        <AgentWorkHeader threadId={null} />
-                        {agentMembers.length > 0 && (
-                          <MembersButton
-                            members={agentMembers}
-                            organizations={conversation.organizations}
-                            memberRemoval={memberRemoval}
-                          />
-                        )}
-                        {canManageOwnAgents(conversation) && addMembers}
-                        {actions}
-                      </>
-                    }
-                  />
-                  <DiscussionOrigin subject={subject} />
-                </>
-              ) : (
-                <>
-                  <ConversationHeader
-                    title={title}
-                    visibility={conversation}
-                    viewerId={userId}
-                    members={headerMembers}
-                    memberRemoval={memberRemoval}
-                    organizations={conversation.organizations}
-                    addMembers={canAddMembers && addMembers}
-                    onInvite={
-                      canAddMembers
-                        ? (trigger) => dialog.open({ kind: "addMembers" }, trigger)
-                        : undefined
-                    }
-                    actions={actions}
-                  />
-                  {source && <ConversationSource source={source} />}
-                </>
-              )
-            }
-            composer={
-              <>
-                {!subject && canJoin(conversation) && (
-                  <InlineNotice
-                    icon={Hash}
-                    className="mx-3 mb-1 w-auto"
-                    error={
-                      join.error &&
-                      actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
-                    }
-                    action={
-                      <PendingButton
-                        size="sm"
-                        pending={join.isPending}
-                        onClick={() => join.mutate(conversation.id)}
-                      >
-                        Join channel
-                      </PendingButton>
-                    }
-                  >
-                    You’re not in this channel. Join it, or post a message, to add it to your
-                    sidebar.
-                  </InlineNotice>
-                )}
-                {composer}
-              </>
-            }
-            thread={
+            {messageContent}
+          </PageContent>
+          {!blocked && (
+            <>
               <ConversationAside
                 conversation={conversation}
                 messageId={threadMessageId}
@@ -450,23 +426,15 @@ export function ConversationPane({
                 onTranscriptClose={() => dismiss({ turnId: undefined })}
                 onThreadClose={() => dismiss({ messageId: undefined, turnId: undefined })}
               />
-            }
-            sheet={
               <ConversationRecordSheet
                 conversation={conversation}
                 source={source}
                 open={sheet}
                 onClose={() => dismiss({ sheet: undefined })}
               />
-            }
-          >
-            {resource.status === "loading" ? (
-              <MessageLoading label="Loading messages" />
-            ) : (
-              messageContent
-            )}
-          </ConversationPaneLayout>
-        )}
+            </>
+          )}
+        </PageLayout>
         {addingMembers && (
           <AddMembersDialog
             conversation={conversation}
@@ -484,40 +452,5 @@ export function ConversationPane({
         )}
       </AgentWorkMessages>
     </ConversationAgentWork>
-  );
-}
-
-function ConversationPaneLayout({
-  title,
-  header,
-  defaultHeader,
-  composer,
-  thread,
-  sheet,
-  children,
-}: {
-  title: string;
-  header: ReactNode | undefined;
-  defaultHeader: ReactNode;
-  composer?: ReactNode;
-  thread?: ReactNode;
-  sheet?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <PageLayout id="conversation" aria-label="Conversation">
-      <PageContent
-        variant="pane"
-        scroll="content"
-        role="region"
-        aria-label={title}
-        header={header === undefined ? defaultHeader : header}
-        footer={composer}
-      >
-        {children}
-      </PageContent>
-      {thread}
-      {sheet}
-    </PageLayout>
   );
 }

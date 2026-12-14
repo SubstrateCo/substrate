@@ -7,7 +7,28 @@ import { unreadCountsOptions } from "../unread/read-state";
 import { invalidateChangedMessage } from "./mutations";
 import type { unreadCounts } from "@/api/messaging/read-state";
 import type { Message } from "@/api/messaging/requests";
-import { expect, test } from "bun:test";
+import { expect, test, vi } from "bun:test";
+
+test("a cached edit finds its history and marks matching label batches in two cache passes", async () => {
+  const client = new QueryClient();
+  const history = queryKeys.messages("org", "conversation");
+  const labels = queryKeys.recordLabels("org", ["other", "root"]);
+  const unrelated = queryKeys.recordLabels("org", ["other"]);
+  client.setQueryData(history, [{ id: "root", threadId: null }]);
+  client.setQueryData(labels, []);
+  client.setQueryData(unrelated, []);
+  const scans = vi.spyOn(client.getQueryCache(), "getAll");
+  try {
+    await invalidateChangedMessage(client, "org", "conversation", "root", "edits");
+    expect(client.getQueryState(history)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(labels)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(unrelated)?.isInvalidated).toBe(false);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
+  } finally {
+    scans.mockRestore();
+    client.clear();
+  }
+});
 
 test("local message changes refresh their conversation and references, not other histories or profiles", async () => {
   const client = new QueryClient();

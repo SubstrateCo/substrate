@@ -5,7 +5,10 @@ storybook-static/
 prototypes/
 prototype/
 coverage/
+research_notes/
+reports/
 /docs/*
+!/docs/agent-attention.md
 .tanstack/
 .runtime/
 playwright-report/

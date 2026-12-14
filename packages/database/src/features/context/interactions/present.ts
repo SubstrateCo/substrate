@@ -1,5 +1,3 @@
-import type { ActivityActor } from "@substrate/contracts/activity";
-
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
@@ -10,7 +8,7 @@ import { crmActorView, joinCrmActorPerson } from "../../crm/activity/actor-views
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 async function authorViews(context: RepositoryContext, ids: string[]) {
-  const views = new Map<string, Pick<ActivityActor, "type" | "displayName" | "avatar">>();
+  const views = new Map<string, ReturnType<typeof crmActorView>>();
   const deletable = new Set<string>();
   if (!ids.length) return { views, deletable };
   const rows = await joinCrmActorPerson(

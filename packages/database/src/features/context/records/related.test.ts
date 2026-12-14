@@ -1,6 +1,8 @@
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
+import { messagingMessages } from "../../messaging/schema";
 import { expect, test } from "bun:test";
+import { inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -21,6 +23,10 @@ test("a project lists a message once: its task discussion wins over its referenc
     `@[task:${drafting.entityId}] and @[task:${review.entityId}]`,
   );
   await f.context().attach(inChannel.id, project.entityId);
+  await f.db
+    .update(messagingMessages)
+    .set({ createdAt: new Date("2026-12-01T00:00:00.123Z") })
+    .where(inArray(messagingMessages.id, [inDiscussion.id, inChannel.id]));
 
   const expected = relations([
     { messageId: inDiscussion.id, purpose: "discussion" },
@@ -40,6 +46,9 @@ test("a project lists a message once: its task discussion wins over its referenc
   ).messages!;
   expect(second.nextCursor).toBeNull();
   expect(relations([...first.items, ...second.items])).toEqual(expected);
+  const ordered = [inDiscussion.id, inChannel.id].toSorted((a, b) => b.localeCompare(a));
+  expect(first.items.map((item) => item.messageId)).toEqual(ordered.slice(0, 1));
+  expect(second.items.map((item) => item.messageId)).toEqual(ordered.slice(1));
 });
 
 test("a task lists a reference from another task's discussion, and its own discussion message once", async () => {
@@ -60,4 +69,9 @@ test("a task lists a reference from another task's discussion, and its own discu
   expect(relations((await f.context().related(drafting.entityId)).messages!.items)).toEqual([
     [message.id, "discussion"],
   ]);
+  await repos.tasks.update(drafting.entityId, { title: "Renamed draft" });
+  expect((await f.context().related(review.entityId)).messages!.items[0]).toMatchObject({
+    conversationName: "Renamed draft",
+    discussionType: "task",
+  });
 });

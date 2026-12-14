@@ -8,6 +8,7 @@ import { signInWithRequest } from "@/lib/auth/oauth-query";
 import { isDesktop } from "@/lib/desktop/auth";
 import type { ElectronAuthorization } from "@/lib/desktop/authorization-query";
 import { disablePush } from "@/lib/push/browser";
+import { clearIncomingShares } from "@/lib/sharing/browser-store";
 import { z } from "zod";
 
 /** The OAuth provider's answer to a sign-in that carried its signed request: where to go next. */
@@ -109,6 +110,7 @@ export function useSignOut() {
         client,
         async () => {
           if (desktop) return window.signOut!();
+          await clearIncomingShares();
           // The next account in this browser must turn push on itself.
           await disablePush().catch(() => {});
           const result = await authClient.signOut();

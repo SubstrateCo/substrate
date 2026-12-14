@@ -1,4 +1,6 @@
 import type { McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type { MessageAuthorKind } from "@substrate/contracts/messaging/input";
+import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -12,8 +14,8 @@ type Settler = {
   settledAt: Date | null;
   settlerId: string | null;
   settlerName: string | null;
-  settlerType: "human" | "agent" | null;
-  settlerKind: "owner" | "member" | "agent";
+  settlerType: ActorType | null;
+  settlerKind: MessageAuthorKind;
 };
 
 /** The settled state of a row selected with `settlerSelection`: null while open. */
@@ -29,7 +31,7 @@ export function settledOf(row: Settler): McpOutput<"settle_thread">["settled"] {
 export async function settleThread(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  agent: { entityId: string; type: "human" | "agent" },
+  agent: { entityId: string; type: ActorType },
   input: { messageId: string; settled: boolean },
 ): Promise<McpOutput<"settle_thread">> {
   const { messageId, conversationId } = await setMessageSettled(ctx, identity, agent, {

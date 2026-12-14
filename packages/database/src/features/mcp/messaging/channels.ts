@@ -39,12 +39,15 @@ export async function createChannel(
     userId: identity.userId,
     organizationId: identity.organizationId,
   });
-  const channel = await messaging.createConversation({
-    kind: "channel",
-    name: input.name,
-    private: input.private,
-    emails: people.map((person) => person.email),
-  });
+  const channel = await messaging.createConversation(
+    {
+      kind: "channel",
+      name: input.name,
+      private: input.private,
+      emails: people.map((person) => person.email),
+    },
+    ctx.scope,
+  );
   const members = await messaging.listMembers(channel.id);
   return {
     conversationId: channel.id,

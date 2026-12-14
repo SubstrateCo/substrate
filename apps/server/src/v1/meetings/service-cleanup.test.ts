@@ -75,7 +75,6 @@ for (const action of ["leave", "end", "remove"] as const) {
         }),
       );
     } else value(await state.publish());
-    // Scoped cleanup must not wait for a previously scheduled retry.
     await f.db.update(meetingConnections).set({ cleanupAt: new Date(Date.now() + 60_000) });
     if (action === "leave") value(await state.service.leave(state.alice, state.a));
     else if (action === "end") value(await state.service.end(state.alice, state.a));

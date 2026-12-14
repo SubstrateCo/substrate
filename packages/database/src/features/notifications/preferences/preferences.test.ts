@@ -7,6 +7,7 @@ import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../../messaging/schema";
 import { notifications } from "../schema";
 import { createFeedService } from "../service";
+import { initializeNotificationPreviews } from "./preferences";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -15,6 +16,17 @@ const account = async (userId: string) =>
   (await createRepositories(f.db).forOwnerSession({ userId })).notifications;
 const feed = (userId: string) => createFeedService(f.db, { userId, organizationId: f.orgA });
 const hour = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+test("signup enables full previews only for the new account and preserves saved choices", async () => {
+  await f.verifyEmails();
+  const settings = await account("bob");
+  await initializeNotificationPreviews(f.db, "bob");
+  expect((await settings.get()).preview).toBe("full");
+  expect((await (await account("alice")).get()).preview).toBe("hidden");
+  await settings.update({ preview: "sender" });
+  await initializeNotificationPreviews(f.db, "bob");
+  expect((await settings.get()).preview).toBe("sender");
+});
 
 test("account settings start at the defaults, keep unchanged fields and reach every device", async () => {
   await f.verifyEmails();
@@ -61,6 +73,21 @@ test("the account time zone keeps the schedule and accepts only zones the databa
   );
   expect((await settings.update({ timeZone: null })).result.timeZone).toBeNull();
   expect((await settings.get()).schedule).toEqual(schedule);
+});
+
+test("an empty preference update works before a row exists and preserves saved settings afterward", async () => {
+  await f.verifyEmails();
+  const settings = await account("bob");
+  const defaults = await settings.get();
+  expect((await settings.update({})).result).toEqual(defaults);
+  const saved = await settings.update({
+    preview: "sender",
+    sound: false,
+    timeZone: "Asia/Tokyo",
+    schedule: { days: [1], start: 540, end: 1020, timeZone: "Europe/Berlin" },
+  });
+  expect((await settings.update({})).result).toEqual(saved.result);
+  expect(await settings.get()).toEqual(saved.result);
 });
 
 test("workspace settings belong to one membership", async () => {

@@ -1,0 +1,230 @@
+import type { AgentStatusView, AgentWorkTurnView } from "@substrate/contracts/agent-work";
+import type { AgentAvatarCode } from "@substrate/contracts/agents";
+
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+
+import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+import { HeaderActivity, type HeaderAgentActivity } from "./conversation/header-activity";
+import { ActivityTurnTranscript } from "./transcript/turn-transcript";
+import { TurnActions } from "./turns/turn-work";
+import { WorkspaceAgentActivity } from "./workspace-agent-activity";
+import { isAccessFailure } from "@/api/access-failure";
+import { DesktopTitleBarContent } from "@/components/desktop/desktop-frame";
+import { PageSheet } from "@/components/layout/sheet/page-sheet";
+import { Button } from "@/components/ui/button";
+import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
+import { useNow } from "@/hooks/timing/use-now";
+import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
+import { agentStatus } from "@/lib/agent-work/status";
+import { formatDuration } from "@/lib/agent-work/time";
+import { workspaceTurnLocation } from "@/lib/agent-work/workspace-location";
+import { agentActivityOptions, agentStatusOptions } from "@/queries/agent-work/server";
+import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { useRealtimeLive } from "@/queries/realtime/health";
+import { Hash, ListTodo, LockKeyhole, MessageCircle, MessagesSquare } from "lucide-react";
+
+function WorkspaceTurnTimer({ turn }: { turn: AgentWorkTurnView }) {
+  const now = useNow(true);
+  const elapsed = formatDuration(now - Date.parse(turn.startedAt ?? turn.createdAt));
+  return <span className="text-xs text-muted-foreground tabular-nums">{elapsed}</span>;
+}
+
+function ActiveAgentRow({
+  userId,
+  organizationId,
+  status,
+  onTranscript,
+  avatar,
+}: {
+  userId: string;
+  organizationId: string;
+  status: AgentStatusView;
+  onTranscript: (turnId: string) => void;
+  avatar: AgentAvatarCode | null;
+}) {
+  // This component mounts inside the open popover, not for each agent in the app header.
+  const activity = useInfiniteQuery(
+    agentActivityOptions(userId, organizationId, status.userAgentId),
+  );
+  const conversations = useQuery(conversationsQueryOptions(organizationId));
+  const page = activity.data?.pages[0];
+  const turns = page?.currentTurns.filter((turn) => isWorkingTurn(turn)) ?? [];
+  let detail: ReactNode = (
+    <span className="text-xs text-muted-foreground">{agentStatus(status).label}</span>
+  );
+  if (activity.error) {
+    detail = (
+      <Button variant="link" size="xs" onClick={() => void activity.refetch()}>
+        Try again
+      </Button>
+    );
+  }
+  return (
+    <WorkspaceAgentActivity
+      name={status.agent.name}
+      avatar={avatar}
+      fallback={detail}
+      runs={
+        activity.error
+          ? []
+          : turns.map((turn) => {
+              const session = page?.sessions.find((entry) => entry.id === turn.sessionId);
+              const location = workspaceTurnLocation(
+                organizationId,
+                turn,
+                session,
+                isAccessFailure(conversations.error) ? [] : (conversations.data ?? []),
+                page?.subjects ?? {},
+              );
+              const Icon = {
+                channel: Hash,
+                thread: MessagesSquare,
+                conversation: MessageCircle,
+                hidden: LockKeyhole,
+                work: ListTodo,
+              }[location.icon];
+              const content = (
+                <>
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{location.shortLabel ?? location.label}</span>
+                </>
+              );
+              return {
+                id: turn.id,
+                label: location.label,
+                location: location.link ? (
+                  <Link
+                    {...location.link}
+                    title={location.label}
+                    aria-label={`Open ${location.label}`}
+                    className="flex min-w-0 items-center gap-1 text-sm font-medium hover:underline"
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <span
+                    title={location.label}
+                    className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"
+                  >
+                    {content}
+                  </span>
+                ),
+                timer: <WorkspaceTurnTimer turn={turn} />,
+                actions: (
+                  <div
+                    role="group"
+                    aria-label="Run actions"
+                    className="flex shrink-0 items-center gap-0.5"
+                  >
+                    <TurnActions
+                      userId={userId}
+                      organizationId={organizationId}
+                      turn={turn}
+                      onTranscript={onTranscript}
+                      size="icon-sm"
+                    />
+                  </div>
+                ),
+              };
+            })
+      }
+    />
+  );
+}
+
+export function WorkspaceActivity({
+  mobileTarget,
+  desktopTarget,
+  compact,
+  userId,
+  organizationId,
+  presence,
+  owner,
+}: {
+  mobileTarget?: HTMLElement | null;
+  desktopTarget?: HTMLElement | null;
+  compact: boolean;
+  userId: string;
+  organizationId: string;
+  presence: readonly HeaderAgentActivity[];
+  owner: NonNullable<HeaderAgentActivity["owner"]>;
+}) {
+  const live = useRealtimeLive(organizationId);
+  const catalog = useQuery(agentCatalogQueryOptions(userId));
+  const statuses = useQuery({
+    ...agentStatusOptions(userId, organizationId, live),
+    enabled: catalog.data?.agents.some((agent) => agent.kind === "harness") ?? false,
+  });
+  const [transcript, setTranscript] = useState<{ agent: AgentStatusView; turnId: string }>();
+  const visibleStatuses =
+    isAccessFailure(statuses.error) || isAccessFailure(catalog.error) ? [] : (statuses.data ?? []);
+  const agents: HeaderAgentActivity[] = visibleStatuses
+    .filter((status) => status.state === "working")
+    .map((status) => {
+      const avatar =
+        catalog.data?.agents.find((agent) => agent.id === status.userAgentId)?.avatar ?? null;
+      return {
+        id: status.agent.actorId,
+        name: status.agent.name,
+        avatar,
+        owner,
+        mood: "working",
+        status: agentStatus(status).label,
+        row: (
+          <ActiveAgentRow
+            key={status.agent.actorId}
+            userId={userId}
+            organizationId={organizationId}
+            status={status}
+            avatar={avatar}
+            onTranscript={(turnId) => setTranscript({ agent: status, turnId })}
+          />
+        ),
+      };
+    });
+  const ownIds = new Set(agents.map((agent) => agent.id));
+  const activeAgents = [...agents, ...presence.filter((agent) => !ownIds.has(agent.id))];
+  const desktopActivity = (
+    <div
+      data-workspace-status-bar
+      className="flex min-w-0 shrink-0 items-center justify-center bg-rail text-rail-foreground"
+    >
+      <HeaderActivity agents={activeAgents} surface="rail" />
+    </div>
+  );
+  return (
+    <WorkspaceScopeContext value={{ userId, organizationId }}>
+      {mobileTarget &&
+        createPortal(<HeaderActivity agents={activeAgents} compact={compact} />, mobileTarget)}
+      {mobileTarget === undefined &&
+        (desktopTarget === undefined ? (
+          <DesktopTitleBarContent>{desktopActivity}</DesktopTitleBarContent>
+        ) : (
+          desktopTarget && createPortal(desktopActivity, desktopTarget)
+        ))}
+      {transcript && (
+        <PageSheet
+          open
+          transient
+          label="Agent transcript"
+          onOpenChange={(open) => {
+            if (!open) setTranscript(undefined);
+          }}
+        >
+          <ActivityTurnTranscript
+            standalone
+            agentId={transcript.agent.userAgentId}
+            agentName={transcript.agent.agent.name}
+            device={transcript.agent.device?.name}
+            turnId={transcript.turnId}
+            onClose={() => setTranscript(undefined)}
+          />
+        </PageSheet>
+      )}
+    </WorkspaceScopeContext>
+  );
+}

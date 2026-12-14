@@ -25,9 +25,3 @@ export function takeBillingSetup(
   storage.removeItem(setupKey(organizationId));
   return owner && notice.state === "trial" && !notice.billingSetUp;
 }
-
-/** The owner's billing action in the workspace banner. */
-export function billingActionLabel(notice: Pick<BillingNotice, "state" | "billingSetUp">) {
-  if (notice.state === "past_due") return "Update payment method";
-  return notice.billingSetUp ? "Add payment method" : "Set up billing";
-}

@@ -1,3 +1,4 @@
+import { FilterControlShell } from "./filter-control-shell";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,21 +43,23 @@ export function ViewOptionControl<Value extends string>({
         </ActionTooltip>
       ) : (
         <DropdownMenuTrigger asChild>
-          <Pressable
-            aria-label={accessibleLabel}
-            className="flex h-7 max-w-full shrink-0 items-stretch overflow-hidden rounded-md border border-control-border bg-card text-xs hover:bg-row-hover aria-expanded:bg-row-hover"
-          >
-            <span className="flex items-center gap-1 px-2 text-muted-foreground">
-              <Icon aria-hidden="true" className="size-3.5" />
-              {label}
-            </span>
-            <Separator orientation="vertical" asChild>
-              <span />
-            </Separator>
-            <span className="flex items-center px-2 font-medium">
-              {current?.label ?? "Unknown"}
-            </span>
-          </Pressable>
+          <FilterControlShell asChild>
+            <Pressable
+              aria-label={accessibleLabel}
+              className="shrink-0 hover:bg-row-hover aria-expanded:bg-row-hover"
+            >
+              <span className="flex items-center gap-1 px-2 text-muted-foreground">
+                <Icon aria-hidden="true" className="size-3.5" />
+                {label}
+              </span>
+              <Separator orientation="vertical" asChild>
+                <span />
+              </Separator>
+              <span className="flex items-center px-2 font-medium">
+                {current?.label ?? "Unknown"}
+              </span>
+            </Pressable>
+          </FilterControlShell>
         </DropdownMenuTrigger>
       )}
       <DropdownMenuContent align="end" collisionPadding={8}>

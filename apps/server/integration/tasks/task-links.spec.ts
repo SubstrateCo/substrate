@@ -105,7 +105,13 @@ test("task discussions use shared messages, references and task access", async (
     });
   const { conversationId } = await result<{ conversationId: string }>(await resolve(member));
   await concurrently(
-    async () => expect(await result(await resolve(owner))).toEqual({ conversationId }),
+    async () =>
+      expect(await result(await resolve(owner))).toEqual({
+        kind: "conversation",
+        conversationId,
+        threadId: null,
+        unavailable: false,
+      }),
     async () => rejected(await resolve(member, secret), ["Undisclosed acquisition"]),
     // A project is a container: its tasks have discussions, it has none.
     async () => rejected(await resolve(owner, open)),
@@ -205,7 +211,13 @@ test("task discussions use shared messages, references and task access", async (
     }),
   );
   await concurrently(
-    async () => expect(await result(await resolve(member))).toEqual({ conversationId }),
+    async () =>
+      expect(await result(await resolve(member))).toEqual({
+        kind: "conversation",
+        conversationId,
+        threadId: null,
+        unavailable: false,
+      }),
     async () => {
       expect(await result<{ id: string }[]>(await messages(member))).toMatchObject([
         { id: sent.id },

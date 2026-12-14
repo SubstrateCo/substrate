@@ -35,8 +35,6 @@ export function referenceDocument(value: string): JSONContent {
   const lines = value.split("\n");
   const content: JSONContent[] = [];
   for (let index = 0; index < lines.length; index++) {
-    // Only a closed fence with at least one line becomes a code block, so the
-    // document always serializes back to the same text.
     const language = lines[index + 1] === fence ? undefined : fenceOpening.exec(lines[index]!)?.[1];
     const close = language === undefined ? -1 : lines.indexOf(fence, index + 2);
     if (close < 0) {

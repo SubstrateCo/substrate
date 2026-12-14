@@ -60,9 +60,17 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
   function getTaskLocation(scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) {
     return serviceResult(async () => {
       const { repositories } = scope;
-      const task = await repositories.tasks.get(input.taskEntityId);
-      return { projectEntityId: task.projectEntityId };
+      return repositories.tasks.getLocation(input.taskEntityId);
     });
+  }
+
+  function getTaskInspector(
+    scope: WorkspaceScope,
+    input: z.output<typeof projectRequest> & z.output<typeof taskLocationRequest>,
+  ) {
+    return serviceResult(() =>
+      scope.repositories.projects.getTaskInspector(input.projectEntityId, input.taskEntityId),
+    );
   }
 
   function mutateTasks(scope: WorkspaceScope, input: z.output<typeof tasksWrite>) {
@@ -79,6 +87,16 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
             await repos.projects.setPicture(input.projectEntityId, input.image);
             break;
           case "createTask":
+            if (input.sourceMessageId)
+              return {
+                id: (
+                  await repos.context.createTaskFromMessage({
+                    ...input,
+                    requestId: input.requestId ?? crypto.randomUUID(),
+                    messageId: input.sourceMessageId,
+                  })
+                ).entityId,
+              };
             return { id: (await repos.tasks.create(input)).entityId };
           case "updateTask":
             await repos.tasks.update(input.taskEntityId, input, input.projectEntityId);
@@ -143,6 +161,7 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     getProjectArchived,
     getTask,
     getTaskLocation,
+    getTaskInspector,
     mutateTasks,
   };
 }

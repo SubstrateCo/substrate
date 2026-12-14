@@ -8,7 +8,7 @@ import { commitCalendarSync, recordMeetingInteractions } from "@substrate/databa
 import { account, calendarEvents, calendars, member, user } from "@substrate/database/schema";
 import { createDatabase } from "@substrate/database/trusted";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 const connectionString =
   process.env.E2E_DATABASE_URL ??
@@ -181,7 +181,12 @@ try {
     await tx
       .update(calendars)
       .set({ nextSyncAt: null })
-      .where(eq(calendars.entityId, calendarEntityId));
+      .where(
+        inArray(
+          calendars.entityId,
+          connected.map((calendar) => calendar.entityId),
+        ),
+      );
     return { eventId: meeting.entityId, privateEventId: privateMeeting.entityId, contactEntityId };
   });
   console.log(JSON.stringify(fixture));

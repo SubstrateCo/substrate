@@ -1,0 +1,17 @@
+{
+  "name": "@substrate/realtime-client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@substrate/contracts": "workspace:*",
+    "effect": "^4.2.1",
+    "zod": "catalog:"
+  }
+}

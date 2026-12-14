@@ -1,6 +1,7 @@
+import * as paths from "../geometry/path.ts";
 import { AvatarController, type ControllerInput, type Environment } from "./controller.ts";
 import type { Frame } from "./frame/frame.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 const INPUT: ControllerInput = {
   mood: "waiting",
@@ -75,6 +76,58 @@ describe("stroking", () => {
 });
 
 describe("frames", () => {
+  test("keeps breathing without resolving gesture angles between gestures", () => {
+    const avatar = new AvatarController(1, { ...INPUT, ambient: "off" }, 0);
+    const initial = avatar.frame(0, env(0));
+    const angles = spyOn(Math, "atan2");
+    try {
+      for (let t = 33; t < 330; t += 33) avatar.frame(t, env(0));
+      const breathing = avatar.frame(330, env(0));
+      expect(breathing.matrix).not.toEqual(initial.matrix);
+      expect(angles.mock.calls.length).toBe(0);
+      avatar.play("jump", 330);
+      expect(avatar.frame(330, env(0)).matrix).toEqual(breathing.matrix);
+      expect(avatar.frame(770, env(0)).matrix[5]).toBeLessThan(breathing.matrix[5] - 15);
+    } finally {
+      angles.mockRestore();
+    }
+  });
+
+  test("shares a resting outline but draws moving outlines independently", () => {
+    const input = { ...INPUT, body: "flower", ambient: "subtle" } as const;
+    const draw = spyOn(paths, "radialPath");
+    try {
+      const avatars = Array.from({ length: 10 }, (_, i) => new AvatarController(i, input, 0));
+      const bodies = avatars.map((avatar) => avatar.frame(0, env(0)).body);
+      expect(new Set(bodies).size).toBe(1);
+      expect(bodies[0]).toStartWith("M");
+      expect(draw.mock.calls.length).toBeLessThanOrEqual(1);
+      const moving = avatars[0]!;
+      moving.update({ ...input, ambient: "lively" }, 1);
+      for (let t = 33; t < 500; t += 33) moving.frame(t, env(0));
+      expect(moving.frame(500, env(0)).body).not.toBe(bodies[0]!);
+      expect(avatars[1]!.frame(500, env(0)).body).toBe(bodies[0]!);
+    } finally {
+      draw.mockRestore();
+    }
+  });
+
+  test("only initializes orbits when a body needs fragments", () => {
+    let draws = 0;
+    const avatar = new AvatarController(1, INPUT, 0, () => {
+      draws++;
+      return 0.5;
+    });
+    avatar.frame(0, env(0));
+    avatar.update({ ...INPUT, body: "star" }, 1);
+    expect(avatar.frame(33, env(0)).fragments).toHaveLength(0);
+    expect(draws).toBe(0);
+    avatar.update({ ...INPUT, body: "lumen" }, 34);
+    for (let t = 66; t < 1500; t += 33) avatar.frame(t, env(t));
+    expect(avatar.frame(1500, env(1500)).fragments).toHaveLength(3);
+    expect(draws).toBeGreaterThan(0);
+  });
+
   test("turning the head fully around hides the eyes", () => {
     const avatar = new AvatarController(1, { ...INPUT, sleepAfter: 0 }, 0);
     avatar.play("spin", 0);

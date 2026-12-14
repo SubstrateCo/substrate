@@ -112,7 +112,6 @@ export function endOrganizationMeetings(
         .set({ endedAt: new Date() })
         .where(eq(meetingCalls.id, call.id));
       current.endedAt = new Date();
-      // Retires every endpoint and closes its tracks, and tells the call's readers.
       await reconcileCall(tx, current);
     }
     const participants = await tx
@@ -191,6 +190,22 @@ async function purgePartnerMessaging(db: DatabaseExecutor, organizationId: strin
       ),
     limit,
   );
+  // A reply can outlive a foreign participant's post, or be deleted in a later batch.
+  await drain(
+    () =>
+      count(
+        db,
+        sql`UPDATE messaging_messages SET reply_to_message_id = NULL
+    WHERE id IN (SELECT reply.id FROM messaging_messages reply
+      JOIN messaging_messages target ON target.id = reply.reply_to_message_id
+      JOIN messaging_conversations c ON c.id = target.conversation_id
+      LEFT JOIN messaging_messages root ON root.id = target.thread_id
+      WHERE c.organization_id = ${organizationId} OR target.author_organization_id = ${organizationId}
+        OR root.author_organization_id = ${organizationId}
+      LIMIT ${limit})`,
+      ),
+    limit,
+  );
   // Replies first: a root cannot go while a reply names it.
   await drain(
     () =>
@@ -241,7 +256,6 @@ async function purgePartnerMessaging(db: DatabaseExecutor, organizationId: strin
   await db.execute(sql`
     DELETE FROM messaging_sharing_events
     WHERE organization_id = ${organizationId} OR target_organization_id = ${organizationId}`);
-  // Readers of each partner conversation see its members and messages change.
   return commit(db, async (tx) => {
     for (const id of partnerConversations)
       effectsFor(tx).hint({ audience: realtimeKeys.conversation(id), domain: "messaging" });
@@ -275,7 +289,6 @@ async function purgeMeetings(db: DatabaseExecutor, organizationId: string, limit
     media.turnUsernames.push(...row!.usernames);
     return row!.n;
   };
-  // Each call's endpoints, tracks, demands, rings and connections go in one statement with it.
   await drain(
     () =>
       batch(
@@ -296,8 +309,6 @@ async function purgeMeetings(db: DatabaseExecutor, organizationId: string, limit
       ),
     limit,
   );
-  // Endpoints of the organization's people in calls that stay. Other people's pulls of their
-  // tracks go too: a pull names its source track.
   await drain(
     () =>
       batch(
@@ -468,7 +479,6 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
       ),
     );
   },
-  // Actors, members, settings and the other small rows cascade from the organization.
   async ({ db, organizationId }) => {
     await db.transaction(async (tx) => {
       await tx.execute(

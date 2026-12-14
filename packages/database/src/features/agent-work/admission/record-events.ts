@@ -1,4 +1,3 @@
-import type { AgentKind } from "@substrate/contracts/agents";
 import {
   entityTypes,
   recordTypes,
@@ -12,8 +11,10 @@ import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { entityActivity } from "../../activity/schema";
 import { deliverResponsibleToExternal } from "../../external-assistants/inbox/delivery";
-import { admit, type RecordTrigger } from "./admission";
+import { runWorkflow, step } from "../workflow";
+import { admitEffect, type RecordTrigger } from "./admission";
 import { getTableName, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { z } from "zod";
 
 /** The activity actions that can make an agent responsible: creation and each type's change. */
@@ -28,9 +29,9 @@ const responsibleActions = [
 ];
 
 /**
- * Columns for the activity insert's RETURNING: the agent now responsible for the record, of either
- * kind, and the user who made the change. They are read in the insert itself, so a write that
- * names no agent costs no extra query.
+ * Columns for the activity insert's RETURNING: the agent now responsible for the record and the
+ * user who made the change. They are read in the insert itself, so a write that names no agent
+ * costs no extra query.
  */
 export function responsibleColumns(activity: typeof entityActivity) {
   // Drizzle leaves column references unqualified in an insert's RETURNING, so the subqueries name
@@ -43,7 +44,7 @@ export function responsibleColumns(activity: typeof entityActivity) {
   return {
     responsibleAgent: sql<unknown>`CASE WHEN ${when} THEN (
       SELECT json_build_object('kind', ua.kind, 'actorId', ra.entity_id, 'userAgentId', ua.id,
-        'ownerUserId', ua.user_id, 'enabled', ua.enabled)
+        'ownerUserId', ua.user_id)
       FROM ${entities} re
       JOIN ${actors} ra ON ra.organization_id = re.organization_id
         AND ra.entity_id = re.responsible_actor_entity_id
@@ -59,7 +60,7 @@ export function responsibleColumns(activity: typeof entityActivity) {
   };
 }
 
-/** The agent of either kind that `responsibleColumns` names, when the record now has one. */
+/** The agent that `responsibleColumns` names, when the record now has one. */
 export const responsibleAgent = z.object({
   kind: z.enum(["harness", "external"]),
   actorId: z.string(),
@@ -67,7 +68,6 @@ export const responsibleAgent = z.object({
   ownerUserId: z.string(),
 });
 
-/** A written activity event, with the responsible agent and changer `responsibleColumns` read. */
 export type RecordedEvent = {
   id: string;
   entityId: string;
@@ -78,23 +78,26 @@ export type RecordedEvent = {
 };
 
 /**
- * The events that made an agent of either kind responsible for a record: the record's creation, or
- * its type's responsible change. Pure.
+ * Admits a record_event item for each recorded event that made an agent responsible for a record:
+ * the record's creation, or its type's responsible change. `decideAdmission` decides who wakes;
+ * the activity writer calls this in the transaction that records the change.
  */
-function responsibleChanges(
-  organizationId: string,
-  actorEntityId: string,
+const admitResponsibleChangesEffect = Effect.fn("admitResponsibleChangesEffect")(function* (
+  ctx: RepositoryContext,
   events: readonly RecordedEvent[],
-): { kind: AgentKind; trigger: RecordTrigger }[] {
-  return events.flatMap((event) => {
+) {
+  const { organizationId, actorEntityId } = ctx.scope;
+  const triggers: RecordTrigger[] = [];
+  const external: RecordTrigger[] = [];
+  for (const event of events) {
     const record: RecordType = recordTypes[event.entityType];
     const changed = record.responsible?.changed;
-    if (changed === undefined || (event.action !== "created" && event.action !== changed))
-      return [];
+    if (changed === undefined || (event.action !== "created" && event.action !== changed)) continue;
     const agent = responsibleAgent.safeParse(event.responsibleAgent);
-    if (!agent.success) return [];
+    if (!agent.success) continue;
     const { kind, ...named } = agent.data;
-    const trigger: RecordTrigger = {
+    const target = kind === "external" ? external : triggers;
+    target.push({
       type: "record",
       organizationId,
       entity: { id: event.entityId, type: event.entityType },
@@ -103,30 +106,17 @@ function responsibleChanges(
         ? { kind: "human", userId: event.changedByUserId }
         : { kind: "agent", actorEntityId },
       responsible: { ...named, organizationId },
-    };
-    return [{ kind, trigger }];
-  });
-}
-
-/**
- * Gives work for each recorded event that made an agent responsible for a record. Who may give it
- * is the agents' rule (`decideOwnerWork`); the one branch by kind is where the work goes: admission
- * queues a harness agent's record_event item, the inbox takes an external agent's record_responsible
- * item. The activity writer calls this in the transaction that records the change.
- */
-export async function admitResponsibleChanges(
-  ctx: RepositoryContext,
-  events: readonly RecordedEvent[],
-) {
-  const { organizationId, actorEntityId } = ctx.scope;
-  const changes = responsibleChanges(organizationId, actorEntityId, events);
-  const delivered = await deliverResponsibleToExternal(
-    ctx.db,
-    changes.flatMap((change) => (change.kind === "external" ? [change.trigger] : [])),
-  );
-  const triggers = changes.flatMap((change) => (change.kind === "harness" ? [change.trigger] : []));
+    });
+  }
+  const delivered = external.length
+    ? yield* step(() => deliverResponsibleToExternal(ctx.db, external))
+    : [];
   if (!triggers.length) return { items: [], delivered };
-  const { items, hints } = await admit(ctx.db, triggers);
+  const { items, hints } = yield* admitEffect(ctx.db, triggers);
   for (const hint of hints) ctx.effects.hint(hint);
   return { items, delivered };
+});
+
+export function admitResponsibleChanges(...args: Parameters<typeof admitResponsibleChangesEffect>) {
+  return runWorkflow(admitResponsibleChangesEffect(...args));
 }

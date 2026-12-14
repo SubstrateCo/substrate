@@ -1,4 +1,4 @@
-import { contextTargetTypes } from "../../context/input.ts";
+import { contextTargetTypes, discussionTarget } from "../../context/input.ts";
 import {
   newProjectLabel,
   projectLabel,
@@ -8,16 +8,14 @@ import {
 } from "../../tasks/labels.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
+import { recordListFields } from "../../workspace.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
 import { actor, id, level, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
 const projectRef = z.object({ id, name: z.string() });
-const archivedFilter = z
-  .enum(["active", "archived", "all"])
-  .default("active")
-  .describe("active (default) | archived | all");
+const archivedFilter = recordListFields.archived.describe("active (default) | archived | all");
 
 const status = z
   .enum(taskStatusValues)
@@ -110,6 +108,11 @@ export const taskResult = z.object({
   discussionConversationId: id
     .nullable()
     .describe("The shared task discussion, if it has been opened."),
+  discussion: discussionTarget
+    .optional()
+    .describe(
+      "The main discussion. A thread is fixed at creation and keeps channel access rules. Unavailable discussions hide their IDs and never fall back to another conversation.",
+    ),
   links: z.array(taskLink).describe("Links to other tasks."),
   linked: recordLinks.describe(
     "Linked messages and non-task records you can read. Links to other tasks are in links.",
@@ -202,7 +205,7 @@ export const taskTools = {
   list_tasks: {
     title: "List tasks",
     description:
-      "List task summaries, most recently updated first. Leave projectId out to read every active project you can open in one call. Archived tasks are left out unless you set archived. Filter by status, priority, assignee, due date, last change, parent task, or the record a follow-up task was created from. Filters combine with AND. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review. For work due this week, set dueFrom and dueBefore. For work finished since a time, set updatedSince with statuses completed.",
+      "Filter tasks across active projects, newest update first. For a named task use search with type task instead. Filters combine with AND. Overdue: dueBefore today, statuses not_started, in_progress, in_review. Due this week: dueFrom and dueBefore. Finished since: updatedSince and statuses completed.",
     readOnly: true,
     input: z
       .object({
@@ -262,7 +265,7 @@ export const taskTools = {
     shows: [{ field: "project.id", type: "project" }],
     title: "Create task",
     description:
-      "Create a task as yourself. If the work comes from a message in a channel, group or thread, set sourceMessageId so the task links back to it. For a follow-up on a customer record (a contact, company, deal or interaction), set sourceRecordId instead: the task shows as that record's follow-up. dueDate is a date, not a reminder: nothing is sent. Defaults: status not_started, priority none. Returns the new task.",
+      "Create and return a task. Link the exact sourceMessageId, even for a reply. For channel reports or existing channel discussions also set useSourceThreadAsDiscussion true (permanent; never for DMs). Customer follow-up: use sourceRecordId instead. Wait for pending changes to that record before creating the task. Defaults: not_started, priority none. dueDate sets no reminder.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -275,7 +278,13 @@ export const taskTools = {
         sourceMessageId: id
           .optional()
           .describe(
-            "The message that describes the work, such as a teammate's channel message your owner pointed you to. When your owner only asks you in a direct message, without pointing to another message, leave it out.",
+            "Message describing the work, not its thread root or the owner's pointer. Omit for a standalone DM request.",
+          ),
+        useSourceThreadAsDiscussion: z
+          .boolean()
+          .optional()
+          .describe(
+            "True uses sourceMessageId's channel thread as the permanent main discussion. A reply selects its root. Requires sourceMessageId. Omit or false keeps a separate task discussion.",
           ),
         sourceRecordId: id
           .optional()
@@ -295,7 +304,7 @@ export const taskTools = {
     ],
     title: "Update or move task",
     description:
-      "Change one task; use update_tasks for several tasks. Change only the fields you supply. Null clears the assignee or due date. labelIds replaces the selection; [] clears it. To move the task with all its subtasks, set projectId, parentTaskId or both: parentTaskId null makes it a top-level task, and a parent must be in the destination project. Moving needs edit access on both projects, and every assignee must be able to open the destination. Changing project clears labels on the whole subtree; supplied labelIds apply to the root in the destination. Returns the updated task.",
+      "Change one task; use update_tasks for several tasks. Change only the fields you supply. Null clears the assignee or due date. labelIds replaces the selection; [] clears it. Completing the last task with the same main discussion thread settles that thread automatically; reopening a task does not reopen the thread. To move the task with all its subtasks, set projectId, parentTaskId or both: parentTaskId null makes it a top-level task, and a parent must be in the destination project. Moving needs edit access on both projects, and every assignee must be able to open the destination. Changing project clears labels on the whole subtree; supplied labelIds apply to the root in the destination. Returns the updated task.",
     readOnly: false,
     idempotent: true,
     destructive: true,

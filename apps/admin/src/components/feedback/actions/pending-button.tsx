@@ -12,8 +12,8 @@ export function PendingButton({
   ...props
 }: ComponentProps<typeof Button> & { pending?: boolean }) {
   const [first, ...rest] = Children.toArray(children);
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- A React element type is a tag name or a component.
-  const leadingIcon = isValidElement(first) && typeof first.type !== "string";
+  const leadingIcon =
+    isValidElement<{ "data-icon"?: string }>(first) && first.props["data-icon"] === "inline-start";
   const overlay = pending && !leadingIcon;
   let content: ReactNode = children;
   if (pending && leadingIcon)

@@ -22,7 +22,6 @@ export function createHostEvents(clock: HostClock, log?: AcpDiagnosticLog) {
       try {
         listener(event);
       } catch (error) {
-        // A subscriber must not prevent terminal cleanup or delivery to other subscribers.
         write("harness.event.subscriber-failed", {
           ...scope,
           level: "error",

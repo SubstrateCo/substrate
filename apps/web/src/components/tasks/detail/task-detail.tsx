@@ -11,7 +11,7 @@ import { ArchivedNotice } from "../archive/archived-notice";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
-import type { TaskDraft } from "../types";
+import type { ProjectDetail, TaskDraft } from "../types";
 import { TaskActions } from "./actions/task-actions";
 import { TaskBlockers } from "./task-blockers";
 import { TaskDescription } from "./task-description";
@@ -19,6 +19,8 @@ import { TaskProperties } from "./task-properties";
 import { TaskSubtasks } from "./task-subtasks";
 import {
   messageAttachmentPreviewUrl,
+  getMessageAttachmentTextPreview,
+  messageAttachmentPlaybackUrl,
   messageAttachmentUrl,
   type TaskAttachmentTarget,
 } from "@/api/files/attachments";
@@ -44,7 +46,8 @@ import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { messageLink } from "@/lib/navigation/record-links";
+import { useShareLink } from "@/hooks/use-share-link";
+import { messageLink, workLink } from "@/lib/navigation/record-links";
 import { hiddenTask, isArchivedTask } from "@/lib/tasks/task-status";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
 import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
@@ -52,10 +55,24 @@ import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { ChevronRight, Pencil } from "lucide-react";
+import { ChevronRight, Pencil, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
 const TaskInspectorActive = createContext(true);
+
+function ShareTaskLink({ projectId, taskId }: { projectId: string; taskId: string }) {
+  const shareLink = useShareLink();
+  const { organizationId } = useWorkspaceScope();
+  if (!shareLink) return null;
+  const share = () =>
+    void shareLink(workLink(organizationId, projectId, taskId), "Couldn’t share task link");
+  return (
+    <Button variant="ghost" size="sm" onClick={share}>
+      <Share2 aria-hidden="true" />
+      Share task link
+    </Button>
+  );
+}
 
 export function TaskSheet({
   open,
@@ -94,44 +111,78 @@ export function TaskDetail({
   visible: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mobile = useMediaQuery("(max-width: 639px)");
   const { resource } = useLoadedProject(organizationId, projectEntityId);
-  const archive = useTaskArchive(organizationId);
   const detail = resource.data;
   const listed = detail?.tasks.find((candidate) => candidate.entityId === taskId);
-  // The project lists open tasks; an archived task opens through its own read.
   const unlisted = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, taskId),
     enabled: visible && !!detail && !listed,
   });
   const task = listed ?? unlisted.data ?? undefined;
-  // An archived parent with no open subtask is neither listed nor a parent label: read it too.
-  const parentId = task?.parentTaskEntityId ?? null;
-  const parentKnown =
-    !!parentId &&
-    !!detail &&
-    [...detail.tasks, ...detail.archivedParents].some((row) => row.entityId === parentId);
+  const unlistedLoading = !!detail && !listed && unlisted.isPending;
+  if (visible && unlistedLoading) return <RecordDetailLoading label="task" />;
+  if (!detail || !task) return null;
+  return (
+    <TaskDetailContent
+      detail={detail}
+      task={task}
+      projectEntityId={projectEntityId}
+      taskId={taskId}
+      visible={visible}
+      onSelectTask={onSelectTask}
+      onSubtask={onSubtask}
+    />
+  );
+}
+
+export type TaskInspectorDetail = Pick<
+  ProjectDetail,
+  "project" | "level" | "actors" | "tasks" | "links"
+> &
+  Partial<Pick<ProjectDetail, "archivedParents">> & {
+    currentActorEntityId: string;
+  };
+
+/** Shared inspector content; the caller owns project or task-local data loading. */
+export function TaskDetailContent({
+  detail,
+  task,
+  projectEntityId,
+  taskId,
+  onSelectTask,
+  onSubtask,
+  visible,
+}: {
+  detail: TaskInspectorDetail;
+  task: ProjectDetail["tasks"][number];
+  projectEntityId: string;
+  taskId: string;
+  onSelectTask: (id: string) => void;
+  onSubtask?: () => void;
+  visible: boolean;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const mobile = useMediaQuery("(max-width: 639px)");
+  const archive = useTaskArchive(organizationId);
+  const parentId = task.parentTaskEntityId;
+  const archivedParents = detail.archivedParents ?? [];
+  const listedParent = parentId
+    ? [...detail.tasks, ...archivedParents].find((row) => row.entityId === parentId)
+    : undefined;
   const unlistedParent = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, parentId ?? ""),
-    enabled: visible && !!parentId && !parentKnown,
+    enabled: visible && !!parentId && !listedParent,
   });
-  const sectionsPending = useRecordSectionsPending(
-    organizationId,
-    taskId,
-    false,
-    visible && !!task,
-    {
-      discussion: true,
-      relatedContext: true,
-    },
-  );
-  useReadRecordNotifications(organizationId, taskId, visible && !!task);
-  // The project lists tasks without descriptions; this task's own read has its description.
+  const sectionsPending = useRecordSectionsPending(organizationId, taskId, false, visible, {
+    discussion: true,
+    relatedContext: true,
+  });
+  useReadRecordNotifications(organizationId, taskId, visible);
   const taskRead = useQuery({
     ...taskQueryOptions(organizationId, taskId),
-    enabled: visible && !!task,
+    enabled: visible,
   });
-  const descriptionPending = visible && !!task && taskRead.isPending;
+  const descriptionPending = visible && taskRead.isPending;
   const update = useTaskUpdate(organizationId, projectEntityId);
   const [editDirty, setEditDirty] = useState(false);
   const active = useContext(TaskInspectorActive);
@@ -140,14 +191,8 @@ export function TaskDetail({
   const [editing, setEditing] = useState(false);
   const editButtonId = useId();
   const focusAfterRender = useFocusAfterRender();
-  // The editor closes while the task is hidden or loading, as the details unmount.
-  if (editing && (!task || sectionsPending)) setEditing(false);
-  // An archived task opened by a link shows its loading state while its own read runs.
-  const unlistedLoading = !!detail && !listed && unlisted.isPending;
-  if (visible && unlistedLoading) return <RecordDetailLoading label="task" />;
-  if (!detail || !task) return null;
+  if (editing && sectionsPending) setEditing(false);
   if (sectionsPending || descriptionPending) return <RecordDetailLoading label="task" />;
-  // An archived task is read-only like a task in an archived project, until an editor restores it.
   const archived = isArchivedTask(task);
   const { canEdit, canArchive } = taskCapabilities({
     level: detail.level,
@@ -177,13 +222,7 @@ export function TaskDetail({
   };
   const description = taskRead.data?.description;
   const startEditing = canEdit && description !== undefined ? () => setEditing(true) : undefined;
-  const parent = task.parentTaskEntityId
-    ? ([...detail.tasks, ...detail.archivedParents].find(
-        (candidate) => candidate.entityId === task.parentTaskEntityId,
-      ) ??
-      unlistedParent.data ??
-      undefined)
-    : undefined;
+  const parent = listedParent ?? unlistedParent.data;
   const subtasks = detail.tasks.filter(
     (candidate) => candidate.parentTaskEntityId === task.entityId,
   );
@@ -270,6 +309,7 @@ export function TaskDetail({
                   successMessage="Task copied"
                   errorMessage="Couldn’t copy task"
                 />
+                {mobile && <ShareTaskLink projectId={projectEntityId} taskId={task.entityId} />}
                 {canArchive && (
                   <TaskActions
                     task={task}
@@ -323,7 +363,7 @@ export function TaskDetail({
             onSelect={onSelectTask}
             onAdd={canEdit ? onSubtask : undefined}
           />
-          <TaskLinks task={task} />
+          <TaskLinks task={task} detail={detail} />
           <RecordAttachments
             key={`${organizationId}:${task.entityId}`}
             entityType="task"
@@ -349,7 +389,7 @@ export function TaskDetail({
             <RelatedPanel
               entityId={task.entityId}
               canEdit={canEdit}
-              structure={false}
+              show="links"
               excludeRelations={["blocks", "duplicates"]}
             />
           </TaskContext>
@@ -390,8 +430,12 @@ function TaskSourceAttachments({
       }
     >
       <MessageAttachments
+        loadTextPreview={(attachment, signal) =>
+          getMessageAttachmentTextPreview(file(attachment.id), signal)
+        }
         attachments={query.data.attachments}
         href={(attachment) => messageAttachmentUrl(file(attachment.id))}
+        playbackHref={(attachment) => messageAttachmentPlaybackUrl(file(attachment.id))}
         previewHref={(attachment) => messageAttachmentPreviewUrl(file(attachment.id))}
       />
     </PanelSection>

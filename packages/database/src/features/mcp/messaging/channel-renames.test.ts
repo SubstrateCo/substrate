@@ -1,12 +1,14 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
-import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
+import { unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations } from "../../messaging/schema";
+import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { ZodError } from "zod";
@@ -22,12 +24,14 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
     .where(eq(messagingConversations.id, channel.id));
   const turn = dmTurn(x.dm.id);
   const input = { requestId: crypto.randomUUID(), conversationId: channel.id, name: " Product " };
-  const renamed = await executeAgentTool(
+  const renamed = await executeOwnerInstruction(
     f.db,
+    x.owner,
     { ...x.agentIdentity, installationId: x.agent.identity.installationId },
     "update_channel",
     input,
     await x.turn(turn),
+    unexpectedFileReader,
   );
   expect(renamed.result).toMatchObject({
     output: { conversationId: channel.id, name: "Product" },
@@ -53,7 +57,10 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
     .select()
     .from(messagingConversations)
     .where(eq(messagingConversations.id, channel.id));
-  expect(stored).toEqual({ ...before!, name: "Product", version: before!.version + 1 });
+  expect(stored).toEqual({ ...before!, version: before!.version + 1 });
+  expect(
+    (await f.db.select().from(entities).where(eq(entities.entityId, channel.id)))[0]?.title,
+  ).toBe("Product");
 });
 
 test("an agent can rename its owner's private channel without joining it", async () => {
@@ -155,12 +162,14 @@ test("a private channel's rename reaches its readers and the admins, not the wor
     name: "Private",
     private: true,
   });
-  const renamed = await executeAgentTool(
+  const renamed = await executeOwnerInstruction(
     f.db,
+    x.owner,
     { ...x.agentIdentity, installationId: x.agent.identity.installationId },
     "update_channel",
     { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Leadership" },
     await x.turn(dmTurn(x.dm.id)),
+    unexpectedFileReader,
   );
   expect(renamed.hints).toEqual(
     expect.arrayContaining([

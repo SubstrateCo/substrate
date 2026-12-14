@@ -142,10 +142,10 @@ export async function statusViews(
     )
     .groupBy(agentRequests.userAgentId)
     .as("open_requests");
-  // Keep aggregates independent and scoped to each selected agent, without join fanout.
   const agents = await db
     .select({
       userAgentId: userAgents.id,
+      harness: userAgents.harness,
       agent: { actorId: actors.entityId, name: userAgents.name },
       device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
       openRequests: sql<number>`coalesce(${requests.count}, 0)`.mapWith(Number),
@@ -160,7 +160,6 @@ export async function statusViews(
         agentWorkItems,
         and(
           pending,
-          // Scheduled wakes and subscription batches are queued work only when due.
           or(
             notInArray(agentWorkItems.source, dueGatedSources),
             lte(agentWorkItems.availableAt, now),
@@ -254,6 +253,7 @@ export async function statusViews(
       needsAttentionTurns,
       pendingItems,
       nextDueAt,
+      harness,
     }) => {
       const turns = live.filter(
         ({ turn, session }) => turn.userAgentId === userAgentId && session.kind !== "memory",
@@ -266,6 +266,7 @@ export async function statusViews(
       return {
         userAgentId,
         agent,
+        harness: harness!,
         state: agentStatusState({
           openRequests,
           needsAttentionTurns,

@@ -16,7 +16,7 @@ import { PanelSection } from "@/components/records/panel/panel-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
-import { messagePageOptions } from "@/queries/context/links";
+import { messageContextIds, messagePageOptions } from "@/queries/context/links";
 
 const previewLimit = 5;
 
@@ -29,6 +29,7 @@ export function DiscussionPreview({
   conversationLink,
   add,
   tools,
+  threadId,
 }: {
   conversationId: string | null;
   messages: Message[];
@@ -39,15 +40,20 @@ export function DiscussionPreview({
   /** What a record panel offers instead of the section while the discussion has no messages. */
   add?: ReactNode;
   tools?: ReactNode;
+  threadId?: string | null;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const latest = messages.filter((message) => !message.threadId).slice(-previewLimit);
+  const latest = messages
+    .filter((message) =>
+      threadId ? message.id === threadId || message.threadId === threadId : !message.threadId,
+    )
+    .slice(-previewLimit);
   // References resolve in their message's context, as in the conversation itself.
   const context = useQuery(
     messagePageOptions(
       organizationId,
       conversationId ?? "",
-      conversationId ? latest.map((message) => message.id) : [],
+      conversationId ? messageContextIds(latest) : [],
     ),
   );
   return (
@@ -86,6 +92,7 @@ export function DiscussionPreview({
                   ) : (
                     <div className="line-clamp-3 max-h-16 overflow-hidden wrap-anywhere">
                       <ReferencedMessageBody
+                        linkPreviews={false}
                         context={pageMessageContext(context, message.id)}
                         body={
                           message.body || (message.attachments.length ? "Shared an attachment" : "")

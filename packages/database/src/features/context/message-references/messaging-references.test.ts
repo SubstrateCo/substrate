@@ -1,13 +1,10 @@
 import { user } from "../../../core/authentication/schema";
+import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
 import { rejection } from "../../../testing/rejection";
-import {
-  messagingConversations,
-  messagingMessages,
-  messagingParticipants,
-} from "../../messaging/schema";
+import { messagingMessages, messagingParticipants } from "../../messaging/schema";
 import { notifications } from "../../notifications/schema";
 import { createContextService } from "../service";
 import { expect, test } from "bun:test";
@@ -148,10 +145,7 @@ test("channel renames resolve live labels and removed thread targets lose their 
   const root = await chat.sendMessage(target.id, "Thread");
   const reply = await chat.sendMessage(target.id, "Reply", root.id);
   const sent = await chat.sendMessage(source.id, `@[channel:${target.id}] @[thread:${root.id}]`);
-  await f.db
-    .update(messagingConversations)
-    .set({ name: "Renamed" })
-    .where(eq(messagingConversations.id, target.id));
+  await f.db.update(entities).set({ title: "Renamed" }).where(eq(entities.entityId, target.id));
   const context = createContextService(f.db, scope);
   expect((await context.messagePage([sent.id]))[0]?.messaging).toMatchObject([
     { id: target.id, kind: "channel", title: "Renamed" },

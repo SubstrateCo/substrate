@@ -1,6 +1,6 @@
 import type { BillingNotice } from "@substrate/contracts/billing";
 
-import { billingActionLabel, requestBillingSetup, takeBillingSetup } from "./billing-setup";
+import { requestBillingSetup, takeBillingSetup } from "./billing-setup";
 import { expect, test } from "bun:test";
 
 function memoryStorage() {
@@ -47,12 +47,4 @@ test("billing setup never opens for a member who is not the owner, or when there
     // The request is used up either way.
     expect(storage.getItem("substrate:billing-setup:org-a")).toBeNull();
   }
-});
-
-test("the banner offers billing setup until it is done, then the payment method", () => {
-  expect(billingActionLabel(notice())).toBe("Set up billing");
-  expect(billingActionLabel(notice({ billingSetUp: true }))).toBe("Add payment method");
-  expect(billingActionLabel(notice({ state: "past_due", billingSetUp: true }))).toBe(
-    "Update payment method",
-  );
 });

@@ -3,14 +3,16 @@ import { knownTimeZone, routineFields, routineLimits } from "@substrate/contract
 import { durationExpiration } from "./routine-ending";
 import { z } from "zod";
 
-export type RoutineField =
-  | "name"
-  | "prompt"
-  | "cron"
-  | "timezone"
-  | "expiresAt"
-  | "maxRuns"
-  | "expiresInDays";
+export const fieldOrder = [
+  "name",
+  "prompt",
+  "cron",
+  "timezone",
+  "expiresAt",
+  "expiresInDays",
+  "maxRuns",
+] as const;
+export type RoutineField = (typeof fieldOrder)[number];
 export type RoutineErrors = Partial<Record<RoutineField, string>>;
 const messages = {
   name: "Enter a routine name.",
@@ -23,13 +25,10 @@ const messages = {
 };
 const tooLong = (max: number) => `Use ${max.toLocaleString("en-US")} characters or fewer.`;
 const longMessages: Record<RoutineField, string> = {
+  ...messages,
   name: `Use a routine name of ${routineLimits.name} characters or fewer.`,
   prompt: tooLong(routineLimits.prompt),
   cron: tooLong(routineLimits.cron),
-  timezone: messages.timezone,
-  expiresAt: messages.expiresAt,
-  maxRuns: messages.maxRuns,
-  expiresInDays: messages.expiresInDays,
 };
 
 export const routineDraftSchema = z
@@ -71,9 +70,7 @@ export function routineErrors(draft: RoutineDraft): RoutineErrors {
   const result = routineDraftSchema.safeParse(draft);
   if (!result.success)
     for (const issue of result.error.issues) {
-      const field = (
-        ["name", "prompt", "cron", "timezone", "expiresAt", "maxRuns", "expiresInDays"] as const
-      ).find((name) => name === issue.path[0]);
+      const field = fieldOrder.find((name) => name === issue.path[0]);
       if (field && !errors[field])
         errors[field] = issue.code === "too_big" ? longMessages[field] : messages[field];
     }

@@ -16,7 +16,6 @@ describe("database integrity", () => {
     "email_account",
     "email_conversation",
     "email_message",
-    "channel",
     "thread",
     "message",
   ])("entities reject unimplemented type %s", async (type) => {

@@ -1,3 +1,5 @@
+import { contactIdentifierSearch } from "@substrate/contracts/contacts/input";
+
 import { ValidationError } from "../../errors";
 import { normalizeEmail } from "./email";
 import { isSupportedCountry, parsePhoneNumberFromString } from "libphonenumber-js";
@@ -16,7 +18,7 @@ export const contactProfileInput = z.object({
 });
 const detailInput = z.object({ label: optionalText, isPrimary: z.boolean().optional() });
 export const identifierInput = detailInput.extend({
-  type: z.enum(["email", "phone"]),
+  type: contactIdentifierSearch.shape.type,
   value: z.string().trim().min(1).max(1000),
   extension: z
     .string()

@@ -4,6 +4,7 @@ import { agentSubscriptions, agentTurns } from "../../../../schema";
 import { conversationSubscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { finishTurn } from "../../host/lifecycle/finish";
+import { startTurn } from "../../host/lifecycle/lifecycle";
 import { requeueTurn } from "../../host/lifecycle/recovery";
 import { subscriptionNextRuns } from "../next-run";
 import { admitSubscriptionMatches } from "./match";
@@ -105,8 +106,18 @@ test("a claim returned before it starts remains frozen beside the next batch", a
   await x.match(x.detail, start + 20_000);
   const row = await x.turnRow(turn!.turn.id);
   await x.run((db) => requeueTurn(db, row, at(start + 30_000), at(start + 30_000)));
+  expect(await x.reload(x.subscription)).toMatchObject({ lastFiredAt: null, burstFullAt: null });
   expect(await x.pending()).toHaveLength(2);
   const [retry] = await x.claim({}, at(start + minute));
+  const started = at(start + minute + 100);
+  for (let i = 0; i < 2; i++)
+    await x.run((db) =>
+      startTurn(db, x.identity, retry!.turn.id, { attempt: 1, droppedItemIds: [] }, started),
+    );
+  expect(await x.reload(x.subscription)).toMatchObject({
+    lastFiredAt: started,
+    burstFullAt: at(started.getTime() + 3 * minute),
+  });
   expect(retry!.items.map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ messageIds: [x.first.id] }),
   ]);
@@ -145,6 +156,15 @@ test("separate ready threads share the subscription burst and wait without losin
     expect(turn!.items).toHaveLength(1);
     const ref = turn!.items[0]!.sourceRef;
     if (ref.source === "subscription_event") for (const id of ref.messageIds) heard.add(id);
+    await x.run((db) =>
+      startTurn(
+        db,
+        x.identity,
+        turn!.turn.id,
+        { attempt: 1, droppedItemIds: [] },
+        at(start + 10_000 + i),
+      ),
+    );
     const row = await x.turnRow(turn!.turn.id);
     await x.run((db) =>
       finishTurn(db, row, { status: "completed", outcome: "silent" }, null, at(start + 10_000 + i)),

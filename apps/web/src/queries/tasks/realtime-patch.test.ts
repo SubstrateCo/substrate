@@ -1,4 +1,4 @@
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
+import { realtimeTaskLimit, type RealtimeEvent } from "@substrate/contracts/realtime";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -107,7 +107,6 @@ function mounted(read: (ids: string[]) => TaskRead | Promise<TaskRead>, tasks = 
     bytes: 0,
   };
   const projectKey = queryKeys.project("org", projectId);
-  // Each fetch the cache starts for the detail is one full read.
   const unsubscribe = client.getQueryCache().subscribe((event) => {
     const started = event.type === "updated" && event.action.type === "fetch";
     if (started && event.query.queryHash === hashKey(projectKey)) reads.full++;
@@ -131,6 +130,7 @@ function mounted(read: (ids: string[]) => TaskRead | Promise<TaskRead>, tasks = 
     client,
     reads,
     cache,
+    deactivate: stop,
     current: () => client.getQueryData<ProjectData>(queryKeys.project("org", projectId))!,
     close() {
       cache.dispose();
@@ -141,17 +141,104 @@ function mounted(read: (ids: string[]) => TaskRead | Promise<TaskRead>, tasks = 
   };
 }
 
+for (const state of [
+  "inactive",
+  "disabled",
+  "unmounted during batch",
+  "disabled during batch",
+] as const) {
+  test(`inactive patch budget: a project ${state} sends no task read and refreshes on revisit`, async () => {
+    const changed = task(7, { status: "in_progress" });
+    const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+    const key = queryKeys.project("org", projectId);
+    let disabledStop: (() => void) | undefined;
+    let revisitStop: (() => void) | undefined;
+    try {
+      if (state === "inactive" || state === "disabled") fixture.deactivate();
+      if (state === "disabled")
+        disabledStop = new QueryObserver(fixture.client, {
+          queryKey: key,
+          enabled: false,
+        }).subscribe(() => {});
+      await fixture.cache.receive(tasksHint([changed.entityId]));
+      if (state === "unmounted during batch") fixture.deactivate();
+      if (state === "disabled during batch") {
+        fixture.deactivate();
+        disabledStop = new QueryObserver(fixture.client, {
+          queryKey: key,
+          enabled: false,
+        }).subscribe(() => {});
+      }
+      await advanceTimersAsync(100);
+      expect(fixture.reads.named).toHaveLength(0);
+      expect(fixture.reads.full).toBe(0);
+      expect(fixture.client.getQueryState(key)?.isInvalidated).toBe(true);
+      const fresh = detail([changed]);
+      revisitStop = new QueryObserver(fixture.client, {
+        queryKey: key,
+        staleTime: Infinity,
+        queryFn: async () => fresh,
+      }).subscribe(() => {});
+      await advanceTimersAsync(1);
+      expect(fixture.reads.full).toBe(1);
+      expect(fixture.current()).toEqual(fresh);
+    } finally {
+      revisitStop?.();
+      disabledStop?.();
+      fixture.close();
+    }
+  });
+}
+
+test("inactive patch budget: revocation clears a project before its delayed patch can read", async () => {
+  const fixture = mounted(() => ({ tasks: [task(7)], links: [] }));
+  const key = queryKeys.project("org", projectId);
+  try {
+    await fixture.cache.receive(tasksHint([id(7)]));
+    fixture.deactivate();
+    await fixture.cache.forbidden();
+    await advanceTimersAsync(100);
+    expect(fixture.reads.named).toHaveLength(0);
+    expect(fixture.reads.full).toBe(0);
+    expect(fixture.client.getQueryState(key)).toBeUndefined();
+  } finally {
+    fixture.close();
+  }
+});
+
+test("inactive patch budget: a project opened before the invalidation flush reads fresh data once", async () => {
+  const changed = task(7, { status: "in_progress" });
+  const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+  const key = queryKeys.project("org", projectId);
+  let revisitStop: (() => void) | undefined;
+  try {
+    fixture.deactivate();
+    await fixture.cache.receive(tasksHint([changed.entityId]));
+    const fresh = detail([changed]);
+    revisitStop = new QueryObserver(fixture.client, {
+      queryKey: key,
+      staleTime: Infinity,
+      queryFn: async () => fresh,
+    }).subscribe(() => {});
+    await advanceTimersAsync(100);
+    expect(fixture.reads.named).toHaveLength(0);
+    expect(fixture.reads.full).toBe(1);
+    expect(fixture.current()).toEqual(fresh);
+  } finally {
+    revisitStop?.();
+    fixture.close();
+  }
+});
+
 test("a task change patches the cached project from one read of that task, not the whole detail", async () => {
   const changed = task(7, { status: "in_progress" });
   const fixture = mounted(() => ({ tasks: [changed], links: [] }));
   try {
-    // A task write sends both hints; they share one read.
     await fixture.cache.receive(recordHint(changed.entityId));
     await fixture.cache.receive(tasksHint([changed.entityId]));
     await advanceTimersAsync(100);
     expect(fixture.reads.full).toBe(0);
     expect(fixture.reads.named).toEqual([[changed.entityId]]);
-    // The full detail of these 100 tasks is about 25 KB.
     expect(JSON.stringify(fixture.current()).length).toBeGreaterThan(20_000);
     expect(fixture.reads.bytes).toBeLessThan(1000);
     const tasks = fixture.current().tasks;
@@ -161,6 +248,81 @@ test("a task change patches the cached project from one read of that task, not t
     fixture.close();
   }
 });
+
+test("a project refresh completed after a queued hint needs no additional task read", async () => {
+  const changed = task(7, { title: "Refreshed title" });
+  const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+  const key = queryKeys.project("org", projectId);
+  try {
+    await fixture.cache.receive(tasksHint([changed.entityId]));
+    const fresh = detail(
+      Array.from({ length: 100 }, (_, index) => (index === 7 ? changed : task(index))),
+    );
+    await fixture.client.query({
+      queryKey: key,
+      queryFn: async () => fresh,
+      staleTime: 0,
+    });
+    await advanceTimersAsync(100);
+    expect(fixture.current()).toEqual(fresh);
+    expect(fixture.reads.full).toBe(1);
+    expect(fixture.reads.named).toEqual([]);
+    expect(fixture.reads.bytes).toBe(0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("a cancelled project refresh cannot suppress a queued task update", async () => {
+  const changed = task(7, { title: "Latest title" });
+  const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+  const key = queryKeys.project("org", projectId);
+  try {
+    await fixture.cache.receive(tasksHint([changed.entityId]));
+    const pending = fixture.client
+      .query({
+        queryKey: key,
+        queryFn: async () => fixture.current(),
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+    await fixture.client.cancelQueries({ queryKey: key });
+    await pending;
+    await advanceTimersAsync(100);
+    expect(fixture.current().tasks.find((row) => row.entityId === changed.entityId)).toEqual(
+      changed,
+    );
+    expect(fixture.reads.named).toEqual([[changed.entityId]]);
+  } finally {
+    fixture.close();
+  }
+});
+
+for (const refresh of ["before the hint", "before the last hint"] as const) {
+  test(`a project refresh ${refresh} cannot suppress the queued task read`, async () => {
+    const changed = task(7, { title: "Latest title" });
+    const fixture = mounted(() => ({ tasks: [changed], links: [] }));
+    const key = queryKeys.project("org", projectId);
+    try {
+      if (refresh === "before the last hint")
+        await fixture.cache.receive(tasksHint([changed.entityId]));
+      await fixture.client.query({
+        queryKey: key,
+        queryFn: async () => detail(Array.from({ length: 100 }, (_, index) => task(index))),
+        staleTime: 0,
+      });
+      await fixture.cache.receive(tasksHint([changed.entityId]));
+      await advanceTimersAsync(100);
+      expect(fixture.current().tasks.find((row) => row.entityId === changed.entityId)).toEqual(
+        changed,
+      );
+      expect(fixture.reads.full).toBe(1);
+      expect(fixture.reads.named).toEqual([[changed.entityId]]);
+    } finally {
+      fixture.close();
+    }
+  });
+}
 
 test("hints for several tasks of one project share one read, and links that touch them are replaced", async () => {
   const link = {
@@ -187,20 +349,41 @@ test("hints for several tasks of one project share one read, and links that touc
       ...task(Number(taskId.slice(-3))),
       status: "completed" as const,
     })),
-    // The read leaves this project out of the ends in it; the patch puts it back.
-    links: [compactProjectLink(link, projectId)],
+    links: [
+      compactProjectLink(link, projectId),
+      compactProjectLink({ ...link, id: "added" }, projectId),
+    ],
   }));
+  const untouched = {
+    ...link,
+    id: "untouched",
+    source: { ...link.source, entityId: id(8) },
+    target: { ...link.target, entityId: id(9) },
+  };
   try {
     fixture.client.setQueryData<ProjectData>(queryKeys.project("org", projectId), (data) => ({
       ...data!,
-      links: [{ ...link, blocking: true }],
+      links: [untouched, { ...link, id: "removed" }, { ...link, blocking: true }],
     }));
     await fixture.cache.receive(tasksHint([id(1)]));
     await fixture.cache.receive(tasksHint([id(2)]));
     await advanceTimersAsync(100);
     expect(fixture.reads.full).toBe(0);
     expect(fixture.reads.named).toEqual([[id(1), id(2)]]);
-    expect(fixture.current().links).toEqual([link]);
+    expect(fixture.current().links).toEqual([untouched, link, { ...link, id: "added" }]);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("coalesced task hints beyond the narrow-read limit read the project once without a task request", async () => {
+  const fixture = mounted(() => ({ tasks: [], links: [] }));
+  try {
+    for (let index = 0; index <= realtimeTaskLimit; index++)
+      await fixture.cache.receive(tasksHint([id(index)]));
+    await advanceTimersAsync(200);
+    expect(fixture.reads.full).toBe(1);
+    expect(fixture.reads.named).toEqual([]);
   } finally {
     fixture.close();
   }
@@ -228,6 +411,15 @@ test("an archived task leaves the open list and stays as the label of its open s
 
 for (const [name, setup] of [
   ["the task is gone from the project", { read: () => ({ tasks: [], links: [] }) }],
+  [
+    "an open subtask names an unknown parent",
+    {
+      read: () => ({
+        tasks: [task(3, { parentTaskEntityId: id(101) })],
+        links: [],
+      }),
+    },
+  ],
   [
     "the new assignee is not among the project's actors",
     {

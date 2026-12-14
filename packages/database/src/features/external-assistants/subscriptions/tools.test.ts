@@ -34,7 +34,7 @@ test("subscribe, list, update and unsubscribe round trip; a replay returns the f
     conversation: null,
     events: [...eventGroups],
     notDelivered: [],
-    includeAgents: false,
+    stopOnCompletion: false,
     paused: false,
     instructions: input.instructions,
     createdBy: "agent",
@@ -118,7 +118,7 @@ test("the owner sees, pauses and deletes an assistant's subscriptions as an agen
     }),
   );
   expect(resume).toBeInstanceOf(ValidationError);
-  expect(resume.message).toContain("Only your owner can resume it");
+  expect(resume.message).toContain("Only your owner can change this protected subscription");
   await x.alice.tasks.update(x.task.entityId, { title: "While paused" });
   expect(await x.items()).toEqual([]);
   await owner.deleteSubscription(subscription.subscriptionId);

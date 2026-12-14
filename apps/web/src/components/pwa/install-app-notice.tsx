@@ -4,7 +4,7 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { useInstallOffer } from "@/hooks/use-install-offer";
 import { usePersistentToast } from "@/hooks/use-persistent-toast";
-import { isMobileBrowser } from "@/lib/desktop/installer";
+import { isMobileBrowser } from "@/lib/browser/platform";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { promptInstall, showsInstallNotice } from "@/lib/pwa/install";
 import { Share, X } from "lucide-react";

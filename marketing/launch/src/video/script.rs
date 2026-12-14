@@ -118,13 +118,13 @@ impl Script {
                 continue;
             }
             let p = (t - mv.start) / (mv.end - mv.start);
-            // Fast start, soft landing, like a hand.
-            let eased = 1.0 - (1.0 - p).powi(3);
-            let over = (p * std::f32::consts::PI).sin() * (1.0 - p) * mv.overshoot;
+            let eased = crate::kit::smooth(p, 0.0, 1.0);
+            let arc = (eased * std::f32::consts::PI).sin();
+            let over = arc * eased * mv.overshoot;
             let along = eased + over;
             let (dx, dy) = (mv.to.0 - mv.from.0, mv.to.1 - mv.from.1);
             let len = (dx * dx + dy * dy).sqrt().max(1.0);
-            let side = (p * std::f32::consts::PI).sin() * mv.bow;
+            let side = arc * mv.bow;
             pos = (mv.from.0 + dx * along - dy / len * side, mv.from.1 + dy * along + dx / len * side);
         }
         let press = self

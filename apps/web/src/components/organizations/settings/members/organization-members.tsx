@@ -100,14 +100,15 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
     changeRole.reset();
     removeMember.reset();
   };
-  const columns = useMemo(
-    () =>
-      memberColumns({
-        disabled: changing,
-        onRoleChange: (member, role) => confirm({ kind: "role", member, role }),
-      }),
+  const roleControl = useMemo(
+    () => ({
+      disabled: changing,
+      onRoleChange: (member: MemberRowData, role: OrganizationRole) =>
+        confirm({ kind: "role", member, role }),
+    }),
     [changing, confirm],
   );
+  const columns = useMemo(() => memberColumns(roleControl), [roleControl]);
   const rowActions = useMemo(
     () => ({
       label: (member: MemberRowData) => `Actions for ${member.name}`,
@@ -197,11 +198,7 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
               <dl className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Role</dt>
                 <dd className="col-span-2">
-                  <MemberRole
-                    member={member}
-                    disabled={changing}
-                    onRoleChange={(target, role) => confirm({ kind: "role", member: target, role })}
-                  />
+                  <MemberRole member={member} {...roleControl} />
                 </dd>
                 <dt className="text-muted-foreground">Joined</dt>
                 <dd className="col-span-2">
@@ -213,93 +210,57 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
         />
       </div>
       {!blocked && confirming && (
-        <MemberChangeDialog
-          change={confirming}
-          changing={changing}
-          changeError={changeRole.error ?? removeMember.error}
+        <ConfirmDialog
+          {...memberChangeCopy(confirming)}
+          pending={changing}
+          error={changeRole.error ?? removeMember.error}
           onClose={close}
           onRestoreFocus={restoreFocus}
-          onChangeRole={(memberId, role) =>
-            changeRole.mutate(
-              { memberId, role },
-              {
-                onSuccess: () => {
-                  toast.success("Role changed");
-                  close();
-                },
-              },
-            )
-          }
-          onRemove={(memberId) =>
-            removeMember.mutate(memberId, {
-              onSuccess: () => {
-                toast.success("Member removed");
-                close();
-              },
-            })
-          }
+          onConfirm={() => {
+            const memberId = confirming.member.id;
+            const onSuccess = () => {
+              toast.success(confirming.kind === "role" ? "Role changed" : "Member removed");
+              close();
+            };
+            if (confirming.kind === "role")
+              changeRole.mutate({ memberId, role: confirming.role }, { onSuccess });
+            else removeMember.mutate(memberId, { onSuccess });
+          }}
         />
       )}
     </SettingsPanel>
   );
 }
 
-function MemberChangeDialog({
-  change,
-  changing,
-  changeError,
-  onClose,
-  onRestoreFocus,
-  onChangeRole,
-  onRemove,
-}: {
-  change: PendingChange;
-  changing: boolean;
-  changeError: Error | null;
-  onClose: () => void;
-  onRestoreFocus: () => void;
-  onChangeRole: (memberId: string, role: OrganizationRole) => void;
-  onRemove: (memberId: string) => void;
-}) {
+function memberChangeCopy(change: PendingChange) {
   const { member } = change;
-  const common = { pending: changing, error: changeError, onClose, onRestoreFocus };
   if (change.kind === "remove") {
-    return (
-      <ConfirmDialog
-        {...common}
-        destructive
-        title={`Remove ${member.name}?`}
-        description="They lose access to this organization’s conversations, projects, and tasks right away. You can invite them again later."
-        confirmLabel="Remove member"
-        errorDescription="We couldn’t remove this member. Please try again."
-        onConfirm={() => onRemove(member.id)}
-      />
-    );
+    return {
+      destructive: true,
+      title: `Remove ${member.name}?`,
+      description:
+        "They lose access to this organization’s conversations, projects, and tasks right away. You can invite them again later.",
+      confirmLabel: "Remove member",
+      errorDescription: "We couldn’t remove this member. Please try again.",
+    };
   }
   const { role } = change;
   const currentRole = roleLabel(member.role).toLowerCase();
   const nextRole = `${role === "admin" ? "an" : "a"} ${roleLabel(role).toLowerCase()}`;
-  return (
-    <ConfirmDialog
-      {...common}
-      title={`Make ${member.name} ${nextRole}?`}
-      description={`${member.name} is ${currentRole === "admin" ? "an" : "a"} ${currentRole} now. As ${nextRole}, they can ${roleCapabilities[role]}`}
-      confirmLabel={`Make ${role}`}
-      errorDescription="We couldn’t change this role. Please try again."
-      onConfirm={() => onChangeRole(member.id, role)}
-    />
-  );
+  return {
+    title: `Make ${member.name} ${nextRole}?`,
+    description: `${member.name} is ${currentRole === "admin" ? "an" : "a"} ${currentRole} now. As ${nextRole}, they can ${roleCapabilities[role]}`,
+    confirmLabel: `Make ${role}`,
+    errorDescription: "We couldn’t change this role. Please try again.",
+  };
 }
 
-function MemberRole({
-  member,
-  disabled,
-  onRoleChange,
-}: {
-  member: MemberRowData;
+type RoleControl = {
   disabled: boolean;
   onRoleChange: (member: MemberRowData, role: OrganizationRole) => void;
-}) {
+};
+
+function MemberRole({ member, disabled, onRoleChange }: RoleControl & { member: MemberRowData }) {
   const role = primaryRole(member.role);
   if (!member.canChangeRole)
     return <span className="px-2.5 text-muted-foreground">{roleLabel(member.role)}</span>;
@@ -323,13 +284,7 @@ function MemberRole({
 
 const column = createAppColumnHelper<MemberRowData>();
 
-function memberColumns({
-  disabled,
-  onRoleChange,
-}: {
-  disabled: boolean;
-  onRoleChange: (member: MemberRowData, role: OrganizationRole) => void;
-}) {
+function memberColumns(roleControl: RoleControl) {
   return column.columns([
     column.accessor("name", {
       header: "Member",
@@ -365,9 +320,7 @@ function memberColumns({
       id: "role",
       header: "Role",
       meta: { width: "w-36", controls: true },
-      cell: ({ row: { original: member } }) => (
-        <MemberRole member={member} disabled={disabled} onRoleChange={onRoleChange} />
-      ),
+      cell: ({ row }) => <MemberRole member={row.original} {...roleControl} />,
     }),
   ]);
 }

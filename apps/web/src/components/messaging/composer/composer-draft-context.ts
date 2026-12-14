@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 
+import type { createDraftStore } from "./draft-store";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 
 /** The draft of a conversation's composer, or of one of its threads. */
@@ -19,16 +20,16 @@ export function useWriteComposerDraft(organizationId: string) {
     drafts.set(composerDraftKey(organizationId, conversationId), body);
 }
 
-export const ComposerDrafts = createContext<{
-  get: (key: string) => string | undefined;
-  set: (key: string, value: string) => void;
-  clear: (key: string, expected: string) => void;
-  /** Calls `listener` when the draft of `key` changes; returns the unsubscribe. */
-  subscribe: (key: string, listener: () => void) => () => void;
-} | null>(null);
+export const ComposerDrafts = createContext<Pick<
+  ReturnType<typeof createDraftStore>,
+  "get" | "set" | "capture" | "clear" | "subscribe"
+> | null>(null);
 export const ComposerDraftReferences = createContext<Map<string, WorkspaceReference[]> | null>(
   null,
 );
 export const ComposerSendRequests = createContext<Map<string, { id: string; body: string }> | null>(
+  null,
+);
+export const ComposerDraftPersistence = createContext<((key: string) => Promise<boolean>) | null>(
   null,
 );

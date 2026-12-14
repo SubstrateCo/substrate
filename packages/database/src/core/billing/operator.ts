@@ -1,3 +1,5 @@
+import type { OperatorBillingAction } from "@substrate/contracts/operator";
+
 import { ConflictError } from "../../errors";
 import { commit } from "../effects";
 import type { DatabaseExecutor } from "../executor";
@@ -35,7 +37,7 @@ export async function changeOperatorBilling(
     organizationId: string;
     operatorUserId: string;
     operatorEmail: string;
-    action: "comp" | "uncomp";
+    action: OperatorBillingAction;
     reason: string;
     until: Date | null;
   },

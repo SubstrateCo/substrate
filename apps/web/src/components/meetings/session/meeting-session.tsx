@@ -1,9 +1,21 @@
-import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/meetings";
+import type {
+  MeetingDurationMinutes,
+  MeetingJoinResult,
+  MeetingSnapshot,
+} from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -13,7 +25,10 @@ import { MeetingMediaController } from "@/components/meetings/media/controller";
 import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/media/demand";
 import { meetingMediaError } from "@/components/meetings/media/errors";
 import { createMeetingMediaSignaling } from "@/components/meetings/media/signaling";
-import type { CameraQuality } from "@/components/meetings/media/types";
+import type {
+  CameraQuality,
+  MeetingActiveConnectionState,
+} from "@/components/meetings/media/types";
 import {
   MeetingAbsentMembers,
   MeetingCallStatus,
@@ -23,6 +38,7 @@ import {
   type MeetingControlsProps,
 } from "@/components/meetings/room/meeting-room-view";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-stage";
+import { MeetingTimer } from "@/components/meetings/room/meeting-timer";
 import {
   MeetingDeviceDialog,
   MeetingIdleDialog,
@@ -36,6 +52,7 @@ import { MeetingEnded, MeetingPrejoin } from "@/components/meetings/session/meet
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
 import { participantConnection } from "@/components/meetings/session/participant-connection";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
+import { openMeetingWindowChannel } from "@/components/meetings/window/meeting-window-channel";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevices } from "@/hooks/use-media-devices";
 import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-preferences/media";
@@ -97,6 +114,7 @@ export function MeetingSession({
   conversation,
   threadId,
   callId: expectedCallId,
+  durationMinutes,
   onClose,
 }: {
   userId: string;
@@ -105,6 +123,7 @@ export function MeetingSession({
   conversation: Conversation;
   threadId?: string;
   callId?: string;
+  durationMinutes?: MeetingDurationMinutes;
   onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -133,26 +152,61 @@ export function MeetingSession({
     void controller.attachSignaling(signaling, result.iceServers);
   };
   const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const actions = useMeetingActions(organizationId, conversation.id, threadId, expectedCallId);
+  const actions = useMeetingActions(
+    organizationId,
+    conversation.id,
+    threadId,
+    expectedCallId,
+    durationMinutes,
+  );
   const joined = actions.join.data;
   const live = useRealtimeLive(organizationId);
   const members = useConversationMembers(organizationId, conversation);
   const snapshot = useQuery(
     meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId, live),
   );
-  const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed">(null);
+  const joinDisabled =
+    snapshot.isPending || !!snapshot.error || snapshot.data.availability === "unavailable";
+  const joining = useRef(false);
+  const join = () => {
+    if (joinDisabled || joining.current || joined) return;
+    joining.current = true;
+    void sounds.activate();
+    actions.join.mutate(undefined, {
+      onSuccess: onJoined,
+      onError: () => {
+        joining.current = false;
+      },
+    });
+  };
+  const answer = useEffectEvent(join);
+  const previewCallId = snapshot.data?.call?.id;
+  useEffect(() => {
+    if (joinDisabled || joined || actions.join.isPending) return;
+    if (!previewCallId || (expectedCallId && expectedCallId !== previewCallId)) return;
+    const ready = () => bridge.post({ type: "preview-ready", userId, callId: previewCallId });
+    const bridge = openMeetingWindowChannel((message) => {
+      if (message.type === "query") ready();
+      if (
+        message.type === "answer" &&
+        message.userId === userId &&
+        message.callId === previewCallId
+      )
+        answer();
+    });
+    ready();
+    return bridge.close;
+  }, [actions.join.isPending, expectedCallId, joinDisabled, joined, previewCallId, userId]);
+  const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed" | "timed-out">(
+    null,
+  );
   const [deviceSettings, setDeviceSettings] = useState(false);
   const { devices, refresh: refreshDevices } = useMediaDevices();
   const preferences = useMediaDevicePreferences(userId);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void controller.setIntent("microphone", true).catch((failure) => {
-      setError(
-        meetingMediaError(
-          failure instanceof Error ? failure : new Error("Couldn’t enable your microphone."),
-          "microphone",
-        ),
-      );
+      setError(meetingMediaError(failure, "microphone", "Couldn’t enable your microphone."));
     });
   }, [controller]);
   const windowVisible = useSyncExternalStore(
@@ -163,13 +217,7 @@ export function MeetingSession({
   const cameraIntent = useMutation({
     mutationFn: (enabled: boolean) => controller.setIntent("camera", enabled),
     onMutate: () => setError(null),
-    onError: (failure) =>
-      setError(
-        meetingMediaError(
-          failure instanceof Error ? failure : new Error("Couldn’t update meeting media."),
-          "camera",
-        ),
-      ),
+    onError: (failure) => setError(meetingMediaError(failure, "camera")),
   });
   let cameraIssue: "blocked" | "unavailable" | null = null;
   if (cameraIntent.error)
@@ -177,16 +225,8 @@ export function MeetingSession({
       cameraIntent.error.name === "NotAllowedError" || cameraIntent.error.name === "SecurityError"
         ? "blocked"
         : "unavailable";
-  const [visibleCameraIds, setVisibleCameraIds] = useState<string[]>([]);
   const [cameraQualities, setCameraQualities] = useState<Record<string, CameraQuality>>({});
   const [stageVisible, setStageVisible] = useState(true);
-  const onVisibleParticipantsChange = useCallback(
-    (ids: string[], qualities: Record<string, CameraQuality>) => {
-      setVisibleCameraIds((previous) => (previous.join(",") === ids.join(",") ? previous : ids));
-      setCameraQualities(qualities);
-    },
-    [],
-  );
   const title = conversationName(conversation);
   const participantId = joined?.participantId;
   const callId = joined?.snapshot.call?.id;
@@ -204,24 +244,20 @@ export function MeetingSession({
   const call = view?.call;
   const participantIds = call?.participants.map((participant) => participant.id).join(",") ?? "";
   const activeScreenParticipantIds =
-    call?.tracks
-      .filter(
-        (track) =>
-          track.kind === "screen" &&
-          call.participants.find((item) => item.id === track.participantId)?.sources.screen,
-      )
-      .map((track) => track.participantId)
+    call?.participants
+      .filter((participant) => participant.sources.screen)
+      .map((participant) => participant.id)
       .join(",") ?? "";
-  const localSharing = Boolean(media.local.screen.track);
+  const [visibleScreenParticipantIds, setVisibleScreenParticipantIds] = useState<string[]>();
   const receiverDemand = useMemo(
     () =>
       meetingReceiverDemand(
         participantIds.split(",").filter(Boolean),
         participantId,
-        visibleCameraIds,
+        Object.keys(cameraQualities),
         stageVisible && windowVisible,
         {
-          localSharing,
+          visibleScreenParticipantIds,
           cameraQualities,
           activeScreenParticipantIds: activeScreenParticipantIds.split(",").filter(Boolean),
         },
@@ -229,11 +265,10 @@ export function MeetingSession({
     [
       activeScreenParticipantIds,
       cameraQualities,
-      localSharing,
+      visibleScreenParticipantIds,
       participantId,
       participantIds,
       stageVisible,
-      visibleCameraIds,
       windowVisible,
     ],
   );
@@ -241,12 +276,38 @@ export function MeetingSession({
   const missing = presence === "absent" || (presence === "unproven" && confirmedAbsent);
   const accessLost = !!joined && isAccessFailure(snapshot.error);
   const ended = endReason !== null || missing || accessLost;
+  const endsAt = call?.endsAt ?? joined?.snapshot.call?.endsAt;
+  const leaveTimedCall = actions.leave.mutate;
+  useEffect(() => {
+    const active = participantId && callId && !ended;
+    if (!endsAt || !active) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      clearTimeout(timer);
+      const remaining = Date.parse(endsAt) - Date.now();
+      if (remaining > 0) {
+        timer = setTimeout(check, remaining);
+        return;
+      }
+      setEndReason("timed-out");
+      void controller.leave();
+      leaveTimedCall({ participantId, callId });
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [callId, controller, ended, endsAt, leaveTimedCall, participantId]);
   const unproven = presence === "unproven" && !confirmedAbsent && !ended;
   const refetchSnapshot = snapshot.refetch;
   useEffect(() => {
     if (!unproven || !callId || !participantId) return;
     let active = true;
-    const startedAt = Date.now();
+    const startedAt = Math.max(snapshot.dataUpdatedAt, Date.now());
     void refetchSnapshot().then((result) => {
       // A cancelled or failed read proves nothing; the next update tries again.
       if (!active || !result.data || result.dataUpdatedAt < startedAt) return;
@@ -259,7 +320,6 @@ export function MeetingSession({
     return () => {
       active = false;
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each new snapshot that still does not list you needs its own fresh read.
   }, [callId, joinRevision, participantId, refetchSnapshot, snapshot.dataUpdatedAt, unproven]);
   const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
     setEndReason("idle");
@@ -267,10 +327,12 @@ export function MeetingSession({
     if (participantId && callId) actions.leave.mutate({ participantId, callId });
   });
   const removed =
-    endReason === "removed" || accessLost || (missing && snapshot.data?.call?.id === callId);
+    endReason === "removed" ||
+    accessLost ||
+    (endReason !== "timed-out" && missing && snapshot.data?.call?.id === callId);
   const previousParticipants = useRef<Set<string> | null>(null);
   // Only the media transport shows on your tile. Control-plane failures show in the status row.
-  let connection: "connecting" | "connected" | "reconnecting" | "error" = "connected";
+  let connection: MeetingActiveConnectionState = "connected";
   if (media.connection === "connecting" || media.connection === "reconnecting")
     connection = media.connection;
   if (media.connection === "error") connection = "error";
@@ -289,7 +351,7 @@ export function MeetingSession({
   }, [activeScreenParticipantIds, controller]);
   useEffect(() => {
     if (!participantId || !call || ended) return;
-    const current = new Set(call.participants.map((participant) => participant.id));
+    const current = new Set<string>(call.participants.map((participant) => participant.id));
     const previous = previousParticipants.current;
     previousParticipants.current = current;
     if (!previous) return;
@@ -305,21 +367,13 @@ export function MeetingSession({
   }, [callId, ended, sounds]);
   const attempt = (work: Promise<unknown>, source?: "microphone" | "screen") => {
     setError(null);
-    void work.catch((failure) => {
-      const cause =
-        failure instanceof Error ? failure : new Error("Couldn’t update meeting media.");
-      setError(meetingMediaError(cause, source));
-    });
+    void work.catch((failure) => setError(meetingMediaError(failure, source)));
   };
   useEffect(() => {
     void controller
       .applyDevicePreferences(preferences)
       .catch((failure) =>
-        setError(
-          meetingMediaError(
-            failure instanceof Error ? failure : new Error("Couldn’t apply your device settings."),
-          ),
-        ),
+        setError(meetingMediaError(failure, undefined, "Couldn’t apply your device settings.")),
       );
   }, [controller, preferences]);
   useDisposeOnUnmount(controller, (media) => void media.leave());
@@ -365,9 +419,6 @@ export function MeetingSession({
               entry.publication.source === "camera",
           )?.track
         : null;
-    let microphoneEnabled: boolean | undefined;
-    if (local) microphoneEnabled = media.local.microphone.intended;
-    else microphoneEnabled = participant.sources.microphone;
     return {
       id: participant.id,
       name: participant.displayName,
@@ -377,7 +428,7 @@ export function MeetingSession({
       )?.name,
       local,
       host: participant.isHost,
-      microphoneEnabled,
+      microphoneEnabled: local ? media.local.microphone.intended : participant.sources.microphone,
       speaking: media.metrics?.tracks.some(
         (track) =>
           track.speaking &&
@@ -397,23 +448,29 @@ export function MeetingSession({
       video: camera ? <MeetingVideo track={camera} local={local} mirrored={local} /> : undefined,
     };
   });
-  const remoteScreen = media.remote.find(
-    (entry) => entry.publication.source === "screen" && entry.publication.enabled !== false,
-  );
-  let screenShare;
-  if (media.local.screen.track)
-    screenShare = {
-      name: "You",
-      content: <MeetingVideo track={media.local.screen.track} local contain />,
-    };
-  else if (remoteScreen)
-    screenShare = {
-      name:
-        participants.find(
-          (participant) => participant.id === remoteScreen.publication.participantId,
-        )?.name ?? "A participant",
-      content: <MeetingVideo track={remoteScreen.track} contain />,
-    };
+  const canModerate = participants.some((participant) => participant.local && participant.host);
+  const screenShares = participants.flatMap((participant) => {
+    const track = participant.local
+      ? media.local.screen.track
+      : media.remote.find(
+          (entry) =>
+            entry.publication.participantId === participant.id &&
+            entry.publication.source === "screen" &&
+            entry.publication.enabled !== false,
+        )?.track;
+    if (
+      participant.local ? !track : !activeScreenParticipantIds.split(",").includes(participant.id)
+    )
+      return [];
+    return [
+      {
+        id: participant.id,
+        name: participant.name,
+        local: participant.local,
+        content: track ? <MeetingVideo track={track} local={participant.local} contain /> : null,
+      },
+    ];
+  });
   const audio = useMemo(
     () =>
       media.remote
@@ -477,15 +534,14 @@ export function MeetingSession({
         media.local.camera.track && <MeetingVideo track={media.local.camera.track} local mirrored />
       }
       controls={controls}
+      durationMinutes={snapshot.data?.call ? undefined : durationMinutes}
       cameraStatus={
         !media.local.camera.intended
           ? "off"
           : cameraIssue || (cameraIntent.isPending ? "starting" : "unavailable")
       }
       pending={actions.join.isPending}
-      joinDisabled={
-        snapshot.isPending || !!snapshot.error || snapshot.data.availability === "unavailable"
-      }
+      joinDisabled={joinDisabled}
       error={
         error ||
         media.error ||
@@ -498,29 +554,49 @@ export function MeetingSession({
             "This meeting is unavailable. Check your channel access.",
           ))
       }
-      onJoin={() => {
-        // Unlock call sounds in the click, so the ringback plays while you wait.
-        void sounds.activate();
-        actions.join.mutate(undefined, { onSuccess: onJoined });
-      }}
+      onJoin={join}
       onCancel={onClose}
     />
   );
   if (ended)
-    surface = <MeetingEnded removed={removed} idle={endReason === "idle"} onClose={onClose} />;
+    surface = (
+      <MeetingEnded
+        removed={removed}
+        idle={endReason === "idle"}
+        timedOut={endReason === "timed-out"}
+        endsAt={endsAt}
+        onClose={onClose}
+      />
+    );
   else if (joined)
     surface = (
       <MeetingRoomView
         title={title}
+        timer={
+          call && (
+            <MeetingTimer
+              startedAt={call.startedAt}
+              endsAt={call.endsAt}
+              pending={actions.extend.isPending}
+              onAddTime={(minutes) => {
+                if (callId && participantId)
+                  actions.extend.mutate({ callId, participantId, minutes });
+              }}
+            />
+          )
+        }
         participants={participants}
-        onVisibleParticipantsChange={onVisibleParticipantsChange}
+        onVisibleParticipantsChange={setCameraQualities}
         onStageVisibleChange={setStageVisible}
-        screenShare={screenShare}
+        screenShares={screenShares}
+        onVisibleSharesChange={setVisibleScreenParticipantIds}
         notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
         connection={connection}
         retryMedia={Boolean(media.receptionErrors?.length)}
         error={
           error ||
+          (actions.extend.error &&
+            actionErrorMessage(actions.extend.error, "Couldn’t add time to this meeting.")) ||
           media.error ||
           controlWarning ||
           (media.metrics?.quality === "bad" || media.metrics?.quality === "unhealthy"
@@ -529,7 +605,7 @@ export function MeetingSession({
         }
         controls={controls}
         endAction={
-          participants.some((participant) => participant.local && participant.host) && (
+          canModerate && (
             <MeetingEndAction
               pending={actions.end.isPending}
               error={
@@ -564,7 +640,7 @@ export function MeetingSession({
         people={
           <MeetingParticipants
             participants={participants}
-            canModerate={participants.some((participant) => participant.local && participant.host)}
+            canModerate={canModerate}
             pending={actions.end.isPending || actions.remove.isPending}
             error={
               moderationError &&

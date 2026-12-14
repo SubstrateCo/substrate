@@ -5,7 +5,8 @@ import { markStaleAfterInflight, queryTargetFilter } from "../../targets";
 import { writtenAlongRead } from "../access/private-access";
 import type { RealtimeQueryTarget } from "../domain-policy";
 import type { OptimisticHolds } from "./optimistic-holds";
-import type { WorkJob } from "./work-queue";
+import { attempt, type WorkJob } from "./work-queue";
+import { Effect } from "effect";
 
 export const everything: RealtimeQueryTarget = { queryKey: [], exceptHarness: true };
 
@@ -13,7 +14,7 @@ export function keepsHarnessRead(query: Query, userId: string) {
   return isHarnessKey(query.queryKey, userId) && query.state.status !== "error";
 }
 
-interface RefreshOptions {
+export interface RefreshOptions {
   /** The logical time of the change: reads started after it already show the change. */
   since?: number;
   isCurrentRead?: (query: Query) => boolean;
@@ -42,53 +43,40 @@ export function createRefresh({
   /** Advances the logical clock that `fetchStarts` uses and returns the new time. */
   tick: () => number;
 }) {
-  const targetFilter = (target: RealtimeQueryTarget, predicate: (query: Query) => boolean) => {
+  const targetFilter = (target: RealtimeQueryTarget) => {
     const { exceptHarness, ...rest } = target;
     // The broad refresh also skips link titles: each read fetches a third-party page.
     const skipped = (query: Query) =>
       keepsHarnessRead(query, userId) || isLinkMetadataKey(query.queryKey);
-    return queryTargetFilter(
-      rest,
-      (query) => (!exceptHarness || !skipped(query)) && predicate(query),
-    );
+    return queryTargetFilter(rest, (query) => !exceptHarness || !skipped(query));
   };
   return async function refresh(
     targets: RealtimeQueryTarget[],
     job: WorkJob,
     { since, isCurrentRead, inflightReads = "await" }: RefreshOptions = {},
   ): Promise<void> {
+    if (!targets.length) return;
     const holders = holds.holders();
+    const filters = targets.map(targetFilter);
+    const active = filters.filter((filter) => filter.refetchType !== "none");
+    const stale = filters.filter((filter) => filter.refetchType === "none");
+    const refetched = (query: Query) => active.some((filter) => matchQuery(filter, query));
     const readSince = (query: Query) =>
       (since !== undefined && (fetchStarts.get(query) ?? 0) > since) || !!isCurrentRead?.(query);
-    // Another mounted query that this refresh reads, or read since, writes this one's data.
     const fetchedSince = (query: Query) =>
-      readSince(query) || writtenAlongRead(queryClient, query, (carrier) => refetched(carrier));
-    const matching = (predicate: (query: Query) => boolean) =>
-      new Map(
-        targets
-          .flatMap((target) =>
-            queryClient
-              .getQueryCache()
-              .findAll(targetFilter(target, (query) => !fetchedSince(query) && predicate(query))),
-          )
-          .map((query) => [query.queryHash, query]),
-      );
-    const refetched = (query: Query) =>
-      targets.some(
-        (target) =>
-          target.refetchType !== "none" &&
-          matchQuery(
-            targetFilter(target, () => true),
-            query,
-          ),
-      );
-    // One pass finds both the held queries and the reads in flight.
+      readSince(query) || writtenAlongRead(queryClient, query, refetched);
     const held = new Map<string, Query>();
     const inflight = new Map<string, Query>();
-    for (const [hash, query] of matching(
-      (query) => holders.has(query.queryHash) || query.state.fetchStatus !== "idle",
-    ))
+    const pending = queryClient.getQueryCache().findAll({
+      predicate: (query) =>
+        (holders.has(query.queryHash) || query.state.fetchStatus !== "idle") &&
+        filters.some((filter) => matchQuery(filter, query)) &&
+        !fetchedSince(query),
+    });
+    for (const query of pending) {
+      const hash = query.queryHash;
       (holders.has(hash) ? held : inflight).set(hash, query);
+    }
     const loads = [...inflight.values()].map((query) => ({
       query,
       refetch: refetched(query),
@@ -97,16 +85,21 @@ export function createRefresh({
     const detach = inflightReads === "detach";
     // Invalidating a query with a read in flight waits for that read.
     const waited = (query: Query) => !detach || !inflight.has(query.queryHash);
-    const invalidations = targets.map((target) =>
-      queryClient.invalidateQueries(
-        targetFilter(
-          target,
-          (query) => !fetchedSince(query) && waited(query) && !held.has(query.queryHash),
-        ),
-        { cancelRefetch: false },
-      ),
-    );
-    // Marks detached reads stale directly: they are already found, so no further pass is needed.
+    const invalidate = (group: typeof filters, refetchType: "active" | "none") =>
+      group.length
+        ? queryClient.invalidateQueries(
+            {
+              refetchType,
+              predicate: (query) =>
+                waited(query) &&
+                !held.has(query.queryHash) &&
+                group.some((filter) => matchQuery(filter, query)) &&
+                !fetchedSince(query),
+            },
+            { cancelRefetch: false },
+          )
+        : Promise.resolve();
+    const invalidations = [invalidate(stale, "none"), invalidate(active, "active")];
     if (detach) for (const query of inflight.values()) query.invalidate();
     const deferred = loads.map(async ({ query, promise, refetch }) => {
       let marked: boolean;
@@ -126,23 +119,21 @@ export function createRefresh({
       if (!readAgain || job.cancelled()) return;
       await queryClient.query({ ...query.options, queryKey: query.queryKey });
     });
-    // Reads that start after the hold already show the change.
     const heldSince = held.size ? (since ?? tick()) : 0;
     for (const query of held.values()) {
       const target: RealtimeQueryTarget = { queryKey: query.queryKey, exact: true };
       if (!refetched(query)) target.refetchType = "none";
       job.detach(
-        holds.released(holders.get(query.queryHash)!).then(() => {
-          if (job.cancelled()) return;
-          // The refresh would skip a query that is gone or was read since; skip its passes too.
+        Effect.gen(function* () {
+          yield* Effect.promise(() => holds.released(holders.get(query.queryHash)!));
           const current = queryClient.getQueryCache().get(query.queryHash);
           if (!current || (fetchStarts.get(current) ?? 0) > heldSince) return;
-          return refresh([target], job, { since: heldSince, inflightReads });
+          yield* attempt(() => refresh([target], job, { since: heldSince, inflightReads }));
         }),
       );
     }
     if (detach) {
-      job.detach(Promise.all(deferred));
+      if (deferred.length) job.detach(attempt(() => Promise.all(deferred)));
       await Promise.all(invalidations);
     } else await Promise.all([...invalidations, ...deferred]);
   };

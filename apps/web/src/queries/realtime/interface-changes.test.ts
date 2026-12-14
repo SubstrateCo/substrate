@@ -38,7 +38,6 @@ test("an interface hint rereads the list and that interface, not other definitio
       entityId: "changed",
     });
     await advanceTimersAsync(50);
-    // Before, every interface of the workspace was read again: [1, 1, 1, 0].
     expect(reads).toEqual([1, 1, 0, 0]);
   } finally {
     cache.dispose();

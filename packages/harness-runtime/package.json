@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./diagnostics": "./src/acp/connection/diagnostics.ts",
     "./requests": "./src/acp/requests/requests.ts",
     "./paths": "./src/paths.ts",
     "./loopback": "./src/mcp/loopback.ts",
@@ -14,12 +15,13 @@
     "test": "bun test src"
   },
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.109.0",
-    "@agentclientprotocol/codex-acp": "2.8.0",
-    "@agentclientprotocol/sdk": "^2.8.0",
+    "@agentclientprotocol/claude-agent-acp": "0.117.1",
+    "@agentclientprotocol/codex-acp": "2.14.1",
+    "@agentclientprotocol/sdk": "^2.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "@substrate/contracts": "workspace:*",
+    "effect": "^4.2.1",
     "skills": "1.9.1",
     "yaml": "^2.9.1",
     "zod": "catalog:"

@@ -1,8 +1,12 @@
 import { memoryLimits, type MemoryScope } from "@substrate/contracts/agent-work";
 
+import { openLocalDatabase, serialTransactions, type RunTransaction } from "../../database.ts";
+import { memories } from "../../schema/index.ts";
 import { AgentWorkStore } from "../store.ts";
 import { openTestStore } from "../test-support.ts";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { memoryRepository } from "./memories.ts";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
 import { rejects } from "node:assert/strict";
 
 let fixture: Awaited<ReturnType<typeof openTestStore>>;
@@ -26,6 +30,106 @@ async function add(scope: MemoryScope, text = "Keep this", expiresAt?: string) {
 }
 const list = (scopes?: MemoryScope[], at = now) =>
   fixture.store.memories.list("org", "agent", scopes, at);
+
+test("owner inputs from the same turn keep separate provenance through a correction", async () => {
+  const first = { inputId: crypto.randomUUID(), memoryId: null, ...origin, private: true };
+  const second = { ...first, inputId: crypto.randomUUID(), private: false };
+  const saved = await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "add", scope: { kind: "profile" }, text: "Use Friday.", provenance: [first] }],
+    origin,
+    now,
+  );
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "replace", id: saved.createdIds[0]!, text: "Use Monday.", provenance: [second] }],
+    origin,
+    now + 1,
+  );
+  const entries = await list(undefined, now + 1);
+  expect(entries[0]!.sources).toEqual([first, second]);
+  expect(entries[0]!.originPrivate).toBe(true);
+});
+
+test("cleanup scope references stay isolated and refresh after memory writes and removals", async () => {
+  const refs = () => fixture.store.memories.scopedRefs("org", ["agent"], now);
+  expect(await refs()).toEqual([]);
+  const scope = { kind: "routine" as const, id: crypto.randomUUID() };
+  const id = await add(scope);
+  await add(scope, "Another note in the same scope");
+  await add({ kind: "profile" }, "Keep this rule");
+  const expected = [{ userAgentId: "agent", ...scope }];
+  expect(await refs()).toEqual(expected);
+  expect(await fixture.store.memories.scopedRefs("other", ["agent"], now)).toEqual([]);
+  expect(await fixture.store.memories.scopedRefs("org", ["other"], now)).toEqual([]);
+  expect(await refs()).toEqual(expected);
+  const entries = await list([scope]);
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    entries.map((entry) => ({ op: "remove", id: entry.id })),
+    owner,
+    now + 1,
+  );
+  expect(await refs()).toEqual([]);
+  expect(await list()).toMatchObject([{ text: "Keep this rule" }]);
+  expect(
+    (
+      await fixture.store.memories.changedSince(
+        "org",
+        "agent",
+        [`routine:${scope.id}`],
+        now,
+        now + 1,
+      )
+    ).removedIds,
+  ).toContain(id);
+});
+
+test("decode sources only for returned memory rows, never for quota checks", async () => {
+  const scope = { kind: "profile" } as const;
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    Array.from({ length: 100 }, () => ({ op: "add" as const, scope, text: "existing" })),
+    origin,
+    now,
+  );
+  const expiring = await add(scope, "temporary", new Date(now + 2).toISOString());
+  const decoded = spyOn(memories.sources, "mapFromDriverValue");
+  try {
+    const { createdIds } = await fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "add", scope, text: "new" }],
+      origin,
+      now + 1,
+    );
+    const quota = decoded.mock.calls.length;
+    decoded.mockClear();
+    const delta = await fixture.store.memories.changedSince(
+      "org",
+      "agent",
+      ["profile"],
+      now,
+      now + 2,
+    );
+    expect(delta.entries.map((entry) => entry.id)).toEqual(createdIds);
+    expect(delta.removedIds).toEqual([expiring]);
+    const changes = decoded.mock.calls.length;
+    decoded.mockClear();
+    expect(await list([scope], now + 2)).toHaveLength(101);
+    expect({ quota, changes, listed: decoded.mock.calls.length }).toEqual({
+      quota: 0,
+      changes: 2,
+      listed: 101,
+    });
+  } finally {
+    decoded.mockRestore();
+  }
+});
 
 test("all scopes keep their structured source and isolate organizations and agents", async () => {
   const scope: MemoryScope = { kind: "subscription", id: crypto.randomUUID() };
@@ -186,7 +290,6 @@ test("a purge runs no statement until an entry expires or a tombstone's retentio
     entries: [],
     removedIds: [],
   });
-  // A write may add an earlier expiry: the next purge reads again.
   const sooner = retained + 2 + 1_000;
   await fixture.store.memories.apply(
     "org",
@@ -206,6 +309,89 @@ test("a purge runs no statement until an entry expires or a tombstone's retentio
   expect(await purge(sooner - 1)).toEqual([]);
   expect((await purge(sooner)).length).toBeGreaterThan(0);
   expect(await list(undefined, sooner)).toEqual([]);
+});
+
+test("an apply overlapping purge completion invalidates its stale next-expiry deadline", async () => {
+  const statements: string[] = [];
+  const connection = await openLocalDatabase(fixture.path, undefined, (query) =>
+    statements.push(query),
+  );
+  const serial = serialTransactions(connection.database);
+  const committed = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let holdNextCommit = false;
+  const run: RunTransaction = async (operation) => {
+    const hold = holdNextCommit;
+    holdNextCommit = false;
+    const result = await serial(operation);
+    if (hold) {
+      committed.resolve();
+      await release.promise;
+    }
+    return result;
+  };
+  const repository = memoryRepository(run);
+  let purging: Promise<void> | undefined;
+  try {
+    await repository.apply(
+      "org",
+      "agent",
+      [
+        {
+          op: "add",
+          scope: { kind: "notes" },
+          text: "Later expiry",
+          expiresAt: new Date(now + 60_000).toISOString(),
+        },
+      ],
+      origin,
+      now,
+    );
+    holdNextCommit = true;
+    purging = repository.purgeExpired(now);
+    await committed.promise;
+    const earlier = now + 1_000;
+    const { createdIds } = await repository.apply(
+      "org",
+      "agent",
+      [
+        {
+          op: "add",
+          scope: { kind: "notes" },
+          text: "Earlier expiry",
+          expiresAt: new Date(earlier).toISOString(),
+        },
+      ],
+      origin,
+      now + 1,
+    );
+    release.resolve();
+    await purging;
+    statements.length = 0;
+    await repository.purgeExpired(earlier);
+    expect(statements.length).toBeGreaterThan(0);
+    const row = await run((tx) =>
+      tx
+        .select()
+        .from(memories)
+        .where(
+          and(
+            eq(memories.organizationId, "org"),
+            eq(memories.userAgentId, "agent"),
+            eq(memories.id, createdIds[0]!),
+          ),
+        )
+        .get(),
+    );
+    expect(row).toMatchObject({ text: "", removedAt: earlier, updatedAt: earlier });
+    statements.length = 0;
+    await repository.purgeExpired(earlier + 1);
+    expect(statements).toEqual([]);
+  } finally {
+    release.resolve();
+    await purging;
+    connection.close();
+  }
 });
 
 test("replace keeps the ID and expiry; remember replaces creates an ID and a tombstone", async () => {

@@ -1,4 +1,4 @@
-import type { RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeHint, RealtimeHintTarget } from "@substrate/contracts/realtime";
 
 import type { PresenceRealtime } from "../presence/realtime";
 import { createRealtimeHub } from "./hub";
@@ -6,9 +6,8 @@ import { dispatchRealtimeChanges } from "./service";
 import { expect, test } from "bun:test";
 
 test("dispatch forwards to presence only the changes that can alter who sees whom", async () => {
-  const reauthorizations: Pick<RealtimeHint, "audience" | "domain">[][] = [];
+  const reauthorizations: RealtimeHintTarget[][] = [];
   const preferences: string[] = [];
-  const calls: string[] = [];
   const presence: PresenceRealtime = {
     async open() {},
     close() {},
@@ -20,9 +19,6 @@ test("dispatch forwards to presence only the changes that can alter who sees who
     },
     async preferencesChanged(userId) {
       preferences.push(userId);
-    },
-    async callsChanged(userId) {
-      calls.push(userId);
     },
   };
   const hub = createRealtimeHub({
@@ -52,12 +48,10 @@ test("dispatch forwards to presence only the changes that can alter who sees who
     change("access", ["actor", "org", "person"]),
     ...visibility,
     change("presence-preferences", ["user", "alice"]),
-    change("presence-calls", ["user", "bob"]),
     change("messaging", ["organization", "org"]),
   ]);
   expect(reauthorizations).toEqual([visibility]);
   expect(preferences).toEqual(["alice"]);
-  expect(calls).toEqual(["bob"]);
   await dispatchRealtimeChanges(hub, presence, [
     { id: crypto.randomUUID(), domain: "profile", audience: ["user", "alice"] },
   ]);

@@ -4,12 +4,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { openPicture, pictureErrorMessage } from "./crop/crop-image";
 import { ImageCropDialog, type PictureUploadContext } from "./crop/image-crop-dialog";
-import { FileUpload, FileUploadContent, FileUploadLayout } from "./file-upload";
-import { pictureAccept, pictureMaxSize } from "./file-validation";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { FileUpload, FileUploadLayout } from "./file-upload";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Field, FieldDescription } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -46,27 +44,21 @@ export function PictureUploadLoading({
   return (
     <div role="status" aria-label={label}>
       <Field aria-hidden="true">
-        <FileUploadLayout framed={framed}>
-          <FileUploadContent
-            preview={
-              <span
-                className={
-                  kind === "avatar"
-                    ? "size-16 shrink-0 overflow-hidden rounded-full"
-                    : "size-16 shrink-0 overflow-hidden rounded-lg"
-                }
-              >
-                <Skeleton className="size-full" />
-              </span>
-            }
-          >
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <Skeleton className="h-9 w-28" />
-            </div>
-            <FieldDescription className="basis-full">
-              Drop an image here. JPEG, PNG, or WebP, up to 5 MB.
-            </FieldDescription>
-          </FileUploadContent>
+        <FileUploadLayout
+          framed={framed}
+          preview={
+            <span
+              className={
+                kind === "avatar"
+                  ? "size-16 shrink-0 overflow-hidden rounded-full"
+                  : "size-16 shrink-0 overflow-hidden rounded-lg"
+              }
+            >
+              <Skeleton className="size-full" />
+            </span>
+          }
+        >
+          <Skeleton className="h-9 w-28" />
         </FileUploadLayout>
       </Field>
     </div>
@@ -137,20 +129,22 @@ export function PictureUpload({
       <FileUpload
         framed={framed}
         chooseButtonRef={chooseButton}
-        accept={pictureAccept}
-        maxSize={pictureMaxSize}
         disabled={busy}
         pending={selection.status === "opening"}
         label={value ? "Replace picture" : "Choose picture"}
-        description="Drop an image here. JPEG, PNG, or WebP, up to 5 MB."
         error={selection.status === "failed" ? selection.error : null}
         preview={<CurrentPicture kind={kind} value={value} name={name} owner={owner} />}
         actions={
           value && (
-            <RemovePictureButton
-              removing={removing}
+            <IconAction
+              label="Remove picture"
+              type="button"
+              variant="destructive-ghost"
+              size="icon"
               disabled={busy}
-              onRemove={() => {
+              aria-busy={removing}
+              aria-label={removing ? "Removing picture." : "Remove picture"}
+              onClick={() => {
                 opening.current?.abort();
                 opening.current = null;
                 setSelection({ status: "idle" });
@@ -158,7 +152,13 @@ export function PictureUpload({
                   onError: () => toast.error("We couldn’t remove this picture. Please try again."),
                 });
               }}
-            />
+            >
+              {removing ? (
+                <Spinner aria-hidden="true" role="presentation" />
+              ) : (
+                <Trash2 aria-hidden="true" />
+              )}
+            </IconAction>
           )
         }
         onFiles={([file]) => void open(file)}
@@ -181,37 +181,6 @@ export function PictureUpload({
         />
       )}
     </section>
-  );
-}
-
-function RemovePictureButton({
-  removing,
-  disabled,
-  onRemove,
-}: {
-  removing: boolean;
-  disabled: boolean;
-  onRemove: () => void;
-}) {
-  const label = removing ? "Removing picture." : "Remove picture";
-  return (
-    <ActionTooltip label="Remove picture">
-      <Button
-        type="button"
-        variant="destructive-ghost"
-        size="icon"
-        disabled={disabled}
-        aria-busy={removing}
-        aria-label={label}
-        onClick={onRemove}
-      >
-        {removing ? (
-          <Spinner aria-hidden="true" role="presentation" />
-        ) : (
-          <Trash2 aria-hidden="true" />
-        )}
-      </Button>
-    </ActionTooltip>
   );
 }
 

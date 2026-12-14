@@ -4,7 +4,8 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { appendedMessages } from "../../context/empty-context";
 import { queryKeys } from "../../keys";
-import { messageHistoryCache, messagesQueryOptions } from "../options";
+import { latestMessagePage, messageHistoryCache } from "../options";
+import { startHistoryPatch } from "./history-patches";
 import { listMessages, loadMessageSummary, type Message } from "@/api/messaging/requests";
 
 export const historyPageSize = 50;
@@ -18,18 +19,19 @@ export interface MessageLocation {
 const reads = inFlightReads<QueryClient, boolean>();
 
 function latestPage(client: QueryClient, location: MessageLocation) {
-  const { queryKey } = messagesQueryOptions(
+  return latestMessagePage(
+    client,
     location.organizationId,
     location.conversationId,
     location.threadId,
   );
-  return client.getQueryCache().find<Message[]>({ queryKey, exact: true });
 }
 
 export function canAppendNewMessages(client: QueryClient, location: MessageLocation) {
   const query = latestPage(client, location);
   return (
     !!query &&
+    query.isActive() &&
     query.state.status === "success" &&
     query.state.fetchStatus === "idle" &&
     !query.state.isInvalidated &&
@@ -40,20 +42,23 @@ export function canAppendNewMessages(client: QueryClient, location: MessageLocat
 function rootPages(
   client: QueryClient,
   { organizationId, conversationId, threadId }: MessageLocation,
-  unloaded = false,
+  { unloaded = false, below }: { unloaded?: boolean; below?: number } = {},
 ) {
   return client
     .getQueryCache()
     .findAll({ queryKey: queryKeys.messages(organizationId, conversationId) })
     .filter((query) => {
       const rows = messageHistoryCache.read(query);
-      return rows ? rows.some((row) => row.id === threadId) : unloaded;
+      return rows
+        ? rows.some((row) => row.id === threadId && (below === undefined || row.replyCount < below))
+        : unloaded;
     });
 }
 
 export function replyCountUpdate(client: QueryClient, location: MessageLocation) {
-  const pages = rootPages(client, location, true);
+  const pages = rootPages(client, location, { unloaded: true });
   if (!pages.length) return "none";
+  if (!pages.some((query) => query.isActive())) return "full";
   const settled = pages.every(
     (query) => query.state.fetchStatus === "idle" && !query.state.isInvalidated,
   );
@@ -70,20 +75,56 @@ export async function refreshReplyCount(
 ): Promise<boolean> {
   const { organizationId, conversationId, threadId } = location;
   if (!threadId) return false;
-  let count: number;
+  const pages = rootPages(client, location);
+  if (!pages.some((query) => query.isActive())) return false;
+  const versions = new Map(
+    pages.map((query) => [
+      query,
+      { data: query.state.dataUpdateCount, error: query.state.errorUpdateCount },
+    ]),
+  );
+  const finish = startHistoryPatch(pages);
   try {
-    count = (await load(organizationId, conversationId, threadId)).replyCount;
-  } catch {
-    return false;
+    let count: number;
+    let hasLiveReplies: boolean;
+    try {
+      const summary = await load(organizationId, conversationId, threadId);
+      count = summary.replyCount;
+      hasLiveReplies = summary.hasLiveReplies;
+    } catch {
+      return false;
+    }
+    if (!shouldApply()) return false;
+    const current = rootPages(client, location);
+    if (
+      current.some((query) => {
+        const version = versions.get(query);
+        return (
+          !version ||
+          client.getQueryCache().get(query.queryHash) !== query ||
+          query.state.dataUpdateCount !== version.data ||
+          query.state.errorUpdateCount !== version.error ||
+          query.state.status !== "success" ||
+          query.state.fetchStatus !== "idle" ||
+          query.state.isInvalidated
+        );
+      })
+    )
+      return false;
+    for (const query of current.filter((query) =>
+      messageHistoryCache.read(query)?.some((row) => row.id === threadId && row.replyCount < count),
+    ))
+      client.setQueryData<Message[]>(query.queryKey, (rows) =>
+        rows?.map((row) =>
+          row.id === threadId && row.replyCount < count
+            ? { ...row, replyCount: count, hasLiveReplies }
+            : row,
+        ),
+      );
+    return true;
+  } finally {
+    finish();
   }
-  if (!shouldApply()) return false;
-  for (const query of rootPages(client, location))
-    client.setQueryData<Message[]>(query.queryKey, (rows) =>
-      rows?.map((row) =>
-        row.id === threadId && row.replyCount < count ? { ...row, replyCount: count } : row,
-      ),
-    );
-  return true;
 }
 
 /**
@@ -136,22 +177,33 @@ export async function appendNewMessages(
     return false;
   const after = query.state.data!.at(-1)!.id;
   const read = (async () => {
-    let newer: Message[];
+    const finish = startHistoryPatch([query]);
     try {
-      newer = await load({ data: { ...location, afterMessageId: after } });
-    } catch {
-      return false;
+      let newer: Message[];
+      try {
+        newer = await load({ data: { ...location, afterMessageId: after } });
+      } catch {
+        return false;
+      }
+      if (newer.length >= historyPageSize || !shouldApply()) return false;
+      const current = query.state.data;
+      if (!current || client.getQueryCache().get(query.queryHash) !== query) return false;
+      const known = new Set(current.map((row) => row.id));
+      // A full latest page that rolled past the cursor also covers this shorter batch.
+      if (!known.has(after))
+        return (
+          has() ||
+          (current.length === historyPageSize &&
+            (!messageId || newer.some((row) => row.id === messageId)))
+        );
+      const added = newer.filter((row) => !known.has(row.id));
+      appendedMessages(client, added);
+      if (added.length)
+        client.setQueryData(query.queryKey, [...current, ...added].slice(-historyPageSize));
+      return !messageId || has();
+    } finally {
+      finish();
     }
-    if (newer.length >= historyPageSize || !shouldApply()) return false;
-    const current = query.state.data;
-    if (!current || client.getQueryCache().get(query.queryHash) !== query) return false;
-    const known = new Set(current.map((row) => row.id));
-    const added = newer.filter((row) => !known.has(row.id));
-    appendedMessages(client, added);
-    if (added.length)
-      client.setQueryData(query.queryKey, [...current, ...added].slice(-historyPageSize));
-    // A message that committed late can sort before the page's newest row; this read misses it.
-    return !messageId || has();
   })();
   return reads.track(client, query.queryHash, read);
 }

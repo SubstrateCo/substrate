@@ -1,7 +1,9 @@
 import type { AcpAuthMethod, AcpLaunch, AcpPeer, AcpUrlResponse, OpenAcpPeer } from "./acp/api.ts";
 import type { TerminalLogin } from "./acp/auth/terminal-login.ts";
+import { runLifecycle } from "./native.ts";
 import { createSignIns } from "./sign-in.ts";
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 
 const launch: AcpLaunch = { harness: "claude", command: "agent", args: [], version: "1.0.0" };
@@ -19,6 +21,8 @@ function fakePeer(methods: AcpAuthMethod[], options: { logout?: boolean } = {}) 
       close: false,
       delete: false,
       sessionOptions: false,
+      sessionStatus: false,
+      sessionTitle: false,
       additionalDirectories: false,
       systemPrompt: { append: false, override: false },
       mcp: { http: false, sse: false, stdio: false, acp: false },
@@ -27,21 +31,25 @@ function fakePeer(methods: AcpAuthMethod[], options: { logout?: boolean } = {}) 
       authStatus: false,
     },
     authMethods: methods,
-    probeConfigOptions: async () => [],
-    authStatus: async () => ({ state: "unknown" }),
-    authenticate: async (methodId: string) => {
-      calls.push(`authenticate:${methodId}`);
-      await authenticated.promise;
-    },
-    logout: async () => {
-      calls.push("logout");
-    },
-    close: async () => {
-      calls.push("close");
-      closed.resolve();
-    },
+    sessionStatus: () => expect.unreachable("session/status is not advertised"),
+    probeConfigOptions: () => Effect.succeed([]),
+    authStatus: () => Effect.succeed({ state: "unknown" as const }),
+    authenticate: (methodId: string) =>
+      Effect.promise(async () => {
+        calls.push(`authenticate:${methodId}`);
+        await authenticated.promise;
+      }),
+    logout: () =>
+      Effect.sync(() => {
+        calls.push("logout");
+      }),
+    close: () =>
+      Effect.sync(() => {
+        calls.push("close");
+        closed.resolve();
+      }),
   };
-  const openPeer: OpenAcpPeer = async () => peer;
+  const openPeer: OpenAcpPeer = () => Effect.succeed(peer);
   return { openPeer, calls, authenticated, closed };
 }
 
@@ -52,11 +60,12 @@ function manualTerminal() {
   let cancelled = false;
   const login: TerminalLogin = {
     write: (line) => void lines.push(line),
-    cancel: async () => {
-      cancelled = true;
-      exit.resolve(false);
-    },
-    done: exit.promise,
+    cancel: () =>
+      Effect.sync(() => {
+        cancelled = true;
+        exit.resolve(false);
+      }),
+    done: Effect.promise(() => exit.promise),
   };
   return {
     // SAFETY: the fake honours the parameters sign-in passes; it never spawns a process.
@@ -80,6 +89,18 @@ const terminalMethod: AcpAuthMethod = {
 };
 
 describe("native sign-in", () => {
+  test("dispose closes a peer even when authentication ignores cancellation", async () => {
+    const peer = fakePeer([agentMethod]);
+    const signIns = createSignIns({
+      cwd: ".",
+      requireAgent: () => Effect.succeed(launch),
+      openPeer: peer.openPeer,
+    });
+    await runLifecycle(signIns.start({ harness: "claude", methodId: "oauth" }));
+    await runLifecycle(signIns.dispose());
+    expect(peer.calls).toEqual(["authenticate:oauth", "close"]);
+  });
+
   test.each(["http://example.com", "javascript:alert(1)", "https://user:secret@example.com"])(
     "URL login refuses unsafe verification URL %s",
     async (url) => {
@@ -87,20 +108,26 @@ describe("native sign-in", () => {
       const answer = Promise.withResolvers<AcpUrlResponse>();
       const signIns = createSignIns({
         cwd: ".",
-        requireAgent: async () => launch,
-        openPeer: async (_launch, options) => ({
-          ...(await peer.openPeer(_launch, options)),
-          authenticate: async () => {
-            answer.resolve(
-              await options.onUrl!(
-                { elicitationId: "device", url, message: "Private code" },
-                options.signal,
-              ),
-            );
-          },
-        }),
+        requireAgent: () => Effect.succeed(launch),
+        openPeer: (_launch, options) =>
+          peer.openPeer(_launch, options).pipe(
+            Effect.map((value) => ({
+              ...value,
+              authenticate: () =>
+                Effect.promise(async () => {
+                  answer.resolve(
+                    await options.onUrl!(
+                      { elicitationId: "device", url, message: "Private code" },
+                      options.signal,
+                    ),
+                  );
+                }),
+            })),
+          ),
       });
-      const { loginId } = await signIns.start({ harness: "codex", methodId: "oauth" });
+      const { loginId } = await runLifecycle(
+        signIns.start({ harness: "codex", methodId: "oauth" }),
+      );
       expect(await answer.promise).toEqual({ action: "decline" });
       expect(signIns.read({ loginId, cursor: 0 }).verification).toBeUndefined();
       await peer.closed.promise;
@@ -113,24 +140,28 @@ describe("native sign-in", () => {
     const shown = Promise.withResolvers<void>();
     const signIns = createSignIns({
       cwd: ".",
-      requireAgent: async () => launch,
-      openPeer: async (_launch, options) => ({
-        ...(await peer.openPeer(_launch, options)),
-        authenticate: async () => {
-          const response = options.onUrl!(
-            {
-              elicitationId: "device",
-              url: "https://example.com/device",
-              message: "Enter ABCD-EFGH",
-            },
-            options.signal,
-          );
-          shown.resolve();
-          answer.resolve(await response);
-        },
-      }),
+      requireAgent: () => Effect.succeed(launch),
+      openPeer: (_launch, options) =>
+        peer.openPeer(_launch, options).pipe(
+          Effect.map((value) => ({
+            ...value,
+            authenticate: () =>
+              Effect.promise(async () => {
+                const response = options.onUrl!(
+                  {
+                    elicitationId: "device",
+                    url: "https://example.com/device",
+                    message: "Enter ABCD-EFGH",
+                  },
+                  options.signal,
+                );
+                shown.resolve();
+                answer.resolve(await response);
+              }),
+          })),
+        ),
     });
-    const { loginId } = await signIns.start({ harness: "codex", methodId: "oauth" });
+    const { loginId } = await runLifecycle(signIns.start({ harness: "codex", methodId: "oauth" }));
     await shown.promise;
     expect(signIns.read({ loginId, cursor: 0 })).toMatchObject({
       status: "running",
@@ -149,22 +180,26 @@ describe("native sign-in", () => {
     const result = Promise.withResolvers<{ action: string }>();
     const signIns = createSignIns({
       cwd: ".",
-      requireAgent: async () => launch,
-      openPeer: async (_launch, options) => ({
-        ...(await peer.openPeer(_launch, options)),
-        authenticate: async () => {
-          const response = options.onUrl!(
-            { elicitationId: "device", url: "https://example.com", message: "Private code" },
-            options.signal,
-          );
-          shown.resolve();
-          result.resolve(await response);
-        },
-      }),
+      requireAgent: () => Effect.succeed(launch),
+      openPeer: (_launch, options) =>
+        peer.openPeer(_launch, options).pipe(
+          Effect.map((value) => ({
+            ...value,
+            authenticate: () =>
+              Effect.promise(async () => {
+                const response = options.onUrl!(
+                  { elicitationId: "device", url: "https://example.com", message: "Private code" },
+                  options.signal,
+                );
+                shown.resolve();
+                result.resolve(await response);
+              }),
+          })),
+        ),
     });
-    const { loginId } = await signIns.start({ harness: "codex", methodId: "oauth" });
+    const { loginId } = await runLifecycle(signIns.start({ harness: "codex", methodId: "oauth" }));
     await shown.promise;
-    await signIns.cancel({ loginId });
+    await runLifecycle(signIns.cancel({ loginId }));
     expect(await result.promise).toEqual({ action: "cancel" });
     expect(signIns.read({ loginId, cursor: 0 })).toMatchObject({ status: "cancelled" });
     expect(signIns.read({ loginId, cursor: 0 }).verification).toBeUndefined();
@@ -176,9 +211,9 @@ describe("native sign-in", () => {
     const signIns = createSignIns({
       cwd: ".",
       openPeer: peer.openPeer,
-      requireAgent: async () => launch,
+      requireAgent: () => Effect.succeed(launch),
     });
-    const started = await signIns.start({ harness: "claude", methodId: "oauth" });
+    const started = await runLifecycle(signIns.start({ harness: "claude", methodId: "oauth" }));
     expect(started).toMatchObject({ type: "agent", status: "running" });
     peer.authenticated.resolve();
     await peer.closed.promise;
@@ -191,9 +226,9 @@ describe("native sign-in", () => {
     const signIns = createSignIns({
       cwd: ".",
       openPeer: peer.openPeer,
-      requireAgent: async () => launch,
+      requireAgent: () => Effect.succeed(launch),
     });
-    await rejects(signIns.start({ harness: "claude", methodId: "made-up" }));
+    await rejects(runLifecycle(signIns.start({ harness: "claude", methodId: "made-up" })));
   });
 
   test("terminal output reads from a cursor and input reaches the command", async () => {
@@ -201,10 +236,10 @@ describe("native sign-in", () => {
     const signIns = createSignIns({
       cwd: ".",
       openPeer: fakePeer([terminalMethod]).openPeer,
-      requireAgent: async () => launch,
+      requireAgent: () => Effect.succeed(launch),
       startTerminal: terminal.start,
     });
-    const { loginId } = await signIns.start({ harness: "claude", methodId: "login" });
+    const { loginId } = await runLifecycle(signIns.start({ harness: "claude", methodId: "login" }));
     terminal.print("Open https://claude.ai/x\n");
     const first = signIns.read({ loginId, cursor: 0 });
     terminal.print("Code: ");
@@ -222,11 +257,11 @@ describe("native sign-in", () => {
     const signIns = createSignIns({
       cwd: ".",
       openPeer: fakePeer([terminalMethod]).openPeer,
-      requireAgent: async () => launch,
+      requireAgent: () => Effect.succeed(launch),
       startTerminal: terminal.start,
     });
-    const { loginId } = await signIns.start({ harness: "claude", methodId: "login" });
-    await signIns.cancel({ loginId });
+    const { loginId } = await runLifecycle(signIns.start({ harness: "claude", methodId: "login" }));
+    await runLifecycle(signIns.cancel({ loginId }));
     expect(signIns.read({ loginId, cursor: 0 }).status).toBe("cancelled");
   });
 
@@ -236,14 +271,14 @@ describe("native sign-in", () => {
     const signIns = createSignIns({
       cwd: ".",
       openPeer: fakePeer([terminalMethod]).openPeer,
-      requireAgent: async () => launch,
+      requireAgent: () => Effect.succeed(launch),
       startTerminal: (agent, method, options) => terminals[next++]!.start!(agent, method, options),
     });
     await Promise.all([
-      signIns.start({ harness: "claude", methodId: "login" }),
-      signIns.start({ harness: "claude", methodId: "login" }),
+      runLifecycle(signIns.start({ harness: "claude", methodId: "login" })),
+      runLifecycle(signIns.start({ harness: "claude", methodId: "login" })),
     ]);
-    await signIns.dispose();
+    await runLifecycle(signIns.dispose());
     expect(terminals.map((terminal) => terminal.cancelled())).toEqual([true, true]);
   });
 
@@ -253,15 +288,13 @@ describe("native sign-in", () => {
     const opening = Promise.withResolvers<void>();
     const signIns = createSignIns({
       cwd: ".",
-      openPeer: async (agent, options) => {
-        await opening.promise;
-        return peer.openPeer(agent, options);
-      },
-      requireAgent: async () => launch,
+      openPeer: (agent, options) =>
+        Effect.promise(() => opening.promise).pipe(Effect.andThen(peer.openPeer(agent, options))),
+      requireAgent: () => Effect.succeed(launch),
       startTerminal: terminal.start,
     });
-    const started = signIns.start({ harness: "claude", methodId: "login" });
-    await signIns.dispose();
+    const started = runLifecycle(signIns.start({ harness: "claude", methodId: "login" }));
+    await runLifecycle(signIns.dispose());
     opening.resolve();
     expect((await started).status).toBe("cancelled");
     expect(terminal.cancelled()).toBe(true);
@@ -272,15 +305,17 @@ describe("native sign-in", () => {
     const signIns = createSignIns({
       cwd: ".",
       openPeer: without.openPeer,
-      requireAgent: async () => launch,
+      requireAgent: () => Effect.succeed(launch),
     });
-    await rejects(signIns.signOut({ harness: "claude" }));
+    await rejects(runLifecycle(signIns.signOut({ harness: "claude" })));
     const withLogout = fakePeer([agentMethod], { logout: true });
-    await createSignIns({
-      cwd: ".",
-      openPeer: withLogout.openPeer,
-      requireAgent: async () => launch,
-    }).signOut({ harness: "claude" });
+    await runLifecycle(
+      createSignIns({
+        cwd: ".",
+        openPeer: withLogout.openPeer,
+        requireAgent: () => Effect.succeed(launch),
+      }).signOut({ harness: "claude" }),
+    );
     expect(withLogout.calls).toEqual(["logout", "close"]);
   });
 });

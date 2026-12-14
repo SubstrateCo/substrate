@@ -29,6 +29,8 @@ export const harnessInspectionSchema = z.object({
   harness: z.enum(harnessKinds),
   available: z.boolean(),
   version: z.string().optional(),
+  /** Completion time of the cached native CLI check, not of optional release enrichment. */
+  checkedAt: z.number().nonnegative().optional(),
   /** Why the harness cannot run. Absent when available. */
   missing: z.object({ code: z.enum(harnessMissingCodes), message: z.string() }).optional(),
   /**

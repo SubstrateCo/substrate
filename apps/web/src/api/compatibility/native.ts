@@ -12,8 +12,8 @@ export async function readDesktopPolicy(
   bridge: Pick<DesktopCompatibilityAPI, "get" | "check">,
   explicit: boolean,
 ) {
-  const current = await bridge.get();
-  const state = !explicit && current.status === "blocked" ? current : await bridge.check();
+  const current = explicit ? undefined : await bridge.get();
+  const state = current?.status === "blocked" ? current : await bridge.check();
   if (state.status !== "compatible" && state.status !== "blocked")
     throw new Error("Compatibility check unavailable");
   return state.policy;

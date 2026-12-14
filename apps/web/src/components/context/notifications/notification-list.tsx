@@ -16,9 +16,10 @@ import { InboxUpdates } from "./inbox-updates";
 import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-console-layout";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { SegmentedControl } from "@/components/forms/segmented-control";
+import { FilterBar, type FilterField } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -41,25 +42,40 @@ import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
-import { CheckCheck } from "lucide-react";
+import { CheckCheck, ListFilter, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
 
-const statuses = [
-  { value: "unread", label: "Unread" },
-  { value: "all", label: "All" },
-  { value: "read", label: "Read" },
-] as const;
-
-const types = [
-  { value: "all", label: "Everything" },
-  { value: "mention", label: "Mentions" },
-  { value: "reply", label: "Replies" },
-  { value: "assignment", label: "Assignments" },
-  { value: "update", label: "Record updates" },
-  { value: "message", label: "Messages" },
-] as const;
+const updateFields: readonly FilterField<"status" | "type">[] = [
+  {
+    id: "status",
+    label: "Status",
+    icon: Mail,
+    kind: "option",
+    operators: ["is"],
+    options: [
+      { value: "unread", label: "Unread" },
+      { value: "read", label: "Read" },
+    ],
+  },
+  {
+    id: "type",
+    label: "Type",
+    icon: ListFilter,
+    kind: "option",
+    operators: ["is"],
+    multiple: true,
+    options: [
+      { value: "mention", label: "Mentions" },
+      { value: "reply", label: "Replies" },
+      { value: "assignment", label: "Assignments" },
+      { value: "update", label: "Record updates" },
+      { value: "access", label: "Access changes" },
+      { value: "message", label: "Messages" },
+    ],
+  },
+];
 
 type InboxSection = "focus" | "updates" | "assigned";
 
@@ -117,10 +133,7 @@ export function NotificationList() {
   const focused = focusItems.find((item) => focusItemId(item) === selectedId);
   const change = useSetNotificationRead(organizationId);
   const readAll = useReadNotifications(organizationId);
-  // Reading an update can clear a Focus row, so the count and the list refresh with it.
   const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
-  // While realtime is live, a read that changed something hints notifications, which refresh
-  // attention too.
   const refreshFocusAfterRead = () => (live ? undefined : refreshFocus());
   const complete = useTaskUpdate(
     organizationId,
@@ -154,7 +167,6 @@ export function NotificationList() {
     });
   };
   const back = () => setSelectedId(undefined);
-  // Opening the source reads the update; the undo toast is only for explicit triage.
   const open = (id: string) => {
     if ((groups.get(id) ?? focusGroups.get(id))?.unreadCount) mark(id, true, true);
   };
@@ -194,7 +206,6 @@ export function NotificationList() {
         onOpenMessage={open}
         onReadMessage={mark}
         loading={needsYou.isPending || focus.isPending}
-        // A failed refresh over loaded rows is the query's toast, so only missing rows count.
         error={(needsYou.isError && !needsYou.data) || (focus.isError && !focus.data)}
         organizationId={organizationId}
         onRetry={() => {
@@ -204,7 +215,6 @@ export function NotificationList() {
       />
     );
   if (section === "assigned") list = <AssignedWork today={today} />;
-  // The tab counts what the Inbox dot and the dock badge count for this workspace.
   const count =
     attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   const onFilters = (next: NotificationFilters) => {
@@ -213,117 +223,105 @@ export function NotificationList() {
   };
   return (
     <PageLayout id="notifications" aria-label="Inbox">
-      <PageContent className="max-md:pointer-coarse:[&_[data-size^=icon]]:min-w-11 max-md:pointer-coarse:[&_[data-slot=button]]:min-h-11 max-md:pointer-coarse:[&_[data-slot=select-trigger]]:min-h-11">
-        <WorkConsoleLayout
-          label="Inbox queue"
-          header={
-            <>
-              <div className="flex shrink-0 items-center gap-2 border-b">
-                <PageHeader variant="pane" bordered={false} title="Inbox" />
-                <Tabs
-                  value={section}
-                  onValueChange={(value) => {
-                    if (value === "focus" || value === "updates" || value === "assigned") {
-                      setSection(value);
-                      back();
-                    }
-                  }}
-                >
-                  <TabsList variant="line" aria-label="Inbox views">
-                    <TabsTrigger value="focus">
-                      Focus {count > 0 && <span className="tabular-nums">{count}</span>}
-                    </TabsTrigger>
-                    <TabsTrigger value="updates" aria-label="Updates">
-                      Updates
-                      {!unread.error && (unread.data?.unread ?? false) && (
-                        <span
-                          role="img"
-                          aria-label="Unread updates"
-                          className="size-1.5 shrink-0 rounded-full bg-primary"
-                        />
-                      )}
-                    </TabsTrigger>
-                    <TabsTrigger value="assigned">Assigned</TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              </div>
-              {section === "updates" && (
-                <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
-                  <SegmentedControl
-                    aria-label="Update status"
-                    value={filters.status?.values[0] ?? "all"}
-                    options={statuses}
-                    onValueChange={(value) =>
-                      onFilters({
-                        ...filters,
-                        status: value === "all" ? undefined : { operator: "is", values: [value] },
-                      })
-                    }
-                  />
-                  {/* Narrow screens put the type filter on its own scrolling row, below status and Read all. */}
-                  <div className="order-last w-full overflow-x-auto md:order-none md:w-auto">
-                    <SegmentedControl
-                      aria-label="Update type"
-                      value={filters.type?.values[0] ?? "all"}
-                      options={types}
-                      onValueChange={(value) =>
-                        onFilters({
-                          ...filters,
-                          type: value === "all" ? undefined : { operator: "is", values: [value] },
+      <ControlTarget asChild mode="phone">
+        <PageContent>
+          <WorkConsoleLayout
+            label="Inbox queue"
+            header={
+              <>
+                <PageHeader variant="pane" title="Inbox" mobileSearch />
+                <div className="shrink-0 border-b px-3">
+                  <Tabs
+                    value={section}
+                    onValueChange={(value) => {
+                      if (value === "focus" || value === "updates" || value === "assigned") {
+                        setSection(value);
+                        back();
+                      }
+                    }}
+                  >
+                    <TabsList variant="line" aria-label="Inbox views" className="max-md:w-full">
+                      <TabsTrigger value="focus">
+                        Focus {count > 0 && <span className="tabular-nums">{count}</span>}
+                      </TabsTrigger>
+                      <TabsTrigger value="updates" aria-label="Updates">
+                        Updates
+                        {!unread.error && (unread.data?.unread ?? false) && (
+                          <span
+                            role="img"
+                            aria-label="Unread updates"
+                            className="size-1.5 shrink-0 rounded-full bg-primary"
+                          />
+                        )}
+                      </TabsTrigger>
+                      <TabsTrigger value="assigned">Assigned</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </div>
+                {section === "updates" && (
+                  <div className="flex items-start gap-2 border-b px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <FilterBar
+                        aria-label="Update filters"
+                        fields={updateFields}
+                        value={filters}
+                        onValueChange={onFilters}
+                        clearable={false}
+                      />
+                    </div>
+                    <PendingButton
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto"
+                      aria-label="Mark all as read"
+                      pending={readAll.isPending}
+                      disabled={!(unread.data?.unread ?? false)}
+                      onClick={() =>
+                        readAll.mutate(null, {
+                          onError: (error) =>
+                            toast.error(
+                              actionErrorMessage(error, "Couldn’t mark updates as read."),
+                            ),
                         })
                       }
-                    />
+                    >
+                      <CheckCheck aria-hidden="true" />
+                      <span className="hidden sm:inline">Mark all as read</span>
+                      <span className="sm:hidden">Read all</span>
+                    </PendingButton>
                   </div>
-                  <PendingButton
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto"
-                    aria-label="Mark all as read"
-                    pending={readAll.isPending}
-                    disabled={!(unread.data?.unread ?? false)}
-                    onClick={() =>
-                      readAll.mutate(null, {
+                )}
+              </>
+            }
+            list={list}
+            detail={
+              section === "focus" &&
+              focused && (
+                <FocusDetail
+                  key={focusItemId(focused)}
+                  item={focused}
+                  organizationId={organizationId}
+                  completing={complete.isPending}
+                  onComplete={(work) =>
+                    complete.mutate(
+                      { taskEntityId: work.entityId, status: "completed" },
+                      {
+                        onSuccess: () => {
+                          back();
+                          void refreshFocus();
+                        },
                         onError: (error) =>
-                          toast.error(actionErrorMessage(error, "Couldn’t mark updates as read.")),
-                      })
-                    }
-                  >
-                    <CheckCheck aria-hidden="true" />
-                    <span className="hidden sm:inline">Mark all as read</span>
-                    <span className="sm:hidden">Read all</span>
-                  </PendingButton>
-                </div>
-              )}
-            </>
-          }
-          list={list}
-          detail={
-            section === "focus" &&
-            focused && (
-              <FocusDetail
-                key={focusItemId(focused)}
-                item={focused}
-                organizationId={organizationId}
-                completing={complete.isPending}
-                onComplete={(work) =>
-                  complete.mutate(
-                    { taskEntityId: work.entityId, status: "completed" },
-                    {
-                      onSuccess: () => {
-                        back();
-                        void refreshFocus();
+                          toast.error(actionErrorMessage(error, "Couldn’t complete the task.")),
                       },
-                      onError: (error) =>
-                        toast.error(actionErrorMessage(error, "Couldn’t complete the task.")),
-                    },
-                  )
-                }
-                onBack={back}
-              />
-            )
-          }
-        />
-      </PageContent>
+                    )
+                  }
+                  onBack={back}
+                />
+              )
+            }
+          />
+        </PageContent>
+      </ControlTarget>
     </PageLayout>
   );
 }

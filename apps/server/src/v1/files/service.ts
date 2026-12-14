@@ -17,7 +17,6 @@ import type { ImageCodec } from "./images/codec";
 import { normalizePicture } from "./images/policy";
 import { createHash } from "node:crypto";
 
-/** How long a declared upload waits for its completion. */
 export const uploadTtlMs = 15 * 60_000;
 const cleanupRounds = 20;
 
@@ -27,62 +26,86 @@ export interface FileServiceDependencies {
   images: ImageCodec;
 }
 
-/** A declared upload, as `file_uploads` holds it. */
-interface DeclaredUpload {
-  id: string;
-  purpose: FilePurpose;
-  organizationId: string | null;
-  ownerUserId: string | null;
-  temporaryKey: string;
-  contentType: string;
-  size: number;
-}
-
-/**
- * Reads an upload's object from its temporary key, checks it against the declaration, and stores
- * it under its final key. A picture is re-encoded as WebP. People's and assistants' completions
- * share it. Object storage I/O: call it outside a database transaction.
- */
 export async function storeUploadedObject(
-  deps: Pick<FileServiceDependencies, "storage" | "images"> & {
-    repository: Pick<StorageRepository, "addCandidate">;
+  { storage, images, repository }: FileServiceDependencies,
+  upload: {
+    id: string;
+    purpose: FilePurpose;
+    organizationId: string | null;
+    ownerUserId: string | null;
+    temporaryKey: string;
+    contentType: string;
+    size: number;
   },
-  upload: DeclaredUpload,
 ) {
-  const { storage, images, repository } = deps;
-  let bytes: Uint8Array;
   try {
-    bytes = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
+    const hash = createHash("sha256");
+    const source = upload.purpose === "file" ? await storage.openUpload(upload.temporaryKey) : null;
+    let size = 0;
+    let contentType = upload.contentType;
+    let picture: Uint8Array | undefined;
+    if (source) {
+      const reader = source.body.getReader();
+      try {
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          size += chunk.value.length;
+          if (size > upload.size) break;
+          hash.update(chunk.value);
+        }
+      } finally {
+        await reader.cancel();
+      }
+    } else {
+      picture = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
+      size = picture.length;
+    }
+    if (size !== upload.size)
+      throw new ServiceError("INVALID_INPUT", "Uploaded size does not match the declared size.");
+    if (picture) {
+      picture = await normalizePicture(images, picture, contentType);
+      if (picture.length > MAX_FILE_BYTES) throw new RangeError();
+      size = picture.length;
+      contentType = "image/webp";
+      hash.update(picture);
+    }
+    const sha256 = hash.digest("hex");
+    const objectKey = finalObjectKey(upload, sha256);
+    await repository.addCandidate(objectKey);
+    if (source) {
+      if (!(await source.copyTo(objectKey, contentType)))
+        throw new ServiceError("CONFLICT", "Upload changed. Try again.");
+    } else await storage.putImmutable(objectKey, picture!, contentType);
+    return { objectKey, contentType, size, sha256 };
   } catch (error) {
-    if (error instanceof RangeError)
+    if (error instanceof RangeError && upload.purpose !== "file")
       throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
     if (error instanceof ObjectNotFoundError)
       throw new ServiceError("CONFLICT", "Upload has not finished. Try again.");
     throw error;
   }
-  if (bytes.length !== upload.size)
-    throw new ServiceError("INVALID_INPUT", "Uploaded size does not match the declared size.");
-  const isPicture = upload.purpose !== "file";
-  if (isPicture) bytes = await normalizePicture(images, bytes, upload.contentType);
-  if (bytes.length > MAX_FILE_BYTES)
-    throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const objectKey = finalObjectKey(upload, sha256);
-  const contentType = isPicture ? "image/webp" : upload.contentType;
-  await repository.addCandidate(objectKey);
-  await storage.putImmutable(objectKey, bytes, contentType);
-  return { objectKey, contentType, size: bytes.length, sha256 };
 }
 
 export function createFileService(deps: FileServiceDependencies) {
-  const { repository, storage, images } = deps;
+  const { repository, storage } = deps;
   return {
     createUpload(scope: StorageScope, input: CreateUploadInput) {
       return serviceResult(async () => {
+        const { expectedScope, ...file } = input;
+        if (
+          expectedScope &&
+          (scope.userId !== expectedScope.userId ||
+            scope.organizationId !== expectedScope.organizationId)
+        )
+          throw new ServiceError(
+            "CONFLICT",
+            "Your account or workspace changed. Reload before sharing.",
+          );
         const id = newId();
         const upload = await repository.createUpload(
           scope,
-          input,
+          file,
           id,
           new Date(Date.now() + uploadTtlMs),
         );
@@ -96,7 +119,7 @@ export function createFileService(deps: FileServiceDependencies) {
         if (completed) return { fileId: completed.id };
         if (upload.expiresAt <= new Date())
           throw new ServiceError("CONFLICT", "Upload expired. Start a new upload.");
-        const stored = await storeUploadedObject({ repository, storage, images }, upload);
+        const stored = await storeUploadedObject(deps, upload);
         const file = await repository.complete(scope, id, stored);
         return { fileId: file.id };
       });
@@ -132,20 +155,12 @@ export function createFileService(deps: FileServiceDependencies) {
     usage(scope: StorageScope) {
       return serviceResult(() => repository.usage(scope));
     },
-    deleteFile(scope: StorageScope, id: string) {
-      return serviceResult(async () => {
-        await repository.deleteFile(scope, id);
-        return { fileId: id };
-      });
-    },
     async cleanup() {
       const before = new Date(Date.now() - 24 * 60 * 60_000);
       await repository.pruneUnusedFiles(before);
-      // Each round handles one repository batch. The cap bounds one run; the next run continues.
       for (let round = 0; round < cleanupRounds; round++) {
         const candidates = await repository.cleanupCandidates(before);
         if (!candidates.length) break;
-        // An image's preview goes with its object, whichever path deleted the file row.
         const removed = new Set(
           await storage.removeMany(
             candidates.flatMap(({ objectKey }) => [objectKey, previewObjectKey(objectKey)]),

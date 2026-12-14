@@ -1,7 +1,7 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
 import { hiddenConversation } from "@substrate/contracts/agent-work";
 import { recordTypes } from "@substrate/contracts/records";
-import { taskStatusLabels, type TaskPriority } from "@substrate/contracts/tasks";
+import { taskStatusLabels } from "@substrate/contracts/tasks";
 
 import { Link } from "@tanstack/react-router";
 
@@ -40,14 +40,7 @@ const deletedText: Record<RecordKind, string> = {
   interaction: "A deleted interaction",
 };
 
-type TaskChanges = Partial<{
-  title: string;
-  description: string;
-  status: keyof typeof taskStatusLabels;
-  priority: TaskPriority;
-  assigneeActorId: string | null;
-  dueDate: string | null;
-}>;
+type TaskChanges = Extract<ProposalTarget, { type: "update_task" }>["input"]["changes"];
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -77,7 +70,7 @@ function RecordField({
 function PreviewFields({ children }: { children: ReactNode }) {
   return <dl className="grid gap-1.5 text-sm">{children}</dl>;
 }
-export function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
+function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
   if (record.access === "loading")
     return (
       <span role="status" aria-label="Loading">
@@ -135,8 +128,45 @@ function GenericValue({ field }: { field: ProposalField }) {
   return field.markdown ? <MessageMarkdown body={field.text} /> : field.text;
 }
 
+function AgentChange({ before, after }: { before?: string; after: string }) {
+  return (
+    <div className="grid gap-1 whitespace-pre-wrap">
+      {before !== undefined && <del className="text-muted-foreground">− {before || "(empty)"}</del>}
+      <ins className="no-underline">+ {after || "(empty)"}</ins>
+    </div>
+  );
+}
+
 export function ProposalPreview({ target }: { target: ProposalTarget }) {
   switch (target.type) {
+    case "agent": {
+      const { review, name, instructions } = target;
+      const before = review.kind === "update" ? review : undefined;
+      return (
+        <PreviewFields>
+          <Field label="Action">{before ? "Update agent" : "Create agent"}</Field>
+          <Field label="Name">
+            {name !== undefined && name !== before?.name ? (
+              <AgentChange before={before?.name} after={name} />
+            ) : (
+              before?.name
+            )}
+          </Field>
+          {instructions !== undefined && instructions !== before?.instructions && (
+            <Field label="Instructions">
+              <AgentChange before={before?.instructions} after={instructions} />
+            </Field>
+          )}
+          {review.kind === "create" && (
+            <>
+              <Field label="Desktop">{review.deviceName}</Field>
+              <Field label="Runtime">{review.harness} · Default model</Field>
+              <Field label="Proactive">Off</Field>
+            </>
+          )}
+        </PreviewFields>
+      );
+    }
     case "remove_message_attachments":
       return (
         <PreviewFields>
@@ -202,34 +232,32 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
         </PreviewFields>
       );
     case "create_task":
+    case "update_task": {
+      const creating = target.type === "create_task";
+      let action: string;
+      if (creating) action = target.parentTask ? "Create a subtask" : "Create a task";
+      else action = target.destination ? "Move a task" : "Change a task";
       return (
         <PreviewFields>
-          <Field label="Action">{target.parentTask ? "Create a subtask" : "Create a task"}</Field>
+          <Field label="Action">{action}</Field>
+          {!creating && <RecordField label="Task" record={target.task} kind="task" />}
           <RecordField label="Project" record={target.project} kind="project" />
           {target.parentTask && (
             <RecordField label="Parent task" record={target.parentTask} kind="task" />
           )}
-          {target.sourceMessage && (
+          {creating && target.sourceMessage && (
             <RecordField label="From message" record={target.sourceMessage} kind="message" />
           )}
-          <TaskFields fields={target.input} assignee={target.assignee} />
-        </PreviewFields>
-      );
-    case "update_task":
-      return (
-        <PreviewFields>
-          <Field label="Action">{target.destination ? "Move a task" : "Change a task"}</Field>
-          <RecordField label="Task" record={target.task} kind="task" />
-          <RecordField label="Project" record={target.project} kind="project" />
-          {target.parentTask && (
-            <RecordField label="Parent task" record={target.parentTask} kind="task" />
-          )}
-          {target.destination && (
+          {!creating && target.destination && (
             <RecordField label="Move to" record={target.destination} kind="project" />
           )}
-          <TaskFields fields={target.input.changes} assignee={target.assignee} />
+          <TaskFields
+            fields={creating ? target.input : target.input.changes}
+            assignee={target.assignee}
+          />
         </PreviewFields>
       );
+    }
     case "delete_records":
       return (
         <PreviewFields>
@@ -255,11 +283,7 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
     case "archive_record":
       return (
         <PreviewFields>
-          <Field label="Action">
-            {target.input.archived
-              ? archiveActionLabels[target.kind ?? "record"]
-              : restoreActionLabels[target.kind ?? "record"]}
-          </Field>
+          <Field label="Action">{archiveActionLabel(target.kind, target.input.archived)}</Field>
           <RecordField
             label={recordLabels[target.kind ?? "record"]}
             record={target.record}
@@ -353,16 +377,10 @@ const deleteEffects = {
   interface: "Permanently deletes these interfaces and all their versions.",
 };
 
-const archiveActionLabels: Record<RecordVerbKind, string> = {
-  task: "Archive a record",
-  project: "Archive a project and make its tasks read-only",
-  interaction: "Archive a record",
-  record: "Archive a record",
-};
-
-const restoreActionLabels: Record<RecordVerbKind, string> = {
-  task: "Restore a record",
-  project: "Restore an archived project",
-  interaction: "Restore a record",
-  record: "Restore a record",
-};
+function archiveActionLabel(kind: RecordVerbKind | null, archived: boolean) {
+  if (kind === "project")
+    return archived
+      ? "Archive a project and make its tasks read-only"
+      : "Restore an archived project";
+  return archived ? "Archive a record" : "Restore a record";
+}

@@ -20,7 +20,12 @@ async function tools() {
     tool: K,
     input: Parameters<typeof fixture.call>[1],
     kind: TurnKind = "interactive",
-  ) => fixture.call(tool, input, kind === "interactive" ? turn : routineTurn(null));
+  ) =>
+    fixture.call(
+      tool,
+      input,
+      kind === "interactive" ? turn : { ...routineTurn(turn.origin), approvedReport: true },
+    );
   async function stored(
     filename: string,
     contentType: string,

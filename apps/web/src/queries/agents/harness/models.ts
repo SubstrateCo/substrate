@@ -14,7 +14,16 @@ export const harnessModelsQueryOptions = (
 ) =>
   queryOptions({
     queryKey: queryKeys.harnessModels(userId, organizationId, harness, agentId),
-    staleTime: 5 * 60_000,
+    staleTime: (query) =>
+      Math.max(
+        0,
+        Math.min(
+          5 * 60_000,
+          5 * 60_000 -
+            (query.state.dataUpdatedAt -
+              (query.state.data?.checkedAt ?? query.state.dataUpdatedAt)),
+        ),
+      ),
     gcTime: 30 * 60_000,
     retry: false,
     queryFn: () =>

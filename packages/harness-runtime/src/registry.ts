@@ -5,10 +5,13 @@ import type { AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
 import { requireAgent } from "./acp/detect/detect.ts";
 import { acpManifest } from "./acp/detect/manifest.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
-import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
+import type { AdapterContext } from "./adapters/types.ts";
+import { writeAtomic } from "./agent-folder/atomic-write.ts";
 import { prefixFilePath } from "./agent-folder/prefix-files.ts";
-import { safePath } from "./paths.ts";
-import { writeFile, rename, unlink, utimes } from "node:fs/promises";
+import { nativeCall } from "./native.ts";
+import { managedPath } from "./paths.ts";
+import { Effect } from "effect";
+import { utimes } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface HarnessDefinition {
@@ -48,7 +51,7 @@ export const harnessDefinitions = {
   },
 } satisfies Record<HarnessKind, HarnessDefinition>;
 
-export async function prepareHarnessEnvironment(
+export const prepareHarnessEnvironment = Effect.fnUntraced(function* (
   harness: HarnessKind,
   folder: string,
   prefix: string,
@@ -56,51 +59,45 @@ export async function prepareHarnessEnvironment(
   const definition: HarnessDefinition = harnessDefinitions[harness];
   let prefixFile: string | undefined;
   if (definition.prefixChannel === "instructions") {
-    // Immutable prefix files keep concurrent sessions' policy and memory separate in one cwd.
-    // A file pruned while no session used it is written again here.
-    prefixFile = await safePath(folder, prefixFilePath(prefix), false, true);
-    // A reused file becomes young again, so a prune keeps it while this session opens.
+    const file = yield* managedPath(folder, prefixFilePath(prefix), false, true);
+    prefixFile = file;
     const now = new Date();
-    const reused = await utimes(prefixFile, now, now).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-        return false;
-      },
+    const reused = yield* nativeCall(() =>
+      utimes(file, now, now).then(
+        () => true,
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+          return false;
+        },
+      ),
     );
-    if (!reused) {
-      const temporary = `${prefixFile}.${crypto.randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, prefix, { mode: 0o600 });
-        await rename(temporary, prefixFile);
-      } finally {
-        await unlink(temporary).catch(() => {});
-      }
-    }
+    if (!reused) yield* writeAtomic(file, prefix);
   }
   return definition.managedEnvironment?.(folder, prefixFile);
-}
+});
 
-export async function connectHarness(
+export const connectHarness = Effect.fn("harness.connect")(function* (
   harness: HarnessKind,
   context: AdapterContext,
   prefix: string,
   resumeId?: string,
   log?: AcpDiagnosticLog,
-): Promise<NativeAdapter> {
-  const launch = await requireAgent(harness);
+) {
+  const launch = yield* requireAgent(harness);
   const definition: HarnessDefinition = harnessDefinitions[harness];
-  return connectAcpAdapter({
+  const launchEnvironment = yield* prepareHarnessEnvironment(
+    harness,
+    context.managedDirectory || context.directory,
+    prefix,
+  );
+  return yield* connectAcpAdapter({
     log: context.log ?? log,
     launch,
     prefixChannel: definition.prefixChannel,
     prefix,
     resumeId,
+    replayFrom: context.replayFrom,
     context,
-    launchEnvironment: await prepareHarnessEnvironment(
-      harness,
-      context.managedDirectory || context.directory,
-      prefix,
-    ),
+    launchEnvironment,
   });
-}
+});

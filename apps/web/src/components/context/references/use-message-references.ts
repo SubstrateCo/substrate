@@ -19,7 +19,7 @@ export type MessageContextState = {
  */
 export function pageMessageContext(
   page: {
-    data?: MessagePageContext[];
+    data?: MessagePageContext[] | ReadonlyMap<string, MessagePageContext>;
     isPending: boolean;
     isPlaceholderData: boolean;
     error: Error | null;
@@ -27,7 +27,12 @@ export function pageMessageContext(
   },
   messageId: string | undefined,
 ): MessageContextState {
-  const data = page.data?.find((row) => row.messageId === messageId);
+  let data: MessagePageContext | undefined;
+  if (messageId !== undefined) {
+    data = Array.isArray(page.data)
+      ? page.data.find((row) => row.messageId === messageId)
+      : page.data?.get(messageId);
+  }
   return {
     data,
     loading: page.isPending || (page.isPlaceholderData && !data),

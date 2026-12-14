@@ -5,6 +5,7 @@ import { useConversationManagement } from "../messaging/conversations/management
 import { searchContext } from "@/api/context/search";
 
 export type SearchInput = Parameters<typeof searchContext>[0]["data"];
+type SearchPagesInput = Omit<SearchInput, "after" | "limit">;
 export const searchOptions = (input: SearchInput) =>
   queryOptions({
     queryKey: [...queryKeys.search(input.organizationId), input],
@@ -12,7 +13,7 @@ export const searchOptions = (input: SearchInput) =>
     retry: false,
   });
 
-export const searchPagesOptions = (input: Omit<SearchInput, "after" | "limit">) =>
+export const searchPagesOptions = (input: SearchPagesInput) =>
   infiniteQueryOptions({
     queryKey: [...queryKeys.searchPages(input.organizationId), input],
     // SAFETY: The first page has no cursor; later pages use result IDs.
@@ -23,7 +24,7 @@ export const searchPagesOptions = (input: Omit<SearchInput, "after" | "limit">) 
     retry: false,
   });
 
-export function useJoinSearchConversation(input: Omit<SearchInput, "after" | "limit">) {
+export function useJoinSearchConversation(input: SearchPagesInput) {
   const client = useQueryClient();
   const { join } = useConversationManagement(input.organizationId);
   const pages = searchPagesOptions(input);

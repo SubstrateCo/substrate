@@ -11,6 +11,7 @@ import {
   agentModel,
   agentName,
   agentRunSettings,
+  executionLimits,
   harnessAgentConfiguration,
   type AgentConfiguration,
 } from "./input.ts";
@@ -78,6 +79,8 @@ export const updateAgentInput = z.strictObject({
   model: agentModel.nullable().optional(),
   memoryModel: agentModel.nullable().optional(),
   maxConcurrentTurns: agentMaxConcurrentTurns.optional(),
+  executionLimits: executionLimits.optional(),
+  isDefault: z.boolean().optional(),
   substrateGuide: z.boolean().optional(),
 });
 export type UpdateAgentInput = z.input<typeof updateAgentInput>;

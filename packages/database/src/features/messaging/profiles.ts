@@ -1,6 +1,7 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { activeActorCondition } from "../../core/actors/access";
 import { externalAssistants } from "../../core/actors/external-assistants.schema";
@@ -25,7 +26,7 @@ import { alias } from "drizzle-orm/pg-core";
 
 interface MessagingProfile {
   id: string;
-  type: "human" | "agent";
+  type: ActorType;
   name: string;
   self: boolean;
   external: boolean;
@@ -204,7 +205,6 @@ export async function messagingProfile(
   const base = { id: actor.entityId, type: actor.type, name };
   const self = actor.entityId === viewerActorEntityId;
   if (actor.type === "human") {
-    // People from other workspaces show their picture while they share this conversation.
     const visible = !!person || (await isLiveParticipant(tx, conversationId, actor.entityId));
     const image = managedPicture.safeParse(visible ? found.image : null);
     return {

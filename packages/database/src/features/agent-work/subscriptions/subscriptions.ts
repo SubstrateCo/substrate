@@ -2,57 +2,50 @@ import { eventGroups, type ActivityField, type EventGroup } from "@substrate/con
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
   sessionKeys,
+  subscriptionConditionError,
   subscriptionLimits,
   subscriptionMachine,
   type CreatedSubscriptionScope,
+  type InboxSourceRef,
+  type RecordSubscriptionScope,
+  type AgentWorkCaller,
 } from "@substrate/contracts/agent-work";
 import type { AgentKind } from "@substrate/contracts/agents";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
+import type { TaskStatus } from "@substrate/contracts/tasks";
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { effectsFor } from "../../../core/effects";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { entityActivity } from "../../activity/schema";
 import { requireThreadRoot, visibleConversations } from "../../messaging/access";
-import { messagingConversations } from "../../messaging/schema";
+import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
+import { tasks } from "../../tasks/tasks.schema";
+import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
-import { dropPendingSessionItems } from "../queue/items";
-import type { AgentRef } from "../queue/sessions";
+import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { pairKey, readablePairs } from "./access";
 import { agentSubscriptions } from "./subscriptions.schema";
-import { and, count, eq, isNull, ne } from "drizzle-orm";
+import { and, count, eq, isNull, ne, or, sql, inArray } from "drizzle-orm";
 
 export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
 
-/**
- * The agent a subscription is for, with its kind, which decides how events reach it: a harness
- * agent's as turns that post to a destination, an external agent's as inbox items.
- */
 export type SubscribingAgent = AgentRef & { kind: AgentKind };
 
-/**
- * Whether events reach the subscription's agent as inbox items: an external agent's, which has no
- * destination and numbers its items (agent_subscriptions_delivery_check).
- */
+/** Inbox subscriptions have a sequence instead of a turn destination. */
 export const deliversToInbox = (row: Pick<SubscriptionRow, "destinationConversationId">) =>
   row.destinationConversationId === null;
 
 const noDestination =
   "An external agent's subscription has no destination: its events reach its inbox.";
 
-/** Who asks for a change. Only the owner includes other agents' changes. */
-export type SubscriptionCaller = "agent" | "owner";
-
-type Owner = Pick<SessionIdentity, "organizationId" | "userId">;
-
-export const includeAgentsRefused =
-  "Only your owner can include changes made by other agents. Ask them in a reply if you need it.";
 const ownerPauseRefused =
   "Your owner paused this subscription. Only your owner can resume it; ask them in a reply.";
 
@@ -62,6 +55,10 @@ export const conversationFilterRefused =
   "A conversation subscription hears messages, not record events. Leave events and changed fields out.";
 
 export interface NewSubscription {
+  taskStatus?: TaskStatus;
+  stopOnCompletion?: boolean;
+  standing?: boolean;
+  allowReport?: boolean;
   scope: CreatedSubscriptionScope;
   /** The record of a record scope. For a container scope, a container or any record in it. */
   recordId?: string;
@@ -73,25 +70,26 @@ export interface NewSubscription {
   /** Left out: every group. A conversation scope takes none. */
   groups?: EventGroup[];
   changedFields?: ActivityField[];
-  includeAgents?: boolean;
   instructions: string;
   /** Left out or null: the owner's direct conversation with the agent. */
   destination?: TurnPlace | null;
 }
 
 export interface SubscriptionChanges {
+  taskStatus?: TaskStatus | null;
+  standing?: boolean;
+  allowReport?: boolean;
   /** Left out: unchanged. Null: the whole conversation. */
   threadId?: string | null;
   groups?: EventGroup[];
   changedFields?: ActivityField[];
   entityTypes?: EntityType[];
-  includeAgents?: boolean;
   instructions?: string;
   paused?: boolean;
   destination?: TurnPlace | null;
 }
 
-const ownerOf = (agent: Pick<AgentRef, "organizationId" | "ownerUserId">): Owner => ({
+const ownerOf = (agent: AgentOwner): WorkspaceIdentity => ({
   organizationId: agent.organizationId,
   userId: agent.ownerUserId,
 });
@@ -99,10 +97,7 @@ const ownerOf = (agent: Pick<AgentRef, "organizationId" | "ownerUserId">): Owner
 const sameSet = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((value) => right.includes(value));
 
-function changed(
-  db: DatabaseExecutor,
-  row: Pick<SubscriptionRow, "ownerUserId" | "organizationId">,
-) {
+function changed(db: DatabaseExecutor, row: AgentOwner) {
   effectsFor(db).hint({
     audience: realtimeKeys.user(row.ownerUserId),
     domain: "agent-work",
@@ -127,14 +122,19 @@ function checkFilter(input: { groups?: EventGroup[]; entityTypes?: EntityType[] 
     throw new ValidationError("Choose at least one record type.");
 }
 
-function checkAuthority(
-  caller: SubscriptionCaller,
-  input: { includeAgents?: boolean },
-  current: Pick<SubscriptionRow, "includeAgents"> | null,
+async function checkStatusTarget(
+  db: DatabaseExecutor,
+  organizationId: string,
+  scope: SubscriptionRow["scope"],
+  entityId: string | null,
 ) {
-  if (caller === "owner") return;
-  if (input.includeAgents && !current?.includeAgents)
-    throw new ValidationError(includeAgentsRefused);
+  if (!entityId) return;
+  const [target] = await db
+    .select({ type: entities.entityType })
+    .from(entities)
+    .where(and(eq(entities.organizationId, organizationId), eq(entities.entityId, entityId)));
+  if (target?.type !== (scope === "record" ? "task" : "project"))
+    throw new ValidationError("Choose a task or a project for a task status condition.");
 }
 
 async function destinationOf(
@@ -158,7 +158,7 @@ async function destinationOf(
 async function scopeEntity(
   db: DatabaseExecutor,
   agent: AgentRef,
-  scope: "record" | "container",
+  scope: RecordSubscriptionScope,
   recordId: string,
 ) {
   const readable = await readablePairs(db, agent.organizationId, [
@@ -271,12 +271,19 @@ export async function createSubscription(
   db: DatabaseExecutor,
   agent: SubscribingAgent,
   input: NewSubscription,
-  caller: SubscriptionCaller,
+  caller: AgentWorkCaller,
   now = new Date(),
 ): Promise<{ subscription: SubscriptionRow; created: boolean }> {
   checkText(input);
   checkFilter({ groups: input.groups, entityTypes: input.recordTypes });
-  checkAuthority(caller, input, null);
+  if (caller !== "owner" && (input.standing || input.allowReport))
+    throw new ValidationError("Only the owner can authorize a standing instruction.");
+  if (input.allowReport && !input.standing)
+    throw new ValidationError("A report requires a standing instruction.");
+  const error = subscriptionConditionError({ ...input, entityTypes: input.recordTypes });
+  if (error) throw new ValidationError(error);
+  if (input.standing && !input.instructions.trim())
+    throw new ValidationError("Supply a standing instruction.");
   const needsRecord = input.scope === "record" || input.scope === "container";
   if (needsRecord !== (input.recordId !== undefined))
     throw new ValidationError(
@@ -300,6 +307,14 @@ export async function createSubscription(
   if (!conversation && input.threadId !== undefined)
     throw new ValidationError("Only a conversation subscription can have a threadId.");
   const target = await targetOf(db, agent, input);
+  if (input.stopOnCompletion) {
+    if (caller !== "agent" || input.scope !== "record" || input.destination)
+      throw new ValidationError("Only a private single-task watch can stop on completion.");
+    if (input.groups && !input.groups.includes("progress"))
+      throw new ValidationError("Include progress to receive task completion.");
+  }
+  if (input.taskStatus || input.stopOnCompletion)
+    await checkStatusTarget(db, agent.organizationId, input.scope, target.scopeEntityId);
   const existing = await existingSubscription(db, agent, input.scope, target);
   if (existing?.automaticSlot === null) return { subscription: existing, created: false };
   const [held] = await db
@@ -322,7 +337,9 @@ export async function createSubscription(
       existing,
       {
         instructions: input.instructions,
-        includeAgents: input.includeAgents,
+        standing: caller === "owner" && input.standing === true,
+        allowReport:
+          caller === "owner" ? input.standing === true && input.allowReport === true : undefined,
         destination: input.destination,
       },
       caller,
@@ -364,7 +381,10 @@ export async function createSubscription(
       // A conversation scope has no group filter; the column needs one group.
       groups: conversation ? ["comments"] : [...new Set(input.groups ?? eventGroups)],
       changedFields: [...new Set(input.changedFields ?? [])],
-      includeAgents: input.includeAgents ?? false,
+      taskStatus: input.taskStatus,
+      stopOnCompletion: input.stopOnCompletion ?? false,
+      standing: caller === "owner" && input.standing === true,
+      allowReport: caller === "owner" && input.standing === true && input.allowReport === true,
       status: "active",
       createdBy: caller,
       instructions: input.instructions,
@@ -375,7 +395,6 @@ export async function createSubscription(
     .onConflictDoNothing()
     .returning();
   if (!row) {
-    // A concurrent call created the same subscription.
     const raced = await existingSubscription(db, agent, input.scope, target);
     if (!raced) throw new Error("The subscription was not saved.");
     return { subscription: raced, created: false };
@@ -430,31 +449,44 @@ export async function ensureResponsibleSubscription(
   return row;
 }
 
-/** Drops the subscription's queued events. An inbox subscription queues none: its items stay. */
+/** Drops the subscription's queued events. */
 async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: string) {
   if (deliversToInbox(row)) return;
-  await dropPendingSessionItems(
-    db,
-    { userAgentId: row.userAgentId, key: sessionKeys.subscription(row.id) },
-    reason,
-    eq(agentWorkItems.source, "subscription_event"),
-  );
+  // Responsible events can share a task session with an independent assignment.
+  const queued = db
+    .select({ id: agentWorkItems.id })
+    .from(agentWorkItems)
+    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
+    .where(
+      and(
+        eq(agentWorkItems.userAgentId, row.userAgentId),
+        or(
+          and(
+            eq(agentWorkItems.source, "subscription_event"),
+            sql`${agentWorkItems.sourceRef}->>'subscriptionId'=${row.id}`,
+          ),
+          and(
+            eq(agentSessions.key, sessionKeys.subscription(row.id)),
+            inArray(agentWorkItems.source, ["self_wake", "recovery"]),
+          ),
+        ),
+      ),
+    );
+  await invalidateUnstarted(db, inArray(agentWorkItems.id, queued), reason);
 }
 
 /**
- * Applies the supplied changes at once. Only the owner includes other agents' changes or resumes
- * what the owner paused.
+ * Applies the supplied changes at once. Only the owner resumes what the owner paused.
  */
 export async function updateSubscription(
   db: DatabaseExecutor,
   row: SubscriptionRow,
   changes: SubscriptionChanges,
-  caller: SubscriptionCaller,
+  caller: AgentWorkCaller,
   now = new Date(),
 ) {
   checkText(changes);
   checkFilter(changes);
-  checkAuthority(caller, changes, row);
   if (changes.entityTypes !== undefined && row.scope !== "type")
     throw new ValidationError("Only a type subscription has record types.");
   if (
@@ -463,6 +495,17 @@ export async function updateSubscription(
   )
     throw new ValidationError(conversationFilterRefused);
   const { paused, destination, threadId, ...fields } = changes;
+  if (caller !== "owner" && fields.allowReport !== undefined)
+    throw new ValidationError("Only the owner can authorize a report.");
+  if (fields.allowReport && !(fields.standing ?? row.standing))
+    throw new ValidationError("A report requires a standing instruction.");
+  if (
+    caller !== "owner" &&
+    (fields.standing ||
+      (row.standing &&
+        Object.values({ ...fields, destination, threadId }).some((value) => value !== undefined)))
+  )
+    throw new ValidationError("Only the owner can change a standing instruction.");
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { ...fields, updatedAt: now };
   if (threadId !== undefined) {
     if (row.automaticSlot !== null && threadId !== row.scopeThreadId)
@@ -507,18 +550,56 @@ export async function updateSubscription(
     values.status = subscriptionMachine.events.resume.to;
     values.pauseReason = null;
   }
+  if (fields.standing === false) values.allowReport = false;
+  const next = {
+    ...row,
+    ...values,
+    standing: values.standing ?? row.standing,
+    allowReport: values.allowReport ?? row.allowReport,
+    instructions: values.instructions ?? row.instructions,
+    groups: values.groups ?? row.groups,
+    changedFields: values.changedFields ?? row.changedFields,
+    taskStatus: fields.taskStatus === undefined ? row.taskStatus : fields.taskStatus,
+    entityTypes: values.entityTypes ?? row.entityTypes,
+  };
+  const instructionChanged =
+    next.standing !== row.standing || next.instructions !== row.instructions;
+  const error = subscriptionConditionError(next);
+  if (error) throw new ValidationError(error);
+  if (next.standing && !next.instructions.trim())
+    throw new ValidationError("Supply a standing instruction.");
+  if (fields.taskStatus)
+    await checkStatusTarget(db, row.organizationId, row.scope, row.scopeEntityId);
+  const placeChanged =
+    next.scopeThreadId !== row.scopeThreadId ||
+    next.destinationConversationId !== row.destinationConversationId ||
+    next.destinationThreadId !== row.destinationThreadId;
+  const filterChanged =
+    next.taskStatus !== row.taskStatus ||
+    !sameSet(next.groups, row.groups) ||
+    !sameSet(next.changedFields, row.changedFields) ||
+    !sameSet(next.entityTypes, row.entityTypes);
+  const revised = instructionChanged || placeChanged || filterChanged;
+  if (revised && fields.allowReport === undefined) values.allowReport = false;
+  if (revised || next.allowReport !== row.allowReport) {
+    values.revision = row.revision + 1;
+    values.stopOnCompletion = false;
+  }
   const [updated] = await db
     .update(agentSubscriptions)
     .set(values)
     .where(
       and(
         eq(agentSubscriptions.id, row.id),
+        eq(agentSubscriptions.revision, row.revision),
         event ? inStates(agentSubscriptions.status, subscriptionMachine.from(event)) : undefined,
       ),
     )
     .returning();
   if (!updated) throw new ConflictError("The subscription changed. Try again.");
-  if (updated.status === "paused" && row.status === "active")
+  const optional = !row.standing && row.scope !== "responsible" && row.automaticSlot === null;
+  if (updated.revision !== row.revision) await dropQueued(db, updated, "subscription_changed");
+  else if (optional && updated.status === "paused" && row.status === "active")
     await dropQueued(db, updated, "subscription_paused");
   if (values.destinationConversationId && updated.destinationConversationId)
     await db
@@ -548,10 +629,72 @@ export async function deleteSubscription(db: DatabaseExecutor, row: Subscription
   changed(db, row);
 }
 
+/** Deleted messages cannot remain watched roots or report destinations. */
+export async function deleteMessageSubscriptions(db: DatabaseExecutor, messageIds: string[]) {
+  if (!messageIds.length) return;
+  const rows = await db
+    .delete(agentSubscriptions)
+    .where(
+      or(
+        inArray(agentSubscriptions.scopeThreadId, messageIds),
+        inArray(agentSubscriptions.destinationThreadId, messageIds),
+      ),
+    )
+    .returning();
+  for (const row of rows) {
+    await dropQueued(db, row, "subscription_deleted");
+    changed(db, row);
+  }
+}
+
+/** Only the report for the task's latest status transition can retire its approved watch. */
+export async function retireReportedWatch(
+  db: DatabaseExecutor,
+  turnId: string,
+  userAgentId: string,
+  source: Extract<InboxSourceRef, { source: "subscription_event" }>,
+) {
+  if (!source.revision || !source.activityIds.length) return;
+  const s = agentSubscriptions;
+  const [retired] = await db
+    .delete(s)
+    .where(
+      and(
+        eq(s.id, source.subscriptionId),
+        eq(s.userAgentId, userAgentId),
+        eq(s.stopOnCompletion, true),
+        eq(s.revision, source.revision),
+        eq(s.status, "active"),
+        eq(s.createdBy, "agent"),
+        eq(s.scope, "record"),
+        eq(s.standing, false),
+        sql`exists (
+            select 1 from ${messagingMessages} m
+            where m.origin_turn_id=${turnId} and m.deleted_at is null
+              and m.author_actor_entity_id=${s.agentActorEntityId}
+              and m.conversation_id=${s.destinationConversationId}
+          )`,
+        sql`exists (
+            select 1 from ${tasks} t
+            where t.organization_id=${s.organizationId} and t.entity_id=${s.scopeEntityId}
+              and t.status='completed'
+              and (select a.id from ${entityActivity} a
+                where a.organization_id=t.organization_id and a.entity_id=t.entity_id
+                  and a.action='status_changed'
+                order by a.created_at desc, a.id desc limit 1) = any(${sql.param(source.activityIds)}::uuid[])
+          )`,
+      ),
+    )
+    .returning();
+  if (!retired) return;
+  await dropQueued(db, retired, "subscription_deleted");
+  changed(db, retired);
+}
+
 /** A subscription of the owner's agent, or AccessDeniedError. */
 export async function requireSubscription(
   db: DatabaseExecutor,
-  owner: Owner,
+  owner: WorkspaceIdentity,
   subscriptionId: string,
   userAgentId?: string,
 ) {

@@ -89,7 +89,6 @@ test("each Stripe subscription status gives the organization its access state", 
     open: true,
   });
 
-  // The trial ends without a card: Stripe pauses the subscription and the workspace locks.
   const trialEnded = new Date(Math.floor((Date.now() - day) / 1000) * 1000);
   await f.db
     .update(organizationBilling)
@@ -103,7 +102,6 @@ test("each Stripe subscription status gives the organization its access state", 
     deletionDueAt: new Date(trialEnded.getTime() + 7 * day),
   });
 
-  // The owner adds a card in the portal; the same subscription resumes and is paid.
   s.stripe.update(s.subscriptionId, { status: "active" });
   s.stripe.payInvoice(s.customerId, 1600);
   const active = await s.deliver("invoice.paid", { object: "invoice" });
@@ -116,7 +114,6 @@ test("each Stripe subscription status gives the organization its access state", 
     open: true,
   });
 
-  // Stripe's retries ran out and it canceled: a paid organization waits 30 days for deletion.
   const endedAt = new Date(Math.floor((Date.now() - day / 2) / 1000) * 1000);
   s.stripe.update(s.subscriptionId, { status: "canceled", endedAt });
   const canceled = await s.deliver("customer.subscription.deleted");
@@ -130,7 +127,6 @@ test("each Stripe subscription status gives the organization its access state", 
 
 test("duplicate and out-of-order events leave the row as Stripe has it, and hint only once", async () => {
   const s = await provisioned();
-  // The trial subscription was canceled; then Checkout started a new, active subscription.
   const endedAt = new Date(Math.floor((Date.now() - day) / 1000) * 1000);
   s.stripe.update(s.subscriptionId, { status: "canceled", endedAt });
   const replacement = s.stripe.addSubscription({
@@ -145,7 +141,6 @@ test("duplicate and out-of-order events leave the row as Stripe has it, and hint
   const events = [
     "checkout.session.completed",
     "invoice.paid",
-    // The old subscription's cancellation arrives last, and twice.
     "customer.subscription.deleted",
     "customer.subscription.deleted",
     "customer.subscription.created",
@@ -177,17 +172,14 @@ test.each([
     s.stripe.payInvoice(s.customerId, older === "active" ? 1600 : 0);
     s.stripe.update(s.subscriptionId, { status: older, trialEnd: trialEnded });
     await s.deliver("customer.subscription.updated");
-    // The first handler reads the older state, and its answer is slow.
     const hold = s.stripe.holdNextRead();
     const slow = s.deliver("customer.subscription.updated");
     await hold.reached;
-    // Stripe changes; a second handler reads and writes the newer state first.
     s.stripe.update(s.subscriptionId, {
       status: newer,
       endedAt: newer === "canceled" ? new Date(Math.floor(Date.now() / 1000) * 1000) : null,
     });
     expect((await s.deliver("customer.subscription.updated")).subscriptionStatus).toBe(newer);
-    // The slow handler writes last.
     hold.release();
     const final = await slow;
     expect(final.subscriptionStatus).toBe(newer);
@@ -238,7 +230,6 @@ test("only the owner opens a Stripe page; a live subscription opens the portal",
   });
   const opened = await s.service.openSession(await scope("alice"));
   expect(opened).toMatchObject({ success: true, data: { kind: "portal" } });
-  // Stripe returns to the public desktop handoff for the app's own billing path, nowhere else.
   expect(s.stripe.callsOf("portal").at(-1)?.input).toEqual({
     customerId: s.customerId,
     returnURL: desktopHandoffURL(billingReturnPath, apiURL),
@@ -274,7 +265,6 @@ test("a payment whose webhook never came opens the workspace when the owner retu
     .where(eq(organizationBilling.organizationId, f.orgA));
   s.stripe.update(s.subscriptionId, { status: "canceled", endedAt: new Date() });
   await s.deliver("customer.subscription.deleted");
-  // The owner paid in Checkout; its webhooks were lost.
   s.stripe.addSubscription({
     customerId: s.customerId,
     seats: 2,
@@ -286,13 +276,11 @@ test("a payment whose webhook never came opens the workspace when the owner retu
     success: true,
     data: { kind: "portal" },
   });
-  // Only the billing setup's Checkout, none after the payment.
   expect(s.stripe.callsOf("checkout")).toHaveLength(1);
   expect(state((await readOrganizationBilling(f.db, f.orgA))!).state).toBe("active");
 });
 
 test("an organization without a Stripe customer gets one before Checkout", async () => {
-  // A complimentary period ended: the organization never had Stripe objects.
   await f.db.insert(organizationBilling).values({
     organizationId: f.orgA,
     complimentary: true,
@@ -395,7 +383,6 @@ test.each([
       success: true,
       data: { kind: "checkout" },
     });
-    // Otherwise Checkout collects a card and the subscription starts, and is charged, now.
     expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toEqual(
       trials ? trialEndsAt : null,
     );
@@ -446,7 +433,6 @@ test("after a canceled subscription, Checkout collects a card even while the row
     success: true,
     data: { kind: "checkout" },
   });
-  // A trial is the first subscription's: a new one after a cancellation is paid at once.
   expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toBeNull();
 });
 
@@ -456,13 +442,11 @@ test("after un-marking, billing setup trials again although Stripe still lists t
   const [due] = await stripeBillingWork(f.db, new Date(), { limit: 10 });
   await s.work.provision(due!);
   expect((await readOrganizationBilling(f.db, f.orgA))!.subscriptionStatus).toBe("canceled");
-  // No artificial delay: the explicit reset must survive the old subscription being listed.
   await unmarkComplimentary(f.db, f.orgA);
   expect(await s.service.openSession(await scope("alice"))).toMatchObject({
     success: true,
     data: { kind: "checkout" },
   });
-  // Its sync must not resurrect the canceled subscription's status.
   const row = (await readOrganizationBilling(f.db, f.orgA))!;
   expect(row.subscriptionStatus).toBeNull();
   expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toEqual(row.trialEndsAt);
@@ -497,7 +481,6 @@ test("complimentary removal in the cancellation's exact second starts a genuinel
   const [due] = await stripeBillingWork(f.db, new Date(), { limit: 10 });
   await s.work.provision(due!);
   const ended = (await readOrganizationBilling(f.db, f.orgA))!.subscriptionEndedAt!;
-  // Use the actual cancellation timestamp, with no artificial delay or different trial date.
   await unmarkComplimentary(f.db, f.orgA, ended);
   const opened = await s.service.openSession(await scope("alice"));
   expect(opened).toMatchObject({ success: true, data: { kind: "checkout" } });

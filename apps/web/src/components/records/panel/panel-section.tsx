@@ -2,9 +2,16 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { useRecordPanel } from "./record-panel-context";
-import { RecordSection, type SectionDisclosure } from "@/components/layout/record-section";
+import {
+  RecordSection,
+  RecordSectionAction,
+  type SectionDisclosure,
+} from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import type { PanelSectionId } from "@/lib/records/panel-sections";
+import { Plus, type LucideIcon } from "lucide-react";
+
+export type PanelCreate = { label: string; icon: LucideIcon; onClick: () => void };
 
 /**
  * A record panel section that follows the person's panel choices. It folds and remembers that per
@@ -16,6 +23,7 @@ import type { PanelSectionId } from "@/lib/records/panel-sections";
 export function PanelSection({
   id,
   empty = false,
+  create,
   add,
   tools,
   overlay,
@@ -24,6 +32,7 @@ export function PanelSection({
 }: {
   id: PanelSectionId;
   empty?: boolean;
+  create?: PanelCreate | false;
   add?: ReactNode;
   /** Icon tools that stay in reach while the section is empty, beside the panel's settings. */
   tools?: ReactNode;
@@ -34,6 +43,15 @@ export function PanelSection({
   const [open, setOpen] = useState(true);
   const state = panel?.state(id) ?? "open";
   const offered = !!panel && state !== "hidden" && empty;
+  if (create) {
+    const { label, icon: Icon, onClick } = create;
+    add = <PanelAddAction label={label} icon={<Icon aria-hidden="true" />} onClick={onClick} />;
+    section.actions = (
+      <RecordSectionAction label={label} onClick={onClick}>
+        <Plus aria-hidden="true" />
+      </RecordSectionAction>
+    );
+  }
   let disclosure: SectionDisclosure | undefined;
   if (panel)
     disclosure = {

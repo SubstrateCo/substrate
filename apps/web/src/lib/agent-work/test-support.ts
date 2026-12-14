@@ -153,7 +153,6 @@ export function subscription(fields: Partial<SubscriptionView> = {}): Subscripti
     entityTypes: [],
     groups: ["progress", "comments"],
     changedFields: [],
-    includeAgents: false,
     status: "active",
     pauseReason: null,
     createdBy: "agent",

@@ -12,6 +12,25 @@ export function memoryStorage(objects = new Map<string, Uint8Array>()): ObjectSt
   const unsupported = () => Promise.reject(new Error("Not supported in tests."));
   return {
     objects,
+    async openUpload(key) {
+      const bytes = objects.get(key);
+      if (!bytes) throw new ObjectNotFoundError("Object not found.");
+      return {
+        body: new Response(new Uint8Array(bytes)).body!,
+        async copyTo(destination) {
+          if (objects.get(key) !== bytes) return false;
+          objects.set(destination, bytes.slice());
+          return true;
+        },
+      };
+    },
+    async stream(key, range) {
+      const bytes = objects.get(key);
+      if (!bytes) throw new ObjectNotFoundError("Object not found.");
+      return new Response(
+        new Uint8Array(range ? bytes.subarray(range.start, range.end + 1) : bytes),
+      ).body!;
+    },
     async read(key) {
       const bytes = objects.get(key);
       if (!bytes) throw new ObjectNotFoundError("Object not found.");

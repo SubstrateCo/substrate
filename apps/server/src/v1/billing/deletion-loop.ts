@@ -1,5 +1,7 @@
-import { createWakeLoop, systemTimers, type Timers } from "../../shared/wake-loop";
+import { BackgroundWorkError } from "../../shared/background-work-error";
+import { createWakeLoop } from "../../shared/wake-loop";
 import type { OrganizationDeletion } from "./deletion";
+import { Clock, Effect } from "effect";
 
 /**
  * Finds locks that a write started (a subscription that ended) and steps of other instances. A
@@ -16,37 +18,41 @@ const batchSize = 5;
  * organization at a time; a failure waits for its retry and does not hold up the others. With
  * `enabled` false (the kill switch), it never runs: no mail, no purge.
  */
-export function createOrganizationDeletionLoop(deps: {
-  deletion: OrganizationDeletion;
-  enabled: boolean;
-  timers?: Timers;
-}) {
-  const { deletion, timers = systemTimers } = deps;
-  const loop = createWakeLoop(
-    async () => {
-      await deletion.retryDeletedMails(timers.now());
-      const { organizationIds, next } = await deletion.due(timers.now(), backstopMs);
-      for (const organizationId of organizationIds.slice(0, batchSize)) {
-        try {
-          await deletion.process(organizationId);
-        } catch (error) {
-          console.error(
-            `Organization deletion failed: ${organizationId}`,
-            error instanceof Error ? error.name : "Unknown error",
+export const createOrganizationDeletionLoop = Effect.fn("createOrganizationDeletionLoop")(
+  function* (deps: { deletion: OrganizationDeletion; enabled: boolean }) {
+    if (!deps.enabled) return { idle: Effect.void };
+    const { deletion } = deps;
+    const clock = yield* Clock.Clock;
+    const loop = yield* createWakeLoop(
+      Effect.tryPromise({
+        try: async () => {
+          await deletion.retryDeletedMails(clock.currentTimeMillisUnsafe());
+          const { organizationIds, next } = await deletion.due(
+            clock.currentTimeMillisUnsafe(),
+            backstopMs,
           );
-        }
-      }
-      if (organizationIds.length > batchSize) return timers.now();
-      return Math.min(next ?? Infinity, deletion.nextRetry() ?? Infinity);
-    },
-    {
-      backstopMs,
-      timers,
-      reportFailure: () => console.error("Organization deletion failed"),
-    },
-  );
-  return {
-    start: deps.enabled ? () => loop.start() : () => async () => {},
-    idle: () => loop.idle(),
-  };
-}
+          for (const organizationId of organizationIds.slice(0, batchSize)) {
+            try {
+              await deletion.process(organizationId);
+            } catch (error) {
+              console.error(
+                `Organization deletion failed: ${organizationId}`,
+                error instanceof Error ? error.name : "Unknown error",
+              );
+            }
+          }
+          if (organizationIds.length > batchSize) return clock.currentTimeMillisUnsafe();
+          return Math.min(next ?? Infinity, deletion.nextRetry() ?? Infinity);
+        },
+        catch: (cause) => new BackgroundWorkError({ cause }),
+      }),
+      {
+        backstopMs,
+        reportFailure: () => console.error("Organization deletion failed"),
+      },
+    );
+    return {
+      idle: loop.idle,
+    };
+  },
+);

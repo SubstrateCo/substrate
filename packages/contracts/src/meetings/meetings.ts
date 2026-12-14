@@ -1,15 +1,41 @@
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
+export type MeetingConversationKind = "channel" | "dm" | "group";
+export type MeetingMediaService = "sfu" | "turn";
+
+/** Sidebar preview across a conversation's live calls, including thread calls. */
+export type ConversationCallSummary = {
+  conversationId: string;
+  participantCount: number;
+  participants: { actorId: string; name: string; image: string | null }[];
+};
+
 export const meetingTargetInput = z.object({
   organizationId,
   conversationId: z.uuid(),
   threadId: z.uuid().optional(),
   callId: z.uuid().optional(),
 });
+export const meetingDurationMinutes = z.union([
+  z.literal(5),
+  z.literal(10),
+  z.literal(15),
+  z.literal(30),
+  z.literal(60),
+]);
+export type MeetingDurationMinutes = z.infer<typeof meetingDurationMinutes>;
+export const meetingJoinInput = meetingTargetInput.extend({
+  durationMinutes: meetingDurationMinutes.optional(),
+});
 export const meetingParticipantInput = meetingTargetInput.extend({
   callId: z.uuid(),
   participantId: z.uuid(),
+});
+export const meetingExtraMinutes = [1, 5, 10] as const;
+export type MeetingExtraMinutes = (typeof meetingExtraMinutes)[number];
+export const meetingExtendInput = meetingParticipantInput.extend({
+  minutes: z.union([z.literal(1), z.literal(5), z.literal(10)]),
 });
 const meetingDirection = z.enum(["send", "receive", "duplex"]);
 export type MeetingDirection = z.infer<typeof meetingDirection>;
@@ -117,6 +143,7 @@ export type MeetingSnapshot = {
     scopeThreadId?: string;
     hostActorId: string;
     startedAt: string;
+    endsAt?: string;
     /** Grows with every change to the call. A snapshot with a lower revision is older. */
     revision?: number;
     participants: MeetingParticipant[];

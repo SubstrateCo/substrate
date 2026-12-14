@@ -5,6 +5,7 @@ import type {
   ownerUpdateSubscriptionInput,
   ProposalAction,
   UpdateRoutineInput,
+  CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 import { createRoutineInput, updateRoutineInput } from "@substrate/contracts/agent-work";
 
@@ -31,10 +32,10 @@ import {
   updateSubscription,
 } from "@/api/agent-work/subscriptions";
 import {
+  decideCollaboration,
   runItemCommand,
   runTurnCommand,
   type ItemCommand,
-  type TurnCommand,
 } from "@/api/agent-work/work";
 import type { z } from "zod";
 
@@ -51,14 +52,12 @@ export function requestActionMutationOptions(
 ) {
   return mutationOptions({
     mutationFn: (input: RequestAction) => {
-      const { requestId } = input;
+      const data = { organizationId, requestId: input.requestId };
       if (input.kind === "respond")
-        return requests.respondToRequest({
-          data: { organizationId, requestId, response: input.response },
-        });
-      if (input.kind === "approve")
-        return requests.approveProposal({ data: { organizationId, requestId } });
-      return requests.declineProposal({ data: { organizationId, requestId } });
+        return requests.respondToRequest({ data: { ...data, response: input.response } });
+      return input.kind === "approve"
+        ? requests.approveProposal({ data })
+        : requests.declineProposal({ data });
     },
     onSettled: (_data, _error, input) =>
       invalidateTargets(
@@ -102,6 +101,9 @@ const itemCommand = (organizationId: string, command: ItemCommand) => (itemId: s
 export const useSendNow = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, itemCommand(organizationId, "send-now"));
 
+export const useContinueItem = (userId: string, organizationId: string) =>
+  useWorkAction(userId, organizationId, itemCommand(organizationId, "continue"));
+
 export const useResendItem = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, itemCommand(organizationId, "resend"));
 
@@ -116,31 +118,28 @@ export const useStop = (userId: string, organizationId: string) =>
     runTurnCommand({ data: { organizationId, turnId, command: "stop" } }),
   );
 
-export type AttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
+export const useCollaborationDecision = (userId: string, organizationId: string) =>
+  useWorkAction(
+    userId,
+    organizationId,
+    (input: { rootId: string; revision: number; action: CollaborationDecision }) =>
+      decideCollaboration({ data: { organizationId, ...input } }),
+  );
 
-const attentionCommands: Record<
-  AttentionAction,
-  { target: "turn"; command: TurnCommand } | { target: "item"; command: ItemCommand }
-> = {
-  retry: { target: "turn", command: "retry" },
-  dismiss: { target: "turn", command: "dismiss" },
-  startFresh: { target: "turn", command: "start-fresh" },
-  resend: { target: "item", command: "resend" },
-  discard: { target: "item", command: "discard" },
-};
+export type AttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
 
 export function useAttentionAction(userId: string, organizationId: string) {
   return useWorkAction(
     userId,
     organizationId,
     ({ kind, ids }: { kind: AttentionAction; ids: readonly string[] }) => {
-      const action = attentionCommands[kind];
       return Promise.all(
-        ids.map((id) =>
-          action.target === "turn"
-            ? runTurnCommand({ data: { organizationId, turnId: id, command: action.command } })
-            : runItemCommand({ data: { organizationId, itemId: id, command: action.command } }),
-        ),
+        ids.map((id) => {
+          if (kind === "resend" || kind === "discard")
+            return runItemCommand({ data: { organizationId, itemId: id, command: kind } });
+          const command = kind === "startFresh" ? "start-fresh" : kind;
+          return runTurnCommand({ data: { organizationId, turnId: id, command } });
+        }),
       );
     },
   );

@@ -219,7 +219,19 @@ export function calendarRepository(context: RepositoryContext) {
   async function summaries(where: SQL | undefined, order: SQL[], limit?: number) {
     const query = db
       .select({
-        event: eventRecord,
+        event: {
+          entityId: calendarEvents.entityId,
+          calendarEntityId: calendarEvents.calendarEntityId,
+          title: eventHeader.title,
+          startsAt: calendarEvents.startsAt,
+          endsAt: calendarEvents.endsAt,
+          allDay: calendarEvents.allDay,
+          status: calendarEvents.status,
+          kind: calendarEvents.kind,
+          location: calendarEvents.location,
+          conferenceUrl: calendarEvents.conferenceUrl,
+          icalUid: calendarEvents.icalUid,
+        },
         calendar: { name: calendarHeader.title, color: calendars.color },
         attendeeCount: attendeeCount(),
         selfResponseStatus: selfResponseStatus(),
@@ -533,7 +545,6 @@ export function calendarRepository(context: RepositoryContext) {
         .innerJoin(calendarHeader, calendarHeaderOn)
         .where(and(eq(calendarEvents.organizationId, org), eq(calendarEvents.entityId, entityId)));
       if (!row) throw new AccessDeniedError();
-      // Organizers first; the sort is stable, so email order holds within each group.
       const attendees = (await eventAttendees(db, org, entityId)).sort(
         (a, b) => Number(b.isOrganizer) - Number(a.isOrganizer),
       );
@@ -556,7 +567,6 @@ export function calendarRepository(context: RepositoryContext) {
         return "new_contact";
       };
 
-      // One entry for each participant of the meeting's interaction.
       const interactions = await db
         .select({
           entityId: contactInteractions.entityId,

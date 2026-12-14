@@ -7,7 +7,6 @@ export function normalizeOfferExtensions(sdp: string, negotiated = "") {
     ids.set(match[3]!, match[1]!);
     used.add(match[1]!);
   }
-  // Reserve every offered id before allocating one for a collision.
   for (const match of sdp.matchAll(extension)) used.add(match[1]!);
   for (const match of sdp.matchAll(extension)) {
     const [, id, , uri] = match;

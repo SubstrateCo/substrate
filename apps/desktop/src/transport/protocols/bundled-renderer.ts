@@ -40,7 +40,7 @@ function confined(root: string, file: string) {
   return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
-export async function assetPath(root: string, url: URL) {
+async function assetPath(resolveRoot: () => Promise<string>, url: URL) {
   if (!isAppURL(url)) return null;
   let pathname;
   try {
@@ -50,8 +50,8 @@ export async function assetPath(root: string, url: URL) {
   }
   const segments = pathname.split("/");
   if (segments.some((part) => part === ".." || /[\\:\0]/.test(part))) return null;
-  const directory = await realpath(root);
-  const candidate = resolve(directory, `.${pathname}`);
+  const directory = await resolveRoot();
+  const candidate = resolve(directory, pathname === "/" ? "index.html" : `.${pathname}`);
   if (!confined(directory, candidate)) return null;
   async function existingFile(path: string) {
     try {
@@ -63,7 +63,9 @@ export async function assetPath(root: string, url: URL) {
   }
   const file = await existingFile(candidate);
   if (file) return file;
-  return extname(pathname) ? null : existingFile(resolve(directory, "index.html"));
+  return pathname === "/" || extname(pathname)
+    ? null
+    : existingFile(resolve(directory, "index.html"));
 }
 
 const hopHeaders = [
@@ -123,6 +125,13 @@ export function bundledRenderer({
   headersTimeoutMs?: number;
 }) {
   const upstream = backendURL(backend, false);
+  // The bundle root is fixed for this handler. Resolve each requested file independently.
+  let root: Promise<string> | undefined;
+  const resolveRoot = () =>
+    (root ??= realpath(directory).catch((error) => {
+      root = undefined;
+      throw error;
+    }));
   const storageSources = storageOrigins(configuredStorageOrigins, false)
     .map((value) => ` ${value}`)
     .join("");
@@ -167,9 +176,9 @@ export function bundledRenderer({
         }
         const resultHeaders = forwardingHeaders(response.headers);
         const responseCookies = response.headers.getSetCookie();
-        // Node fetch decompresses upstream bodies. Do not retain wire encoding/length.
+        // Node fetch decompresses encoded bodies. Keep lengths for identity media ranges.
+        if (resultHeaders.has("content-encoding")) resultHeaders.delete("content-length");
         resultHeaders.delete("content-encoding");
-        resultHeaders.delete("content-length");
         resultHeaders.delete("set-cookie");
         for (const cookie of responseCookies) resultHeaders.append("set-cookie", cookie);
         return new Response(
@@ -188,7 +197,7 @@ export function bundledRenderer({
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
     try {
-      const file = await assetPath(directory, url);
+      const file = await assetPath(resolveRoot, url);
       if (!file) return new Response("Not found", { status: 404 });
       const response = await fetchFile(pathToFileURL(file).href);
       const headers = new Headers(response.headers);
@@ -196,7 +205,7 @@ export function bundledRenderer({
       headers.set("Cache-Control", "no-cache");
       headers.set(
         "Content-Security-Policy",
-        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${storageSources}; connect-src 'self'${storageSources}; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,
+        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${storageSources}; media-src 'self' blob:; connect-src 'self'${storageSources}; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,
       );
       return new Response(request.method === "HEAD" ? null : response.body, {
         status: response.status,

@@ -1,3 +1,4 @@
+import { executionLimits, saveAgentInput } from "../../agents/input.ts";
 import { canonicalJson } from "../../json.ts";
 import { storedConversationKind } from "../../messaging/input.ts";
 import { entityTypes } from "../../records/registry.ts";
@@ -5,6 +6,7 @@ import { utcTimestamp } from "../../timestamps.ts";
 import { z } from "zod";
 
 const id = z.uuid();
+export type ProposalDecision = "approve" | "decline";
 
 /**
  * A tool call that waits for the owner. The server stores it when an agent calls a tool that
@@ -15,6 +17,25 @@ const id = z.uuid();
 export const proposalAction = z.strictObject({
   tool: z.string().min(1).max(100),
   input: z.record(z.string(), z.json()),
+  /** Server-resolved settings or the before image, bound to the owner's approval. */
+  agentReview: z
+    .discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("create"),
+        homeDeviceId: id,
+        deviceName: z.string(),
+        harness: saveAgentInput.shape.harness,
+        disabledApps: saveAgentInput.shape.disabledApps,
+        maxConcurrentTurns: z.int().positive(),
+        executionLimits,
+      }),
+      z.strictObject({
+        kind: z.literal("update"),
+        name: z.string(),
+        instructions: z.string(),
+      }),
+    ])
+    .optional(),
 });
 export type ProposalAction = z.output<typeof proposalAction>;
 
@@ -24,19 +45,27 @@ const version = utcTimestamp;
  * The state of the records the call names, when it was proposed. Approval runs the call only
  * while they still match, so the owner approves what the agent saw. entities holds each named
  * task, project or CRM record and its last change; conversations holds each named conversation
- * and its audience. messages holds, for a call that moves messages, each message's thread root,
- * or null at the top level, and messageConversations each message's conversation. Proposals from
- * before messages could change conversation have no messageConversations. Server-only; never
- * sent to views.
+ * and its audience revision. For referenced messages, bind the thread, conversation and last
+ * edit, including the source message shown as evidence. Server-only; never sent to views.
  */
 export const proposalTargetBasis = z.strictObject({
+  sourceRevision: z.number().int().positive().optional(),
+  sourceMessageId: id.optional(),
+  attachmentReaders: z.array(id).optional(),
+  shareGrants: z.record(id, z.string()).optional(),
+  watchRevision: z.int().positive().optional(),
   entities: z.record(id, version),
   conversations: z.record(
     id,
-    z.strictObject({ kind: storedConversationKind, private: z.boolean() }),
+    z.strictObject({
+      kind: storedConversationKind,
+      private: z.boolean(),
+      version: z.int().nonnegative(),
+    }),
   ),
   messages: z.record(id, id.nullable()).optional(),
   messageConversations: z.record(id, id).optional(),
+  messageEdits: z.record(id, version.nullable()).optional(),
 });
 export type ProposalTargetBasis = z.infer<typeof proposalTargetBasis>;
 

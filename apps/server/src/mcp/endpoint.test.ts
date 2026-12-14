@@ -8,6 +8,7 @@ import { assistantSettings } from "../../../../packages/database/src/features/ex
 import { externalAssistant } from "../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import { externalAssistants } from "../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
+import { allowRateLimiter } from "../shared/rate-limit/test-support";
 import { testKeyIssuer } from "../v1/external-assistants/test-support";
 import { createSharpImageCodec } from "../v1/files/images/image";
 import { memoryStorage } from "../v1/mcp/test-support";
@@ -40,7 +41,11 @@ function endpoint() {
       return service.authenticate(key, pathAssistantId);
     },
   };
-  return { app: new Hono().route("/mcp", createExternalMcpRoutes(counted)), published, counts };
+  return {
+    app: new Hono().route("/mcp", createExternalMcpRoutes(counted, allowRateLimiter)),
+    published,
+    counts,
+  };
 }
 
 const issueToAlice = testKeyIssuer(f.db);

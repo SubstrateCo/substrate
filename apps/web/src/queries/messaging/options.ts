@@ -1,5 +1,9 @@
-import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
+import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
+import { queryOptions, skipToken, type Query, type QueryClient } from "@tanstack/react-query";
+
+import { hasHistoryPatch } from "./messages/history-patches";
+import { getMessageTargets } from "@/api/context/links";
 import {
   getDeleteImpact,
   listConversations,
@@ -7,6 +11,9 @@ import {
   listManagedMembers,
   listMembers,
   listMessages,
+  listMessagePreview,
+  listThreadPreview,
+  type Message,
 } from "@/api/messaging/requests";
 import { cachedQuery, startsInAnyOrganization } from "@/queries/cached-data";
 import { queryKeys } from "@/queries/keys";
@@ -44,12 +51,19 @@ export const deleteImpactQueryOptions = (organizationId: string, conversationId?
     retry: false,
   });
 
-export const conversationsQueryOptions = (organizationId: string, conversationId?: string) =>
+export const conversationsQueryOptions = (
+  organizationId: string,
+  conversationId?: string,
+  state: RecordArchiveView = "active",
+) =>
   queryOptions({
-    queryKey: queryKeys.conversationList(organizationId, conversationId),
+    queryKey: queryKeys.conversationList(organizationId, conversationId, state),
     meta: { refreshError: "Couldn’t refresh conversations" },
     queryFn: ({ signal }) =>
-      listConversations({ data: { organizationId, conversationId }, signal }),
+      listConversations({
+        data: { organizationId, conversationId, state: state === "archived" ? state : undefined },
+        signal,
+      }),
     retry: false,
   });
 
@@ -74,6 +88,8 @@ export const conversationListCache = cachedQuery<typeof conversationsQueryOption
   owns: (queryKey) =>
     startsInAnyOrganization(queryKey, conversationLists) &&
     (queryKey.length === conversationLists.length ||
+      (queryKey.length === conversationLists.length + 1 &&
+        queryKey[conversationLists.length] === "archived") ||
       (queryKey.length === conversationLists.length + 2 &&
         queryKey[conversationLists.length] === "selected")),
   shows: (conversations) => ({
@@ -82,6 +98,48 @@ export const conversationListCache = cachedQuery<typeof conversationsQueryOption
     ),
   }),
 });
+
+/** Separate from every history window: a preview must never seed or append a 50-message page. */
+export const discussionPreviewOptions = (
+  organizationId: string,
+  conversationId: string | null | undefined,
+  threadId?: string | null,
+) =>
+  queryOptions({
+    queryKey: threadId
+      ? [...queryKeys.discussionPreview(organizationId, conversationId ?? ""), threadId]
+      : queryKeys.discussionPreview(organizationId, conversationId ?? ""),
+    queryFn: conversationId
+      ? async ({ signal, client, queryKey }) => {
+          const latest = latestMessagePage(
+            client,
+            organizationId,
+            conversationId,
+            threadId ?? undefined,
+          );
+          const rows =
+            latest && reusableHistory(latest) && !client.getQueryState(queryKey)?.isInvalidated
+              ? latest.state.data
+              : undefined;
+          if (threadId) {
+            if (!rows)
+              return listThreadPreview({
+                data: { organizationId, conversationId, threadId },
+                signal,
+              });
+            const roots = await getMessageTargets({
+              data: { organizationId, targets: [{ conversationId, messageId: threadId }] },
+              signal,
+            });
+            return [...roots.map(({ root }) => root), ...rows.slice(-4)];
+          }
+          if (rows) return rows.filter((message) => !message.threadId).slice(-5);
+          return listMessagePreview({ data: { organizationId, conversationId }, signal });
+        }
+      : skipToken,
+    retry: false,
+    meta: { refreshError: "Couldn't refresh discussion" },
+  });
 
 export const messagesQueryOptions = (
   organizationId: string,
@@ -105,6 +163,28 @@ export const messagesQueryOptions = (
       : skipToken,
     retry: false,
   });
+
+export function reusableHistory<T>(query: Query<T>) {
+  return (
+    query.isActive() &&
+    !query.isStale() &&
+    !query.state.isInvalidated &&
+    query.state.status === "success" &&
+    query.state.fetchStatus === "idle" &&
+    !hasHistoryPatch(query)
+  );
+}
+
+export function latestMessagePage(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+  threadId?: string,
+) {
+  const options = messagesQueryOptions(organizationId, conversationId, threadId);
+  const { queryHash } = client.defaultQueryOptions(options);
+  return client.getQueryCache().get<Message[]>(queryHash);
+}
 
 /** Every history page of a conversation, its timeline and threads. */
 export const messageHistoryCache = cachedQuery<typeof messagesQueryOptions>({

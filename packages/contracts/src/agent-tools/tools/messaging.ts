@@ -2,7 +2,9 @@ import { agentAsk } from "../../agent-work/requests/requests.ts";
 import { MAX_ATTACHMENTS, fileSource } from "../../files/attachments.ts";
 import {
   conversationInput,
+  conversationListInput,
   messagingLimits,
+  messageMoveDestinations,
   storedConversationKind,
 } from "../../messaging/input.ts";
 import { sidebarSectionLimits } from "../../messaging/sidebar/sidebar.ts";
@@ -23,6 +25,12 @@ import {
 import { z } from "zod";
 
 const sidebarSectionRef = z.object({ id, name: z.string() });
+
+export const channelRecordDetail = z.object({
+  conversationId: id,
+  private: z.boolean(),
+  ownerUserId: z.string(),
+});
 
 const records = z
   .array(messageRecord)
@@ -49,6 +57,16 @@ const settled = z
 
 /** What reply returns. The place is always the posted message's own conversation and thread. */
 const replyResult = z.object({
+  delegation: z
+    .array(
+      z.object({
+        actorId: id,
+        status: z.enum(["queued", "held", "refused"]),
+        remainingSteps: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .optional()
+    .describe("Agent attention requested by this message. Queued does not mean started."),
   messageId: id,
   conversationId: id,
   threadId: id.nullable(),
@@ -63,7 +81,7 @@ export const messagingTools = {
     liveTurnOnly: true,
     title: "Create channel",
     description:
-      "Create a channel for your owner, who becomes its owner and first member. Use it when your owner asks for a new channel; their request is the approval. Look for an existing channel with the same purpose first: search with match name and type conversation. A public channel (the default) is open to everyone in the workspace; set private true for a channel that only its members read. Put the people your owner names in memberActorIds, with actor IDs from list_assignees: they join at once. Only people of this workspace join, never agents. The channel starts empty. Post its first message with reply, to.conversationId and topLevel only when your owner asks for one. Mention the result as @[channel:<conversationId>] in your reply. Interactive turns only.",
+      "Create an empty channel on request (interactive only). First search type conversation, match name. Your owner owns and joins it. Public by default; private restricts reading to members. Add named workspace humans via memberActorIds from list_assignees. Mention @[channel:<conversationId>]. Only if asked, post with reply, to.conversationId and topLevel.",
     readOnly: false,
     idempotent: true,
     input: z.strictObject({
@@ -90,7 +108,7 @@ export const messagingTools = {
     targets: [{ field: "conversationId", access: "channel_owner" }],
     title: "Update channel name",
     description:
-      "Rename a channel your owner owns. Find its conversationId with list_conversations. The name is trimmed and must be 1 to 80 characters. Runs immediately without a separate approval. Does not change membership, privacy or sharing, and cannot rename DMs, groups or record discussions.",
+      "Rename only a channel your owner owns (1–80 trimmed characters). Find its ID with list_conversations. Membership, privacy and sharing stay unchanged.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -104,12 +122,13 @@ export const messagingTools = {
   list_conversations: {
     title: "List conversations",
     description:
-      "List channels, group chats, DMs and record discussions you can access, most recently active first. DMs and group chats are named after their other participants; a discussion is named after its record. activeSince returns only conversations with new messages or thread replies since that time. Use this, not search, to catch up on recent activity or to find a DM by person.",
+      "List accessible conversations by latest activity. Find DMs/groups by participant, discussions by record. Use activeSince for new messages and thread replies. Archived channels require state archived or all; restore with archive_record, archived false.",
     readOnly: true,
     input: z
       .object({
         ...pageInput,
         kind: storedConversationKind.optional(),
+        state: conversationListInput.shape.state,
         activeSince: timestamp
           .optional()
           .describe("Return only conversations with activity at or after this time (ISO 8601)."),
@@ -120,6 +139,7 @@ export const messagingTools = {
         id,
         kind: storedConversationKind,
         name: z.string(),
+        archived: z.boolean(),
         lastActivityAt: timestamp.nullable(),
         // Servers from before sidebar groups omit it.
         sidebarSection: sidebarSectionRef
@@ -134,7 +154,7 @@ export const messagingTools = {
   list_sidebar_sections: {
     title: "List sidebar groups",
     description:
-      "List your owner's own sidebar groups (sections) in Messages, in sidebar order, with the conversations in each. Only your owner sees these groups. Conversations outside a group stay in the built-in Channels, Partner channels and Direct messages sections and are not listed here. To group conversations, use move_to_sidebar_section; to rename, reorder or delete a group, use update_sidebar_section.",
+      "List the owner's private sidebar groups and conversations in order, excluding built-in sections. Use move_to_sidebar_section for membership and update_sidebar_section for group edits.",
     readOnly: true,
     input: z.strictObject({}),
     output: z.object({
@@ -149,7 +169,7 @@ export const messagingTools = {
     targets: [{ field: "conversationIds[]", access: "conversation" }],
     title: "Move to sidebar group",
     description:
-      "Put conversations into one of your owner's sidebar groups (sections) in Messages, by group name. A name that matches no group, ignoring case, creates that group. Set section to null to take the conversations out of their group, back to the built-in sections. Only your owner sees groups: this does not change the conversations, their members or what anyone else sees. Your owner must be a member of each conversation, and record discussions cannot be grouped. Find conversation IDs with list_conversations. Runs immediately without a separate approval.",
+      "Group conversations in the owner's private sidebar by case-insensitive section name (created if missing). null restores built-in placement. Use list_conversations IDs; owner membership required. Excludes record discussions.",
     readOnly: false,
     idempotent: true,
     input: z.strictObject({
@@ -179,7 +199,7 @@ export const messagingTools = {
   update_sidebar_section: {
     title: "Update sidebar group",
     description:
-      "Rename, reorder or delete one of your owner's sidebar groups (sections) in Messages, named by its current name, ignoring case. Set name to rename it, position to move it (1 is the top group), or both in one call. Set delete true to delete the group: its conversations go back to the built-in sections, and nothing else changes. Only your owner sees groups. To put conversations into a group, use move_to_sidebar_section. Runs immediately without a separate approval.",
+      "Edit the owner's private sidebar group by current name (case-insensitive). Set name and/or position (1 first), or delete true to dissolve it and restore built-in placement. Group conversations with move_to_sidebar_section.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -243,7 +263,7 @@ export const messagingTools = {
   read_thread: {
     title: "Read thread",
     description:
-      "Read a workspace message with its whole thread: the root message and its replies, oldest first. messageId can be the root or any reply. Use it to open any workspace message ID that another tool returned. Each message lists the records it references.",
+      "Read a root and replies oldest first, including record references. Use any message ID. For a conversation-wide watch use read_conversation instead.",
     readOnly: true,
     input: z
       .object({
@@ -256,6 +276,20 @@ export const messagingTools = {
       conversationId: id,
       root: message.extend({ settled }),
       replies: page(message),
+      teammates: z
+        .array(
+          z.object({
+            actorId: id,
+            name: z.string(),
+            hasHome: z
+              .boolean()
+              .describe("A home desktop is assigned; this does not mean it is online."),
+          }),
+        )
+        .optional()
+        .describe(
+          "Your owner's enabled agents already participating here. Mention only for useful work or a result.",
+        ),
     }),
   },
   move_messages: {
@@ -268,7 +302,7 @@ export const messagingTools = {
     ],
     title: "Move messages",
     description:
-      'Move messages inside one conversation: into an existing thread (to "thread" with threadId), out of a thread to the top level (to "top_level"), or into a new thread that starts at the earliest message (to "new_thread"). To move whole threads to another channel, use to "channel" with conversationId from list_conversations: each top-level message moves with all its replies to the top level of that channel. Both channels must be in this workspace and not shared with another organization. Messages keep their author, time, reactions and files. Get message IDs from read_conversation and read_thread. All messages must be in the same place: the top level or one thread. A message that has replies cannot move into a thread; move its replies first. Your owner approves each move before it runs.',
+      'Move messages from one thread or the top level with owner approval. Across channels only whole threads move: use to "channel", root IDs and destination conversationId. Both channels must be internal. For a single reply explain the limit; do not detach or repost it. Within one conversation use "thread" with threadId, "top_level" or "new_thread" (earliest selected starts it). A message with replies cannot enter a thread. Moves preserve author, time, reactions and files.',
     readOnly: false,
     idempotent: true,
     input: z
@@ -281,7 +315,7 @@ export const messagingTools = {
           .describe(
             'The messages to move, all from the top level or all from one thread. With to "channel", only top-level messages: their replies move with them.',
           ),
-        to: z.enum(["thread", "top_level", "new_thread", "channel"]),
+        to: z.enum(messageMoveDestinations),
         threadId: id
           .optional()
           .describe(
@@ -309,7 +343,7 @@ export const messagingTools = {
     targets: [{ field: "messageId", access: "message" }],
     title: "Settle thread",
     description:
-      "Mark a thread as settled when its discussion is finished, or reopen it with settled false. messageId can be the root or any reply; the tool settles the root. A settled thread folds into one row in its conversation for everyone, and later replies keep it settled. Use it when your owner says a thread or question is done, resolved, handled or closed out. Settle only what your owner points to. It posts nothing, so tell your owner with reply. Runs immediately without a separate approval. A deleted message cannot be settled.",
+      "Settle only the thread your owner calls done or resolved (root or reply ID, not deleted). It folds for everyone, stays settled on replies and completes work records using it as main discussion, subject to edit/archive checks. settled false reopens only the thread. Posts nothing; report with reply.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -346,7 +380,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Publish your result to your owner. Without a target it replies in the turn's thread; in a DM, in the thread of your owner's latest message. Keep answers to your owner, answers to questions and follow-ups on existing work there. Set topLevel to post a new top-level message instead, for new work that stands on its own, such as an announcement your owner asks you to post or a new topic. A background turn without a thread, such as a routine run, already posts at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId, and to.threadId to reply under a root message there or topLevel for a new top-level message. A record discussion is shared with everyone who can open the record, and posting needs comment access. When the post comes from a channel thread, mention that thread with @[thread:<root id>] so readers can open where it was discussed. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
+      "Answer watched requests and follow-ups once with to.conversationId and to.threadId (triggering root). Omit to and topLevel for ordinary answers, assignments and background reports. One owner question: set ask, then stop. New topic: set topLevel. Elsewhere use to.conversationId or to.recordId plus to.threadId (root) or topLevel. Fixed channel discussions require to.recordId alone; channel audience applies. Record posts need comment access. Separate discussions reach all record readers; cite the source thread as @[thread:<root id>]. Attach files only in interactive turns on explicit request for this audience: all readers can open them.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -357,7 +391,7 @@ export const messagingTools = {
           .trim()
           .max(20000)
           .describe(
-            "Markdown. Mention any linkable record as @[<type>:<id>] using its exact record type and ID from tools. Mention a person as @[person:id] only where that person can read the conversation: in your direct messages with your owner, write other people's names as plain text. Name a message by its conversation and author: a message without replies is not a thread and cannot be mentioned. A mention grants no access.",
+            "Markdown. Use @[<type>:<id>] with exact tool IDs. For handoffs use @[agent:id] from read_thread.teammates (actorId), never plain @Name. Mention readers with @[person:id]. In owner DMs name others plainly. Cite messages without replies by conversation and author. Mentions grant no access.",
           ),
         attachments: z
           .array(fileSource)
@@ -381,7 +415,7 @@ export const messagingTools = {
             recordId: id
               .optional()
               .describe(
-                "A record whose shared discussion gets the post. Set this or conversationId.",
+                "Instead of conversationId. New record note: set topLevel true. Existing discussion thread: set to.threadId. Fixed channel discussion: recordId alone, neither field.",
               ),
             threadId: id
               .optional()
@@ -401,7 +435,7 @@ export const messagingTools = {
     targets: [{ field: "messageId", access: "message" }],
     title: "Edit your message",
     description:
-      "Replace the text of a message you posted with reply, for example to fix a mistake or add a missed detail, instead of posting a correction. You can edit only your own messages, not your owner's or anyone else's, and not a deleted message. The new body replaces the whole text, with the same rules as reply's body; attachments stay. Everyone in the conversation sees the new text marked as edited. Only people newly mentioned are notified, and nobody is notified about the edit itself. Get the message ID from reply's result, read_conversation or read_thread. Runs immediately without a separate approval.",
+      "Correct your own nondeleted post in place. Replace the full body using reply rules. Attachments stay; everyone sees the edit, only new mentions notify. Get the ID from reply, read_conversation or read_thread.",
     readOnly: false,
     idempotent: true,
     destructive: true,

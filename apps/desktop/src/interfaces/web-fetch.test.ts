@@ -1,5 +1,22 @@
+import { interfaceRunLimits } from "@substrate/contracts/interfaces/runtime";
+
 import { interfaceWebFetch, isPublicAddress } from "./web-fetch.ts";
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+
+async function scenario(name: string) {
+  const child = Bun.spawn(
+    [process.execPath, fileURLToPath(new URL("./web-fetch.test-helper.ts", import.meta.url)), name],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (exitCode !== 0) throw new Error(`Web fetch scenario failed: ${stderr}`);
+  return JSON.parse(stdout);
+}
 
 test("loopback, private, link-local, reserved and mapped private addresses are not public", () => {
   for (const address of [
@@ -32,5 +49,74 @@ test("a host the interface does not list is refused before any connection", asyn
     method: "GET",
     headers: {},
   });
-  expect(refused).rejects.toThrow("is not in this interface's network hosts");
+  const error = await refused.then(
+    () => null,
+    (error: Error) => error,
+  );
+  expect(error?.message).toContain("is not in this interface's network hosts");
+});
+
+test.each(["mixed-public-first", "mixed-private-first", "empty-dns"])(
+  "%s DNS answers fail closed before a connection is admitted",
+  async (name) => {
+    expect(await scenario(name)).toMatchObject({
+      requests: ["https://public.example.test/data"],
+      dnsLookups: 1,
+      allAnswersRequested: true,
+      connections: 0,
+      error: "public.example.test resolves to a private network address.",
+    });
+  },
+);
+
+test("DNS errors fail closed without admitting a connection", async () => {
+  expect(await scenario("dns-error")).toMatchObject({
+    dnsLookups: 1,
+    allAnswersRequested: true,
+    connections: 0,
+    error: "DNS unavailable.",
+  });
+});
+
+test("a redirect to a private address is returned without making another request", async () => {
+  expect(await scenario("private-redirect")).toMatchObject({
+    requests: ["https://public.example.test/data"],
+    connections: 1,
+    status: 302,
+    ok: false,
+    headers: { location: "https://127.0.0.1/private" },
+    body: "Moved",
+  });
+});
+
+test("a multibyte response at the exact byte limit is returned whole", async () => {
+  expect(await scenario("exact-limit")).toMatchObject({
+    status: 200,
+    ok: true,
+    destroyed: false,
+    bodyBytes: interfaceRunLimits.fetchBytes,
+    bodyCharacters: interfaceRunLimits.fetchBytes / 2,
+  });
+});
+
+test("one byte beyond the response limit destroys the request instead of returning a partial body", async () => {
+  expect(await scenario("excess-limit")).toMatchObject({
+    destroyed: true,
+    error: `The response is larger than ${interfaceRunLimits.fetchBytes / 1_000_000} MB.`,
+  });
+});
+
+test("a timed-out request is destroyed and rejects without a response", async () => {
+  expect(await scenario("timeout")).toMatchObject({
+    timeout: interfaceRunLimits.fetchTimeoutMs,
+    destroyed: true,
+    error: "The web request timed out.",
+  });
+});
+
+test("a failed response stream rejects instead of returning its partial body", async () => {
+  expect(await scenario("stream-error")).toMatchObject({
+    connections: 1,
+    error: "Response stream failed.",
+  });
 });

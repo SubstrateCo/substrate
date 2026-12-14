@@ -93,8 +93,38 @@ export function ReferenceEditor({
         "aria-label": label,
         "aria-multiline": "true",
         "aria-autocomplete": "list",
+        enterkeyhint: "enter",
+        autocapitalize: "sentences",
         class:
           "min-h-8 max-h-[25dvh] overflow-y-auto px-3 py-1 text-base whitespace-pre-wrap wrap-anywhere outline-none md:text-sm [&_p]:m-0",
+      },
+      handleDOMEvents: {
+        keydown: (_view, event) => {
+          if (event.key !== "Escape") return false;
+          // Composer popups and edits own Escape; otherwise let the enclosing pane handle it.
+          onKeyDown(event);
+          return true;
+        },
+        beforeinput: (view, event) => {
+          // Skip ProseMirror's blur-and-retry fallback for ordinary Android text edits.
+          if (event.inputType === "deleteContentBackward" && /Android/i.test(navigator.userAgent)) {
+            const { empty, $from } = view.state.selection;
+            const before = $from.nodeBefore;
+            return !empty || !before || before.isText;
+          }
+          // Mobile keyboards can deliver images through beforeinput without a paste event.
+          if (!view.editable || !onPasteFiles || !event.cancelable) return false;
+          if (event.inputType !== "insertFromPaste" || !event.dataTransfer) return false;
+          const files = pastedFiles({
+            files: event.dataTransfer.files,
+            items: event.dataTransfer.items,
+            text: event.dataTransfer.getData("text/plain"),
+          });
+          if (!files.length) return false;
+          event.preventDefault();
+          onPasteFiles(files);
+          return true;
+        },
       },
       handleTextInput: (view, from, to, text) => {
         const tr = codeFenceInput(view.state, from, to, text);
@@ -131,9 +161,14 @@ export function ReferenceEditor({
       },
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain") ?? "";
-        const files = onPasteFiles
-          ? pastedFiles({ files: Array.from(event.clipboardData?.files ?? []), text })
-          : [];
+        const files =
+          onPasteFiles && event.clipboardData
+            ? pastedFiles({
+                files: event.clipboardData.files,
+                items: event.clipboardData.items,
+                text,
+              })
+            : [];
         if (files.length) {
           event.preventDefault();
           onPasteFiles?.(files);

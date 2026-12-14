@@ -1,4 +1,5 @@
 import { ApiError } from "@substrate/contracts/http-result";
+import type { OperatorBillingAction } from "@substrate/contracts/operator";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -9,24 +10,27 @@ import { compOrganization, uncompOrganization } from "@/api/operator";
 import { useOperator } from "@/components/auth/operator-context";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { PageHeader, BackLink } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout/page-body";
 import { BillingHistory } from "@/components/organizations/billing-history";
 import { BillingSummary } from "@/components/organizations/billing-summary";
 import { ComplimentaryDialog } from "@/components/organizations/complimentary-dialog";
 import { Button } from "@/components/ui/button";
 import { operatorKeys, organizationQuery } from "@/queries/operator/queries";
+import { ArrowLeft } from "lucide-react";
 
 export function OrganizationDetails({ organizationId }: { organizationId: string }) {
   const operator = useOperator();
   const client = useQueryClient();
   const detail = useQuery(organizationQuery(operator.user.id, organizationId));
   const [action, setAction] = useState<{
-    kind: "comp" | "uncomp";
+    kind: OperatorBillingAction;
     expectedUserId: string;
   } | null>(null);
   const mutation = useMutation({
-    mutationFn: (input: Parameters<typeof compOrganization>[1] & { action: "comp" | "uncomp" }) =>
+    mutationFn: (
+      input: Parameters<typeof compOrganization>[1] & { action: OperatorBillingAction },
+    ) =>
       input.action === "comp"
         ? compOrganization(organizationId, {
             expectedUserId: input.expectedUserId,
@@ -61,10 +65,13 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
   if (detail.isPending) return <ContentNotice title="Loading organization" />;
   const { organization, billing, history } = detail.data;
   return (
-    <PageBody width="reading">
-      <BackLink>
-        <Link to="/">Organizations</Link>
-      </BackLink>
+    <PageBody>
+      <Button variant="link" size="sm" className="-ml-1.5" asChild>
+        <Link to="/">
+          <ArrowLeft aria-hidden="true" data-icon="inline-start" />
+          Organizations
+        </Link>
+      </Button>
       <PageHeader
         title={organization.name}
         description={

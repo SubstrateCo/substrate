@@ -89,11 +89,16 @@ describe("request deadlines and outcomes", () => {
     });
   });
 
-  test("only blocking requests have a deadline; async questions wait for the owner", () => {
-    expect(requestDeadline({ mode: "async", expiresAt: "2026-11-08T10:10:00Z" })).toBeNull();
-    expect(requestDeadline({ mode: "blocking", expiresAt: "2026-11-08T10:10:00Z" })).toBe(
-      Date.parse("2026-11-08T10:10:00Z"),
-    );
+  test("blocking requests and proposals have deadlines; async questions wait for the owner", () => {
+    expect(
+      requestDeadline({ kind: "question", mode: "async", expiresAt: "2026-11-08T10:10:00Z" }),
+    ).toBeNull();
+    expect(
+      requestDeadline({ kind: "proposal", mode: "async", expiresAt: "2026-11-08T10:10:00Z" }),
+    ).toBe(Date.parse("2026-11-08T10:10:00Z"));
+    expect(
+      requestDeadline({ kind: "permission", mode: "blocking", expiresAt: "2026-11-08T10:10:00Z" }),
+    ).toBe(Date.parse("2026-11-08T10:10:00Z"));
   });
 
   test("a decided proposal says how it ended", () => {

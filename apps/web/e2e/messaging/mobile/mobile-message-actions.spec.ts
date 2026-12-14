@@ -43,12 +43,51 @@ async function phoneChannel(
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
+  await page.clock.install();
   await page.goto(`/messages?workspaceId=${actor.organizationId}&conversationId=${channel.id}`);
   return { context, page };
 }
 
 const actionSheet = (page: Page) =>
   page.getByRole("dialog", { name: "Message actions", exact: true });
+
+test("swiping from nested message text keeps touch capture and opens the intended thread", async ({
+  actors,
+  browser,
+}) => {
+  const body = "Review the revised launch date";
+  const { context, page } = await phoneChannel(browser, actors.sender, "Planning", [
+    "Earlier message",
+    body,
+  ]);
+  try {
+    const text = page.getByRole("article").getByText(body, { exact: true });
+    await expect(text).toBeInViewport();
+    const bounds = (await text.boundingBox())!;
+    const x = bounds.x + 24;
+    const y = bounds.y + bounds.height / 2;
+    const session = await context.newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (const offset of [18, 36, 54, 72, 90]) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + offset, y }],
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const thread = page.getByRole("complementary", { name: "Thread", exact: true });
+    await expect(thread.getByText(body, { exact: true })).toBeVisible();
+    await expect(thread.getByRole("textbox", { name: "Reply in thread" })).toBeEditable();
+    // A browser fling must not consume the next tap as a scroll stop.
+    await page
+      .getByRole("navigation", { name: "Apps", exact: true })
+      .getByRole("link", { name: /^Chat(?:,|$)/ })
+      .tap();
+    await expect(page.getByRole("complementary", { name: "Conversations" })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
 
 test("phone message actions open in a sheet on hold and the bottom rail stays aligned", async ({
   actors,
@@ -65,9 +104,8 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
     await expect(row.getByRole("group", { name: "Message actions", exact: true })).toBeHidden();
 
     const rail = page.getByRole("navigation", { name: "Apps", exact: true });
-    await expect(rail.getByRole("button", { name: "Search", exact: true })).toBeVisible();
     const controls = await rail.locator("a, button").all();
-    expect(controls).toHaveLength(6);
+    expect(controls).toHaveLength(5);
     const reference = await controls[0]!.boundingBox();
     expect(reference).not.toBeNull();
     for (const control of controls) {
@@ -85,7 +123,6 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
 
     await row.tap();
     await expect(sheet).toBeHidden();
-    await page.clock.install();
     await row.dispatchEvent("pointerdown", {
       pointerType: "touch",
       isPrimary: true,
@@ -145,20 +182,15 @@ test("in a long chat, a hold opens the actions and one tap on Delete asks to con
     const sheet = actionSheet(page);
     const doomed = page.getByRole("article").filter({ hasText: "This message will be deleted." });
     await expect(doomed).toBeInViewport();
-    // A press right after a scroll stops the scroll instead of opening actions. Wait until the
-    // list has finished scrolling to the latest message, as a person would.
-    await expect
-      .poll(async () => {
-        const top = await doomed.evaluate((element) => element.getBoundingClientRect().top);
-        await page.waitForTimeout(200);
-        return top === (await doomed.evaluate((element) => element.getBoundingClientRect().top));
-      })
-      .toBe(true);
+    // A press during the scroll guard would only stop the list. Check the touch target
+    // is stable, then advance past the guard before dispatching the real touch.
+    await doomed.tap({ trial: true });
+    await page.clock.runFor(200);
     const release = await hold(page, doomed);
     await expect(sheet).toBeVisible();
     await release();
     // The list scrolls itself when content changes. The sheet must stay open.
-    await page.waitForTimeout(300);
+    await page.clock.runFor(300);
     await expect(sheet).toBeVisible();
     await sheet.getByRole("button", { name: "Delete message", exact: true }).tap();
     await expect(page.getByRole("dialog", { name: "Delete message?", exact: true })).toBeVisible();

@@ -46,6 +46,29 @@ const service = createMessagingService({
 });
 const input = { organizationId: "org", conversationId: crypto.randomUUID() };
 
+test("a staged message cannot be sent as a different account even within the same workspace", async () => {
+  const scope = scopeFixture();
+  let writes = 0;
+  scope.repositories = {
+    ...scope.repositories,
+    messaging: {
+      ...scope.repositories.messaging,
+      sendMessage: async () => {
+        writes++;
+        throw new Error("The account guard must reject this before writing.");
+      },
+    },
+  };
+  expect(
+    await service.sendMessage(scope, {
+      ...input,
+      expectedUserId: "previous-account",
+      body: "Private shared content",
+    }),
+  ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(writes).toBe(0);
+});
+
 test("shared links offer no next page when only messages without links are older", async () => {
   const scope = linkSourceScope([
     "https://github.com/acme/app/issues/1",
@@ -76,3 +99,49 @@ test("shared links page through every link message exactly once", async () => {
   expect(beforeMessageId).toBeUndefined();
   expect(seen).toEqual(Array.from({ length: 60 }, (_, index) => `message-${index * 2}`));
 });
+
+test.each(["missing", "failed"] as const)(
+  "a committed send succeeds without resending when its history row is %s",
+  async (history) => {
+    const scope = scopeFixture();
+    const sent: Awaited<ReturnType<typeof scope.repositories.messaging.sendMessage>>["result"] = {
+      id: crypto.randomUUID(),
+      conversationId: input.conversationId,
+      authorActorEntityId: crypto.randomUUID(),
+      body: "Sent",
+      threadId: null,
+      originTurnId: null,
+      editedAt: null,
+      deletedAt: null,
+      settledAt: null,
+      createdAt: new Date(),
+      attachments: [],
+      authorName: "Alice",
+      authorType: "human",
+      reactions: [],
+      replyCount: 0,
+      hasLiveReplies: false,
+      settledByName: null,
+    };
+    let sends = 0;
+    scope.repositories = {
+      ...scope.repositories,
+      messaging: {
+        ...scope.repositories.messaging,
+        sendMessage: async () => {
+          sends++;
+          return { result: sent, hints: [] };
+        },
+        sentMessageRow: async () => {
+          if (history === "failed") throw new Error("History unavailable");
+          return undefined;
+        },
+      },
+    };
+    expect(await service.sendMessage(scope, { ...input, body: sent.body })).toEqual({
+      success: true,
+      data: sent,
+    });
+    expect(sends).toBe(1);
+  },
+);

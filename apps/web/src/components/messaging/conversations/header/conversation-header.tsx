@@ -1,4 +1,4 @@
-import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -6,54 +6,63 @@ import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
 import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
+import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PeopleFilter } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
-import { CallMark } from "@/components/presence/call-mark";
-import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
+import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
-import type { ConversationVisibility } from "@/lib/messaging/conversations";
+import type { Conversation, ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
 import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
+import { resourceState } from "@/lib/resource-state";
+import { conversationMembersOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
 import { ChevronDown, Globe, UserPlus, Users } from "lucide-react";
 
-type ChannelOrganization = {
-  id: string;
-  name: string;
-  host: boolean;
-  own: boolean;
-};
-
-function ownOrganizationFirst(organizations: readonly ChannelOrganization[]) {
+function ownOrganizationFirst(organizations: Conversation["organizations"]) {
   return [...organizations].sort((a, b) => Number(b.own) - Number(a.own));
 }
 
-export type HeaderMember = {
-  actorId: string;
-  userId: string | null;
-  name: string;
-  image?: string | null;
-  avatar?: AgentAvatarCode | null;
-  type: "human" | "agent";
-  agentId?: string | null;
-  ownerUserId?: string | null;
-  external?: boolean;
-  organizationId: string;
-};
+export type HeaderMember = Conversation["members"][number];
 
 export const membersButtonSelector = "[data-conversation-members]";
 
+type Channel = { organizationId: string; conversationId: string; count: number };
+
+/** Only mounted inside an open popover or sheet. The header already has the count. */
+function ChannelRoster({
+  channel,
+  children,
+}: {
+  channel: Channel;
+  children: (members: HeaderMember[]) => ReactNode;
+}) {
+  const query = useQuery(
+    conversationMembersOptions(channel.organizationId, channel.conversationId),
+  );
+  const resource = resourceState(query);
+  if (resource.data) return children(resource.data);
+  if (resource.status === "loading")
+    return <LoadingState variant="compact" label="Loading members" />;
+  return <ErrorState title="Couldn’t load members" onRetry={() => void query.refetch()} />;
+}
+
 type MemberListProps = {
+  channel?: Channel;
   members: HeaderMember[];
-  organizations: ChannelOrganization[];
+  organizations: Conversation["organizations"];
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
   onInvite?: (trigger?: HTMLElement | null) => void;
 };
@@ -62,6 +71,7 @@ const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" :
 
 export function MembersButton(props: MemberListProps) {
   const { members } = props;
+  const count = props.channel?.count ?? members.length;
   const list = useRef<HTMLUListElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const inviting = useRef(false);
@@ -74,11 +84,11 @@ export function MembersButton(props: MemberListProps) {
             ref={trigger}
             variant="disclosure"
             size="sm"
-            aria-label={`Members, ${memberCountLabel(members.length)}`}
+            aria-label={`Members, ${memberCountLabel(count)}`}
             data-conversation-members=""
           >
             <Users aria-hidden="true" />
-            <span className="tabular-nums">{members.length}</span>
+            <span className="tabular-nums">{count}</span>
           </Button>
         </PopoverTrigger>
       </ActionTooltip>
@@ -93,9 +103,9 @@ export function MembersButton(props: MemberListProps) {
           event.preventDefault();
         }}
         onOpenAutoFocus={(event) => {
-          if (members.length > peopleFilterThreshold) return;
+          if (count > peopleFilterThreshold || !list.current) return;
           event.preventDefault();
-          list.current?.focus();
+          list.current.focus();
         }}
       >
         {/* A sheet body scrolls itself; the popover limits the list's height. */}
@@ -117,42 +127,61 @@ export function MembersButton(props: MemberListProps) {
   );
 }
 
-/** The member list in a sheet, for the mobile header's menu. */
-export function MembersSheet({
-  open,
+const peopleSheets = [
+  { id: "members", title: "Members", List: MemberList },
+  { id: "organizations", title: "Organizations", List: OrganizationList },
+] as const;
+
+export function ConversationPeopleSheets({
+  panel,
   onOpenChange,
   ...props
-}: MemberListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <PageSheet open={open} onOpenChange={onOpenChange} label="Members">
-      <PageSheetHeader title="Members" />
-      <PageSheetBody className="p-0">{open && <MemberList {...props} />}</PageSheetBody>
+}: MemberListProps & {
+  panel?: "members" | "organizations" | "links";
+  onOpenChange: (open: boolean) => void;
+}) {
+  return peopleSheets.map(({ id, title, List }) => (
+    <PageSheet key={id} open={panel === id} onOpenChange={onOpenChange} label={title} transient>
+      <PageSheetHeader title={title} />
+      <PageSheetBody className="p-0">{panel === id && <List {...props} />}</PageSheetBody>
     </PageSheet>
+  ));
+}
+
+type ListProps = MemberListProps & {
+  listRef?: RefObject<HTMLUListElement | null>;
+  listClassName?: string;
+};
+
+function MemberList(props: ListProps) {
+  if (!props.channel) return <MemberRows {...props} />;
+  return (
+    <ChannelRoster channel={props.channel}>
+      {(members) => <MemberRows {...props} members={members} />}
+    </ChannelRoster>
   );
 }
 
-function MemberList({
+function MemberRows({
   members,
   organizations,
   memberRemoval,
   onInvite,
   listRef,
   listClassName,
-}: MemberListProps & { listRef?: RefObject<HTMLUListElement | null>; listClassName?: string }) {
+}: ListProps) {
   const [query, setQuery] = useState("");
   // Mounted only while the list is open, so presence is watched only then.
   const people = members
     .filter((member) => member.type === "human")
     .map((member) => member.actorId);
   const presence = useActorPresence(people, "foreground");
-  const calls = useActorCalls(people);
   const long = members.length > peopleFilterThreshold;
   const row = (member: HeaderMember) => (
     <PersonRow
       key={member.actorId}
       actor={actorIdentity(member)}
       presence={member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined}
-      inCall={!!calls[member.actorId]}
       remove={memberRemoval?.(member)}
     />
   );
@@ -181,14 +210,9 @@ function MemberList({
             ...(agents.length
               ? [
                   <li key={`${member.actorId}:agents`}>
-                    {/* Each agent hangs off an elbow from its owner's avatar; the line continues
-                          past every agent but the last. */}
-                    <ul
-                      aria-label={`Agents of ${member.name}`}
-                      className="ml-7 [&>li]:relative [&>li]:before:absolute [&>li]:before:-top-2 [&>li]:before:-left-1.5 [&>li]:before:h-7 [&>li]:before:w-3 [&>li]:before:rounded-bl-md [&>li]:before:border-b [&>li]:before:border-l [&>li]:before:border-border [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:inset-y-0 [&>li:not(:last-child)]:after:-left-1.5 [&>li:not(:last-child)]:after:border-l [&>li:not(:last-child)]:after:border-border"
-                    >
+                    <OwnedAgentsList ownerName={member.name}>
                       {agents.map((agent) => row(agent))}
-                    </ul>
+                    </OwnedAgentsList>
                   </li>,
                 ]
               : []),
@@ -212,10 +236,7 @@ function MemberList({
   );
 }
 
-type OrganizationListProps = {
-  organizations: ChannelOrganization[];
-  members: { organizationId: string }[];
-};
+type OrganizationListProps = Pick<MemberListProps, "organizations" | "members" | "channel">;
 
 function ConversationOrganizations(props: OrganizationListProps) {
   return (
@@ -241,21 +262,13 @@ function ConversationOrganizations(props: OrganizationListProps) {
   );
 }
 
-/** The channel's organizations in a sheet, for the mobile header's menu. */
-export function OrganizationsSheet({
-  open,
-  onOpenChange,
-  ...props
-}: OrganizationListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <PageSheet open={open} onOpenChange={onOpenChange} label="Organizations">
-      <PageSheetHeader title="Organizations" />
-      <PageSheetBody className="p-0">{open && <OrganizationList {...props} />}</PageSheetBody>
-    </PageSheet>
-  );
-}
-
-function OrganizationList({ organizations, members }: OrganizationListProps) {
+function OrganizationList({ organizations, members, channel }: OrganizationListProps) {
+  if (channel)
+    return (
+      <ChannelRoster channel={channel}>
+        {(rows) => <OrganizationList organizations={organizations} members={rows} />}
+      </ChannelRoster>
+    );
   return (
     <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
       {ownOrganizationFirst(organizations).map((org) => {
@@ -267,8 +280,7 @@ function OrganizationList({ organizations, members }: OrganizationListProps) {
               {org.host && <Tag>Host</Tag>}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
-              {count === 1 ? "member" : "members"}
+              {org.own ? "Your organization" : "Connected organization"} · {memberCountLabel(count)}
             </p>
           </li>
         );
@@ -279,6 +291,7 @@ function OrganizationList({ organizations, members }: OrganizationListProps) {
 
 export function ConversationHeader({
   title,
+  channel,
   visibility,
   viewerId,
   members = [],
@@ -287,69 +300,64 @@ export function ConversationHeader({
   onInvite,
   actions,
   memberRemoval,
-}: {
+}: Partial<MemberListProps> & {
   title: ReactNode;
+  channel?: Channel;
   visibility?: ConversationVisibility;
   viewerId?: string;
-  members?: HeaderMember[];
-  organizations?: ChannelOrganization[];
   addMembers?: ReactNode;
-  onInvite?: MemberListProps["onInvite"];
   actions?: ReactNode;
-  memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
 }) {
   // On mobile the pane moves these controls into its More menu, so the name keeps the room.
   const wide = useMediaQuery("(min-width: 768px)");
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
-  const calls = useActorCalls(actorId ? [actorId] : []);
-  let heading = title;
-  if (actorId && calls[actorId])
-    heading = (
-      <>
-        {title} <CallMark />
-      </>
-    );
   return (
-    <PageHeader
-      variant="pane"
-      leading={<MobileBackButton label="Back to conversations" />}
-      title={heading}
-      icon={
-        visibility && visibility.kind !== "channel" && members.length > 0 ? (
-          <ConversationAvatar
-            kind={visibility.kind}
-            members={members}
-            viewerId={viewerId}
-            presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
-          />
-        ) : (
-          visibility && (
-            // Only these two: the pane passes the whole conversation, whose other fields would
-            // reach the icon's <svg> as attributes.
-            <ConversationKindIcon kind={visibility.kind} private={visibility.private} />
-          )
-        )
-      }
-      actions={
-        <>
-          <AgentWorkHeader threadId={null} />
-          {wide && organizations.length > 1 && (
-            <ConversationOrganizations organizations={organizations} members={members} />
-          )}
-          {wide && members.length > 0 && !dm && (
-            <MembersButton
+    <ControlTarget asChild mode="phone-icons" compactGroups>
+      <PageHeader
+        variant="pane"
+        leading={<MobileBackButton label="Back to conversations" />}
+        title={title}
+        icon={
+          visibility && visibility.kind !== "channel" && members.length > 0 ? (
+            <ConversationAvatar
+              kind={visibility.kind}
               members={members}
-              organizations={organizations}
-              memberRemoval={memberRemoval}
-              onInvite={onInvite}
+              viewerId={viewerId}
+              presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
             />
-          )}
-          {wide && dm && addMembers}
-          {actions}
-        </>
-      }
-    />
+          ) : (
+            visibility && (
+              <ConversationKindIcon kind={visibility.kind} private={visibility.private} />
+            )
+          )
+        }
+        actions={
+          <>
+            <AgentWorkHeader threadId={null} />
+            <MobileActivityTarget header="conversation" />
+            {wide && organizations.length > 1 && (
+              <ConversationOrganizations
+                channel={channel}
+                organizations={organizations}
+                members={members}
+              />
+            )}
+            {wide && (channel?.count ?? members.length) > 0 && !dm && (
+              <MembersButton
+                channel={channel}
+                members={members}
+                organizations={organizations}
+                memberRemoval={memberRemoval}
+                onInvite={onInvite}
+              />
+            )}
+            {wide && dm && addMembers}
+            {actions}
+          </>
+        }
+      />
+    </ControlTarget>
   );
 }

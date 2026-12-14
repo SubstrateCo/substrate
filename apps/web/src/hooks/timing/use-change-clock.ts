@@ -29,6 +29,7 @@ export function useChangeClock() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     function schedule() {
       clearTimeout(timer);
+      if (document.visibilityState === "hidden") return;
       const at = Date.now();
       timer = setTimeout(
         () => {
@@ -39,8 +40,7 @@ export function useChangeClock() {
       );
     }
     const resync = () => {
-      if (document.visibilityState === "hidden") return;
-      setNow(Date.now());
+      if (document.visibilityState !== "hidden") setNow(Date.now());
       schedule();
     };
     schedule();

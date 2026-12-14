@@ -54,15 +54,9 @@ test("CRM deal replay rechecks related account access and stages reject stale ve
   expect(await rejection(call("update_crm_deal", transition))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("CRM settings and pipeline reads do not initialize records, even unattended", async () => {
+test("CRM settings and pipeline reads do not initialize records", async () => {
   const { identity } = await fixture();
-  const setup = await executeAgentTool(
-    f.db,
-    identity,
-    "get_crm_setup",
-    {},
-    { ...turn, kind: "unattended" },
-  );
+  const setup = await executeAgentTool(f.db, identity, "get_crm_setup", {}, turn);
   expect(setup.output.settings.defaultCurrency).toBeNull();
   expect(setup.output.stages).toEqual([]);
   expect(await f.db.select().from(crmSettings)).toEqual([]);

@@ -5,9 +5,11 @@ import { expect, type Page } from "@playwright/test";
 /** Keeps URL-derived link names: a title fetched from the public site would replace them. */
 async function withoutFetchedTitles(page: Page) {
   isolateContext(page);
-  await page.route("**/api/v1/links/metadata", (route) =>
-    route.fulfill({ json: { success: true, data: { title: null } } }),
-  );
+  await page.route("**/api/v1/links/metadata", (route) => {
+    const { hrefs }: { hrefs: string[] } = route.request().postDataJSON();
+    const titles = hrefs.map((href) => ({ href, title: null }));
+    return route.fulfill({ json: { success: true, data: { titles } } });
+  });
 }
 
 test("a task's shared links preserve discussion context and open the exact source", async ({
@@ -26,9 +28,10 @@ test("a task's shared links preserve discussion context and open the exact sourc
     organizationId: account.organizationId,
     entityId: task.id,
   });
+  const href = "https://www.reddit.com/r/acme/comments/abc/task";
   const source = await post<{ id: string }>(account, "messaging/messages", {
     conversationId: discussion.conversationId,
-    body: "https://www.reddit.com/r/acme/comments/abc/task",
+    body: href,
   });
   const user = await client(account);
   const { page } = user;
@@ -40,13 +43,16 @@ test("a task's shared links preserve discussion context and open the exact sourc
   ).toBeVisible();
   await detail.getByRole("button", { name: "Shared links", exact: true }).click();
   const links = page.getByRole("dialog", { name: "Shared links", exact: true });
-  await expect(links.getByRole("link", { name: "Reddit", exact: true })).toBeVisible();
+  const sharedLink = links.getByRole("link", { name: "Reddit", exact: true });
+  await expect(sharedLink).toBeVisible();
+  await expect(sharedLink).toHaveAttribute("href", href);
   await links.getByRole("button", { name: "Jump to message", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`messageId=${source.id}`));
-  await expect(
-    page
-      .getByRole("log", { name: "Messages", exact: true })
-      .getByRole("article")
-      .filter({ hasText: "Reddit · www.reddit.com" }),
-  ).toBeVisible();
+  const sourceLink = page
+    .getByTestId("conversation-content")
+    .getByRole("log", { name: "Messages", exact: true })
+    .getByRole("article")
+    .getByRole("link", { name: "Reddit", exact: true });
+  await expect(sourceLink).toBeVisible();
+  await expect(sourceLink).toHaveAttribute("href", href);
 });

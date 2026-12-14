@@ -29,7 +29,6 @@ test("conversation visibility checks apps once per record-access branch, in the 
       .toSQL();
   const query = statement("alice", f.orgA);
   expect(query.sql.match(/organization_apps/g)).toHaveLength(2);
-  // Two of these bind public channels shared with the viewer's connected organization.
   expect(query.params.length).toBeLessThanOrEqual(27);
   expect(statement("outsider", f.orgB).sql).toBe(query.sql);
 });

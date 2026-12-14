@@ -9,6 +9,7 @@ interface OpenSession {
 export function createOpenSessions() {
   const sessions = new Map<string, OpenSession>();
   return {
+    empty: () => sessions.size === 0,
     opening(command: Extract<HarnessCommand, { type: "open" }>) {
       if (!sessions.has(command.sessionId))
         sessions.set(command.sessionId, {

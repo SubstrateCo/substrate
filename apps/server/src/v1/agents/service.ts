@@ -1,6 +1,7 @@
 import type {
   saveAgentTriggersInput,
   saveAgentInput,
+  setAgentHomeInput,
   deleteAgentInput,
   AgentCatalog,
   ListAgentsInput,
@@ -29,6 +30,9 @@ export function createAgentService({
   oauthResources?: Pick<ExternalAssistantOAuthService, "registerResource">;
 }) {
   return {
+    listDevices(this: void, scope: UserScope) {
+      return serviceResult(() => scope.owner.agents.listDevices());
+    },
     listAgents(this: void, scope: UserScope, input: ListAgentsInput = {}) {
       return serviceResult(async (): Promise<AgentCatalog> => ({
         ...(await scope.owner.agents.list(input)),
@@ -59,8 +63,10 @@ export function createAgentService({
     ) {
       return serviceResult(async () => publish(await scope.owner.agents.saveTriggers(input)));
     },
-    setAgentHomeDevice(this: void, scope: UserScope, input: z.output<typeof deleteAgentInput>) {
-      return serviceResult(async () => publish(await scope.owner.agents.setHomeDevice(input.id)));
+    setAgentHomeDevice(this: void, scope: UserScope, input: z.output<typeof setAgentHomeInput>) {
+      return serviceResult(async () =>
+        publish(await scope.owner.agents.setHomeDevice(input.id, input.deviceId)),
+      );
     },
   };
 }

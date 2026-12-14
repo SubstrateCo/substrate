@@ -1,3 +1,5 @@
+import type { CrmAccessWrite, CrmExport } from "@substrate/contracts/crm/input";
+
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm } from "../../../server/integration/test-support/crm";
 import { visit, type Actor } from "../test-support/fixtures";
@@ -5,7 +7,7 @@ import { captureScreenshot } from "../test-support/screenshots";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
 
-async function managedRecord(actor: Actor, kind: "companies" | "contacts" | "deals") {
+async function managedRecord(actor: Actor, kind: CrmExport["kind"]) {
   const name = `Managed ${kind} ${crypto.randomUUID()}`;
   if (kind === "companies")
     return { ...(await createCrm(actor, { action: "createCompany", name })), name };
@@ -24,7 +26,7 @@ async function managedRecord(actor: Actor, kind: "companies" | "contacts" | "dea
   };
 }
 
-function managementWrite(page: Page, action: "share" | "revoke" | "assignOwner") {
+function managementWrite(page: Page, action: CrmAccessWrite["action"]) {
   return page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/v1/crm/mutations" &&

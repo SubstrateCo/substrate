@@ -4,7 +4,7 @@ import type {
   HarnessRunStatus,
 } from "@substrate/contracts/harness-runtime";
 
-import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "./acp/api.ts";
+import type { AcpLaunch, OpenAcpPeer } from "./acp/api.ts";
 import { startTerminalLogin, type TerminalLogin } from "./acp/auth/terminal-login.ts";
 import {
   diagnosticError,
@@ -13,6 +13,8 @@ import {
 } from "./acp/connection/diagnostics.ts";
 import { HarnessError } from "./errors.ts";
 import { runtimeLimits } from "./limits.ts";
+import { type Lifecycle } from "./native.ts";
+import { Effect, Exit, Fiber, Scope } from "effect";
 import { randomUUID } from "node:crypto";
 
 const {
@@ -34,19 +36,22 @@ interface Login {
   verification?: HarnessSignInState["verification"];
   verify?: () => void;
   abort: AbortController;
+  task?: Fiber.Fiber<void>;
 }
 
 export interface SignInOptions {
   log?: AcpDiagnosticLog;
   cwd: string;
   openPeer: OpenAcpPeer;
-  requireAgent: (harness: HarnessKind) => Promise<AcpLaunch>;
+  requireAgent: (harness: HarnessKind) => Lifecycle<AcpLaunch>;
   startTerminal?: typeof startTerminalLogin;
+  onComplete?(harness: HarnessKind): void;
 }
 
 export function createSignIns(options: SignInOptions) {
   const logins = new Map<HarnessKind, Login>();
   let disposed = false;
+  const scope = Scope.makeUnsafe();
   const startTerminal = options.startTerminal ?? startTerminalLogin;
 
   function state(login: Login, cursor = 0): HarnessSignInState {
@@ -82,6 +87,7 @@ export function createSignIns(options: SignInOptions) {
       login.status = status;
       login.verification = undefined;
       login.verify = undefined;
+      options.onComplete?.(login.harness);
     }
   }
 
@@ -90,141 +96,165 @@ export function createSignIns(options: SignInOptions) {
     throw new HarnessError("unknown-request", "That sign-in is not known.");
   }
 
-  async function stop(login: Login) {
+  const stop = Effect.fnUntraced(function* (login: Login) {
     finish(login, "cancelled");
     login.abort.abort();
-    await login.terminal?.cancel();
-  }
+    const { terminal, task } = login;
+    yield* (terminal ? terminal.cancel() : Effect.void).pipe(
+      Effect.ensuring(task ? Fiber.interrupt(task) : Effect.void),
+    );
+  });
 
   /**
    * Makes the login the harness's only reachable one. Starts that overlap, or that end after
    * dispose, would otherwise leave a login nothing can cancel.
    */
-  async function register(login: Login) {
+  const register = Effect.fnUntraced(function* (login: Login) {
     const replaced = logins.get(login.harness);
     logins.set(login.harness, login);
-    if (replaced && replaced !== login) await stop(replaced);
-    if (disposed) await stop(login);
-  }
+    if (replaced && replaced !== login) yield* stop(replaced);
+    if (disposed) yield* stop(login);
+  });
 
-  async function withPeer<T>(
-    harness: HarnessKind,
-    signal: AbortSignal,
-    run: (peer: AcpPeer) => Promise<T>,
-  ) {
-    const peer = await options.openPeer(await options.requireAgent(harness), {
+  const signOut = Effect.fn("harness.signOut")(function* (harness: HarnessKind) {
+    const signal = AbortSignal.timeout(signOutTimeoutMs);
+    const launch = yield* options.requireAgent(harness);
+    const peer = yield* Effect.acquireRelease(
+      options.openPeer(launch, { cwd: options.cwd, signal }),
+      (peer) => peer.close(),
+    );
+    if (!peer.capabilities.logout)
+      return yield* Effect.fail(
+        new HarnessError("unsupported-capability", "This agent cannot sign out."),
+      );
+    yield* peer.logout(signal);
+  }, Effect.scoped);
+
+  const start = Effect.fn("harness.signIn")(function* (input: {
+    harness: HarnessKind;
+    methodId: string;
+  }) {
+    const previous = logins.get(input.harness);
+    if (previous) yield* stop(previous);
+    const abort = new AbortController();
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(agentTimeoutMs)]);
+    const launch = yield* options.requireAgent(input.harness);
+    let login: Login | undefined;
+    const peer = yield* options.openPeer(launch, {
       cwd: options.cwd,
       signal,
-    });
-    try {
-      return await run(peer);
-    } finally {
-      await peer.close().catch(() => {});
-    }
-  }
-
-  return {
-    async start(input: { harness: HarnessKind; methodId: string }): Promise<HarnessSignInState> {
-      const previous = logins.get(input.harness);
-      if (previous) await stop(previous);
-      const abort = new AbortController();
-      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(agentTimeoutMs)]);
-      const launch = await options.requireAgent(input.harness);
-      let login: Login | undefined;
-      const peer = await options.openPeer(launch, {
-        cwd: options.cwd,
-        signal,
-        onUrl: async (request, requestSignal) => {
-          const url = new URL(request.url);
-          const safeUrl = url.protocol === "https:" && !url.username && !url.password;
-          if (!login || login.status !== "running" || !safeUrl) return { action: "decline" };
-          const current = login;
-          const cancelled = AbortSignal.any([signal, requestSignal]);
-          if (cancelled.aborted) return { action: "cancel" };
-          current.verification = {
-            url: url.href,
-            message: request.message.slice(0, verificationMessageMaxCharacters),
+      onUrl: async (request, requestSignal) => {
+        const url = new URL(request.url);
+        const safeUrl = url.protocol === "https:" && !url.username && !url.password;
+        if (!login || login.status !== "running" || !safeUrl) return { action: "decline" };
+        const current = login;
+        const cancelled = AbortSignal.any([signal, requestSignal]);
+        if (cancelled.aborted) return { action: "cancel" };
+        current.verification = {
+          url: url.href,
+          message: request.message.slice(0, verificationMessageMaxCharacters),
+        };
+        return new Promise((resolve) => {
+          const clear = () => {
+            current.verify = undefined;
+            cancelled.removeEventListener("abort", cancel);
           };
-          return new Promise((resolve) => {
-            const clear = () => {
-              current.verify = undefined;
-              cancelled.removeEventListener("abort", cancel);
-            };
-            const cancel = () => {
-              current.verification = undefined;
-              clear();
-              resolve({ action: "cancel" });
-            };
-            current.verify = () => {
-              clear();
-              resolve({ action: "accept" });
-            };
-            cancelled.addEventListener("abort", cancel, { once: true });
-          });
-        },
-      });
-      const method = peer.authMethods.find((entry) => entry.id === input.methodId);
-      if (!method) {
-        await peer.close().catch(() => {});
-        throw new HarnessError("unsupported-capability", "The agent does not offer that sign-in.");
-      }
-      login = {
-        id: randomUUID(),
-        harness: input.harness,
-        type: method.type,
-        status: "running",
-        output: "",
-        dropped: 0,
-        abort,
-      };
-      const active = login;
-      if (method.type === "agent") {
-        await register(login);
-        void peer
-          .authenticate(method.id, signal)
-          .then(
-            () => finish(active, "succeeded"),
-            () => finish(active, signal.aborted ? "cancelled" : "failed"),
-          )
-          .finally(() => peer.close().catch(() => {}));
-        return state(login);
-      }
-      await peer.close().catch(() => {});
-      const log = diagnosticLog(options.log, { harness: input.harness });
-      log("acp.operation.started", { level: "info", operation: "terminalSignIn" });
-      try {
-        login.terminal = startTerminal(launch, method, {
-          cwd: options.cwd,
-          onOutput: (text) => append(active, text),
+          const cancel = () => {
+            current.verification = undefined;
+            clear();
+            resolve({ action: "cancel" });
+          };
+          current.verify = () => {
+            clear();
+            resolve({ action: "accept" });
+          };
+          cancelled.addEventListener("abort", cancel, { once: true });
         });
-      } catch (error) {
-        log("acp.operation.failed", {
-          level: "error",
-          operation: "terminalSignIn",
-          ...diagnosticError(error),
-        });
-        throw error;
+      },
+    });
+    const close = peer.close();
+    const method = peer.authMethods.find((entry) => entry.id === input.methodId);
+    if (!method) {
+      yield* close;
+      return yield* Effect.fail(
+        new HarnessError("unsupported-capability", "The agent does not offer that sign-in."),
+      );
+    }
+    login = {
+      id: randomUUID(),
+      harness: input.harness,
+      type: method.type,
+      status: "running",
+      output: "",
+      dropped: 0,
+      abort,
+    };
+    const active = login;
+    if (method.type === "agent") {
+      yield* register(login).pipe(Effect.onError(() => close));
+      if (signal.aborted) {
+        finish(active, "cancelled");
+        yield* close;
+      } else {
+        active.task = yield* Effect.forkIn(
+          peer.authenticate(method.id, signal).pipe(
+            Effect.match({
+              onSuccess: () => finish(active, "succeeded"),
+              onFailure: () => finish(active, signal.aborted ? "cancelled" : "failed"),
+            }),
+            Effect.ensuring(close),
+          ),
+          scope,
+          { startImmediately: true },
+        );
       }
-      await register(login);
-      void login.terminal.done.then((succeeded) => {
-        const cancelled = active.status === "cancelled";
-        let status = succeeded ? "succeeded" : "failed";
-        if (cancelled) status = "cancelled";
-        log(succeeded || cancelled ? "acp.operation.completed" : "acp.operation.failed", {
-          level: succeeded || cancelled ? "info" : "error",
-          operation: "terminalSignIn",
-          status,
-        });
-        finish(active, succeeded ? "succeeded" : "failed");
-      });
       return state(login);
-    },
+    }
+    yield* close;
+    const log = diagnosticLog(options.log, { harness: input.harness });
+    log("acp.operation.started", { level: "info", operation: "terminalSignIn" });
+    try {
+      login.terminal = startTerminal(launch, method, {
+        cwd: options.cwd,
+        onOutput: (text) => append(active, text),
+      });
+    } catch (error) {
+      log("acp.operation.failed", {
+        level: "error",
+        operation: "terminalSignIn",
+        ...diagnosticError(error),
+      });
+      throw error;
+    }
+    yield* register(login);
+    const terminal = login.terminal;
+    if (active.status === "running")
+      active.task = yield* Effect.forkIn(
+        terminal.done.pipe(
+          Effect.map((succeeded) => {
+            const cancelled = active.status === "cancelled";
+            let status = succeeded ? "succeeded" : "failed";
+            if (cancelled) status = "cancelled";
+            log(succeeded || cancelled ? "acp.operation.completed" : "acp.operation.failed", {
+              level: succeeded || cancelled ? "info" : "error",
+              operation: "terminalSignIn",
+              status,
+            });
+            finish(active, succeeded ? "succeeded" : "failed");
+          }),
+        ),
+        scope,
+        { startImmediately: true },
+      );
+    return state(login);
+  });
+  return {
+    start,
     read(input: { loginId: string; cursor: number }): HarnessSignInState {
       return state(find(input.loginId), input.cursor);
     },
     write(input: { loginId: string; text: string }) {
       const login = find(input.loginId);
-      // Opening the verification link acknowledges URL elicitation without sending a code.
       if (login.status === "running" && login.verification && input.text === "") {
         login.verify?.();
         return;
@@ -233,22 +263,21 @@ export function createSignIns(options: SignInOptions) {
         throw new HarnessError("process-write", "This sign-in does not take input.");
       login.terminal.write(input.text);
     },
-    async cancel(input: { loginId: string }) {
-      await stop(find(input.loginId));
-    },
-    async signOut(input: { harness: HarnessKind }) {
-      const signal = AbortSignal.timeout(signOutTimeoutMs);
-      await withPeer(input.harness, signal, async (peer) => {
-        if (!peer.capabilities.logout)
-          throw new HarnessError("unsupported-capability", "This agent cannot sign out.");
-        await peer.logout(signal);
-      });
-    },
-    async dispose() {
-      disposed = true;
-      await Promise.allSettled([...logins.values()].map(stop));
-      logins.clear();
-    },
+    cancel: Effect.fnUntraced(function* (input: { loginId: string }) {
+      yield* stop(find(input.loginId));
+    }),
+    signOut: (input: { harness: HarnessKind }) => signOut(input.harness),
+    dispose: Effect.fnUntraced(
+      function* () {
+        disposed = true;
+        yield* Effect.forEach([...logins.values()], (login) => stop(login).pipe(Effect.ignore), {
+          concurrency: "unbounded",
+          discard: true,
+        });
+        logins.clear();
+      },
+      Effect.ensuring(Scope.close(scope, Exit.void)),
+    ),
   };
 }
 

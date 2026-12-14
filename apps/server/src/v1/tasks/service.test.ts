@@ -13,6 +13,36 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("human create with a discussion reference uses the same thread without opening a second conversation", async () => {
+  await f.verifyEmails();
+  const project = await f.forActor(f.alice).projects.create({ name: "Bugs" });
+  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "bugs" });
+  const root = await f.messaging("alice").sendMessage(channel.id, "Address parsing bug");
+  const identity = { userId: "alice", organizationId: f.orgA };
+  const scope = {
+    ...scopeFixture(),
+    ...identity,
+    repositories: await createRepositories(f.db).forSession(identity),
+  };
+  const service = createTasksService({ publish: async (committed) => committed.result });
+  const result = await service.mutateTasks(scope, {
+    action: "createTask",
+    organizationId: f.orgA,
+    projectEntityId: project.entityId,
+    title: "Fix address parsing",
+    sourceMessageId: root.id,
+    useSourceThreadAsDiscussion: true,
+    requestId: crypto.randomUUID(),
+  });
+  expect(result.success).toBe(true);
+  if (!result.success) throw new Error("Expected task creation to succeed");
+  expect(await scope.repositories.context.findDiscussion(result.data.id)).toMatchObject({
+    kind: "thread",
+    conversationId: channel.id,
+    threadId: root.id,
+  });
+});
+
 test("project detail hides persistence failures behind the scoped detail read", async () => {
   const scope = scopeFixture();
   const projectEntityId = crypto.randomUUID();
@@ -158,6 +188,7 @@ test("project export consumes startup records and pages from the last task curso
       assigneeActorEntityId: null,
       dueDate: "2026-12-01",
       labelIds: [],
+      sourceThreadDiscussion: false,
     },
     assignee: null,
     labels: [],

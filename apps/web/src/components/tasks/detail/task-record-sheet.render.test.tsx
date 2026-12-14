@@ -1,10 +1,10 @@
 import "@/components/test-support";
-import { act, render } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 // The task details are their own test's concern; this one checks which task the sheet opens.
 await mock.module("@/components/tasks/detail/task-detail", () => ({
-  TaskDetail: ({ taskId }: { taskId: string }) => <p>Details of {taskId}</p>,
+  TaskDetailContent: ({ taskId }: { taskId: string }) => <p>Details of {taskId}</p>,
   TaskSheet: ({ children }: { children: unknown }) => children,
 }));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
@@ -17,6 +17,11 @@ const requests = await import("@/api/tasks/requests");
 await mock.module("@/api/tasks/requests", () => ({
   ...requests,
   getProjectTasks: () => new Promise(() => {}),
+  getTaskInspector: ({ data }: { data: { taskEntityId: string } }) => {
+    if (data.taskEntityId === "gone")
+      return Promise.reject(Object.assign(new Error("Not found"), { status: 404 }));
+    return new Promise(() => {});
+  },
 }));
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
@@ -70,7 +75,6 @@ function sheet(
 }
 
 test("an archived task that is not in the open list opens through its own read", () => {
-  // Before the fix: "Task unavailable", without a read of the task.
   const { view } = sheet("archived", task("archived", "2026-12-01T00:00:00.000Z"));
   expect(view.getByText("Details of archived")).toBeDefined();
   expect(view.queryByText("Task unavailable")).toBeNull();
@@ -82,10 +86,10 @@ test("an archived task shows a loading state until its read arrives", async () =
   expect(view.getByRole("status", { name: "Loading task" })).toBeDefined();
   expect(view.queryByText("Task unavailable")).toBeNull();
   await act(async () => {
-    client.setQueryData(
-      queryKeys.projectTask("org", projectEntityId, "later"),
-      task("later", "2026-12-01T00:00:00.000Z"),
-    );
+    client.setQueryData(queryKeys.taskInspector("org", projectEntityId, "later"), {
+      ...client.getQueryData<object>(queryKeys.project("org", projectEntityId)),
+      tasks: [task("later", "2026-12-01T00:00:00.000Z")],
+    });
     // The query cache notifies its observers on the next timer tick.
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -93,10 +97,44 @@ test("an archived task shows a loading state until its read arrives", async () =
   view.unmount();
 });
 
-test("a task that is gone from the project stays unavailable", () => {
+test("a task that is gone from the project stays unavailable", async () => {
   const { view } = sheet("gone", null);
-  expect(view.getByText("Task unavailable")).toBeDefined();
+  await waitFor(() => expect(view.getByText("Task unavailable")).toBeDefined());
   view.unmount();
+});
+
+test("a late archived-task read cannot replace the newly selected task", async () => {
+  const { view, client } = sheet("first");
+  try {
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <TaskRecordContent projectEntityId={projectEntityId} taskEntityId="second" />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      client.setQueryData(queryKeys.taskInspector("org", projectEntityId, "first"), {
+        ...client.getQueryData<object>(queryKeys.project("org", projectEntityId)),
+        tasks: [task("first", "2026-12-01T00:00:00.000Z")],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(view.queryByText("Details of first")).toBeNull();
+    expect(view.getByRole("status", { name: "Loading task" })).toBeDefined();
+    await act(async () => {
+      client.setQueryData(queryKeys.taskInspector("org", projectEntityId, "second"), {
+        ...client.getQueryData<object>(queryKeys.project("org", projectEntityId)),
+        tasks: [task("second", "2026-12-01T00:00:00.000Z")],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(view.getByText("Details of second")).toBeDefined();
+    expect(view.queryByText("Details of first")).toBeNull();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
 });
 
 test("an open task opens from the open list", () => {

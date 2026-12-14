@@ -52,6 +52,22 @@ export async function resetPasswordMessage(
   };
 }
 
+export async function passwordChangedMessage(origins: MailOrigins): Promise<MailMessage> {
+  return {
+    subject: "Your Substrate password changed",
+    ...(await renderTransactionalEmail({
+      preview: "Your account password was changed.",
+      category: "Account security",
+      title: "Your password changed.",
+      description: "Your Substrate password was changed. Your other devices have been signed out.",
+      action: "Reset your password",
+      url: new URL("/forgot-password", origins.webURL).href,
+      notice:
+        "If you didn’t make this change, reset your password now to secure your account. If you made this change, no action is needed.",
+    })),
+  };
+}
+
 export async function organizationInvitationMessage(
   invitation: { id: string; organizationName: string },
   origins: MailOrigins,

@@ -4,24 +4,21 @@ import {
   type PresenceEvent,
   type PresenceState,
 } from "@substrate/contracts/presence";
-import type { RealtimeEvent, RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeEvent, RealtimeHintTarget } from "@substrate/contracts/realtime";
 import type { RealtimeReceiver } from "@substrate/database/realtime";
 import {
   authorizedPresencePeople,
   readPresenceAvailability,
-  usersInCall,
   type Database,
 } from "@substrate/database/trusted";
 
+import { BackgroundWorkError } from "../../shared/background-work-error";
+import { createPeerWorker, type PeerError } from "./peer-worker";
 import { presenceCheckMs, presenceDeadlineMs } from "./store/lease-script";
 import type { PresencePublication, PresenceStore } from "./store/store";
 import type { PresenceInterests } from "./subscription";
+import { Clock, Effect, Fiber, Scope } from "effect";
 
-/** What a watcher sees of a person: their state, and whether they are in a call beside it. */
-interface PresenceStatus {
-  state: PresenceState;
-  inCall: boolean;
-}
 type WatchedPerson = Awaited<ReturnType<typeof authorizedPresencePeople>>[number];
 
 interface Peer {
@@ -31,57 +28,41 @@ interface Peer {
   fail(): void;
   activity: PresenceActivity;
   requested: string[];
-  states: Map<string, PresenceStatus>;
+  states: Map<string, PresenceState>;
   users: Set<string>;
   people: WatchedPerson[];
-  /** When the read of `people` started. */
-  peopleReadAt: number;
   sequence: number;
   renewedAt: number;
   watchCheckedAt: number;
   watchPending: boolean;
   preferenceSignature?: string;
-  pending: Promise<void>;
+  worker: ReturnType<typeof createPeerWorker>;
+  retained: boolean;
   closed: boolean;
   window: number;
   messages: number;
-  queued: number;
 }
 
 const isClosed = (peer: Peer) => peer.closed;
-/** What a watcher sees of a person whose presence it may not see: offline and in no call. */
-const hidden: PresenceStatus = { state: "offline", inCall: false };
-const differs = (previous: PresenceStatus | undefined, next: PresenceStatus) =>
-  previous?.state !== next.state || previous.inCall !== next.inCall;
 
 /** A person as a watcher sees them: hidden unless they share with the watcher's workspace. */
 function statusFor(person: WatchedPerson, organizationId: string, state: PresenceState) {
   const visible =
     person.preferences.sharing &&
     (person.organizationId === organizationId || person.preferences.partnerSharing);
-  if (!visible) return hidden;
-  return { state, inCall: person.inCall && person.preferences.mode !== "offline" };
+  return visible ? state : "offline";
 }
 
-function presenceEvent(organizationId: string, updates: [string, PresenceStatus][]): PresenceEvent {
-  const event: PresenceEvent = {
-    version: 1,
-    type: "presence",
-    organizationId,
-    entries: updates.map(([actorId, status]) => [actorId, status.state]),
-  };
-  const calls = updates.flatMap(([actorId, status]) => (status.inCall ? [actorId] : []));
-  if (calls.length) event.calls = calls;
-  return event;
+function presenceEvent(organizationId: string, entries: [string, PresenceState][]): PresenceEvent {
+  return { version: 1, type: "presence", organizationId, entries };
 }
 
-function readWithinFreshness<T>(read: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<T>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("Presence preference read timed out")), 10_000);
-    timer.unref();
-  });
-  return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
+function dependency<T>(run: () => Promise<T>) {
+  return Effect.tryPromise({ try: run, catch: (cause) => new BackgroundWorkError({ cause }) });
+}
+
+function readWithinFreshness<T>(read: () => Promise<T>) {
+  return dependency(read).pipe(Effect.timeout(10_000));
 }
 
 /**
@@ -90,7 +71,7 @@ function readWithinFreshness<T>(read: Promise<T>): Promise<T> {
  * workspace (membership, conversation participants, connections and shared channels). Access to
  * one record (`entity` and `actor` audiences: grants, moves, deletions) never changes presence.
  */
-export function changesPresenceVisibility(change: Pick<RealtimeHint, "audience" | "domain">) {
+export function changesPresenceVisibility(change: RealtimeHintTarget) {
   if (change.domain === "organization" || change.domain === "session") return true;
   return (
     change.domain === "access" && change.audience[0] !== "entity" && change.audience[0] !== "actor"
@@ -101,6 +82,7 @@ export function createPresenceRealtime(
   db: Database,
   store: PresenceStore,
   interests?: PresenceInterests,
+  sharedReads = Scope.makeUnsafe(),
 ) {
   const peers = new Map<string, Peer>();
   const watchers = new Map<string, Set<Peer>>();
@@ -108,11 +90,12 @@ export function createPresenceRealtime(
   type Availability = Awaited<ReturnType<typeof readPresenceAvailability>>;
   const availability = new Map<string, Availability>();
   const checkedOrganizations = new Map<string, Set<string>>();
-  const refreshing = new Map<string, Promise<Availability>>();
+  const clock = Effect.runSync(Clock.Clock);
+  const refreshing = new Map<string, Fiber.Fiber<Availability, PeerError>>();
   const awayExpired = (stored: Availability) =>
     stored.preferences.mode === "away" &&
     stored.preferences.expiresAt !== null &&
-    Date.parse(stored.preferences.expiresAt) <= Date.now();
+    Date.parse(stored.preferences.expiresAt) <= clock.currentTimeMillisUnsafe();
   function preferenceSignature(peer: Peer, stored: Availability) {
     const expired = awayExpired(stored);
     const workspace = stored.workspaces.find(
@@ -147,7 +130,10 @@ export function createPresenceRealtime(
       }
     }
   }
-  async function preferences(userId: string, force = false): Promise<Availability> {
+  const preferences = Effect.fnUntraced(function* (
+    userId: string,
+    force = false,
+  ): Effect.fn.Return<Availability, PeerError> {
     const organizationIds = [
       ...new Set(
         [...(owners.get(userId) ?? [])].flatMap((peer) =>
@@ -158,37 +144,45 @@ export function createPresenceRealtime(
     const cached = availability.get(userId);
     const fresh =
       cached &&
-      Date.now() - cached.checkedAt < presenceCheckMs &&
+      clock.currentTimeMillisUnsafe() - cached.checkedAt < presenceCheckMs &&
       organizationIds.every((id) => checkedOrganizations.get(userId)?.has(id));
     if (!force && fresh) return cached;
     let pending = refreshing.get(userId);
     if (force && pending) {
-      await pending;
+      yield* Fiber.join(pending);
       pending = refreshing.get(userId);
     }
     if (!pending) {
-      pending = readWithinFreshness(readPresenceAvailability(db, userId, organizationIds))
-        .then((stored) => {
-          if (owners.has(userId) || watchers.has(userId)) {
-            availability.set(userId, stored);
-            checkedOrganizations.set(userId, new Set(organizationIds));
-          }
-          notifyOwners(userId, stored);
-          return stored;
-        })
-        .finally(() => {
-          refreshing.delete(userId);
-        });
+      // One device disconnecting must not interrupt a read shared by other devices.
+      pending = yield* Effect.forkIn(
+        readWithinFreshness(() => readPresenceAvailability(db, userId, organizationIds)).pipe(
+          Effect.tap((stored) =>
+            Effect.sync(() => {
+              if (owners.has(userId) || watchers.has(userId)) {
+                availability.set(userId, stored);
+                checkedOrganizations.set(userId, new Set(organizationIds));
+              }
+              notifyOwners(userId, stored);
+            }),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              refreshing.delete(userId);
+            }),
+          ),
+        ),
+        sharedReads,
+      );
       refreshing.set(userId, pending);
     }
-    const stored = await pending;
+    const stored = yield* Fiber.join(pending);
     if (
       organizationIds.some((id) => !checkedOrganizations.get(userId)?.has(id)) &&
       owners.has(userId)
     )
-      return preferences(userId);
+      return yield* preferences(userId);
     return stored;
-  }
+  });
   function add(index: Map<string, Set<Peer>>, userId: string, peer: Peer) {
     const group = index.get(userId) ?? new Set<Peer>();
     group.add(peer);
@@ -203,50 +197,57 @@ export function createPresenceRealtime(
       checkedOrganizations.delete(userId);
     }
   }
-  function enqueue(peer: Peer, run: () => Promise<void>, closing = false) {
-    if (!closing && peer.queued >= 64) {
-      if (!peer.closed) peer.fail();
-      return Promise.resolve();
-    }
-    peer.queued++;
-    const pending = peer.pending.then(run);
-    peer.pending = pending
-      .catch(() => {
-        peer.fail();
-      })
-      .finally(() => {
-        peer.queued--;
-      });
-    return peer.pending;
+  function enqueue(peer: Peer, run: () => Effect.fn.Return<void, PeerError>) {
+    return peer.worker.enqueue(Effect.gen(run));
   }
-  async function lease(peer: Peer, operation: "open" | "renew" | "close") {
+  const lease = Effect.fnUntraced(function* (peer: Peer, operation: "open" | "renew" | "close") {
     const previous = availability.get(peer.person.userId);
-    const stored = operation === "close" ? undefined : await preferences(peer.person.userId);
-    await store.mutate(
-      peer.person,
-      operation,
-      peer.id,
-      ++peer.sequence,
-      peer.activity,
-      operation === "open" || stored !== previous ? stored : undefined,
-    );
-    peer.renewedAt = Date.now();
-  }
+    const stored = operation === "close" ? undefined : yield* preferences(peer.person.userId);
+    yield* dependency(() =>
+      store.mutate(
+        peer.person,
+        operation,
+        peer.id,
+        ++peer.sequence,
+        peer.activity,
+        operation === "open" || stored !== previous ? stored : undefined,
+      ),
+    ).pipe(Effect.uninterruptible);
+    peer.renewedAt = yield* Clock.currentTimeMillis;
+  });
+  const release = Effect.fnUntraced(function* (peer: Peer) {
+    if (interests) {
+      const releases = [...peer.users].map((id) => () => interests.release(id, "state"));
+      if (peer.retained) releases.push(() => interests.release(peer.person.userId, "preferences"));
+      yield* Effect.forEach(releases, (run) => dependency(run).pipe(Effect.ignore), {
+        concurrency: "unbounded",
+        discard: true,
+      });
+    }
+    peer.users.clear();
+    yield* lease(peer, "close");
+  });
   /**
    * Sends the peer the states it lacks. `force` resends every watched person; `userId` limits the
    * reads to that person and `added` to newly watched actors, unless a full recheck is due.
    */
-  async function snapshot(peer: Peer, force = false, userId?: string, added?: ReadonlySet<string>) {
-    if (!peer.person.organizationId) return;
-    const checkedAt = Date.now();
+  const snapshot = Effect.fnUntraced(function* (
+    peer: Peer,
+    force = false,
+    userId?: string,
+    added?: ReadonlySet<string>,
+  ) {
+    const organizationId = peer.person.organizationId;
+    if (!organizationId) return;
+    const checkedAt = yield* Clock.currentTimeMillis;
     const due = checkedAt - peer.watchCheckedAt >= presenceCheckMs;
     const full = force || due || (!userId && !added);
-    const people = await readWithinFreshness(
+    const people = yield* readWithinFreshness(() =>
       authorizedPresencePeople(
         db,
         {
           userId: peer.person.userId,
-          organizationId: peer.person.organizationId,
+          organizationId,
         },
         peer.requested,
       ),
@@ -255,62 +256,74 @@ export function createPresenceRealtime(
     if (full) peer.watchCheckedAt = checkedAt;
     const authorized = new Map(people.map((person) => [person.actorId, person]));
     peer.people = people;
-    peer.peopleReadAt = checkedAt;
     const users = new Set(people.map((person) => person.userId));
-    // Subscribe before reading a snapshot. A concurrent transition is then either read or queued.
     for (const userId of users)
       if (!peer.users.has(userId)) {
         peer.users.add(userId);
         add(watchers, userId, peer);
-        await interests?.retain(userId, "state");
+        if (interests)
+          yield* dependency(() => interests.retain(userId, "state")).pipe(Effect.uninterruptible);
         if (isClosed(peer)) return;
       }
     for (const userId of peer.users)
       if (!users.has(userId)) {
         peer.users.delete(userId);
         remove(watchers, userId, peer);
-        await interests?.release(userId, "state");
+        if (interests)
+          yield* dependency(() => interests.release(userId, "state")).pipe(Effect.uninterruptible);
       }
-    const updates: [string, PresenceStatus][] = [];
-    // A revoked person is cleared even if they have not sent a presence transition.
+    const updates: [string, PresenceState][] = [];
     for (const id of peer.states.keys())
       if (!authorized.has(id)) {
-        updates.push([id, hidden]);
+        updates.push([id, "offline"]);
         peer.states.delete(id);
       }
     const shown = people.filter(
       (person) => full || (userId ? person.userId === userId : !!added?.has(person.actorId)),
     );
-    // One read per watched person, sent together: the store client pipelines them.
-    const reads = new Map<string, Promise<PresenceState>>();
-    for (const person of shown)
-      if (!reads.has(person.userId))
-        reads.set(person.userId, store.mutate(person, "read", "", 0, "away", person));
-    const globalStates = new Map<string, PresenceState>();
-    await Promise.all([...reads].map(async ([id, read]) => globalStates.set(id, await read)));
+    const reads = new Map<string, WatchedPerson>();
+    for (const person of shown) if (!reads.has(person.userId)) reads.set(person.userId, person);
+    const globalStates = new Map(
+      yield* Effect.forEach(
+        reads,
+        ([id, person]) =>
+          dependency(() => store.mutate(person, "read", "", 0, "away", person)).pipe(
+            Effect.map((state) => [id, state] as const),
+          ),
+        { concurrency: "unbounded" },
+      ),
+    );
     for (const person of shown) {
-      const status = statusFor(
-        person,
-        peer.person.organizationId,
-        globalStates.get(person.userId)!,
-      );
-      if (force || differs(peer.states.get(person.actorId), status))
+      const status = statusFor(person, organizationId, globalStates.get(person.userId)!);
+      if (force || peer.states.get(person.actorId) !== status)
         updates.push([person.actorId, status]);
       peer.states.set(person.actorId, status);
     }
     if (isClosed(peer)) return;
-    if (force || updates.length) peer.send(presenceEvent(peer.person.organizationId, updates));
-  }
-  async function syncPreferences(userId: string) {
+    if (force || updates.length) peer.send(presenceEvent(organizationId, updates));
+  });
+  const refreshPreferences = Effect.fnUntraced(function* (userId: string) {
     if (!watchers.has(userId) && !owners.has(userId)) return;
-    const stored = await preferences(userId, true);
-    await store.mutate({ userId }, "read", "", 0, "away", stored);
-    await Promise.all(
-      [...(watchers.get(userId) ?? [])].map((peer) =>
-        enqueue(peer, async () => {
-          if (!isClosed(peer) && peer.users.has(userId)) await snapshot(peer);
-        }),
-      ),
+    const stored = yield* preferences(userId, true);
+    if (!watchers.has(userId) && !owners.has(userId)) return;
+    // A store "read" also applies the new preferences and publishes transitions.
+    yield* dependency(() => store.mutate({ userId }, "read", "", 0, "away", stored)).pipe(
+      Effect.uninterruptible,
+    );
+    yield* Effect.forEach(
+      [...(watchers.get(userId) ?? [])],
+      (peer) =>
+        Effect.promise(() =>
+          enqueue(peer, function* () {
+            if (!isClosed(peer) && peer.users.has(userId)) yield* snapshot(peer);
+          }),
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+  function syncPreferences(userId: string) {
+    return Effect.runPromise(
+      refreshPreferences(userId).pipe(Effect.forkIn(sharedReads), Effect.flatMap(Fiber.join)),
     );
   }
   return {
@@ -330,25 +343,32 @@ export function createPresenceRealtime(
         fail,
         activity: "away",
         requested: [],
-        states: new Map<string, PresenceStatus>(),
+        states: new Map<string, PresenceState>(),
         users: new Set(),
         people: [],
-        peopleReadAt: 0,
         sequence: 0,
         renewedAt: 0,
-        watchCheckedAt: Date.now(),
+        watchCheckedAt: clock.currentTimeMillisUnsafe(),
         watchPending: false,
-        pending: Promise.resolve(),
+        worker: createPeerWorker(
+          fail,
+          Effect.suspend(() => release(peer)),
+        ),
+        retained: false,
         closed: false,
-        window: Date.now(),
+        window: clock.currentTimeMillisUnsafe(),
         messages: 0,
-        queued: 0,
       };
       peers.set(id, peer);
       add(owners, peer.person.userId, peer);
-      await enqueue(peer, async () => {
-        await interests?.retain(peer.person.userId, "preferences");
-        if (!peer.closed) await lease(peer, "open");
+      await enqueue(peer, function* () {
+        if (interests) {
+          peer.retained = true;
+          yield* dependency(() => interests.retain(peer.person.userId, "preferences")).pipe(
+            Effect.uninterruptible,
+          );
+        }
+        if (!peer.closed) yield* lease(peer, "open");
         const cached = availability.get(peer.person.userId);
         if (cached) peer.preferenceSignature ??= preferenceSignature(peer, cached);
       });
@@ -360,23 +380,12 @@ export function createPresenceRealtime(
       peers.delete(id);
       remove(owners, peer.person.userId, peer);
       for (const userId of peer.users) remove(watchers, userId, peer);
-      return enqueue(
-        peer,
-        async () => {
-          await Promise.allSettled([
-            interests?.release(peer.person.userId, "preferences"),
-            ...[...peer.users].map((userId) => interests?.release(userId, "state")),
-          ]);
-          peer.users.clear();
-          await lease(peer, "close");
-        },
-        true,
-      );
+      return peer.worker.close();
     },
     pong(id: string) {
       const peer = peers.get(id);
       if (!peer) return;
-      const now = Date.now();
+      const now = clock.currentTimeMillisUnsafe();
       if (peer.requested.length && now - peer.watchCheckedAt >= presenceDeadlineMs) {
         peer.fail();
         return;
@@ -389,18 +398,17 @@ export function createPresenceRealtime(
       const cached = availability.get(peer.person.userId);
       const refresh = !cached || now - cached.checkedAt >= presenceCheckMs;
       if (!renew && !watch && !refresh) return;
-      // Reserve the renewal before queueing so fast pongs cannot create duplicate work.
       if (renew) peer.renewedAt = now;
       if (watch) peer.watchPending = true;
-      return enqueue(peer, async () => {
+      return enqueue(peer, function* () {
         try {
           if (isClosed(peer)) return;
-          if (renew) await lease(peer, "renew");
+          if (renew) yield* lease(peer, "renew");
           else if (refresh) {
-            const stored = await preferences(peer.person.userId);
-            await store.mutate(peer.person, "read", "", 0, "away", stored);
+            const stored = yield* preferences(peer.person.userId);
+            yield* dependency(() => store.mutate(peer.person, "read", "", 0, "away", stored));
           }
-          if (watch) await snapshot(peer);
+          if (watch) yield* snapshot(peer);
         } finally {
           if (watch) peer.watchPending = false;
         }
@@ -409,20 +417,21 @@ export function createPresenceRealtime(
     message(id: string, message: PresenceClientMessage) {
       const peer = peers.get(id);
       if (!peer || peer.closed) return;
-      if (Date.now() - peer.window >= 10_000) {
-        peer.window = Date.now();
+      const now = clock.currentTimeMillisUnsafe();
+      if (now - peer.window >= 10_000) {
+        peer.window = now;
         peer.messages = 0;
       }
       if (++peer.messages > 30) {
         peer.fail();
         return;
       }
-      return enqueue(peer, async () => {
+      return enqueue(peer, function* () {
         if (peer.closed) return;
         if (message.type === "presence.activity") {
           if (message.activity === peer.activity) return;
           peer.activity = message.activity;
-          await lease(peer, "renew");
+          yield* lease(peer, "renew");
         } else {
           if (!peer.person.organizationId) {
             peer.fail();
@@ -430,12 +439,10 @@ export function createPresenceRealtime(
           }
           const ids = [...new Set(message.actorIds)].sort();
           peer.requested = ids;
-          // Dropped watches no longer need cache invalidation events.
           for (const id of peer.states.keys()) if (!ids.includes(id)) peer.states.delete(id);
-          // The client keeps the states of people it still watches; it asks for all on `refresh`.
-          if (message.refresh) await snapshot(peer, true);
+          if (message.refresh) yield* snapshot(peer, true);
           else
-            await snapshot(
+            yield* snapshot(
               peer,
               false,
               undefined,
@@ -446,8 +453,6 @@ export function createPresenceRealtime(
     },
     async receive(publication: PresencePublication) {
       if (publication.type === "preferences") {
-        // The store announces an away status that ran out. When the cached expiry explains it, the
-        // owners need no read; watchers already received the new state from the store.
         const cached = availability.get(publication.userId);
         if (cached && awayExpired(cached)) return notifyOwners(publication.userId, cached);
         return syncPreferences(publication.userId);
@@ -455,18 +460,21 @@ export function createPresenceRealtime(
       const interested = new Set(watchers.get(publication.userId));
       await Promise.all(
         [...interested].map((peer) =>
-          enqueue(peer, async () => {
+          enqueue(peer, function* () {
             if (peer.closed || !peer.person.organizationId) return;
             if (!peer.users.has(publication.userId)) return;
             const people = peer.people.filter((person) => person.userId === publication.userId);
-            if (Date.now() - peer.watchCheckedAt >= presenceCheckMs || !people.length) {
-              await snapshot(peer, false, publication.userId);
+            if (
+              clock.currentTimeMillisUnsafe() - peer.watchCheckedAt >= presenceCheckMs ||
+              !people.length
+            ) {
+              yield* snapshot(peer, false, publication.userId);
               return;
             }
-            const updates: [string, PresenceStatus][] = [];
+            const updates: [string, PresenceState][] = [];
             for (const person of people) {
               const status = statusFor(person, peer.person.organizationId, publication.state);
-              if (differs(peer.states.get(person.actorId), status))
+              if (peer.states.get(person.actorId) !== status)
                 updates.push([person.actorId, status]);
               peer.states.set(person.actorId, status);
             }
@@ -475,15 +483,14 @@ export function createPresenceRealtime(
         ),
       );
     },
-    async reauthorize(changes?: Pick<RealtimeHint, "audience" | "domain">[]) {
+    async reauthorize(changes?: RealtimeHintTarget[]) {
       await Promise.all(
         [...peers.values()].map((peer) =>
-          enqueue(peer, async () => {
+          enqueue(peer, function* () {
             if (peer.closed || !peer.requested.length) return;
             const affected =
               !changes ||
               changes.some(({ audience }) => {
-                // Unknown requested actors may become visible after an access or membership change.
                 if (peer.requested.length > peer.people.length) return true;
                 if (audience[0] === "user")
                   return peer.person.userId === audience[1] || peer.users.has(audience[1]);
@@ -493,50 +500,16 @@ export function createPresenceRealtime(
                   peer.people.some(
                     (person) =>
                       person.organizationId === audience[1] ||
-                      // A shared channel may be hosted by a third organization, not either person.
                       person.organizationId !== peer.person.organizationId,
                   )
                 );
               });
-            if (affected) await snapshot(peer);
+            if (affected) yield* snapshot(peer);
           }),
         ),
       );
     },
     preferencesChanged: syncPreferences,
-    /**
-     * A meeting endpoint of the person started or ended. Reads once whether they are in a call,
-     * and only on a node where someone watches them; the others have nobody to tell.
-     */
-    async callsChanged(userId: string) {
-      const interested = [...(watchers.get(userId) ?? [])];
-      if (!interested.length) return;
-      const readAt = Date.now();
-      const inCall = (await usersInCall(db, [userId])).has(userId);
-      await Promise.all(
-        interested.map((peer) =>
-          enqueue(peer, async () => {
-            const organizationId = peer.person.organizationId;
-            if (peer.closed || !organizationId) return;
-            // A watch read that started after this one already knows the newer answer.
-            if (peer.peopleReadAt < readAt)
-              peer.people = peer.people.map((person) =>
-                person.userId === userId ? { ...person, inCall } : person,
-              );
-            const updates: [string, PresenceStatus][] = [];
-            for (const person of peer.people) {
-              // A person the client has no state for yet gets the call with their first state.
-              const previous = peer.states.get(person.actorId);
-              if (person.userId !== userId || !previous) continue;
-              const status = statusFor(person, organizationId, previous.state);
-              if (differs(previous, status)) updates.push([person.actorId, status]);
-              peer.states.set(person.actorId, status);
-            }
-            if (updates.length) peer.send(presenceEvent(organizationId, updates));
-          }),
-        ),
-      );
-    },
   };
 }
 export type PresenceRealtime = ReturnType<typeof createPresenceRealtime>;

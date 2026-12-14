@@ -9,15 +9,7 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
-import {
-  useContext,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useContext, useEffect, useId, useImperativeHandle, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../../feedback/states/error-state";
 import type { WorkspaceReference } from "./entity-reference";
@@ -50,24 +42,22 @@ function kindLabel(tab: ReferenceTab) {
   return isReferenceEntityKind(tab) ? recordTypes[tab].plural : tabLabels[tab];
 }
 
-function optionDescription(item: {
+type ReferenceResult = {
+  id: string;
+  kind: ReferenceKind;
+  title: string;
+  image?: string | null;
+  avatar?: AgentAvatarCode | null;
+  provider?: ExternalProvider | null;
   conversationName?: string;
   locationTitle?: string;
   status?: TaskStatus;
-}) {
+};
+
+function optionDescription(item: ReferenceResult) {
   if (item.conversationName) return `In ${item.conversationName}`;
   const parts = [item.locationTitle, item.status && taskStatusLabels[item.status]];
   return parts.filter(Boolean).join(" · ") || undefined;
-}
-
-function groupByKind<T extends { kind: ReferenceKind }>(rows: readonly T[]) {
-  const groups: { kind: ReferenceKind; rows: T[] }[] = [];
-  for (const row of rows) {
-    const group = groups.find((item) => item.kind === row.kind);
-    if (group) group.rows.push(row);
-    else groups.push({ kind: row.kind, rows: [row] });
-  }
-  return groups;
 }
 
 function ReferenceSearchNotice({
@@ -105,7 +95,7 @@ export function ReferencePickerView({
   results,
   loading = false,
   error,
-  truncatedKinds = [],
+  groupLimit,
   onKindChange,
   onRetry,
   onInsert,
@@ -113,20 +103,10 @@ export function ReferencePickerView({
   query: string;
   kind: ReferenceTab;
   kinds: readonly ReferenceTab[];
-  results: {
-    id: string;
-    kind: ReferenceKind;
-    title: string;
-    image?: string | null;
-    avatar?: AgentAvatarCode | null;
-    provider?: ExternalProvider | null;
-    conversationName?: string;
-    locationTitle?: string;
-    status?: TaskStatus;
-  }[];
+  results: ReferenceResult[];
   loading?: boolean;
   error?: Error | null;
-  truncatedKinds?: readonly ReferenceKind[];
+  groupLimit?: number;
   onKindChange: (kind: ReferenceTab) => void;
   onRetry?: () => void;
   onInsert: (token: string, reference: WorkspaceReference) => void;
@@ -135,14 +115,11 @@ export function ReferencePickerView({
   const link = useContext(ReferencePickerLink);
   const ownListId = useId();
   const listId = link?.listId ?? ownListId;
-  const list = useRef<HTMLDivElement>(null);
   const phase = listPhase({ items: results, loading, error });
-  const groups = groupByKind(
-    phase.status === "ready" || phase.status === "stale" ? phase.items : [],
-  );
-  const available = groups.flatMap((group) => group.rows);
-  const optionId = (item: { id: string; kind: ReferenceKind }) =>
-    `${listId}-${item.kind}-${item.id}`;
+  const rows = phase.status === "ready" || phase.status === "stale" ? phase.items : [];
+  const groups = kind === "all" ? [...Map.groupBy(rows, (row) => row.kind)] : undefined;
+  const available = groups ? groups.flatMap(([, items]) => items) : rows;
+  const optionId = (item: ReferenceResult) => `${listId}-${item.kind}-${item.id}`;
   const selectedIndex = Math.max(
     0,
     available.findIndex((item) => optionId(item) === activeId),
@@ -159,7 +136,7 @@ export function ReferencePickerView({
   useEffect(() => {
     if (noMatches && query.includes(" ")) onDismiss?.();
   }, [noMatches, query, onDismiss]);
-  const insert = (item: (typeof results)[number]) =>
+  const insert = (item: ReferenceResult) =>
     onInsert(referenceToken(item.kind, item.id), {
       id: item.id,
       kind: item.kind,
@@ -190,20 +167,15 @@ export function ReferencePickerView({
     },
   }));
   useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Keep the selected option in view after the selection renders.
-  }, [selectedId, selectedIndex]);
-  const renderOption = (item: (typeof results)[number]) => (
+    const options = document.getElementById(listId)?.querySelectorAll('[role="option"]');
+    const option = options?.[selectedIndex];
+    if (option && option.id === selectedId) option.scrollIntoView({ block: "nearest" });
+  }, [listId, selectedId, selectedIndex]);
+  const renderOption = (item: ReferenceResult) => (
     <ReferencePickerOption
       id={optionId(item)}
       key={optionId(item)}
-      kind={item.kind}
-      title={item.title}
-      image={item.image}
-      avatar={item.avatar}
-      provider={item.provider}
-      status={item.status}
-      description={optionDescription(item)}
+      item={item}
       selected={item === selected}
       onFocus={() => setActiveId(optionId(item))}
       onSelect={() => insert(item)}
@@ -242,7 +214,7 @@ export function ReferencePickerView({
         )}
         {kinds.map((type) => (
           <TabsContent key={type} value={type} forceMount hidden={type !== kind} asChild>
-            <div ref={type === kind ? list : undefined} className="min-h-8 flex-1 overflow-y-auto">
+            <div className="min-h-8 flex-1 overflow-y-auto">
               {type === kind && (
                 <>
                   <ReferenceSearchNotice phase={phase} onRetry={onRetry} />
@@ -261,22 +233,24 @@ export function ReferencePickerView({
                       if (next) document.getElementById(optionId(next))?.focus();
                     }}
                   >
-                    {kind === "all"
-                      ? groups.map((group) => (
+                    {groups
+                      ? groups.map(([group, items]) => (
                           <div
-                            key={group.kind}
+                            key={group}
                             role="group"
-                            aria-labelledby={`${listId}-${group.kind}-heading`}
+                            aria-labelledby={`${listId}-${group}-heading`}
                           >
                             <div
-                              id={`${listId}-${group.kind}-heading`}
+                              id={`${listId}-${group}-heading`}
                               aria-hidden="true"
                               className="flex items-baseline justify-between gap-2 px-2 pt-2 pb-1 text-xs text-muted-foreground"
                             >
-                              <span className="font-medium">{kindLabel(group.kind)}</span>
-                              {truncatedKinds.includes(group.kind) && <span>Top matches</span>}
+                              <span className="font-medium">{kindLabel(group)}</span>
+                              {groupLimit !== undefined && items.length >= groupLimit && (
+                                <span>Top matches</span>
+                              )}
                             </div>
-                            {group.rows.map(renderOption)}
+                            {items.map(renderOption)}
                           </div>
                         ))
                       : available.map(renderOption)}
@@ -356,29 +330,18 @@ function ReferencePickerLoadingOption() {
 
 function ReferencePickerOption({
   id,
-  kind,
-  title,
-  image,
-  avatar,
-  provider,
-  description,
-  status,
+  item,
   selected,
   onFocus,
   onSelect,
 }: {
   id: string;
-  kind: ReferenceKind;
-  title: string;
-  image?: string | null;
-  avatar?: AgentAvatarCode | null;
-  provider?: ExternalProvider | null;
-  description?: string;
-  status?: TaskStatus;
+  item: ReferenceResult;
   selected: boolean;
   onFocus: () => void;
   onSelect: () => void;
 }) {
+  const { kind, title, image, avatar, status, provider } = item;
   const Icon = entityKinds[kind].icon;
   let icon = <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
   if (status) icon = <TaskStatusIcon status={status} />;
@@ -393,15 +356,15 @@ function ReferencePickerOption({
         })
       : undefined;
   if (actor) icon = <ActorAvatar actor={actor} size="xs" />;
-  // The group heading already says "Agents", so only an external assistant gets a tag: its provider.
-  const label = provider ? (
-    <span className="flex flex-wrap items-center gap-x-1.5">
-      {plainReferenceText(title)}
-      <ActorKindTag actor={actor} size="sm" />
-    </span>
-  ) : (
-    plainReferenceText(title)
-  );
+  const label =
+    provider && actor ? (
+      <span className="flex flex-wrap items-center gap-x-1.5">
+        {plainReferenceText(title)}
+        <ActorKindTag actor={actor} size="sm" />
+      </span>
+    ) : (
+      plainReferenceText(title)
+    );
   return (
     <Button
       id={id}
@@ -415,7 +378,7 @@ function ReferencePickerOption({
       onFocus={onFocus}
       onClick={onSelect}
     >
-      <OptionContent icon={icon} title={label} description={description} />
+      <OptionContent icon={icon} title={label} description={optionDescription(item)} />
     </Button>
   );
 }

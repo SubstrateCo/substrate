@@ -46,7 +46,6 @@ test("host and partner file one shared channel into their own sections, and neit
   expect(await placement(partner, channel.id)).toBe(partnerSection.id);
   expect(await host.listSidebarSections()).toEqual([hostSection]);
   expect(await partner.listSidebarSections()).toEqual([partnerSection]);
-  // Neither side can file into, rename or delete the other's section.
   for (const [service, section] of [
     [partner, hostSection],
     [host, partnerSection],
@@ -73,14 +72,12 @@ test("only a person who joined a sidebar conversation can file it, and agents ha
     private: false,
   });
   const section = await bob.createSidebarSection({ name: "Team" });
-  // Bob sees the public channel but has not joined it.
   expect(await rejection(bob.moveToSidebarSection(channel.id, section.id))).toBeInstanceOf(
     AccessDeniedError,
   );
   await bob.joinConversation(channel.id);
   await bob.moveToSidebarSection(channel.id, section.id);
   expect(await placement(bob, channel.id)).toBe(section.id);
-  // Alice's own placement is unaffected by Bob's.
   expect(await placement(alice, channel.id)).toBeNull();
 
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
@@ -124,7 +121,6 @@ test("section names are unique per person regardless of case, and bounded", asyn
   expect(await rejection(alice.createSidebarSection({ name: " clients " }))).toBeInstanceOf(
     ConflictError,
   );
-  // Another person may use the same name.
   await f.messaging("bob").createSidebarSection({ name: "Clients" });
   for (const name of ["   ", "x".repeat(81)])
     expect(await rejection(alice.createSidebarSection({ name }))).toBeInstanceOf(ValidationError);
@@ -152,7 +148,6 @@ test("reordering needs every section exactly once and keeps the new order", asyn
     "A",
     "B",
   ]);
-  // A new section goes last.
   await alice.createSidebarSection({ name: "D" });
   expect((await alice.listSidebarSections()).at(-1)?.name).toBe("D");
 });
@@ -198,20 +193,18 @@ test("a person orders conversations in a section, and each later move writes one
   const [a, b, c, d] = ids as [string, string, string, string];
   await alice.placeInSidebar(d, section.id, null);
   expect(await sectionOrder(alice, section.id)).toEqual(["D", "A", "B", "C"]);
-  // A move gives keys to the unordered rows above its place, so this one writes two rows.
+  const beforeInitialPlacement = await sortKeys();
   await alice.placeInSidebar(c, section.id, a);
+  expect(changedRows(beforeInitialPlacement, await sortKeys())).toBe(2);
   expect(await sectionOrder(alice, section.id)).toEqual(["D", "A", "C", "B"]);
-  // Between two ordered rows, a move writes only the moved row.
   const before = await sortKeys();
   await alice.placeInSidebar(b, section.id, d);
   expect(changedRows(before, await sortKeys())).toBe(1);
   expect(await sectionOrder(alice, section.id)).toEqual(["D", "B", "A", "C"]);
 
-  // Moving to another section clears the place: it goes to the end there, and back here too.
   await alice.moveToSidebarSection(b, null);
   await alice.moveToSidebarSection(b, section.id);
   expect(await sectionOrder(alice, section.id)).toEqual(["D", "A", "C", "B"]);
-  // Filing into the same section again keeps the place.
   await alice.moveToSidebarSection(d, section.id);
   expect((await sectionOrder(alice, section.id))[0]).toBe("D");
 });
@@ -226,14 +219,12 @@ test("a person orders the built-in sections, and a drop can file into a section 
   await bob.joinConversation(sales.id);
   await alice.placeInSidebar(sales.id, null, null);
   expect(await sectionOrder(alice, null)).toEqual(["Sales", "Ops"]);
-  // Bob's order is his own.
   expect(await sectionOrder(bob, null)).toEqual(["Ops", "Sales"]);
 
   const section = await alice.createSidebarSection({ name: "Focus", conversationId: ops.id });
   await alice.placeInSidebar(sales.id, section.id, null);
   expect(await sectionOrder(alice, section.id)).toEqual(["Sales", "Ops"]);
   expect(await sectionOrder(alice, null)).toEqual([]);
-  // Deleting the section sends both back unordered, by creation time.
   await alice.deleteSidebarSection(section.id);
   expect(await sectionOrder(alice, null)).toEqual(["Ops", "Sales"]);
 });
@@ -252,7 +243,6 @@ test("a person places only conversations they joined, in their own sections, aft
     AccessDeniedError,
   );
   const section = await alice.createSidebarSection({ name: "Focus" });
-  // The row to follow is in the built-in sections, not in Focus.
   expect(await rejection(alice.placeInSidebar(open.id, section.id, other.id))).toBeInstanceOf(
     ValidationError,
   );
@@ -266,7 +256,6 @@ test("a sidebar change refreshes only the person's own devices", async () => {
       name: "Mine",
     }),
   );
-  // The sidebar scope refreshes only the person's list and sections.
   expect(hints).toEqual([
     { audience: realtimeKeys.actor(f.orgA, f.alice), domain: "messaging", scope: "sidebar" },
   ]);

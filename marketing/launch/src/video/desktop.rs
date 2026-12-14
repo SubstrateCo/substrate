@@ -29,14 +29,21 @@ pub fn term(p: (f32, f32)) -> (f32, f32) {
 pub fn wallpaper<'a>() -> Svgr<'a> {
     fframes::svgr!(<g>
         <defs>
-            <radialGradient id="desk-glow" cx="0.3" cy="0.2" r="0.9">
-                <stop offset="0" stop-color="#1b2230" />
-                <stop offset="0.55" stop-color="#0e1117" />
-                <stop offset="1" stop-color="#07080a" />
+            <radialGradient id="desk-glow" cx="0.12" cy="0.05" r="1.12">
+                <stop offset="0" stop-color="#485e99" />
+                <stop offset="0.48" stop-color="#192340" />
+                <stop offset="0.83" stop-color="#0c1327" />
+                <stop offset="1" stop-color="#273563" />
             </radialGradient>
         </defs>
         <rect x="-1920" y="-1080" width="5760" height="3240" fill="#07080a" />
-        <rect x="0" y="0" width="1920" height="1080" fill="url(#desk-glow)" />
+        <rect x="-90" y="-90" width="2100" height="1260" fill="url(#desk-glow)" />
+        <g fill="none" stroke="#98bdff" stroke-opacity="0.16" stroke-width="2">
+            <circle cx="1530" cy="1180" r="1020" />
+            <circle cx="1530" cy="1180" r="1040" />
+            <circle cx="1530" cy="1180" r="1080" />
+            <circle cx="1530" cy="1180" r="1140" />
+        </g>
     </g>)
 }
 
@@ -64,7 +71,9 @@ pub fn new_tab_page<'a>() -> Svgr<'a> {
     fframes::svgr!(<g>
         <rect width={kit::PAGE_W} height={kit::PAGE_H} fill="#17181a" />
         <rect x="300" y="190" width="400" height="36" rx="18" fill="#232528" />
-        <rect x="320" y="205" width="150" height="6" rx="3" fill="#3a3d41" />
+        <circle cx="321" cy="207" r="5" stroke="#acb6c7" stroke-width="1.5" fill="none" />
+        <path d="M325 211 l4 4" stroke="#acb6c7" stroke-width="1.5" />
+        <text x="340" y="212" font-family={SANS} font-size="12" fill="#acb6c7">"Search or enter an address"</text>
     </g>)
 }
 
@@ -76,8 +85,6 @@ pub enum ToastKind {
     /// An email. `bad` news is red, good news is green.
     MailBad,
     MailGood,
-    /// A calendar reminder.
-    Reminder,
 }
 
 /// One system notification, drawn in screen space at the top right.
@@ -100,16 +107,15 @@ const TOAST_TOP: f32 = 104.0;
 pub fn toasts<'a>(ctx: &FFramesContext<'a, '_>, toasts: &[Toast]) -> Svgr<'a> {
     let items: Vec<Svgr> = toasts
         .iter()
-        .filter(|toast| toast.show > 0.001)
+        .filter(|toast| toast.show > 0.001 && toast.slot < 7.0)
         .map(|toast| {
-            let (w, h) = (540.0, 108.0);
-            let x = 1920.0 - 28.0 - w + (1.0 - toast.show) * (w + 60.0);
+            let (w, h) = (620.0, 108.0);
+            let x = 1920.0 - 28.0 - w + (1.0 - toast.show) * 20.0;
             let y = TOAST_TOP + toast.slot * (h + 14.0);
             let (app, accent) = match toast.kind {
-                ToastKind::Chat => ("Slack", "#8b8e93"),
+                ToastKind::Chat => ("Slack", "#d7b6fb"),
                 ToastKind::MailBad => ("Mail", "#ff6467"),
                 ToastKind::MailGood => ("Mail", "#5bc99e"),
-                ToastKind::Reminder => ("Calendar", "#f3b94c"),
             };
             let mut text = toast.text.clone();
             while text.chars().count() > 4 && kit::tw(ctx, &text, 24.0, REGULAR) > w - 128.0 {
@@ -121,15 +127,17 @@ pub fn toasts<'a>(ctx: &FFramesContext<'a, '_>, toasts: &[Toast]) -> Svgr<'a> {
             let icon = match toast.who {
                 Some(who) => kit::avatar(ctx, &who, 22.0, 24.0, 60.0, 14.0),
                 None => fframes::svgr!(<g>
-                    <rect x="22" y="24" width="60" height="60" rx="14" fill={accent} fill-opacity="0.18" />
-                    <rect x="38" y="42" width="28" height="26" rx="5" fill="none" stroke={accent} stroke-width="3" />
-                    <path d="M38 51 h28 M45 37 v8 M59 37 v8" stroke={accent} stroke-width="3" stroke-linecap="round" fill="none" />
+                    <rect x="22" y="24" width="60" height="60" rx="16" fill={accent} fill-opacity="0.14" />
+                    <rect x="36" y="42" width="32" height="24" rx="5" fill="none" stroke={accent} stroke-width="2.5" />
+                    <path d="M37 45 L52 56 L67 45" stroke={accent} stroke-width="2.5" fill="none" />
                 </g>),
             };
             let strong = toast.kind != ToastKind::Chat;
-            fframes::svgr!(<g transform={format!("translate({x} {y})")} opacity={toast.show.min(1.0)}>
+            let opacity = toast.show * (1.0 - kit::smooth(toast.slot, 6.0, 7.0));
+            fframes::svgr!(<g transform={format!("translate({x} {y})")} opacity={opacity}>
                 <rect x="-4" y="6" width={w + 8.0} height={h} rx="24" fill="#000000" fill-opacity="0.35" />
-                <rect x="0" y="0" width={w} height={h} rx="22" fill="#26282c" stroke={if strong { accent } else { "#ffffff" }} stroke-opacity={if strong { 0.75 } else { 0.14 }} stroke-width={if strong { 2.5 } else { 1.5 }} />
+                <rect x="0" y="0" width={w} height={h} rx="22" fill="#182033" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1.5" />
+                {strong.then(|| fframes::svgr!(<rect x="1" y="32" width="4" height="44" rx="2" fill={accent} />))}
                 {icon}
                 <text x="100" y="46" font-family={SANS} font-weight={SEMIBOLD} font-size="25" fill="#f2f3f4">{toast.title.clone()}</text>
                 <text x={w - 24.0} y="44" text-anchor="end" font-family={SANS} font-weight={MEDIUM} font-size="19" fill={accent}>{app}</text>
@@ -180,14 +188,19 @@ pub fn hud<'a>(ctx: &FFramesContext<'a, '_>, minutes: f32, mode: Mode, show: f32
     let marker = if mode == Mode::Rewind {
         fframes::svgr!(<path d={format!("M{} 60 l13 -9 v18 Z M{} 60 l13 -9 v18 Z", x + 20.0, x + 36.0)} fill={dot} />)
     } else {
-        fframes::svgr!(<circle cx={x + 34.0} cy="60" r="8" fill={dot} />)
+        fframes::svgr!(<g transform={format!("translate({} 60)", x + 34.0)} stroke={dot} stroke-linecap="round" stroke-width="2.5" fill="none">
+            <circle r="14" />
+            <path d="M0 0 V-7" transform={format!("rotate({})", minutes * 0.5)} />
+            <path d="M0 0 V-10" transform={format!("rotate({})", minutes * 6.0)} />
+        </g>)
     };
-    let name_x = x + 62.0 + clock_w + 26.0;
-    fframes::svgr!(<g opacity={show}>
-        <rect x={x} y="32" width={pill_w} height="56" rx="28" fill="#17181a" fill-opacity="0.94" stroke={dot} stroke-opacity="0.5" stroke-width="1.5" />
+    let name_x = 1920.0 - 28.0 - kit::tw(ctx, name, 26.0, MEDIUM) - 36.0;
+    let offset = if mode == Mode::Substrate { -28.0 } else { 0.0 };
+    fframes::svgr!(<g opacity={show} transform={format!("translate(0 {offset})")}>
+        <rect x={x} y="32" width={pill_w} height="56" rx="28" fill="#0c1426" stroke="#a4bce5" stroke-opacity="0.35" stroke-width="1.5" />
         {marker}
         <text x={x + 62.0 + clock_w / 2.0} y="71" text-anchor="middle" font-family={SANS} font-weight={SEMIBOLD} font-size="30" fill="#f2f3f4">{clock}</text>
-        <g opacity={((label - 0.5) * 2.0).clamp(0.0, 1.0)}>
+        <g opacity={kit::smooth(label, 0.94, 1.0)}>
             <rect x={name_x - 14.0} y="46" width="1.5" height="28" fill="#ffffff" fill-opacity="0.2" />
             <text x={name_x} y="69" font-family={SANS} font-weight={MEDIUM} font-size="26" fill="#c9cbce">{name}</text>
         </g>
@@ -258,14 +271,20 @@ pub fn vignette<'a>(stress: f32, pulse: f32) -> Svgr<'a> {
     </g>)
 }
 
-/// Camera transform: the desktop point `center` goes to the middle of the screen at `zoom`.
-/// The view never leaves the desktop.
-pub fn camera(center: (f32, f32), zoom: f32, shake: (f32, f32)) -> String {
-    let zoom = zoom.max(1.0);
-    let half = (960.0 / zoom, 540.0 / zoom);
-    let cx = center.0.clamp(half.0, 1920.0 - half.0);
-    let cy = center.1.clamp(half.1, 1080.0 - half.1);
-    format!("translate({} {}) scale({zoom})", 960.0 - cx * zoom + shake.0, 540.0 - cy * zoom + shake.1)
+/// Reserve the full window stack, even during a switch. Use the remaining
+/// space for a small tracking move instead of chasing the pointer.
+pub fn camera(center: (f32, f32), zoom: f32) -> String {
+    let width = TERMINAL.0 - BROWSER.0 + S * kit::WIN_W;
+    let height = TERMINAL.1 - BROWSER.1 + S * kit::WIN_H;
+    let scale = 1.0 + (zoom - 1.0) * 0.075;
+    let axis = |screen: f32, start: f32, extent: f32, target: f32| {
+        let slack = (screen - extent * scale) * 0.5;
+        let bias = (target / screen * 2.0 - 1.0).clamp(-1.0, 1.0);
+        slack - start * scale - bias * (slack - 28.0)
+    };
+    let x = axis(1920.0, BROWSER.0, width, center.0);
+    let y = axis(1080.0, BROWSER.1, height, center.1);
+    format!("translate({x} {y}) scale({scale})")
 }
 
 pub fn cursor<'a>(x: f32, y: f32, kind: CursorKind, press: f32) -> Svgr<'a> {

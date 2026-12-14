@@ -19,6 +19,7 @@ import { commit, effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member, organization } from "../../../core/organizations/schema";
 import { AccessDeniedError } from "../../../errors";
+import { endSignalUrl } from "../receiving/receiving";
 import { endEventSubscriptions } from "../wake/subscriptions";
 import {
   authenticateLiveExternalAssistant,
@@ -302,7 +303,7 @@ export function disconnectExternalOAuth(
       .returning({ id: externalAssistants.userAgentId });
     if (!row) throw new AccessDeniedError();
     await endExternalOAuthGrants(tx, input.userId, row.id);
-    // The client's event subscriptions were made with the connection that ends here.
+    await endSignalUrl(tx, row.id, "credential_replaced");
     await endEventSubscriptions(tx, row.id, "revoked");
     changed(tx, input.userId);
     return null;

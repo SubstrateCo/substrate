@@ -87,6 +87,64 @@ test("a new-message hint reads only the messages after the loaded page", async (
   }
 });
 
+test("inactive patch budget: an append waiting on an earlier read does not start I/O after unmount", async () => {
+  const client = new QueryClient();
+  const options = messagesQueryOptions("org", "conversation");
+  const first = Promise.withResolvers<Message[]>();
+  const reads = { append: 0, full: 0 };
+  const fresh = [row("a"), row("b"), row("c")];
+  const observer = new QueryObserver(client, {
+    ...options,
+    initialData: [row("a")],
+    staleTime: Infinity,
+    queryFn: async () => {
+      reads.full++;
+      return fresh;
+    },
+  });
+  const stop = observer.subscribe(() => {});
+  const cache = testRealtimeCache(client, {
+    batchMs: 5,
+    loadMessages: async () => {
+      reads.append++;
+      return first.promise;
+    },
+  });
+  const hint = (messageId: string) =>
+    cache.receive({
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "org",
+      domain: "messaging",
+      conversationId: "conversation",
+      scope: "messages",
+      messageId,
+      threadId: null,
+    });
+  let revisitStop: (() => void) | undefined;
+  try {
+    await hint("b");
+    await hint("c");
+    expect(reads).toEqual({ append: 1, full: 0 });
+    stop();
+    first.resolve([row("b")]);
+    await advanceTimersAsync(25);
+    expect(reads).toEqual({ append: 1, full: 0 });
+    expect(client.getQueryState(options.queryKey)?.isInvalidated).toBe(true);
+    revisitStop = observer.subscribe(() => {});
+    await advanceTimersAsync(1);
+    expect(reads).toEqual({ append: 1, full: 1 });
+    expect(observer.getCurrentResult().data).toEqual(fresh);
+  } finally {
+    first.resolve([]);
+    revisitStop?.();
+    stop();
+    cache.dispose();
+    client.clear();
+  }
+});
+
 test("a message appended from its hint needs no context request until a context hint names it", async () => {
   const stored = [row("a"), row("b")];
   const f = fixture({ stored });
@@ -109,7 +167,6 @@ test("a message appended from its hint needs no context request until a context 
     await page(["a", "b"]);
     stored.push(row("c"), row("d"));
     await f.hint("c");
-    // Someone links a task to d before this page shows it.
     await f.cache.receive({
       version: 1,
       type: "change",
@@ -175,7 +232,6 @@ for (const threadId of [undefined, "existing-thread"]) {
         ...stored[0]!,
         meeting: { ...meeting, endedAt: "2026-12-03T10:05:00Z", participantCount: 0 },
       };
-      // Append hints deliberately ignore known IDs; lifecycle changes must use edit hints.
       await f.hint("call-message");
       await advanceTimersAsync(10);
       expect(f.observer.getCurrentResult().data?.[0]?.meeting?.endedAt).toBeNull();
@@ -260,7 +316,8 @@ function replyFixture(rootCounts: number[]) {
     batchMs: 5,
     loadSummary: async (_organizationId, _conversationId, messageId) => {
       targetReads.push(messageId);
-      return { reactions: [], replyCount: rootCounts.shift() ?? 0 };
+      const replyCount = rootCounts.shift() ?? 0;
+      return { reactions: [], replyCount, hasLiveReplies: replyCount > 0 };
     },
   });
   const reply = (threadId: string) =>
@@ -350,7 +407,7 @@ function reactionFixture(responses: (() => Promise<Reactions>)[]) {
     batchMs: 5,
     loadSummary: async (_organizationId, _conversationId, messageId) => {
       targetReads.push(messageId);
-      return { reactions: await responses.shift()!(), replyCount: 0 };
+      return { reactions: await responses.shift()!(), replyCount: 0, hasLiveReplies: false };
     },
   });
   const react = () =>

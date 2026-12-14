@@ -1,4 +1,9 @@
-import type { HarnessPlan, ToolProgress, Usage } from "../../harness-runtime/runtime.ts";
+import type {
+  HarnessEventBody,
+  HarnessPlan,
+  ToolProgress,
+  Usage,
+} from "../../harness-runtime/runtime.ts";
 import type { EntityType } from "../../records/registry.ts";
 import type { HostItem } from "../control/items.ts";
 import type { turnSourceMessageSchema } from "../control/turns.ts";
@@ -17,6 +22,7 @@ export type AgentSessionResetReason = (typeof agentSessionResetReasons)[number];
 
 export const inboxSources = [
   "owner_message",
+  "agent_message",
   "answer",
   "approval_result",
   "routine",
@@ -59,6 +65,7 @@ export const inboxStatuses = [
 export type InboxStatus = (typeof inboxStatuses)[number];
 
 export type InboxSourceRef = HostItem["sourceRef"];
+export type RequestInboxSource = Extract<InboxSourceRef, { requestId: string }>["source"];
 
 export const turnStatuses = [
   "assigned",
@@ -72,6 +79,8 @@ export const turnStatuses = [
   "failed",
 ] as const;
 export type TurnStatus = (typeof turnStatuses)[number];
+export const turnProgressStates = ["running", "waiting"] as const satisfies readonly TurnStatus[];
+export type TurnProgressState = (typeof turnProgressStates)[number];
 export const liveTurnStatuses: readonly TurnStatus[] = [
   "assigned",
   "running",
@@ -122,7 +131,7 @@ export interface TurnEventData {
   activity: { text: string };
   /** hostTool: the call is one Substrate tool call, which the server can replay. */
   tool_started: { itemType: string; title: string; hostTool?: boolean };
-  tool_completed: { status: "completed" | "failed" | "cancelled" };
+  tool_completed: { status: Extract<HarnessEventBody, { type: "item.completed" }>["status"] };
   tool_updated: {
     title: string;
     itemType: string;

@@ -5,20 +5,21 @@ import type { CommittedPublisher } from "../../shared/committed";
 import { createAuthPublisher } from "../realtime/publisher";
 import { createAuth } from "../server";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 
 const f = setupDatabase();
 
 test("an unsupported Google grant cannot create or overwrite a server account, even alongside calendar access", async () => {
   const publish: CommittedPublisher = async (c) => c.result;
-  const noMail = async () => {
-    throw new Error("Unexpected email");
-  };
+  const noMail = () => Effect.die(new Error("Unexpected email"));
   const auth = createAuth({
+    rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,
     mail: {
       resetPassword: noMail,
+      passwordChanged: noMail,
       verifyEmail: noMail,
       organizationInvitation: noMail,
       sharingInvitation: noMail,
@@ -26,7 +27,6 @@ test("an unsupported Google grant cannot create or overwrite a server account, e
     publish,
     realtime: createAuthPublisher(f.db, publish),
     calendarSync: { trigger: () => {} },
-    checkEmailDomain: () => {},
     organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
   });
   const { internalAdapter: accounts } = await auth.$context;

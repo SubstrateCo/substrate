@@ -1,5 +1,5 @@
 import type { LocalToolProxy } from "@substrate/contracts/agent-tools/mcp";
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type {
   HarnessErrorCode,
   HarnessMcpServer,
@@ -8,7 +8,7 @@ import type {
   HarnessKind,
   SkillPackages,
 } from "@substrate/contracts/harness-runtime";
-import type { HarnessAuthChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
+import type { HarnessChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
@@ -41,7 +41,9 @@ export const catalogAgent: AgentConfiguration = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 };
@@ -81,7 +83,9 @@ export function fixture(
   let catalogFails = false;
   let localTools: LocalToolProxy | undefined;
   let authChanged: ((harness: HarnessKind) => void) | undefined;
-  const authChanges: HarnessAuthChange[] = [];
+  let statusChanged: ((harness: HarnessKind) => void) | undefined;
+  const authChanges: HarnessChange[] = [];
+  const statusChanges: HarnessChange[] = [];
   const skillsChanges: HarnessSkillsChange[] = [];
   const connection = {
     backend: "https://api.example.com",
@@ -111,10 +115,10 @@ export function fixture(
         success: true,
         data: {
           agents,
-          organizations: [...new Set(agents.map((agent) => agent.organizationId))].map((id) => ({
-            id,
-            name: `Workspace ${id}`,
-          })),
+          organizations: [
+            { id: "org-1", name: "Acme" },
+            { id: "org-2", name: "Other workspace" },
+          ],
           runSettings: agents.map((agent) => ({
             agentId: agent.id,
             homeDevice: {
@@ -122,8 +126,9 @@ export function fixture(
               name: "Desktop",
               online: true,
               current: !options.homedElsewhere?.includes(agent.id),
+              backgroundPaused: false,
             },
-            triggers: [],
+            proactiveEnabled: true,
           })),
           serverUrl: "https://api.example.test",
         },
@@ -136,7 +141,9 @@ export function fixture(
   const controller = createHarnessController({
     ...connection,
     authority,
+    onResult: () => {},
     onAuthChange: (change) => authChanges.push(change),
+    onStatusChange: (change) => statusChanges.push(change),
     onSkillsChange: (change) => skillsChanges.push(change),
     accountsDirectory: options.accountsDirectory ?? "accounts",
     workspaces: {
@@ -154,8 +161,9 @@ export function fixture(
       forAgent: async (organizationId, agentId) =>
         mcpServers.get(`${organizationId}/${agentId}`) ?? [],
     },
-    createWorker: (directory, _proxy, local, onAuthChange) => {
+    createWorker: (directory, _proxy, local, onAuthChange, onStatusChange) => {
       authChanged = onAuthChange;
+      statusChanged = onStatusChange;
       directories.push(directory);
       localTools = local;
       return {
@@ -189,6 +197,8 @@ export function fixture(
               status: "running",
               output: "> claude update\n",
               cursor: 16,
+              hasMore: false,
+              outputTruncated: false,
               command: "C:\\bin\\claude.exe",
               ...options.installState,
             };
@@ -235,8 +245,10 @@ export function fixture(
     workspaces,
     directories,
     authChanges,
+    statusChanges,
     skillsChanges,
     authChanged: (harness: HarnessKind) => authChanged?.(harness),
+    statusChanged: (harness: HarnessKind) => statusChanged?.(harness),
     setSession: (value: typeof session) => {
       session = value;
       authority.invalidate();

@@ -5,6 +5,7 @@ import {
   POLICY_ROTATE_BELOW,
   POLICY_VERSION,
   policyChangesSince,
+  type TurnContext,
 } from "@substrate/contracts/agent-tools";
 import {
   agentActivityMaxLength,
@@ -16,7 +17,6 @@ import {
 } from "@substrate/contracts/agent-work";
 import { interruptionNote, type HostTurn } from "@substrate/contracts/agent-work/control";
 import {
-  harnessCodesWithClassification,
   type HarnessCommand,
   type HarnessEvent,
   type HarnessFolder,
@@ -25,6 +25,8 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import type { CatalogAgent, HostFinish, HostProgress } from "../ports.ts";
+import { availableLocalTools } from "../tools/available-local-tools.ts";
+import { ownerInputSources } from "../tools/memory-sources.ts";
 import {
   envelopeItem,
   handoffChange,
@@ -36,44 +38,23 @@ import {
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
-import { memoryChanges, scopedMemory } from "./memory/memory.ts";
-import { reflectInput } from "./memory/reflection.ts";
+import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures.ts";
+import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
+import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
+import { prepareReflection } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
+import { runtimeCall, type RuntimeTask, type RuntimeWork, RuntimeWorkError } from "./work.ts";
+import { Deferred, Effect, Result } from "effect";
 import { createHash } from "node:crypto";
-import { z } from "zod";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-const transientHarnessCodes = harnessCodesWithClassification("transient");
-const outageBackoffMs = 5_000;
-const outageBackoffMaxMs = 5 * 60_000;
 const unknownFailureRetries = 6;
 const unknownFailureWindowMs = 30 * 60_000;
 const reportDelayMs = 2_000;
 const stopTimeoutMs = 20_000;
-const releasedCodes = new Set(["CONFLICT", "NOT_FOUND", "FORBIDDEN"]);
-
-const codedError = z.object({ code: z.string() });
-
-export function errorCode(cause: unknown) {
-  return codedError.safeParse(cause).data?.code;
-}
-
-/**
- * A known outage: the harness, the worker or the network is gone for now. fetch rejects with
- * a TypeError when the network fails; the controller uses a code when it cannot verify the
- * session.
- */
-function outage(cause: unknown) {
-  const code = errorCode(cause);
-  if (code !== undefined) return code === "CLIENT_INCOMPATIBLE" || transientHarnessCodes.has(code);
-  return cause instanceof TypeError;
-}
-
-function transient(cause: unknown) {
-  return errorCode(cause) === undefined || outage(cause);
-}
+const replyRecoveryMs = 10 * 60_000;
 
 function endedStatus(interruption: TurnInterruption | null) {
   return interruption === "stop" ? "cancelled" : "interrupted";
@@ -108,6 +89,8 @@ export function createTurnExecutor(
     requests: RequestBridge;
     /** How many host cycles have read the live turns so far. */
     cycles: () => number;
+    work: RuntimeWork;
+    schedule: (task: Effect.Effect<void>) => () => void;
   },
 ) {
   const live = new Map<string, LiveTurn>();
@@ -125,25 +108,27 @@ export function createTurnExecutor(
   let synchronized = false;
   const org = context.organizationId;
 
-  const append = (turn: Pick<TurnRef, "turnId" | "attempt">, events: NewTurnEvent[]) =>
-    context.store.events.append(org, turn, events, context.now());
+  const append = (turn: TurnContext, events: NewTurnEvent[]) =>
+    runtimeCall(() => context.store.events.append(org, turn, events, context.now()));
 
-  async function closeNative(sessionId: string) {
-    await context.harness
-      .execute({ type: "close", organizationId: org, sessionId })
-      .catch(() => {});
-  }
+  const closeNative = (sessionId: string) =>
+    runtimeCall(() =>
+      context.harness.execute({ type: "close", organizationId: org, sessionId }),
+    ).pipe(Effect.ignore);
 
-  async function progress(state: Pick<TurnRef, "turnId" | "attempt">, input: HostProgress) {
-    try {
-      const status = await context.host.progress(org, state.turnId, input);
-      if (status === "stopping") context.changed({});
-    } catch (error) {
-      if (!transient(error)) context.changed({});
+  const progress = Effect.fnUntraced(function* (state: TurnContext, input: HostProgress) {
+    const status = yield* Effect.result(
+      runtimeCall(() => context.host.progress(org, state.turnId, input)),
+    );
+    if (Result.isSuccess(status)) {
+      if (status.success === "stopping") context.changed({});
+    } else {
+      const failure = classifyFailure(status.failure);
+      if (failure.kind === "definitive" || failure.kind === "released") context.changed({});
     }
-  }
+  });
 
-  async function flush(state: LiveTurn) {
+  const flush = Effect.fnUntraced(function* (state: LiveTurn) {
     const pending = reports.get(state.turnId);
     if (!pending) return;
     reports.delete(state.turnId);
@@ -151,8 +136,8 @@ export function createTurnExecutor(
     const input: HostProgress = { attempt: state.attempt, consumedItemIds: [...pending.consumed] };
     if (pending.activity !== undefined) input.activity = pending.activity;
     if (pending.usage) input.usage = pending.usage;
-    await progress(state, input);
-  }
+    yield* progress(state, input);
+  });
 
   function report(
     state: LiveTurn,
@@ -163,7 +148,7 @@ export function createTurnExecutor(
       const created: PendingReport = { cancel: () => {}, consumed: new Set() };
       created.cancel = context.later(() => {
         if (reports.get(state.turnId) === created && live.get(state.turnId) === state)
-          void flush(state);
+          return flush(state);
       }, reportDelayMs);
       reports.set(state.turnId, created);
       pending = created;
@@ -173,57 +158,81 @@ export function createTurnExecutor(
     if (fields.consumed) pending.consumed.add(fields.consumed);
   }
 
-  async function reportEnd(turn: Pick<TurnRef, "turnId" | "attempt">, input: HostFinish) {
-    try {
-      const result = await context.host.finish(org, turn.turnId, input);
+  const reportEnd = Effect.fn("agentHost.reportEnd")(function* (
+    turn: TurnContext,
+    input: HostFinish,
+  ) {
+    const result = yield* Effect.result(
+      runtimeCall(() => context.host.finish(org, turn.turnId, input)),
+    );
+    if (Result.isSuccess(result)) {
       unreported.delete(turn.turnId);
-      return result;
-    } catch (error) {
-      if (transient(error)) unreported.set(turn.turnId, { attempt: turn.attempt, input });
+      return result.success;
+    } else {
+      const failure = classifyFailure(result.failure);
+      if (failure.kind === "outage" || failure.kind === "transient")
+        unreported.set(turn.turnId, { attempt: turn.attempt, input });
       else unreported.delete(turn.turnId);
       context.log("Could not report the end of an agent turn.");
       return null;
     }
-  }
+  });
 
-  async function recordUnstartedKeeperEnd(turn: TurnRef, status: HostFinish["status"]) {
+  const recordUnstartedKeeperEnd = Effect.fnUntraced(function* (
+    turn: TurnRef,
+    status: HostFinish["status"],
+  ) {
     if (!keeperTurns.has(turn.turnId)) return;
-    const runs = await context.store.turnRuns.forTurn(org, turn.turnId);
-    if (!runs.some((run) => run.attempt === turn.attempt))
-      await context.store.turnRuns.begin(
-        org,
-        {
-          turnId: turn.turnId,
-          attempt: turn.attempt,
-          sessionId: turn.sessionId,
-          userAgentId: turn.userAgentId,
-          epoch: (await context.store.nativeSessions.get(org, turn.sessionId))?.epoch ?? 0,
-          envelope: renderEnvelope({
-            time: new Date(context.now()).toISOString(),
-            session: "memory",
-            kind: "unattended",
-            attempt: turn.attempt,
-            changes: [],
-            items: [],
-            resume: null,
-          }),
-          prefixHash: sha256(""),
-        },
-        context.now(),
+    const runs = yield* runtimeCall(() => context.store.turnRuns.forTurn(org, turn.turnId));
+    if (!runs.some((run) => run.attempt === turn.attempt)) {
+      const native = yield* runtimeCall(() =>
+        context.store.nativeSessions.get(org, turn.sessionId),
       );
-    await append(turn, [{ kind: "turn_finished", data: { status, outcome: null } }]);
-  }
+      yield* runtimeCall(() =>
+        context.store.turnRuns.begin(
+          org,
+          {
+            turnId: turn.turnId,
+            attempt: turn.attempt,
+            sessionId: turn.sessionId,
+            userAgentId: turn.userAgentId,
+            epoch: native?.epoch ?? 0,
+            envelope: renderEnvelope({
+              time: new Date(context.now()).toISOString(),
+              session: "memory",
+              kind: "unattended",
+              attempt: turn.attempt,
+              changes: [],
+              items: [],
+              resume: null,
+            }),
+            prefixHash: sha256(""),
+          },
+          context.now(),
+        ),
+      );
+    }
+    yield* append(turn, [{ kind: "turn_finished", data: { status, outcome: null } }]);
+  });
 
-  async function needsAttention(turn: TurnRef, reason: TurnAttentionReason, error: string) {
+  const needsAttention = Effect.fn("agentHost.needsAttention")(function* (
+    turn: TurnRef,
+    reason: TurnAttentionReason,
+    error: string,
+  ) {
+    const state = live.get(turn.turnId);
+    if (state) Deferred.doneUnsafe(state.ended, Effect.void);
     live.delete(turn.turnId);
-    await deps.requests.closeTurn(turn.turnId);
+    yield* deps.requests.closeTurn(turn.turnId);
     if (turn.handoff || keeperTurns.has(turn.turnId)) {
-      await closeNative(turn.sessionId);
-      await reportEnd(turn, { attempt: turn.attempt, status: "failed", error });
-      await recordUnstartedKeeperEnd(turn, "failed");
-      await context.store.nativeSessions.rotate(org, turn.sessionId, context.now());
+      yield* closeNative(turn.sessionId);
+      yield* reportEnd(turn, { attempt: turn.attempt, status: "failed", error });
+      yield* recordUnstartedKeeperEnd(turn, "failed");
+      yield* runtimeCall(() =>
+        context.store.nativeSessions.rotate(org, turn.sessionId, context.now()),
+      );
     } else
-      await reportEnd(turn, {
+      yield* reportEnd(turn, {
         attempt: turn.attempt,
         status: "needs_attention",
         attentionReason: reason,
@@ -231,51 +240,52 @@ export function createTurnExecutor(
       });
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
     keeperTurns.delete(turn.turnId);
-  }
+  });
 
-  async function endUnstarted(turn: TurnRef, interruption: TurnInterruption) {
+  const endUnstarted = Effect.fnUntraced(function* (turn: TurnRef, interruption: TurnInterruption) {
     stopRequests.delete(turn.turnId);
-    await reportEnd(turn, {
+    yield* reportEnd(turn, {
       attempt: turn.attempt,
       status: endedStatus(interruption),
       interruption,
     });
-    await recordUnstartedKeeperEnd(turn, endedStatus(interruption));
+    yield* recordUnstartedKeeperEnd(turn, endedStatus(interruption));
     keeperTurns.delete(turn.turnId);
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
-  }
+  });
 
-  async function retryLater(turn: TurnRef, cause: unknown) {
+  const retryLater = Effect.fn("agentHost.retryLater")(function* (turn: TurnRef, cause: unknown) {
     const state = live.get(turn.turnId);
-    if (state) return lostNative(state, { close: true });
+    if (state) return yield* lostNative(state, { close: true });
     synchronized = false;
+    const failure = classifyFailure(cause);
     const now = context.now();
     const previous = backoff.get(turn.sessionId);
     const failures = { attempts: (previous?.attempts ?? 0) + 1, since: previous?.since ?? now };
     backoff.set(turn.sessionId, failures);
     if (
-      !outage(cause) &&
+      failure.kind !== "outage" &&
       (failures.attempts > unknownFailureRetries || now - failures.since >= unknownFailureWindowMs)
     ) {
       backoff.delete(turn.sessionId);
-      return needsAttention(turn, "failed", "The agent's work could not start. Try again.");
+      return yield* needsAttention(turn, "failed", "The agent's work could not start. Try again.");
     }
-    const delay = Math.min(outageBackoffMs * 2 ** (failures.attempts - 1), outageBackoffMaxMs);
-    const result = await context.host
-      .retryLater(org, turn.turnId, { attempt: turn.attempt, delayMs: delay })
-      .catch(() => "kept" as const);
+    const retryAfterSeconds =
+      failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0;
+    const delay = yield* retryDelayMs(failures.attempts, retryAfterSeconds);
+    const result = yield* runtimeCall(() =>
+      context.host.retryLater(org, turn.turnId, { attempt: turn.attempt, delayMs: delay }),
+    ).pipe(Effect.catch(() => Effect.succeed("kept" as const)));
     if (result === "kept") waitUntil.set(turn.turnId, now + delay);
     context.log("Agent work waits for Substrate or the harness to be reachable.");
     context.later(() => context.changed({}), delay);
     context.changed({ userAgentId: turn.userAgentId });
-  }
+  });
 
-  async function resumeNote(turnId: string, previousAttempt: number): Promise<EnvelopeResumeNote> {
-    const events = await context.store.events.ofKinds(org, turnId, [
-      "tool_started",
-      "tool_completed",
-      "output",
-    ]);
+  const resumeNote = Effect.fnUntraced(function* (turnId: string, previousAttempt: number) {
+    const events = yield* runtimeCall(() =>
+      context.store.events.ofKinds(org, turnId, ["tool_started", "tool_completed", "output"]),
+    );
     const titles = new Map<string, string>();
     const open = new Set<string>();
     const completed: string[] = [];
@@ -298,43 +308,50 @@ export function createTurnExecutor(
       unfinishedTools: [...open].map((itemId) => titles.get(itemId) ?? itemId),
       outputs,
     };
-  }
+  });
 
-  async function prefix(
+  const prefix = Effect.fnUntraced(function* (
     native: NativeSessionRow,
     agent: CatalogAgent,
     handoff: boolean,
-    main: boolean,
-    profileAndNotes: () => Promise<MemoryEntry[]>,
+    isolated: boolean,
+    profileAndNotes: RuntimeTask<MemoryEntry[]>,
   ) {
     // A session keeps its prefix bytes across policy versions that do not rotate it.
-    if (native.prefix && (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW))
+    if (
+      !isolated &&
+      native.prefix &&
+      (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW)
+    )
       return {
         value: native.prefix,
         policyVersion: native.policyVersion ?? POLICY_VERSION,
         workspace: native.workspace,
       };
-    const enabledApps = await context.enabledApps?.();
+    const enabledApps = context.enabledApps
+      ? yield* runtimeCall(() => context.enabledApps!())
+      : undefined;
     const value = managedPrefix({
       agentName: agent.name,
       agentId: native.userAgentId,
       organizationId: org,
       enabledApps: enabledApps && agentApps(enabledApps, agent),
-      profileEntries: main
-        ? (await profileAndNotes()).filter((entry) => entry.scope.kind === "profile")
-        : [],
+      profileEntries: (yield* profileAndNotes).filter((entry) => entry.scope.kind === "profile"),
     });
+    if (isolated) return { value, policyVersion: POLICY_VERSION, workspace: null };
     const workspace = native.prefix
       ? native.workspace
-      : await context.store.workspaces.get(org, native.userAgentId);
-    await context.store.nativeSessions.setPrefix(
-      org,
-      native.sessionId,
-      { prefix: value, policyVersion: POLICY_VERSION, workspace },
-      context.now(),
+      : yield* runtimeCall(() => context.store.workspaces.get(org, native.userAgentId));
+    yield* runtimeCall(() =>
+      context.store.nativeSessions.setPrefix(
+        org,
+        native.sessionId,
+        { prefix: value, policyVersion: POLICY_VERSION, workspace },
+        context.now(),
+      ),
     );
     return { value, policyVersion: POLICY_VERSION, workspace };
-  }
+  });
 
   /** The policy version whose updates an open session reads in this turn, or null for none. */
   function unreadPolicy(native: NativeSessionRow, handoff: boolean) {
@@ -348,31 +365,49 @@ export function createTurnExecutor(
     return reads ? version : null;
   }
 
-  async function changes(native: NativeSessionRow, handoffTurn: boolean) {
+  const changes = Effect.fnUntraced(function* (native: NativeSessionRow, handoffTurn: boolean) {
     const unread = unreadPolicy(native, handoffTurn);
     const policy = unread === null ? [] : policyChangesSince(unread);
     if (native.epoch === 0 || native.epochTurns > 0) return policy;
-    const handoff = await context.store.handoffs.get(org, native.sessionId, native.epoch - 1);
+    const handoff = yield* runtimeCall(() =>
+      context.store.handoffs.get(org, native.sessionId, native.epoch - 1),
+    );
     if (!handoff) return policy;
     return [handoffChange(handoff), ...policy];
-  }
+  });
 
-  async function nativeSession(hostTurn: HostTurn, harness: NativeSessionRow["harness"]) {
+  const nativeSession = Effect.fn("agentHost.nativeSession")(function* (
+    hostTurn: HostTurn,
+    harness: NativeSessionRow["harness"],
+  ) {
     const { turn, session } = hostTurn;
     const now = context.now();
-    const native = await context.store.nativeSessions.ensure(
-      org,
-      { sessionId: session.id, userAgentId: session.userAgentId, harness },
-      now,
+    const native = yield* runtimeCall(() =>
+      context.store.nativeSessions.ensure(
+        org,
+        { sessionId: session.id, userAgentId: session.userAgentId, harness },
+        now,
+      ),
     );
     const reset = session.resetGeneration > native.resetGeneration;
+    // Shared sessions opened before audience filtering may already contain private memory.
+    // Do not resume or hand off that native context into a new shared turn.
+    const unsafeSharedContext =
+      excludePrivateMemory(session) && !!native.prefix && (native.policyVersion ?? 0) < 53;
+    if (!reset && unsafeSharedContext) {
+      yield* closeNative(session.id);
+      yield* runtimeCall(() => context.store.nativeSessions.rotate(org, session.id, now));
+      return (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!;
+    }
     if (!reset && (!native.rotation || turn.handoff)) return native;
-    await closeNative(session.id);
+    yield* closeNative(session.id);
     if (reset)
-      await context.store.nativeSessions.applyReset(org, session.id, session.resetGeneration, now);
-    else await context.store.nativeSessions.rotate(org, session.id, now);
-    return (await context.store.nativeSessions.get(org, session.id))!;
-  }
+      yield* runtimeCall(() =>
+        context.store.nativeSessions.applyReset(org, session.id, session.resetGeneration, now),
+      );
+    else yield* runtimeCall(() => context.store.nativeSessions.rotate(org, session.id, now));
+    return (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!;
+  });
 
   const newest = (messages: { createdAt: string }[]) =>
     messages.reduce<string | null>(
@@ -383,33 +418,33 @@ export function createTurnExecutor(
       null,
     );
 
-  async function input(hostTurn: HostTurn, native: NativeSessionRow) {
+  const input = Effect.fn("agentHost.input")(function* (
+    hostTurn: HostTurn,
+    native: NativeSessionRow,
+  ) {
     const { turn, session } = hostTurn;
     const batch = hostTurn.items.filter((item) => !item.steered && item.status === "submitted");
-    const sources = await context.server.sources(org, sourceRequest(batch));
+    const sources = yield* runtimeCall(() => context.server.sources(org, sourceRequest(batch)));
     const messages = new Map(sources.messages.map((message) => [message.id, message]));
     const inaccessible = inaccessibleItems(batch, sources);
     const remaining = sortItems(batch.filter((item) => !inaccessible.includes(item)));
-    const items = (
-      await Promise.all(
-        remaining.map(async (item) => {
-          const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
-          return rendered
-            ? [
-                session.kind === "memory"
-                  ? rendered
-                  : await scopedMemory(context, turn.userAgentId, item, rendered),
-              ]
-            : [];
-        }),
-      )
-    ).flat();
-    const reflection = session.kind === "memory" ? await reflectInput(context, hostTurn) : null;
+    const items = remaining.flatMap((item) => {
+      const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
+      return rendered ? [rendered] : [];
+    });
+    const reflection =
+      session.kind === "memory" ? yield* prepareReflection(context, hostTurn) : null;
     if (reflection) for (const item of items) item.body = reflection.text;
     let threadSeenAt: string | null = null;
-    if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
+    if (
+      (session.kind === "thread" || session.kind === "dm") &&
+      !turn.handoff &&
+      session.origin?.threadId
+    ) {
       const { conversationId, threadId } = session.origin;
-      const page = await context.server.threadMessages(org, conversationId, threadId);
+      const page = yield* runtimeCall(() =>
+        context.server.threadMessages(org, conversationId, threadId),
+      );
       // The native session already holds what the epoch saw: add only newer messages.
       const cursor = native.threadCursor === null ? null : Date.parse(native.threadCursor);
       const fresh =
@@ -419,7 +454,7 @@ export function createTurnExecutor(
               .filter((message) => Date.parse(message.createdAt) > cursor)
               .map((message) => message.id);
       const ids = [...new Set(fresh)].filter((id) => !messages.has(id));
-      const snapshot = await context.server.sources(org, ids);
+      const snapshot = yield* runtimeCall(() => context.server.sources(org, ids));
       for (const message of snapshot.messages) messages.set(message.id, message);
       items.unshift(...snapshot.messages.map(threadContextItem));
       // Thread messages are context, not sources: the turn is placed under its own inputs.
@@ -432,82 +467,147 @@ export function createTurnExecutor(
       ]);
     }
     return { sources, messages, inaccessible, remaining, items, threadSeenAt, reflection };
-  }
+  });
 
-  async function start(hostTurn: HostTurn) {
+  const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn) {
     const { turn, session } = hostTurn;
     const ref = refOf(turn);
     const cyclesAtLaunch = deps.cycles();
-    let agent;
-    try {
-      agent = await context.agents.get(turn.userAgentId);
-      if (!agent?.enabled) {
-        context.agents.invalidate();
-        agent = await context.agents.get(turn.userAgentId);
-      }
-    } catch (error) {
-      return retryLater(ref, error);
-    }
+    const lookup = runtimeCall(() => context.agents.get(turn.userAgentId));
+    const found = yield* Effect.result(
+      Effect.gen(function* () {
+        const agent = yield* lookup;
+        if (!agent?.enabled) {
+          context.agents.invalidate();
+          return yield* lookup;
+        }
+        return agent;
+      }),
+    );
+    if (Result.isFailure(found)) return yield* retryLater(ref, found.failure);
+    const agent = found.success;
     if (!agent?.enabled)
-      return needsAttention(ref, "failed", "The agent is not set up on this desktop.");
-    const native = await nativeSession(hostTurn, agent.harness);
+      return yield* needsAttention(ref, "failed", "The agent is not set up on this desktop.");
+    const recovery = turn.attempt > 1 || turn.resumesTurnId !== null || turn.recoveries > 0;
+    const direct = turn.kind === "interactive" && !recovery && !turn.handoff;
+    // Limit the context the host supplies. Native permissions belong to the harness.
+    const isolated =
+      !direct ||
+      (session.kind === "dm" && !!session.destination) ||
+      hostTurn.items.some((item) => item.source === "record_event");
+    const native = yield* nativeSession(hostTurn, agent.harness);
     const main = session.kind !== "memory";
     if (session.kind === "memory") {
-      await closeNative(session.id);
-      await context.store.nativeSessions.rotate(org, session.id, context.now());
-      Object.assign(native, (await context.store.nativeSessions.get(org, session.id))!);
+      yield* closeNative(session.id);
+      yield* runtimeCall(() => context.store.nativeSessions.rotate(org, session.id, context.now()));
+      Object.assign(
+        native,
+        (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!,
+      );
     }
-    let loaded;
-    try {
-      loaded = await input(hostTurn, native);
-    } catch (error) {
-      return retryLater(ref, error);
-    }
+    const batch = yield* Effect.result(
+      input(hostTurn, isolated ? { ...native, threadCursor: null } : native),
+    );
+    if (Result.isFailure(batch)) return yield* retryLater(ref, batch.failure);
+    const loaded = batch.success;
+    const ownerRecovery =
+      recovery &&
+      turn.kind === "interactive" &&
+      !turn.handoff &&
+      hostTurn.items.length > 0 &&
+      hostTurn.items.every((item) => {
+        if (item.source !== "owner_message" || item.sourceRef.source !== "owner_message")
+          return false;
+        const source = loaded.messages.get(item.sourceRef.messageId);
+        return (
+          source?.author.kind === "owner" &&
+          source.conversationId === session.origin?.conversationId
+        );
+      });
     let resume: EnvelopeResumeNote | null = null;
-    if (turn.attempt > 1) resume = await resumeNote(turn.id, turn.attempt - 1);
+    if (turn.attempt > 1) resume = yield* resumeNote(turn.id, turn.attempt - 1);
     else if (turn.resumesTurnId) {
-      const previous = (await context.store.turnRuns.forTurn(org, turn.resumesTurnId)).at(-1);
-      if (previous) resume = await resumeNote(previous.turnId, previous.attempt);
+      const id = turn.resumesTurnId;
+      const previous = (yield* runtimeCall(() => context.store.turnRuns.forTurn(org, id))).at(-1);
+      if (previous) resume = yield* resumeNote(previous.turnId, previous.attempt);
     }
     const memoryAt = context.now();
+    const excludePrivate = excludePrivateMemory(session);
     // A new epoch reads profile and notes for both its prefix and its memory block: read once.
-    let entries: Promise<MemoryEntry[]> | undefined;
-    const profileAndNotes = () =>
-      (entries ??= context.store.memories.list(
-        org,
-        agent.id,
-        [{ kind: "profile" }, { kind: "notes" }],
-        memoryAt,
-      ));
+    const profileAndNotes = yield* Effect.cached(
+      runtimeCall(() =>
+        context.store.memories.list(
+          org,
+          agent.id,
+          isolated ? [{ kind: "profile" }] : [{ kind: "profile" }, { kind: "notes" }],
+          memoryAt,
+        ),
+      ).pipe(
+        Effect.map((rows) =>
+          isolated || excludePrivate ? rows.filter((entry) => !entry.originPrivate) : rows,
+        ),
+      ),
+    );
     const managed =
       session.kind === "memory"
         ? { value: "", policyVersion: POLICY_VERSION, workspace: null }
-        : await prefix(native, agent, turn.handoff, main, profileAndNotes);
-    const previous = await context.store.turnRuns.firstMemoryCursor(org, turn.id);
-    const memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
-    const memory = main
-      ? await memoryChanges(
+        : yield* prefix(native, agent, turn.handoff, isolated, profileAndNotes);
+    let memoryCursor = null;
+    if (!isolated) {
+      const previous = yield* runtimeCall(() =>
+        context.store.turnRuns.firstMemoryCursor(org, turn.id),
+      );
+      memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
+    }
+    const prepared = yield* Effect.result(
+      Effect.gen(function* () {
+        if (!main) return [];
+        const budget = yield* Effect.try({
+          try: () => new MemoryBudget(managed.value),
+          catch: (cause) => new RuntimeWorkError({ cause }),
+        });
+        const memory = yield* prepareMemoryChanges(
           context,
           { ...native, prefix: managed.value, memoryCursor },
           profileAndNotes,
-        )
-      : null;
+          budget,
+          excludePrivate,
+        );
+        const scopedMemory = yield* scopedSnapshot(
+          context,
+          turn.userAgentId,
+          budget,
+          excludePrivate,
+        );
+        const sources = new Map(loaded.remaining.map((item) => [item.id, item]));
+        for (let index = 0; index < loaded.items.length; index++) {
+          const item = loaded.items[index]!;
+          const source = sources.get(item.id);
+          if (source) loaded.items[index] = yield* scopedMemory(source, item);
+        }
+        return [memory, budget.notice()].filter((value): value is string => !!value);
+      }),
+    );
+    if (Result.isFailure(prepared)) {
+      const error =
+        prepared.failure instanceof RuntimeWorkError ? prepared.failure.cause : prepared.failure;
+      if (error instanceof MemoryBudgetError)
+        return yield* needsAttention(ref, "failed", error.message);
+      return yield* retryLater(ref, error);
+    }
     const envelope = renderEnvelope({
       time: new Date(context.now()).toISOString(),
       local: localTime(context.now()),
       session: session.kind,
       kind: turn.kind,
       attempt: turn.attempt,
-      changes: [...(await changes(native, turn.handoff)), ...(memory ? [memory] : [])],
+      changes: [...(isolated ? [] : yield* changes(native, turn.handoff)), ...prepared.success],
       items: loaded.items,
       resume,
     });
-    synchronized ||= await context.harness.synchronize().then(
-      () => true,
-      () => false,
-    );
+    synchronized ||= yield* Effect.isSuccess(runtimeCall(() => context.harness.synchronize()));
     const stop = stopRequests.get(turn.id);
-    if (stop) return endUnstarted(ref, stop);
+    if (stop) return yield* endUnstarted(ref, stop);
     // The start records the sources of a turn that runs, so no progress post follows it.
     const sourceMessages = loaded.sources.messages.map((message) => ({
       messageId: message.id,
@@ -520,34 +620,36 @@ export function createTurnExecutor(
       droppedItemIds: loaded.inaccessible.map((item) => item.id),
     };
     if (sourceMessages.length) start.sourceMessages = sourceMessages;
-    let status;
-    try {
-      status = await context.host.start(org, turn.id, start);
-    } catch (error) {
-      if (releasedCodes.has(errorCode(error) ?? "")) return context.changed({});
-      return retryLater(ref, error);
+    const admission = yield* Effect.result(
+      runtimeCall(() => context.host.start(org, turn.id, start)),
+    );
+    if (Result.isFailure(admission)) {
+      if (classifyFailure(admission.failure).kind === "released") return context.changed({});
+      return yield* retryLater(ref, admission.failure);
     }
-    if (status === "stopping") return endUnstarted(ref, turn.interruption ?? "stop");
+    const status = admission.success;
+    if (status === "stopping") return yield* endUnstarted(ref, turn.interruption ?? "stop");
     if (status !== "running" && status !== "waiting") {
       context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
       return;
     }
-    await context.store.turnRuns.begin(
-      org,
-      {
-        turnId: turn.id,
-        attempt: turn.attempt,
-        sessionId: session.id,
-        userAgentId: turn.userAgentId,
-        epoch: native.epoch,
-        envelope,
-        prefixHash: sha256(managed.value),
-        memoryCursor,
-      },
-      context.now(),
+    yield* runtimeCall(() =>
+      context.store.turnRuns.begin(
+        org,
+        {
+          turnId: turn.id,
+          attempt: turn.attempt,
+          sessionId: session.id,
+          userAgentId: turn.userAgentId,
+          epoch: native.epoch,
+          envelope,
+          prefixHash: sha256(managed.value),
+          memoryCursor,
+        },
+        context.now(),
+      ),
     );
     const laterEpoch = native.epoch > 0;
-    const recovery = turn.attempt > 1 || turn.resumesTurnId !== null;
     const requireResume =
       Boolean(native.nativeSessionId) && (laterEpoch || turn.handoff || recovery);
     const open: Extract<HarnessCommand, { type: "open" }> = {
@@ -557,45 +659,75 @@ export function createTurnExecutor(
       agentId: session.userAgentId,
       folder: folderOf(session),
       epoch: native.epoch,
-      requireResume,
+      requireResume: !isolated && requireResume,
       prefix: managed.value,
       mcpServers:
-        session.kind === "memory"
+        isolated || session.kind === "memory"
           ? []
-          : await context.store.mcpConnections.forAgent(org, session.userAgentId),
+          : yield* runtimeCall(() =>
+              context.store.mcpConnections.forAgent(org, session.userAgentId),
+            ),
     };
-    if (managed.workspace) open.workspace = managed.workspace;
-    if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
-    let opened;
-    try {
-      if (context.transportAvailable?.() === false) return;
-      opened = await context.harness.execute(open);
-    } catch (error) {
-      if (errorCode(error) === "resume-failed")
-        return needsAttention(
+    if (!isolated) {
+      if (managed.workspace) open.workspace = managed.workspace;
+      if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
+    } else if (ownerRecovery) {
+      const workspace = native.prefix
+        ? native.workspace
+        : yield* runtimeCall(() => context.store.workspaces.get(org, session.userAgentId));
+      if (workspace) open.workspace = workspace;
+    }
+    if (!context.transportAvailable()) return;
+    const connection = yield* Effect.result(
+      Effect.gen(function* () {
+        // Omitting the resume ID alone still lets the worker reuse an idle session.
+        if (isolated && main)
+          yield* runtimeCall(() =>
+            context.harness.execute({
+              type: "close",
+              organizationId: org,
+              sessionId: session.id,
+            }),
+          );
+        return yield* runtimeCall(() => context.harness.execute(open));
+      }),
+    );
+    if (Result.isFailure(connection)) {
+      const error = connection.failure;
+      const failure = classifyFailure(error);
+      if (failure.code === "resume-failed")
+        return yield* needsAttention(
           ref,
           "resume_failed",
           "The agent's previous session could not resume.",
         );
-      if (transient(error)) return retryLater(ref, error);
-      if (errorCode(error) === "invalid-workspace")
-        return needsAttention(
+      if (failure.kind === "outage" || failure.kind === "transient")
+        return yield* retryLater(ref, error);
+      if (failure.code === "invalid-workspace")
+        return yield* needsAttention(
           ref,
           "failed",
           "The agent's working folder is missing or can't be used. Choose another in its settings.",
         );
-      return needsAttention(ref, "failed", "The agent could not start. Check its harness setup.");
+      return yield* needsAttention(
+        ref,
+        "failed",
+        "The agent could not start. Check its harness setup.",
+      );
     }
-    if (session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)
-      await context.store.nativeSessions.opened(
-        org,
-        session.id,
-        // prefix() already stored managed.value and its policy version for this epoch.
-        { nativeSessionId: opened.nativeSessionId },
-        context.now(),
+    const opened = connection.success;
+    if (!isolated && session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)
+      yield* runtimeCall(() =>
+        context.store.nativeSessions.opened(
+          org,
+          session.id,
+          // prefix() already stored managed.value and its policy version for this epoch.
+          { nativeSessionId: opened.nativeSessionId },
+          context.now(),
+        ),
       );
     const stopped = stopRequests.get(turn.id);
-    if (stopped) return endUnstarted(ref, stopped);
+    if (stopped) return yield* endUnstarted(ref, stopped);
     const place = session.destination ?? session.origin;
     const state: LiveTurn = {
       ...ref,
@@ -603,6 +735,8 @@ export function createTurnExecutor(
       folderKey: turn.folderKey,
       harness: agent.harness,
       kind: turn.kind,
+      isolated,
+      ownerRecovery,
       generation: turn.generation,
       autoContinue: turn.autoContinue,
       ownerDm:
@@ -622,7 +756,7 @@ export function createTurnExecutor(
       steered: new Set(),
       consumed: new Set(),
       stillQueued: [],
-      approvals: new Map<string, "waiting" | "received">(),
+      approvals: new Map<string, Parameters<LiveTurn["approvals"]["set"]>[1]>(),
       stopping: null,
       released: false,
       wrappedUp: !turn.autoContinue,
@@ -631,8 +765,9 @@ export function createTurnExecutor(
       conversationId: place?.conversationId ?? null,
       threadId: place?.threadId ?? null,
       sourceMessages,
+      ownerInputSources: ownerInputSources(envelope, turn.id, session.kind === "dm"),
       outputs: [],
-      wroteText: false,
+      answeredInPlace: false,
       nudged: false,
       reflection: loaded.reflection
         ? {
@@ -642,61 +777,73 @@ export function createTurnExecutor(
             committed: false,
           }
         : null,
-      chain: Promise.resolve(),
+      events: deps.work.serial(),
+      ended: Deferred.makeUnsafe<void>(),
     };
     live.set(turn.id, state);
-    try {
-      if (context.transportAvailable?.() === false) return;
-      await context.harness.execute({
-        type: "turn",
-        organizationId: org,
-        sessionId: session.id,
-        turnId: turn.id,
-        generation: turn.generation,
-        mode: turn.kind,
-        input: { inputIds: loaded.remaining.map((item) => item.id), text: envelope },
-        context: { turnId: turn.id, attempt: turn.attempt },
-      });
-    } catch (error) {
+    if (!context.transportAvailable()) return;
+    const submitted = yield* Effect.result(
+      runtimeCall(() =>
+        context.harness.execute({
+          type: "turn",
+          organizationId: org,
+          sessionId: session.id,
+          turnId: turn.id,
+          generation: turn.generation,
+          mode: turn.kind,
+          input: {
+            inputIds: loaded.remaining.map((item) => item.id),
+            text: envelope,
+            submissionId: `${turn.id}:${turn.attempt}`,
+            awaitFollowUp: needsReply(state),
+          },
+          context: {
+            turnId: turn.id,
+            attempt: turn.attempt,
+            localTools: availableLocalTools(state),
+          },
+        }),
+      ),
+    );
+    if (Result.isFailure(submitted)) {
       if (live.get(turn.id) !== state) return;
-      await state.chain;
+      yield* state.events.drain;
       if (live.get(turn.id) !== state) return;
-      if (transient(error)) return lostNative(state, { close: true });
-      return needsAttention(ref, "failed", "The agent's turn could not start.");
+      const failure = classifyFailure(submitted.failure);
+      if (failure.kind === "outage" || failure.kind === "transient")
+        return yield* lostNative(state, { close: true });
+      return yield* needsAttention(ref, "failed", "The agent's turn could not start.");
     }
     backoff.delete(session.id);
-    if (main)
-      await context.store.nativeSessions.advanceMemoryCursor(
-        org,
-        session.id,
-        memoryAt,
-        context.now(),
+    if (main && !isolated)
+      yield* runtimeCall(() =>
+        context.store.nativeSessions.advanceMemoryCursor(org, session.id, memoryAt, context.now()),
       );
-    if (unreadPolicy(native, turn.handoff) !== null)
-      await context.store.nativeSessions.readPolicyChanges(
-        org,
-        session.id,
-        POLICY_VERSION,
-        context.now(),
+    if (!isolated && unreadPolicy(native, turn.handoff) !== null)
+      yield* runtimeCall(() =>
+        context.store.nativeSessions.readPolicyChanges(
+          org,
+          session.id,
+          POLICY_VERSION,
+          context.now(),
+        ),
       );
-    if (loaded.threadSeenAt)
-      await context.store.nativeSessions.advanceThreadCursor(
-        org,
-        session.id,
-        loaded.threadSeenAt,
-        context.now(),
+    const seenAt = loaded.threadSeenAt;
+    if (!isolated && seenAt)
+      yield* runtimeCall(() =>
+        context.store.nativeSessions.advanceThreadCursor(org, session.id, seenAt, context.now()),
       );
     const late = stopRequests.get(turn.id);
     if (late) {
       stopRequests.delete(turn.id);
-      await requestStop(turn.id, late);
+      yield* requestStop(turn.id, late);
     }
     // A cycle that read the live turns while this one started could not steer into it: run
     // another. Without one, nothing for this turn waits, and hints bring what comes later.
     if (deps.cycles() !== cyclesAtLaunch)
       context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
     else context.progressed({ userAgentId: turn.userAgentId, turnId: turn.id });
-  }
+  });
 
   function finishedStatus(state: LiveTurn, result: TurnResult): HostFinish["status"] {
     if (state.stopping) return endedStatus(state.stopping);
@@ -708,29 +855,37 @@ export function createTurnExecutor(
     return endedStatus(state.stopping);
   }
 
-  async function finish(state: LiveTurn, result: TurnResult, options: { resume?: string } = {}) {
+  const finish = Effect.fn("agentHost.finish")(function* (
+    state: LiveTurn,
+    result: TurnResult,
+    options: { resume?: string } = {},
+  ) {
     if (live.get(state.turnId) !== state) return;
     live.delete(state.turnId);
+    Deferred.doneUnsafe(state.ended, Effect.void);
     ending.add(state.turnId);
-    try {
-      await finishLive(state, result, options);
-    } finally {
-      ending.delete(state.turnId);
-    }
-  }
+    yield* finishLive(state, result, options).pipe(
+      Effect.ensuring(Effect.sync(() => ending.delete(state.turnId))),
+    );
+  });
 
   function attentionReason(result: TurnResult): TurnAttentionReason {
     return result.stopReason === "refusal" ? "refused" : "failed";
   }
 
-  async function finishLive(state: LiveTurn, result: TurnResult, options: { resume?: string }) {
+  const finishLive = Effect.fnUntraced(function* (
+    state: LiveTurn,
+    result: TurnResult,
+    options: { resume?: string },
+  ) {
     const status = finishedStatus(state, result);
     const usage = result.usage ?? state.usage;
     const pending = reports.get(state.turnId);
     pending?.cancel();
     reports.delete(state.turnId);
-    await deps.requests.closeTurn(state.turnId);
-    if (state.handoff || state.session.kind === "memory") await closeNative(state.sessionId);
+    yield* deps.requests.closeTurn(state.turnId);
+    if (state.isolated || state.handoff || state.session.kind === "memory")
+      yield* closeNative(state.sessionId);
     const note = state.handoff ? null : interruptionNote(state.stopping);
     const resume = options.resume ?? note;
     const input: HostFinish = {
@@ -741,6 +896,8 @@ export function createTurnExecutor(
         result.status === "completed" && state.reflection && !state.reflection.committed
           ? "Memory review ended without a successful update_memory call."
           : (result.error ?? null),
+      quotaFailure:
+        status === "needs_attention" || status === "failed" ? result.quotaFailure : null,
       attentionReason: status === "needs_attention" ? attentionReason(result) : null,
       interruption: state.stopping,
       consumedItemIds: [...new Set([...(result.consumedInputIds ?? []), ...state.consumed])],
@@ -754,118 +911,151 @@ export function createTurnExecutor(
     if (received.length) input.decidedRequestIds = received;
     const completed = status === "completed" && !state.handoff && state.session.kind !== "memory";
     if (completed) heldSessions.add(state.sessionId);
-    try {
-      const finished = state.released ? null : await reportEnd(state, input);
+    const recorded = yield* Effect.gen(function* () {
+      const finished = state.released ? null : yield* reportEnd(state, input);
       // Keep the unfinished attempt and its tool evidence for server-authoritative recovery.
       // A rejected finish is not proof that the server ended this attempt.
-      if (!finished && context.transportAvailable?.() === false) return;
+      if (!finished && !context.transportAvailable()) return;
       const ended: TurnEventData["turn_finished"] = {
         status: finished?.status ?? status,
         outcome: input.outcome ?? null,
       };
       if (usage) ended.usage = usage;
-      await append(state, [{ kind: "turn_finished", data: ended }]).catch(() => {});
+      yield* append(state, [{ kind: "turn_finished", data: ended }]).pipe(Effect.ignore);
       if (state.session.kind === "memory") {
-        if (status === "completed" && state.reflection?.committed && !state.released)
-          await context.store.memoryReflections.completed(
-            org,
-            state.userAgentId,
-            state.reflection.through,
-            context.now(),
+        const reflection = state.reflection;
+        if (status === "completed" && reflection?.committed && !state.released)
+          yield* runtimeCall(() =>
+            context.store.memoryReflections.completed(
+              org,
+              state.userAgentId,
+              reflection.through,
+              context.now(),
+            ),
           );
-        await context.store.nativeSessions.rotate(org, state.sessionId, context.now());
+        yield* runtimeCall(() =>
+          context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
+        );
       } else if (state.handoff)
-        await context.store.nativeSessions.rotate(org, state.sessionId, context.now());
+        yield* runtimeCall(() =>
+          context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
+        );
       else if (completed && finished?.status !== "needs_attention") {
-        await context.store.nativeSessions.countTurn(org, state.sessionId, context.now());
+        yield* runtimeCall(() =>
+          context.store.nativeSessions.countTurn(org, state.sessionId, context.now()),
+        );
       }
-    } finally {
-      heldSessions.delete(state.sessionId);
-    }
+      return true;
+    }).pipe(Effect.ensuring(Effect.sync(() => heldSessions.delete(state.sessionId))));
+    if (!recorded) return;
     context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
     keeperTurns.delete(state.turnId);
-  }
+  });
 
-  async function recover(turn: Pick<TurnRef, "turnId" | "attempt" | "userAgentId">) {
-    await deps.requests
+  const recover = Effect.fn("agentHost.recover")(function* (
+    turn: Pick<TurnRef, "turnId" | "attempt" | "userAgentId">,
+  ) {
+    yield* deps.requests
       .closeOrphans(turn)
-      .catch(() => context.log("Could not close agent requests."));
-    const unfinished = await context.store.events.unfinishedTools(org, turn);
-    try {
-      await context.host.recover(org, turn.turnId, {
+      .pipe(Effect.catch(() => Effect.sync(() => context.log("Could not close agent requests."))));
+    const unfinished = yield* runtimeCall(() => context.store.events.unfinishedTools(org, turn));
+    yield* runtimeCall(() =>
+      context.host.recover(org, turn.turnId, {
         attempt: turn.attempt,
         unfinishedTool: unfinished.titles.length > 0,
         unfinishedToolReplayable: unfinished.replayable,
-      });
-    } catch {
-      context.log("Could not recover an agent turn.");
-    }
-  }
+      }),
+    ).pipe(Effect.catch(() => Effect.sync(() => context.log("Could not recover an agent turn."))));
+  });
 
-  async function lostNative(state: LiveTurn, options: { close?: boolean } = {}) {
+  const lostNative = Effect.fn("agentHost.lostNative")(function* (
+    state: LiveTurn,
+    options: { close?: boolean } = {},
+  ) {
     if (live.get(state.turnId) !== state) return;
     live.delete(state.turnId);
+    Deferred.doneUnsafe(state.ended, Effect.void);
     synchronized = false;
     ending.add(state.turnId);
-    try {
-      if (options.close) await closeNative(state.sessionId);
-      if (state.stopping || state.released) await finishLive(state, { status: "interrupted" }, {});
+    yield* Effect.gen(function* () {
+      if (options.close) yield* closeNative(state.sessionId);
+      if (state.stopping || state.released) yield* finishLive(state, { status: "interrupted" }, {});
       else {
-        await flush(state);
-        await deps.requests.closeTurn(state.turnId, "orphaned");
-        await recover(state);
+        yield* flush(state);
+        yield* deps.requests.closeTurn(state.turnId, "orphaned");
+        yield* recover(state);
       }
-    } finally {
-      ending.delete(state.turnId);
-    }
+    }).pipe(Effect.ensuring(Effect.sync(() => ending.delete(state.turnId))));
     context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
-  }
+  });
 
-  async function nudgeUnsentAnswer(state: LiveTurn, result: TurnResult) {
-    if (context.transportAvailable?.() === false) return false;
-    const unsent =
-      result.status === "completed" &&
+  function needsReply(state: LiveTurn) {
+    return (
       state.kind === "interactive" &&
-      state.wroteText &&
-      !state.nudged &&
       !state.handoff &&
       !state.stopping &&
       !state.released &&
-      state.outputs.length === 0 &&
-      state.items.some((item) => item.source === "owner_message");
-    if (!unsent) return false;
-    state.nudged = true;
-    try {
-      await context.harness.execute({
-        type: "turn",
-        organizationId: org,
-        sessionId: state.sessionId,
-        turnId: state.turnId,
-        generation: state.generation,
-        mode: state.kind,
-        input: { inputIds: state.items.map((item) => item.id), text: unsentAnswerNudge },
-        context: { turnId: state.turnId, attempt: state.attempt },
-      });
-      return true;
-    } catch {
-      return false;
-    }
+      state.items.some((item) => item.source === "owner_message") &&
+      !state.answeredInPlace &&
+      !state.outputs.some((output) => output.kind === "request")
+    );
   }
 
-  async function handle(state: LiveTurn, event: Exclude<HarnessEvent, { type: "compaction" }>) {
+  const expireReply = Effect.fnUntraced(function* (state: LiveTurn) {
+    if (live.get(state.turnId) !== state || !needsReply(state)) return;
+    yield* closeNative(state.sessionId);
+    yield* finish(state, { status: "failed", error: "Timed out waiting for the agent's reply." });
+  });
+
+  const nudgeUnsentAnswer = Effect.fnUntraced(function* (state: LiveTurn) {
+    if (state.nudged || !context.transportAvailable()) return false;
+    state.nudged = true;
+    context.log("Resuming an unanswered owner request.");
+    const started = yield* Effect.isSuccess(
+      runtimeCall(() =>
+        context.harness.execute({
+          type: "turn",
+          organizationId: org,
+          sessionId: state.sessionId,
+          turnId: state.turnId,
+          generation: state.generation,
+          mode: state.kind,
+          input: {
+            inputIds: state.items.map((item) => item.id),
+            text: unsentAnswerNudge,
+            awaitFollowUp: needsReply(state),
+          },
+          context: {
+            turnId: state.turnId,
+            attempt: state.attempt,
+            localTools: availableLocalTools(state),
+          },
+        }),
+      ),
+    );
+    if (!started) return false;
+    scheduleDeadline(state, replyRecoveryMs, () =>
+      state.events.run(expireReply(state), "Could not end an unanswered agent turn."),
+    );
+    return true;
+  });
+
+  const handle = Effect.fnUntraced(function* (
+    state: LiveTurn,
+    event: Exclude<HarnessEvent, { type: "compaction" }>,
+  ) {
     switch (event.type) {
       case "turn.started":
-        await append(state, [{ kind: "turn_started", data: {} }]);
+        yield* append(state, [{ kind: "turn_started", data: {} }]);
         return;
       case "text":
         if (event.text) {
-          state.wroteText = true;
-          await append(state, [{ kind: "text", data: { text: event.text } }]);
+          yield* append(state, [{ kind: "text", data: { text: event.text } }]);
         }
         return;
       case "item.started":
         state.activity = event.title;
-        await append(state, [
+        yield* append(state, [
           {
             kind: "tool_started",
             itemId: event.itemId,
@@ -880,7 +1070,7 @@ export function createTurnExecutor(
         context.progressed({ turnId: state.turnId });
         return;
       case "item.completed":
-        await append(state, [
+        yield* append(state, [
           { kind: "tool_completed", itemId: event.itemId, data: { status: event.status } },
         ]);
         return;
@@ -892,7 +1082,7 @@ export function createTurnExecutor(
         };
         if (event.status) progress.data.status = event.status;
         if (event.summary !== undefined) progress.data.summary = event.summary;
-        await append(state, [progress]);
+        yield* append(state, [progress]);
         const ongoing =
           event.status !== "completed" && event.status !== "failed" && event.status !== "cancelled";
         if (ongoing && event.title !== state.activity) {
@@ -903,18 +1093,18 @@ export function createTurnExecutor(
         return;
       }
       case "plan.updated":
-        await append(state, [{ kind: "plan", data: { plan: event.plan } }]);
+        yield* append(state, [{ kind: "plan", data: { plan: event.plan } }]);
         context.progressed({ turnId: state.turnId });
         return;
       case "request.opened":
-        await deps.requests.opened(state, event);
+        yield* deps.requests.opened(state, event);
         return;
       case "request.closed":
-        await deps.requests.withdrawn(state, event.requestId);
+        yield* deps.requests.withdrawn(state, event.requestId);
         return;
       case "input.consumed":
         state.consumed.add(event.inputId);
-        await append(state, [{ kind: "input_consumed", data: { inputId: event.inputId } }]);
+        yield* append(state, [{ kind: "input_consumed", data: { inputId: event.inputId } }]);
         if (state.steered.has(event.inputId)) report(state, { consumed: event.inputId });
         context.progressed({ turnId: state.turnId });
         return;
@@ -923,27 +1113,41 @@ export function createTurnExecutor(
         state.usage = event.usage;
         report(state, { usage: event.usage });
         return;
+      case "quota.updated":
+        // Connection-scoped quota is handled before turn event routing.
+        return;
       case "error":
-        await append(state, [
+        yield* append(state, [
           { kind: "error", data: { code: event.code, message: event.message } },
         ]);
         return;
       case "notice":
-        await append(state, [
+        yield* append(state, [
           event.severity === "info"
             ? { kind: "note", data: { text: event.message } }
             : { kind: "error", data: { code: "notice", message: event.message } },
         ]);
         return;
       case "turn.completed":
-        if (await nudgeUnsentAnswer(state, event.result)) return;
-        await finish(state, event.result);
+        if (event.result.status === "completed" && needsReply(state)) {
+          if (yield* nudgeUnsentAnswer(state)) return;
+          if (needsReply(state)) {
+            context.log("Agent ended without answering the owner.");
+            yield* finish(state, {
+              ...event.result,
+              status: "failed",
+              error: "The agent finished without sending a reply to your request.",
+            });
+            return;
+          }
+        }
+        yield* finish(state, event.result);
         return;
       case "session.closed":
-        await lostNative(state);
+        yield* lostNative(state);
         return;
     }
-  }
+  });
 
   function compactionText(event: Extract<HarnessEvent, { type: "compaction" }>) {
     return `Context compaction ${event.compactionId}: ${event.status}${event.error ? ` — ${event.error}` : ""}`;
@@ -963,14 +1167,16 @@ export function createTurnExecutor(
     return previous !== compacting.has(event.sessionId);
   }
 
-  async function noteOutside(
+  const noteOutside = Effect.fnUntraced(function* (
     event: Extract<HarnessEvent, { type: "text" | "compaction" }>,
     state?: LiveTurn,
   ) {
     if (event.type === "text" && !event.text) return;
-    const latest = state ?? (await context.store.turnRuns.latestInSession(org, event.sessionId));
+    const latest =
+      state ??
+      (yield* runtimeCall(() => context.store.turnRuns.latestInSession(org, event.sessionId)));
     if (latest) {
-      await append(latest, [
+      yield* append(latest, [
         {
           kind: "note",
           data: { text: event.type === "text" ? event.text : compactionText(event) },
@@ -980,63 +1186,110 @@ export function createTurnExecutor(
     }
     if (event.type === "compaction" && observeCompaction(event, latest?.userAgentId) && latest)
       context.changed({ userAgentId: latest.userAgentId });
-  }
+  });
 
-  let outside = Promise.resolve();
+  const outside = deps.work.serial();
+  const quotas = new Map<string, Extract<HarnessEvent, { type: "quota.updated" }>>();
+  const reportQuota = Effect.fnUntraced(function* (
+    event: Extract<HarnessEvent, { type: "quota.updated" }>,
+  ) {
+    if (event.snapshot && quotas.get(event.sessionId) !== event) return;
+    const native = yield* runtimeCall(() => context.store.nativeSessions.get(org, event.sessionId));
+    if (!native) return;
+    yield* runtimeCall(() =>
+      context.host.quota(org, {
+        userAgentId: native.userAgentId,
+        harness: native.harness,
+        connectionId: event.connectionId,
+        snapshot: event.snapshot,
+        receivedAt: new Date(event.timestamp).toISOString(),
+      }),
+    );
+  });
 
-  async function interrupt(turnId: string): Promise<InterruptResult> {
+  const interrupt = Effect.fn("agentHost.interrupt")(function* (
+    turnId: string,
+  ): Effect.fn.Return<InterruptResult> {
     const state = live.get(turnId);
     if (!state) return "gone";
-    try {
-      const receipt = await context.harness.execute({
+    return yield* runtimeCall(() =>
+      context.harness.execute({
         type: "interrupt",
         organizationId: org,
         sessionId: state.sessionId,
         turnId,
-      });
-      state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
-      return "sent";
-    } catch (error) {
-      return errorCode(error) === "no-live-turn" ? "gone" : "failed";
-    }
-  }
+      }),
+    ).pipe(
+      Effect.map((receipt): InterruptResult => {
+        state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
+        return "sent";
+      }),
+      Effect.catch((error) =>
+        Effect.succeed<InterruptResult>(
+          classifyFailure(error).code === "no-live-turn" ? "gone" : "failed",
+        ),
+      ),
+      Effect.raceFirst(Deferred.await(state.ended).pipe(Effect.as<InterruptResult>("gone"))),
+    );
+  });
 
-  async function abandon(turnId: string, result: TurnResult) {
+  const abandon = Effect.fnUntraced(function* (turnId: string, result: TurnResult) {
     const state = live.get(turnId);
-    if (state) await finish(state, result);
-  }
+    if (state) yield* finish(state, result);
+  });
 
-  async function closeSessions(states: LiveTurn[]) {
-    for (const state of states) await closeNative(state.sessionId);
-  }
+  const closeSessions = Effect.fn("agentHost.closeSessions")(function* (states: LiveTurn[]) {
+    for (const state of states) yield* closeNative(state.sessionId);
+  });
 
-  async function interruptAndCloseSessions(states: LiveTurn[]) {
+  const interruptAndCloseSessions = Effect.fn("agentHost.interruptAndCloseSessions")(function* (
+    states: LiveTurn[],
+  ) {
     for (const state of states) {
-      await interrupt(state.turnId);
-      await closeNative(state.sessionId);
+      yield* interrupt(state.turnId);
+      yield* closeNative(state.sessionId);
     }
-  }
+  });
 
-  async function end(
+  const end = Effect.fn("agentHost.end")(function* (
     turnIds: string[],
     interruption: TurnInterruption,
-    stopNative: (states: LiveTurn[]) => Promise<void> = closeSessions,
+    stopNative: (
+      states: LiveTurn[],
+    ) => Effect.Effect<void, RuntimeWorkError | AgentWorkFailure> = closeSessions,
   ) {
     const states = turnIds.flatMap((turnId) => {
       const state = live.get(turnId);
       return state ? [state] : [];
     });
     for (const state of states) state.stopping ??= interruption;
-    await stopNative(states);
+    yield* stopNative(states);
     for (const state of states) {
-      await state.chain;
-      await finish(state, { status: "interrupted" }).catch(() =>
-        context.log("Could not end an agent turn."),
+      yield* state.events.drain;
+      yield* finish(state, { status: "interrupted" }).pipe(
+        Effect.catch(() => Effect.sync(() => context.log("Could not end an agent turn."))),
       );
     }
+  });
+
+  function scheduleDeadline(state: LiveTurn, delay: number, expire: () => void) {
+    return deps.schedule(
+      Deferred.await(state.ended).pipe(
+        Effect.timeoutOrElse({
+          duration: delay,
+          orElse: () =>
+            Effect.sync(() => {
+              if (live.get(state.turnId) === state) expire();
+            }),
+        }),
+      ),
+    );
   }
 
-  async function requestStop(turnId: string, interruption: TurnInterruption) {
+  const requestStop = Effect.fn("agentHost.requestStop")(function* (
+    turnId: string,
+    interruption: TurnInterruption,
+  ) {
     const state = live.get(turnId);
     if (!state) {
       if (starting.has(turnId)) stopRequests.set(turnId, interruption);
@@ -1044,29 +1297,36 @@ export function createTurnExecutor(
     }
     if (state.stopping) return;
     state.stopping = interruption;
-    const cancel = context.later(() => {
-      if (live.get(turnId) === state)
-        void end([turnId], interruption).catch(() =>
-          context.log("Could not end a stopped agent turn."),
-        );
-    }, stopTimeoutMs);
-    if ((await interrupt(turnId)) === "gone") {
+    const cancel = scheduleDeadline(state, stopTimeoutMs, () => {
+      if (context.transportAvailable())
+        deps.work.fork(end([turnId], interruption), "Could not end a stopped agent turn.");
+    });
+    if ((yield* interrupt(turnId)) === "gone") {
       cancel();
-      await abandon(turnId, { status: "interrupted" });
+      yield* abandon(turnId, { status: "interrupted" });
     }
-  }
+  });
 
   function launch(hostTurn: HostTurn) {
+    if (!context.transportAvailable()) return;
     const id = hostTurn.turn.id;
     if (hostTurn.session.kind === "memory") keeperTurns.add(id);
     starting.set(id, hostTurn.turn);
-    void start(hostTurn)
-      .catch(() => needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."))
-      .finally(() => {
-        starting.delete(id);
-        stopRequests.delete(id);
-        if (newerAttempt.delete(id)) context.changed({});
-      });
+    deps.work.fork(
+      start(hostTurn).pipe(
+        Effect.catchCause(() =>
+          needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            starting.delete(id);
+            stopRequests.delete(id);
+            if (newerAttempt.delete(id)) context.changed({});
+          }),
+        ),
+      ),
+      "Could not start an agent turn.",
+    );
   }
 
   return {
@@ -1096,7 +1356,7 @@ export function createTurnExecutor(
     unsynchronize() {
       synchronized = false;
     },
-    async reconcile(turns: HostTurn[]) {
+    reconcile: Effect.fn("agentHost.reconcile")(function* (turns: HostTurn[]) {
       const now = context.now();
       const byId = new Map(turns.map((entry) => [entry.turn.id, entry.turn]));
       const failed = () => context.log("Could not end an agent turn.");
@@ -1104,9 +1364,14 @@ export function createTurnExecutor(
         const turn = byId.get(state.turnId);
         if (!turn || turn.attempt !== state.attempt) {
           state.released = true;
-          await end([state.turnId], "moved", interruptAndCloseSessions).catch(failed);
+          yield* end([state.turnId], "moved", interruptAndCloseSessions).pipe(
+            Effect.catch(() => Effect.sync(failed)),
+          );
         } else if (turn.status === "stopping")
-          void requestStop(state.turnId, turn.interruption ?? "stop").catch(failed);
+          deps.work.fork(
+            requestStop(state.turnId, turn.interruption ?? "stop"),
+            "Could not end an agent turn.",
+          );
       }
       for (const hostTurn of turns) {
         const { turn } = hostTurn;
@@ -1123,16 +1388,27 @@ export function createTurnExecutor(
         if (turn.status === "assigned" || kept !== undefined) launch(hostTurn);
         else {
           ending.add(turn.id);
-          await recover(refOf(turn)).finally(() => ending.delete(turn.id));
+          yield* recover(refOf(turn)).pipe(
+            Effect.ensuring(Effect.sync(() => ending.delete(turn.id))),
+          );
           context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
         }
       }
-    },
-    async reportEnds() {
+    }),
+    reportEnds: Effect.fnUntraced(function* () {
       for (const [turnId, { attempt, input }] of unreported)
-        await reportEnd({ turnId, attempt }, input);
-    },
+        yield* reportEnd({ turnId, attempt }, input);
+      for (const event of quotas.values())
+        outside.run(reportQuota(event), "Could not renew account usage.");
+    }),
     onEvent(event: HarnessEvent) {
+      if (event.type === "quota.updated") {
+        if (event.snapshot) quotas.set(event.sessionId, event);
+        else if (quotas.get(event.sessionId)?.connectionId === event.connectionId)
+          quotas.delete(event.sessionId);
+        outside.run(reportQuota(event), "Could not report account usage.");
+        return;
+      }
       // A compaction can span turn and session scopes. Keep its lifecycle on one chain so a
       // terminal session event cannot overtake an in-progress event still being persisted.
       if (event.type === "compaction") {
@@ -1144,32 +1420,33 @@ export function createTurnExecutor(
             (event.generation !== null && event.generation !== state.generation))
         )
           return;
-        outside = outside
-          .then(() => noteOutside(event, state))
-          .catch(() => context.log("Could not record context compaction."));
+        outside.run(noteOutside(event, state), "Could not record context compaction.");
         return;
       }
-      if (event.type === "session.closed")
-        outside = outside.then(() => {
-          compacting.delete(event.sessionId);
-        });
+      if (event.type === "session.closed") {
+        const quota = quotas.get(event.sessionId);
+        if (quota) {
+          quotas.delete(event.sessionId);
+          outside.run(reportQuota({ ...quota, snapshot: null }), "Could not clear account usage.");
+        }
+        outside.run(
+          Effect.sync(() => compacting.delete(event.sessionId)),
+          "Could not clear context compaction.",
+        );
+      }
       let state: LiveTurn | undefined;
       if (event.turnId) state = live.get(event.turnId);
       else if (event.type === "session.closed")
         state = [...live.values()].find((entry) => entry.sessionId === event.sessionId);
       else if (event.type === "text") {
-        outside = outside
-          .then(() => noteOutside(event))
-          .catch(() => context.log("Could not record agent output."));
+        outside.run(noteOutside(event), "Could not record agent output.");
         return;
       }
       if (!state || state.sessionId !== event.sessionId) return;
       if (event.turnId && event.generation !== null && event.generation !== state.generation)
         return;
       const target = state;
-      target.chain = target.chain
-        .then(() => handle(target, event))
-        .catch(() => context.log("Could not record an agent event."));
+      target.events.run(handle(target, event), "Could not record an agent event.");
     },
     append,
     progress,

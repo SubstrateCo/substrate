@@ -1,8 +1,15 @@
-import { agentSubscriptions, agentWorkItems, member, userAgents } from "../../../../schema";
+import {
+  agentSubscriptions,
+  agentWorkItems,
+  desktopDevices,
+  member,
+  userAgents,
+} from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
+import { startTurn } from "../../host/lifecycle/lifecycle";
 import { fireDueReviews, isoWeek } from "./review";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -42,15 +49,70 @@ test("an agent whose subscriptions heard events this week gets one weekly review
   expect(review!.body).toContain(
     `- ${x.subscription.id} on record ${x.task.entityId}: active; events matched 3, skipped 0 in total; 0 turns, 0 replies, 0 silent; proposals 0 approved, 0 declined.`,
   );
-  // The body is server text: it names subscriptions by ID and repeats no instructions.
   expect(review!.body).not.toContain("Secret plan");
   const [claimed] = await x.claim({}, new Date(Date.now() + 5_000));
   expect(claimed!.session.origin).toEqual({ conversationId: x.dm.id, threadId: null });
 
-  // A review in the last 7 days holds the next one back.
   await x.heard(new Date());
   expect(await x.fire(new Date(now.getTime() + 2 * day))).toBe(0);
   expect(await x.reviews()).toHaveLength(1);
+});
+
+test("resume refreshes weekly evidence and start rejects a withdrawn match", async () => {
+  const x = await reviewed();
+  const pause = (backgroundPaused: boolean) =>
+    f.db
+      .update(desktopDevices)
+      .set({ backgroundPaused })
+      .where(eq(desktopDevices.id, x.identity.deviceId));
+  await f.db
+    .update(userAgents)
+    .set({ proactiveEnabled: false })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await pause(true);
+  await x.heard(new Date());
+  expect(await x.fire()).toBe(1);
+  expect(await x.claim()).toEqual([]);
+  await x.heard(new Date(), 4);
+  await pause(false);
+  const [claimed] = await x.claim();
+  expect(claimed!.items[0]!.body).toContain("events matched 4");
+  await f.db.delete(agentSubscriptions).where(eq(agentSubscriptions.id, x.subscription.id));
+  const start = await x.run((tx) =>
+    startTurn(tx, x.identity, claimed!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  expect(start.status).toBe("cancelled");
+  expect(await x.claim()).toEqual([]);
+});
+
+test("changed figures after claim require one fresh claim before the review runs", async () => {
+  const x = await reviewed();
+  await x.heard(new Date());
+  expect(await x.fire()).toBe(1);
+  const [first] = await x.claim();
+  const start = (id: string) =>
+    x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
+  await x.heard(new Date(), 5);
+  expect((await start(first!.turn.id)).status).toBe("cancelled");
+  const [fresh] = await x.claim();
+  expect(fresh!.items[0]!.id).toBe(first!.items[0]!.id);
+  expect(fresh!.items[0]!.body).toContain("events matched 5");
+  expect((await start(fresh!.turn.id)).status).toBe("running");
+  expect(await x.fire()).toBe(0);
+});
+
+test("a missed weekly review does not replay after its evidence ages out", async () => {
+  const x = await reviewed();
+  const now = new Date();
+  await x.heard(now);
+  expect(await x.fire(now)).toBe(1);
+  const resumed = new Date(now.getTime() + 8 * day);
+  expect(await x.claim({}, resumed)).toEqual([]);
+  await x.heard(resumed, 2);
+  expect(await x.fire(resumed)).toBe(1);
+  const [fresh] = await x.claim({}, resumed);
+  expect(fresh!.items).toHaveLength(1);
+  expect(fresh!.items[0]!.body).toContain(isoWeek(resumed));
 });
 
 test("no review for an agent with nothing to report, a disabled agent, or one its owner never messaged", async () => {
@@ -63,7 +125,6 @@ test("no review for an agent with nothing to report, a disabled agent, or one it
   expect(await x.fire()).toBe(0);
   await f.db.delete(agentSubscriptions).where(eq(agentSubscriptions.id, x.subscription.id));
 
-  // This agent has no direct conversation with its owner; a timer never opens one.
   const sibling = await x.sibling("Sibling");
   await f.db.insert(agentSubscriptions).values({
     organizationId: f.orgA,
@@ -127,7 +188,6 @@ test("an owner's agents in different workspaces keep weekly review subscriptions
 test("a review period is the ISO week in UTC", () => {
   expect(isoWeek(new Date("2026-11-30T10:00:00Z"))).toBe("2026-W49");
   expect(isoWeek(new Date("2026-12-06T23:59:59Z"))).toBe("2026-W49");
-  // 2026 has 53 ISO weeks; its last one ends on Sunday, January 3, 2027.
   expect(isoWeek(new Date("2027-01-01T00:00:00Z"))).toBe("2026-W53");
   expect(isoWeek(new Date("2027-01-04T00:00:00Z"))).toBe("2027-W01");
 });

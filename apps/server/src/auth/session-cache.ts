@@ -29,7 +29,6 @@ export function cacheSessions(api: AuthSessionAPI, options: { ttlMs: number; now
     const at = now();
     const kept = entries.get(cookie);
     const cookieHeader = input.headers.get("cookie");
-    // A workspace switch changes the cached-session cookie, not the session token.
     if (kept && kept.cookieHeader === cookieHeader && kept.until > at) return kept.session;
     if (entries.size >= sweepSize)
       for (const [other, entry] of entries) if (entry.until <= at) entries.delete(other);
@@ -42,7 +41,6 @@ export function cacheSessions(api: AuthSessionAPI, options: { ttlMs: number; now
     entry.session.then(
       (session) => {
         if (entries.get(cookie) !== entry) return;
-        // The signed cookie must name the session Better Auth read; otherwise nothing is kept.
         if (!session || !cookie.startsWith(`${session.session.token}.`)) {
           entries.delete(cookie);
           return;
@@ -63,7 +61,6 @@ export function cacheSessions(api: AuthSessionAPI, options: { ttlMs: number; now
       if (!filter) return entries.clear();
       for (const [key, entry] of entries)
         if (
-          // A lookup still in flight may be for anyone: drop it too.
           entry.userId === undefined ||
           ((filter.userId === undefined || entry.userId === filter.userId) &&
             (filter.organizationId === undefined || entry.organizationId === filter.organizationId))

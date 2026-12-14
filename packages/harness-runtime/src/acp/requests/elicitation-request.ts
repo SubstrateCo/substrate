@@ -39,7 +39,6 @@ export function elicitationRequest<Value>(
       return parsed.data;
     },
   };
-  // A request-scoped elicitation has no session.
   const scope = sessionScope.safeParse(request);
   if (scope.success) opened.sessionId = scope.data.sessionId;
   return opened;

@@ -8,8 +8,7 @@ import {
 } from "../../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import type { WorkspaceScope } from "../../shared/scope/types";
-import { scopeFixture } from "../../test-support";
-import { createAgentWorkService } from "./service";
+import { createTestServices, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -19,19 +18,16 @@ test("the owner's conversation requests show an assistant's question, with a wor
   // The server's repositories, with its 30-second workspace cache.
   const repositories = createRepositories(f.db, { workspaceCacheMs: 30_000 });
   const owner = { userId: "alice", organizationId: f.orgA };
-  const service = createAgentWorkService({ publish: async (committed) => committed.result });
+  const service = createTestServices().work;
   const conversationRequests = async (conversationId: string) => {
     const scope: WorkspaceScope = {
       ...scopeFixture(),
       ...owner,
       repositories: await repositories.forSession(owner),
     };
-    const result = await service.listConversationRequests(scope, {
-      organizationId: owner.organizationId,
-      conversationId,
-    });
+    const result = await service.conversationWork(scope, conversationId);
     if (!result.success) throw new Error(result.error.message);
-    return result.data;
+    return result.data.requests;
   };
   // The owner's workspace is read, and cached, before the assistant exists: agents' and
   // assistants' requests are one list, so nothing about the workspace decides whether it shows.

@@ -13,10 +13,14 @@ test("queued work follows its claim, is removed from details or the list, and ru
       kind: "agent_dm",
       agentIds: [agent.id],
     });
-    const sources = [];
+    const sources: { id: string }[] = [];
     for (const body of bodies)
       sources.push(
-        await post<{ id: string }>(owner, "messaging/messages", { conversationId: dm.id, body }),
+        await post<{ id: string }>(owner, "messaging/messages", {
+          conversationId: dm.id,
+          threadId: sources[0]?.id,
+          body,
+        }),
       );
     return { agent, dm, sources };
   };
@@ -42,7 +46,9 @@ test("queued work follows its claim, is removed from details or the list, and ru
       user,
       work,
       waiting: work.getByRole("list", { name: "Waiting work" }),
-      details: work.getByRole("region", { name: "Work details", exact: true }),
+      details: user.page
+        .getByRole("dialog", { name: "Work details", exact: true })
+        .getByRole("region", { name: "Work details", exact: true }),
       confirm: user.page.getByRole("dialog", { name: "Remove this work from the queue?" }),
     };
   };
@@ -58,7 +64,10 @@ test("queued work follows its claim, is removed from details or the list, and ru
       .getByRole("button", { name: `Message ${agent.name}`, exact: true })
       .last()
       .click();
-    await expect(user.page.getByRole("radio", { name: "Messages", exact: true })).toBeChecked();
+    await expect(user.page.getByRole("tab", { name: "Messages", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   await test.step("a selected queued batch follows its work when the desktop claims it", async () => {
@@ -106,9 +115,13 @@ test("queued work follows its claim, is removed from details or the list, and ru
       .getByRole("button", { name: `Message ${removed.agent.name}`, exact: true })
       .last()
       .click();
-    await expect(user.page.getByRole("radio", { name: "Messages", exact: true })).toBeChecked();
+    await expect(user.page.getByRole("tab", { name: "Messages", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await visit(user, removed.dm.id);
     await expect(user.page.getByText("Review the renewal risks", { exact: true })).toBeVisible();
+    await user.page.getByRole("button", { name: /^1 reply/ }).click();
     await expect(
       user.page.getByText("Include the latest customer notes", { exact: true }),
     ).toBeVisible();

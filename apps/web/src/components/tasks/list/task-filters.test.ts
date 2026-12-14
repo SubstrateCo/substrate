@@ -4,10 +4,11 @@ import {
   clearedFilters,
   filterTasks,
   hasActiveFilters,
+  taskAssignees,
   taskFilterValue,
   withTaskFilterValue,
 } from "./task-filters";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const task = (title: string, fields: Partial<Task> = {}): Task => ({
   entityId: title,
@@ -31,6 +32,32 @@ const tasks = [
   task("Plan beta", { priority: "high", dueDate: "2026-11-10" }),
 ];
 const titles = (list: Task[]) => list.map((item) => item.title);
+
+test("task assignee choices inspect each task once rather than once per workspace actor", () => {
+  const actors = Array.from({ length: 1_000 }, (_, index) => ({ entityId: `actor-${index}` }));
+  let assignmentsRead = 0;
+  const tasks = Array.from({ length: 2_000 }, () => ({
+    get assigneeActorEntityId() {
+      assignmentsRead++;
+      return actors.at(-1)!.entityId;
+    },
+  }));
+  expect(taskAssignees(actors, tasks)).toEqual([actors.at(-1)!]);
+  console.log(JSON.stringify({ taskAssignees: { assignmentsRead } }));
+  expect(assignmentsRead).toBeLessThanOrEqual(tasks.length);
+});
+
+test("task assignee choices retain actor order and exclude unassigned and unavailable actors", () => {
+  const actors = [{ entityId: "b" }, { entityId: "unused" }, { entityId: "a" }];
+  expect(
+    taskAssignees(actors, [
+      task("A", { assigneeActorEntityId: "a" }),
+      task("B", { assigneeActorEntityId: "b" }),
+      task("Former", { assigneeActorEntityId: "former" }),
+      task("Unassigned"),
+    ]),
+  ).toEqual([actors[0]!, actors[2]!]);
+});
 
 test("text filter matches titles without regard to case", () => {
   expect(titles(filterTasks(tasks, { ...defaultTaskFilters, query: "  LAUNCH " }))).toEqual([
@@ -62,6 +89,19 @@ test("priority sort puts urgent first and no priority last", () => {
     "Write launch notes",
     "Someday",
   ]);
+});
+
+test("title sort keeps case-insensitive ties stable without per-comparison locale setup", () => {
+  const list = [task("beta"), task("Alpha"), task("alpha"), task("Beta")];
+  const compare = spyOn(String.prototype, "localeCompare");
+  try {
+    const sorted = filterTasks(list, { ...defaultTaskFilters, sort: "title" });
+    const configured = compare.mock.calls.filter((args) => args[2] !== undefined);
+    expect(titles(sorted)).toEqual(["Alpha", "alpha", "beta", "Beta"]);
+    expect(configured).toHaveLength(0);
+  } finally {
+    compare.mockRestore();
+  }
 });
 
 test("due date sort puts the soonest first and undated tasks last", () => {
@@ -96,6 +136,25 @@ test("sorting does not count as filtering", () => {
   expect(hasActiveFilters({ ...defaultTaskFilters, sort: "title" })).toBe(false);
   expect(hasActiveFilters({ ...defaultTaskFilters, query: " " })).toBe(false);
   expect(hasActiveFilters({ ...defaultTaskFilters, scope: "active" })).toBe(true);
+});
+
+test("multiple selected labels scan each task's labels at most once", () => {
+  const labelIds = Array.from({ length: 20 }, (_, i) => `label-${i}`);
+  let reads = 0;
+  const list = Array.from({ length: 1_000 }, (_, i) => {
+    const labels = ["other", i % 100 === 0 ? "label-19" : "unused"];
+    return {
+      ...task(String(i)),
+      get labelIds() {
+        reads++;
+        return labels;
+      },
+    };
+  });
+  expect(titles(filterTasks(list, { ...defaultTaskFilters, labelIds }))).toEqual(
+    Array.from({ length: 10 }, (_, i) => String(i * 100)),
+  );
+  expect(reads).toBeLessThanOrEqual(list.length);
 });
 
 test("label filtering matches any chosen label and combines with other filters", () => {

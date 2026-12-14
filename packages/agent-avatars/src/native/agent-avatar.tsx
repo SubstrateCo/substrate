@@ -185,8 +185,8 @@ function AgentAvatarView(props: NativeAgentAvatarProps) {
     };
 
     const task: FrameTask = {
-      phase: seedNumber % 2,
-      every: (running) => avatarStride(options().size, running),
+      due: (_now, running, frame) =>
+        (frame + (seedNumber % 2)) % avatarStride(options().size, running) === 0,
       write: () => render(false),
     };
 

@@ -1,3 +1,8 @@
+import type { ServiceResult } from "@substrate/contracts/result";
+
+import { fileDisposition } from "../../shared/content-disposition";
+import { respond } from "../../shared/http";
+import type { MediaContent, PlaybackRequest } from "./media-content";
 import type { Context } from "hono";
 
 /**
@@ -35,7 +40,6 @@ export function privateFileResponse(
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Accept-Ranges", "bytes");
   c.header("Content-Length", String(bytes.length));
-  // No validators are emitted, so an If-Range request needs the full representation.
   const range = c.req.header("If-Range") ? undefined : c.req.header("Range");
   const match = range?.match(/^bytes=(\d*)-(\d*)$/);
   if (match && (match[1] || match[2])) {
@@ -44,7 +48,6 @@ export function privateFileResponse(
     const last = Number(match[2]);
     const start = suffix ? Math.max(0, bytes.length - last) : first;
     const end = suffix || !match[2] ? bytes.length - 1 : Math.min(last, bytes.length - 1);
-    // A reversed range is invalid rather than unsatisfiable; ignore it.
     if (suffix || !match[2] || first <= last) {
       if (start >= bytes.length || (suffix && last === 0)) {
         c.header("Content-Range", `bytes */${bytes.length}`);
@@ -62,4 +65,35 @@ export function privateFileResponse(
 export function privateRedirect(c: Context, url: string) {
   privateHeaders(c);
   return c.redirect(url, 302);
+}
+
+export function playbackRequest(c: Context): PlaybackRequest {
+  return {
+    range: c.req.header("Range"),
+    ifRange: c.req.header("If-Range"),
+    head: c.req.method === "HEAD",
+    signal: c.req.raw.signal,
+  };
+}
+
+export function mediaResponse(
+  c: Context,
+  result: ServiceResult<MediaContent & { filename?: string }>,
+) {
+  if (!result.success) return respond(c, result);
+  const media = result.data;
+  privateHeaders(c);
+  c.header(
+    "Content-Disposition",
+    media.filename !== undefined ? fileDisposition(media.filename) : "inline",
+  );
+  c.header(
+    "Content-Type",
+    media.filename !== undefined ? "application/octet-stream" : media.contentType,
+  );
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Accept-Ranges", "bytes");
+  c.header("Content-Length", String(media.length));
+  if (media.contentRange) c.header("Content-Range", media.contentRange);
+  return media.body ? c.body(media.body, media.status) : c.body(null, media.status);
 }

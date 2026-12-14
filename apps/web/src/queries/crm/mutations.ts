@@ -24,7 +24,6 @@ export function invalidateCrmWrite(client: QueryClient, organizationId: string, 
         ]),
         invalidateRecord(client, organizationId, "deal", data.entityId, ["detail", "activity"]),
       ]);
-    // A deal write changes the deal, its history and its links; its discussion and files stay.
     case "assignOwner":
     case "updateDeal":
     case "transitionDeal":

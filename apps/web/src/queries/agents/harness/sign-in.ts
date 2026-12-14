@@ -10,18 +10,8 @@ import {
 
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
+import { appendHarnessOutput, harnessPollMs } from "./output";
 import { harnessBridge, withHarnessSession } from "@/lib/desktop/bridges";
-
-const outputLimit = 200_000;
-const pollMs = 500;
-
-function appendSignInOutput(
-  previous: HarnessSignInState | undefined,
-  next: HarnessSignInState,
-): HarnessSignInState {
-  const output = (previous?.output ?? "") + next.output;
-  return { ...next, output: output.length > outputLimit ? output.slice(-outputLimit) : output };
-}
 
 export function harnessSignInQueryOptions(
   userId: string,
@@ -34,14 +24,14 @@ export function harnessSignInQueryOptions(
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
-    refetchInterval: (query) => (query.state.data?.status === "running" ? pollMs : false),
+    refetchInterval: (query) => (query.state.data?.status === "running" ? harnessPollMs : false),
     queryFn: loginId
       ? async () => {
           const bridge = harnessBridge();
           if (!bridge) throw new Error("Open Substrate on your desktop to sign in.");
           const last = previous();
           const next = await bridge.readSignIn({ loginId, cursor: last?.cursor ?? 0 });
-          return appendSignInOutput(last, next);
+          return { ...next, output: appendHarnessOutput(last?.output, next.output) };
         }
       : skipToken,
   });

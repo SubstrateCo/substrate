@@ -18,7 +18,7 @@ export function agentWrites(
   return {
     async createTask(input: McpInput<"create_task">) {
       if (!input.sourceRecordId) return queries.getTask((await actions.createTask(input)).entityId);
-      if (input.sourceMessageId || input.parentTaskId)
+      if (input.sourceMessageId || input.parentTaskId || input.useSourceThreadAsDiscussion)
         throw new ValidationError(
           "A follow-up task takes sourceRecordId alone: leave out sourceMessageId and parentTaskId.",
         );

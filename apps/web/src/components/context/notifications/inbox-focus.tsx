@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import {
+  focusItemId,
   navigateInboxRows,
   type FocusInvitation,
   type FocusItem,
@@ -38,6 +39,7 @@ import {
   CheckCheck,
   Hand,
   ListTodo,
+  type LucideIcon,
   Mail,
   MessageCircle,
   Repeat,
@@ -118,6 +120,34 @@ export function InboxFocus({
   const decisions = entries.length + routines.length;
   const empty = !decisions && !messages.length && !work.length && !invitations.length;
   if (empty && error) return <ErrorState title="Couldn't load your focus" onRetry={onRetry} />;
+  function row(item: FocusItem, Icon: LucideIcon, subject: string, context: ReactNode) {
+    const id = focusItemId(item);
+    const selected = selectedId === id;
+    return (
+      <li key={id} className="min-w-0">
+        {/* oxlint-disable-next-line shadcn/no-restyle -- Selection belongs to the inbox row, not its text control. */}
+        <Item size="xs" className={cn("relative", selected && "bg-row-selected")}>
+          <ItemMedia>
+            <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+          </ItemMedia>
+          <ItemContent className="min-w-0">
+            <ItemTitle className="max-w-full min-w-0">
+              <Pressable
+                data-inbox-row
+                focus="stretched"
+                onClick={() => onSelect(item)}
+                aria-pressed={selected}
+                className="min-w-0 truncate text-left"
+              >
+                {subject}
+              </Pressable>
+            </ItemTitle>
+            <ItemDescription>{context}</ItemDescription>
+          </ItemContent>
+        </Item>
+      </li>
+    );
+  }
   return (
     <div
       className={cn(
@@ -139,29 +169,22 @@ export function InboxFocus({
                 className="grid gap-px"
                 onKeyDown={navigateInboxRows}
               >
-                {entries.map((entry) => {
-                  const Icon = icons[entry.group];
-                  return (
-                    <FocusRow
-                      key={entry.id}
-                      subject={entry.subject}
-                      context={`${attentionAgent(entry).name} · ${reasons[entry.group]}`}
-                      icon={<Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
-                      selected={selectedId === entry.id}
-                      onSelect={() => onSelect({ kind: "decision", entry })}
-                    />
-                  );
-                })}
-                {routines.map((routine) => (
-                  <FocusRow
-                    key={routine.id}
-                    subject={routine.name}
-                    context={`${routine.agent.name} · Routine approval needed`}
-                    icon={<Repeat aria-hidden="true" className="size-4 text-muted-foreground" />}
-                    selected={selectedId === `routine:${routine.id}`}
-                    onSelect={() => onSelect({ kind: "routine", routine })}
-                  />
-                ))}
+                {entries.map((entry) =>
+                  row(
+                    { kind: "decision", entry },
+                    icons[entry.group],
+                    entry.subject,
+                    `${attentionAgent(entry).name} · ${reasons[entry.group]}`,
+                  ),
+                )}
+                {routines.map((routine) =>
+                  row(
+                    { kind: "routine", routine },
+                    Repeat,
+                    routine.name,
+                    `${routine.agent.name} · Routine approval needed`,
+                  ),
+                )}
               </ul>
             </RecordSection>
           )}
@@ -201,23 +224,16 @@ export function InboxFocus({
                 className="grid gap-px"
                 onKeyDown={navigateInboxRows}
               >
-                {work.map((row) => {
-                  const Icon = row.entityType === "task" ? ListTodo : DealIcon;
-                  return (
-                    <FocusRow
-                      key={row.entityId}
-                      subject={row.title}
-                      context={
-                        <>
-                          {row.context ?? "Deal"} · {dueLabel(row, today)}
-                        </>
-                      }
-                      icon={<Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
-                      selected={selectedId === `entity:${row.entityId}`}
-                      onSelect={() => onSelect({ kind: "work", work: row })}
-                    />
-                  );
-                })}
+                {work.map((record) =>
+                  row(
+                    { kind: "work", work: record },
+                    record.entityType === "task" ? ListTodo : DealIcon,
+                    record.title,
+                    <>
+                      {record.context ?? "Deal"} · {dueLabel(record, today)}
+                    </>,
+                  ),
+                )}
               </ul>
             </RecordSection>
           )}
@@ -226,15 +242,11 @@ export function InboxFocus({
               <ul aria-label="Invitations" className="grid gap-px" onKeyDown={navigateInboxRows}>
                 {invitations.map((invitation) => {
                   const label = invitationLabels[invitation.kind];
-                  return (
-                    <FocusRow
-                      key={`${invitation.kind}:${invitation.id}`}
-                      subject={`${label.subject} ${invitation.organizationName}`}
-                      context={label.context}
-                      icon={<Mail aria-hidden="true" className="size-4 text-muted-foreground" />}
-                      selected={selectedId === `${invitation.kind}:${invitation.id}`}
-                      onSelect={() => onSelect({ kind: "invitation", invitation })}
-                    />
+                  return row(
+                    { kind: "invitation", invitation },
+                    Mail,
+                    `${label.subject} ${invitation.organizationName}`,
+                    label.context,
                   );
                 })}
               </ul>
@@ -243,43 +255,6 @@ export function InboxFocus({
         </>
       )}
     </div>
-  );
-}
-
-function FocusRow({
-  subject,
-  context,
-  icon,
-  selected,
-  onSelect,
-}: {
-  subject: string;
-  context: ReactNode;
-  icon: ReactNode;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <li className="min-w-0">
-      {/* oxlint-disable-next-line shadcn/no-restyle -- Selection belongs to the inbox row, not its text control. */}
-      <Item size="xs" className={cn("relative", selected && "bg-row-selected")}>
-        <ItemMedia>{icon}</ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full min-w-0">
-            <Pressable
-              data-inbox-row
-              focus="stretched"
-              onClick={onSelect}
-              aria-pressed={selected}
-              className="min-w-0 truncate text-left"
-            >
-              {subject}
-            </Pressable>
-          </ItemTitle>
-          <ItemDescription>{context}</ItemDescription>
-        </ItemContent>
-      </Item>
-    </li>
   );
 }
 

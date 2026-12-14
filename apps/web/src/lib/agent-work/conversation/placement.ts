@@ -6,7 +6,6 @@ import type {
 } from "@substrate/contracts/agent-work";
 import { activityThreadId } from "@substrate/contracts/agent-work";
 
-import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
@@ -20,6 +19,25 @@ function add<T>(map: Map<string, T[]>, id: string, value: T) {
   const list = map.get(id);
   if (list) list.push(value);
   else map.set(id, [value]);
+}
+
+/** External requests have no turn. Their message keeps the result after the owner answers. */
+export function assistantRequestPlacements(
+  requests: readonly AgentRequestView[],
+  conversationId: string,
+) {
+  const cards = new Map<string, AgentRequestView[]>();
+  for (const request of requests) {
+    const { place } = request;
+    if (
+      request.turnId !== null ||
+      place.access !== "visible" ||
+      place.conversationId !== conversationId
+    )
+      continue;
+    if (place.anchorMessageId) add(cards, place.anchorMessageId, request);
+  }
+  return cards;
 }
 
 function turnAnchor(
@@ -155,24 +173,4 @@ export function itemPlacements(
 export function queuedReplyItems(items: readonly AgentWorkItemView[]) {
   const bySession = Map.groupBy(items.filter(waits), (item) => item.sessionId);
   return new Set([...bySession.values()].flatMap((list) => newest(list)?.id ?? []));
-}
-
-export function requestPlacements(
-  requests: readonly AgentRequestView[],
-  turnAnchors: ReadonlyMap<string, string>,
-  conversationId: string,
-) {
-  const cards = new Map<string, AgentRequestView[]>();
-  for (const request of requests) {
-    const { place } = request;
-    // A harness agent's closed request leaves no result here: its turn shows what ran, and the
-    // Agents app keeps the history. An external agent has no turns, so its decided request stays
-    // as its result, under the message that asked.
-    if (!isOpenRequest(request) && request.turnId !== null) continue;
-    if (place.access !== "visible" || place.conversationId !== conversationId) continue;
-    const anchor =
-      place.anchorMessageId ?? (request.turnId ? turnAnchors.get(request.turnId) : undefined);
-    if (anchor) add(cards, anchor, request);
-  }
-  return cards;
 }

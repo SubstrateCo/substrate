@@ -17,7 +17,7 @@ const agent = {
   maxConcurrentTurns: 3,
 };
 
-test("the catalog names each agent's workspace and still reads in 2 statements", async () => {
+test("the catalog names each agent's workspace in one statement", async () => {
   await f.db
     .insert(member)
     .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
@@ -26,9 +26,7 @@ test("the catalog names each agent's workspace and still reads in 2 statements",
   const measured = await measureDatabaseWork(() =>
     createAgentRepository(f.db, "alice").list({ allOrganizations: true }),
   );
-  // Before the workspace names: 2. The agents with their home device and workspace name, then
-  // their trigger settings.
-  expect(measured.statements).toBe(2);
+  expect(measured.statements).toBe(1);
   const names = await f.db
     .select({ id: organization.id, name: organization.name })
     .from(organization)
@@ -40,15 +38,14 @@ test("the catalog names each agent's workspace and still reads in 2 statements",
   );
 });
 
-test("one list reads agents of both kinds, with each assistant's connection, in the same 2 statements", async () => {
+test("one statement reads agents of both kinds with their settings and connections", async () => {
   await createAgentRepository(f.db, "alice", undefined, f.orgA).saveAgent(agent);
   const assistant = await externalAssistant(f);
   const measured = await measureDatabaseWork(() =>
     createAgentRepository(f.db, "alice", undefined, f.orgA).list(),
   );
-  // The agents of both kinds with their home device, workspace name and connection; then the
-  // harness agents' trigger settings. Before, the assistants' list was a request of its own.
-  expect(measured.statements).toBe(2);
+  expect(measured.statements).toBe(1);
+  expect(measured.result.runSettings).toMatchObject([{ proactiveEnabled: true }]);
   expect(measured.result.agents.map((entry) => entry.kind).sort()).toEqual(["external", "harness"]);
   expect(measured.result.agents.find((entry) => entry.id === assistant.id)).toMatchObject({
     kind: "external",

@@ -1,0 +1,1 @@
+ALTER TABLE "user_agents" ADD COLUMN "proactive_enabled" boolean DEFAULT true NOT NULL;

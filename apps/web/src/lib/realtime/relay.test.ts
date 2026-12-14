@@ -79,7 +79,6 @@ function windows({ sourceLive = true }: { sourceLive?: boolean } = {}) {
   const observer = new QueryObserver(client, {
     queryKey: queryKeys.messages("org", "conversation"),
     initialData: ["message"],
-    // A view already loaded when the window connects.
     staleTime: Infinity,
     queryFn: read,
   });
@@ -126,7 +125,7 @@ function windows({ sourceLive = true }: { sourceLive?: boolean } = {}) {
   };
 }
 
-const change = (id = crypto.randomUUID()): RealtimeUpdate => ({
+const change = (id = crypto.randomUUID()): Extract<RealtimeUpdate, { type: "change" }> => ({
   version: 1,
   type: "change",
   id,
@@ -161,7 +160,6 @@ test("a subscription that is not renewed for a minute ends", () => {
     channel: bus.channel(),
     now: () => time,
   });
-  // A meeting window that closed without `pagehide` reaching its unsubscribe.
   bus.channel().postMessage({ type: "subscribe", id: "closed-window" });
   const subscribed = bus.posts();
   source.send(change());
@@ -265,7 +263,6 @@ test("a meeting window whose source has not been ready reads everything once the
   expect(f.live()).toBe(false);
   f.tick(1_000);
   f.setStatus("connected");
-  // The source's own ready arrives through the relay; it covers nothing before it.
   f.source.send({ version: 1, type: "ready", replay: { coveredMs: 0, changes: [] } });
   await advanceTimersAsync(100);
   expect(f.live()).toBe(true);
@@ -292,7 +289,6 @@ test("a silent source makes the meeting window fall back, and an answer again re
   f.advance(15_000);
   f.advance(15_000);
   expect(f.live()).toBe(false);
-  // A reloaded workspace window answers the next renewal; the subscription is new to it.
   const source = createRealtimeRelaySource(() => "connected", { channel: f.bus.channel() });
   f.advance(15_000);
   await advanceTimersAsync(100);
@@ -370,11 +366,119 @@ test("the meeting window's prejoin snapshot and ring list poll only while the wo
     expect(f.live()).toBe(true);
     expect(await readsIn(5 * 60_000)).toBe(0);
     f.setStatus("disconnected");
-    // The snapshot's 30 s fallback and the ring list's 60 s fallback run again.
     expect(await readsIn(5 * 60_000)).toBe(10 + 5);
   } finally {
     stopHealth();
     stops.forEach((stop) => stop());
     environmentManager.setIsServer(() => wasServer);
   }
+});
+
+test("replay overflow covers only the changes after the last dropped change", () => {
+  let time = 0;
+  const bus = channelBus();
+  const source = createRealtimeRelaySource(() => "connected", {
+    channel: bus.channel(),
+    now: () => time,
+  });
+  type Message = Parameters<RelayChannel["postMessage"]>[0];
+  const answers: Extract<Message, { type: "state" }>[] = [];
+  const peer = bus.channel();
+  peer.onmessage = ({ data }) => {
+    if (data.type === "state") answers.push(data);
+  };
+  source.send({ version: 1, type: "ready" });
+  const ids = Array.from({ length: 1_001 }, () => crypto.randomUUID());
+  for (const id of ids) {
+    time++;
+    source.send(change(id));
+  }
+  time++;
+  peer.postMessage({ type: "subscribe", id: "new-window" });
+  expect(answers[0]?.replay?.coveredMs).toBe(1_000);
+  expect(answers[0]?.replay?.changes.map(({ id }) => id)).toEqual(ids.slice(1));
+  expect(answers[0]?.replay?.changes[0]?.ageMs).toBe(1_000);
+  expect(answers[0]?.replay?.changes.at(-1)?.ageMs).toBe(1);
+  source.close();
+  peer.close();
+});
+
+test("a delayed relay answer advances both replay coverage and change ages", async () => {
+  const bus = channelBus();
+  const peer = bus.channel();
+  const relayed = createRelayedRealtime({
+    channel: bus.channel(),
+    id: "window",
+    now: () => 1_500,
+    page,
+  });
+  const events: RealtimeUpdate[] = [];
+  relayed.onEvent((event) => events.push(event));
+  await relayed.connect({ organizationId: "org" });
+  const missed = { ...change(), ageMs: 200 };
+  peer.postMessage({
+    type: "state",
+    id: "window",
+    status: "connected",
+    fresh: true,
+    sentAt: 1_000,
+    replay: { coveredMs: 1_000, changes: [missed] },
+  });
+  expect(events).toEqual([
+    { type: "status", status: "connected" },
+    {
+      version: 1,
+      type: "ready",
+      replay: { coveredMs: 1_500, changes: [{ ...missed, ageMs: 700 }] },
+    },
+  ]);
+  await relayed.disconnect();
+  peer.close();
+});
+
+test("updates after source silence cannot avoid a full resync when its answer returns", async () => {
+  let time = 0;
+  let renew = () => {};
+  const bus = channelBus();
+  const peer = bus.channel();
+  const relayed = createRelayedRealtime({
+    channel: bus.channel(),
+    id: "window",
+    now: () => time,
+    page,
+    schedule: (callback) => {
+      renew = callback;
+      return setInterval(() => {}, 1 << 30);
+    },
+  });
+  const events: RealtimeUpdate[] = [];
+  relayed.onEvent((event) => events.push(event));
+  await relayed.connect({ organizationId: "org" });
+  peer.postMessage({
+    type: "state",
+    id: "window",
+    status: "connected",
+    fresh: true,
+    sentAt: 0,
+  });
+  time = 46_000;
+  renew();
+  expect(events.at(-1)).toEqual({ type: "status", status: "disconnected" });
+  const update = change();
+  peer.postMessage({ type: "update", update });
+  expect(events.at(-1)).toEqual(update);
+  peer.postMessage({
+    type: "state",
+    id: "window",
+    status: "connected",
+    fresh: false,
+    sentAt: time,
+    replay: { coveredMs: 30_000, changes: [] },
+  });
+  expect(events.slice(-2)).toEqual([
+    { type: "status", status: "connected" },
+    { version: 1, type: "ready" },
+  ]);
+  await relayed.disconnect();
+  peer.close();
 });

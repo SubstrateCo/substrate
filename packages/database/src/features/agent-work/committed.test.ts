@@ -63,7 +63,7 @@ test("scoped agent-work writes commit once each and approval nests its savepoint
       "reply",
       {
         requestId: crypto.randomUUID(),
-        body: "Update",
+        body: decision === "declineProposal" ? "First draft" : "Revised update",
         to: { conversationId: channel.id, threadId: updates.id },
       },
       { ...turn, kind: "unattended" },

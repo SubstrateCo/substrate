@@ -3,9 +3,8 @@ import { useEffect, useEffectEvent, type ReactElement } from "react";
 import { toast } from "sonner";
 
 /**
- * Shows `content` in a toast that stays until it is closed, and hides it when `content` is null.
- * Sonner reports dismissals from code too. Only the person's own close, by button or swipe, calls
- * `onUserDismiss`; a dismissal after the content was replaced, hidden, or unmounted is ignored.
+ * Shows persistent content, or hides it when null.
+ * Sonner also reports code dismissals; only the current toast calls `onUserDismiss`.
  */
 export function usePersistentToast(
   id: string,

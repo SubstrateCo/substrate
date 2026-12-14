@@ -214,6 +214,52 @@ test("heartbeat still reconciles presence and lease deadlines crossed during its
   }
 });
 
+test("finishing an allocation does not retire it when its cleared lease expires during the write", async () => {
+  const { a, b } = await joinedPair();
+  await meetings("bob").heartbeat({
+    ...b,
+    receiveAudio: true,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [{ participantId: a.participantId, kind: "audio" }],
+  });
+  const reserved = await publication(a);
+  const start = Date.now();
+  let now = start;
+  await fixture.db
+    .update(meetingConnections)
+    .set({ operationUntil: new Date(now + 1_000) })
+    .where(eq(meetingConnections.id, a.connectionId));
+  const recorded = recordQueries((query) => {
+    if (query.startsWith('update "meeting_connections" set "operation_id"')) now += 2_000;
+  });
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const result = await createMeetingRepository(recorded.db, {
+      userId: "alice",
+      organizationId: fixture.orgA,
+    }).finish(a, reserved.operationId, [{ id: reserved.allocations[0]!.id, mid: "0" }], false);
+    expect(now).toBeGreaterThanOrEqual(start + 2_000);
+    expect(result.lost).toEqual([]);
+    const [connection] = await fixture.db
+      .select()
+      .from(meetingConnections)
+      .where(eq(meetingConnections.id, a.connectionId));
+    expect(connection).toMatchObject({
+      retiredAt: null,
+      operationId: null,
+      operationUntil: null,
+    });
+    const [track] = await fixture.db
+      .select()
+      .from(meetingTracks)
+      .where(eq(meetingTracks.id, reserved.allocations[0]!.id));
+    expect(track?.state).toBe("active");
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 test("quality reserves only active owned camera subscriptions and releases without retiring", async () => {
   const { a, b } = await joinedPair();
   await meetings("bob").heartbeat({
@@ -476,6 +522,40 @@ test("host end wins over in-flight allocation completion and keeps provider clea
   ]);
 });
 
+test("a provider session allocated after revocation is retained for cleanup despite rejecting admission", async () => {
+  const { a } = await joinedPair();
+  const reserved = await meetings().reserve(a, "replace", undefined, "send");
+  await meetings().end(a);
+  const error = await rejection(
+    meetings().attachSession(
+      reserved.connection.id,
+      reserved.operationId,
+      "allocated-after-end",
+      "test",
+    ),
+  );
+  expect(error).toBeInstanceOf(ConflictError);
+  const [connection] = await fixture.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, reserved.connection.id));
+  expect(connection).toMatchObject({
+    retiredAt: expect.any(Date),
+    providerSessionId: "allocated-after-end",
+    operationId: reserved.operationId,
+  });
+  expect(await meetingCleanupWork(fixture.db)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        connection: expect.objectContaining({
+          id: reserved.connection.id,
+          providerSessionId: "allocated-after-end",
+        }),
+      }),
+    ]),
+  );
+});
+
 test("membership loss and heartbeat expiry revoke endpoints without client cooperation", async () => {
   const { a, b } = await joinedPair();
   await fixture.db.delete(member).where(eq(member.userId, "bob"));
@@ -658,7 +738,7 @@ test("discard and failed allocation retire only their connection generation, not
   const failed = await publication(a);
   await meetings().attachSession(a.connectionId, failed.operationId, "uncertain-sender", "test");
   await meetings().fail(a.connectionId, failed.operationId);
-  const work = await meetingCleanupWork(fixture.db, a.connectionId);
+  const work = await meetingCleanupWork(fixture.db, { connectionId: a.connectionId });
   expect(work[0]?.connection).toMatchObject({
     providerSessionId: "uncertain-sender",
     operationId: failed.operationId,
@@ -864,7 +944,6 @@ test("snapshot revisions grow with every call change and never run ahead of the 
   expect(active.call?.tracks).toHaveLength(1);
   expect(active.call!.revision!).toBeGreaterThan(demandRevision);
   expect(active.call!.revision).toBe(await version());
-  // An unclaimed read must take the revision before the state it reports.
   const callRead = recorded.queries.findIndex((query) => query.includes('from "meeting_calls"'));
   const stateRead = recorded.queries.findIndex((query) =>
     query.includes('from "meeting_endpoints"'),
@@ -908,7 +987,6 @@ test("a withheld publication is listed and pullable only after its own publisher
     await rejection(meetings("bob").reserve(b, "subscribe", { ...b, trackIds: [trackId] })),
   ).toBeInstanceOf(ConflictError);
 
-  // Only the publisher can release its own publication. Unknown names change nothing.
   await meetings("bob").heartbeat({ ...ready, sending: ["mic"] });
   expect((await meetings("bob").snapshot(a.conversationId)).call?.tracks).toEqual([]);
   const released = await meetings().heartbeat({

@@ -3,6 +3,7 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
+import type { MeetingActiveConnectionState } from "@/components/meetings/media/types";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -31,7 +32,7 @@ export type MeetingControlsProps = {
   onLeave: () => void;
 };
 
-function MeetingControls({
+export function MeetingControls({
   microphoneEnabled,
   cameraEnabled,
   sharing,
@@ -40,16 +41,23 @@ function MeetingControls({
   onShare,
   onDevices,
   onLeave,
-}: MeetingControlsProps) {
+  preview = false,
+  pending = false,
+}: MeetingControlsProps & { preview?: boolean; pending?: boolean }) {
   return (
     <div
       role="group"
-      aria-label="Meeting controls"
-      className="flex flex-wrap items-center justify-center gap-2"
+      aria-label={preview ? "Preview controls" : "Meeting controls"}
+      className={
+        preview
+          ? "absolute inset-x-0 bottom-4 flex justify-center gap-2"
+          : "flex flex-wrap items-center justify-center gap-2"
+      }
     >
       <IconAction
         label={microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
-        variant={microphoneEnabled ? "accent" : "outline"}
+        variant={!preview && microphoneEnabled ? "accent" : "outline"}
+        disabled={pending}
         size="icon"
         aria-pressed={microphoneEnabled}
         onClick={onMicrophone}
@@ -58,28 +66,39 @@ function MeetingControls({
       </IconAction>
       <IconAction
         label={cameraEnabled ? "Turn camera off" : "Turn camera on"}
-        variant={cameraEnabled ? "accent" : "outline"}
+        variant={!preview && cameraEnabled ? "accent" : "outline"}
+        disabled={pending}
         size="icon"
         aria-pressed={cameraEnabled}
         onClick={onCamera}
       >
         {cameraEnabled ? <Video /> : <VideoOff />}
       </IconAction>
+      {!preview && (
+        <IconAction
+          label={sharing ? "Stop sharing" : "Share screen"}
+          variant={sharing ? "accent" : "outline"}
+          size="icon"
+          aria-pressed={sharing}
+          onClick={onShare}
+        >
+          <MonitorUp />
+        </IconAction>
+      )}
       <IconAction
-        label={sharing ? "Stop sharing" : "Share screen"}
-        variant={sharing ? "accent" : "outline"}
+        label="Device settings"
+        variant="outline"
         size="icon"
-        aria-pressed={sharing}
-        onClick={onShare}
+        disabled={pending}
+        onClick={onDevices}
       >
-        <MonitorUp />
-      </IconAction>
-      <IconAction label="Device settings" variant="outline" size="icon" onClick={onDevices}>
         <Settings />
       </IconAction>
-      <Button className="ml-2" variant="destructive" onClick={onLeave}>
-        <LogOut /> Leave
-      </Button>
+      {!preview && (
+        <Button className="ml-2" variant="destructive" onClick={onLeave}>
+          <LogOut /> Leave
+        </Button>
+      )}
     </div>
   );
 }
@@ -113,6 +132,7 @@ function MeetingStatusRow({
 
 export function MeetingRoomView({
   title,
+  timer,
   connection,
   error,
   controls,
@@ -126,7 +146,8 @@ export function MeetingRoomView({
   ...stage
 }: ComponentProps<typeof MeetingStage> & {
   title: string;
-  connection: "connecting" | "connected" | "reconnecting" | "error";
+  timer?: ReactNode;
+  connection: MeetingActiveConnectionState;
   error?: string | null;
   controls: MeetingControlsProps;
   chat: ReactNode;
@@ -156,6 +177,7 @@ export function MeetingRoomView({
         icon={<Video />}
         actions={
           <>
+            {timer}
             <IconAction
               label="Meeting chat"
               aria-pressed={panel === "chat"}

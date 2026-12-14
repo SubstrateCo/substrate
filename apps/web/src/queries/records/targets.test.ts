@@ -8,10 +8,11 @@ import {
   interactionSourcesOptions,
   providerCalendarsOptions,
 } from "../calendar/options";
-import { companiesOptions, companyOptions } from "../contacts/options";
+import { companyOptions } from "../contacts/options";
 import { interactionsOptions, interactionProfileOptions } from "../context/interactions";
 import { queryKeys } from "../keys";
 import { realtimeQueryTargets } from "../realtime/cache";
+import { collectionOptions } from "./collection";
 import { invalidateRecord } from "./invalidation";
 import { recordAspectKey, recordListKey } from "./keys";
 import { expect, test } from "bun:test";
@@ -92,7 +93,9 @@ test("child details use their actual container and never treat a deal as a proje
 });
 
 test("company hints reach the core company queries, not CRM account keys", () => {
-  expect(recordListKey("org", "company")).toEqual(companiesOptions("org").queryKey.slice(0, 4));
+  expect(recordListKey("org", "company")).toEqual(
+    collectionOptions("org", "companies").queryKey.slice(0, 4),
+  );
   expect(recordAspectKey("org", "company", "company", "detail")).toEqual(
     companyOptions("org", "company").queryKey,
   );
@@ -170,7 +173,6 @@ test("calendar record hints never read the provider's calendar list", async () =
     [...events, event, settings, provider].map((key) => !!client.getQueryState(key)?.isInvalidated);
   const reset = () => {
     for (const key of [...events, settings, provider]) client.setQueryData(key, []);
-    // An event detail names contacts through these lists; the rest of it is not read here.
     client.setQueryData([...event], { interactions: [], attendees: [] });
   };
   try {

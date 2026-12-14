@@ -27,14 +27,22 @@ class FakeEngine extends EventEmitter {
   }
 }
 
-function setup(install: UpdateInstall, prepareInstall?: () => Promise<void>, power?: UpdatePower) {
+function setup(
+  install: UpdateInstall,
+  prepareInstall?: () => Promise<void>,
+  power?: UpdatePower,
+  prepareWindows: () => Promise<void> = async () => {},
+  cacheReady?: Promise<void>,
+) {
   const engine = new FakeEngine();
   const changes: DesktopUpdateStatus[] = [];
   const opened: string[] = [];
   const attention: string[] = [];
   const steps: string[] = [];
+  const errors: { message: string; error: Error }[] = [];
   const updater = createDesktopUpdater({
     engine,
+    cacheReady,
     install,
     appVersion: "0.1.0",
     releasePage: (version) => `https://github.com/acme/releases/releases/tag/v${version}`,
@@ -43,18 +51,19 @@ function setup(install: UpdateInstall, prepareInstall?: () => Promise<void>, pow
     openExternal: async (url) => {
       opened.push(url);
     },
+    prepareWindows,
     prepareInstall: async () => {
       steps.push("shutdown");
       await prepareInstall?.();
     },
-    log: () => {},
+    log: (message, error) => errors.push({ message, error }),
     power,
   });
   engine.quitAndInstall = (isSilent, isForceRunAfter) => {
     steps.push("install");
     engine.installs.push([isSilent, isForceRunAfter]);
   };
-  return { engine, updater, changes, opened, attention, steps };
+  return { engine, updater, changes, opened, attention, steps, errors };
 }
 
 afterEach(() => {
@@ -72,6 +81,72 @@ describe("updateInstallMode", () => {
 });
 
 describe("Windows updates", () => {
+  test("startup and manual download checks wait for the previous installer cleanup", async () => {
+    const cleanup = Promise.withResolvers<void>();
+    const { engine, updater } = setup(
+      "automatic",
+      undefined,
+      undefined,
+      undefined,
+      cleanup.promise,
+    );
+    updater.start();
+    try {
+      const check = updater.checkForUpdates();
+      expect(engine.checks).toBe(0);
+      cleanup.resolve();
+      await check;
+      expect(engine.checks).toBe(1);
+    } finally {
+      cleanup.resolve();
+      updater.stop();
+    }
+  });
+
+  test("draft consent completes before restart progress blocks the renderer", async () => {
+    const consent = Promise.withResolvers<void>();
+    const { engine, updater, steps, changes } = setup(
+      "automatic",
+      undefined,
+      undefined,
+      () => consent.promise,
+    );
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    const installing = updater.installNow();
+    try {
+      expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+      expect(steps).toEqual([]);
+      engine.emit("update-not-available");
+      await updater.installNow();
+      await updater.checkForUpdates();
+      expect(engine.installs).toEqual([]);
+      expect(engine.checks).toBe(0);
+    } finally {
+      consent.resolve();
+      await installing;
+    }
+    expect(changes.at(-1)?.state).toEqual({ status: "installing", version: "0.2.0" });
+    expect(steps).toEqual(["shutdown", "install"]);
+    expect(engine.installs).toEqual([[true, true]]);
+  });
+
+  test("refused draft consent never starts shutdown or restart progress", async () => {
+    const { engine, updater, steps, changes } = setup(
+      "automatic",
+      undefined,
+      undefined,
+      async () => {
+        throw new Error("Keep drafts.");
+      },
+    );
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+    expect(changes.some(({ state }) => state.status === "installing")).toBe(false);
+    expect(steps).toEqual([]);
+    expect(engine.installs).toEqual([]);
+  });
+
   test("refused draft preparation keeps the update ready and never installs", async () => {
     const { engine, updater } = setup("automatic", async () => {
       throw new Error("Draft preparation refused.");
@@ -81,6 +156,29 @@ describe("Windows updates", () => {
     expect(engine.installs).toEqual([]);
     expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
     expect(engine.autoInstallOnAppQuit).toBe(false);
+  });
+
+  test("failed shutdown can be retried without skipping draft consent", async () => {
+    let attempts = 0;
+    let consents = 0;
+    const { engine, updater, steps } = setup(
+      "automatic",
+      async () => {
+        if (++attempts === 1) throw new Error("Shutdown refused.");
+      },
+      undefined,
+      async () => {
+        consents++;
+      },
+    );
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+    expect(engine.installs).toEqual([]);
+    await updater.installNow();
+    expect(consents).toBe(2);
+    expect(steps).toEqual(["shutdown", "shutdown", "install"]);
+    expect(engine.installs).toEqual([[true, true]]);
   });
 
   test("a manual recheck replaces an insufficient downloaded release", async () => {
@@ -118,6 +216,7 @@ describe("Windows updates", () => {
     engine.emit("update-downloaded", { version: "0.2.0" });
     const installing = updater.installNow();
     try {
+      await Promise.resolve();
       expect(changes.at(-1)?.state).toEqual({ status: "installing", version: "0.2.0" });
       expect(engine.installs).toEqual([]);
       engine.emit("update-not-available");
@@ -141,6 +240,25 @@ describe("Windows updates", () => {
     };
     await updater.installNow();
     expect(updater.status().state).toEqual({ status: "error" });
+  });
+
+  test("a synchronous installer error permits a later retry", async () => {
+    const { engine, updater, errors } = setup("automatic");
+    const install = engine.quitAndInstall.bind(engine);
+    const error = new Error("Installer unavailable.");
+    engine.quitAndInstall = () => {
+      engine.emit("error", error);
+    };
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(updater.status().state).toEqual({ status: "error" });
+    expect(errors).toEqual([{ message: "Desktop update failed.", error }]);
+    expect(engine.installs).toEqual([]);
+
+    engine.quitAndInstall = install;
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(engine.installs).toEqual([[true, true]]);
   });
 
   test("a late failed check cannot dismiss restart progress during shutdown", async () => {
@@ -233,6 +351,36 @@ describe("macOS updates", () => {
 });
 
 describe("checks", () => {
+  test("a failed check reported by both event and promise is logged once", async () => {
+    const { engine, updater, errors } = setup("automatic");
+    const check = Promise.withResolvers<null>();
+    const error = new Error("Feed unavailable.");
+    engine.nextCheck = () => check.promise;
+    const checking = updater.checkForUpdates();
+    engine.emit("error", error);
+    check.reject(error);
+    await checking;
+    expect(errors).toEqual([{ message: "Desktop update check failed.", error }]);
+    expect(updater.status().state).toEqual({ status: "error" });
+  });
+
+  test("a download failure after the check completes is reported through its event", async () => {
+    const { engine, updater, errors } = setup("automatic");
+    const download = Promise.withResolvers<string[]>();
+    const error = new Error("Download interrupted.");
+    engine.nextCheck = async () => {
+      engine.emit("update-available", { version: "0.2.0" });
+      return { downloadPromise: download.promise };
+    };
+    await updater.checkForUpdates();
+    expect(updater.status().state.status).toBe("downloading");
+    engine.emit("error", error);
+    download.reject(error);
+    await Promise.resolve();
+    expect(updater.status().state).toEqual({ status: "error" });
+    expect(errors).toEqual([{ message: "Desktop update failed.", error }]);
+  });
+
   test("a manual check shows progress, then the result", async () => {
     const { engine, updater, changes } = setup("manual");
     engine.nextCheck = async () => {
@@ -266,17 +414,16 @@ describe("checks", () => {
     updater.stop();
   });
 
-  test("checks at start and then hourly", async () => {
+  test("checks at start and then every ten minutes", async () => {
     vi.useFakeTimers();
     const { engine, updater } = setup("automatic");
     updater.start();
     await advanceTimersAsync();
     expect(engine.checks).toBe(1);
-    // Six feed requests an hour before; one now.
-    vi.advanceTimersByTime(updateCheckIntervalMs / 2);
+    vi.advanceTimersByTime(9 * 60 * 1000);
     await advanceTimersAsync();
     expect(engine.checks).toBe(1);
-    vi.advanceTimersByTime(updateCheckIntervalMs / 2);
+    vi.advanceTimersByTime(60 * 1000);
     await advanceTimersAsync();
     expect(engine.checks).toBe(2);
     updater.stop();
@@ -300,7 +447,6 @@ describe("checks", () => {
     power.emit("unlock-screen");
     await advanceTimersAsync();
     expect(engine.checks).toBe(2);
-    // A short lock does not check again on return.
     power.emit("lock-screen");
     power.emit("unlock-screen");
     await advanceTimersAsync();
@@ -312,15 +458,20 @@ describe("checks", () => {
     expect(power.listenerCount("resume")).toBe(0);
   });
 
-  test("a found update stops the hourly checks until it fails", async () => {
+  test("a found update stops periodic checks until it fails", async () => {
     vi.useFakeTimers();
-    const { engine, updater } = setup("manual");
+    const { engine, updater } = setup("automatic");
     updater.start();
     await advanceTimersAsync();
     engine.emit("update-available", { version: "0.3.0" });
     vi.advanceTimersByTime(3 * updateCheckIntervalMs);
     await advanceTimersAsync();
     expect(engine.checks).toBe(1);
+    engine.emit("error", new Error("Download interrupted."));
+    expect(updater.status().state).toEqual({ status: "error" });
+    vi.advanceTimersByTime(updateCheckIntervalMs);
+    await advanceTimersAsync();
+    expect(engine.checks).toBe(2);
     updater.stop();
   });
 

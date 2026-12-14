@@ -5,7 +5,7 @@ import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
 import { eyeStyleRuns, type EyeStyleRun, Violations } from "../test-support.ts";
 import { LumenMotion } from "./lumen.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const INPUT: ControllerInput = {
   body: "lumen",
@@ -19,6 +19,39 @@ const INPUT: ControllerInput = {
   level: null,
 };
 const ENV = { lastActivity: 0, look: null };
+
+test("parked tiles reuse their meshes until a trick, ambient movement or entry", () => {
+  const motion = new LumenMotion(0, seededRandom(1));
+  const parked = motion.sample(0, "off", true, true);
+  const meshes = new Set(parked);
+  for (let t = 33; t <= 330; t += 33) {
+    for (const tile of motion.sample(t, "off", true, true)) meshes.add(tile);
+  }
+  expect(meshes.size).toBe(3);
+  motion.play(330);
+  expect(motion.sample(2000, "off", true, true)).not.toEqual(parked);
+  const after = motion.sample(11000, "off", true, true);
+  expect(motion.sample(11100, "off", true, true)).toBe(after);
+  motion.sample(11200, "subtle", true, true);
+  expect(motion.sample(12400, "subtle", true, true)).not.toEqual(after);
+  motion.enter();
+  expect(motion.sample(13000, "off", true, true)).not.toEqual(parked);
+});
+
+test("a deployed tile resolves each rotation once for its plane, face and travel", () => {
+  const motion = new LumenMotion(0, seededRandom(1));
+  const first = motion.sample(0, "lively", false, true);
+  const cos = spyOn(Math, "cos");
+  try {
+    const next = motion.sample(16, "lively", true, true);
+    expect(next).toHaveLength(3);
+    expect(next[0]!.vertices).not.toEqual(first[0]!.vertices);
+    // Three tiles, one travel step plus the draw, five angles per tile.
+    expect(cos.mock.calls.length).toBeLessThanOrEqual(3 * 2 * 5);
+  } finally {
+    cos.mockRestore();
+  }
+});
 
 test("three beveled meshes start inside the core and deploy in staggered order", () => {
   const motion = new LumenMotion(0, seededRandom(1));

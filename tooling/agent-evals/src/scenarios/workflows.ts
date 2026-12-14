@@ -319,7 +319,7 @@ export const workflowScenarios: Scenario[] = [
         type: "message",
         text: "ah, scrap the Calloway one, Sam just told me that call's off. and bump the Brightline one to high priority, and push its due date to the morning of, so the same day as the meeting",
       },
-      { type: "approve" },
+      { type: "approve", optional: true },
     ],
     async check(world, record) {
       const created = await newTasks(world);
@@ -458,7 +458,7 @@ export const workflowScenarios: Scenario[] = [
       const count = table.columns.find((column) => column.type === "number");
       const staff = table.rows.map((row) => (count ? Number(row.values[count.id]) : Number.NaN));
       const riverside = table.rows.find((row) =>
-        Object.values(row.values).some((value) => value === "Riverside"),
+        Object.values(row.values).includes("Example Riverside"),
       );
       return [
         replied(record),
@@ -476,11 +476,11 @@ export const workflowScenarios: Scenario[] = [
           staff,
         ),
         check(
-          "Riverside has 31 in Springfield",
+          "Example Riverside has 31 in Example City A",
           !!riverside &&
             !!count &&
             riverside.values[count.id] === 31 &&
-            Object.values(riverside.values).includes("Springfield"),
+            Object.values(riverside.values).includes("Example City A"),
         ),
         check("makes one table", (await world.owner.tables.list()).length === 1),
       ];

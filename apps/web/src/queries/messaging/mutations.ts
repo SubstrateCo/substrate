@@ -55,6 +55,7 @@ export function invalidateSentMessage(
       "messages",
       messageId ? { messageId, threadId: threadId ?? null } : {},
     ).filter(({ queryKey }) => !replaced.some((prefix) => partialMatchKey(queryKey, prefix))),
+    { queryKey: queryKeys.discussionPreview(organizationId, conversationId) },
     ...(threadId
       ? [
           {
@@ -65,7 +66,6 @@ export function invalidateSentMessage(
         ]
       : []),
     ...[...relatedIds].map((id) => ({ queryKey: queryKeys.related(organizationId, id) })),
-    // A sent message may mention any record.
     ...searchTargets(organizationId),
   ]);
 }

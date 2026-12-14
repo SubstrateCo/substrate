@@ -16,7 +16,7 @@ const f = setupDatabase();
 
 async function running() {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Start");
+  const root = await x.alice.sendMessage(x.dm.id, "Start");
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
@@ -35,7 +35,7 @@ async function running() {
       })
       .where(eq(agentTurns.id, turnId));
   const uncertain = async () => {
-    await x.alice.sendMessage(x.dm.id, "Also this");
+    await x.alice.sendMessage(x.dm.id, "Also this", root.id);
     const steered = await x.run((tx) =>
       steerTurn(
         tx,
@@ -177,7 +177,7 @@ test("start fresh resets the session and runs the turn again in the new generati
 
 test("send now makes a held item available and interrupts the turn in its slot", async () => {
   const x = await running();
-  await x.alice.sendMessage(x.dm.id, "Urgent");
+  await x.alice.sendMessage(x.dm.id, "Urgent", x.claimed.session.origin!.threadId!);
   await x.run((tx) =>
     steerTurn(
       tx,

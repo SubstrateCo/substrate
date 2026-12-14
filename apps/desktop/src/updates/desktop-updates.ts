@@ -5,6 +5,7 @@ import type { DiagnosticLog } from "../app/diagnostic-log.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime/events.ts";
 import { createInstallPreparation } from "./install-preparation.ts";
+import { removeInstalledDownload } from "./installer-cache.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
 import { createDesktopUpdater, updateInstallMode } from "./updater.ts";
 import {
@@ -18,6 +19,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 function readReleaseRepository() {
   try {
@@ -49,6 +51,7 @@ export function setupDesktopUpdates(options: {
   const install = repository ? updateInstallMode(process.platform, app.isPackaged) : "unavailable";
   const preparations = new Map<WebContents, ReturnType<typeof createInstallPreparation>>();
   async function prepareWindows() {
+    if (preparations.size) throw new Error("Draft confirmation already pending.");
     // Meeting and screen-notification windows use other preloads and hold no workspace drafts.
     const windows = options.getWorkspaceWindows().filter((window) => !window.isDestroyed());
     if (!windows.length) throw new Error("Open the workspace before updating.");
@@ -79,7 +82,18 @@ export function setupDesktopUpdates(options: {
       for (const preparation of preparations.values()) preparation.cancel();
     }
   }
+  const local = process.env.LOCALAPPDATA;
+  const cacheReady =
+    install === "automatic" &&
+    process.platform === "win32" &&
+    process.argv.includes("--updated") &&
+    local
+      ? removeInstalledDownload(join(local, "@substratedesktop-updater")).catch(() => {
+          // A missing or locked installer must not prevent the next update.
+        })
+      : undefined;
   const updater = createDesktopUpdater({
+    cacheReady,
     // The getter constructs the platform updater, so only touch it when updates can run.
     engine: install === "unavailable" ? undefined : electronUpdater.autoUpdater,
     install,
@@ -113,8 +127,8 @@ export function setupDesktopUpdates(options: {
       notification.show();
     },
     openExternal: (url) => shell.openExternal(url),
+    prepareWindows,
     prepareInstall: async () => {
-      await prepareWindows();
       await options.prepareInstall();
       // The updater starts the installer and quits right after this returns.
       options.timing("installer-starting");
@@ -139,5 +153,5 @@ export function setupDesktopUpdates(options: {
     const reply = updatesIPC.preparationReplySchema.safeParse(value);
     if (reply.success) preparation.prepared(reply.data);
   });
-  return updater;
+  return { start: () => updater.start(), prepareWindows };
 }

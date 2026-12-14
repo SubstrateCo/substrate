@@ -2,11 +2,12 @@ import type {
   AttendeeResponseStatus,
   CalendarEventSummary,
   CalendarView,
+  CalendarConnectionState,
 } from "@substrate/contracts/calendar";
 
 import type { CalendarRow, EventRow } from "./record";
 
-export function effectiveSyncStatus(row: Pick<CalendarRow, "credentialAccountId" | "syncStatus">) {
+export function effectiveSyncStatus(row: CalendarConnectionState) {
   return row.credentialAccountId ? row.syncStatus : "disconnected";
 }
 
@@ -33,7 +34,20 @@ export function presentCalendar(row: CalendarRow): CalendarView {
 }
 
 export function presentEventSummary(
-  event: EventRow,
+  event: Pick<
+    EventRow,
+    | "entityId"
+    | "calendarEntityId"
+    | "title"
+    | "startsAt"
+    | "endsAt"
+    | "allDay"
+    | "status"
+    | "kind"
+    | "location"
+    | "conferenceUrl"
+    | "icalUid"
+  >,
   calendar: Pick<CalendarRow, "name" | "color">,
   attendeeCount: number,
   selfResponseStatus: AttendeeResponseStatus | null,

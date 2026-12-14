@@ -40,7 +40,6 @@ export function useSidebarOrganizer(
   const failed = (fallback: string) => (error: Error) =>
     toast.error(actionErrorMessage(error, fallback));
   const organizer: SidebarOrganizer = {
-    // Without sections, the sidebar shows only the built-in sections.
     sections: sections.data ?? [],
     onMove: (conversationId, sectionId) =>
       actions.move.mutate(

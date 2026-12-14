@@ -1,5 +1,11 @@
 import { atLeast, permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
-import { fileNameFormSchema, type LibraryRecord } from "@substrate/contracts/files/library";
+import {
+  fileNameFormSchema,
+  filePreviewKind,
+  type LibraryRecord,
+} from "@substrate/contracts/files/library";
+import { isMarkdownFile } from "@substrate/contracts/files/markdown";
+import { videoContentType } from "@substrate/contracts/files/media";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,18 +14,27 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { fileSize, fileType } from "./file-presentation";
-import { fileDownloadUrl, fileImageUrl, getFileAccess, shareFileRecord } from "@/api/files/library";
+import {
+  fileDownloadUrl,
+  fileImageUrl,
+  filePlaybackUrl,
+  getFileAccess,
+  shareFileRecord,
+} from "@/api/files/library";
+import { MarkdownPreview } from "@/components/attachments/markdown-preview";
+import { MediaPlayer } from "@/components/attachments/media-player";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
+  RecordActionsMenu,
   RecordDetailLayout,
   RecordDetailLoading,
+  type RecordTool,
 } from "@/components/records/detail/record-detail-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { RecordPicker } from "@/components/records/record-picker";
@@ -27,12 +42,6 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { filesLink } from "@/lib/navigation/record-links";
@@ -51,18 +60,16 @@ export function FileDetail({ recordId }: { recordId: string }) {
   const query = useQuery(fileRecordOptions(organizationId, recordId));
   const state = resourceState(query);
   if (state.status === "loading") return <RecordDetailLoading label="file" />;
-  if (!state.data)
-    return (
-      <RecordDetailLayout name="File unavailable" archived={false}>
-        <ResourceBoundary state={state} name="file" onRetry={() => void query.refetch()}>
-          {() => null}
-        </ResourceBoundary>
-      </RecordDetailLayout>
-    );
-  return (
-    <ResourceBoundary state={resourceState(query)} name="file" onRetry={() => void query.refetch()}>
+  const content = (
+    <ResourceBoundary state={state} name="file" onRetry={() => void query.refetch()}>
       {(record) => <FileDetailContent key={record.entityId} record={record} />}
     </ResourceBoundary>
+  );
+  if (state.data) return content;
+  return (
+    <RecordDetailLayout name="File unavailable" archived={false}>
+      {content}
+    </RecordDetailLayout>
   );
 }
 function FileDetailContent({ record }: { record: LibraryRecord }) {
@@ -70,8 +77,12 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const client = useQueryClient();
   const [dialog, setDialog] = useState<"rename" | "move" | "delete" | "share" | null>(null);
   const mutations = useFileLibraryMutations(organizationId);
+  const previewKind = filePreviewKind(record.contentType, record.name);
   const preview = useQuery(
-    filePreviewOptions(organizationId, record.entityType === "file" ? record.entityId : undefined),
+    filePreviewOptions(
+      organizationId,
+      record.entityType === "file" && previewKind === "text" ? record.entityId : undefined,
+    ),
   );
   const access = useQuery({
     queryKey: [...queryKeys.fileLibrary(organizationId), "access", record.entityId],
@@ -88,6 +99,22 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const canEdit = atLeast(record.level, "edit");
   const file = record.entityType === "file";
   const sharedScope = file ? record.name : `${record.name} and its contents`;
+  const close = () => setDialog(null);
+  const edit = {
+    record,
+    pending: mutations.update.isPending,
+    error: mutations.update.error,
+    onClose: close,
+  };
+  const save = async (change: { name: string } | { parentFolderId: string | null }) => {
+    await mutations.update.mutateAsync({
+      requestId: crypto.randomUUID(),
+      recordId: record.entityId,
+      confirmAccessChange: "parentFolderId" in change,
+      ...change,
+    });
+    close();
+  };
   const open = (value: typeof dialog) => {
     mutations.update.reset();
     mutations.remove.reset();
@@ -137,13 +164,39 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         }
       >
         {file ? (
-          <RecordSection title="Preview">
+          <RecordSection
+            title="Preview"
+            actions={
+              <Button variant="ghost" size="sm" asChild>
+                <a href={fileDownloadUrl(organizationId, record.entityId)} download={record.name}>
+                  <Download aria-hidden="true" />
+                  Download
+                </a>
+              </Button>
+            }
+          >
             <ResourceBoundary
-              state={resourceState(preview)}
+              state={resourceState(
+                previewKind === "text"
+                  ? preview
+                  : { data: { text: null, truncated: false, image: previewKind === "image" } },
+              )}
               name="preview"
               onRetry={() => void preview.refetch()}
             >
               {(data) => {
+                if (previewKind === "audio" || previewKind === "video")
+                  return (
+                    <MediaPlayer
+                      src={filePlaybackUrl(organizationId, record.entityId)}
+                      filename={record.name}
+                      contentType={
+                        videoContentType(record.contentType, record.name) ?? record.contentType!
+                      }
+                    />
+                  );
+                if (data.text !== null && isMarkdownFile(record.contentType, record.name))
+                  return <MarkdownPreview text={data.text} truncated={data.truncated} />;
                 if (data.text !== null)
                   return (
                     <>
@@ -174,12 +227,6 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 return unavailable;
               }}
             </ResourceBoundary>
-            <Button variant="outline" size="sm" className="justify-self-start" asChild>
-              <a href={fileDownloadUrl(organizationId, record.entityId)} download={record.name}>
-                <Download aria-hidden="true" />
-                Download
-              </a>
-            </Button>
           </RecordSection>
         ) : (
           <Button variant="outline" size="sm" asChild>
@@ -189,39 +236,9 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         <RelatedPanel entityId={record.entityId} canEdit={canEdit} />
         <RecordActivity entityId={record.entityId} />
       </RecordDetailLayout>
-      {dialog === "rename" && (
-        <FileNameDialog
-          record={record}
-          pending={mutations.update.isPending}
-          error={mutations.update.error}
-          onClose={() => setDialog(null)}
-          onSave={async (name) => {
-            await mutations.update.mutateAsync({
-              requestId: crypto.randomUUID(),
-              recordId: record.entityId,
-              name,
-              confirmAccessChange: false,
-            });
-            setDialog(null);
-          }}
-        />
-      )}
+      {dialog === "rename" && <FileNameDialog {...edit} onSave={(name) => save({ name })} />}
       {dialog === "move" && (
-        <FileMoveDialog
-          record={record}
-          pending={mutations.update.isPending}
-          error={mutations.update.error}
-          onClose={() => setDialog(null)}
-          onSave={async (parentFolderId) => {
-            await mutations.update.mutateAsync({
-              requestId: crypto.randomUUID(),
-              recordId: record.entityId,
-              parentFolderId,
-              confirmAccessChange: true,
-            });
-            setDialog(null);
-          }}
-        />
+        <FileMoveDialog {...edit} onSave={(parentFolderId) => save({ parentFolderId })} />
       )}
       {dialog === "delete" && (
         <ConfirmDialog
@@ -231,11 +248,11 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
           destructive
           pending={mutations.remove.isPending}
           error={mutations.remove.error}
-          onClose={() => setDialog(null)}
+          onClose={close}
           onConfirm={() =>
             void mutations.remove
               .mutateAsync(record.entityId)
-              .then(() => setDialog(null))
+              .then(close)
               .catch(() => {})
           }
         />
@@ -257,7 +274,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
             ) : (
               <Link
                 {...filesLink(organizationId, record.accessEntityId)}
-                onClick={() => setDialog(null)}
+                onClick={close}
                 className="underline underline-offset-4"
               >
                 Inherited from top-level folder · Open folder to manage access
@@ -273,7 +290,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
           onSave={async (actorId, level) => {
             await sharing.mutateAsync({ actorId, level });
           }}
-          onClose={() => setDialog(null)}
+          onClose={close}
         />
       )}
     </>
@@ -290,51 +307,22 @@ function FileActionsMenu({
   onDelete: () => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
-  const pending = useRef<(() => void) | null>(null);
+  const tools: RecordTool[] = [
+    { label: "Move", icon: <FolderInput aria-hidden="true" />, onSelect: onMove },
+  ];
+  if (onShare)
+    tools.push({ label: "Share", icon: <UserPlus aria-hidden="true" />, onSelect: onShare });
   return (
-    <DropdownMenu>
-      <MoreActionsTrigger triggerRef={trigger} />
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          const action = pending.current;
-          pending.current = null;
-          if (!action) return;
-          event.preventDefault();
-          trigger.current?.focus();
-          action();
-        }}
-      >
-        <DropdownMenuItem
-          onSelect={() => {
-            pending.current = onMove;
-          }}
-        >
-          <FolderInput aria-hidden="true" />
-          Move
-        </DropdownMenuItem>
-        {onShare && (
-          <DropdownMenuItem
-            onSelect={() => {
-              pending.current = onShare;
-            }}
-          >
-            <UserPlus aria-hidden="true" />
-            Share
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() => {
-            pending.current = onDelete;
-          }}
-        >
-          <Trash2 aria-hidden="true" />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <RecordActionsMenu
+      triggerRef={trigger}
+      tools={tools}
+      finalAction={{
+        label: "Delete",
+        icon: <Trash2 aria-hidden="true" />,
+        variant: "destructive",
+        onSelect: onDelete,
+      }}
+    />
   );
 }
 

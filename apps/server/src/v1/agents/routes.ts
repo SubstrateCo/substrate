@@ -1,6 +1,7 @@
 import {
   saveAgentTriggersInput,
   saveAgentInput,
+  setAgentHomeInput,
   deleteAgentInput,
   listAgentsInput,
   updateAgentInput,
@@ -29,6 +30,9 @@ export function createAgentsRoutes(
       }
       return respond(c, reply.result);
     })
+    .get("/devices", scopes.user(), async (c) =>
+      respond(c, await services.listDevices(c.var.scope)),
+    )
     .post("/list", v("json", listAgentsInput), scopes.user(), async (c) =>
       respond(c, await services.listAgents(c.var.scope, c.req.valid("json"))),
     )
@@ -47,7 +51,7 @@ export function createAgentsRoutes(
     .post("/actors/triggers", v("json", saveAgentTriggersInput), scopes.user(), async (c) =>
       respond(c, await services.saveAgentTriggers(c.var.scope, c.req.valid("json"))),
     )
-    .post("/actors/home", v("json", deleteAgentInput), scopes.user(), async (c) =>
+    .post("/actors/home", v("json", setAgentHomeInput), scopes.user(), async (c) =>
       respond(c, await services.setAgentHomeDevice(c.var.scope, c.req.valid("json"))),
     );
 }

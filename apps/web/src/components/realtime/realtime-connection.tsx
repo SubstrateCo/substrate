@@ -1,17 +1,28 @@
 import type { RealtimeStatus } from "@substrate/contracts/realtime";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
-import { useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { compatibility } from "@/api/compatibility/client";
 import { PresenceContext } from "@/components/presence/use-presence";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { realtimeBridge } from "@/lib/desktop/bridges";
 import { createBrowserPresenceActivity } from "@/lib/presence/activity";
+import { watchNotificationTray } from "@/lib/push/tray";
 import { createBrowserRealtime } from "@/lib/realtime/browser";
 import { createRealtimeRelaySource, createRelayedRealtime } from "@/lib/realtime/relay";
 import { refreshSession } from "@/queries/auth/session";
@@ -95,10 +106,12 @@ function RealtimeConnectionContent({
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const nativeBridge = relayed ? undefined : realtimeBridge();
+    const tray = !nativeBridge && !relayed ? watchNotificationTray() : undefined;
     const bridge = relayed ? createRelayedRealtime() : (nativeBridge ?? createBrowserRealtime());
     let socketStatus: RealtimeStatus = "connecting";
     const relay = relayed ? undefined : createRealtimeRelaySource(() => socketStatus);
     const detachPresence = presence?.attach(bridge);
+    presence?.setHidden(document.hidden);
     // The relayed meeting window shows no conversation, so it tells the server nothing.
     const setViewing = bridge.setViewing?.bind(bridge);
     const detachViewing = setViewing
@@ -144,6 +157,7 @@ function RealtimeConnectionContent({
       relay?.send(event);
       presence?.receive(event);
       if (event.type === "presence") return;
+      tray?.receive(event);
       if (event.type !== "status") {
         const accessChange =
           event.type === "change" &&
@@ -168,6 +182,7 @@ function RealtimeConnectionContent({
       }
     });
     const onVisibility = () => {
+      presence?.setHidden(document.hidden);
       if (document.visibilityState === "visible") returning.back();
       else returning.leave();
     };
@@ -191,6 +206,7 @@ function RealtimeConnectionContent({
       unsubscribe();
       relay?.close();
       activity?.stop();
+      tray?.stop();
       detachPresence?.();
       detachViewing?.();
       cache.dispose();
@@ -200,33 +216,54 @@ function RealtimeConnectionContent({
   return (
     <RealtimeContainerContext value={setContainer}>
       {/* The meeting window polls and heartbeats by itself; the workspace window shows this notice. */}
-      {!relayed && status !== "connected" && (
-        <RealtimeStatusNotice status={status} container={container} />
-      )}
+      {!relayed && <RealtimeStatusNotice status={status} container={container} />}
       {children}
     </RealtimeContainerContext>
   );
 }
 
-const statusText: Record<Exclude<RealtimeStatus, "connected">, string> = {
+const statusText = {
+  offline: "Offline · Updates paused",
   connecting: "Reconnecting to live updates",
   disconnected: "Live updates disconnected.",
   forbidden: "Live updates unavailable. Check workspace access.",
 };
 
+const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
+const isOnline = () => onlineManager.isOnline();
+
 function RealtimeStatusNotice({
   status,
   container,
 }: {
-  status: Exclude<RealtimeStatus, "connected">;
+  status: RealtimeStatus;
   container: HTMLDivElement | null;
 }) {
+  // A normal launch or quick resume should not flash a warning over the composer.
+  const online = useSyncExternalStore(subscribeOnline, isOnline);
+  const phone = useMediaQuery("(max-width: 767px)");
+  const state = phone && !online && status !== "forbidden" ? "offline" : status;
+  const delayed = state === "offline" || state === "connecting";
+  const visible = useDelayedLoading(delayed, 500);
+  if (delayed && !visible) return null;
+  if (state === "connected") return null;
+  const message = statusText[state];
+  if (phone && container)
+    return createPortal(
+      <div
+        role="status"
+        className="shrink-0 border-t bg-muted px-3 py-1 text-center text-xs text-muted-foreground"
+      >
+        {message}
+      </div>,
+      container,
+    );
   const notification = (
     <div
       className={`${container ? "absolute" : "fixed"} pointer-events-none inset-x-page-outlet bottom-safe-3 z-50 flex justify-center`}
     >
       <Alert role="status" className="pointer-events-auto w-max max-w-full min-w-0">
-        <AlertDescription className="min-w-0 wrap-anywhere">{statusText[status]}</AlertDescription>
+        <AlertDescription className="min-w-0 wrap-anywhere">{message}</AlertDescription>
       </Alert>
     </div>
   );

@@ -19,6 +19,7 @@ import { requireTaskLabels } from "../projects/labels";
 import { archivedTaskMessage, claimProjectChange } from "./access";
 import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
+import { prepareTaskThreadCompletion, settleCompletedTaskThread } from "./discussion-completion";
 import { requireAssignee } from "./lifecycle/assignment";
 import { taskChanges } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
@@ -150,6 +151,15 @@ export function taskRepository(context: RepositoryContext) {
     ...taskLifecycle(context),
     assigned: () => assignedTasks(context),
     get: requireTask,
+    /** A task link needs only its current project, not the task's description or archive state. */
+    async getLocation(entityId: string) {
+      const [row] = await db
+        .select({ projectEntityId: tasks.projectEntityId })
+        .from(tasks)
+        .where(and(taskWhere(entityId), context.readable(tasks.entityId, "view", "task")));
+      if (!row) return context.deny(entityId, "view", { type: "task" });
+      return row;
+    },
     /** A readable task with its archive state, for writes that check it in their own order. */
     getWithArchiveState: (entityId: string) => readTask(entityId, "view"),
     async exportPage(projectEntityId: string, afterEntityId?: string) {
@@ -181,6 +191,10 @@ export function taskRepository(context: RepositoryContext) {
         await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
         const changes = taskChanges(task, input);
         if (!changes.length) return task;
+        const completion =
+          input.status === "completed" && task.status !== "completed"
+            ? await prepareTaskThreadCompletion(ctx, task)
+            : undefined;
         const title = input.title === undefined ? undefined : requiredText(input.title, 300);
         const [row] = await tx
           .update(tasks)
@@ -196,10 +210,14 @@ export function taskRepository(context: RepositoryContext) {
           .where(and(taskWhere(entityId), eq(tasks.projectEntityId, task.projectEntityId)))
           .returning();
         if (!row) throw new ConflictError("This record changed. Try again.");
-        await ctx.updateHeader(entityId, {
-          title,
-          responsibleActorEntityId: input.assigneeActorEntityId,
-        });
+        await ctx.updateHeader(
+          entityId,
+          {
+            title,
+            responsibleActorEntityId: input.assigneeActorEntityId,
+          },
+          changes.length === 1 && changes[0] === "status_changed" ? [] : undefined,
+        );
         const updated: TaskRow = {
           ...row,
           title: title ?? task.title,
@@ -221,13 +239,12 @@ export function taskRepository(context: RepositoryContext) {
           task.assigneeActorEntityId && updated.assigneeActorEntityId !== task.assigneeActorEntityId
             ? task.assigneeActorEntityId
             : null;
-        // Assignment alerts end with the work, or with the person's responsibility for it.
         if (closed) await readAssignmentAlerts(ctx, entityId);
         else if (unassigned) await readAssignmentAlerts(ctx, entityId, unassigned);
-        // The record's followers hear that the work ended; the previous assignee, that it left them.
         if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
         if (unassigned)
           await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
+        await settleCompletedTaskThread(ctx, completion);
         return updated;
       });
     },

@@ -1,10 +1,12 @@
+import type { CrmExport } from "@substrate/contracts/crm/input";
+
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm, readCrm, writeCrm } from "../../../server/integration/test-support/crm";
 import type { Actor, Client } from "../test-support/fixtures";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
 
-type Kind = "companies" | "deals" | "contacts";
+type Kind = CrmExport["kind"];
 
 const detailPaths = {
   contacts: "/api/v1/contacts/record",

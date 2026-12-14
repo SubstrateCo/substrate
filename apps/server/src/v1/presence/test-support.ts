@@ -29,6 +29,7 @@ export async function presenceFixture(f: Fixture, interests?: PresenceInterests)
   let state: PresenceState = "active";
   let mutations = 0;
   const store: PresenceStore = {
+    desktopActive: async () => false,
     topic: "test",
     async mutate() {
       mutations++;

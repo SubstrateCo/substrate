@@ -1,3 +1,5 @@
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
+
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -119,7 +121,7 @@ test("task lists leave archived tasks out unless asked; the project detail marks
   const { alice, project: made, parent, child } = await project();
   await alice.tasks.setArchived(parent.entityId, true);
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  const ids = async (archived?: "active" | "archived" | "all") =>
+  const ids = async (archived?: RecordArchiveState) =>
     (await queryTasks(ctx, { projectEntityId: made.entityId, archived }))
       .map((row) => row.task.entityId)
       .sort();

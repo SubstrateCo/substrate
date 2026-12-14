@@ -1,5 +1,32 @@
+import { desktopOrigin } from "@substrate/contracts/desktop/links";
+
 import { browserUpdates, prepareBrowserRecovery, registerServiceWorker } from "./register";
 import { expect, mock, test } from "bun:test";
+
+test("the desktop meeting origin cannot register a stale UI worker without an auth bridge", async () => {
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const previousLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const register = mock(async () => ({ waiting: {}, addEventListener: () => {} }));
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { serviceWorker: { register, controller: {} } },
+  });
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin: desktopOrigin },
+  });
+  try {
+    registerServiceWorker();
+    await Promise.resolve();
+    expect(browserUpdates.getSnapshot()).toBe("idle");
+    expect(register).not.toHaveBeenCalled();
+  } finally {
+    if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
+    else Reflect.deleteProperty(globalThis, "navigator");
+    if (previousLocation) Object.defineProperty(globalThis, "location", previousLocation);
+    else Reflect.deleteProperty(globalThis, "location");
+  }
+});
 
 test("a first worker installation is not advertised as an update to an existing app", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");

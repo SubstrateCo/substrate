@@ -1,3 +1,5 @@
+import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
+
 import { concurrently, rejected, result, tasks, type WorkspaceClient } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
@@ -7,7 +9,7 @@ const { write, create, project } = tasks;
 const origin = appOrigin;
 const archivedMessage = "Restore the project first.";
 
-async function setRole(owner: Actor, member: Actor, role: "admin" | "member") {
+async function setRole(owner: Actor, member: Actor, role: Exclude<OrganizationRole, "owner">) {
   const response = await owner.request.get("/api/auth/organization/get-full-organization", {
     params: { organizationId: owner.organizationId },
   });

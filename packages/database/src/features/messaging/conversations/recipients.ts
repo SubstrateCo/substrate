@@ -59,7 +59,6 @@ export async function recipients(
         inArray(member.organizationId, organizationIds),
       ),
     );
-  // A person in several of these organizations joins through this one first.
   const chosen = new Map<string, (typeof matches)[number]>();
   for (const organizationId of organizationIds)
     for (const match of matches)

@@ -79,6 +79,14 @@ export interface McpCatalogEntry {
 
 const oauth: McpCatalogAuth = { type: "oauth" };
 
+/** A token format is specific to one endpoint, not to every server on its host. */
+export function catalogTokenForUrl(url: string) {
+  const endpoint = new URL(url).href;
+  return mcpCatalog
+    .find((entry) => new URL(entry.url).href === endpoint)
+    ?.auth.find((auth) => auth.type === "token");
+}
+
 /** A fixed redirect port for providers that need the exact redirect URI registered. */
 export const mcpOAuthCallbackPort = 47627;
 export const mcpOAuthRedirectPath = "/oauth/callback";

@@ -199,6 +199,43 @@ test("revocation drops queued work, which resolves without running", async () =>
   }
 });
 
+test("revocation settles a blocked resync and discards its batch even if the route later fails", async () => {
+  const client = new QueryClient();
+  const route = Promise.withResolvers<void>();
+  let routes = 0;
+  const cache = testRealtimeCache(client, {
+    batchMs: 5,
+    revalidate: async () => {
+      if (++routes === 1) await route.promise;
+    },
+  });
+  try {
+    await cache.receive(change("session"));
+    let outcome = "waiting";
+    const syncing = cache.resync().then(
+      () => {
+        outcome = "settled";
+      },
+      () => {
+        outcome = "failed";
+      },
+    );
+    await advanceTimersAsync(25);
+    expect(routes).toBe(1);
+    await cache.forbidden();
+    const atRevocation = outcome;
+    route.reject(new Error("old route failed"));
+    await syncing;
+    await advanceTimersAsync(25);
+    expect(routes).toBe(2);
+    expect(atRevocation).toBe("settled");
+  } finally {
+    route.resolve();
+    cache.dispose();
+    client.clear();
+  }
+});
+
 test("a resync absorbs batched changes, so the route revalidates once", async () => {
   const client = new QueryClient();
   client.setQueryData(queryKeys.session, { user: "user" });

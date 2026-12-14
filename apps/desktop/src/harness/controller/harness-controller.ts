@@ -1,4 +1,4 @@
-import { harnessConfiguration, turnContextSchema } from "@substrate/contracts/agent-tools";
+import { harnessConfiguration, toolBindingSchema } from "@substrate/contracts/agent-tools";
 import {
   workspaceApiResult,
   type LocalToolProxy,
@@ -17,6 +17,7 @@ import {
   harnessSessionRefSchema,
   harnessSignInStateSchema,
   commandSchema,
+  harnessSessionInspectionSchema,
   interruptReceiptSchema,
   skillPackagesSchema,
   skillSourcePreviewSchema,
@@ -29,6 +30,7 @@ import {
   harnessMethods,
   installHarnessMethods,
   localHarnessMethods,
+  methods,
   rendererInstallSchemas,
   rendererLocalSchemas,
   rendererSignInSchemas,
@@ -36,7 +38,7 @@ import {
 } from "@substrate/contracts/harness/ipc";
 import type {
   HarnessAPI,
-  HarnessAuthChange,
+  HarnessChange,
   HarnessSkillsChange,
   HarnessMethod,
 } from "@substrate/contracts/harness/ipc";
@@ -51,6 +53,7 @@ import { createMcpApiProxy } from "../mcp/mcp-api-proxy.ts";
 import { HarnessWorkerError, type HarnessWorker } from "../worker/protocol.ts";
 import {
   AgentNotHomedHere,
+  homedAgents,
   homedAgentsByOrganization,
   prepareLocalInput,
   requireHomedHere,
@@ -102,9 +105,10 @@ export function createHarnessController(options: {
   mcpServers: LocalMcpServers;
   workspaces: LocalWorkspaces;
   pickWorkspace: () => Promise<string | null>;
-  onResult?: Parameters<typeof createMcpApiProxy>[0]["onResult"];
+  onResult: Parameters<typeof createMcpApiProxy>[0]["onResult"];
   approval?: Parameters<typeof createMcpApiProxy>[0]["approval"];
-  onAuthChange?: (change: HarnessAuthChange) => void;
+  onAuthChange?: (change: HarnessChange) => void;
+  onStatusChange?: (change: HarnessChange) => void;
   /** A skill package method or a scheduled skill update ran for the agent. */
   onSkillsChange?: (change: HarnessSkillsChange) => void;
   createWorker: (
@@ -112,6 +116,7 @@ export function createHarnessController(options: {
     proxy: WorkspaceApiProxy,
     localTools: LocalToolProxy,
     onAuthChange: (harness: HarnessKind) => void,
+    onStatusChange: (harness: HarnessKind) => void,
   ) => HarnessWorker;
 }) {
   const authority = options.authority;
@@ -330,16 +335,23 @@ export function createHarnessController(options: {
         const catalog = await authority.catalog();
         const homed = homedAgentsByOrganization(catalog);
         if (!homed.has(auth.organizationId)) homed.set(auth.organizationId, []);
+        const organizationNames = new Map(catalog.organizations.map(({ id, name }) => [id, name]));
+        if ([...homed].some(([id, agents]) => agents.length && !organizationNames.get(id))) {
+          for (const { id, name } of await authority.organizationNames())
+            organizationNames.set(id, name);
+        }
         const configurations = await Promise.all(
-          [...homed].map(async ([organizationId, agents]) =>
-            harnessConfiguration({
+          [...homed].map(async ([organizationId, agents]) => {
+            const organizationName = organizationNames.get(organizationId);
+            if (agents.length && !organizationName)
+              throw new Error("Agent workspace name unavailable.");
+            return harnessConfiguration({
               agents,
               enabledApps: (await authority.appSettings(organizationId)).enabledApps,
               organizationId,
-              organizationName: catalog.organizations.find((entry) => entry.id === organizationId)
-                ?.name,
-            }),
-          ),
+              organizationName,
+            });
+          }),
         );
         // An organization without agents here any more closes its sessions and stops serving.
         const retired = [...configured].filter((organizationId) => !homed.has(organizationId));
@@ -358,8 +370,14 @@ export function createHarnessController(options: {
           }),
           localTools(sync.current),
           (harness) => {
-            if (sync.current === generation && identity === auth.identity)
-              options.onAuthChange?.({ organizationId: auth.organizationId, harness });
+            if (sync.current !== generation || identity !== auth.identity) return;
+            for (const organizationId of configured.size ? configured : [auth.organizationId])
+              options.onAuthChange?.({ organizationId, harness });
+          },
+          (harness) => {
+            if (sync.current !== generation || identity !== auth.identity) return;
+            for (const organizationId of configured.size ? configured : [auth.organizationId])
+              options.onStatusChange?.({ organizationId, harness });
           },
         );
         identity = auth.identity;
@@ -402,10 +420,12 @@ export function createHarnessController(options: {
       }
       if (!worker || identity !== auth.identity) return { connected: false };
       const inspection = capture();
-      const result = await worker.request("inspect").catch((cause: unknown) => {
-        if (cause instanceof HarnessWorkerError && cause.code === "worker-stopped") throw cause;
-        throw new CommandFailure();
-      });
+      const result = await worker
+        .request("inspect", methods.status.input.parse(value))
+        .catch((cause: unknown) => {
+          if (cause instanceof HarnessWorkerError && cause.code === "worker-stopped") throw cause;
+          throw new CommandFailure();
+        });
       inspection.assertCurrent(auth.identity);
       return {
         connected: true,
@@ -439,15 +459,8 @@ export function createHarnessController(options: {
   async function dueForUpdates(target: HarnessWorker, catalog: HarnessCatalog) {
     const now = Date.now();
     const due: HarnessCatalog["agents"] = [];
-    for (const agent of catalog.agents) {
-      if (
-        !agent.enabled ||
-        !catalog.runSettings.some(
-          (setting) => setting.agentId === agent.id && setting.homeDevice?.current,
-        ) ||
-        (nextSkillScan.get(agent.id) ?? 0) > now
-      )
-        continue;
+    for (const agent of homedAgents(catalog)) {
+      if (!agent.enabled || (nextSkillScan.get(agent.id) ?? 0) > now) continue;
       const packages = await target
         .request("scanSkillPackages", {
           organizationId: agent.organizationId,
@@ -534,7 +547,8 @@ export function createHarnessController(options: {
       const parsed = methodSchema.safeParse(method);
       if (
         !parsed.success ||
-        ((parsed.data === "status" || parsed.data === "synchronize") && value !== undefined)
+        (parsed.data === "synchronize" && value !== undefined) ||
+        (parsed.data === "status" && !methods.status.input.safeParse(value).success)
       )
         return Promise.reject(new Error("Invalid harness operation."));
       if (parsed.data === "synchronize" && syncing) {
@@ -563,7 +577,7 @@ export function createHarnessController(options: {
       let parsed: HarnessCommand;
       try {
         parsed = commandSchema.parse(command);
-        if (parsed.type === "turn") turnContextSchema.parse(parsed.context);
+        if (parsed.type === "turn") toolBindingSchema.parse(parsed.context);
       } catch {
         throw new HarnessCommandError("invalid-command");
       }
@@ -576,6 +590,10 @@ export function createHarnessController(options: {
       if (parsed.type === "interrupt") {
         // SAFETY: an interrupt command's result is the receipt parsed here.
         return interruptReceiptSchema.parse(result ?? {}) as HarnessCommandResult<C>;
+      }
+      if (parsed.type === "inspect-session") {
+        // SAFETY: this command returns the session inspection parsed here.
+        return harnessSessionInspectionSchema.parse(result) as HarnessCommandResult<C>;
       }
       // SAFETY: every other command resolves to void.
       return undefined as HarnessCommandResult<C>;

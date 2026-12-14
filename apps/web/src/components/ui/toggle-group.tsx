@@ -10,27 +10,20 @@ const toggleVariants = cva(
     variants: {
       variant: {
         segmented:
-          "text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-surface dark:data-[state=on]:bg-foreground/12",
-        tile: "hover:bg-row-hover data-[state=on]:bg-row-selected data-[state=on]:text-row-selected-foreground data-[state=on]:inset-ring data-[state=on]:inset-ring-primary/40",
-      },
-      size: {
-        sm: "h-7 min-w-7 rounded-md px-2.5 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        tile: "size-10 p-0",
+          "h-7 min-w-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-surface dark:data-[state=on]:bg-foreground/12 [&_svg:not([class*='size-'])]:size-3.5",
+        tile: "size-10 p-0 hover:bg-row-hover data-[state=on]:bg-row-selected data-[state=on]:text-row-selected-foreground data-[state=on]:inset-ring data-[state=on]:inset-ring-primary/40",
       },
     },
   },
 );
 
-type ToggleGroupStyle = Required<VariantProps<typeof toggleVariants>> & { spacing?: number };
+type ToggleGroupStyle = Required<VariantProps<typeof toggleVariants>>;
 
 const ToggleGroupContext = React.createContext<Partial<ToggleGroupStyle>>({});
 
 function ToggleGroup({
   className,
   variant,
-  size,
-  spacing = 2,
-  style,
   children,
   ...props
 }: React.ComponentProps<typeof ToggleGroupPrimitive.Root> & ToggleGroupStyle) {
@@ -38,20 +31,15 @@ function ToggleGroup({
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
       data-variant={variant}
-      data-size={size}
-      data-spacing={spacing}
       data-orientation="horizontal"
-      style={{ gap: `calc(var(--spacing) * ${spacing})`, ...style }}
       className={cn(
-        "group/toggle-group flex w-fit flex-row items-center rounded-lg data-[size=sm]:rounded-md",
-        "data-[variant=segmented]:rounded-lg data-[variant=segmented]:bg-muted data-[variant=segmented]:p-0.5",
+        "group/toggle-group flex w-fit flex-row items-center rounded-lg",
+        variant === "segmented" ? "gap-0.5 bg-muted p-0.5" : "gap-2",
         className,
       )}
       {...props}
     >
-      <ToggleGroupContext.Provider value={{ variant, size, spacing }}>
-        {children}
-      </ToggleGroupContext.Provider>
+      <ToggleGroupContext.Provider value={{ variant }}>{children}</ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>
   );
 }
@@ -61,17 +49,15 @@ function ToggleGroupItem({
   children,
   ...props
 }: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {
-  const { variant, size, spacing } = React.useContext(ToggleGroupContext);
+  const { variant } = React.useContext(ToggleGroupContext);
 
   return (
     <ToggleGroupPrimitive.Item
       data-slot="toggle-group-item"
       data-variant={variant}
-      data-size={size}
-      data-spacing={spacing}
       className={cn(
         "shrink-0 focus:z-10 focus-visible:z-10",
-        toggleVariants({ variant, size }),
+        toggleVariants({ variant }),
         className,
       )}
       {...props}

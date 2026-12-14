@@ -1,4 +1,8 @@
-import { newProjectLabel, type ProjectLabel } from "@substrate/contracts/tasks/labels";
+import {
+  newProjectLabel,
+  type ProjectLabel,
+  type TaskLabelChanges,
+} from "@substrate/contracts/tasks/labels";
 
 import { useId, useState } from "react";
 
@@ -6,15 +10,21 @@ import type { Project } from "../types";
 import { TaskLabel } from "./task-labels";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
+import { GroupTitle } from "@/components/layout/settings-section";
+import { useAfterClose } from "@/components/messaging/use-after-close";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useTasksMutation } from "@/queries/tasks/mutations";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 
 export function ProjectLabelSettings({ project }: { project: Project }) {
   const { organizationId } = useWorkspaceScope();
@@ -26,76 +36,69 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
     setRemoving(null);
     save.reset();
   };
+  const saveChanges = (taskLabelChanges: TaskLabelChanges) =>
+    save.mutate(
+      {
+        action: "updateProject",
+        organizationId,
+        projectEntityId: project.entityId,
+        name: project.name,
+        description: project.description,
+        taskLabelChanges,
+      },
+      { onSuccess: close },
+    );
+  const dialog = { pending: save.isPending, error: save.error, onClose: close };
   return (
     <>
-      <SettingsCard label="Project labels">
-        <GroupTitle
-          title="Labels"
-          description="A shared vocabulary for this project. Add one or more labels to any task."
-          actions={
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={project.taskLabels.length >= 100}
-              onClick={() => setEditing("new")}
-            >
-              <Plus aria-hidden="true" />
-              New label
-            </Button>
-          }
-        />
+      <section aria-label="Project labels" className="flex min-h-0 flex-col gap-2">
+        <div className="shrink-0">
+          <GroupTitle
+            title="Labels"
+            description="A shared vocabulary for this project. Add one or more labels to any task."
+            actions={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={project.taskLabels.length >= 100}
+                onClick={() => setEditing("new")}
+              >
+                <Plus aria-hidden="true" />
+                New label
+              </Button>
+            }
+          />
+        </div>
         {project.taskLabels.length ? (
-          <div className="grid gap-2">
+          <ul
+            aria-label="Labels"
+            className="flex min-h-0 flex-wrap content-start gap-2 overflow-y-auto overscroll-contain"
+          >
             {project.taskLabels.map((label) => (
-              <Item key={label.id} size="xs" className="group/row">
-                <ItemContent>
-                  <span>
-                    <TaskLabel label={label} />
-                  </span>
-                </ItemContent>
-                <ItemActions>
-                  <RowActions label={`Actions for ${label.name}`}>
-                    <RowAction label={`Edit ${label.name}`} onClick={() => setEditing(label)}>
-                      <Pencil aria-hidden="true" />
-                    </RowAction>
-                    <RowAction
-                      label={`Delete ${label.name}`}
-                      destructive
-                      onClick={() => setRemoving(label)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </RowAction>
-                  </RowActions>
-                </ItemActions>
-              </Item>
+              <li key={label.id}>
+                <ProjectLabelMenu
+                  label={label}
+                  onEdit={() => setEditing(label)}
+                  onDelete={() => setRemoving(label)}
+                />
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
           <p className="text-sm text-muted-foreground">
             No labels yet. Try “Bug”, “Design”, or “Customer feedback”.
           </p>
         )}
-      </SettingsCard>
+      </section>
       {editing && (
         <ProjectLabelForm
           key={editing === "new" ? "new" : editing.id}
           label={editing === "new" ? undefined : editing}
           labels={project.taskLabels}
-          pending={save.isPending}
-          error={save.error}
-          onClose={close}
+          {...dialog}
           onSave={(value) =>
-            save.mutate(
-              {
-                action: "updateProject",
-                organizationId,
-                projectEntityId: project.entityId,
-                name: project.name,
-                description: project.description,
-                taskLabelChanges:
-                  editing === "new" ? { add: [value] } : { update: [{ id: editing.id, ...value }] },
-              },
-              { onSuccess: close },
+            saveChanges(
+              editing === "new" ? { add: [value] } : { update: [{ id: editing.id, ...value }] },
             )
           }
         />
@@ -106,25 +109,44 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
           description="This label will be removed from every task in this project, including archived tasks. The tasks themselves will stay."
           confirmLabel="Delete label"
           destructive
-          pending={save.isPending}
-          error={save.error}
-          onClose={close}
-          onConfirm={() =>
-            save.mutate(
-              {
-                action: "updateProject",
-                organizationId,
-                projectEntityId: project.entityId,
-                name: project.name,
-                description: project.description,
-                taskLabelChanges: { remove: [removing.id] },
-              },
-              { onSuccess: close },
-            )
-          }
+          {...dialog}
+          onConfirm={() => saveChanges({ remove: [removing.id] })}
         />
       )}
     </>
+  );
+}
+
+function ProjectLabelMenu({
+  label,
+  onEdit,
+  onDelete,
+}: {
+  label: ProjectLabel;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const { later, onCloseAutoFocus } = useAfterClose();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="xs" aria-label={`Actions for ${label.name}`}>
+          <TaskLabel label={label} />
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" onCloseAutoFocus={onCloseAutoFocus}>
+        <DropdownMenuItem onSelect={() => later(onEdit)}>
+          <Pencil aria-hidden="true" />
+          Edit label
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => later(onDelete)}>
+          <Trash2 aria-hidden="true" />
+          Delete label
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

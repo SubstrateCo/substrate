@@ -5,12 +5,35 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { rootEntityValues } from "../entities/identity";
+import { RepositoryContext } from "../repository-context";
+import { contactRepository } from "./repository";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
 describe("contacts and transactions", () => {
+  test.each(["profile", "header"] as const)(
+    "concurrent identical %s changes report only one contact update",
+    async (kind) => {
+      const repo = contactRepository(
+        new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
+      );
+      const contact = await repo.create({ displayName: "Customer", notes: "Original" });
+      const fields = kind === "profile" ? { notes: "Changed" } : { displayName: "Renamed" };
+      const results = await Promise.all([
+        repo.updateChanged(contact.entityId, fields),
+        repo.updateChanged(contact.entityId, fields),
+      ]);
+      expect(results.filter((result) => result !== null)).toHaveLength(1);
+      expect(results.filter((result) => result === null)).toHaveLength(1);
+      expect(await repo.get(contact.entityId)).toMatchObject({
+        displayName: kind === "header" ? "Renamed" : "Customer",
+        notes: kind === "profile" ? "Changed" : "Original",
+      });
+    },
+  );
+
   test("creates a typed contact, registry record, and owner access together", async () => {
     const repo = f.forActor(f.alice);
     const contact = await repo.contacts.create({ displayName: "Customer" });

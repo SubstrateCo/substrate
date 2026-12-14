@@ -2,10 +2,12 @@ import type { Database } from "@substrate/database/trusted";
 
 import { createApp } from "../app";
 import { environment } from "../environment";
+import { allowRateLimiter } from "../shared/rate-limit/test-support";
 import { appFixture } from "../test-support";
 import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 const unexpected = async () => {
   throw new Error("Discovery must not send mail.");
@@ -15,14 +17,15 @@ const db = {} as Database;
 const publish = async <T>(committed: { result: T }) => committed.result;
 const auth = createAuth({
   analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
-  checkEmailDomain: () => {},
+  rateLimiter: allowRateLimiter,
   organizationPurge: { purge: unexpected },
   db,
   mail: {
-    resetPassword: unexpected,
-    verifyEmail: unexpected,
-    organizationInvitation: unexpected,
-    sharingInvitation: unexpected,
+    resetPassword: () => Effect.promise(unexpected),
+    passwordChanged: () => Effect.promise(unexpected),
+    verifyEmail: () => Effect.promise(unexpected),
+    organizationInvitation: () => Effect.promise(unexpected),
+    sharingInvitation: () => Effect.promise(unexpected),
   },
   publish,
   realtime: createAuthPublisher(db, publish),

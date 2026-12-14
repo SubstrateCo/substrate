@@ -1,3 +1,6 @@
+import { runNotification } from "../work.ts";
+import { Effect, Exit, Scope } from "effect";
+
 type Identity = { userId: string; verified: boolean };
 
 export function createAttentionSession({
@@ -7,12 +10,16 @@ export function createAttentionSession({
 }: {
   apply: (count: number) => void;
   token: () => string;
-  readIdentity: () => Promise<Identity | null>;
+  readIdentity: (signal: AbortSignal) => Promise<Identity | null>;
 }) {
-  let revision = 0;
+  let pending: Scope.Closeable | undefined;
   let suspended = false;
+  function cancel() {
+    if (pending) Effect.runFork(Scope.close(pending, Exit.void));
+    pending = undefined;
+  }
   const clear = () => {
-    revision++;
+    cancel();
     apply(0);
   };
   return {
@@ -26,12 +33,16 @@ export function createAttentionSession({
     },
     async set({ userId, count }: { userId: string; count: number }) {
       if (suspended) return;
-      const current = ++revision;
+      cancel();
+      pending = Scope.makeUnsafe();
       const cookie = token();
-      const identity = await readIdentity();
-      const sameSession = current === revision && cookie === token();
-      if (!sameSession || !identity?.verified || identity.userId !== userId) return;
-      apply(count);
+      await runNotification(
+        pending,
+        Effect.gen(function* () {
+          const identity = yield* Effect.promise(readIdentity);
+          if (cookie === token() && identity?.verified && identity.userId === userId) apply(count);
+        }),
+      );
     },
   };
 }

@@ -1,9 +1,12 @@
 import {
+  availableLocalTools,
   createLocalTools,
+  createScopedMemory,
   handoffInstruction,
   memoryChanges,
+  ownerInputSources,
   reflectInput,
-  scopedMemory,
+  MemoryBudget,
   type LocalToolTurn,
 } from "@substrate/agent-host";
 import {
@@ -25,7 +28,7 @@ import {
   agentToolProvider,
   harnessConfiguration,
   managedPrefix,
-  type TurnContext,
+  type ToolBinding,
 } from "@substrate/contracts/agent-tools";
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
@@ -34,6 +37,7 @@ import type {
   EnvelopeItem,
   MemoryEntry,
   SubscriptionView,
+  TurnAttentionReason,
   TurnOutcome,
 } from "@substrate/contracts/agent-work";
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
@@ -64,6 +68,7 @@ import { createHarnessHost } from "@substrate/harness-runtime";
 import { agentDirectory } from "@substrate/harness-runtime/paths";
 import { acpRequestData } from "@substrate/harness-runtime/requests";
 
+import { workflowApprovals } from "./approvals.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
@@ -83,6 +88,8 @@ interface ToolCallRecord {
   tool: string;
   input: WorkspaceApiRequest["input"];
   ok: boolean;
+  proposalId?: string;
+  approved?: boolean;
   code?: string;
   message?: string;
   bytes: number;
@@ -115,6 +122,10 @@ export interface Snapshot {
 }
 
 interface TurnRecord {
+  turnId?: string;
+  attempt?: number;
+  epoch?: number;
+  attention?: TurnAttentionReason;
   /** The step that started the turn: its id, or its type. */
   step?: string;
   /** The working day of the run, from 1. */
@@ -148,6 +159,7 @@ interface TurnRecord {
 }
 
 export interface RunRecord {
+  recovery?: string;
   scenario: string;
   model: string;
   agentId?: string;
@@ -320,6 +332,10 @@ export async function runScenario(
       maxConcurrentTurns: 3,
     });
     record.agentId = agent.id;
+    await ownerSession.agents.saveTriggers({
+      agentId: agent.id,
+      proactiveEnabled: scenario.settings?.proactiveEnabled ?? true,
+    });
     const device = await repositories.forDeviceSession({ userId, organizationId, installationId });
     const agentActor = await userAgentActor(db, {
       organizationId,
@@ -393,6 +409,7 @@ export async function runScenario(
         ms: Date.now() - started,
       };
       if (!result.success) {
+        call.proposalId = result.error.requestId;
         call.code = result.error.code;
         call.message = result.error.message;
       }
@@ -420,6 +437,11 @@ export async function runScenario(
               request.turn,
             );
             const bytes = Buffer.from(input.data, "base64");
+            if (scenario.uploadFailure)
+              return {
+                success: false,
+                error: { code: "UPLOAD_FAILED", message: scenario.uploadFailure },
+              };
             const id = crypto.randomUUID();
             const objectKey = `eval-upload/${id}`;
             seeded.files.set(objectKey, bytes);
@@ -466,7 +488,7 @@ export async function runScenario(
       workspace,
       local: (request) => record_(request.tool, request.input, () => localTools(request)),
     });
-    const host = await createHarnessHost<TurnContext>({
+    const host = await createHarnessHost<ToolBinding>({
       accountDirectory: directory,
       tools: provider,
     });
@@ -516,12 +538,7 @@ export async function runScenario(
       for (const item of sortItems(batch)) {
         const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
         if (!rendered) continue;
-        // A subscription's or routine's own notes arrive beside its items, as the host does it.
-        items.push(
-          session.kind === "memory"
-            ? rendered
-            : await scopedMemory({ organizationId, now, store }, agent.id, item, rendered),
-        );
+        items.push(rendered);
       }
       if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
         const { conversationId, threadId } = session.origin;
@@ -570,14 +587,19 @@ export async function runScenario(
           await receipt("inaccessible");
           continue;
         }
+        const budget = new MemoryBudget(natives.get(session.id)?.prefix ?? "");
+        const scopedMemory = createScopedMemory({ organizationId, now, store }, agent.id, budget);
+        const enriched: EnvelopeItem[] = [];
+        for (const entry of rendered)
+          enriched.push(session.kind === "memory" ? entry : await scopedMemory(item, entry));
         const text = renderEnvelope({
           time: new Date(now()).toISOString(),
           local: localTime(now()),
           session: session.kind,
           kind: turn.kind,
           attempt: turn.attempt,
-          changes: [],
-          items: rendered,
+          changes: budget.notice() ? [budget.notice()] : [],
+          items: enriched,
           resume: null,
         });
         await host.execute({
@@ -588,6 +610,10 @@ export async function runScenario(
           inputId: item.id,
           text,
         });
+        const localTurn = live.get(turn.id);
+        if (localTurn)
+          for (const [id, sources] of ownerInputSources(text, turn.id, session.kind === "dm"))
+            localTurn.ownerInputSources.set(id, sources);
         turnRecord.steeredEnvelopes?.push(text);
         await receipt("delivered");
         turnRecord.steered?.push(item.id);
@@ -609,7 +635,6 @@ export async function runScenario(
         ? await reflectInput({ organizationId, now, store }, hostTurn)
         : null;
       if (reflection) for (const item of loaded.items) item.body = reflection.text;
-      else for (const item of loaded.items) item.body = onClock(item.body);
       const review = reflection
         ? {
             through: reflection.through,
@@ -635,19 +660,36 @@ export async function runScenario(
         native.epoch > 0 && native.epochTurns === 0
           ? await store.handoffs.get(organizationId, session.id, native.epoch - 1)
           : undefined;
+      const budget = keeper ? undefined : new MemoryBudget(native.prefix);
       const memory = keeper
         ? null
         : await memoryChanges(
             { organizationId, now: () => memoryAt, store },
             { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
+            undefined,
+            budget,
           );
+      if (!keeper) {
+        const scopedMemory = createScopedMemory({ organizationId, now, store }, agent.id, budget);
+        const sources = new Map(loaded.batch.map((item) => [item.id, item]));
+        for (let index = 0; index < loaded.items.length; index++) {
+          const item = loaded.items[index]!;
+          const source = sources.get(item.id);
+          if (source) loaded.items[index] = await scopedMemory(source, item);
+        }
+        for (const item of loaded.items) item.body = onClock(item.body);
+      }
       const envelope = renderEnvelope({
         time: new Date(memoryAt).toISOString(),
         local: localTime(memoryAt),
         session: session.kind,
         kind: turn.kind,
         attempt: turn.attempt,
-        changes: [...(handoff ? [handoffChange(handoff)] : []), ...(memory ? [memory] : [])],
+        changes: [
+          ...(handoff ? [handoffChange(handoff)] : []),
+          ...(memory ? [memory] : []),
+          ...(budget?.notice() ? [budget.notice()] : []),
+        ],
         items: loaded.items,
         resume: null,
       });
@@ -675,6 +717,9 @@ export async function runScenario(
       };
       calls = [];
       const turnRecord: TurnRecord = {
+        turnId: turn.id,
+        attempt: turn.attempt,
+        epoch: native.epoch,
         day,
         session: session.kind,
         envelope,
@@ -693,6 +738,7 @@ export async function runScenario(
       const titles = new Map<string, string>();
       const done = Promise.withResolvers<Completed>();
       let settle = done.resolve;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
       const unsubscribe = host.subscribe((event) => {
         if (event.sessionId !== session.id) return;
         switch (event.type) {
@@ -762,6 +808,7 @@ export async function runScenario(
           case "request.closed":
           case "turn.started":
           case "usage.updated":
+          case "quota.updated":
         }
       });
       try {
@@ -773,10 +820,10 @@ export async function runScenario(
           folder: keeper ? { keeper: true } : "main",
           epoch: native.epoch,
           prefix: native.prefix,
-          mcpServers: [],
+          mcpServers: scenarioAgent.servers ?? [],
         });
         const place = session.destination ?? session.origin;
-        live.set(turn.id, {
+        const localTurn: LocalToolTurn = {
           turnId: turn.id,
           attempt: turn.attempt,
           released: false,
@@ -784,11 +831,15 @@ export async function runScenario(
           userAgentId: agent.id,
           session,
           kind: turn.kind,
+          handoff: turn.handoff,
           epoch: native.epoch,
           conversationId: place?.conversationId ?? null,
           threadId: place?.threadId ?? null,
           reflection: review,
-        });
+          ownerInputSources: ownerInputSources(envelope, turn.id, session.kind === "dm"),
+          items: loaded.batch,
+        };
+        live.set(turn.id, localTurn);
         const { during } = around;
         midTurn = during
           ? () => arrive(hostTurn, turnRecord, opened.capabilities.steer, during)
@@ -802,39 +853,59 @@ export async function runScenario(
             generation: turn.generation,
             mode: turn.kind,
             input: { inputIds: loaded.batch.map((item) => item.id), text },
-            context: { turnId: turn.id, attempt: turn.attempt },
+            context: {
+              turnId: turn.id,
+              attempt: turn.attempt,
+              localTools: availableLocalTools(localTurn),
+            },
           });
         await prompt(envelope);
         native.memoryCursor = memoryAt;
         native.epochTurns++;
-        const timeout = setTimeout(() => {
+        const interrupt = () => {
           void host
             .execute({ type: "interrupt", organizationId, sessionId: session.id, turnId: turn.id })
             .catch(() => {});
-        }, turnTimeoutMs);
+          settle({ status: "failed", error: "Turn deadline exceeded" });
+        };
+        timeout = setTimeout(interrupt, turnTimeoutMs);
+        if (scenarioAgent.stalled) void scenarioAgent.stalled.then(interrupt);
         let result = await done.promise;
-        const published = calls.some(
-          (call) => (call.tool === "reply" && call.ok) || call.code === "APPROVAL_PENDING",
-        );
+        const published = () =>
+          calls.some(
+            (call) =>
+              (call.tool === "reply" && call.ok && !call.input.to && !call.input.topLevel) ||
+              call.code === "APPROVAL_PENDING",
+          );
         const ownerTurn =
           turn.kind === "interactive" &&
+          !turn.handoff &&
           loaded.batch.some((item) => item.source === "owner_message");
-        const unsent = result.status === "completed" && !published && !!turnRecord.text.trim();
+        const unsent = result.status === "completed" && !published();
         if (ownerTurn && unsent) {
           turnRecord.nudged = true;
           const again = Promise.withResolvers<Completed>();
           settle = again.resolve;
           await prompt(unsentAnswerNudge);
           result = await again.promise;
+          if (!published()) {
+            result = {
+              status: "failed",
+              error: result.error ?? "Owner request unanswered after recovery",
+            };
+          }
         }
-        clearTimeout(timeout);
         turnRecord.status = result.status;
         turnRecord.error = result.error;
+        if (result.status === "failed" && !keeper && !turn.handoff)
+          turnRecord.attention = result.stopReason === "refusal" ? "refused" : "failed";
         turnRecord.usage = result.usage;
         turnRecord.consumedInputIds = result.consumedInputIds;
       } catch (error) {
         turnRecord.error = error instanceof Error ? error.message : String(error);
+        if (!keeper && !turn.handoff) turnRecord.attention = "failed";
       } finally {
+        clearTimeout(timeout);
         unsubscribe();
         live.delete(turn.id);
         midTurn = null;
@@ -887,28 +958,40 @@ export async function runScenario(
         data: { status: turnRecord.status === "completed" ? "completed" : "failed", outcome },
       });
       await written;
-      await device.host.finish(turn.id, {
+      const status = turnRecord.status === "completed" ? "completed" : "failed";
+      const finished = await device.host.finish(turn.id, {
         attempt: turn.attempt,
-        status: turnRecord.status === "completed" ? "completed" : "failed",
-        outcome,
+        status: turnRecord.attention ? "needs_attention" : status,
+        outcome: turnRecord.attention ? null : outcome,
         error: turnRecord.error?.slice(0, 2000) ?? null,
-        attentionReason: null,
+        attentionReason: turnRecord.attention ?? null,
         interruption: null,
         // The harness acknowledged each steered input, so the run counts it as read.
         consumedItemIds: [...loaded.batch.map((item) => item.id), ...(turnRecord.steered ?? [])],
         stillQueuedItemIds: [],
         usage: null,
       });
+      if (finished.result.status === "needs_attention")
+        turnRecord.attention ??= finished.result.uncertain.length ? "uncertain_input" : "failed";
+      else if (turnRecord.attention) throw new Error("Server did not retain the attention item");
       return turnRecord;
     }
 
     // One claim can lease a turn in each of several sessions, such as a weekly review and a memory
     // review. The turns run one at a time, so the others wait here.
     const leased: HostTurn[] = [];
-    async function claim(attempts = 40) {
+    async function claim(attempts = 40, proposals?: Set<string | undefined>) {
       for (let attempt = 0; attempt < attempts; attempt++) {
-        if (!leased.length) leased.push(...(await device.host.claim({})).result);
-        const first = leased.shift();
+        if (!leased.length || proposals) leased.push(...(await device.host.claim({})).result);
+        const index = proposals
+          ? leased.findIndex((candidate) =>
+              candidate.items.some(
+                ({ sourceRef }) =>
+                  sourceRef.source === "approval_result" && proposals.has(sourceRef.requestId),
+              ),
+            )
+          : 0;
+        const first = index < 0 ? undefined : leased.splice(index, 1)[0];
         if (first) return first;
         await sleep(500);
       }
@@ -916,7 +999,7 @@ export async function runScenario(
     }
 
     /** Makes the agent's waiting items of a source due now, as the passing of time would. */
-    async function due(source: "self_wake" | "subscription_event") {
+    async function due(source: "self_wake" | "subscription_event" | "record_event") {
       const rows = await db
         .update(agentWorkItems)
         .set({ availableAt: new Date(Date.now() - 1_000) })
@@ -951,7 +1034,76 @@ export async function runScenario(
     }
 
     const places: { conversationId: string; threadId: string | null }[] = [];
+    let interrupted: HostTurn | undefined;
+    async function approve(call: ToolCallRecord) {
+      if (!call.proposalId) throw new Error("Missing proposal receipt");
+      const { result } = await seeded.owner.agentWork.approveProposal(call.proposalId);
+      call.approved = result.outcome.status === "executed";
+      if (call.approved && call.tool === "reply") {
+        const original = record.turns.find((turn) => turn.calls.includes(call));
+        const reply = mcpTools.reply.input.safeParse(call.input);
+        if (reply.success) original?.replies?.push(reply.data.body);
+      }
+      return result;
+    }
     const step = async (entry: Step) => {
+      if (entry.type === "settings") {
+        await ownerSession.agents.saveTriggers({
+          agentId: agent.id,
+          proactiveEnabled: entry.settings.proactiveEnabled ?? true,
+        });
+        return null;
+      }
+      if (entry.type === "assignment") {
+        await seeded.owner.tasks.update(seeded.tasks[entry.task]!, {
+          assigneeActorEntityId: agentActor.entityId,
+        });
+        return due("record_event");
+      }
+      if (entry.type === "interrupt") {
+        await seeded.owner.messaging.sendMessage(dm.id, entry.text);
+        const claimed = await claim();
+        if (!claimed) throw new Error("No turn to interrupt");
+        interrupted = claimed;
+        const { id, attempt } = claimed.turn;
+        await device.host.start(id, { attempt, droppedItemIds: [] });
+        const { result } = await device.host.finish(id, {
+          attempt,
+          status: "needs_attention",
+          attentionReason: "unfinished_tool",
+          outcome: null,
+          error: "Fixture: host interrupted before delivery",
+          interruption: null,
+          consumedItemIds: [],
+          stillQueuedItemIds: [],
+          usage: null,
+        });
+        if (result.status !== "needs_attention")
+          throw new Error(`Unexpected status: ${result.status}`);
+        return null;
+      }
+      if (entry.type === "recover") {
+        if (!interrupted) throw new Error("No interrupted turn");
+        const { turn, session } = interrupted;
+        const { result } = await seeded.owner.agentWork[entry.action](turn.id);
+        record.recovery = result.turn.status;
+        if (entry.action === "dismissTurn") return null;
+        if (entry.action === "startFresh") {
+          await host.execute({ type: "close", organizationId, sessionId: session.id });
+          natives.set(session.id, {
+            epoch: (natives.get(session.id)?.epoch ?? 0) + 1,
+            epochTurns: 0,
+            prefix: await prefix(),
+            memoryCursor: null,
+          });
+        }
+        const retry = (await device.host.sync()).find(
+          (item) => item.turn.id === turn.id && item.turn.attempt > turn.attempt,
+        );
+        if (!retry) throw new Error("No recovery lease");
+        leased.push(retry);
+        return retry;
+      }
       if (entry.type === "day") {
         await snapshot(`day ${day}`);
         const next = new Date(now());
@@ -1027,6 +1179,7 @@ export async function runScenario(
           cron: "* * * * *",
           timezone: "UTC",
           enabled: true,
+          allowReport: true,
           destination: { conversationId: dm.id, threadId: null },
         });
         await db
@@ -1046,24 +1199,40 @@ export async function runScenario(
           threadId,
         );
       }
+      if (entry.type !== "answer") {
+        const pending = record.turns
+          .flatMap((item) => item.calls)
+          .find((call) => call.proposalId && call.approved === undefined);
+        if (!pending && entry.type === "approve" && entry.optional) return null;
+        if (!pending?.proposalId) throw new Error("Expected an owner proposal");
+        if (entry.type === "approve") {
+          const decision = await approve(pending);
+          return decision.outcome.status === "executed" ? decision : null;
+        }
+        pending.approved = false;
+        await seeded.owner.agentWork.declineProposal(pending.proposalId);
+        return null;
+      }
       const conversations = [...new Set([dm.id, ...places.map((place) => place.conversationId)])];
       const requests = (
         await Promise.all(
           conversations.map((id) => seeded.owner.agentWork.listConversationRequests(id)),
         )
       ).flat();
-      const open = requests.find((request) => request.status === "pending");
+      const open = requests.find(
+        (request) =>
+          request.status === "pending" &&
+          request.userAgentId === agent.id &&
+          request.kind === "question",
+      );
       if (!open) return null;
-      if (entry.type === "answer")
-        return seeded.owner.agentWork.respondToRequest(open.id, {
-          type: "questions",
-          answers: { answer: [entry.text] },
-        });
-      return entry.type === "approve"
-        ? seeded.owner.agentWork.approveProposal(open.id)
-        : seeded.owner.agentWork.declineProposal(open.id);
+      return seeded.owner.agentWork.respondToRequest(open.id, {
+        type: "questions",
+        answers: { answer: [entry.text] },
+      });
     };
 
+    const approvals = scenario.approveTools ?? workflowApprovals(scenario.id);
     for (const entry of scenario.steps) {
       let acted;
       try {
@@ -1075,7 +1244,7 @@ export async function runScenario(
       }
       if (acted === null) continue;
       // The server starts a weekly review only for an agent whose subscriptions had events.
-      const optional = entry.type === "weekly-review";
+      const optional = entry.type === "weekly-review" || (entry.type === "event" && entry.optional);
       let hostTurn = await claim(optional ? 6 : 40);
       // Other work can wait in the queue when a review is due, such as a follow-up the agent set
       // for itself. Run it first: the review's item stays pending until its own turn runs.
@@ -1096,6 +1265,38 @@ export async function runScenario(
       const turnRecord = await runTurn(hostTurn, around);
       turnRecord.step = entry.id ?? entry.type;
       record.turns.push(turnRecord);
+      if (turnRecord.attention) {
+        if (scenarioAgent.stalled && turnRecord.error === "Turn deadline exceeded") break;
+        record.error = `Needs attention: ${turnRecord.attention}`;
+        break;
+      }
+      let current = turnRecord;
+      for (let round = 0; round < scenario.budget && approvals; round++) {
+        const pending = current.calls.filter(
+          (call) => call.proposalId && approvals.some((name) => name === call.tool),
+        );
+        if (!pending.length) break;
+        const ids = new Set(pending.map((call) => call.proposalId));
+        if (ids.size !== pending.length)
+          throw new Error("Agent resubmitted the same pending proposal");
+        for (const call of pending) {
+          const decision = await approve(call);
+          if (decision.outcome.status !== "executed") {
+            const reason =
+              decision.outcome.status === "failed"
+                ? decision.outcome.error
+                : decision.outcome.status;
+            throw new Error(`Approval failed: ${call.tool}: ${reason}`);
+          }
+        }
+        const next = await claim(40, ids);
+        if (!next) throw new Error("No continuation after approval");
+        current = await runTurn(next);
+        current.step = `${entry.id ?? entry.type}:approved`;
+        record.turns.push(current);
+        if (current.attention || current.status !== "completed")
+          throw new Error(current.error ?? current.attention ?? current.status);
+      }
       // Turns leased together with this one run now, as on a host, not in place of a later step's.
       for (let other = leased.shift(); other; other = leased.shift()) {
         const otherRecord = await runTurn(other);

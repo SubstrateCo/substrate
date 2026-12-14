@@ -1,10 +1,13 @@
+import { permissionLabels } from "@substrate/contracts/access/levels";
+import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { InboxGroups } from "./inbox-groups";
 import {
-  navigateInboxRows,
   notificationActor,
   notificationPresentation,
   showsNotification,
@@ -26,8 +29,8 @@ import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Pressable } from "@/components/ui/pressable";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel } from "@/lib/format/date";
@@ -77,11 +80,7 @@ export function InboxUpdates({
       ? "Nothing new to read. Pending actions stay in Focus."
       : "Try another filter to see more activity.";
   }
-  const days = new Map<string, Notification[]>();
-  for (const item of items) {
-    const day = formatDayLabel(item.createdAt);
-    days.set(day, [...(days.get(day) ?? []), item]);
-  }
+  const days = Map.groupBy(items, (item) => formatDayLabel(item.createdAt));
   return (
     <div
       className={cn(
@@ -103,22 +102,20 @@ export function InboxUpdates({
           }
         />
       ) : (
-        <section
-          aria-label="Notification activity"
-          className="grid min-w-0 gap-6"
-          onKeyDown={navigateInboxRows}
+        <InboxGroups
+          label="Notification activity"
+          groups={Array.from(days, ([label, rows]) => ({ label, items: rows }))}
         >
-          {[...days].map(([day, rows]) => (
-            <UpdateDay
-              key={day}
-              day={day}
-              items={rows}
+          {(item) => (
+            <InboxUpdateRow
+              key={item.id}
+              item={item}
               pending={pending}
-              onOpen={onOpen}
-              onRead={onRead}
+              onOpen={() => onOpen(item.id)}
+              onRead={(read) => onRead(item.id, read)}
             />
-          ))}
-        </section>
+          )}
+        </InboxGroups>
       )}
       {paging.hasMore && (
         <PendingButton
@@ -132,40 +129,6 @@ export function InboxUpdates({
         </PendingButton>
       )}
     </div>
-  );
-}
-
-function UpdateDay({
-  day,
-  items,
-  pending,
-  onOpen,
-  onRead,
-}: {
-  day: string;
-  items: Notification[];
-  pending: boolean;
-  onOpen: (id: string) => void;
-  onRead: (id: string, read: boolean) => void;
-}) {
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId} className="grid min-w-0 gap-1">
-      <Heading level={2} variant="label" id={headingId} className="px-3">
-        {day}
-      </Heading>
-      <ul aria-labelledby={headingId} className="grid min-w-0 gap-px">
-        {items.map((item) => (
-          <InboxUpdateRow
-            key={item.id}
-            item={item}
-            onOpen={() => onOpen(item.id)}
-            onRead={(read) => onRead(item.id, read)}
-            pending={pending}
-          />
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -188,7 +151,9 @@ export function InboxUpdateRow({
   const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
   const unread = item.unreadCount ?? (item.read ? 0 : 1);
   const count = item.count ?? 1;
-  const label = [summary.people, summary.action, summary.place && place].filter(Boolean).join(" ");
+  const label = [summary.people, summary.action, summary.place && place, summary.suffix]
+    .filter(Boolean)
+    .join(" ");
   return (
     <li className="min-w-0">
       <SwipeUpdate
@@ -198,7 +163,6 @@ export function InboxUpdateRow({
       >
         <Item
           data-unread={!item.read || undefined}
-          // oxlint-disable-next-line shadcn/no-restyle -- The row link stretches over the whole update.
           className="group/row relative flex-nowrap items-start"
         >
           <ItemMedia>
@@ -212,8 +176,9 @@ export function InboxUpdateRow({
             {/* Inline text, so narrow screens wrap the sentence instead of cutting the name. */}
             <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
               {/* Stretch the link over the row, so expand and read controls stay separate buttons. */}
-              <Link
-                {...item.link}
+              <Pressable
+                asChild={!!item.link}
+                focus="stretched"
                 data-inbox-row
                 aria-label={`${label}${item.read ? "" : ", unread"}`}
                 onClick={onOpen}
@@ -226,12 +191,13 @@ export function InboxUpdateRow({
                   }
                 }}
                 className={cn(
-                  "font-medium text-foreground outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/50",
+                  "text-left font-medium text-foreground",
+                  // oxlint-disable-next-line shadcn/require-static-classes -- Unread emphasis uses the shared semantic variant.
                   !item.read && emphasisVariants({ reason: "unread" }),
                 )}
               >
-                {summary.people}
-              </Link>{" "}
+                {item.link ? <Link {...item.link}>{summary.people}</Link> : summary.people}
+              </Pressable>{" "}
               {summary.action}
               {summary.place && (
                 <>
@@ -261,11 +227,15 @@ export function InboxUpdateRow({
                   </CountBadge>
                 </>
               )}
+              {summary.suffix && <> {summary.suffix}</>}
               <span className="text-xs sm:hidden">
                 {" · "}
                 <Timestamp value={item.createdAt} format="relative" />
               </span>
             </p>
+            {item.accessLevel && (
+              <p className="text-xs text-muted-foreground">{permissionLabels[item.accessLevel]}</p>
+            )}
             {item.excerpt && (
               <p
                 className={cn(
@@ -371,22 +341,13 @@ function SwipeUpdate({
       {offset !== 0 && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-between bg-inset px-4 text-xs text-muted-foreground"
+          className={cn(
+            "absolute inset-0 flex items-center gap-2 bg-inset px-4 text-xs text-muted-foreground",
+            offset < 0 && "flex-row-reverse",
+          )}
         >
-          <span className="flex items-center gap-2">
-            {offset > 0 && (
-              <>
-                <Check className="size-4" /> Read
-              </>
-            )}
-          </span>
-          <span className="flex items-center gap-2">
-            {offset < 0 && (
-              <>
-                Unread <Mail className="size-4" />
-              </>
-            )}
-          </span>
+          {offset > 0 ? <Check className="size-4" /> : <Mail className="size-4" />}
+          {offset > 0 ? "Read" : "Unread"}
         </div>
       )}
       <div className="relative translate-x-(--swipe-offset) bg-surface" style={position}>
@@ -440,13 +401,26 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
                           <span>{view.actorName}</span>
                           <Timestamp value={view.createdAt} format="relative" />
                         </div>
-                        <Link
-                          {...view.link}
-                          onClick={onOpen}
-                          className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
-                        >
-                          {view.excerpt || view.title}
-                        </Link>
+                        {view.link ? (
+                          <Link
+                            {...view.link}
+                            onClick={onOpen}
+                            className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
+                          >
+                            {isAccessNotification(view.kind)
+                              ? `${updateSummary(view).action} ${view.title} ${updateSummary(view).suffix ?? ""}`
+                              : view.excerpt || view.title}
+                          </Link>
+                        ) : (
+                          <p className="text-sm leading-relaxed wrap-anywhere">
+                            {updateSummary(view).action} {view.title} {updateSummary(view).suffix}
+                          </p>
+                        )}
+                        {view.accessLevel && (
+                          <p className="text-xs text-muted-foreground">
+                            {permissionLabels[view.accessLevel]}
+                          </p>
+                        )}
                       </ItemContent>
                     </Item>
                   </li>

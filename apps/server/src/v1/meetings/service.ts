@@ -12,6 +12,8 @@ import type {
   meetingSubscribeInput,
   meetingQualityInput,
   meetingTargetInput,
+  meetingJoinInput,
+  meetingExtendInput,
 } from "@substrate/contracts/meetings";
 import { ConflictError } from "@substrate/database";
 import {
@@ -153,13 +155,12 @@ export function createMeetingService({
         })),
       };
     } catch (error) {
-      // Retire only this generation. The other direction and participant stay live.
       await repository.fail(reserved.connection.id, operationId).then(publish);
       if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
       throw error;
     }
   }
-  async function cleanupTurn(scope?: string | { endpointId?: string; callId?: string }) {
+  async function cleanupTurn(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
     if (ice.canRevoke) {
       const processed = new Set<string>();
       for (let batch = 0; batch < 5; batch++) {
@@ -181,7 +182,7 @@ export function createMeetingService({
       }
     }
   }
-  async function cleanupSfu(scope?: string | { endpointId?: string; callId?: string }) {
+  async function cleanupSfu(scope?: Parameters<typeof meetingCleanupWork>[1]) {
     if (!sfu.available) return;
     const processed = new Set<string>();
     for (let batch = 0; batch < 5; batch++) {
@@ -227,13 +228,16 @@ export function createMeetingService({
       if (work.length < 50) break;
     }
   }
-  async function cleanup(scope?: string | { endpointId?: string; callId?: string }) {
+  async function cleanup(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
     const results = await Promise.allSettled([cleanupTurn(scope), cleanupSfu(scope)]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed?.status === "rejected") throw failed.reason;
   }
   return {
     partytracks: createPartytracksService({ db, publish, sfu }),
+    summaries(this: void, scope: WorkspaceScope) {
+      return serviceResult(() => scope.repositories.meetings.summaries());
+    },
     enable(this: void, scope: WorkspaceScope, input: Target) {
       return serviceResult(() =>
         scope.repositories.meetings.enable(input.conversationId).then(publish),
@@ -254,19 +258,22 @@ export function createMeetingService({
             };
       });
     },
-    join(this: void, scope: WorkspaceScope, input: Target) {
+    join(this: void, scope: WorkspaceScope, input: z.output<typeof meetingJoinInput>) {
       return serviceResult(async () => {
-        // Verify eligibility before issuing relay credentials, and recheck on admission.
         await scope.repositories.meetings.verifyAccess(input.conversationId, input.threadId);
         sfu.requireAvailable();
         limitIce(scope.userId);
         const issued = await ice.issue(scope.organizationId);
         try {
           const { replacedParticipantIds, ...joined } = await scope.repositories.meetings
-            .join(input.conversationId, issued.username, input.threadId, input.callId)
+            .join(
+              input.conversationId,
+              issued.username,
+              input.threadId,
+              input.callId,
+              input.durationMinutes,
+            )
             .then(publish);
-          // Admission retires only this person's replaced endpoints. Other pending cleanup
-          // belongs to the sweeper, not the new participant's connection critical path.
           await Promise.all(
             replacedParticipantIds.map((endpointId) =>
               cleanup({ endpointId }).catch(() => undefined),
@@ -286,7 +293,6 @@ export function createMeetingService({
         limitIce(scope.userId);
         const issued = await ice.issue(scope.organizationId);
         try {
-          // Keep the live credential usable if replacement issuance fails.
           if (current.turnUsername) await ice.revoke(current.turnUsername);
           await scope.repositories.meetings
             .storeIce(input, current.turnUsername, issued.username)
@@ -342,7 +348,7 @@ export function createMeetingService({
     discard(this: void, scope: WorkspaceScope, input: z.output<typeof meetingConnectionInput>) {
       return serviceResult(async () => {
         await scope.repositories.meetings.discard(input).then(publish);
-        await cleanup(input.connectionId);
+        await cleanupSfu({ connectionId: input.connectionId });
         return {
           ...(await scope.repositories.meetings.closure(input).then(publish)),
           canReopen: true,
@@ -351,6 +357,9 @@ export function createMeetingService({
     },
     heartbeat(this: void, scope: WorkspaceScope, input: z.output<typeof meetingHeartbeatInput>) {
       return serviceResult(() => scope.repositories.meetings.heartbeat(input).then(publish));
+    },
+    extend(this: void, scope: WorkspaceScope, input: z.output<typeof meetingExtendInput>) {
+      return serviceResult(() => scope.repositories.meetings.extend(input).then(publish));
     },
     leave(this: void, scope: WorkspaceScope, input: Participant) {
       return serviceResult(async () => {
@@ -376,7 +385,7 @@ export function createMeetingService({
     close(this: void, scope: WorkspaceScope, input: z.output<typeof meetingCloseInput>) {
       return serviceResult(async () => {
         await scope.repositories.meetings.close(input).then(publish);
-        await cleanup(input.connectionId);
+        await cleanupSfu({ connectionId: input.connectionId });
         const result = await scope.repositories.meetings.closure(input).then(publish);
         return { ...result, canReopen: result.status === "closed" };
       });

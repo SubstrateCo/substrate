@@ -5,8 +5,9 @@ import {
 import type { CompatibilityPolicy } from "@substrate/contracts/compatibility";
 import {
   authChangeChannel,
+  statusChangeChannel,
   skillsChangeChannel,
-  type HarnessAuthChange,
+  type HarnessChange,
   type HarnessSkillsChange,
 } from "@substrate/contracts/harness/ipc";
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
@@ -54,21 +55,22 @@ export function composeDesktop(options: {
   migrationsDirectory?: string;
   emit(
     channel: string,
-    value: AgentWorkChange | RealtimeUpdate | HarnessAuthChange | HarnessSkillsChange,
+    value: AgentWorkChange | RealtimeUpdate | HarnessChange | HarnessSkillsChange,
   ): void;
-  showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => () => void;
+  showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => (() => void) | undefined;
   openNotification?: (target: NoticeTarget) => void;
   screenNotifications?: Pick<ScreenNotifications, "center" | "store" | "deactivate">;
   openExternal?: (url: string) => void;
   openCalendarEvent?: (target: CalendarEventTarget) => void;
   pickWorkspace?: () => Promise<string | null>;
-  blocked?: () => boolean;
+  blocked: () => boolean;
   onRealtimeIncompatible?: (policy: CompatibilityPolicy) => void;
   onRealtimeHandshakeIncompatible?: () => void;
 }) {
   const authority = new DesktopSessionAuthority(options);
   const agentWork = createAgentWorkService({
     ...options,
+    resetConnections: (): Promise<void> => mcp.reset(),
     authority,
     harness: {
       synchronize: () => harness.run("synchronize").then(() => {}),
@@ -94,6 +96,7 @@ export function composeDesktop(options: {
     ...options,
     authority,
     onAuthChange: (change) => options.emit(authChangeChannel, change),
+    onStatusChange: (change) => options.emit(statusChangeChannel, change),
     onSkillsChange: (change) => options.emit(skillsChangeChannel, change),
     localToolHandler: (request) => agentWork.handleLocalTool(request),
     mcpServers: agentWork.mcpServers,
@@ -106,7 +109,7 @@ export function composeDesktop(options: {
       nextChange: (organizationId, milliseconds) =>
         agentWork.nextChange(organizationId, milliseconds),
     },
-    createWorker: (directory, proxy, localTools, onAuthChange) =>
+    createWorker: (directory, proxy, localTools, onAuthChange, onStatusChange) =>
       createHarnessProcess(
         utilityProcess,
         options.workerEntry,
@@ -117,30 +120,31 @@ export function composeDesktop(options: {
         { log: createDiagnosticLog(join(directory, "logs", "harness-worker.log")) },
         (request) => mcp.credentials(request),
         onAuthChange,
+        onStatusChange,
       ),
   });
   let notificationOrganization: string | null = null;
-  // Message and agent alerts read the same settings at the same moments: one read serves both.
   const alertPreferences = sharedRead(() => readAlertPreferences(options));
   const alerts = {
     readPreferences: () => alertPreferences.read(),
     sessionKey: () => options.getCookie(),
-    show: options.showNotification ?? (() => () => {}),
+    show: options.showNotification ?? (() => undefined),
     open: options.openNotification ?? (() => {}),
   };
   const notifications = createMessageNotifications({
     ...alerts,
-    read: (organizationId) => readNotificationFeed(options, organizationId),
+    read: (organizationId, signal) => readNotificationFeed(options, organizationId, signal),
   });
   const agentNotifications = createAgentNotifications({
     ...alerts,
-    read: () => readAgentAlerts(options),
+    read: (signal) => readAgentAlerts(options, signal),
   });
   const screen = options.screenNotifications;
   const meetingReminders =
     screen &&
     createMeetingReminders({
-      read: (organizationId, range) => readCalendarFeed(options, organizationId, range),
+      read: (organizationId, range, signal) =>
+        readCalendarFeed(options, organizationId, range, signal),
       sessionKey: () => sessionTokenCookie(options.getCookie()),
       center: screen.center,
       store: screen.store,
@@ -153,14 +157,12 @@ export function composeDesktop(options: {
     onIncompatible: options.onRealtimeIncompatible,
     onHandshakeIncompatible: options.onRealtimeHandshakeIncompatible,
     emit: (event) => {
-      // A read that began before this socket or this settings change may not show it.
       const settingsChanged =
         event.type === "change" && event.domain === "notification-preferences";
       if (event.type === "ready" || settingsChanged) alertPreferences.restart();
       options.emit(realtimeEventChannel, event);
       agentWork.onRealtime(event);
       void meetingReminders?.receive(event);
-      // A ready socket may have missed agent-work hints; the first read only seeds.
       if (event.type === "ready") void agentNotifications.reconcile();
       else void agentNotifications.receive(event);
       if (event.type === "ready") void notifications.connect(notificationOrganization);
@@ -173,7 +175,7 @@ export function composeDesktop(options: {
   let stopPresence: (() => void) | undefined;
   const realtime = {
     connect(input: { organizationId: string | null }) {
-      if (options.blocked?.()) return;
+      if (options.blocked()) return;
       notificationOrganization = input.organizationId;
       notifications.disconnect();
       void meetingReminders?.connect(input.organizationId);
@@ -204,6 +206,8 @@ export function composeDesktop(options: {
       authority.invalidate();
     },
     disconnectRealtime: () => {
+      agentNotifications.reset();
+      alertPreferences.restart();
       realtime.disconnect();
       meetingReminders?.disconnect();
       screen?.deactivate();

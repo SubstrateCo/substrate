@@ -33,7 +33,7 @@ export function acpToolServer(endpoint: McpToolEndpoint): AcpToolServer {
   });
   return {
     handler: async (request) => {
-      // A revoked or expired lease fails the binding (-33002), as HTTP answers 401.
+      // A revoked or expired lease fails the binding, as HTTP answers 401.
       if (!endpoint.touch()) throw new Error("Credential revoked or expired");
       return adapted.handler(request);
     },

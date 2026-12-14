@@ -2,6 +2,7 @@ import {
   apiProtocol,
   compatibilityPath,
   compatibilityPolicySchema,
+  sameCompatibilityPolicy,
   supportsApiProtocol,
   type CompatibilityPolicy,
 } from "@substrate/contracts/compatibility";
@@ -53,15 +54,15 @@ export function createDesktopCompatibility(options: {
           const next = compatibilityPolicySchema.parse(await response.json());
           if (!supportsApiProtocol(next, apiProtocol)) block(next);
           else {
-            // A new mismatch observed during this check wins over its older response.
             await stopping;
             if (began !== generation) return state;
             stopping = undefined;
+            if (state.status === "compatible" && sameCompatibilityPolicy(state.policy, next))
+              return state;
             state = { status: "compatible", policy: next };
             options.changed(state);
           }
         } catch {
-          // Preserve a known mismatch and its policy when the recheck is unreachable.
           if (state.status !== "blocked") {
             state = { status: "unreachable" };
             options.changed(state);

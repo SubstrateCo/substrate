@@ -1,10 +1,13 @@
 import {
   infiniteQueryOptions,
+  matchQuery,
   useMutation,
   useQueryClient,
   type QueryClient,
+  type Query,
 } from "@tanstack/react-query";
 
+import { startHistoryPatch } from "./history-patches";
 import {
   listReactions,
   loadMessageSummary,
@@ -42,9 +45,9 @@ export function reactionMutationOptions(
       const pages = targets.filter(
         (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
       );
+      const matched = reactionPages(client, pages);
       const written =
-        canPatchReactions(client, pages) &&
-        writeToggledReactions(client, messageId, pages, reactions);
+        settled(matched) && writeToggledReactions(client, messageId, matched, reactions);
       return invalidateTargets(
         client,
         written ? targets.filter((target) => !pages.includes(target)) : targets,
@@ -65,9 +68,18 @@ export function useToggleReaction(
 
 /** Whether every history page a reaction target matches is loaded and settled, so a patch can update it. */
 export function canPatchReactions(client: QueryClient, pages: QueryTarget[]) {
-  const matched = pages.flatMap((target) =>
-    client.getQueryCache().findAll(queryTargetFilter(target)),
-  );
+  return settled(reactionPages(client, pages));
+}
+
+function reactionPages(client: QueryClient, pages: QueryTarget[]) {
+  if (!pages.length) return [];
+  const filters = pages.map((target) => queryTargetFilter(target));
+  return client.getQueryCache().findAll({
+    predicate: (query) => filters.some((filter) => matchQuery(filter, query)),
+  });
+}
+
+function settled(matched: Query[]) {
   return (
     matched.length > 0 &&
     matched.every(
@@ -100,36 +112,43 @@ export async function patchMessageReactions(
     shouldApply = () => true,
   }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
+  const matched = reactionPages(client, pages);
+  if (!matched.some((query) => query.isActive())) return false;
   const reads = reactionReads.get(client) ?? new Map<string, number>();
   reactionReads.set(client, reads);
   const read = ++reactionRead;
   reads.set(messageId, read);
-  let reactions: Message["reactions"];
+  const finish = startHistoryPatch(matched);
   try {
-    reactions = (await load(organizationId, conversationId, messageId)).reactions;
-  } catch {
-    if (reads.get(messageId) === read) reads.delete(messageId);
-    return false;
+    let reactions: Message["reactions"];
+    try {
+      reactions = (await load(organizationId, conversationId, messageId)).reactions;
+    } catch {
+      if (reads.get(messageId) === read) reads.delete(messageId);
+      return false;
+    }
+    if (!shouldApply()) {
+      if (reads.get(messageId) === read) reads.delete(messageId);
+      return false;
+    }
+    if (reads.get(messageId) !== read) return true;
+    reads.delete(messageId);
+    // Pages may have changed while the summary was loading.
+    writeReactions(client, messageId, reactionPages(client, pages), reactions);
+    return true;
+  } finally {
+    finish();
   }
-  if (!shouldApply()) {
-    if (reads.get(messageId) === read) reads.delete(messageId);
-    return false;
-  }
-  // A newer read of this message applies its own, newer reactions.
-  if (reads.get(messageId) !== read) return true;
-  reads.delete(messageId);
-  writeReactions(client, messageId, pages, reactions);
-  return true;
 }
 
 function writeReactions(
   client: QueryClient,
   messageId: string,
-  pages: QueryTarget[],
+  pages: Query[],
   reactions: Message["reactions"],
 ) {
-  for (const target of pages)
-    for (const query of client.getQueryCache().findAll(queryTargetFilter(target)))
+  for (const query of pages)
+    if (client.getQueryCache().get(query.queryHash) === query)
       client.setQueryData<Message[]>(query.queryKey, (rows) =>
         rows?.map((row) => (row.id === messageId ? { ...row, reactions } : row)),
       );
@@ -143,7 +162,7 @@ function writeReactions(
 function writeToggledReactions(
   client: QueryClient,
   messageId: string,
-  pages: QueryTarget[],
+  pages: Query[],
   reactions: Message["reactions"],
 ) {
   if (reactionReads.get(client)?.has(messageId)) return false;

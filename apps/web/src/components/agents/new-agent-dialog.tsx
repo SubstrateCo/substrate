@@ -4,6 +4,7 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 
 import { useNewAgentWizard } from "./create/new-agent-wizard";
 import { useConnectAssistantFlow } from "@/components/external-assistants/connect/use-connect-assistant-flow";
+import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ const kinds: { value: AgentKind; icon: LucideIcon; title: string; description: s
   {
     value: "local",
     icon: Laptop,
-    title: "On this computer",
+    title: "On a desktop",
     description: "Runs with OpenCode, Claude Code or Codex.",
   },
   {
@@ -38,7 +39,7 @@ const kinds: { value: AgentKind; icon: LucideIcon; title: string; description: s
   },
 ];
 
-/** Two equal choices: an agent this desktop runs, or an assistant hosted elsewhere. */
+/** Two equal choices: an agent a desktop runs, or an assistant hosted elsewhere. */
 function KindChoice({
   value,
   onValueChange,
@@ -84,7 +85,7 @@ type Screen = {
 };
 
 /**
- * Creates an agent. It first asks which kind: an agent this desktop runs, made in three steps
+ * Creates an agent. It first asks which kind: an agent a desktop runs, made in three steps
  * (harness, model, details), or an assistant hosted elsewhere, connected in four. One dialog stays
  * open across the screens.
  */
@@ -113,13 +114,20 @@ export function NewAgentDialog({
     onBack: toChoice,
   });
   const backToChoice = (
-    <Button type="button" variant="ghost" onClick={toChoice}>
+    <Button type="button" variant="ghost" onPointerDown={keepFocusOnPointerDown} onClick={toChoice}>
       <ArrowLeft aria-hidden="true" />
       Back
     </Button>
   );
   const cancel = (pending: boolean) => (
-    <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+    <Button
+      type="button"
+      variant="outline"
+      className="max-md:group-has-[textarea:focus]/agent-creator:hidden"
+      disabled={pending}
+      onPointerDown={keepFocusOnPointerDown}
+      onClick={onClose}
+    >
       Cancel
     </Button>
   );
@@ -189,17 +197,52 @@ export function NewAgentDialog({
   });
   return (
     <Dialog {...modal.root}>
-      <DialogContent size="lg" {...modal.content}>
+      <DialogContent
+        size="lg"
+        className="group/agent-creator max-md:has-[textarea:focus]:h-(--phone-dialog-height,100dvh) max-md:has-[textarea:focus]:max-h-(--phone-dialog-height,100dvh)"
+        {...modal.content}
+      >
         <DialogHeader>
-          <DialogTitle>{current.title}</DialogTitle>
-          <DialogDescription>{current.description}</DialogDescription>
-          {current.stepList && <div className="mt-3">{current.stepList}</div>}
+          <div className="flex items-center justify-between gap-2">
+            <DialogTitle>
+              <span className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
+                {current.title}
+              </span>
+              <span className="hidden max-md:group-has-[textarea:focus]/agent-creator:inline">
+                Agent prompt
+              </span>
+            </DialogTitle>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mr-11 hidden max-md:group-has-[textarea:focus]/agent-creator:inline-flex"
+              onPointerDown={keepFocusOnPointerDown}
+              onClick={() => {
+                if (document.activeElement instanceof HTMLTextAreaElement) {
+                  document.activeElement.blur();
+                }
+              }}
+            >
+              Done
+            </Button>
+          </div>
         </DialogHeader>
         <form {...current.formProps}>
-          <DialogBody>{current.body}</DialogBody>
-          <DialogFooter className="sm:justify-between">
-            <div>{current.back}</div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row">{current.actions}</div>
+          <DialogBody className="max-md:has-[textarea:focus]:flex max-md:has-[textarea:focus]:flex-col">
+            <DialogDescription className="max-md:group-has-[textarea:focus]/agent-creator:sr-only">
+              {current.description}
+            </DialogDescription>
+            {current.stepList && (
+              <div className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
+                {current.stepList}
+              </div>
+            )}
+            {current.body}
+          </DialogBody>
+          <DialogFooter className="flex-row items-center justify-between">
+            {current.back && <div>{current.back}</div>}
+            <div className="ml-auto flex gap-2">{current.actions}</div>
           </DialogFooter>
         </form>
       </DialogContent>

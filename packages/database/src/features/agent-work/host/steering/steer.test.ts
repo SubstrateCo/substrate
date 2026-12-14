@@ -12,7 +12,7 @@ const f = setupDatabase();
 
 async function liveDmTurn() {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Start");
+  const root = await x.alice.sendMessage(x.dm.id, "Start");
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
@@ -26,12 +26,13 @@ async function liveDmTurn() {
         new Date(Date.now() + 5_000),
       ),
     );
-  return { ...x, host, claimed: claimed!, steer };
+  return { ...x, host, claimed: claimed!, steer, root };
 }
 
-test("an owner message joins the live interactive turn of its session as steered input", async () => {
+test("only same-thread replies steer a live DM turn; a new topic gets its own turn", async () => {
   const x = await liveDmTurn();
-  const next = await x.alice.sendMessage(x.dm.id, "Also this");
+  const other = await x.alice.sendMessage(x.dm.id, "New topic");
+  const next = await x.alice.sendMessage(x.dm.id, "Also this", x.root.id);
   const steered = await x.steer();
   expect(steered.waiting).toBe(false);
   expect(steered.items.map((item) => [item.sourceRef, item.steered, item.status])).toEqual([
@@ -41,18 +42,23 @@ test("an owner message joins the live interactive turn of its session as steered
         reason: "direct_message",
         messageId: next.id,
         conversationId: x.dm.id,
-        threadId: null,
+        threadId: x.root.id,
       },
       true,
       "submitted",
     ],
   ]);
   expect((await x.steer()).items).toEqual([]);
+  const [separate] = await x.claim();
+  expect(separate!.session.origin).toEqual({ conversationId: x.dm.id, threadId: other.id });
+  expect(separate!.items.map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ messageId: other.id }),
+  ]);
 });
 
 test("a steer that failed before delivery waits again; an unknown result never resends", async () => {
   const x = await liveDmTurn();
-  await x.alice.sendMessage(x.dm.id, "One");
+  await x.alice.sendMessage(x.dm.id, "One", x.root.id);
   const [first] = (await x.steer()).items;
   await x.host.receipt({
     turnId: x.claimed.turn.id,
@@ -77,7 +83,7 @@ test("a steer that failed before delivery waits again; an unknown result never r
 
 test("items wait, held, when the turn cannot take them; passive context that cannot join is dropped", async () => {
   const x = await liveDmTurn();
-  const waiting = await x.alice.sendMessage(x.dm.id, "Wait for me");
+  const waiting = await x.alice.sendMessage(x.dm.id, "Wait for me", x.root.id);
   const held = await x.steer({ harnessCanSteer: false });
   expect(held).toEqual({ items: [], waiting: true });
   const [item] = (await x.items()).filter(
@@ -98,7 +104,7 @@ test("items wait, held, when the turn cannot take them; passive context that can
 
 test("a stopping or handoff turn takes no steered input", async () => {
   const x = await liveDmTurn();
-  await x.alice.sendMessage(x.dm.id, "Later");
+  await x.alice.sendMessage(x.dm.id, "Later", x.root.id);
   await f.db
     .update(agentTurns)
     .set({ status: "stopping" })
@@ -117,7 +123,7 @@ test("input waits for the fresh session when the owner reset it while the turn r
     .update(agentSessions)
     .set({ resetGeneration: 1, resetReason: "new_topic" })
     .where(eq(agentSessions.id, x.claimed.session.id));
-  await x.alice.sendMessage(x.dm.id, "New topic");
+  await x.alice.sendMessage(x.dm.id, "New topic", x.root.id);
   expect(await x.steer()).toEqual({ items: [], waiting: true });
   const held = (await x.items()).filter((item) => item.held);
   expect(held.map((item) => item.status)).toEqual(["pending"]);
@@ -208,7 +214,7 @@ test("owner input for another live session does not preempt background work at c
   });
   const [background] = await x.claim();
   await x.host.start(background!.turn.id, { attempt: 1, droppedItemIds: [] });
-  await x.alice.sendMessage(x.dm.id, "Continue with this too");
+  await x.alice.sendMessage(x.dm.id, "Continue with this too", x.root.id);
   const result = await x.run((tx) =>
     steerTurn(
       tx,

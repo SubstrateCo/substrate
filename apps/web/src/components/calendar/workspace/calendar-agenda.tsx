@@ -1,8 +1,8 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
-import { Link, type LinkProps } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 
-import { CalendarColorDot } from "../calendar-color";
+import type { CalendarGridProps } from "./calendar-week";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { rowTitleVariants } from "@/components/layout/row-state";
@@ -13,27 +13,33 @@ import {
   agendaTimeLabel,
   eventEnded,
   eventTitle,
-  type AgendaDay,
+  groupEventsByDay,
 } from "@/lib/calendar/events/days";
 import { formatDayLabel, formatShortDate, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
-import { MapPin, Users, Video } from "lucide-react";
+import { CalendarDays, MapPin, Users, Video } from "lucide-react";
 
 export function CalendarAgenda({
   days,
-  now,
-  selectedEventId,
-  eventLink,
-}: {
-  days: readonly AgendaDay[];
-  now: number;
-  selectedEventId?: string;
-  eventLink: (event: CalendarEventSummary) => LinkProps;
-}) {
+  events,
+  keep,
+  ...row
+}: CalendarGridProps & { keep?: Date }) {
+  const { now } = row;
+  const groups = groupEventsByDay(events, days, keep);
+  const showCalendar = new Set(events.map((event) => event.calendarEntityId)).size > 1;
+  if (!groups.length)
+    return (
+      <ContentNotice
+        icon={CalendarDays}
+        title="Nothing scheduled"
+        description="Hidden calendars are not shown."
+      />
+    );
   return (
     <div className="@container p-4 sm:p-6">
       <ol aria-label="Agenda" className="mx-auto w-full max-w-4xl space-y-6">
-        {days.map((group) => {
+        {groups.map((group) => {
           const label = formatDayLabel(group.day, now);
           const events = [...group.allDay, ...group.timed];
           const today = isSameDay(group.day, now);
@@ -51,71 +57,15 @@ export function CalendarAgenda({
                 <ContentNotice variant="inline" title="No events" />
               ) : (
                 <SettingsList>
-                  {events.map((event) => {
-                    const selected = event.entityId === selectedEventId;
-                    const cancelled = event.status === "cancelled";
-                    let titleState: "read" | "closed" | "canceled" = "read";
-                    if (cancelled) titleState = "canceled";
-                    else if (eventEnded(event, now)) titleState = "closed";
-                    return (
-                      <li key={event.entityId}>
-                        <Item asChild>
-                          <Link
-                            {...eventLink(event)}
-                            aria-current={selected ? "true" : undefined}
-                            className={cn(
-                              "items-start focus-visible:bg-row-hover",
-                              selected &&
-                                "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
-                            )}
-                          >
-                            <ItemMedia className="basis-full justify-start @min-[32rem]:w-36 @min-[32rem]:basis-auto">
-                              <span className="text-xs text-muted-foreground tabular-nums">
-                                {agendaTimeLabel(event, group.day)}
-                              </span>
-                            </ItemMedia>
-                            <ItemMedia>
-                              <CalendarColorDot color={event.color} className="mt-1.5" />
-                            </ItemMedia>
-                            <ItemContent className="min-w-0">
-                              <ItemTitle className="max-w-full flex-wrap">
-                                <span
-                                  className={cn(
-                                    "truncate text-sm font-medium",
-                                    rowTitleVariants({ state: titleState, selected }),
-                                  )}
-                                >
-                                  {eventTitle(event.title)}
-                                </span>
-                                {cancelled && <Tag>Cancelled</Tag>}
-                              </ItemTitle>
-                              <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                                <span className="truncate">{event.calendarName}</span>
-                                {event.location && (
-                                  <span className="inline-flex max-w-full min-w-0 items-center gap-1">
-                                    <MapPin aria-hidden className="size-3 shrink-0" />
-                                    <span className="truncate">{event.location}</span>
-                                  </span>
-                                )}
-                                {event.conferenceUrl && (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Video aria-hidden className="size-3 shrink-0" />
-                                    Video call
-                                  </span>
-                                )}
-                                {event.attendeeCount > 1 && (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Users aria-hidden className="size-3 shrink-0" />
-                                    {`${event.attendeeCount} people`}
-                                  </span>
-                                )}
-                              </span>
-                            </ItemContent>
-                          </Link>
-                        </Item>
-                      </li>
-                    );
-                  })}
+                  {events.map((event) => (
+                    <EventRow
+                      key={event.entityId}
+                      event={event}
+                      day={group.day}
+                      showCalendar={showCalendar}
+                      {...row}
+                    />
+                  ))}
                 </SettingsList>
               )}
             </li>
@@ -123,5 +73,110 @@ export function CalendarAgenda({
         })}
       </ol>
     </div>
+  );
+}
+
+export function EventRow({
+  event,
+  day,
+  compact,
+  showCalendar,
+  now,
+  selectedEventId,
+  eventLink,
+}: Omit<CalendarGridProps, "days" | "events"> & {
+  event: CalendarEventSummary;
+  day: Date;
+  compact?: boolean;
+  showCalendar?: boolean;
+}) {
+  const selected = event.entityId === selectedEventId;
+  const cancelled = event.status === "cancelled";
+  const ended = eventEnded(event, now);
+  const title = eventTitle(event.title);
+  const time = agendaTimeLabel(event, day);
+  if (compact)
+    return (
+      <li>
+        <Link
+          {...eventLink(event)}
+          aria-current={selected ? "true" : undefined}
+          aria-label={`${title}, ${time}`}
+          title={`${title} · ${time}`}
+          style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+          className={cn(
+            "flex items-center gap-1 rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/25 px-1.5 py-1 text-xs hover:bg-(--calendar-color)/35 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            ended && !selected && "bg-(--calendar-color)/15",
+            selected && "ring-2 ring-inset ring-ring",
+            cancelled && "line-through opacity-60",
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+          <span className="hidden shrink-0 text-muted-foreground tabular-nums @min-[72rem]:block">
+            {time}
+          </span>
+        </Link>
+      </li>
+    );
+  let state: "read" | "closed" | "canceled" = "read";
+  if (cancelled) state = "canceled";
+  else if (ended) state = "closed";
+  return (
+    <li>
+      <Item asChild>
+        <Link
+          {...eventLink(event)}
+          aria-current={selected ? "true" : undefined}
+          className={cn(
+            "items-start focus-visible:bg-row-hover",
+            selected &&
+              "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
+          )}
+        >
+          <ItemMedia className="w-20 justify-start @min-[32rem]:w-36">
+            <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
+          </ItemMedia>
+          <span
+            aria-hidden
+            style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+            className="w-1 self-stretch rounded-full bg-(--calendar-color)"
+          />
+          <ItemContent className="min-w-0">
+            <ItemTitle className="max-w-full flex-wrap">
+              <span
+                className={cn(
+                  "truncate text-sm font-medium",
+                  rowTitleVariants({ state, selected }),
+                )}
+              >
+                {title}
+              </span>
+              {cancelled && <Tag>Cancelled</Tag>}
+            </ItemTitle>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+              {showCalendar && <span className="truncate">{event.calendarName}</span>}
+              {event.location && (
+                <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                  <MapPin aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate">{event.location}</span>
+                </span>
+              )}
+              {event.conferenceUrl && (
+                <span className="inline-flex items-center gap-1">
+                  <Video aria-hidden className="size-3 shrink-0" />
+                  Video call
+                </span>
+              )}
+              {event.attendeeCount > 1 && (
+                <span className="inline-flex items-center gap-1">
+                  <Users aria-hidden className="size-3 shrink-0" />
+                  {`${event.attendeeCount} people`}
+                </span>
+              )}
+            </span>
+          </ItemContent>
+        </Link>
+      </Item>
+    </li>
   );
 }

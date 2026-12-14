@@ -1,4 +1,5 @@
 import type { FileSource } from "@substrate/contracts/files/attachments";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import {
@@ -15,14 +16,18 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { storedFiles } from "../../../core/storage/schema";
+import { messageReferences } from "../../../core/text/references";
 import {
   AccessDeniedError,
   ConflictError,
   isForeignKeyViolation,
   ValidationError,
 } from "../../../errors";
+import { mentionedAgents, addressedText } from "../../agent-work/admission/messages/addressing";
 import { routeMessage } from "../../agent-work/admission/messages/router";
+import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { conversationSubscribed } from "../../agent-work/subscriptions/events/match";
+import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
@@ -32,6 +37,7 @@ import { messageMeeting, messageMeetingColumn, messageMeetings } from "../../mee
 import { membershipHints, messageChangeHints, reactionChangeHints } from "../../realtime/routing";
 import {
   denyDeletedConversation,
+  guardConversationWrite,
   liveParticipants,
   requireMessage,
   threadRoot,
@@ -39,6 +45,8 @@ import {
   visibleConversations,
   visibleMessage,
 } from "../access";
+import { hasThreadDiscussions } from "../access";
+import { channelArchivedAt } from "../channel-record";
 import { writeMembers } from "../conversations/members";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody, validateEmoji } from "../policy";
@@ -62,7 +70,7 @@ function messageAuthorColumns(shared?: SQL) {
     authorImage: joinedActorPicture(actors, shared),
     authorAvatar: joinedActorAvatar(),
     authorProvider: joinedActorProvider(),
-    authorType: sql<"human" | "agent">`${actors.type}`,
+    authorType: sql<ActorType>`${actors.type}`,
     authorExternal: sql<boolean>`${actors.type} <> 'agent' AND ${member.id} is null`,
   };
 }
@@ -90,7 +98,11 @@ async function messageSummaries(
       : [],
     roots.length
       ? db
-          .select({ threadId: messagingMessages.threadId, count: sql<number>`count(*)::int` })
+          .select({
+            threadId: messagingMessages.threadId,
+            count: sql<number>`count(*)::int`,
+            hasLiveReplies: sql<boolean>`bool_or(${messagingMessages.deletedAt} is null)`,
+          })
           .from(messagingMessages)
           .where(
             and(
@@ -103,7 +115,7 @@ async function messageSummaries(
           .groupBy(messagingMessages.threadId)
       : [],
   ]);
-  const replyCounts = new Map(replies.map((reply) => [reply.threadId, reply.count]));
+  const replyCounts = new Map(replies.map((reply) => [reply.threadId, reply]));
   const byMessage = new Map<string, { emoji: string; count: number; reacted: boolean }[]>();
   for (const { messageId, ...reaction } of allReactions) {
     const group = byMessage.get(messageId) ?? [];
@@ -114,7 +126,8 @@ async function messageSummaries(
     rows.map((row) => [
       row.id,
       {
-        replyCount: replyCounts.get(row.id) ?? 0,
+        replyCount: replyCounts.get(row.id)?.count ?? 0,
+        hasLiveReplies: replyCounts.get(row.id)?.hasLiveReplies ?? false,
         reactions: byMessage.get(row.id) ?? [],
       },
     ]),
@@ -145,6 +158,22 @@ function replyCount(db: DatabaseExecutor, conversationId: string, replies: strin
     .where(
       and(eq(reply.conversationId, conversationId), eq(reply.threadId, messagingMessages.id)),
     )})`;
+}
+
+function hasLiveReplies(db: DatabaseExecutor, conversationId: string, replies: string) {
+  const reply = alias(messagingMessages, replies);
+  return sql<boolean>`${exists(
+    db
+      .select({ id: reply.id })
+      .from(reply)
+      .where(
+        and(
+          eq(reply.conversationId, conversationId),
+          eq(reply.threadId, messagingMessages.id),
+          isNull(reply.deletedAt),
+        ),
+      ),
+  )}`;
 }
 
 export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
@@ -207,7 +236,7 @@ export async function messageViews(
 export async function sendMessageAs(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  author: { actor: { entityId: string; type: "human" | "agent" }; authorName: string },
+  author: { actor: { entityId: string; type: ActorType }; authorName: string },
   message: {
     conversationId: string;
     body: string;
@@ -216,6 +245,7 @@ export async function sendMessageAs(
     /** The agent turn that published this reply. Agents only. */
     originTurnId?: string;
     attachmentFileIds?: string[];
+    replyToMessageId?: string;
     attachmentSources?: FileSource[];
     /**
      * No message holds the request ID yet, as a tool call's claimed ledger row proves, so the
@@ -237,12 +267,10 @@ export async function sendMessageAs(
   const fileIds = resolved?.fileIds ?? message.attachmentFileIds ?? [];
   if (originTurnId && actor.type !== "agent")
     throw new ValidationError("Only agent replies record a turn.");
-  // The conversation the author can see, and whether a join would change their participation:
-  // a live member, from the conversation's organization or with consent, is already joined, and
-  // any row at all already records an agent's authorship.
   const [authored] = await tx
     .select({
       conversation: messagingConversations,
+      archivedAt: channelArchivedAt(),
       joined: sql<boolean>`exists (select 1 from ${messagingParticipants} p
         where p.conversation_id = ${messagingConversations.id}
           and p.actor_entity_id = ${actor.entityId}
@@ -253,12 +281,40 @@ export async function sendMessageAs(
         where p.conversation_id = ${messagingConversations.id}
           and p.actor_entity_id = ${actor.entityId})`,
       subscribed: conversationSubscribed(),
+      checkAddress:
+        threadId || actor.type === "agent"
+          ? sql<boolean>`${actor.type !== "agent" || !!(threadId && originTurnId)}::boolean`
+          : sql<boolean>`exists (
+        select 1 from ${messagingParticipants} p join ${actors} a on a.entity_id=p.actor_entity_id
+        where p.conversation_id=${messagingConversations.id} and p.left_at is null and a.type='agent'
+      )`,
+      hasThreadDiscussions: hasThreadDiscussions(),
     })
     .from(messagingConversations)
     .where(and(eq(messagingConversations.id, conversationId), visibleConversations(tx, scope)));
   if (!authored) throw new AccessDeniedError();
-  const { conversation } = authored;
-  await requireDiscussionPost(ctx, conversation);
+  const conversation = {
+    ...authored.conversation,
+    hasThreadDiscussions: authored.hasThreadDiscussions,
+  };
+  const archived = !!authored.archivedAt;
+  let completing = false;
+  if (archived && actor.type === "agent" && originTurnId) {
+    const [turn] = await tx
+      .select({ id: agentTurns.id })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .where(
+        and(
+          eq(agentTurns.id, originTurnId),
+          eq(agentTurns.agentActorEntityId, actor.entityId),
+          eq(agentTurns.ownerUserId, scope.userId),
+          inArray(agentTurns.status, ["assigned", "running", "waiting"]),
+          sql`coalesce(${agentSessions.destinationConversationId}, ${agentSessions.originConversationId}) = ${conversationId}`,
+        ),
+      );
+    completing = !!turn;
+  }
   validateBody(body, fileIds.length);
   const findRequest = async (id: string) => {
     const [existing] = await tx
@@ -278,7 +334,10 @@ export async function sendMessageAs(
     const attachments = await messageAttachmentMetadata(tx, [existing.id]);
     const sameAttachments =
       JSON.stringify(attachments.map((item) => item.fileId)) === JSON.stringify(fileIds);
-    const sameContent = existing.body === body && sameAttachments;
+    const sameContent =
+      existing.body === body &&
+      sameAttachments &&
+      existing.replyToMessageId === (message.replyToMessageId ?? null);
     if (
       existing.conversationId !== conversationId ||
       !sameContent ||
@@ -301,12 +360,33 @@ export async function sendMessageAs(
       authorType: actor.type,
       reactions,
       replyCount: 0,
+      hasLiveReplies: false,
       settledByName: null,
     };
   };
   if (requestId && !message.freshRequest) {
     const existing = await findRequest(requestId);
     if (existing) return replay(existing);
+  }
+  if (conversation.channelEntityId) {
+    await guardConversationWrite(tx, scope, conversation);
+  }
+  if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
+  await requireDiscussionPost(ctx, conversation, true);
+  if (message.replyToMessageId) {
+    if (!threadId) throw new ValidationError("Select a thread before replying to a message.");
+    const [target] = await tx
+      .select({ threadId: messagingMessages.threadId })
+      .from(messagingMessages)
+      .where(
+        and(
+          eq(messagingMessages.id, message.replyToMessageId),
+          eq(messagingMessages.conversationId, conversationId),
+          isNull(messagingMessages.deletedAt),
+        ),
+      );
+    if (!target || (target.threadId ?? message.replyToMessageId) !== threadId)
+      throw new ValidationError("Choose a visible message in this thread.");
   }
   let joined = false;
   const self = { ...actor, organizationId: scope.organizationId };
@@ -322,6 +402,7 @@ export async function sendMessageAs(
       authorOrganizationId: scope.organizationId,
       body,
       threadId,
+      replyToMessageId: message.replyToMessageId,
       requestId,
       originTurnId,
     })
@@ -329,12 +410,9 @@ export async function sendMessageAs(
       target: [messagingMessages.authorActorEntityId, messagingMessages.requestId],
     })
     .returning()
-    // The thread foreign key accepts only a root message of this conversation, also when the thread
-    // moved to another channel. Its failure rolls back the join above with the transaction.
     .catch((error: Error) => {
       if (isForeignKeyViolation(error, "messaging_thread_root_fk"))
         throw new ValidationError(threadRootError);
-      // A member's post skips the join, so this insert meets a deletion in progress first.
       return denyDeletedConversation(error);
     });
   if (!created) {
@@ -359,13 +437,30 @@ export async function sendMessageAs(
     fileIds,
   );
   const seenBy = await readForViewers(tx, created);
-  const effects = await applyMessageEffects(ctx, scope, created, conversation, { seenBy });
+  const peerAttention =
+    actor.type === "agent" &&
+    mentionedAgents(body).size > 0 &&
+    !messageReferences(addressedText(body)).some((reference) => reference.kind === "person");
+  const effects = await applyMessageEffects(ctx, scope, created, conversation, {
+    seenBy,
+    delivery: !peerAttention,
+  });
   trackMessages(ctx, "message_sent", [created], conversation, {
     attachmentCount: attachments.length,
     referencedAgentIds: effects.referencedAgentIds,
   });
-  await hintDiscussionChange(ctx, conversation);
-  const wakeHints = await routeMessage(tx, scope, created, conversation.kind, authored.subscribed);
+  await hintDiscussionChange(ctx, conversation, created);
+  const wakeHints = archived
+    ? []
+    : await routeMessage(
+        tx,
+        scope,
+        created,
+        conversation.kind,
+        authored.subscribed,
+        authored.hasThreadDiscussions ? conversation.organizationId : undefined,
+        authored.checkAddress,
+      );
   for (const hint of [
     ...messageChangeHints(
       {
@@ -393,6 +488,7 @@ export async function sendMessageAs(
     authorName,
     authorType: actor.type,
     replyCount: 0,
+    hasLiveReplies: false,
     reactions: initialReactions,
     settledByName: null,
   };
@@ -490,7 +586,6 @@ export function messageOperations(
             boundary,
           ),
         )
-        // A start-after page takes the oldest newer messages; every other page takes the newest.
         .orderBy(
           ...(options.startAfterMessageId
             ? [asc(messagingMessages.createdAt), asc(messagingMessages.id)]
@@ -515,17 +610,41 @@ export function messageOperations(
     threadId: string | undefined,
     options: PageOptions,
     size = 50,
+    includeRoot = false,
   ) {
     const { actor } = await authenticate(db);
     const { anchor, conversation, page } = pageParts(conversationId, threadId, options, size);
+    // Limit replies before adding the validated root, even for an empty thread.
+    const selected = includeRoot
+      ? db
+          .select({ id: page.id })
+          .from(page)
+          .unionAll(
+            db
+              .select({ id: sql<string>`${threadId}::uuid`.as("id") })
+              .from(conversation)
+              .where(sql`${conversation.validThread}`),
+          )
+          .as("thread_preview")
+      : page;
     const participants = liveParticipants(db, conversationId);
+    function rootOnly<T>(summary: () => SQL<T>, fallback: SQL<T>) {
+      if (!threadId) return summary();
+      if (!includeRoot) return fallback;
+      return sql<T>`case when ${messagingMessages.threadId} is null then ${summary()} else ${fallback} end`;
+    }
+    // Keep the target lookup's member-only picture rule for the preview root.
+    const shared = and(
+      isNotNull(participants.actorEntityId),
+      includeRoot ? isNotNull(messagingMessages.threadId) : undefined,
+    );
     const query = db
       .with(anchor, conversation, page, participants)
       .select({
         validThread: conversation.validThread,
         validAnchor: conversation.validAnchor,
         message: messagingMessages,
-        ...messageAuthorColumns(isNotNull(participants.actorEntityId)),
+        ...messageAuthorColumns(shared),
         settledByName: settledByName(),
         authorOwnerUserId: userAgents.userId,
         attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
@@ -542,15 +661,20 @@ export function messageOperations(
           ), '[]'::json)`,
         reactions: reactionSummary(actor.entityId),
         meeting: messageMeetingColumn(messagingMessages.id),
-        replyCount: threadId ? sql<number>`0` : replyCount(db, conversationId, "page_reply"),
+        replyCount: rootOnly(() => replyCount(db, conversationId, "page_reply"), sql<number>`0`),
+        hasLiveReplies: rootOnly(
+          () => hasLiveReplies(db, conversationId, "page_live_reply"),
+          sql<boolean>`false`,
+        ),
       })
       .from(conversation)
-      .leftJoin(page, sql`true`)
-      .leftJoin(messagingMessages, eq(messagingMessages.id, page.id))
+      .leftJoin(selected, sql`true`)
+      .leftJoin(messagingMessages, eq(messagingMessages.id, selected.id))
       .leftJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
       .leftJoin(participants, eq(participants.actorEntityId, actors.entityId))
       .$dynamic();
     const rows = await joinActorProfile(joinSettler(query), scope.organizationId).orderBy(
+      ...(includeRoot ? [asc(isNull(messagingMessages.threadId))] : []),
       desc(messagingMessages.createdAt),
       desc(messagingMessages.id),
     );
@@ -586,6 +710,10 @@ export function messageOperations(
       );
   }
   return {
+    /** A record discussion's newest roots, bounded before author, attachment and summary joins. */
+    listMessagePreview: (conversationId: string) => readPage(conversationId, undefined, {}, 5),
+    listThreadPreview: (conversationId: string, threadId: string) =>
+      readPage(conversationId, threadId, {}, 4, true),
     listMessages: (conversationId: string, threadId?: string, options: PageOptions = {}) =>
       readPage(conversationId, threadId, options),
     /**
@@ -624,6 +752,7 @@ export function messageOperations(
       threadId?: string,
       requestId?: string,
       attachmentFileIds?: string[],
+      replyToMessageId?: string,
     ) {
       return db.transaction(async (tx) => {
         const { context, ...author } = await authenticate(tx);
@@ -633,6 +762,7 @@ export function messageOperations(
           threadId,
           requestId,
           attachmentFileIds,
+          replyToMessageId,
         });
       });
     },
@@ -664,6 +794,7 @@ export function messageOperations(
         .select({
           reactions: reactionSummary(actor.entityId),
           replyCount: replyCount(db, conversationId, "summary_reply"),
+          hasLiveReplies: hasLiveReplies(db, conversationId, "summary_live_reply"),
         })
         .from(messagingMessages)
         .innerJoin(
@@ -718,8 +849,7 @@ export function messageOperations(
           eq(messagingReactions.actorEntityId, actor.entityId),
           eq(messagingReactions.emoji, emoji),
         );
-        // Each write also returns the message's reactions as a history page shows them. The
-        // statement reads the reactions before its own write, so it applies that write itself.
+        // The statement reads the reactions before its own write, so it applies that write itself.
         const summarized = async (write: SQL, change: "removed" | "added") => {
           const [row] = await tx.execute<{
             changed: boolean;
@@ -751,7 +881,6 @@ export function messageOperations(
         const remove = () =>
           summarized(tx.delete(messagingReactions).where(key).returning().getSQL(), "removed");
         const removed = await remove();
-        // The actor lets the toggling client match its echo (reactionChangeHints).
         const actorId = actor.entityId;
         if (removed.changed) return { active: false, reactions: removed.reactions, actorId };
         const added = await summarized(

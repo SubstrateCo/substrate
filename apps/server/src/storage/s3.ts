@@ -8,6 +8,7 @@ import {
 } from "./types";
 import {
   S3Client,
+  CopyObjectCommand,
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectsCommand,
@@ -29,7 +30,46 @@ export function createS3Storage(
     requestHandler: { requestTimeout: 30_000, connectionTimeout: 5_000 },
   });
   const Bucket = config.bucket;
+  async function getObject(Key: string, Range?: string, abortSignal?: AbortSignal) {
+    try {
+      return await client.send(new GetObjectCommand({ Bucket, Key, Range }), { abortSignal });
+    } catch (error) {
+      if (error instanceof Error && ["NoSuchKey", "NotFound"].includes(error.name))
+        throw new ObjectNotFoundError("Object not found.", { cause: error });
+      throw error;
+    }
+  }
   return {
+    async openUpload(key) {
+      const object = await getObject(key);
+      const etag = object.ETag;
+      if (!object.Body || !etag) {
+        await object.Body?.transformToWebStream().cancel();
+        throw new Error("Missing upload body or version.");
+      }
+      return {
+        body: object.Body.transformToWebStream(),
+        async copyTo(destination, contentType) {
+          try {
+            await client.send(
+              new CopyObjectCommand({
+                Bucket,
+                Key: destination,
+                CopySource: `${Bucket}/${key.split("/").map(encodeURIComponent).join("/")}`,
+                CopySourceIfMatch: etag,
+                MetadataDirective: "REPLACE",
+                ContentType: contentType,
+                CacheControl: "private, no-store",
+              }),
+            );
+            return true;
+          } catch (error) {
+            if (error instanceof Error && error.name === "PreconditionFailed") return false;
+            throw error;
+          }
+        },
+      };
+    },
     async signUpload(key, contentType, size) {
       const command = new PutObjectCommand({
         Bucket,
@@ -44,14 +84,7 @@ export function createS3Storage(
       return { url, headers: { "Content-Type": contentType } };
     },
     async read(key, maxBytes) {
-      let object: GetObjectCommandOutput;
-      try {
-        object = await client.send(new GetObjectCommand({ Bucket, Key: key }));
-      } catch (error) {
-        if (error instanceof Error && ["NoSuchKey", "NotFound"].includes(error.name))
-          throw new ObjectNotFoundError("Object not found.", { cause: error });
-        throw error;
-      }
+      const object = await getObject(key);
       if (!object.Body) throw new Error("Object has no body.");
       if (object.ContentLength !== undefined && object.ContentLength > maxBytes) {
         await object.Body.transformToWebStream().cancel();
@@ -73,15 +106,25 @@ export function createS3Storage(
       }
       return joinChunks(chunks, length);
     },
+    async stream(key, range, signal) {
+      const object = await getObject(
+        key,
+        range ? `bytes=${range.start}-${range.end}` : undefined,
+        signal,
+      );
+      if (!object.Body) throw new Error("Object has no body.");
+      const body = object.Body.transformToWebStream();
+      if (range && !object.ContentRange?.startsWith(`bytes ${range.start}-${range.end}/`)) {
+        await body.cancel();
+        throw new Error("Storage did not honor the requested byte range.");
+      }
+      return body;
+    },
     async readHead(key, maxBytes) {
       let object: GetObjectCommandOutput;
       try {
-        object = await client.send(
-          new GetObjectCommand({ Bucket, Key: key, Range: `bytes=0-${maxBytes - 1}` }),
-        );
+        object = await getObject(key, `bytes=0-${maxBytes - 1}`);
       } catch (error) {
-        if (error instanceof Error && ["NoSuchKey", "NotFound"].includes(error.name))
-          throw new ObjectNotFoundError("Object not found.", { cause: error });
         // An empty object has no first byte, so no range of it can be satisfied.
         if (error instanceof Error && error.name === "InvalidRange")
           return { bytes: new Uint8Array(), size: 0 };

@@ -1,4 +1,5 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { actorDisplayName } from "../../core/actors/display-name";
 import { workspacePeople } from "../../core/actors/people";
@@ -9,7 +10,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { projectRepository } from "../projects/repository";
 import { and, eq, sql } from "drizzle-orm";
 
-type Actor = { id: string; name: string; type: "human" | "agent" };
+type Actor = { id: string; name: string; type: ActorType };
 
 export function mcpContextQueries(ctx: RepositoryContext, identity: SessionIdentity) {
   const { db, scope } = ctx;

@@ -1,4 +1,4 @@
-import { sessionKeys } from "@substrate/contracts/agent-work";
+import { sessionKeys, type AgentWorkCaller } from "@substrate/contracts/agent-work";
 
 import { measureDatabaseWork } from "../../../measurement";
 import { agentRoutines, agentSessions, userAgents } from "../../../schema";
@@ -13,7 +13,7 @@ const f = setupDatabase();
 
 const at = (value: string) => new Date(value);
 
-async function scheduled(input: Partial<NewRoutine> = {}, author: "owner" | "agent" = "owner") {
+async function scheduled(input: Partial<NewRoutine> = {}, author: AgentWorkCaller = "owner") {
   const x = await hostFixture(f);
   const routine = await x.run((tx) =>
     createRoutine(

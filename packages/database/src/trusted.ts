@@ -77,6 +77,7 @@ export {
   type PushDelivery,
 } from "./features/notifications/push/push";
 export { queueAgentPushes } from "./features/notifications/push/agent-pushes";
+export { initializeNotificationPreviews } from "./features/notifications/preferences/preferences";
 export {
   createPushDeliveryRepository,
   PushPersistenceError,
@@ -88,6 +89,10 @@ export {
 } from "./features/agent-work/host/leases/sweep";
 export { fireRoutines, nextRoutineFireAt } from "./features/agent-work/routines/scheduler";
 export { fireReviews } from "./features/agent-work/subscriptions/review/review";
+export {
+  claimThreadReply,
+  type AddressPacket,
+} from "./features/agent-work/admission/messages/decision";
 export { migrateDatabase } from "./migrations";
 export {
   hasMeetingWork,
@@ -98,7 +103,6 @@ export {
   meetingTurnCleanupWork,
   finishMeetingTurnCleanup,
 } from "./features/meetings/repository";
-export { liveMeetingOf, usersInCall } from "./features/meetings/presence";
 export { endMeetingUsageSessions } from "./features/meetings/usage";
 export {
   endOrganizationMeetings,

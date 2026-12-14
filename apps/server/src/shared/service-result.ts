@@ -29,6 +29,7 @@ export class ServiceError extends Error {
     public readonly code: ServiceErrorCode,
     message: string,
     public readonly reason?: ServiceErrorReason,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "ServiceError";
@@ -45,8 +46,12 @@ export const createServiceResult =
       return success(data);
     } catch (error) {
       signal?.throwIfAborted();
-      if (error instanceof ServiceError && error.code !== "INTERNAL_ERROR")
-        return publicFailure(error.code, error.message, error.reason);
+      if (error instanceof ServiceError && error.code !== "INTERNAL_ERROR") {
+        const result = publicFailure(error.code, error.message, error.reason);
+        if (error.retryAfterSeconds !== undefined)
+          result.error.retryAfterSeconds = error.retryAfterSeconds;
+        return result;
+      }
       if (error instanceof ZodError)
         return publicFailure("INVALID_INPUT", "Invalid request input.");
       if (error instanceof AppDisabledError)

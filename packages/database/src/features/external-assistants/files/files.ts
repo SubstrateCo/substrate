@@ -9,7 +9,8 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { idempotentRequests } from "../../../core/requests/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { createFileUpload } from "../../../core/storage/repository";
+import { chargeStorage } from "../../../core/storage/quota";
+import { createFileUpload, requireScope } from "../../../core/storage/repository";
 import { fileUploads, storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
@@ -150,6 +151,7 @@ export function externalFileTools(
       const bytes = storage?.completed;
       if (!bytes || bytes.uploadId !== input.uploadId)
         throw new ConflictError("The upload's PUT has not finished. Send it, then try again.");
+      await requireScope(db, identity, "file", true, bytes.size);
       const [file] = await db
         .insert(storedFiles)
         .values({
@@ -165,7 +167,10 @@ export function externalFileTools(
         })
         .onConflictDoNothing()
         .returning();
-      if (file) return uploadedRef(file);
+      if (file) {
+        await chargeStorage(db, identity.organizationId, file.size);
+        return uploadedRef(file);
+      }
       // A concurrent completion of the same upload won.
       const [existing] = await db
         .select()

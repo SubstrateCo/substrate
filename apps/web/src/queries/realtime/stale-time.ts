@@ -37,14 +37,11 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
     case "detail":
     case "apps":
     case "invitations":
-    // Proven write paths: `interfaceCoverage` and `tableCoverage` in stale-time.test.ts.
     case "interfaces":
     case "tables":
-    // Proven write paths: features/contacts/coverage.test.ts and files/library/coverage.test.ts.
     case "contacts":
     case "file-library":
       return true;
-    // Proven in features/crm/coverage.test.ts, except the timelines (see above).
     case "crm":
       return part !== "timeline";
     default:

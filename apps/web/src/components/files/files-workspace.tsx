@@ -1,5 +1,9 @@
 import { atLeast } from "@substrate/contracts/access/levels";
-import { listLibrary, type LibraryRecord } from "@substrate/contracts/files/library";
+import {
+  listLibrary,
+  type LibraryRecord,
+  type ListLibrary,
+} from "@substrate/contracts/files/library";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -9,6 +13,7 @@ import { useRef, useState } from "react";
 import { FileNameDialog } from "./file-detail";
 import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
 import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
+import { FileVideoLink } from "./file-video-link";
 import { FilesGrid } from "./files-grid";
 import { StorageUsageIndicator } from "./storage-usage";
 import { uploadAttachment } from "@/api/files/attachments";
@@ -44,6 +49,7 @@ import {
   fileStorageOptions,
   useFileLibraryMutations,
 } from "@/queries/files/library";
+import { useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import {
   Files,
   Folder,
@@ -79,15 +85,15 @@ export function FilesWorkspace({
   kind,
 }: {
   folderId?: string;
-  view: "all" | "mine" | "shared";
+  view: ListLibrary["view"];
   query: string;
-  kind?: "file" | "folder";
+  kind?: ListLibrary["kind"];
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const pages = useCursorPages<string>();
   const navigateFiles = useNavigate({ from: "/files/" });
-  const filter = (next: { search?: string; fileKind?: "file" | "folder" }) => {
+  const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
     void navigateFiles({
       to: "/files",
@@ -109,6 +115,7 @@ export function FilesWorkspace({
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
   const storage = useQuery(fileStorageOptions(organizationId));
+  const limit = useUploadLimit(organizationId);
   // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
   const queryClient = useQueryClient();
@@ -130,8 +137,15 @@ export function FilesWorkspace({
       queryClient.invalidateQueries({ queryKey: fileStorageOptions(organizationId).queryKey }),
   });
   const uploading = uploads.isPending;
+  const [sizeError, setSizeError] = useState<string | null>(null);
   const upload = (files: File[]) => {
-    if (canEdit && !uploading) uploads.mutate(files);
+    if (!canEdit || uploading) return;
+    if (files.some((file) => !file.size || file.size > limit.bytes)) {
+      setSizeError(`Choose files between 1 byte and ${limit.label} each.`);
+      return;
+    }
+    setSizeError(null);
+    uploads.mutate(files);
   };
   const items = [...(list.data?.items ?? [])].sort(
     (a, b) =>
@@ -144,16 +158,16 @@ export function FilesWorkspace({
     if (index < pages.pageIndex) pages.previous();
     else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
   };
+  const listState = {
+    loading: list.isPending,
+    error: list.error,
+    onRetry: () => void list.refetch(),
+    empty,
+  };
+  const showDetails = (record: string) =>
+    void navigate({ to: ".", search: (previous) => ({ ...previous, record }) });
   const details = (item: LibraryRecord) => (
-    <RowAction
-      label={`Details for ${item.name}`}
-      onClick={() =>
-        void navigate({
-          to: ".",
-          search: (previous) => ({ ...previous, record: item.entityId }),
-        })
-      }
-    >
+    <RowAction label={`Details for ${item.name}`} onClick={() => showDetails(item.entityId)}>
       <Info aria-hidden="true" />
     </RowAction>
   );
@@ -193,6 +207,7 @@ export function FilesWorkspace({
           </div>
         )}
         <PageHeader
+          mobileSearch
           title={title}
           actions={
             <>
@@ -200,15 +215,7 @@ export function FilesWorkspace({
                 <StorageUsageIndicator usage={storage.data} className="max-lg:hidden" />
               )}
               {folderId && (
-                <IconAction
-                  label="Folder details"
-                  onClick={() =>
-                    void navigate({
-                      to: ".",
-                      search: (previous) => ({ ...previous, record: folderId }),
-                    })
-                  }
-                >
+                <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
                   <Info aria-hidden="true" />
                 </IconAction>
               )}
@@ -252,7 +259,7 @@ export function FilesWorkspace({
         {showStorage && (
           <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
         )}
-        <FormMessage error={uploads.error} />
+        <FormMessage error={sizeError ?? uploads.error} />
         <FileDropZone
           label="Files"
           disabled={!canEdit || uploading}
@@ -287,10 +294,7 @@ export function FilesWorkspace({
             {layout === "grid" ? (
               <FilesGrid
                 items={items}
-                loading={list.isPending}
-                error={list.error}
-                onRetry={() => void list.refetch()}
-                empty={empty}
+                {...listState}
                 pager={
                   pages.pageIndex > 0 || hasNextPage
                     ? {
@@ -313,10 +317,7 @@ export function FilesWorkspace({
                 columns={fileColumns(organizationId)}
                 data={items}
                 getRowId={(item) => item.entityId}
-                loading={list.isPending}
-                error={list.error}
-                onRetry={() => void list.refetch()}
-                empty={empty}
+                {...listState}
                 pagination={{
                   mode: "server",
                   pageIndex: pages.pageIndex,
@@ -331,11 +332,17 @@ export function FilesWorkspace({
                 renderMobileRow={(item) => {
                   const Icon = fileIcon(item);
                   return (
-                    <Item asChild>
-                      <Link {...target(organizationId, item)} aria-label={item.name}>
+                    <Item>
+                      <FileVideoLink organizationId={organizationId} item={item}>
                         <ItemMedia variant="icon">
                           <Icon aria-hidden="true" />
                         </ItemMedia>
+                      </FileVideoLink>
+                      <Link
+                        {...fileLink(organizationId, item)}
+                        aria-label={item.name}
+                        className="flex min-w-0 flex-1 items-center gap-2"
+                      >
                         <ItemContent>
                           <ItemTitle>{item.name}</ItemTitle>
                           <ItemDescription>
@@ -378,7 +385,6 @@ export function FilesWorkspace({
 }
 
 const column = createAppColumnHelper<LibraryRecord>();
-const target = fileLink;
 function fileColumns(organizationId: string) {
   return column.columns([
     column.accessor("name", {
@@ -387,15 +393,16 @@ function fileColumns(organizationId: string) {
       cell: ({ row }) => {
         const Icon = fileIcon(row.original);
         return (
-          <Link
-            {...target(organizationId, row.original)}
-            className={`${tableLink} flex items-center gap-3`}
-          >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground">
-              <Icon aria-hidden="true" className="size-4" />
-            </span>
-            <span className="truncate">{row.original.name}</span>
-          </Link>
+          <div className="flex items-center gap-3">
+            <FileVideoLink organizationId={organizationId} item={row.original}>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground">
+                <Icon aria-hidden="true" className="size-4" />
+              </span>
+            </FileVideoLink>
+            <Link {...fileLink(organizationId, row.original)} className={`${tableLink} flex-1`}>
+              {row.original.name}
+            </Link>
+          </div>
         );
       },
     }),

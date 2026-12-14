@@ -115,5 +115,6 @@ test("the conversation work reads agents' and assistants' requests in the agents
   await externalAssistant(f);
   // An owner with an assistant costs no more statements: one requests table.
   expect(await statements(channel.id)).toBe(without);
-  expect(without).toBe(4);
+  // Conversation access, sessions, requests, running presence and queued presence.
+  expect(without).toBe(5);
 });

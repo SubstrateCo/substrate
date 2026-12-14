@@ -115,7 +115,7 @@ test("changes published while a connection waits for ready arrive in ready, once
   const later = f.change();
   await f.hub.publish(later);
   expect(peer.live.map((event) => event.type === "change" && event.id)).toEqual([later.id]);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a change from before the connection is replayed only to the audiences that receive it live", async () => {
@@ -131,7 +131,51 @@ test("a change from before the connection is replayed only to the audiences that
     changes: [expect.objectContaining({ id: tasks.id, organizationId: "org-a", ageMs: 2_000 })],
   });
   expect(outsider.replay).toEqual({ coveredMs: 2_400, changes: [] });
-  f.hub.stop();
+  await f.hub.stop();
+});
+
+test("changes arriving during replay authorization are replayed once before live delivery", async () => {
+  const f = fixture();
+  const peer = await f.reserve();
+  const first = f.change();
+  const second = f.change();
+  const gate = Promise.withResolvers<void>();
+  const resolving = Promise.withResolvers<void>();
+  f.deps.recipients = async () => {
+    resolving.resolve();
+    await gate.promise;
+    return () => true;
+  };
+  await f.hub.publish(first);
+  const opening = peer.open();
+  await resolving.promise;
+  await f.hub.publish(second);
+  gate.resolve();
+  await opening;
+  expect(peer.events).toHaveLength(1);
+  expect(ids(peer.replay)).toEqual([first.id, second.id]);
+  const later = f.change();
+  await f.hub.publish(later);
+  expect(peer.live.map((event) => event.type === "change" && event.id)).toEqual([later.id]);
+  await f.hub.stop();
+});
+
+test("changes that keep arriving exhaust replay rounds and ready covers nothing", async () => {
+  const f = fixture();
+  await f.hub.publish(f.change());
+  let rounds = 0;
+  f.deps.recipients = async () => {
+    if (++rounds <= 5) await f.hub.publish(f.change());
+    return () => true;
+  };
+  const peer = await f.connect();
+  expect(rounds).toBe(5);
+  expect(peer.replay).toEqual({ coveredMs: 0, changes: [] });
+  expect(peer.events).toHaveLength(1);
+  const later = f.change();
+  await f.hub.publish(later);
+  expect(peer.live.map((event) => event.type === "change" && event.id)).toEqual([later.id]);
+  await f.hub.stop();
 });
 
 test("replay checks access when it runs, so a viewer who lost access receives nothing", async () => {
@@ -144,7 +188,7 @@ test("replay checks access when it runs, so a viewer who lost access receives no
   const member = await f.connect("member");
   expect(viewer.replay?.changes).toEqual([]);
   expect(member.replay?.changes).toHaveLength(1);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("an organization change after the session check rechecks the session before ready", async () => {
@@ -161,7 +205,7 @@ test("an organization change after the session check rechecks the session before
   expect(revoked.closed).toEqual([1008]);
   expect(kept.replay?.changes).toMatchObject([{ domain: "organization" }]);
   expect(f.checks - checks).toBe(2);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("an organization change the session check already saw needs no second check", async () => {
@@ -172,7 +216,37 @@ test("an organization change the session check already saw needs no second check
   const viewer = await f.connect();
   expect(f.checks - checks).toBe(1);
   expect(viewer.replay?.changes).toMatchObject([{ domain: "organization" }]);
-  f.hub.stop();
+  await f.hub.stop();
+});
+
+test("an access change arriving during authentication forces a new session check before ready", async () => {
+  const f = fixture();
+  const gate = Promise.withResolvers<void>();
+  const authenticating = Promise.withResolvers<void>();
+  const authenticate = f.deps.authenticate.bind(f.deps);
+  let first = true;
+  f.deps.authenticate = async (headers, organizationId) => {
+    const identity = await authenticate(headers, organizationId);
+    if (first) {
+      first = false;
+      authenticating.resolve();
+      await gate.promise;
+    }
+    return identity;
+  };
+  const pending = f.reserve();
+  await authenticating.promise;
+  f.advance(1);
+  await f.hub.publish(f.change(realtimeKeys.user("user"), "access"));
+  f.sessions.delete("user-org");
+  gate.resolve();
+  const peer = await pending;
+  await peer.open();
+  expect(f.checks).toBe(2);
+  expect(peer.events).toEqual([]);
+  expect(peer.closed).toEqual([1008]);
+  expect(f.hub.size).toBe(0);
+  await f.hub.stop();
 });
 
 test("the history keeps the replay window only", async () => {
@@ -182,7 +256,7 @@ test("the history keeps the replay window only", async () => {
   f.advance(1_001);
   const viewer = await f.connect();
   expect(viewer.replay).toEqual({ coveredMs: 1_000, changes: [] });
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a full history covers only the time after the change it dropped", async () => {
@@ -197,7 +271,7 @@ test("a full history covers only the time after the change it dropped", async ()
   const viewer = await f.connect();
   expect(viewer.replay?.coveredMs).toBe(30);
   expect(ids(viewer.replay)).toEqual(published.slice(1).map((change) => change.id));
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a replay too large for one message keeps the newest changes and covers only them", async () => {
@@ -219,9 +293,8 @@ test("a replay too large for one message keeps the newest changes and covers onl
   f.advance(10);
   const viewer = await f.connect();
   expect(ids(viewer.replay)).toEqual(published.slice(1).map((change) => change.id));
-  // The dropped change arrived 30 ms before ready: only what committed after it is covered.
   expect(viewer.replay?.coveredMs).toBe(30);
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("after fan-out recovers, replay covers only the time since, so earlier reads are read again", async () => {
@@ -234,7 +307,7 @@ test("after fan-out recovers, replay covers only the time since, so earlier read
   f.hub.setAvailable(true);
   const viewer = await f.connect();
   expect(viewer.replay).toEqual({ coveredMs: 300, changes: [] });
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 /** A heartbeat brings the connection's cursor up to date, as it does every 15 s. */
@@ -255,7 +328,7 @@ test("a client that resumes from its last cursor and missed nothing gets an empt
   f.hub.close(first.connection);
   const second = await f.connect("user", "org", first.cursor);
   expect(second.ready).toMatchObject({ resumed: true, replay: { changes: [] } });
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a resumed ready replays the changes for the person published while they were away, in order", async () => {
@@ -271,7 +344,7 @@ test("a resumed ready replays the changes for the person published while they we
   const second = await f.connect("user", "org", first.cursor);
   expect(second.ready?.resumed).toBe(true);
   expect(ids(second.replay)).toEqual(missed.map((change) => change.id));
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a resumed replay checks access when it runs, as live delivery does", async () => {
@@ -285,7 +358,7 @@ test("a resumed replay checks access when it runs, as live delivery does", async
   allowed = false;
   const second = await f.connect("user", "org", first.cursor);
   expect(second.ready).toMatchObject({ resumed: true, replay: { changes: [] } });
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a cursor from another instance, from before a fan-out outage, or older than the history resumes nothing", async () => {
@@ -297,8 +370,7 @@ test("a cursor from another instance, from before a fan-out outage, or older tha
   const elsewhere = fixture();
   const other = await elsewhere.connect("user", "org", cursor);
   expect(other.ready?.resumed).toBeUndefined();
-  elsewhere.hub.stop();
-  // The history holds two changes, so three since the cursor leave a gap.
+  await elsewhere.hub.stop();
   for (let index = 0; index < 3; index++) await f.hub.publish(f.change());
   const late = await f.connect("user", "org", cursor);
   expect(late.ready?.resumed).toBeUndefined();
@@ -308,7 +380,7 @@ test("a cursor from another instance, from before a fan-out outage, or older tha
   f.hub.setAvailable(true);
   const afterOutage = await f.connect("user", "org", recent);
   expect(afterOutage.ready?.resumed).toBeUndefined();
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a cursor expires with the resume window", async () => {
@@ -321,7 +393,7 @@ test("a cursor expires with the resume window", async () => {
   await f.hub.publish(f.change());
   const second = await f.connect("user", "org", first.cursor);
   expect(second.ready?.resumed).toBeUndefined();
-  f.hub.stop();
+  await f.hub.stop();
 });
 
 test("a batch still being checked holds the cursor back, so a later batch sent first cannot pass it", async () => {
@@ -335,11 +407,11 @@ test("a batch still being checked holds the cursor back, so a later batch sent f
       : Promise.resolve(() => true);
   const pending = f.hub.publish(f.change(slowAudience, "messaging"));
   await f.hub.publish(f.change());
-  // The second change (sequence 2) went out first; the cursor still names the first as unsent.
+  expect(peer.live).toMatchObject([{ type: "change", domain: "tasks" }]);
   expect(peer.cursor).toMatch(/:0$/);
   slow.resolve(() => true);
   await pending;
   await heartbeat(f, peer);
   expect(peer.cursor).toMatch(/:2$/);
-  f.hub.stop();
+  await f.hub.stop();
 });

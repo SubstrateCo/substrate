@@ -33,6 +33,7 @@ export const agentSessions = pgTable(
     destinationThreadId: uuid("destination_thread_id"),
     status: text("status").$type<AgentSessionStatus>().notNull().default("idle"),
     resetGeneration: integer("reset_generation").notNull().default(0),
+    sourceRevision: integer("source_revision"),
     resetReason: text("reset_reason").$type<AgentSessionResetReason>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

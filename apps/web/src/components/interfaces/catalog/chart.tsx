@@ -26,6 +26,7 @@ import { chartTooltipContent, valueText } from "./chart-tooltip";
 import type { CatalogProps } from "./components";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { numberFormat } from "@/components/table/columns/number-format";
+import { useChartInput } from "@/hooks/use-chart-input";
 import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { cn } from "cn";
 import { ChartColumn } from "lucide-react";
@@ -84,27 +85,18 @@ function seriesChart(props: ChartProps, points: ChartPoint[]) {
   const labels = seriesLabels(props.series);
   const categories = [...new Set(points.map((point) => point.x))];
   const shares = mode === "percent" && type !== "line";
-  // Counts take whole ticks: half a deal is not a value.
   const whole =
     !shares && format !== "percent" && points.every((point) => Number.isInteger(point.value));
   const stacked = stack({ order: labels, offset: shares ? "normalize" : "diverging" });
   const key = (point: ChartPoint) => `${point.x}:${point.series}`;
-  const line = lineY(points, {
-    x: "x",
-    y: "value",
-    color: "series",
-    key,
-    strokeWidth: 2,
-    points: categories.length <= 16,
-  });
+  const channels = { x: "x", color: "series", key } as const;
+  const values = { ...channels, y: "value" } as const;
+  const line = lineY(points, { ...values, strokeWidth: 2, points: categories.length <= 16 });
   let marks;
   if (type === "bar")
     marks = [
       barY(points, {
-        x: "x",
-        y: "value",
-        color: "series",
-        key,
+        ...values,
         layout: mode === "grouped" ? group({ padding: 0.1 }) : stacked,
         radius: { end: 3 },
         maxThickness: 56,
@@ -112,21 +104,8 @@ function seriesChart(props: ChartProps, points: ChartPoint[]) {
     ];
   else if (type === "line") marks = [line];
   else if (mode === "grouped")
-    marks = [
-      areaY(points, { x: "x", y1: 0, y2: "value", color: "series", key, fillOpacity: 0.14 }),
-      line,
-    ];
-  else
-    marks = [
-      areaY(points, {
-        x: "x",
-        y: "value",
-        color: "series",
-        key,
-        layout: stacked,
-        fillOpacity: 0.8,
-      }),
-    ];
+    marks = [areaY(points, { ...channels, y1: 0, y2: "value", fillOpacity: 0.14 }), line];
+  else marks = [areaY(points, { ...values, layout: stacked, fillOpacity: 0.8 })];
   return defineChart({
     theme,
     marks,
@@ -272,7 +251,7 @@ function buildChart(props: ChartProps) {
 
 export function ChartView({ element }: CatalogProps<"Chart">) {
   const props = useSettled(element.props);
-  const [input, setInput] = useState<"pointer" | "keyboard">("keyboard");
+  const chartInput = useChartInput();
   const chart = useMemo(() => buildChart(props), [props]);
   if (chart.empty)
     return (
@@ -283,12 +262,7 @@ export function ChartView({ element }: CatalogProps<"Chart">) {
       />
     );
   return (
-    <div
-      className="flex min-w-0 flex-col gap-2"
-      data-chart-input={input}
-      onPointerDownCapture={() => setInput("pointer")}
-      onKeyDownCapture={() => setInput("keyboard")}
-    >
+    <div className="flex min-w-0 flex-col gap-2" {...chartInput}>
       {chart.chart}
       {chart.legend.length > 0 && <Legend items={chart.legend} />}
     </div>
@@ -306,7 +280,6 @@ export function BarListView({ element }: CatalogProps<"BarList">) {
     <ul className="flex min-w-0 flex-col gap-1">
       {items.map((item, index) => (
         <li
-          // oxlint-disable-next-line react/no-array-index-key -- labels may repeat and rows have no ID
           key={index}
           className="relative flex min-w-0 items-center justify-between gap-3 px-2 py-1 text-sm"
         >

@@ -1,5 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import type { ActorType } from "@substrate/contracts/records";
 
 import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -42,7 +43,7 @@ export async function agentWorkFixture(f: Fixture, name = "Research") {
     spec: TurnSpec,
     work: (
       context: RepositoryContext,
-      actor: { entityId: string; name: string; type: "human" | "agent" },
+      actor: { entityId: string; name: string; type: ActorType },
       live: ServerTurn,
     ) => Promise<T>,
   ) => {

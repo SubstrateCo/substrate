@@ -2,6 +2,9 @@ import { externalKeyPrefix } from "@substrate/contracts/external-assistants";
 import type { ExternalAssistantIdentity } from "@substrate/database/external-assistants";
 
 import { mcpScope } from "../auth/external-access";
+import { admit } from "../shared/rate-limit/admission";
+import { ratePolicies } from "../shared/rate-limit/policies";
+import type { RateLimiter } from "../shared/rate-limit/types";
 import { handleMcpRequest, rpcBody } from "./server";
 import type { ExternalMcpService } from "./service";
 import { Hono, type Context, type Next } from "hono";
@@ -70,7 +73,7 @@ function refuse(c: Context<Env>, service: ExternalMcpService, refusal: Refusal) 
  * - `/mcp`: the legacy key-only path, where the key alone names the assistant. It stays for
  *   assistants connected before per-assistant URLs and never starts OAuth.
  */
-export function createExternalMcpRoutes(service: ExternalMcpService) {
+export function createExternalMcpRoutes(service: ExternalMcpService, rateLimiter: RateLimiter) {
   async function authenticate(c: Context<Env>, next: Next) {
     // Assistants call from their provider's servers. A browser request is refused, so a page
     // cannot use a key that leaked into it, and DNS rebinding gains nothing.
@@ -120,6 +123,12 @@ export function createExternalMcpRoutes(service: ExternalMcpService) {
         },
         400,
       );
+    await admit(
+      rateLimiter,
+      ratePolicies.toolCalls,
+      [c.var.assistant.userId],
+      Array.isArray(body.data) ? body.data.length : 1,
+    );
     const response = await handleMcpRequest(service, c.var.assistant, c.req.raw, body.data);
     return response ?? refuse(c, service, "invalid_token");
   }

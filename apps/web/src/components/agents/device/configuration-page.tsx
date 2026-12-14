@@ -1,3 +1,5 @@
+import type { UseQueryResult } from "@tanstack/react-query";
+
 import { useId, type ReactNode } from "react";
 
 import { configurationSections, type AgentSection } from "./configuration-sections";
@@ -42,24 +44,6 @@ export function ConfigurationSearch({
   );
 }
 
-export function ConfigurationList({
-  title,
-  description,
-  label,
-  children,
-}: {
-  title?: string;
-  description?: string;
-  label?: string;
-  children: ReactNode;
-}) {
-  return (
-    <SettingsList title={title} description={description} label={label}>
-      {children}
-    </SettingsList>
-  );
-}
-
 export function BuiltInGroup({
   title,
   description,
@@ -83,7 +67,7 @@ export function BuiltInGroup({
             <Button
               type="button"
               variant="disclosure"
-              size="xs"
+              size="sm"
               className="-ml-2 justify-self-start"
               aria-controls={id}
             >
@@ -117,69 +101,78 @@ export function CatalogRow({
 }) {
   return (
     <li>
-      <Item className="group/row flex-nowrap">
+      <Item className="group/row flex-nowrap max-sm:flex-wrap">
         {picture && <ItemMedia variant="icon">{picture}</ItemMedia>}
-        <ItemContent className="min-w-0">
+        <ItemContent className="min-w-0 max-sm:basis-48">
           <ItemTitle className="max-w-full wrap-anywhere">
             {mono ? <code>{name}</code> : name}
           </ItemTitle>
           <ItemDescription className="wrap-anywhere">{detail}</ItemDescription>
         </ItemContent>
-        {actions && <ItemActions>{actions}</ItemActions>}
+        {actions && (
+          <ItemActions className="max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap">
+            {actions}
+          </ItemActions>
+        )}
       </Item>
     </li>
   );
 }
 
-function CatalogRowLoading({ picture }: { picture: boolean }) {
-  return (
+function ConfigurationListLoading({ section }: { section: AgentSection }) {
+  const copy = configurationSections[section];
+  const row = (
     <CatalogRow
-      picture={picture && <Skeleton className="size-4 shrink-0" />}
+      picture={section === "mcps" && <Skeleton className="size-4 shrink-0" />}
       name={<SkeletonText width="9rem" />}
       detail={<SkeletonText width="15rem" />}
     />
   );
-}
-
-export function ConfigurationListLoading({ section }: { section: AgentSection }) {
-  const copy = configurationSections[section];
   return (
-    <ConfigurationList title={copy.listTitle} description={copy.description}>
-      <CatalogRowLoading picture={section === "mcps"} />
-      <CatalogRowLoading picture={section === "mcps"} />
-    </ConfigurationList>
+    <SettingsList title={copy.listTitle} description={copy.description}>
+      {row}
+      {row}
+    </SettingsList>
   );
-}
-
-function unavailableTitle(homeDeviceName: string | undefined) {
-  if (homeDeviceName) return `Edit on ${homeDeviceName}`;
-  return "Choose a home desktop in run settings";
 }
 
 export function ConfigurationStatus({
   available,
   homeDeviceName,
   section,
-  pending,
-  error,
-  onRetry,
+  query,
 }: {
   available: boolean;
   homeDeviceName?: string;
   section: AgentSection;
-  pending: boolean;
-  error: Error | null;
-  onRetry: () => void;
+  query: Pick<UseQueryResult, "isPending" | "error" | "refetch">;
 }) {
   if (!available)
     return (
-      <ContentNotice variant="inline" icon={Laptop} title={unavailableTitle(homeDeviceName)} />
+      <ContentNotice
+        variant="compact"
+        icon={Laptop}
+        title={homeDeviceName ? `Edit on ${homeDeviceName}` : "A home desktop is needed"}
+        description={
+          homeDeviceName
+            ? `Open Substrate on ${homeDeviceName} to view and edit ${section === "mcps" ? "MCP connections" : "this agent’s skills"}. These files stay on that desktop.`
+            : "Choose a home desktop in this agent’s “When it runs” settings."
+        }
+      />
     );
-  if (error)
+  if (query.error)
     return (
-      <ErrorState variant="compact" title="Couldn’t read this agent’s files" onRetry={onRetry} />
+      <ErrorState
+        variant="compact"
+        title={
+          section === "mcps"
+            ? "Couldn't read this desktop's connections"
+            : "Couldn't read this agent's files"
+        }
+        onRetry={() => void query.refetch()}
+      />
     );
-  if (pending)
+  if (query.isPending)
     return (
       <div role="status" aria-label="Reading the agent’s files">
         <div aria-hidden="true">

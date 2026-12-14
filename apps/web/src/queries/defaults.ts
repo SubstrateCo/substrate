@@ -11,16 +11,12 @@ import {
 import { realtimeGcTime, realtimeStaleTime } from "./realtime/stale-time";
 import { AuthError } from "@/api/auth/error";
 
-/**
- * Whether a failed read may succeed when sent again. A client error (4xx) from the API or the auth
- * client, such as a denial, a missing record or invalid input, returns the same answer when sent
- * again, so it is not retried. A timeout or rate limit, a server or network failure, and any other
- * error are.
- */
+/** Whether a failed read may succeed when sent again. */
 function retriable(error: Error) {
   const status = error instanceof ApiError || error instanceof AuthError ? error.status : undefined;
+  if (status === 429 || status === 503) return false;
   if (status === undefined || status < 400 || status >= 500) return true;
-  return status === 408 || status === 429;
+  return status === 408;
 }
 
 /**
@@ -34,12 +30,17 @@ export const queryDefaults = {
   refetchOnReconnect: false,
 } satisfies DefaultOptions["queries"];
 
-/**
- * The app's query client. TanStack takes `gcTime` only as a number, so the client sets it per
- * query key here: bounded views that hints keep current stay cached 30 minutes once unobserved
- * (`realtimeGcTime`). A query that sets its own `gcTime` keeps it.
- */
+type MutationDefaults = NonNullable<Parameters<QueryClient["defaultMutationOptions"]>[0]>;
+
 export class AppQueryClient extends QueryClient {
+  override defaultMutationOptions<T extends MutationDefaults>(options?: T): T {
+    const defaults = super.defaultMutationOptions(options);
+    // Realtime matches late echoes to keyed mutations. Other writes can release their
+    // inputs and rollback snapshots soon after the last observer leaves.
+    if (defaults.mutationKey || defaults.gcTime !== undefined) return defaults;
+    return { ...defaults, gcTime: 5_000 };
+  }
+
   override defaultQueryOptions<
     TQueryFnData,
     TError,

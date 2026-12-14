@@ -7,6 +7,11 @@ type PermissionResponse = {
 
 const cancelledPermission: PermissionResponse = { outcome: { outcome: "cancelled" } };
 
+/**
+ * The host answers with one of the request's optionIds; null or undefined cancels. In v2,
+ * cancelled also means dismissed or declined by policy (RequestPermissionOutcome,
+ * dist/v2/unstable/schema/types.gen.d.ts:7638-7640).
+ */
 export function permissionRequest(request: {
   sessionId: string;
   options: { kind: string; optionId: string }[];

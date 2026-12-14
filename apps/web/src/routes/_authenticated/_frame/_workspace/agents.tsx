@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentsWorkspace } from "@/components/agent-work/app/agents-workspace-view";
-import { agentSettingsPages, agentViews } from "@/lib/agent-work/agent-sections";
+import { agentSections, agentSettingsPages, agentViews } from "@/lib/agent-work/agent-sections";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")({
@@ -10,18 +10,19 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     agentId: z.uuid().optional(),
     assistantId: z.uuid().optional(),
     routineId: z.string().optional(),
+    subscriptionId: z.uuid().optional(),
     routineRevision: z.number().int().positive().optional(),
     routineDraft: z.string().optional(),
     turnId: z.uuid().optional(),
     itemId: z.uuid().optional(),
     attentionId: z
       .string()
-      .regex(/^(request|turn|item|agent):[0-9a-f-]{36}$/i)
+      .regex(/^(request|turn|item|agent|collaboration):[0-9a-f-]{36}$/i)
       .optional(),
     messageId: z.uuid().optional(),
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
-    section: z.enum(["routines", "needs-you", "marketplace"]).optional(),
+    section: z.enum(agentSections).optional(),
     agentFilter: z.uuid().optional(),
     query: z.string().optional(),
     dateRange: z.enum(["today", "7d", "30d"]).optional(),
@@ -34,6 +35,7 @@ function AgentsRoute() {
     agentId,
     assistantId,
     routineId,
+    subscriptionId,
     routineRevision,
     routineDraft,
     turnId,
@@ -49,6 +51,7 @@ function AgentsRoute() {
       agentId={agentId}
       assistantId={assistantId}
       routineId={routineId}
+      subscriptionId={subscriptionId}
       routineRevision={routineRevision}
       routineDraft={routineDraft}
       turnId={turnId}

@@ -3,8 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 /**
- * Put a remembered selection into the URL without a new history entry, so reload and back
- * navigation keep it. Pass no `id` when the URL already names a selection.
+ * Restores a ready selection without adding a Back step. Omit `id` for explicit links or
+ * pending selection data.
  */
 export function useRestoreSelection(to: "/messages" | "/tasks", id: string | undefined) {
   const navigate = useNavigate();

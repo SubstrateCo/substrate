@@ -141,34 +141,33 @@ test("an agent's owner edits and deletes its messages, and other members cannot"
   expect((await home(`host/turns/${turn.turnId}/start`, { attempt: turn.attempt })).ok()).toBe(
     true,
   );
-  const posted = await result<{ messageId: string }>(
-    await owner.request.post("/api/v1/mcp/call", {
-      headers,
-      data: {
-        organizationId: owner.organizationId,
-        agentId: agent.id,
-        turn,
-        tool: "reply",
-        input: {
-          requestId: crypto.randomUUID(),
-          to: { conversationId: channel.id, threadId: root.id },
-          body: "All green",
-        },
+  const published = await owner.request.post("/api/v1/mcp/call", {
+    headers,
+    data: {
+      organizationId: owner.organizationId,
+      agentId: agent.id,
+      turn,
+      tool: "reply",
+      input: {
+        requestId: crypto.randomUUID(),
+        to: { conversationId: channel.id, threadId: root.id },
+        body: "All green",
       },
-    }),
-  );
+    },
+  });
+  const posted = await result<{ messageId: string }>(published);
+  const thread = async (actor: Actor) =>
+    result<{ id: string; body: string; canModify: boolean; deletedAt: string | null }[]>(
+      await actor.request.get("/api/v1/messaging/messages", {
+        params: {
+          organizationId: actor.organizationId,
+          conversationId: channel.id,
+          threadId: root.id,
+        },
+      }),
+    );
   const read = async (actor: Actor) =>
-    (
-      await result<{ id: string; body: string; canModify: boolean; deletedAt: string | null }[]>(
-        await actor.request.get("/api/v1/messaging/messages", {
-          params: {
-            organizationId: actor.organizationId,
-            conversationId: channel.id,
-            threadId: root.id,
-          },
-        }),
-      )
-    ).find((item) => item.id === posted.messageId);
+    (await thread(actor)).find((item) => item.id === posted.messageId);
 
   expect(await read(member)).toMatchObject({ body: "All green", canModify: false });
   await concurrently(

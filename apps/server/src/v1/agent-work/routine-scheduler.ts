@@ -1,7 +1,9 @@
 import { fireRoutines, nextRoutineFireAt, type Database } from "@substrate/database/trusted";
 
+import { BackgroundWorkError } from "../../shared/background-work-error";
 import type { CommittedPublisher } from "../../shared/committed";
-import { createWakeLoop, systemTimers, type Timers } from "../../shared/wake-loop";
+import { createWakeLoop } from "../../shared/wake-loop";
+import { Clock, Effect } from "effect";
 
 /** Finds a schedule change whose wake a crash lost. Each instance wakes on its own writes. */
 const routineBackstopMs = 5 * 60_000;
@@ -10,26 +12,28 @@ const routineBackstopMs = 5 * 60_000;
  * Fires routines when the earliest one is due instead of checking every 30 s. A routine write on
  * this instance wakes it to read the new earliest time.
  */
-export function createRoutineScheduler(deps: {
+export const createRoutineScheduler = Effect.fn("createRoutineScheduler")(function* (deps: {
   db: Database;
   publish: CommittedPublisher;
-  timers?: Timers;
 }) {
-  const { db, publish, timers = systemTimers } = deps;
-  const loop = createWakeLoop(
-    async () => {
-      let next = await nextRoutineFireAt(db, new Date(timers.now()));
-      if (next && next.getTime() <= timers.now()) {
-        await publish(await fireRoutines(db, new Date(timers.now())));
-        next = await nextRoutineFireAt(db, new Date(timers.now()));
-      }
-      return next?.getTime();
-    },
+  const { db, publish } = deps;
+  const clock = yield* Clock.Clock;
+  const loop = yield* createWakeLoop(
+    Effect.tryPromise({
+      try: async () => {
+        let next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
+        if (next && next.getTime() <= clock.currentTimeMillisUnsafe()) {
+          await publish(await fireRoutines(db, new Date(clock.currentTimeMillisUnsafe())));
+          next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
+        }
+        return next?.getTime();
+      },
+      catch: (cause) => new BackgroundWorkError({ cause }),
+    }),
     {
       backstopMs: routineBackstopMs,
-      timers,
       reportFailure: () => console.error("Routine scheduling failed"),
     },
   );
-  return { start: () => loop.start(), wake: () => loop.wake(), idle: () => loop.idle() };
-}
+  return loop;
+});

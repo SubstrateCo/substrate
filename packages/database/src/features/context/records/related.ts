@@ -5,6 +5,7 @@ import {
 } from "@substrate/contracts/context/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 import type { EntityType } from "@substrate/contracts/records";
+import type { RelationDirection } from "@substrate/contracts/records/relations";
 
 import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import {
@@ -19,13 +20,13 @@ import { pageSize, type RepositoryContext } from "../../../core/repository-conte
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
+import { conversationName } from "../../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { messageEntityReferences } from "../schema";
 import { recordAdapter } from "./adapters";
 import { and, desc, eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
-type RelatedDirection = "none" | "outgoing" | "incoming";
 type MessagePurpose = MessageReferencePurpose | "discussion";
 
 /** A record related to another one, as its reader may see it. */
@@ -39,7 +40,7 @@ export interface RelatedRecord {
   location: string | null;
   /** A structural relation, such as "project", or a link relation, such as "related_to". */
   relation: string;
-  direction: RelatedDirection;
+  direction: RelationDirection;
 }
 
 interface Page<T> {
@@ -124,7 +125,7 @@ export function relatedIds(organizationId: string, type: ContextTargetType, enti
   return structure ? sql`SELECT structure.id FROM (${structure}) structure UNION ${links}` : links;
 }
 
-type RecordRow = Omit<RelatedRecord, "direction"> & { direction?: RelatedDirection };
+type RecordRow = Omit<RelatedRecord, "direction"> & { direction?: RelationDirection };
 
 async function structurePage(
   ctx: RepositoryContext,
@@ -199,7 +200,6 @@ async function messagePage(
   const extra = recordAdapter(type).messages;
   const before = cursorParts(cursor, messageCursor);
   const createdAt = sql`date_trunc('milliseconds', ${messagingMessages.createdAt})`;
-  // Each message shows once, so time and message ID order the page. The cursor keeps its purpose.
   const older = before
     ? sql`(${createdAt}, ${messagingMessages.id}) < (${instant(before[0]!)}, ${before[1]}::uuid)`
     : undefined;
@@ -227,8 +227,7 @@ async function messagePage(
   const message = {
     messageId: messagingMessages.id,
     conversationId: messagingConversations.id,
-    // A record discussion has no name of its own; it is named after its record.
-    conversationName: sql<string | null>`coalesce(${messagingConversations.name},
+    conversationName: sql<string | null>`coalesce(${conversationName()},
       (SELECT discussion_subject.title FROM entities discussion_subject
         WHERE discussion_subject.organization_id = ${messagingConversations.organizationId}
           AND discussion_subject.entity_id = ${messagingConversations.subjectEntityId}))`,
@@ -275,7 +274,6 @@ async function messagePage(
     )
     .orderBy(desc(createdAt), desc(messagingMessages.id), desc(purpose))
     .limit(limit + 1);
-  // The thread roots of the record's own discussion, and of the discussions its adapter adds.
   const discussion = sql<MessagePurpose>`'discussion'::text`;
   const discussions = joinActorProfile(
     db
@@ -304,8 +302,6 @@ async function messagePage(
     )
     .orderBy(desc(createdAt), desc(messagingMessages.id))
     .limit(limit + 1);
-  // The two queries read different messages. Newest first by (time, message ID), the order of each
-  // query and of the cursor.
   const rows = (await Promise.all([referenced, discussions])).flat();
   const descending = (x: bigint | string, y: bigint | string) => {
     if (x === y) return 0;

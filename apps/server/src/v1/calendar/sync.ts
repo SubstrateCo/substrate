@@ -24,8 +24,6 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
       try: () => publish(committed),
       catch: (cause) => new CalendarSyncPublicationError({ cause }),
     });
-  // A full batch of ended meetings may hide more. The same full batch again made no progress, so
-  // it waits for the backstop instead of running again at once.
   let endedBatch = "";
   let backlog = false;
   const takeBacklog = () => {
@@ -69,8 +67,6 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
     reportFailure: (message) => console.warn(message),
   });
 
-  // Runs when a sync is requested, when ended meetings are left over, and otherwise when the next
-  // sync or meeting end is due.
   return yield* startCalendarSyncLoop(
     Effect.gen(function* () {
       yield* worker;

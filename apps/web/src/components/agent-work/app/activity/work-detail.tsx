@@ -5,7 +5,7 @@ import type {
   AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
-import { hiddenConversation, wakeReason } from "@substrate/contracts/agent-work";
+import { hiddenConversation, parseSessionKey, wakeReason } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
@@ -13,9 +13,11 @@ import { useState } from "react";
 
 import { NeedsAttention } from "../../attention/needs-attention";
 import { RequestCard } from "../../requests/request-card";
+import { useLocalTranscript } from "../../transcript/use-local-transcript";
 import { InboxReceipt } from "../../turns/turn-work";
 import { useStopTurn } from "../../turns/use-stop-turn";
 import { WorkStatusTag } from "../../work-ui";
+import { DisableProactiveAssistance, ResumeDevice, SourceControls } from "./source-controls";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -34,7 +36,7 @@ import {
   workSubject,
   type WorkEntry,
 } from "@/lib/agent-work/work-console";
-import { agentLink, messageLink } from "@/lib/navigation/record-links";
+import { agentLink, messageLink, taskLink } from "@/lib/navigation/record-links";
 import { useAttentionAction, useCancelWake } from "@/queries/agent-work/mutations";
 import { ArrowRight, ArrowUpRight, FileText, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,7 +46,14 @@ export function StopWorkButton({ turn }: { turn: AgentWorkTurnView }) {
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   if (!onStop && !stopping) return null;
   return (
-    <Button variant="outline" size="sm" disabled={stopping} onClick={onStop}>
+    <Button
+      variant="outline"
+      size="sm"
+      className="w-fit"
+      touchTarget="coarse"
+      disabled={stopping}
+      onClick={onStop}
+    >
       <Square aria-hidden />
       {stopping ? "Stopping…" : "Stop"}
     </Button>
@@ -67,6 +76,8 @@ export function RemoveQueuedWork({
         type="button"
         variant="destructive-ghost"
         size="sm"
+        className="w-fit"
+        touchTarget="coarse"
         disabled={remove.isPending}
         onClick={() => {
           remove.reset();
@@ -115,6 +126,7 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
         type="button"
         variant="outline"
         size="sm"
+        touchTarget="coarse"
         disabled={cancel.isPending}
         onClick={() =>
           cancel.mutate(item.id, {
@@ -132,38 +144,78 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
 function WorkSources({
   organizationId,
   session,
+  turn,
   sources,
   previews,
+  subscriptionIds,
 }: {
   organizationId: string;
   session?: AgentWorkSessionView;
+  turn?: AgentWorkTurnView;
   sources: { messageId: string; conversationId: string }[];
   previews: Record<string, string>;
+  subscriptionIds: string[];
 }) {
   if (session?.placeVisible === false)
     return <p className="text-sm text-muted-foreground">{hiddenConversation}</p>;
-  if (sources.length)
-    return sources.map((source, index) => {
-      const label = sources.length > 1 ? `Source message ${index + 1}` : "Open source message";
-      return (
+  const key = turn?.sessionKey ?? session?.key;
+  const source = key && parseSessionKey(key);
+  const agentId = turn?.userAgentId ?? session?.userAgentId;
+  let controls;
+  if (source && agentId) {
+    if (source.kind === "task")
+      controls = (
+        <>
+          <Link
+            {...taskLink(organizationId, source.id)}
+            className="text-sm text-primary hover:underline"
+          >
+            View task
+          </Link>
+          {subscriptionIds.map((id) => (
+            <SourceControls key={id} agentId={agentId} kind="subscription" id={id} />
+          ))}
+        </>
+      );
+    if (source.kind === "routine" || source.kind === "subscription")
+      controls = <SourceControls agentId={agentId} kind={source.kind} id={source.id} />;
+    if (source.kind === "memory")
+      controls = (
         <Link
-          key={source.messageId}
-          {...messageLink(organizationId, source.conversationId, source.messageId)}
-          aria-label={label}
-          className="grid w-fit gap-1 text-sm text-primary hover:underline"
+          {...agentLink(organizationId, agentId, { view: "profile" })}
+          className="text-sm text-primary hover:underline"
         >
-          <span className="flex items-center gap-2">
-            {label}
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-          </span>
-          {previews[source.messageId] && (
-            <span className="text-sm text-foreground">
-              {workSubject(previews[source.messageId])}
-            </span>
-          )}
+          View memory
         </Link>
       );
-    });
+  }
+  if (controls || sources.length)
+    return (
+      <>
+        {controls}
+        {sources.map((source, index) => {
+          const label = sources.length > 1 ? `Source message ${index + 1}` : "Open source message";
+          return (
+            <Link
+              key={source.messageId}
+              {...messageLink(organizationId, source.conversationId, source.messageId)}
+              aria-label={label}
+              className="grid w-fit max-w-full gap-1 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
+            >
+              <span className="flex items-center gap-2">
+                {label}
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+              </span>
+              {previews[source.messageId] && (
+                <span className="text-sm text-foreground">
+                  {workSubject(previews[source.messageId])}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </>
+    );
   const place = session?.origin ?? session?.destination;
   if (place)
     return (
@@ -202,10 +254,13 @@ export function WorkDetail({
   onSelectTurn: (id: string) => void;
   onTranscript: (id: string) => void;
 }) {
-  const { organizationId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
   const turn = entry.kind === "turn" ? entry.turn : undefined;
+  const local = useLocalTranscript(userId, organizationId, turn);
   const queue = entry.kind === "queue" ? entry.queue : undefined;
-  const open = requests.filter((request) => request.turnId === turn?.id && isOpenRequest(request));
+  const open = requests.filter(
+    (request) => turn?.placeVisible && request.turnId === turn.id && isOpenRequest(request),
+  );
   const workStatus = turn
     ? { tone: turnTone(turn, open[0]), label: turnLabel(turn, now, open[0]) }
     : queueStatus(queue!);
@@ -222,19 +277,31 @@ export function WorkDetail({
         ? [{ messageId: anchor.anchorMessageId, conversationId: session.origin.conversationId }]
         : [],
     ) ?? [];
+  const matched = turn?.matchedMessages ?? queue?.matchedMessages ?? [];
   const links = [
-    ...new Map([...sources, ...anchors].map((source) => [source.messageId, source])).values(),
+    ...new Map(
+      [...sources, ...anchors, ...matched].map((source) => [source.messageId, source]),
+    ).values(),
   ];
   const outputs = turn?.outputs.filter((output) => output.kind !== "request") ?? [];
   const blocked = queue?.blockingTurnId;
-  const reasons = turn?.wakeReasons ?? [
+  const subscriptionIds = turn?.subscriptionIds ?? [
     ...new Set(
       queue?.items.flatMap((item) =>
-        item.sourceRef && item.source !== "thread_context" ? [wakeReason(item.sourceRef)] : [],
-      ) ?? [],
+        item.sourceRef?.source === "subscription_event" ? [item.sourceRef.subscriptionId] : [],
+      ),
     ),
   ];
-  const settings = queue && ["no_desktop", "agent_off"].includes(queue.waitReason);
+  const reasons = turn?.wakeReasons ??
+    queue?.wakeReasons ?? [
+      ...new Set(
+        queue?.items.flatMap((item) =>
+          item.sourceRef && item.source !== "thread_context" ? [wakeReason(item.sourceRef)] : [],
+        ) ?? [],
+      ),
+    ];
+  const settings =
+    queue && ["no_desktop", "agent_off", "background_paused"].includes(queue.waitReason);
   let resultNote = "No published results yet";
   if (turn?.finishedAt) resultNote = "No published results";
   if (turn?.outcome === "silent") resultNote = "Checked · nothing to report";
@@ -248,10 +315,10 @@ export function WorkDetail({
             <Link
               key={output.id}
               {...link}
-              className="flex w-fit items-center gap-2 text-sm text-primary hover:underline"
+              className="flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
             >
               {label}
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
             </Link>
           ) : (
             <p key={output.id} className="text-sm">
@@ -269,20 +336,17 @@ export function WorkDetail({
       <PageSheetHeader
         title="Work details"
         actions={
-          <>
-            {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
-            {turn && (
-              <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
-                <FileText aria-hidden="true" />
-              </IconAction>
-            )}
-            {turn && <StopWorkButton turn={turn} />}
-          </>
+          turn &&
+          local && (
+            <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
+              <FileText aria-hidden="true" />
+            </IconAction>
+          )
         }
       />
       <PageSheetBody>
-        <div className="grid min-w-0 content-start gap-6">
-          <header className="grid gap-2">
+        <div className="grid min-w-0 content-start gap-6 wrap-anywhere">
+          <header className="grid min-w-0 gap-2">
             <Heading level={2} variant="record">
               {entry.subject}
             </Heading>
@@ -300,8 +364,11 @@ export function WorkDetail({
                 </span>
               )}
             </div>
+            {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
+            {turn && <StopWorkButton turn={turn} />}
+            {turn?.inferredReply && <DisableProactiveAssistance agentId={turn.userAgentId} />}
           </header>
-          {turn?.status === "needs_attention" && (
+          {turn?.placeVisible && turn.status === "needs_attention" && (
             <RecordSection title="Needs you">
               <NeedsAttention turn={turn} agentName={name} />
             </RecordSection>
@@ -318,7 +385,7 @@ export function WorkDetail({
               <p className="text-sm">{turn.activity}</p>
             </RecordSection>
           )}
-          {turn?.finishedAt || outputs.length > 0 ? results : null}
+          {turn?.placeVisible && (turn.finishedAt || outputs.length > 0) ? results : null}
           {queue && (
             <RecordSection
               title={queue.waitReason === "uncertain" ? "Needs your decision" : "Why it’s waiting"}
@@ -340,6 +407,9 @@ export function WorkDetail({
                 <p className="text-sm text-muted-foreground">
                   Open the source conversation and send a new message.
                 </p>
+              )}
+              {queue.waitReason === "background_paused" && status?.device && session && (
+                <ResumeDevice agentId={session.userAgentId} device={status.device} />
               )}
               {settings && (
                 <Button asChild variant="outline" size="sm" className="w-fit">
@@ -383,17 +453,32 @@ export function WorkDetail({
             </RecordSection>
           )}
           {reasons.length > 0 && (
-            <RecordSection title="Why this work started">
+            <RecordSection title={queue ? "Why this work is queued" : "Why this work started"}>
               <p className="text-sm">{reasons.join(" · ")}</p>
+              {turn?.deviceName ? (
+                <p className="text-sm text-muted-foreground">Desktop: {turn.deviceName}</p>
+              ) : (
+                status?.device && (
+                  <p className="text-sm text-muted-foreground">
+                    Home desktop: {status.device.name}
+                  </p>
+                )
+              )}
             </RecordSection>
           )}
           <RecordSection title="From" count={links.length > 1 ? links.length : undefined}>
-            <WorkSources
-              organizationId={organizationId}
-              session={session}
-              sources={links}
-              previews={sourcePreviews}
-            />
+            {turn && !turn.placeVisible ? (
+              <p className="text-sm text-muted-foreground">{hiddenConversation}</p>
+            ) : (
+              <WorkSources
+                organizationId={organizationId}
+                turn={turn}
+                session={session}
+                sources={links}
+                previews={sourcePreviews}
+                subscriptionIds={subscriptionIds}
+              />
+            )}
           </RecordSection>
         </div>
       </PageSheetBody>

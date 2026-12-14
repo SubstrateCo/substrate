@@ -9,7 +9,7 @@ import {
   localDate,
   type CalendarEventTarget,
 } from "./meeting-reminders.ts";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -79,6 +79,35 @@ function setup(initial: CalendarFeedEvent[] = [event()]) {
   return { clock, store, center, events, state, opened, targets, reminders, cards };
 }
 const id = (startsAt = at(10)) => `meeting:${entity}:${startsAt}`;
+
+test("ten quiet minutes with an empty live feed need no reminder checks, then arrivals still alert", async () => {
+  const { clock, reminders, store, state, cards } = setup([]);
+  await reminders.connect("org");
+  await reminders.receive({ version: 1, type: "ready" });
+  const settings = spyOn(store, "settings");
+  clock.advance(10 * minute);
+  const checks = settings.mock.calls.length;
+  state.rows = [event()];
+  await reminders.refresh();
+  expect(cards()).toEqual([[id(), "started"]]);
+  expect(checks).toBe(0);
+});
+
+test("disabled reminders stay idle until re-enabled and then schedule the next card", async () => {
+  const { clock, reminders, store, state, cards } = setup();
+  await reminders.connect("org");
+  store.setSettings({ enabled: false, leadMinutes: 1 });
+  await reminders.refresh();
+  const settings = spyOn(store, "settings");
+  clock.advance(8 * minute);
+  const checks = settings.mock.calls.length;
+  expect(state.reads).toBe(1);
+  store.setSettings({ enabled: true, leadMinutes: 1 });
+  await reminders.refresh();
+  clock.advance(minute);
+  expect(cards()).toEqual([[id(), "upcoming"]]);
+  expect(checks).toBe(0);
+});
 
 test("posts the card at the lead time, marks it started, and removes it at expiry", async () => {
   const { clock, reminders, cards, center } = setup([event({ endsAt: at(60) })]);
@@ -221,7 +250,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   const { clock, reminders, state, cards } = setup([event({ startsAt: at(60), endsAt: at(90) })]);
   const settle = () => Bun.sleep(0);
   await reminders.connect("org");
-  // Without a ready socket the feed is read each sync interval.
   clock.advance(5 * minute);
   await settle();
   expect(state.reads).toBe(2);
@@ -232,7 +260,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   await settle();
   expect(state.reads).toBe(3);
 
-  // A sync moved the meeting: its calendar hint reads the feed once.
   state.rows = [event({ startsAt: at(320), endsAt: at(350) })];
   const hint = { version: 1, type: "change", id: entity, organizationId: "org" } as const;
   await reminders.receive({ ...hint, domain: "records", entityType: "calendar", entityId: entity });
@@ -243,7 +270,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   clock.set(start + 319 * minute);
   expect(cards()).toEqual([[id(at(320)), "upcoming"]]);
 
-  // The 12 h window is read again six hours after the last read.
   const reads = state.reads;
   clock.set(start + 305 * minute + 6 * 60 * minute);
   await settle();
@@ -252,7 +278,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   await settle();
   expect(state.reads).toBe(reads + 1);
 
-  // A lost socket returns to the sync interval.
   await reminders.receive({ type: "status", status: "disconnected" });
   clock.advance(5 * minute);
   await settle();
@@ -274,6 +299,40 @@ test("a transient disconnect keeps cards; a new session or organization clears t
   state.cookie = "session=two";
   clock.advance(30_000);
   expect(cards()).toEqual([]);
+});
+
+test("a reminder cannot open the previous session's meeting before the next heartbeat", async () => {
+  const { reminders, center, state, opened, cards } = setup([event({ startsAt: at(1) })]);
+  await reminders.connect("org");
+  expect(cards()).toHaveLength(1);
+  state.cookie = "session=two";
+  await center.act(id(at(1)), "join");
+  expect(opened).toEqual([]);
+  expect(cards()).toEqual([]);
+});
+
+test("a blocked calendar cannot delay reminders in the replacement workspace", async () => {
+  const { clock, store, center, cards } = setup();
+  const blocked = Promise.withResolvers<CalendarFeedEvent[]>();
+  const reminders = createMeetingReminders({
+    clock,
+    store,
+    center,
+    sessionKey: () => "account",
+    read: async (org) => (org === "old" ? blocked.promise : [event({ startsAt: at(1) })]),
+    openEvent: () => {},
+    openExternal: () => {},
+  });
+  const old = reminders.connect("old");
+  await Bun.sleep(0);
+  const replacement = reminders.connect("new");
+  await Bun.sleep(0);
+  const beforeRelease = cards();
+  blocked.resolve([]);
+  await Promise.all([old, replacement]);
+  expect(beforeRelease).toEqual([[id(at(1)), "upcoming"]]);
+  expect(cards()).toEqual(beforeRelease);
+  reminders.disconnect();
 });
 
 test("an unavailable calendar retracts cards quietly", async () => {

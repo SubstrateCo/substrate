@@ -8,6 +8,7 @@ import {
   type CalendarProvider,
   type CalendarSyncStatus,
   type CalendarView,
+  type CalendarConnectionState,
   type MeetingOutcome,
   type MeetingSkipReason,
 } from "@substrate/contracts/calendar";
@@ -131,9 +132,7 @@ export function lastSyncedLabel(lastSyncedAt: string | null, now: DateInput = Da
   return /^\d+[mhd]$/.test(relative) ? `Last synced ${relative} ago` : `Last synced ${relative}`;
 }
 
-export function calendarActions(
-  calendar: Pick<CalendarView, "syncStatus" | "credentialAccountId">,
-) {
+export function calendarActions(calendar: CalendarConnectionState) {
   const disconnected = calendar.syncStatus === "disconnected";
   return {
     pause: !disconnected && calendar.syncStatus !== "paused",

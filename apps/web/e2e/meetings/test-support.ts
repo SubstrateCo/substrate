@@ -53,8 +53,9 @@ export async function openMeetingWindow(page: Page, trigger: Locator) {
     .pages()
     .find((item) => new URL(item.url()).pathname === "/meeting");
   if (existing) return existing;
-  const [meeting] = await Promise.all([page.waitForEvent("popup"), trigger.click()]);
-  return meeting;
+  const meeting = page.waitForEvent("popup");
+  // Opening the window can replace the header trigger before Playwright finishes its click.
+  return Promise.race([meeting, trigger.click().then(() => meeting)]);
 }
 
 export async function enablePreview(page: Page) {

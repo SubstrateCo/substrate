@@ -219,7 +219,6 @@ test("channel chatter below the reader's level bolds the channel without a numbe
     const [row] = await reads().unreadCounts();
     return { unread: row?.unreadCount, mentions: row?.mentionCount, badge: row?.badgeCount };
   };
-  // The default channel level is mentions: the mention and the followed reply earn the badge.
   expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 2 });
   await f.db
     .insert(notificationWorkspacePreferences)
@@ -235,7 +234,48 @@ test("channel chatter below the reader's level bolds the channel without a numbe
       ),
     );
   expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 1 });
+  const personalLevel = (notificationLevel: "mentions" | null) =>
+    f.db
+      .update(messagingParticipants)
+      .set({ notificationLevel })
+      .where(
+        and(
+          eq(messagingParticipants.conversationId, channel.id),
+          eq(messagingParticipants.actorEntityId, f.bob),
+        ),
+      );
+  await personalLevel("mentions");
+  expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 2 });
+  await f.db
+    .update(notificationWorkspacePreferences)
+    .set({ channels: "nothing" })
+    .where(
+      and(
+        eq(notificationWorkspacePreferences.organizationId, f.orgA),
+        eq(notificationWorkspacePreferences.userId, "bob"),
+      ),
+    );
+  expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 2 });
+  await personalLevel(null);
+  expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 1 });
 });
+
+test.each(["dm", "group"] as const)(
+  "%s messages keep their badges when the workspace channel preference is nothing",
+  async (kind) => {
+    await f.verifyEmails();
+    await f.db
+      .insert(notificationWorkspacePreferences)
+      .values({ organizationId: f.orgA, userId: "bob", channels: "nothing" });
+    const alice = f.messaging("alice");
+    const conversation = await alice.createConversation({
+      kind,
+      emails: kind === "dm" ? ["bob@example.com"] : ["bob@example.com", "outside@example.com"],
+    });
+    const message = await alice.sendMessage(conversation.id, "not a channel");
+    expect(await reads().unreadCounts()).toEqual([unread(conversation.id, 1, message.id)]);
+  },
+);
 
 test("unread counts cover only conversations the Messages list shows, not task discussions", async () => {
   await f.verifyEmails();
@@ -269,7 +309,6 @@ test("unchanged and older read positions publish no refresh hints", async () => 
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = await alice.sendMessage(conversation.id, "first");
   const last = await alice.sendMessage(conversation.id, "last");
-  // The hint names the conversation, so the reader's devices recount only its unread row.
   expect((await mark(conversation.id, last.id)).hints).toEqual([
     {
       audience: realtimeKeys.actor(f.orgA, f.bob),

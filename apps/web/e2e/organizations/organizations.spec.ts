@@ -96,9 +96,11 @@ test("switching workspaces clears private messages, reconnects in the selected o
     predicate: (socket) => new URL(socket.url()).searchParams.get("organizationId") === second.id,
   });
   const requests = searches(user.page);
+  await user.page.getByRole("button", { name: "Search", exact: true }).click();
   await user.page
     .getByRole("combobox", { name: "Search workspace", exact: true })
     .fill("discard on workspace switch");
+  await user.page.keyboard.press("Escape");
   await user.page
     .getByRole("button", { name: `Switch workspace, current: ${firstName}`, exact: true })
     .click();
@@ -119,6 +121,7 @@ test("switching workspaces clears private messages, reconnects in the selected o
     "The WebSocket completes a new ready handshake in the selected organization",
   );
   expect(await activeOrganizationId()).toBe(second.id);
+  await user.page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(
     user.page.getByRole("combobox", { name: "Search workspace", exact: true }),
   ).toBeEmpty();
@@ -128,6 +131,7 @@ test("switching workspaces clears private messages, reconnects in the selected o
         request.query === "discard on workspace switch" && request.organizationId === second.id,
     ),
   ).toBe(false);
+  await user.page.keyboard.press("Escape");
   await user.page.getByRole("link", { name: "Messages", exact: true }).click();
   await conversationButton(user.page, secondChannel.name).click();
   await expect(user.page.getByText(secondBody, { exact: true })).toBeVisible();

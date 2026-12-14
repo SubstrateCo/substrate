@@ -27,7 +27,6 @@ async function started() {
   const conversationId = channel.result.id;
   await alice.meetings.enable(conversationId);
   const joined = await alice.meetings.join(conversationId);
-  // Ring tests here ring by hand; `conversation-calls.test.ts` covers the rings a call start sends.
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.result.snapshot.call!.id));
   const a = {
     sources: { microphone: false, camera: false, screen: false },
@@ -39,11 +38,6 @@ async function started() {
   return { alice, bob, joined, a };
 }
 
-/** Only the server hears it: whether the person is in a call may have changed. */
-const presenceHint = (userId: string): RealtimeHint => ({
-  audience: ["user", userId],
-  domain: "presence-calls",
-});
 const conversationHint = (conversationId: string): RealtimeHint => ({
   audience: ["conversation", conversationId],
   domain: "meetings",
@@ -64,7 +58,7 @@ async function durable(committed: Committed<unknown>) {
   expect(stored?.changes.map(({ id: _id, ...hint }) => hint)).toEqual(committed.hints);
 }
 
-test("starting and ending a call hint the conversation; joining and leaving hint the call", async () => {
+test("starting, ending, joining and leaving hint the conversation roster", async () => {
   const { alice, bob, joined, a } = await started();
   const messageHint: RealtimeHint = {
     audience: ["conversation", a.conversationId],
@@ -72,28 +66,25 @@ test("starting and ending a call hint the conversation; joining and leaving hint
     messageId: joined.result.snapshot.call!.threadId,
     threadId: null,
   };
-  const inCall = [callHint(a.conversationId), messageHint];
   const expected = [conversationHint(a.conversationId), messageHint];
-  // The start also rings Bob, which hints both actors.
-  expect(joined.hints).toHaveLength(5);
+  expect(joined.hints).toHaveLength(4);
   expect(joined.hints).toEqual(
     expect.arrayContaining([
       conversationHint(a.conversationId),
       { ...messageHint, scope: "messages" },
       { audience: ["actor", f.orgA, f.alice], domain: "meetings" },
       { audience: ["actor", f.orgA, f.bob], domain: "meetings" },
-      presenceHint("alice"),
     ]),
   );
   await durable(joined);
   const second = await bob.meetings.join(a.conversationId);
-  expect(second.hints).toEqual([presenceHint("bob"), ...inCall]);
+  expect(second.hints).toEqual(expected);
   const left = await bob.meetings.leave({ ...a, participantId: second.result.participantId });
-  expect(left.hints).toEqual([...inCall, presenceHint("bob")]);
+  expect(left.hints).toEqual(expected);
   await durable(left);
   const ended = await alice.meetings.end(a);
   expect(ended.result.call).toBeNull();
-  expect(ended.hints).toEqual([...expected, presenceHint("alice")]);
+  expect(ended.hints).toEqual(expected);
   await durable(ended);
 });
 
@@ -277,14 +268,13 @@ test("the sweep hints when an expired endpoint is retired", async () => {
     .where(eq(meetingEndpoints.id, second.result.participantId));
   const swept = await Array.fromAsync(sweepMeetingState(f.db));
   expect(swept.flatMap((committed) => committed.hints)).toEqual([
-    callHint(a.conversationId),
+    conversationHint(a.conversationId),
     {
       audience: ["conversation", a.conversationId],
       domain: "messaging",
       messageId: second.result.snapshot.call!.threadId,
       threadId: null,
     },
-    presenceHint("bob"),
   ]);
   await durable(swept[0]!);
   expect(

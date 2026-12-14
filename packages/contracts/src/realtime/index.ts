@@ -15,13 +15,21 @@ export {
   recordHint,
   attentionHint,
   recordAspects,
+  taskChangeAspects,
 } from "./protocol.ts";
-export { realtimeConnectInput, realtimeChannel, realtimeMethods } from "./ipc.ts";
-export { createRealtimeConnection } from "./connection.ts";
+export {
+  realtimeConnectInput,
+  realtimeChannel,
+  realtimeMethods,
+  presenceActivityInput,
+  presenceWatchInput,
+  viewingInput,
+} from "./ipc.ts";
 export type {
   RealtimeAudience,
   RealtimeDomain,
   RealtimeHint,
+  RealtimeHintTarget,
   RealtimeScope,
   RealtimeEvent,
   RealtimeMessage,
@@ -33,4 +41,5 @@ export type {
   RealtimeAPI,
   RecordAspect,
   RecordDetail,
+  TaskChangeAspect,
 } from "./protocol.ts";

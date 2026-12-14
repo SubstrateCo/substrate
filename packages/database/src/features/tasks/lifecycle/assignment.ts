@@ -1,4 +1,8 @@
-import { activeActorCondition, visibleActorCondition } from "../../../core/actors/access";
+import {
+  activeActorCondition,
+  permissionActorEntityId,
+  visibleActorCondition,
+} from "../../../core/actors/access";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
@@ -31,7 +35,12 @@ export async function requireAssignee(
       and(
         eq(actors.organizationId, ctx.scope.organizationId),
         eq(actors.entityId, actorEntityId),
-        actorEntityId === currentAssigneeActorEntityId ? undefined : eq(actors.type, "human"),
+        actorEntityId === currentAssigneeActorEntityId
+          ? undefined
+          : or(
+              eq(actors.type, "human"),
+              sql`${permissionActorEntityId({ organizationId: ctx.scope.organizationId, actorEntityId: actors.entityId })} = ${ctx.scope.actorEntityId}::uuid`,
+            ),
         activeActorCondition(),
         isNull(entities.deletedAt),
         actorEntityId === currentAssigneeActorEntityId

@@ -1,6 +1,13 @@
 import { contextMessagePageLimit } from "@substrate/contracts/context/input";
 
-import { keepPreviousData, queryOptions, replaceEqualDeep, skipToken } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  replaceEqualDeep,
+  skipToken,
+  type Query,
+  type QueryCache,
+} from "@tanstack/react-query";
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
@@ -15,6 +22,43 @@ import {
   type MessagePageContext,
 } from "@/api/context/links";
 import { loadMessageTarget } from "@/api/context/message-targets";
+import type { Message } from "@/api/messaging/requests";
+
+/** Timelines and their open threads must share the same page key. */
+export function messageContextIds(messages: readonly Pick<Message, "id" | "deletedAt">[]) {
+  const ids: string[] = [];
+  for (const message of messages) if (!message.deletedAt) ids.push(message.id);
+  return ids;
+}
+
+// A rolling timeline creates a new key on each arrival. Drop an unused intermediate
+// window only when both neighbors together still hold the exact same row objects.
+function compactWindows(cache: QueryCache, pages: Query[]) {
+  let previous = settledRows(pages[0]!);
+  for (let index = 1; index < pages.length - 1; index++) {
+    const page = pages[index]!;
+    const rows = settledRows(page);
+    const following = settledRows(pages[index + 1]!);
+    if (!rows || !previous || !following) {
+      previous = rows;
+      continue;
+    }
+    if (!page.getObserversCount()) {
+      const covered = new Set([...previous, ...following]);
+      if (rows.every((row) => covered.has(row))) {
+        cache.remove(page);
+        continue;
+      }
+    }
+    previous = rows;
+  }
+}
+
+function settledRows(page: Query) {
+  const { status, fetchStatus, isInvalidated } = page.state;
+  if (status === "success" && fetchStatus === "idle" && !isInvalidated)
+    return messagePageCache.read(page);
+}
 
 export const messagePageOptions = (
   organizationId: string,
@@ -25,34 +69,46 @@ export const messagePageOptions = (
   queryOptions({
     queryKey: queryKeys.messagePage(organizationId, conversationId, messageIds),
     queryFn: async ({ signal, client, queryKey }) => {
-      const refetch = client.getQueryData(queryKey) !== undefined;
-      const pages = client
-        .getQueryCache()
-        .findAll({ queryKey: queryKeys.messagePages(organizationId, conversationId) })
-        .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
+      const current = client.getQueryData<MessagePageContext[]>(queryKey);
       const cached = new Map<string, MessagePageContext>();
       const previous = new Map<string, MessagePageContext>();
-      for (const page of pages) {
-        for (const row of messagePageCache.read(page) ?? []) {
-          previous.set(row.messageId, row);
-          if (!refetch && page.state.status === "success" && !page.state.isInvalidated)
-            cached.set(row.messageId, row);
+      if (current) {
+        // Refetch every ID, retaining only this page's rows for structural sharing.
+        for (const row of current) previous.set(row.messageId, row);
+      } else {
+        const wanted = new Set<unknown>(messageIds);
+        const cache = client.getQueryCache();
+        const pages = cache
+          .findAll({
+            queryKey: queryKeys.messagePages(organizationId, conversationId),
+            predicate: ({ queryKey: key, state }) =>
+              state.data !== undefined &&
+              queryKeys.messagePageIds(key).some((id) => wanted.has(id)),
+          })
+          .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt);
+        for (const page of pages) {
+          for (const row of messagePageCache.read(page) ?? []) {
+            if (!wanted.has(row.messageId)) continue;
+            previous.set(row.messageId, row);
+            if (page.state.status === "success" && !page.state.isInvalidated)
+              cached.set(row.messageId, row);
+          }
         }
+        if (pages.length >= 3) compactWindows(cache, pages);
+        for (const id of messageIds)
+          if (!cached.has(id) && takeEmptyContext(client, id))
+            cached.set(
+              id,
+              replaceEqualDeep(previous.get(id), {
+                messageId: id,
+                messaging: [],
+                links: [],
+                people: [],
+                agents: [],
+              }),
+            );
       }
-      for (const id of messageIds)
-        if (!refetch && !cached.has(id) && takeEmptyContext(client, id))
-          cached.set(
-            id,
-            replaceEqualDeep(previous.get(id), {
-              messageId: id,
-              messaging: [],
-              links: [],
-              people: [],
-              agents: [],
-            }),
-          );
       const missing = messageIds.filter((id) => !cached.has(id));
-      // A window holds several history pages, but one request names only a limited number.
       const batches = Array.from(
         { length: Math.ceil(missing.length / contextMessagePageLimit) },
         (_, index) =>
@@ -171,7 +227,7 @@ export const messageTargetOptions = (
 export const messageLocationOptions = (organizationId: string, messageId: string | undefined) =>
   queryOptions({
     queryKey: queryKeys.messageLocation(organizationId, messageId ?? ""),
-    // Locations receive no realtime hints; resolve again after another old-channel lookup fails.
+    // Locations receive no realtime hints.
     staleTime: 0,
     queryFn: messageId
       ? ({ signal }) => getMessageLocation({ data: { organizationId, messageId }, signal })

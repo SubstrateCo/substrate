@@ -1,4 +1,4 @@
-import type { HarnessPlan } from "@substrate/contracts/harness-runtime";
+import { planStepStatus, type HarnessPlan } from "@substrate/contracts/harness-runtime";
 
 import { runtimeLimits } from "../limits.ts";
 import type { AcpUpdate } from "./driver.ts";
@@ -54,7 +54,7 @@ const plan = z.object({
   entries: z.array(
     z.object({
       content: z.string(),
-      status: z.enum(["pending", "in_progress", "completed"]),
+      status: planStepStatus,
     }),
   ),
 });

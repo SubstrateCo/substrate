@@ -1,8 +1,9 @@
 import { pushSubscriptionInput } from "@substrate/contracts/notifications/push";
 
-import { applicationServerKey, isAppleMobile, pushState, type PushState } from "./support";
+import { applicationServerKey, pushState, type PushState } from "./support";
 import { compatibility } from "@/api/compatibility/client";
 import { deletePushSubscription, savePushSubscription } from "@/api/notifications/push";
+import { isAppleMobile } from "@/lib/browser/platform";
 
 const compatibilityBlocked = () => compatibility.getSnapshot().status === "incompatible";
 
@@ -56,6 +57,9 @@ export async function enablePush(userId: string, publicKey: string) {
 
 export async function disablePush() {
   if (compatibilityBlocked()) return;
+  const worker = await registration();
+  for (const notification of (await worker?.getNotifications().catch(() => [])) ?? [])
+    notification.close();
   localStorage.removeItem(ownerKey);
   localStorage.removeItem(savedKey);
   const subscription = await (await pushManager())?.getSubscription();

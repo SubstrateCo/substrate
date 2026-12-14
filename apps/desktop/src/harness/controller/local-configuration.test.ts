@@ -1,8 +1,8 @@
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { prepareLocalInput } from "./local-configuration.ts";
+import { homedAgents, prepareLocalInput } from "./local-configuration.ts";
 import { fixture } from "./test-support.ts";
 import { describe, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -19,12 +19,39 @@ const agent: AgentConfiguration = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 };
 
 describe("desktop harness local configuration", () => {
+  test("maintenance selects only local agents in catalog order with one pass over settings", () => {
+    const agents = Array.from({ length: 100 }, (_, i) => ({ ...agent, id: `agent-${i}` }));
+    let reads = 0;
+    const runSettings = agents
+      .map(({ id }, i) => ({
+        get agentId() {
+          reads++;
+          return id;
+        },
+        homeDevice: {
+          id: "device",
+          name: "Desktop",
+          online: true,
+          current: i % 2 === 0,
+          backgroundPaused: false,
+        },
+        proactiveEnabled: true,
+      }))
+      .reverse();
+    expect(homedAgents({ agents, organizations: [], runSettings })).toEqual(
+      agents.filter((_, i) => i % 2 === 0),
+    );
+    expect(reads).toBeLessThanOrEqual(agents.length);
+  });
+
   test("catalog installs use the verified organization and reject renderer paths", async () => {
     const f = fixture(undefined, [], { agents: [agent] });
     try {

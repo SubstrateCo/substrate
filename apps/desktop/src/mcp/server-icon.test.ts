@@ -45,6 +45,46 @@ test("only HTTPS images and image data URIs of a small size become data URIs", a
   expect(await iconDataUri({ src: `data:text/html;base64,${svg}` })).toBeUndefined();
 });
 
+test("preserve all bytes of a chunked icon exactly at the limit", async () => {
+  const bytes = Buffer.alloc(100_000, 5);
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.subarray(0, 5));
+      controller.enqueue(bytes.subarray(5));
+      controller.close();
+    },
+  });
+  const uri = await iconDataUri(
+    { src: "https://a.example/chunked" },
+    async () => new Response(body, { headers: { "content-type": "image/png" } }),
+  );
+  expect(uri).toBe(`data:image/png;base64,${bytes.toString("base64")}`);
+});
+
+test("stop an unbounded icon at the first chunk over 100,000 bytes", async () => {
+  let chunks = 0;
+  let cancelled = false;
+  const body = new ReadableStream(
+    {
+      pull(controller) {
+        controller.enqueue(new Uint8Array(50_000));
+        if (++chunks === 20) controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const uri = await iconDataUri(
+    { src: "https://a.example/chunked" },
+    async () => new Response(body, { headers: { "content-type": "image/png" } }),
+  );
+  expect(uri).toBeUndefined();
+  expect(chunks).toBe(3);
+  expect(cancelled).toBe(true);
+});
+
 test("an icon on another origin than the server's is not downloaded", async () => {
   const served: string[] = [];
   const fetcher = async (url: string) => {

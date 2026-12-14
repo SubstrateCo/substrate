@@ -1,6 +1,7 @@
 import { previewObjectKey } from "@substrate/database/storage";
 import { createStorageRepository } from "@substrate/database/trusted";
 
+import { createMeetingRepository } from "../../../../../packages/database/src/features/meetings/repository";
 import {
   meetingUsageSessions,
   organization,
@@ -43,7 +44,6 @@ function harness(
       state.revoked.push(username);
     },
   };
-  // Each provider session still has one live track, which the release closes.
   const sfu = createCloudflareSfu({ appId: "test", appSecret: "test" }, async (url, init) => {
     const sessionId = /\/sessions\/([^/]+)/.exec(url)![1]!;
     if (init?.method === "GET") return Response.json({ tracks: [{ mid: "0", status: "active" }] });
@@ -95,12 +95,10 @@ test("a purge releases the call media, then deletes the rows and every object", 
   expect(state.revoked.sort()).toEqual(fixture.turnUsernames.sort());
   expect(state.closedSessions.sort()).toEqual(fixture.providerSessionIds.sort());
   expect(state.prefixes).toEqual(prefixes);
-  // Pictures are not under the organization's prefixes, so each goes by its key.
   expect(state.removed).toEqual(expect.arrayContaining(fixture.pictureKeys));
   expect(state.removed).toEqual(expect.arrayContaining(fixture.pictureKeys.map(previewObjectKey)));
   expect(state.removed).not.toContain(fixture.files.avatar.objectKey);
   expect(state.removed).not.toContain(fixture.files.fileB.objectKey);
-  // Nothing is left for the storage cleanup.
   expect(await candidates()).toEqual([]);
   expect(
     await f.db
@@ -134,6 +132,38 @@ test("a release that fails stops the purge before any row goes", async () => {
   expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
   expect(await organizationExists()).toBe(false);
   expect(state.revoked.sort()).toEqual(fixture.turnUsernames.sort());
+});
+
+test("media admitted after the first release is still closed when the organization is purged", async () => {
+  await f.verifyEmails();
+  const channel = await f.messaging("alice").createConversation({
+    kind: "channel",
+    name: "Late call",
+    private: true,
+  });
+  const meetings = createMeetingRepository(f.db, { userId: "alice", organizationId: f.orgA });
+  await meetings.enable(channel.id);
+  const { state, service } = harness(async () => {
+    const joined = await meetings.join(channel.id, "turn-late", undefined, undefined, 15);
+    const input = {
+      organizationId: f.orgA,
+      conversationId: channel.id,
+      callId: joined.snapshot.call!.id,
+      participantId: joined.participantId,
+    };
+    const reserved = await meetings.reserve(input, "connect", undefined, "send");
+    await meetings.attachSession(reserved.connection.id, reserved.operationId, "sfu-late", "test");
+    await meetings.finish(
+      { ...input, connectionId: reserved.connection.id },
+      reserved.operationId,
+      [],
+      false,
+    );
+  });
+  expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
+  expect(await organizationExists()).toBe(false);
+  expect(state.revoked).toEqual(["turn-late"]);
+  expect(state.closedSessions).toEqual(["sfu-late"]);
 });
 
 test.each(["sfu", "ice"] as const)(

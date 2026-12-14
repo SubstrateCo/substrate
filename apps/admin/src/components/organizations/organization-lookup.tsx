@@ -68,15 +68,11 @@ export function OrganizationLookup() {
       );
   }
   return (
-    <PageBody
-      width="reading"
-      header={
-        <PageHeader
-          title="Organizations"
-          description="Look up a workspace to review its billing and complimentary access."
-        />
-      }
-    >
+    <PageBody>
+      <PageHeader
+        title="Organizations"
+        description="Look up a workspace to review its billing and complimentary access."
+      />
       <form
         className="space-y-2"
         onSubmit={(event) => {
@@ -100,7 +96,7 @@ export function OrganizationLookup() {
               maxLength={200}
             />
             <PendingButton type="submit" pending={result.isFetching}>
-              <Search aria-hidden="true" />
+              <Search aria-hidden="true" data-icon="inline-start" />
               Look up
             </PendingButton>
           </div>

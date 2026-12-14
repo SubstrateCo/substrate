@@ -2,7 +2,6 @@ import {
   assistantPlace,
   assistantRequest,
   conversationId,
-  hiddenRequest,
   item,
   output,
   request,
@@ -10,9 +9,9 @@ import {
   turn,
 } from "../test-support";
 import {
+  assistantRequestPlacements,
   itemPlacements,
   queuedReplyItems,
-  requestPlacements,
   turnConversation,
   turnPlacements,
   turnWorkThread,
@@ -23,6 +22,27 @@ const ids = (placements: Map<string, { id: string }[]>) =>
   Object.fromEntries(
     [...placements].map(([messageId, list]) => [messageId, list.map((x) => x.id)]),
   );
+
+describe("assistant request placement", () => {
+  test("only assistant requests stay under the asking message, open or decided", () => {
+    const answered = assistantRequest({
+      id: "answered",
+      status: "resolved",
+      place: { ...assistantPlace, anchorMessageId: "earlier" },
+    });
+    const cards = assistantRequestPlacements(
+      [assistantRequest(), answered, request()],
+      conversationId,
+    );
+    expect(ids(cards)).toEqual({ reply: ["assistant-request"], earlier: ["answered"] });
+  });
+
+  test("requests without an anchor in this conversation stay out of the message list", () => {
+    const elsewhere = assistantRequest({ place: { ...assistantPlace, conversationId: "other" } });
+    const unplaced = assistantRequest({ id: "unplaced", place: { access: "none" } });
+    expect(assistantRequestPlacements([elsewhere, unplaced], conversationId).size).toBe(0);
+  });
+});
 
 describe("turn conversation", () => {
   test("is where the turn posted last, before its sources", () => {
@@ -314,96 +334,5 @@ describe("inbox item placement", () => {
       "newer",
       "other",
     ]);
-  });
-});
-
-describe("request placement", () => {
-  test("a request shows under its anchor, else under its turn's place", () => {
-    const cards = requestPlacements(
-      [
-        request({ id: "anchored" }),
-        request({
-          id: "turn-placed",
-          turnId: "t2",
-          place: {
-            access: "visible",
-            conversationId,
-            threadId: null,
-            conversationName: "Researcher",
-            conversationKind: "agent_dm",
-            anchorMessageId: null,
-          },
-        }),
-      ],
-      new Map([["t2", "ask"]]),
-      conversationId,
-    );
-    expect(ids(cards)).toEqual({ reply: ["anchored"], ask: ["turn-placed"] });
-  });
-
-  test("only open requests show here; closed ones leave no result in the conversation", () => {
-    const cards = requestPlacements(
-      [
-        request({ id: "open" }),
-        request({ id: "answered", status: "resolved" }),
-        request({ id: "late", status: "undelivered" }),
-        request({ id: "expired", status: "expired" }),
-      ],
-      new Map<string, string>(),
-      conversationId,
-    );
-    expect(ids(cards)).toEqual({ reply: ["open"] });
-  });
-
-  test("hidden requests and requests of other conversations never show here", () => {
-    const cards = requestPlacements(
-      [
-        hiddenRequest({ id: "hidden" }),
-        request({
-          id: "other",
-          place: {
-            access: "visible",
-            conversationId: "other",
-            threadId: null,
-            conversationName: "General",
-            conversationKind: "channel",
-            anchorMessageId: "reply",
-          },
-        }),
-      ],
-      new Map<string, string>(),
-      conversationId,
-    );
-    expect(cards.size).toBe(0);
-  });
-});
-
-describe("assistant request placement", () => {
-  test("an assistant's question shows under the reply that asked it, open or decided", () => {
-    const open = assistantRequest();
-    const answered = assistantRequest({
-      id: "answered",
-      status: "resolved",
-      place: { ...assistantPlace, anchorMessageId: "earlier" },
-    });
-    // An agent's decided request leaves the thread; its turn shows what ran.
-    const agentDecided = request({ id: "agent-decided", status: "resolved" });
-    expect(
-      ids(
-        requestPlacements(
-          [open, answered, agentDecided],
-          new Map<string, string>(),
-          conversationId,
-        ),
-      ),
-    ).toEqual({ reply: ["assistant-request"], earlier: ["answered"] });
-  });
-
-  test("an assistant's request of another conversation, or with no place, shows nowhere here", () => {
-    const elsewhere = assistantRequest({ place: { ...assistantPlace, conversationId: "other" } });
-    const unplaced = assistantRequest({ id: "unplaced", place: { access: "none" } });
-    expect(
-      ids(requestPlacements([elsewhere, unplaced], new Map<string, string>(), conversationId)),
-    ).toEqual({});
   });
 });

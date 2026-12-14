@@ -1,8 +1,12 @@
 import {
   interactionKinds,
   interactionOrigins,
+  interactionDayRanges,
+  interactionDirectory,
+  interactionTimeline,
   type InteractionKind,
   type InteractionDirectory,
+  type InteractionCalendarFilter,
   type InteractionPeriod,
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
@@ -10,15 +14,16 @@ import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { interactionLoggedBy } from "../interaction-types";
 import { withClause, type FilterValue } from "@/components/filters";
 import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
 type FilterClause = NonNullable<FilterValue[string]>;
 
-export type InteractionDays = "7" | "30" | "all";
-export type InteractionOrigin = NonNullable<InteractionTimeline["origin"]>;
+export type InteractionDays = (typeof interactionDayRanges)[number];
+type InteractionOrigin = NonNullable<InteractionTimeline["origin"]>;
 export type InteractionScope = NonNullable<InteractionTimeline["scope"]>;
-export type InteractionLoggedBy = "me" | "anyone";
+export type InteractionLoggedBy = (typeof interactionLoggedBy)[number];
 export type InteractionFilterId =
   | "period"
   | "loggedBy"
@@ -29,12 +34,6 @@ export type InteractionFilterId =
   | "sourceCalendar"
   | "count";
 
-/** Included calendars ("is any of") or excluded calendars ("is none of"). */
-export type SourceCalendarFilter = Pick<
-  InteractionPeriod,
-  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
->;
-
 export type InteractionFilters = {
   days: InteractionDays;
   loggedBy?: InteractionLoggedBy;
@@ -42,16 +41,14 @@ export type InteractionFilters = {
   origin?: InteractionOrigin;
   repeat?: boolean;
   scope?: InteractionScope;
-  sourceCalendars?: SourceCalendarFilter;
+  sourceCalendars?: InteractionCalendarFilter;
   countOperator?: InteractionDirectory["countOperator"];
   count?: number;
   countUntil?: number;
 };
 
-const interactionDays = ["7", "30", "all"] as const;
-const interactionLoggedBy = ["me", "anyone"] as const;
-const interactionScopes = ["related", "linked"] as const;
-const countOperators = ["less than", "equal to", "greater than", "between"] as const;
+const interactionScopes = interactionTimeline.shape.scope.unwrap().options;
+const countOperators = interactionDirectory.shape.countOperator.unwrap().options;
 
 function choice<T extends string>(
   value: FilterValue<InteractionFilterId>,
@@ -94,7 +91,7 @@ export function interactionFiltersFrom(
   current: InteractionFilters,
 ): InteractionFilters {
   return {
-    days: choice(value, "period", interactionDays) ?? current.days,
+    days: choice(value, "period", interactionDayRanges) ?? current.days,
     loggedBy: choice(value, "loggedBy", interactionLoggedBy) ?? current.loggedBy,
     kind: choice(value, "type", interactionKinds),
     origin: choice(value, "origin", interactionOrigins),
@@ -107,7 +104,7 @@ export function interactionFiltersFrom(
   };
 }
 
-function sourceCalendarClause(filter: SourceCalendarFilter = {}): FilterClause | undefined {
+function sourceCalendarClause(filter: InteractionCalendarFilter = {}): FilterClause | undefined {
   if (filter.excludedSourceCalendarEntityIds?.length)
     return { operator: "is not", values: filter.excludedSourceCalendarEntityIds };
   if (filter.sourceCalendarEntityIds?.length)
@@ -116,7 +113,7 @@ function sourceCalendarClause(filter: SourceCalendarFilter = {}): FilterClause |
 }
 
 /** Sets both keys, so a navigation that spreads the result clears the other operator. */
-function sourceCalendarsFrom(clause: FilterClause | undefined): SourceCalendarFilter {
+function sourceCalendarsFrom(clause: FilterClause | undefined): InteractionCalendarFilter {
   const values = clause?.values.length ? [...clause.values] : undefined;
   const excluded = clause?.operator === "is not";
   return {
@@ -125,26 +122,40 @@ function sourceCalendarsFrom(clause: FilterClause | undefined): SourceCalendarFi
   };
 }
 
-export function sameSourceCalendars(a?: SourceCalendarFilter, b?: SourceCalendarFilter) {
+export function sameSourceCalendars(a?: InteractionCalendarFilter, b?: InteractionCalendarFilter) {
   return JSON.stringify(sourceCalendarClause(a)) === JSON.stringify(sourceCalendarClause(b));
 }
 
-export const sourceCalendarsOf = (period: SourceCalendarFilter): SourceCalendarFilter => ({
-  sourceCalendarEntityIds: period.sourceCalendarEntityIds,
-  excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
-});
-
-/** Filters kept in the interactions URL, and a writer that replaces the current entry. */
+/** Local filters replace the current entry; shared filters and profile tabs push a new one. */
 export function useInteractionSearch() {
-  const search = useSearch({ from: "/_authenticated/_frame/_workspace/interactions/" });
+  const params = useSearch({ from: "/_authenticated/_frame/_workspace/interactions/" });
   const navigate = useNavigate({ from: "/interactions/" });
-  const setSearch = (next: Partial<typeof search>) =>
+  const setParams = (next: Partial<typeof params>, replace = true) =>
     void navigate({
       to: "/interactions",
       search: (previous) => ({ ...previous, ...next }),
-      replace: true,
+      replace,
     });
-  return [search, setSearch] as const;
+  const push = (next: Partial<typeof params>) => setParams(next, false);
+  function listFilters(
+    local: Partial<InteractionFilters>,
+    update: (next: InteractionFilters) => void,
+  ) {
+    const current = { days: params.days, sourceCalendars: params, ...local };
+    return {
+      value: interactionFilterValue(current),
+      onValueChange(value: FilterValue<InteractionFilterId>) {
+        const next = interactionFiltersFrom(value, current);
+        update(next);
+        if (next.sourceCalendars && !sameSourceCalendars(next.sourceCalendars, params))
+          push(next.sourceCalendars);
+        if (next.days !== params.days) push({ days: next.days });
+        if (local.scope && next.scope !== local.scope) setParams({ profileScope: next.scope });
+        if (local.loggedBy && next.loggedBy !== local.loggedBy) push({ loggedBy: next.loggedBy });
+      },
+    };
+  }
+  return { params, setParams, push, listFilters };
 }
 
 export type InteractionScopeFieldId = "scope";

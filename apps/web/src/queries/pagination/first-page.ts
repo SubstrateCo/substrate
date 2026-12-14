@@ -32,7 +32,6 @@ export function useFirstPageOnLeave(queryKey: QueryKey) {
     // SAFETY: hashKey is the JSON of the key, and query keys here hold only JSON values.
     const key = JSON.parse(hash) as QueryKey;
     return () => {
-      // The view's observer unsubscribes after this cleanup runs.
       queueMicrotask(() => keepFirstPage(client, key));
     };
   }, [client, hash]);

@@ -1,13 +1,10 @@
-import type { contextEntity } from "@substrate/contracts/context/input";
 import type {
   notificationGroupsInput,
   notificationGroupEventsInput,
-  notificationGroupReadInput,
 } from "@substrate/contracts/context/notification-groups";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
-import type { workspaceInput } from "@substrate/contracts/workspace";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 import type { z } from "zod";
 
 export const getNotificationGroups = ({
@@ -30,19 +27,9 @@ export const getNotificationGroupEvents = ({
       { init: { signal } },
     ),
   );
-export const getNotificationUnread = ({
-  data,
-  signal,
-}: ApiInput<z.output<typeof workspaceInput>>) =>
-  readResult(api.context.notifications.unread.$get({ query: data }, { init: { signal } }));
-export const markGroupRead = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof notificationGroupReadInput>>) =>
-  readResult(api.context.notifications["read-group"].$post({ json: data }, { init: { signal } }));
+export const getNotificationUnread = get(api.context.notifications.unread.$get);
+export const markGroupRead = jsonRequest(api.context.notifications["read-group"].$post);
 
-export const markAllRead = ({ data, signal }: ApiInput<z.input<typeof workspaceInput>>) =>
-  readResult(api.context.notifications["read-all"].$post({ json: data }, { init: { signal } }));
+export const markAllRead = jsonRequest(api.context.notifications["read-all"].$post);
 
-export const markEntityRead = ({ data, signal }: ApiInput<z.input<typeof contextEntity>>) =>
-  readResult(api.context.notifications["read-entity"].$post({ json: data }, { init: { signal } }));
+export const markEntityRead = jsonRequest(api.context.notifications["read-entity"].$post);

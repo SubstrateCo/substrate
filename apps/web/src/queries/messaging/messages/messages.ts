@@ -52,10 +52,12 @@ export function sendMessageMutationOptions(
     mutationFn: async ({
       body,
       attachmentFileIds,
+      replyToMessageId,
       requestId,
     }: {
       body: string;
       attachmentFileIds: string[];
+      replyToMessageId?: string;
       requestId: string;
     }) => {
       return sendMessage({
@@ -66,12 +68,12 @@ export function sendMessageMutationOptions(
           body,
           requestId,
           attachmentFileIds,
+          replyToMessageId,
         },
       });
     },
     onSuccess: (sent: SentMessage, { body }: { body: string }) => {
       onSent?.();
-      // Delivery is confirmed. Refresh failures must not keep the sent draft or offer a resend.
       void Promise.all([
         Promise.resolve().then(() =>
           updateSentMessageHistory(client, { organizationId, conversationId, threadId }, sent),

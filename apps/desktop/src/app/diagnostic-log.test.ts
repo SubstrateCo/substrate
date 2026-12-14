@@ -1,5 +1,6 @@
 import { createDiagnosticLog } from "./diagnostic-log.ts";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test, vi } from "bun:test";
+import * as fs from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,6 +35,21 @@ test("each event appends one timestamped JSON line in order", async () => {
     { at: "2026-11-29T19:12:07.000Z", event: "shutdown-started", reason: "update" },
     { at: "2026-11-29T19:12:08.250Z", event: "shutdown-finished", ms: 1_250, timedOut: false },
   ]);
+});
+
+test("a returning desktop appends startup timings without synchronous directory creation", async () => {
+  const path = await logPath();
+  await writeFile(path, "");
+  const mkdir = vi.spyOn(fs, "mkdirSync");
+  try {
+    const record = createDiagnosticLog(path);
+    const events = ["launch", "window-ready", "page-loaded"];
+    for (const event of events) record(event);
+    expect((await entries(path)).map((line) => line.event)).toEqual(events);
+    expect(mkdir).not.toHaveBeenCalled();
+  } finally {
+    mkdir.mockRestore();
+  }
 });
 
 test("the first launch creates the log folder", async () => {

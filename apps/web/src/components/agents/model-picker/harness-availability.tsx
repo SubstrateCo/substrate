@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import type { StartUpdate } from "../install/harness-updater";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
@@ -13,7 +12,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-meta";
 import type { ModelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
+import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
 import { ArrowUpRight, CircleAlert, Laptop, RefreshCw } from "lucide-react";
 
 type Described = {
@@ -86,10 +85,11 @@ export function HarnessAvailability({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
   });
+  const recheck = useHarnessRecheck(userId, organizationId);
   const entry = status.data?.find((item) => item.harness === harness);
   const label = harnessLabel(harness);
-  const refreshing = status.isFetching;
-  const checking = desktop && status.isPending;
+  const checking = desktop && !entry && !status.isError && !recheck.isError;
+  const refreshing = checking || status.isFetching || recheck.isPending;
   let described: Described;
   if (!desktop)
     described = {
@@ -97,7 +97,7 @@ export function HarnessAvailability({
       text: `Set up ${label} on the desktop where this agent runs.`,
     };
   else if (checking) described = { tone: "bg-muted-foreground", text: `Checking ${label}` };
-  else if (status.isError || !entry)
+  else if (status.isError || recheck.isError || !entry)
     described = { tone: "bg-destructive", text: "Couldn’t check availability." };
   else described = describe(label, entry);
   const { tone, text, update, link } = described;
@@ -125,15 +125,16 @@ export function HarnessAvailability({
         </Button>
       )}
       {desktop && (
-        <IconAction
-          label="Check again"
+        <Button
           type="button"
-          size="icon-xs"
+          size="xs"
+          variant="outline"
           disabled={refreshing}
-          onClick={() => void status.refetch()}
+          onClick={() => recheck.mutate()}
         >
           <RefreshCw className={refreshing ? "motion-safe:animate-spin" : ""} />
-        </IconAction>
+          Check again
+        </Button>
       )}
     </div>
   );

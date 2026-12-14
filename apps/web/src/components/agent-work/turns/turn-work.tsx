@@ -5,25 +5,22 @@ import type {
 } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { NeedsAttention } from "../attention/needs-attention";
-import type { TurnVisibilityChange } from "../conversation/turn-visibility";
+import { DecisionActions } from "../attention/decision-actions";
+import { useLocalTranscript } from "../transcript/use-local-transcript";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { Button } from "@/components/ui/button";
-import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
   itemStatus,
-  stoppedNeedsYouLabel,
   turnLabel,
   turnTone,
   type ItemContext,
@@ -31,19 +28,14 @@ import {
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, ChevronRight, CircleAlert, Clock, Square, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Clock, FileText, Square, X } from "lucide-react";
 import { toast } from "sonner";
 
 type TurnProps = {
   turn: AgentWorkTurnView;
   openRequest?: AgentRequestView;
   onTranscript: (turnId: string) => void;
-  onVisibilityChange?: TurnVisibilityChange;
 };
-
-export function TurnStatus(props: TurnProps) {
-  return <LiveTurnStatus {...props} />;
-}
 
 function ToneIcon({ tone }: { tone: WorkTone }) {
   if (tone === "done")
@@ -55,71 +47,77 @@ function ToneIcon({ tone }: { tone: WorkTone }) {
   return null;
 }
 
-function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }: TurnProps) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useVisibilityReport(ref, turn.id, onVisibilityChange);
-  const { userId, organizationId } = useWorkspaceScope();
+export function TurnStatus({ turn, openRequest, onTranscript }: TurnProps) {
+  const scope = useWorkspaceScope();
   const now = useNow(liveTurnStatuses.includes(turn.status));
-  const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   const tone = turnTone(turn, openRequest);
   const label = turnLabel(turn, now, openRequest);
+  const prefix = "Worked for ";
   return (
-    <span ref={ref} data-turn-status={turn.id} className="flex min-w-0 flex-1">
-      <span className="flex max-w-full min-w-0 flex-1 items-center gap-1">
-        <ActionTooltip label="Open transcript">
-          <Pressable
-            onClick={() => onTranscript(turn.id)}
-            className="group/status flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <ToneIcon tone={tone} />
-            <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-100 group-focus-visible/status:opacity-100"
-            />
-            <span className="sr-only">Open transcript</span>
-          </Pressable>
-        </ActionTooltip>
-        {(onStop || stopping) && (
-          <ActionTooltip label="Stop run">
-            <PendingButton
-              type="button"
-              size="icon-xs"
-              variant="destructive-ghost"
-              // oxlint-disable-next-line shadcn/no-restyle -- Stop an active run stays red at rest; it is not a muted delete-row action. It sits at the end of the byline.
-              className="ml-auto data-[size^=icon]:text-destructive"
-              aria-label="Stop run"
-              pending={stopping}
-              onClick={onStop}
-            >
-              <Square aria-hidden="true" />
-            </PendingButton>
-          </ActionTooltip>
-        )}
+    <span data-turn-status={turn.id} className="flex min-w-0 flex-1">
+      <span className="flex max-w-full min-w-0 flex-1 items-center gap-1 max-md:pointer-coarse:justify-end max-md:pointer-coarse:gap-0">
+        <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground max-md:pointer-coarse:gap-1 max-md:pointer-coarse:px-0">
+          <ToneIcon tone={tone} />
+          <span className={cn("truncate tabular-nums", toneText[tone])}>
+            {label.startsWith(prefix) ? (
+              <>
+                <span className="max-md:pointer-coarse:sr-only">{prefix}</span>
+                {label.slice(prefix.length)}
+              </>
+            ) : (
+              label
+            )}
+          </span>
+        </span>
+        <TurnActions {...scope} turn={turn} onTranscript={onTranscript} size="icon-xs" />
       </span>
     </span>
   );
 }
 
-/** Only work that needs an owner decision stays in the message log. */
-export function TurnWork({
+export function TurnActions({
+  userId,
+  organizationId,
   turn,
-  agentName,
-  uncertainItemIds,
-}: {
-  turn: AgentWorkTurnView;
-  agentName: string;
-  uncertainItemIds?: readonly string[];
+  onTranscript,
+  size,
+}: Pick<TurnProps, "turn" | "onTranscript"> & {
+  userId: string;
+  organizationId: string;
+  size: "icon-xs" | "icon-sm";
 }) {
-  if (turn.status !== "needs_attention") return null;
+  const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
+  const local = useLocalTranscript(userId, organizationId, turn);
   return (
-    <div className="pr-4 pl-16">
-      <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
-        <MessageCardBody>
-          <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
-        </MessageCardBody>
-      </MessageCard>
-    </div>
+    <>
+      {local && (
+        <IconAction
+          label="Open transcript"
+          size={size}
+          touchTarget="coarse-square"
+          onClick={() => onTranscript(turn.id)}
+        >
+          <FileText aria-hidden="true" />
+        </IconAction>
+      )}
+      {(onStop || stopping) && (
+        <ActionTooltip label="Stop run">
+          <PendingButton
+            type="button"
+            size={size}
+            variant="destructive-ghost"
+            // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and provide a full touch target without enlarging desktop bylines.
+            className="data-[size^=icon]:text-destructive"
+            touchTarget="coarse-square"
+            aria-label="Stop run"
+            pending={stopping}
+            onClick={onStop}
+          >
+            <Square aria-hidden="true" />
+          </PendingButton>
+        </ActionTooltip>
+      )}
+    </>
   );
 }
 
@@ -152,6 +150,7 @@ export function InboxReceiptView({
         <Button
           type="button"
           size="xs"
+          touchTarget="coarse-square"
           variant="link"
           disabled={sending}
           onClick={() => setConfirming(true)}
@@ -160,10 +159,11 @@ export function InboxReceiptView({
         </Button>
       )}
       {uncertain && (
-        <>
+        <DecisionActions>
           <Button
             type="button"
             size="xs"
+            touchTarget="coarse-square"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onResend}
@@ -173,13 +173,14 @@ export function InboxReceiptView({
           <Button
             type="button"
             size="xs"
+            touchTarget="coarse-square"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onDiscard}
           >
             Discard
           </Button>
-        </>
+        </DecisionActions>
       )}
       {confirming && onSendNow && (
         <ConfirmDialog

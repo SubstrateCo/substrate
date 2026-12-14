@@ -26,7 +26,7 @@ test("unknown API versions fail with the standard response", async () => {
   });
 });
 
-describe.each(["/api/v1", "/api/mobile"])("%s product API", (prefix) => {
+describe.each(["/api/v1"])("%s product API", (prefix) => {
   test("malformed JSON does not escape the application error envelope", async () => {
     const response = await createApp().request(`${prefix}/tasks/mutations`, {
       method: "POST",

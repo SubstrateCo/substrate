@@ -18,10 +18,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 /** Another access section, such as a project's discussion agents, shown in its own tab. */
 export type ShareAccessTab = { value: string; label: ReactNode; content: ReactNode };
 
-function Count({ value }: { value: number }) {
-  return <span className="text-muted-foreground tabular-nums">{value}</span>;
-}
-
 type Change = { people: AccessPerson[]; level: PermissionLevel | null };
 
 /** Carries the people whose access changed before one change failed. */
@@ -84,7 +80,7 @@ export function ShareAccessSheet({
     setRecipients((current) =>
       current.filter((recipient) => !completed.has(recipient.person?.id ?? "")),
     );
-  const mutation = useMutation<void, ShareAccessError, Change>({
+  const mutation = useMutation<ReadonlySet<string>, ShareAccessError, Change>({
     mutationFn: async (next) => {
       const completed = new Set<string>();
       try {
@@ -92,14 +88,15 @@ export function ShareAccessSheet({
           await onSave(person.entityId, next.level);
           completed.add(person.entityId);
         }
+        return completed;
       } catch (cause) {
         throw new ShareAccessError(completed, cause);
       }
     },
-    onSuccess: (_, next) => {
+    onSuccess: (completed, next) => {
       setStatus(next.level === null ? "Direct access removed." : "Access updated.");
       setChange(null);
-      removeRecipients(new Set(next.people.map((person) => person.entityId)));
+      removeRecipients(completed);
     },
     onError: (error, next) => {
       setChange({
@@ -177,16 +174,14 @@ export function ShareAccessSheet({
     </div>
   );
   let body = peoplePanel;
-  if (loading)
+  if (loading || loadError)
     body = (
       <div className="px-5 py-5">
-        <LoadingState label="Loading access" variant="compact" rows={2} />
-      </div>
-    );
-  else if (loadError)
-    body = (
-      <div className="px-5 py-5">
-        <ErrorState title="Couldn’t load access" variant="compact" onRetry={onRetry} />
+        {loading ? (
+          <LoadingState label="Loading access" variant="compact" rows={2} />
+        ) : (
+          <ErrorState title="Couldn’t load access" variant="compact" onRetry={onRetry} />
+        )}
       </div>
     );
   else if (tabs.length)
@@ -195,7 +190,7 @@ export function ShareAccessSheet({
         <div className="shrink-0 border-b px-5 max-sm:px-4">
           <TabsList variant="line" aria-label="Access sections">
             <TabsTrigger value="people">
-              People <Count value={members.length} />
+              People <span className="text-muted-foreground tabular-nums">{members.length}</span>
             </TabsTrigger>
             {tabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>

@@ -7,6 +7,7 @@ import { entities } from "../../core/entities/schema";
 import { idColumn } from "../../core/ids";
 import { organization } from "../../core/organizations/schema";
 import { searchDocument, trigramKey } from "../../core/search/indexing";
+import { messagingChannels } from "./channels.schema";
 import { messagingSidebarSections } from "./sidebar/sidebar.schema";
 import { sql } from "drizzle-orm";
 import {
@@ -32,6 +33,7 @@ export const messagingConversations = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     kind: text("kind").$type<ConversationKind>().notNull(),
+    channelEntityId: uuid("channel_entity_id"),
     /** The record whose discussion this is. Its readers read the discussion. */
     subjectEntityId: uuid("subject_entity_id"),
     dmKey: text("dm_key"),
@@ -47,6 +49,15 @@ export const messagingConversations = pgTable(
     unique("messaging_conversation_organization_unique").on(table.organizationId, table.id),
     unique("messaging_conversation_subject_unique").on(table.subjectEntityId),
     foreignKey({
+      name: "messaging_conversation_channel_fk",
+      columns: [table.organizationId, table.channelEntityId],
+      foreignColumns: [messagingChannels.organizationId, messagingChannels.entityId],
+    }).onDelete("cascade"),
+    check(
+      "messaging_conversation_channel_check",
+      sql`(${table.channelEntityId} IS NOT NULL) = (${table.kind} = 'channel') AND (${table.channelEntityId} IS NULL OR ${table.channelEntityId} = ${table.id})`,
+    ),
+    foreignKey({
       name: "messaging_conversation_subject_fk",
       columns: [table.organizationId, table.subjectEntityId],
       foreignColumns: [entities.organizationId, entities.entityId],
@@ -59,10 +70,7 @@ export const messagingConversations = pgTable(
       .on(table.dmKey)
       .where(sql`${table.dmKey} IS NOT NULL`),
     check("messaging_visibility_check", sql`${table.kind} = 'channel' OR ${table.private}`),
-    check(
-      "messaging_channel_name_check",
-      sql`${table.kind} <> 'channel' OR length(trim(${table.name})) > 0 AND ${table.name} IS NOT NULL`,
-    ),
+    check("messaging_channel_name_check", sql`${table.kind} <> 'channel' OR ${table.name} IS NULL`),
     index("messaging_conversations_name_trgm_idx").using(
       "gin",
       sql`${trigramKey(table.name)} gin_trgm_ops`,
@@ -140,6 +148,9 @@ export const messagingMessages = pgTable(
     isRoot: boolean("is_root").generatedAlwaysAs(sql`thread_id IS NULL`),
     threadRoot: boolean("thread_root").default(true).notNull(),
     originTurnId: uuid("origin_turn_id"),
+    attentionDueAt: timestamp("attention_due_at", { withTimezone: true }),
+    replyToMessageId: uuid("reply_to_message_id"),
+    needsMention: boolean("needs_mention").notNull().default(false),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     /** A settled root folds in the timeline. Replies keep it settled until someone reopens it. */
@@ -149,6 +160,21 @@ export const messagingMessages = pgTable(
   },
   (table) => [
     unique("messaging_message_conversation_unique").on(table.conversationId, table.id),
+    index("messaging_reply_target_idx")
+      .on(table.replyToMessageId, table.conversationId)
+      .where(sql`${table.replyToMessageId} is not null`),
+    foreignKey({
+      name: "messaging_reply_target_fk",
+      columns: [table.conversationId, table.replyToMessageId],
+      foreignColumns: [table.conversationId, table.id],
+    }).onUpdate("cascade"),
+    check(
+      "messaging_reply_requires_thread",
+      sql`${table.replyToMessageId} is null or ${table.threadId} is not null`,
+    ),
+    index("messaging_attention_due_idx")
+      .on(table.attentionDueAt)
+      .where(sql`${table.attentionDueAt} IS NOT NULL`),
     unique("messaging_message_author_unique").on(
       table.conversationId,
       table.id,

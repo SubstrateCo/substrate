@@ -3,8 +3,6 @@ export function createScreenCaptureIntent<Frame>(now: () => number = Date.now) {
   const live = () => intent !== undefined && now() < intent.expires;
   return {
     begin(frame: Frame) {
-      // The renderer starts one request per frame at a time, so a live intent from the
-      // same frame belongs to an earlier request that never reached the display handler.
       if (live() && intent?.frame !== frame) return false;
       intent = { frame, expires: now() + 5_000, permitted: false };
       return true;

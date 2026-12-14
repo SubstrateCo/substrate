@@ -21,8 +21,10 @@ const windows: Window[] = [];
 class Window extends EventEmitter {
   webContents = new Contents();
   destroyed = false;
-  constructor(_options?: BrowserWindowConstructorOptions) {
+  readonly options: BrowserWindowConstructorOptions;
+  constructor(options: BrowserWindowConstructorOptions = {}) {
     super();
+    this.options = options;
     windows.push(this);
   }
   setMenuBarVisibility() {}
@@ -52,7 +54,7 @@ const workspace = createShellWindow({
   partition: "test",
   preload: "",
   meetingPreload: "",
-  startHidden: false,
+  startHidden: process.argv[2] === "tray",
   errorPageURL: "",
   errorPage: "",
   shouldHide: () => false,
@@ -66,6 +68,21 @@ const meeting = new Window();
 workspace.webContents.emit("did-create-window", meeting);
 
 switch (process.argv[2]) {
+  case "tray": {
+    const options = windows[0]!.options;
+    const meetingOptions = windows[0]!.webContents.openHandler?.({
+      url: `${rendererURL}/meeting?workspaceId=org&conversationId=channel`,
+      frameName: "substrate-meeting",
+    }).overrideBrowserWindowOptions;
+    console.log(
+      JSON.stringify({
+        startupPaint: options.paintWhenInitiallyHidden ?? true,
+        throttleWorkspace: options.webPreferences?.backgroundThrottling ?? true,
+        throttleMeeting: meetingOptions?.webPreferences?.backgroundThrottling ?? true,
+      }),
+    );
+    break;
+  }
   case "refresh":
     workspace.webContents.emit("did-start-navigation", {}, `${rendererURL}/messages`, false, true);
     console.log(

@@ -39,7 +39,6 @@ export function ProjectSharing({
   const button = useRef<HTMLButtonElement>(null);
   const focus = useFocusReturn(button);
   const [open, setOpen] = useState(false);
-  // The same query as the Agents tab, so the tab label can count them.
   const agents = useQuery({
     ...discussionAgentsQueryOptions(organizationId, projectEntityId),
     enabled: open,
@@ -56,7 +55,6 @@ export function ProjectSharing({
       ? [{ entityId: actor.entityId, name: actor.name, image: actor.image, email: actor.email }]
       : [],
   );
-  // A member outside the organization's people still shows by name, without an email.
   for (const member of detail.members)
     if (!people.some((person) => person.entityId === member.actorEntityId))
       people.push({

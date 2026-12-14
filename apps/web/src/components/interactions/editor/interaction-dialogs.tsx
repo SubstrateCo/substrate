@@ -33,74 +33,28 @@ export type InteractionChange = {
   participants?: ParticipantChoice[];
 };
 
-export function NewInteraction({
-  contact,
-  onClose,
-}: {
-  /** The contact the interaction starts with, such as the one whose page is open. */
-  contact?: ParticipantChoice;
-  onClose: () => void;
-}) {
-  const { organizationId } = useWorkspaceScope();
-  const mutation = useInteractionMutation(organizationId);
-  const form = useInteractionForm({
-    defaultValues: { participants: contact ? [contact] : [] },
-    onSubmit: (values) => {
-      if (!mutation.isPending)
-        mutation.mutate(
-          { action: "createInteraction", organizationId, ...toInteractionInput(values) },
-          { onSuccess: onClose },
-        );
-    },
-  });
-  return (
-    <form.Subscribe selector={(state) => state.values.participants.length > 0}>
-      {(canSubmit) => (
-        <FormDialog
-          title="New interaction"
-          description="Record a past customer touch with one or more contacts. Everyone in the workspace can read this summary."
-          saveLabel="Create interaction"
-          disabled={!canSubmit}
-          pending={mutation.isPending}
-          error={mutation.error}
-          errorDescription="Couldn’t save this interaction. Check the fields and try again."
-          onClose={onClose}
-          onSubmit={() => form.handleSubmit()}
-        >
-          <InteractionFormFields
-            form={form}
-            participants
-            times
-            endedDescription="Used for recorded meeting and call duration."
-          />
-        </FormDialog>
-      )}
-    </form.Subscribe>
-  );
-}
-
-export function InteractionChangeDialog({
-  change,
-  onClose,
-  onDone = onClose,
-  onRestoreFocus,
-}: {
+type ChangeProps = {
   change: InteractionChange;
   onClose: () => void;
   onDone?: () => void;
   onRestoreFocus?: () => void;
-}) {
+};
+
+export function NewInteraction(props: { contact?: ParticipantChoice; onClose: () => void }) {
+  return <InteractionEditor {...props} />;
+}
+
+export function InteractionChangeDialog(props: ChangeProps) {
+  return props.change.action === "edit" ? (
+    <InteractionEditor {...props} />
+  ) : (
+    <DeleteInteraction {...props} />
+  );
+}
+
+function DeleteInteraction({ change, onClose, onDone = onClose, onRestoreFocus }: ChangeProps) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useInteractionMutation(organizationId);
-  if (change.action === "edit")
-    return (
-      <InteractionEditDialog
-        change={change}
-        onClose={onClose}
-        onDone={onDone}
-        onRestoreFocus={onRestoreFocus}
-      />
-    );
   return (
     <ConfirmDialog
       onRestoreFocus={onRestoreFocus}
@@ -122,33 +76,38 @@ export function InteractionChangeDialog({
   );
 }
 
-function InteractionEditDialog({
+function InteractionEditor({
+  contact,
   change,
   onClose,
-  onDone,
+  onDone = onClose,
   onRestoreFocus,
-}: {
-  change: InteractionChange;
-  onClose: () => void;
-  onDone: () => void;
-  onRestoreFocus?: () => void;
-}) {
+}: Omit<ChangeProps, "change"> & { change?: InteractionChange; contact?: ParticipantChoice }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useInteractionMutation(organizationId);
-  const manual = change.origin === "manual" && change.kind !== undefined && !!change.occurredAt;
-  const editsParticipants = manual && !!change.participants;
+  const manual =
+    !change || (change.origin === "manual" && change.kind !== undefined && !!change.occurredAt);
+  const editsParticipants = manual && (!change || !!change.participants);
   const form = useInteractionForm({
     defaultValues: {
-      participants: change.participants ?? [],
-      kind: change.kind ?? "call",
-      occurredAt: localDateTime(change.occurredAt),
-      endedAt: localDateTime(change.endedAt),
-      summary: change.summary,
+      participants: change?.participants ?? (contact ? [contact] : []),
+      kind: change?.kind ?? "call",
+      occurredAt: localDateTime(change?.occurredAt),
+      endedAt: localDateTime(change?.endedAt),
+      summary: change?.summary ?? "",
     },
     rules: { participants: editsParticipants, times: manual },
     onSubmit: (values) => {
       if (mutation.isPending) return;
-      const { participants, summary, ...times } = toInteractionInput(values);
+      const input = toInteractionInput(values);
+      if (!change) {
+        mutation.mutate(
+          { action: "createInteraction", organizationId, ...input },
+          { onSuccess: onDone },
+        );
+        return;
+      }
+      const { participants, summary, ...times } = input;
       mutation.mutate(
         {
           action: "updateInteraction",
@@ -166,18 +125,31 @@ function InteractionEditDialog({
     <form.Subscribe selector={(state) => state.values.participants.length > 0}>
       {(hasParticipants) => (
         <FormDialog
-          title="Edit interaction"
-          description="The summary remains visible to everyone in the workspace."
-          saveLabel="Save"
+          title={change ? "Edit interaction" : "New interaction"}
+          description={
+            change
+              ? "The summary remains visible to everyone in the workspace."
+              : "Record a past customer touch with one or more contacts. Everyone in the workspace can read this summary."
+          }
+          saveLabel={change ? "Save" : "Create interaction"}
           disabled={editsParticipants && !hasParticipants}
           pending={mutation.isPending}
           error={mutation.error}
-          errorDescription="Couldn’t update this interaction. Check the times and try again."
+          errorDescription={
+            change
+              ? "Couldn’t update this interaction. Check the times and try again."
+              : "Couldn’t save this interaction. Check the fields and try again."
+          }
           onClose={onClose}
           onRestoreFocus={onRestoreFocus}
           onSubmit={() => form.handleSubmit()}
         >
-          <InteractionFormFields form={form} participants={editsParticipants} times={manual} />
+          <InteractionFormFields
+            form={form}
+            participants={editsParticipants}
+            times={manual}
+            endedDescription={change ? undefined : "Used for recorded meeting and call duration."}
+          />
         </FormDialog>
       )}
     </form.Subscribe>

@@ -1,3 +1,4 @@
+import { numberFilterOperators } from "../filters.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
@@ -11,6 +12,7 @@ const calendarEntityIds = z
 export const interactionKinds = ["email", "meeting", "call", "message", "note", "other"] as const;
 /** How the interaction was recorded. The database enum and every origin list derive from this. */
 export const interactionOrigins = ["manual", "message_publication", "calendar_event"] as const;
+export const interactionDayRanges = ["7", "30", "all"] as const;
 /** How a contact took part: a meeting's organizer, or anyone else. */
 export const interactionParticipantRoles = ["participant", "organizer"] as const;
 export type InteractionKind = (typeof interactionKinds)[number];
@@ -100,7 +102,15 @@ export const interactionTimeline = interactionPeriod
     "Both cursor fields are required.",
   );
 export type InteractionPeriod = z.output<typeof interactionPeriod>;
+export type InteractionCalendarFilter = Pick<
+  InteractionPeriod,
+  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
+>;
 export type InteractionTimeline = z.output<typeof interactionTimeline>;
+export type InteractionTimelineCursor = Pick<
+  InteractionTimeline,
+  "beforeOccurredAt" | "beforeEntityId"
+>;
 export const interactionProfile = interactionRecord.extend({ type: z.enum(["person", "company"]) });
 export type InteractionProfileType = z.output<typeof interactionProfile>["type"];
 export const interactionDirectory = interactionPeriod
@@ -108,7 +118,7 @@ export const interactionDirectory = interactionPeriod
     type: z.enum(["people", "companies"]),
     search: z.string().trim().max(200).optional(),
     repeat: z.literal("true").optional(),
-    countOperator: z.enum(["less than", "equal to", "greater than", "between"]).optional(),
+    countOperator: z.enum(numberFilterOperators).optional(),
     count: z.coerce.number().int().min(0).max(1_000_000).optional(),
     countUntil: z.coerce.number().int().min(0).max(1_000_000).optional(),
     allTime: z.literal("true").optional(),

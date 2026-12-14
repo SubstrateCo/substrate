@@ -1,16 +1,20 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
-import { requireUnarchived as requireUnarchivedRecord } from "../../core/entities/archive";
+import {
+  requireOpenRecord,
+  requireUnarchived as requireUnarchivedRecord,
+} from "../../core/entities/archive";
 import { displayTitleOf } from "../../core/entities/header";
 import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../projects/archive";
 import { archivedTaskMessage } from "../tasks/access";
 import { tasks } from "../tasks/tasks.schema";
-import { crmContextTargets, isCrmContextType } from "./crm/targets";
 import { and, eq } from "drizzle-orm";
 
-type Minimum = "view" | "edit" | "owner";
+type Minimum = Exclude<PermissionLevel, "comment">;
 
 export async function requireWork<Level extends Minimum = "view">(
   context: RepositoryContext,
@@ -71,38 +75,13 @@ export async function requireContextTarget<Level extends Minimum = "view">(
   const { entity, level } = access;
   if (entity.entityType === "task" || entity.entityType === "project")
     return requireWork(context, entityId, minimum, access);
-  const type = entity.entityType;
-  if (type === "table" || type === "table_row") {
-    return {
-      entityId,
-      entityType: type,
-      title: displayTitleOf(entity),
-      projectEntityId: null,
-      contactEntityId: null,
-      status: null,
-      statusName: null,
-      level,
-      updatedAt: entity.updatedAt,
-      accessEntityId: entity.accessEntityId,
-    };
-  }
-  if (!isCrmContextType(type)) throw new AccessDeniedError();
-  const { table, active } = crmContextTargets[type];
-  const [record] = await context.db
-    .select({ entityId: table.entityId })
-    .from(table)
-    .where(
-      and(
-        eq(table.organizationId, context.scope.organizationId),
-        eq(table.entityId, entityId),
-        minimum === "view" ? undefined : active,
-      ),
-    );
-  if (!record) throw new AccessDeniedError();
+  const type = contextEntityTypes.find((type) => type === entity.entityType);
+  if (!type) throw new AccessDeniedError();
+  if (minimum !== "view") await requireOpenRecord(context, entityId);
   return {
     entityId,
     entityType: type,
-    title: entity.title,
+    title: displayTitleOf(entity),
     projectEntityId: null,
     // An interaction can be with several contacts, so no one contact holds it.
     contactEntityId: null,

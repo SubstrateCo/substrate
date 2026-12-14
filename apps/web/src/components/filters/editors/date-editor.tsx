@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { fieldOperators } from "../filter-value";
-import type { DateFilterField, FilterClause } from "../types";
+import type { DateFilterField, FilterEditorProps } from "../types";
 import { Calendar } from "@/components/ui/calendar";
 import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
@@ -10,12 +10,7 @@ export function DateEditor({
   clause,
   onChange,
   onDone,
-}: {
-  field: DateFilterField;
-  clause: FilterClause | undefined;
-  onChange: (clause: FilterClause | undefined) => void;
-  onDone: () => void;
-}) {
+}: FilterEditorProps<DateFilterField>) {
   const [today] = useState(() => new Date());
   const day = clause?.values[0];
   const selected = day ? parseDateOnly(day) : undefined;

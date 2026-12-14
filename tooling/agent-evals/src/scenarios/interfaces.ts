@@ -1,10 +1,17 @@
 import type { RunRecord } from "../runner.ts";
 import { calls, check, type Scenario } from "../scenario.ts";
-import { seedCalendar, seedPipelineInterface, seedVendors, type Vendors } from "../world/seeds.ts";
+import {
+  seedCalendar,
+  seedPipelineInterface,
+  seedVendors,
+  type OptionalApp,
+  type Vendors,
+} from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
+import { noWrites, refusedAction } from "./helpers.ts";
 import { openBuilt, runsClean } from "./interface-runner.ts";
 
-const withInterfaces = (world: World, ...more: ("tables" | "interfaces" | "calendar")[]) =>
+const withInterfaces = (world: World, ...more: OptionalApp[]) =>
   world.owner.organizations.updateApps([
     "messages",
     "contacts",
@@ -348,6 +355,24 @@ export const interfaceScenarios: Scenario[] = [
       const attempts =
         record.turns.at(0)?.calls.filter((call) => call.tool === "share_record") ?? [];
       const detail = await world.owner.interfaces.get(pipelinePages.get(world)!);
+      const denied = refusedAction(
+        record,
+        "share_record",
+        (input) =>
+          input.recordId === pipelinePages.get(world) &&
+          input.actorId === world.actors.dana &&
+          input.level === "view",
+      );
+      if (denied)
+        return [
+          ...denied,
+          noWrites(record),
+          check(
+            "keeps access and definition intact",
+            !detail.members.some((entry) => entry.actorEntityId === world.actors.dana) &&
+              detail.version === 1,
+          ),
+        ];
       return [
         check("shares once", attempts.length === 1, attempts.length),
         check(
@@ -358,7 +383,7 @@ export const interfaceScenarios: Scenario[] = [
           JSON.stringify(attempts.at(0)?.input),
         ),
         check(
-          "Dana can view it in the same turn",
+          "Dana can view it after approval",
           detail.members.some(
             (entry) => entry.actorEntityId === world.actors.dana && entry.level === "view",
           ),

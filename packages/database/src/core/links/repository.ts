@@ -1,6 +1,7 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { requireUnarchived, requireUnarchivedId } from "../entities/archive";
 import { pageSize, type EntityAccess, type RepositoryContext } from "../repository-context";
 import { entityLinks } from "./schema";
 import { and, asc, eq, or, sql, type SQLWrapper } from "drizzle-orm";
@@ -61,6 +62,13 @@ type RelatedInput = { entityId: string; otherEntityId: string };
 async function linkEnds(ctx: RepositoryContext, input: RelatedInput) {
   const ends = await ctx.requireAccessAll([input.entityId, input.otherEntityId], "view");
   if (ends[0]!.level !== "edit" && ends[0]!.level !== "owner") throw new AccessDeniedError();
+  for (const { entity } of ends) requireUnarchived(entity);
+  const containers = new Set(
+    ends.flatMap(({ entity }) =>
+      entity.accessEntityId === entity.entityId ? [] : [entity.accessEntityId],
+    ),
+  );
+  for (const containerId of containers) await requireUnarchivedId(ctx, containerId);
   return ends;
 }
 

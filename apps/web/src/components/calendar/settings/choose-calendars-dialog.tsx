@@ -1,5 +1,3 @@
-import type { ProviderCalendarOption } from "@substrate/contracts/calendar";
-
 import { useQuery } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
@@ -9,33 +7,15 @@ import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
+import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import type { useConnectCalendars } from "@/queries/calendar/mutations";
 import { providerCalendarsOptions } from "@/queries/calendar/options";
 import { CalendarDays, RotateCcw, TriangleAlert } from "lucide-react";
-
-const initialSelection = (options: readonly ProviderCalendarOption[]) =>
-  new Set(
-    options.flatMap((option) =>
-      option.isPrimary && !option.connectedEntityId ? [option.providerCalendarId] : [],
-    ),
-  );
 
 export function ChooseCalendars({
   organizationId,
@@ -65,16 +45,20 @@ export function ChooseCalendars({
   const pending = mutation.isPending;
   const error = reconnectError ?? mutation.error;
   const [chosen, setChosen] = useState<Set<string> | null>(null);
-  const selected = chosen ?? (options ? initialSelection(options) : new Set<string>());
+  const available = options?.filter((option) => !option.connectedEntityId) ?? [];
+  const selected =
+    chosen ??
+    new Set(
+      available.filter((option) => option.isPrimary).map((option) => option.providerCalendarId),
+    );
   const toggle = (calendarId: string, checked: boolean) => {
     const next = new Set(selected);
     if (checked) next.add(calendarId);
     else next.delete(calendarId);
     setChosen(next);
   };
-  const available = options?.filter((option) => !option.connectedEntityId) ?? [];
   const count = selected.size;
-  const modal = modalDialogProps({ pending, onClose });
+  const disabled = accessRequired || count === 0 || available.length === 0;
   let list;
   if (loadError)
     list = (
@@ -127,60 +111,47 @@ export function ChooseCalendars({
       </div>
     );
   return (
-    <Dialog {...modal.root}>
-      <DialogContent {...modal.content}>
-        <DialogHeader>
-          <DialogTitle>Add calendars</DialogTitle>
-          <DialogDescription className="wrap-anywhere">
-            {`Choose calendars from ${accountName} to sync with this organization.`}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {!(accessRequired && loadError) && list}
-          {/* Below the list: a failed connect can report this, and it must not push the list. */}
-          {accessRequired ? (
-            <InlineNotice
-              icon={TriangleAlert}
-              tone="warning"
-              action={
-                <PendingButton
-                  variant="outline"
-                  size="sm"
-                  pending={reconnecting}
-                  onClick={onReconnect}
-                >
-                  <RotateCcw aria-hidden />
-                  Reconnect with calendar access
-                </PendingButton>
-              }
+    <FormDialog
+      title="Add calendars"
+      description={
+        <span className="wrap-anywhere">{`Choose calendars from ${accountName} to sync with this organization.`}</span>
+      }
+      saveLabel={count > 1 ? `Connect ${count} calendars` : "Connect calendar"}
+      pending={pending}
+      disabled={disabled}
+      error={accessRequired ? null : error}
+      errorDescription="Couldn’t connect these calendars. Try again."
+      onClose={onClose}
+      onSubmit={() => {
+        if (disabled) return;
+        mutation.mutate(
+          { credentialAccountId, providerCalendarIds: [...selected] },
+          { onSuccess: onClose },
+        );
+      }}
+    >
+      {!(accessRequired && loadError) && list}
+      {/* Below the list: a failed connect can report this, and it must not push the list. */}
+      {accessRequired && (
+        <InlineNotice
+          icon={TriangleAlert}
+          tone="warning"
+          action={
+            <PendingButton
+              type="button"
+              variant="outline"
+              size="sm"
+              pending={reconnecting}
+              onClick={onReconnect}
             >
-              Substrate can’t read this account’s calendars. Reconnect to grant calendar access.
-            </InlineNotice>
-          ) : (
-            <FormMessage
-              error={error}
-              errorDescription="Couldn’t connect these calendars. Try again."
-            />
-          )}
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          <PendingButton
-            pending={pending}
-            disabled={accessRequired || count === 0 || available.length === 0}
-            onClick={() =>
-              mutation.mutate(
-                { credentialAccountId, providerCalendarIds: [...selected] },
-                { onSuccess: onClose },
-              )
-            }
-          >
-            {count > 1 ? `Connect ${count} calendars` : "Connect calendar"}
-          </PendingButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              <RotateCcw aria-hidden />
+              Reconnect with calendar access
+            </PendingButton>
+          }
+        >
+          Substrate can’t read this account’s calendars. Reconnect to grant calendar access.
+        </InlineNotice>
+      )}
+    </FormDialog>
   );
 }

@@ -3,6 +3,7 @@ import type {
   AgentRequestResponse,
   ApprovalOption,
   NativeRequestPayload,
+  NativeRequestKind,
 } from "@substrate/contracts/harness-runtime";
 
 import { runtimeLimits } from "../../limits.ts";
@@ -139,7 +140,7 @@ function permissionOptions(data: AcpRequestData) {
   const allow = pick("allow_once", "allow_");
   const reject = pick("reject_once", "reject_");
   return options.slice(0, approvalOptionLimit).map(({ id, label }) => {
-    let style: "approve" | "deny" | "neutral" = "neutral";
+    let style: ApprovalOption["style"] = "neutral";
     if (id === allow?.id) style = "approve";
     else if (id === reject?.id) style = "deny";
     return { id, label, style };
@@ -264,7 +265,7 @@ const yesNo = [
 
 /** Converts an ACP request into the shared request shape, or null when it cannot be shown. */
 export function normalizeAcpRequest(
-  kind: "permission" | "input",
+  kind: NativeRequestKind,
   data: AcpRequestData,
 ): NativeRequestPayload | null {
   if (kind === "permission") {
@@ -347,7 +348,7 @@ function fieldValue(field: FormField, values: string[]): ElicitationValue | unde
  * with a companion goes to the companion field and counts as an answer.
  */
 export function acpRequestResponse(
-  kind: "permission" | "input",
+  kind: NativeRequestKind,
   data: AcpRequestData,
   response: AgentRequestResponse,
 ): AcpResponse {

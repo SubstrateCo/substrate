@@ -24,18 +24,10 @@ import {
   projectsQueryOptions,
   projectQueryOptions,
   taskLocationQueryOptions,
+  taskNeedsLocation,
 } from "@/queries/tasks/options";
 import { cn } from "cn";
 import { ArrowRight, FolderKanban, Plus, Unlink } from "lucide-react";
-
-// oxlint-disable-next-line react/only-export-components -- Keep the workspace query policy beside its consumer and unit test.
-export function taskNeedsLocation(
-  taskId: string | undefined,
-  projectId: string | undefined,
-  tasks: readonly { entityId: string }[] | undefined,
-) {
-  return !!taskId && (!projectId || !tasks?.some((task) => task.entityId === taskId));
-}
 
 export function TasksWorkspace({
   projectId,
@@ -51,7 +43,6 @@ export function TasksWorkspace({
   const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
   const projects = useQuery(projectsQueryOptions(organizationId));
   const navigate = useNavigate({ from: "/tasks/" });
-  // Observe the pane's existing project without starting another project read.
   const project = useQuery({
     ...projectQueryOptions(organizationId, projectId),
     enabled: false,
@@ -84,7 +75,6 @@ export function TasksWorkspace({
     setLastSelection({ organizationId, projectId: selectedProjectId });
   const defaultSelection = !projectId && !taskId && projects.isSuccess;
   useRestoreSelection("/tasks", defaultSelection ? selectedProjectId : undefined);
-  // Only an active project the person can see is reopened, so only that kind is remembered.
   const visibleProject = projectId && projectIds.includes(projectId) ? projectId : undefined;
   useEffect(() => {
     if (visibleProject) preferences.lastProject({ userId, organizationId }).write(visibleProject);

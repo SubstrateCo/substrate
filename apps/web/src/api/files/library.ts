@@ -34,6 +34,8 @@ export const fileDownloadUrl = (organizationId: string, recordId: string) =>
   library.download.$path({ query: { organizationId, recordId } });
 export const fileImageUrl = (organizationId: string, recordId: string) =>
   library.image.$path({ query: { organizationId, recordId } });
+export const filePlaybackUrl = (organizationId: string, recordId: string) =>
+  library.playback.$path({ query: { organizationId, recordId } });
 export const createFileFolder = (organizationId: string, input: z.output<typeof createFolder>) =>
   readResult(library.folders.$post({ json: { organizationId, ...input } }));
 export const saveLibraryFile = (organizationId: string, input: z.output<typeof saveFile>) =>

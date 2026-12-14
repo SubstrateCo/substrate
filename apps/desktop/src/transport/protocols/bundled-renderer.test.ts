@@ -1,8 +1,9 @@
 import { apiProtocol, compatibilityFailure } from "@substrate/contracts/compatibility";
 
 import { bundledApplicationURL } from "../../shell/navigation.ts";
-import { assetPath, backendURL, bundledRenderer, proxyURL } from "./bundled-renderer.ts";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { backendURL, bundledRenderer, proxyURL } from "./bundled-renderer.ts";
+import { afterAll, beforeAll, describe, expect, test, vi } from "bun:test";
+import * as fs from "node:fs/promises";
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,6 +90,27 @@ describe("bundled assets and responses", () => {
     });
   }
 
+  test("a renderer resolves its bundle root once across parallel asset loads and a revisit", async () => {
+    const paths = vi.spyOn(fs, "realpath");
+    try {
+      const serve = handler();
+      const load = async (path: string) =>
+        (await serve(new Request(`${bundledApplicationURL}/${path}`))).text();
+      expect(await Promise.all(["app.js", "index.html", "overlay.html"].map(load))).toEqual([
+        "console.log('workspace')",
+        "<h1>Workspace</h1>",
+        "<h1>Overlay</h1>",
+      ]);
+      expect(await load("")).toBe("<h1>Workspace</h1>");
+      expect(await load("app.js")).toBe("console.log('workspace')");
+      expect(await load("linked/private.txt")).toBe("Not found");
+      const root = join(directory, "dist");
+      expect(paths.mock.calls.filter(([path]) => path === root)).toHaveLength(1);
+    } finally {
+      paths.mockRestore();
+    }
+  });
+
   test("serves workspace history routes but not missing assets or local file traversal", async () => {
     const serve = handler();
     const page = await serve(new Request(`${bundledApplicationURL}/projects/project-1`));
@@ -109,9 +131,7 @@ describe("bundled assets and responses", () => {
       "/%00",
       "/%ZZ",
     ]) {
-      expect(
-        await assetPath(join(directory, "dist"), new URL(`${bundledApplicationURL}${path}`)),
-      ).toBeNull();
+      expect((await serve(new Request(`${bundledApplicationURL}${path}`))).status).toBe(404);
     }
   });
 
@@ -147,6 +167,7 @@ describe("bundled assets and responses", () => {
     expect(csp).toContain("frame-src 'none';");
     expect(csp).toContain("img-src 'self' data: blob: https://storage.example.test;");
     expect(csp).toContain("connect-src 'self' https://storage.example.test;");
+    expect(csp).toContain("media-src 'self' blob:;");
     expect(csp).not.toContain("https:*");
     expect(csp).not.toContain("script-src blob:");
     expect((await serve(new Request("https://storage.example.test/image"))).status).toBe(403);
@@ -213,6 +234,32 @@ describe("bundled assets and responses", () => {
     expect((await failing(new Request(`${bundledApplicationURL}/api/auth/session`))).status).toBe(
       502,
     );
+  });
+
+  test("media seeks keep their range and identity response length through the desktop proxy", async () => {
+    const ranges: (string | null)[] = [];
+    const serve = handler(async (_, init) => {
+      ranges.push(new Headers(init.headers).get("range"));
+      return new Response("345", {
+        status: 206,
+        headers: {
+          "content-type": "video/mp4",
+          "content-range": "bytes 3-5/10",
+          "content-length": "3",
+          "accept-ranges": "bytes",
+        },
+      });
+    });
+    const response = await serve(
+      new Request(`${bundledApplicationURL}/api/v1/file-library/playback`, {
+        headers: { Range: "bytes=3-5" },
+      }),
+    );
+    expect(ranges).toEqual(["bytes=3-5"]);
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe("bytes 3-5/10");
+    expect(response.headers.get("content-length")).toBe("3");
+    expect(await response.text()).toBe("345");
   });
 
   test("supplies the isolated renderer origin when protocol interception precedes Chromium's Origin header", async () => {

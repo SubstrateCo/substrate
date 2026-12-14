@@ -1,6 +1,6 @@
 import type { PictureKind } from "@substrate/contracts/files/pictures";
 
-import type { CropArea } from "./crop-image";
+import type { CropArea, CropMode } from "./crop-image";
 import { Image } from "@/components/ui/image";
 import "react-easy-crop/react-easy-crop.css";
 import Cropper from "react-easy-crop";
@@ -11,7 +11,7 @@ export interface ImageCropperProps {
   crop: { x: number; y: number };
   zoom: number;
   rotation: number;
-  mode: "fit" | "fill";
+  mode: CropMode;
   onCropChange: (crop: { x: number; y: number }) => void;
   onZoomChange: (zoom: number) => void;
   onCropComplete: (area: CropArea) => void;

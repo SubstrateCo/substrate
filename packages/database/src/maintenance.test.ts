@@ -1,4 +1,5 @@
 import { session } from "./core/authentication/schema";
+import { deleteExpiredSessions } from "./core/authentication/session-retention";
 import { rootEntityValues } from "./core/entities/identity";
 import { firstIdAt } from "./core/ids";
 import { pruneRecords } from "./maintenance";
@@ -15,6 +16,7 @@ import {
 import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work/agent-work";
 import { dmTurn } from "./testing/agent-work/turns";
 import { setupDatabase } from "./testing/database/database";
+import { backendOf, untilBlockedBy } from "./testing/locks";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -194,4 +196,52 @@ test("OAuth tokens and assertions expired over a day ago are deleted with their 
   expect(await f.db.select({ id: oauthClientAssertion.id }).from(oauthClientAssertion)).toEqual([
     { id: "pending" },
   ]);
+});
+
+test("a session renewed while pruning waits survives with its push subscription", async () => {
+  const expiredBefore = daysAgo(1);
+  const renewedUntil = new Date(Date.now() + 24 * 60 * 60_000);
+  const id = "renewed-during-pruning";
+  await f.db.insert(session).values({
+    id,
+    userId: "alice",
+    token: `token-${id}`,
+    expiresAt: new Date(0),
+  });
+  const [subscription] = await f.db
+    .insert(pushSubscriptions)
+    .values({
+      userId: "alice",
+      sessionId: id,
+      endpoint: "https://push.example.test/renewed",
+      p256dh: "key",
+      auth: "auth",
+    })
+    .returning();
+  if (!subscription) throw new Error("Push subscription was not created");
+  const held = Promise.withResolvers<number>();
+  const release = Promise.withResolvers<void>();
+  const renewing = f.db.transaction(async (tx) => {
+    await tx.update(session).set({ expiresAt: renewedUntil }).where(eq(session.id, id));
+    held.resolve(await backendOf(tx));
+    await release.promise;
+  });
+  const holder = await held.promise;
+  let settled = false;
+  const pruning = deleteExpiredSessions(f.db, expiredBefore, 10).then((count) => {
+    settled = true;
+    return count;
+  });
+  try {
+    await untilBlockedBy(holder, pruning);
+    expect(settled).toBe(false);
+  } finally {
+    release.resolve();
+    await renewing;
+  }
+  expect(await pruning).toBe(0);
+  expect(await f.db.select({ id: session.id, expiresAt: session.expiresAt }).from(session)).toEqual(
+    [{ id, expiresAt: renewedUntil }],
+  );
+  expect(await f.db.select().from(pushSubscriptions)).toEqual([subscription]);
 });

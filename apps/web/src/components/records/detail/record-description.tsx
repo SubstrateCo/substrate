@@ -24,10 +24,7 @@ export function RecordDescription({
     return (
       <div className={cn(actionRow, "relative min-w-0 wrap-anywhere any-pointer-coarse:pr-8")}>
         <MessageMarkdown body={description} />
-        <RowActions
-          label="Description actions"
-          className="absolute top-0 right-0 rounded-md bg-background"
-        >
+        <RowActions floating label="Description actions" className="absolute top-0 right-0">
           <CopyButton
             size="icon-sm"
             grouped

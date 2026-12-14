@@ -1,5 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
+import type { ActorType } from "@substrate/contracts/records";
 
 import { providerKindLabel } from "@/lib/external-assistants/providers";
 
@@ -14,7 +15,7 @@ export type ActorIdentity =
     };
 
 export type TypedActor = {
-  type?: "human" | "agent";
+  type?: ActorType;
   name: string;
   image?: string | null;
   avatar?: AgentAvatarCode | null;

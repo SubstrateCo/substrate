@@ -1,8 +1,10 @@
 import type {
   MeetingDirection,
+  MeetingDurationMinutes,
   MeetingSnapshot,
   MeetingTrackKind,
   meetingHeartbeatInput,
+  meetingExtendInput,
   meetingParticipantInput,
   meetingPublishInput,
   meetingSubscribeInput,
@@ -15,7 +17,8 @@ import { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { threadRoot } from "../messaging/access";
+import { guardConversationWrite, threadRoot } from "../messaging/access";
+import { channelArchivedAt, requireActiveChannel } from "../messaging/channel-record";
 import { trackMessages } from "../messaging/messages/analytics";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
@@ -28,7 +31,6 @@ import {
   type MeetingSession,
 } from "./access";
 import { demanded, receives } from "./demand";
-import { hintCallPresence, hintEndpointPresence } from "./presence";
 import {
   hasAnyPendingMeetingRings,
   reconcileMeetingRings,
@@ -42,6 +44,7 @@ import {
   meetingEndpoints,
   meetingTracks,
 } from "./schema";
+import { conversationCallSummaries } from "./summaries";
 import { meetingUsageSessions } from "./usage.schema";
 import {
   and,
@@ -88,7 +91,6 @@ function connectionIn(
 }
 
 export async function claimCall(db: DatabaseExecutor, call: Call) {
-  // Queue call writers before they read policy or dependent state.
   const [claimed] = await db
     .update(meetingCalls)
     .set({ version: sql`${meetingCalls.version} + 1` })
@@ -111,6 +113,10 @@ async function claimConnectionCall(db: DatabaseExecutor, connectionId: string) {
 /** A column value as `json_agg` returns it: the meeting tables hold no JSON columns. */
 type JsonColumnValue = string | number | boolean | null;
 type JsonRow = Partial<Record<string, JsonColumnValue>>;
+type CallMediaState = Pick<
+  Awaited<ReturnType<typeof callState>>,
+  "endpoints" | "tracks" | "demands"
+>;
 
 /** Rows that `json_agg` returned, mapped back through the table's columns as a select maps them. */
 function fromJson<T extends Table>(table: T, rows: JsonRow[] | null): T["$inferSelect"][] {
@@ -158,8 +164,6 @@ export async function callState(db: DatabaseExecutor, call: Call, closedTracks =
 
 async function closeTracks(db: DatabaseExecutor, ids: string[]) {
   if (!ids.length) return;
-  // Call writers are serialized before reading or changing tracks, including provider cleanup.
-  // Closing a source also removes every subscription, even if a receiver keeps asking for it.
   for (const state of ["active", "pending"] as const) {
     const closed = await db
       .update(meetingTracks)
@@ -180,8 +184,8 @@ async function closeTracks(db: DatabaseExecutor, ids: string[]) {
 }
 
 /**
- * A change of the call itself. `inCall` marks a change that only the call's participants see: who
- * is in it, their tracks or what they receive. A call that starts or ends has no scope.
+ * A change of the call itself. `inCall` marks participant-only changes to tracks or receive state.
+ * Roster changes, starts and ends have no scope.
  */
 function hintCall(
   db: DatabaseExecutor,
@@ -246,12 +250,10 @@ async function retireEndpoint(
     )
     .returning();
   if (updated || demands.length) {
-    if (call) hintCall(db, call);
+    if (call) hintCall(db, call, !updated);
     else await hintEndpoint(db, endpoint.id);
   }
   if (updated && call) hintCallMessage(db, call);
-  // Only the end of a live endpoint changes whether its person is in a call, not a later removal.
-  if (updated && !endpoint.endedAt) await hintEndpointPresence(db, endpoint);
   const tracks = await db
     .select()
     .from(meetingTracks)
@@ -317,14 +319,12 @@ export async function reconcileCall(
   db: DatabaseExecutor,
   call: Call,
   preloadedMembers?: Awaited<ReturnType<typeof meetingMembers>>,
-  preloadedState?: Pick<Awaited<ReturnType<typeof callState>>, "endpoints" | "tracks" | "demands">,
+  preloadedState?: CallMediaState,
   options?: { reconcileRings?: boolean; closedTracks?: boolean },
 ) {
   const members =
     preloadedMembers ??
     (call.conversationId ? await meetingMembers(db, call.conversationId, { callId: call.id }) : []);
-  // Endpoint, track and demand writers hold the call claim. Connection leases can
-  // change without it, so read those again even when reusing the claimed state.
   let { endpoints, tracks, demands, connections } = preloadedState
     ? {
         ...preloadedState,
@@ -393,14 +393,15 @@ export async function reconcileCall(
   }
   await closeTracks(db, closing);
   let ended = false;
+  const timedOut = call.endsAt !== null && call.endsAt.getTime() <= Date.now();
   if (
     !call.endedAt &&
-    (!live.length || !members.some((m) => m.actorId === call.hostActorEntityId))
+    (timedOut || !live.length || !members.some((m) => m.actorId === call.hostActorEntityId))
   ) {
-    await db.update(meetingCalls).set({ endedAt: new Date() }).where(eq(meetingCalls.id, call.id));
+    const endedAt = timedOut ? call.endsAt! : new Date();
+    await db.update(meetingCalls).set({ endedAt }).where(eq(meetingCalls.id, call.id));
     hintCall(db, call, false);
-    // Set first, so the endpoints it retires hint the ended call without a scope.
-    call.endedAt = new Date();
+    call.endedAt = endedAt;
     for (const endpoint of live) await retireEndpoint(db, endpoint, false, call);
     hintCallMessage(db, call);
     ended = true;
@@ -432,7 +433,7 @@ async function snapshotOf(
   preloaded?: {
     call: Call;
     members: Awaited<ReturnType<typeof meetingMembers>>;
-  } & Pick<Awaited<ReturnType<typeof callState>>, "endpoints" | "tracks" | "demands"> &
+  } & CallMediaState &
     Partial<Pick<Awaited<ReturnType<typeof callState>>, "connections">>,
   threadId?: string,
   suppliedMembers?: Awaited<ReturnType<typeof meetingMembers>>,
@@ -486,8 +487,6 @@ async function snapshotOf(
       tracks.filter((track) => track.providerTrackName).map((track) => track.connectionId),
     ),
   ];
-  // Claimed state holds every connection of the call. A track turns active only after its
-  // connection has its provider session, so that state already shows the session.
   const mediaConnections =
     preloaded?.connections ??
     (connectionIds.length
@@ -505,7 +504,7 @@ async function snapshotOf(
       scopeThreadId: call.scopeThreadId ?? undefined,
       hostActorId: call.hostActorEntityId,
       startedAt: call.startedAt.toISOString(),
-      // Read before the state below: an unclaimed snapshot may be newer than this, never older.
+      endsAt: call.endsAt?.toISOString(),
       revision: call.version,
       participants: live.map((e) => ({
         id: e.id,
@@ -583,7 +582,7 @@ function meetingRepository(
   ) {
     const resolved = await resolveWorkspace(tx);
     const [channel] = await tx
-      .select()
+      .select({ ...getTableColumns(messagingConversations), archivedAt: channelArchivedAt() })
       .from(messagingConversations)
       .where(eq(messagingConversations.id, conversationId));
     const members = await meetingMembers(
@@ -670,8 +669,6 @@ function meetingRepository(
     participantId: string,
   ) {
     const endpoint = endpointIn(endpoints, actorId, participantId);
-    // Admitted media control is presence too. Never renew an endpoint that already expired:
-    // withCall reconciles expiry and access before this guarded write.
     const [renewed] = await tx
       .update(meetingEndpoints)
       .set({ heartbeatAt: new Date() })
@@ -681,6 +678,10 @@ function meetingRepository(
     return renewed;
   }
   return {
+    async summaries() {
+      await resolveWorkspace(db);
+      return conversationCallSummaries(db, identity);
+    },
     async verifyAccess(conversationId: string, threadId?: string) {
       await access(db, conversationId, threadId);
     },
@@ -689,7 +690,6 @@ function meetingRepository(
       return { conversationId };
     },
     async snapshot(conversationId: string, threadId?: string) {
-      // Only a lookup: access below checks the conversation and thread before anything returns.
       const scope = await sourceThread(db, conversationId, threadId);
       const { members } = await access(db, conversationId, threadId, {
         liveCall: liveCallId(conversationId, scope),
@@ -701,11 +701,32 @@ function meetingRepository(
       turnUsername?: string,
       threadId?: string,
       expectedCallId?: string,
+      durationMinutes?: MeetingDurationMinutes,
     ) {
       return run(async (tx) => {
         const initial = await access(tx, conversationId, threadId);
         threadId = await sourceThread(tx, conversationId, threadId);
-        if (!expectedCallId)
+        let existing: { id: string } | undefined;
+        if (initial.channel.channelEntityId) {
+          [existing] = await tx
+            .select({ id: meetingCalls.id })
+            .from(meetingCalls)
+            .where(
+              and(
+                eq(meetingCalls.conversationId, conversationId),
+                isNull(meetingCalls.endedAt),
+                threadId
+                  ? eq(meetingCalls.scopeThreadId, threadId)
+                  : isNull(meetingCalls.scopeThreadId),
+              ),
+            );
+          if (!existing) {
+            await guardConversationWrite(tx, identity, initial.channel);
+            await requireActiveChannel(tx, initial.channel);
+          }
+        }
+        const startedAt = new Date();
+        if (!expectedCallId && !existing)
           await tx
             .insert(meetingCalls)
             .values({
@@ -714,6 +735,10 @@ function meetingRepository(
               scopeThreadId: threadId,
               hostActorEntityId: initial.member.actorId,
               hostOrganizationId: initial.member.organizationId,
+              startedAt,
+              endsAt: durationMinutes
+                ? new Date(startedAt.getTime() + durationMinutes * 60_000)
+                : null,
             })
             .onConflictDoNothing();
         const [candidate] = await tx
@@ -731,15 +756,14 @@ function meetingRepository(
           );
         if (!candidate) throw new ConflictError("The meeting changed. Try again.");
         const call = await claimCall(tx, candidate);
-        // The person who starts a call rings every member of the conversation.
         const { channel, member, members } = await access(
           tx,
           conversationId,
           threadId,
           call.messageId ? { callId: call.id } : "all",
         );
-        if (call.endedAt) throw new ConflictError("This meeting has ended.");
-        // Do not expire a just-created empty call before its first endpoint is inserted.
+        if (call.endedAt || (call.endsAt && call.endsAt.getTime() <= Date.now()))
+          throw new ConflictError("This meeting has ended.");
         const previous = await tx
           .select()
           .from(meetingEndpoints)
@@ -760,7 +784,6 @@ function meetingRepository(
           .returning();
         const state = await reconcileCall(tx, call, members);
         if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
-        if (member.userId) hintCallPresence(tx, member.userId);
         const started = !call.messageId;
         if (started) {
           const [message] = await tx
@@ -801,8 +824,7 @@ function meetingRepository(
             effectsFor(tx).hint(hint);
           await ringMeetingMembers(tx, call, endpoint, members);
         }
-        // A started call is new to every view of the conversation; a join only to the call.
-        hintCall(tx, call, !started);
+        hintCall(tx, call, false);
         if (!started) hintCallMessage(tx, call);
         return {
           replacedParticipantIds: replaced.map((item) => item.id),
@@ -910,7 +932,6 @@ function meetingRepository(
               sending.has(t.providerTrackName),
           );
           if (withheld.length) {
-            // The publisher's media flows: list these publications and let receivers pull them.
             const released = await tx
               .update(meetingTracks)
               .set({ awaitingMedia: false })
@@ -926,14 +947,36 @@ function meetingRepository(
               .returning();
             const byId = new Map(released.map((row) => [row.id, row]));
             state.tracks = state.tracks.map((t) => byId.get(t.id) ?? t);
-            // Listing a publication changes what receivers see, not what reconcileCall decides.
             hintCall(tx, call);
           }
-          // A renewal that changes no receive flag or demand leaves the state that withCall has
-          // just reconciled in this transaction. Rings change only when that run retired someone.
           if (!changed && !state.changed) return snapshotOf(tx, input.conversationId, state);
           const updated = await reconcileCall(tx, call, state.members, state);
           return snapshotOf(tx, input.conversationId, updated);
+        },
+        { reconcileRings: false },
+      );
+    },
+    async extend(input: z.output<typeof meetingExtendInput>) {
+      return withCall(
+        input,
+        async (tx, call, actorId, state) => {
+          endpointIn(state.endpoints, actorId, input.participantId);
+          if (!call.endsAt) throw new ValidationError("This meeting has no time limit.");
+          const [updated] = await tx
+            .update(meetingCalls)
+            .set({ endsAt: sql`${meetingCalls.endsAt} + ${input.minutes} * interval '1 minute'` })
+            .where(
+              and(
+                eq(meetingCalls.id, call.id),
+                isNull(meetingCalls.endedAt),
+                sql`${meetingCalls.endsAt} > clock_timestamp()`,
+              ),
+            )
+            .returning();
+          if (!updated) throw new ConflictError("This meeting has ended.");
+          Object.assign(call, updated);
+          hintCall(tx, call);
+          return snapshotOf(tx, input.conversationId, state);
         },
         { reconcileRings: false },
       );
@@ -1016,7 +1059,6 @@ function meetingRepository(
             tx,
             tracks.filter((t) => t.state === "active" || t.state === "pending").map((t) => t.id),
           );
-          // Closing a track that already closed is allowed, so this reads closed tracks too.
         },
         { closedTracks: true },
       );
@@ -1223,7 +1265,6 @@ function meetingRepository(
               sessionId: connections.find((c) => c.id === t.connectionId)?.providerSessionId,
             })),
           };
-          // Closing names tracks by id, and they may have closed already.
         },
         { closedTracks: operation === "close" },
       );
@@ -1292,7 +1333,6 @@ function meetingRepository(
             const matches = state.tracks.filter(
               (track) => track.connectionId === connection.id && track.mid === mid,
             );
-            // A rejected attempt can leave a closed row with the mid its retry reuses.
             const track = matches.find((track) => track.state !== "closed") ?? matches[0];
             if (!track) throw new AccessDeniedError();
             return track;
@@ -1318,7 +1358,6 @@ function meetingRepository(
       sessionId: string,
       appId: string,
     ) {
-      // Persist even if revocation won. Cleanup must know every allocated session.
       const connection = await run(async (tx) => {
         const [attached] = await tx
           .update(meetingConnections)
@@ -1435,7 +1474,6 @@ function meetingRepository(
             if (rows.some((row) => !row.sourceTrackId)) hintCall(tx, call);
           }
           if (missing.length) {
-            // The SFU allocated these mids. Record them so cleanup can close them there.
             const midCase = sql.join(
               mids.flatMap((track) =>
                 missing.includes(track.id) ? [sql`WHEN ${track.id}::uuid THEN ${track.mid}`] : [],
@@ -1652,12 +1690,9 @@ export async function hasMeetingWork(
 
 export async function meetingTurnCleanupWork(
   db: DatabaseExecutor,
-  scope?: string | { endpointId?: string; callId?: string },
+  scope?: { endpointId?: string; callId?: string },
   limit = 50,
 ) {
-  // Connection-scoped cleanup does not end a participant or revoke its shared credential.
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Cleanup shares the media cleanup scope, which also accepts a connection ID.
-  if (typeof scope === "string") return [];
   return db
     .select({ endpointId: meetingEndpoints.id, username: meetingEndpoints.turnUsername })
     .from(meetingEndpoints)
@@ -1683,12 +1718,13 @@ export const finishMeetingTurnCleanup = committedWrite(
 
 export async function meetingCleanupWork(
   db: DatabaseExecutor,
-  scope?: string | { connectionId?: string; endpointId?: string; callId?: string },
+  {
+    connectionId,
+    endpointId,
+    callId,
+  }: { connectionId?: string; endpointId?: string; callId?: string } = {},
   limit = 50,
 ) {
-  const { connectionId, endpointId, callId } =
-    // oxlint-disable-next-line deslop/no-runtime-typeof -- Trusted callers may still pass a connection ID.
-    typeof scope === "string" ? { connectionId: scope } : (scope ?? {});
   const connections = await db
     .select({ connection: meetingConnections, endpoint: meetingEndpoints })
     .from(meetingConnections)

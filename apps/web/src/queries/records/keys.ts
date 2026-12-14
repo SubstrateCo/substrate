@@ -11,6 +11,8 @@ export function recordListKey(
   location?: string | null,
 ): QueryKey {
   switch (entityType) {
+    case "channel":
+      return queryKeys.conversations(organizationId);
     case "task":
       return location
         ? queryKeys.project(organizationId, location)
@@ -54,6 +56,8 @@ function recordDetailKey(
   location?: string | null,
 ): QueryKey {
   switch (entityType) {
+    case "channel":
+      return queryKeys.conversationList(organizationId, entityId);
     case "task":
       return location
         ? queryKeys.project(organizationId, location)
@@ -95,6 +99,7 @@ export function recordAspectKey(
 ): QueryKey {
   switch (aspect) {
     case "detail":
+    case "count":
       return recordDetailKey(organizationId, entityType, entityId, location);
     case "related":
       return queryKeys.related(organizationId, entityId);
@@ -104,11 +109,7 @@ export function recordAspectKey(
       return queryKeys.recordDiscussion(organizationId, entityId);
     case "attachments":
       return queryKeys.recordAttachments(organizationId, entityId);
-    // A table's rows pages; record targets add its open rows.
     case "rows":
       return [...queryKeys.tables(organizationId), "rows", { tableId: entityId }];
-    // The row count shows in the table's detail; record targets add the table list.
-    case "count":
-      return recordDetailKey(organizationId, entityType, entityId, location);
   }
 }

@@ -1,6 +1,5 @@
 import {
   createAgentWorkRuntime,
-  createTranscriptRetention,
   createAgentWorkServer,
   createHostApi,
   createServerCall,
@@ -28,8 +27,10 @@ import {
   DesktopSessionAuthority,
   HarnessAccessDenied,
 } from "../session/desktop-session-authority.ts";
+import { accountCall, createAccountResources, stopRuntime } from "./account-resources.ts";
 import { dispatchAgentWork } from "./bridge/agent-work-bridge.ts";
 import { agentWorkServiceMachine, type AgentWorkServiceState } from "./service-machine.ts";
+import { Cause, Effect, Exit, Option, Scope } from "effect";
 import { lstat, mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -37,19 +38,14 @@ import { join } from "node:path";
  * One account's agent work: its local store, and a runtime for each organization that has
  * agents homed on this desktop. Agents run whichever organization the window shows.
  */
-interface Active {
+type Active = Effect.Success<ReturnType<typeof createAccountResources>> & {
   identity: string;
   generation: number;
   /** The session's active organization, which the window shows. */
   organizationId: string;
-  store: AgentWorkStore;
-  runtimes: Map<string, AgentWorkRuntime>;
-  /** Stops the installation's heartbeat and the account's transcript retention. */
-  stopTimers: () => void;
-}
+  scope: Scope.Closeable;
+};
 
-/** The device is the installation's, so one heartbeat renews the leases of every organization. */
-const heartbeatMs = 60_000;
 /**
  * Agent-work scopes that never give a host new work: activity text, a home host's own calls on its
  * own turns (that host acts on the call's result), and a desktop coming online or going offline.
@@ -101,12 +97,13 @@ export function createAgentWorkService(options: {
   accountsDirectory: string;
   migrationsDirectory?: string;
   notify(change: AgentWorkChange): void;
-  log?: (message: string) => void;
+  log: (message: string) => void;
   openStore?: (path: string, migrationsDirectory?: string) => Promise<AgentWorkStore>;
+  resetConnections?: () => Promise<void>;
   createRuntime?: typeof createAgentWorkRuntime;
-  blocked?: () => boolean;
+  blocked: () => boolean;
 }) {
-  const log = options.log ?? (() => {});
+  const log = options.log;
   const openStore =
     options.openStore ??
     ((path: string, migrationsDirectory?: string) =>
@@ -130,6 +127,7 @@ export function createAgentWorkService(options: {
   let active: Active | undefined;
   let ensuring: Promise<Active | undefined> | undefined;
   let stopping: Promise<void> | undefined;
+  const retiringOrganizations = new Set<string>();
   let state: AgentWorkServiceState = "stopped";
   /** Realtime is live from its ready message until its connection changes. */
   let realtimeLive = false;
@@ -147,32 +145,25 @@ export function createAgentWorkService(options: {
     return true;
   }
 
-  const accepting = () => !options.blocked?.() && agentWorkServiceMachine.canFire(state, "stop");
+  const accepting = () => !options.blocked() && agentWorkServiceMachine.canFire(state, "stop");
   const available = (current: Active | undefined) =>
     active === current &&
     (state === "running" || (state === "verifying" && current?.generation === authority.generation))
       ? current
       : undefined;
 
-  async function stopRuntime(runtime: AgentWorkRuntime) {
-    await runtime.shutdown().catch(() => log("Agent work could not stop cleanly."));
-  }
-
-  async function retire(current: Active) {
+  const retire = Effect.fn("desktopAgentWork.retire")(function* (current: Active) {
     transition("retire");
-    current.stopTimers();
-    await Promise.all([...current.runtimes.values()].map(stopRuntime));
-    current.runtimes.clear();
+    yield* Scope.close(current.scope, Exit.void);
     if (active === current) active = undefined;
-    current.store.close();
     transition("retired");
-  }
+  });
 
-  function createOrganizationRuntime(store: AgentWorkStore, organizationId: string) {
+  function createOrganizationRuntime(current: Active, organizationId: string) {
     return createRuntime(
       {
         organizationId,
-        store,
+        store: current.store,
         server,
         host,
         harness: options.harness,
@@ -180,19 +171,13 @@ export function createAgentWorkService(options: {
         enabledApps: async () => (await authority.appSettings(organizationId)).enabledApps,
         now: () => Date.now(),
         log,
-        transportAvailable: () => !options.blocked?.(),
+        transportAvailable: () => !options.blocked(),
       },
       {
         notify: (change) => options.notify(change),
         device: options.device,
-        every(callback, milliseconds) {
-          const timer = setInterval(callback, milliseconds);
-          return () => clearInterval(timer);
-        },
-        later(callback, milliseconds) {
-          const timer = setTimeout(callback, milliseconds);
-          return () => clearTimeout(timer);
-        },
+        every: current.every,
+        later: current.later,
         realtimeLive: () => realtimeLive,
       },
     );
@@ -203,108 +188,126 @@ export function createAgentWorkService(options: {
    * claims also adopt agents without a home. Stops the runtimes of other organizations; their
    * work resumes when an agent is homed here again.
    */
-  async function reconcileRuntimes(current: Active, generation: number) {
-    const homed = homedAgentsByOrganization(await authority.catalog());
+  const reconcileRuntimes = Effect.fn("desktopAgentWork.reconcile")(function* (
+    current: Active,
+    generation: number,
+  ) {
+    const homed = homedAgentsByOrganization(yield* accountCall(() => authority.catalog()));
     const superseded = () =>
       active !== current || !accepting() || generation !== authority.generation;
     if (superseded()) return;
     if (!homed.has(current.organizationId)) homed.set(current.organizationId, []);
     const stopped = [...current.runtimes].filter(([organizationId]) => !homed.has(organizationId));
-    for (const [organizationId] of stopped) current.runtimes.delete(organizationId);
-    await Promise.all(stopped.map(([, runtime]) => stopRuntime(runtime)));
+    for (const [organizationId] of stopped) {
+      retiringOrganizations.add(organizationId);
+      current.runtimes.delete(organizationId);
+    }
+    yield* Effect.forEach(
+      stopped,
+      ([organizationId, runtime]) =>
+        stopRuntime(runtime, log).pipe(
+          Effect.ensuring(Effect.sync(() => retiringOrganizations.delete(organizationId))),
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
     // A newer session may already name other organizations: the next check starts those.
     if (superseded()) return;
     const started = [...homed.keys()].flatMap((organizationId) => {
       if (current.runtimes.has(organizationId)) return [];
-      const runtime = createOrganizationRuntime(current.store, organizationId);
+      const runtime = createOrganizationRuntime(current, organizationId);
       current.runtimes.set(organizationId, runtime);
       return [runtime];
     });
-    await Promise.all(
-      started.map((runtime) => runtime.start().catch(() => log("Agent work could not start."))),
+    yield* Effect.forEach(
+      started,
+      (runtime) =>
+        accountCall(() => runtime.start()).pipe(
+          Effect.catch(() => Effect.sync(() => log("Agent work could not start."))),
+        ),
+      { concurrency: "unbounded", discard: true },
     );
-  }
+  });
 
-  async function open(generation: number): Promise<Active | undefined> {
-    const auth = await authority.verify();
+  const open = Effect.fn("desktopAgentWork.open")(function* (generation: number) {
+    const auth = yield* accountCall(() => authority.verify());
     if (!accepting() || generation !== authority.generation) return undefined;
     const identity = auth.accountKey;
     if (active?.identity === identity) {
       active.generation = generation;
       active.organizationId = auth.organizationId;
-      await reconcileRuntimes(active, generation);
+      yield* reconcileRuntimes(active, generation);
       return active;
     }
-    if (active) await retire(active);
+    if (active) yield* retire(active);
     if (!accepting() || generation !== authority.generation) return undefined;
     const accountDirectory = join(options.accountsDirectory, auth.accountKey);
-    const store = await openStore(await storePath(accountDirectory), options.migrationsDirectory);
-    if (!accepting() || generation !== authority.generation) {
-      store.close();
-      return undefined;
-    }
-    authority.invalidateCatalog();
-    const runtimes = new Map<string, AgentWorkRuntime>();
-    const heartbeat = setInterval(() => {
-      if (runtimes.size) void server.heartbeat().catch(() => log("Could not reach the server."));
-    }, heartbeatMs);
-    const retention = createTranscriptRetention({
-      store,
-      later(callback, milliseconds) {
-        const timer = setTimeout(callback, milliseconds);
-        return () => clearTimeout(timer);
-      },
-      now: () => Date.now(),
-      liveTurnIds: () => [...runtimes.values()].flatMap((runtime) => runtime.liveTurnIds()),
-      log,
-    });
-    active = {
-      identity,
-      generation,
-      organizationId: auth.organizationId,
-      store,
-      runtimes,
-      stopTimers: () => {
-        clearInterval(heartbeat);
-        retention.stop();
-      },
-    };
-    await reconcileRuntimes(active, generation);
-    void retention.start();
-    return active;
-  }
+    const scope = yield* Scope.make();
+    return yield* Effect.gen(function* () {
+      const resources = yield* createAccountResources({
+        openStore: async () =>
+          openStore(await storePath(accountDirectory), options.migrationsDirectory),
+        resetConnections: options.resetConnections,
+        heartbeat: () => server.heartbeat(),
+        log,
+      });
+      if (!accepting() || generation !== authority.generation) return undefined;
+      authority.invalidateCatalog();
+      const current = {
+        ...resources,
+        identity,
+        generation,
+        organizationId: auth.organizationId,
+        scope,
+      };
+      active = current;
+      yield* reconcileRuntimes(current, generation);
+      if (!accepting() || generation !== authority.generation) return undefined;
+      resources.startRetention();
+      return current;
+    }).pipe(
+      Effect.provideService(Scope.Scope, scope),
+      Effect.onExit((exit) => {
+        if (Exit.isSuccess(exit) && exit.value) return Effect.void;
+        if (active?.scope === scope) active = undefined;
+        return Scope.close(scope, exit);
+      }),
+    );
+  });
 
   /** Each organization's runtime, for work that is not tied to one organization. */
   const runtimesOf = (current: Active | undefined) => [...(current?.runtimes.values() ?? [])];
   const runtimeFor = (organizationId: string) => available(active)?.runtimes.get(organizationId);
 
+  const verifyAccount = Effect.gen(function* () {
+    while (accepting()) {
+      const generation = authority.generation;
+      let current: Active | undefined;
+      const result = yield* Effect.exit(open(generation));
+      if (Exit.isSuccess(result)) current = result.value;
+      else {
+        if (!accepting()) return undefined;
+        if (generation !== authority.generation) continue;
+        const failure = Cause.findErrorOption(result.cause);
+        if (Option.isSome(failure) && failure.value.cause instanceof HarnessAccessDenied) {
+          if (active) yield* retire(active);
+        } else {
+          log("Could not verify the session for agent work.");
+          current = active;
+        }
+      }
+      if (!accepting()) return undefined;
+      if (generation !== authority.generation) continue;
+      transition(current ? "ready" : "unavailable");
+      return current;
+    }
+    return undefined;
+  });
+
   function ensure() {
     if (!accepting()) return Promise.resolve(undefined);
     if (ensuring) return ensuring;
     if (!transition("recheck")) transition("check");
-    ensuring = (async () => {
-      while (accepting()) {
-        const generation = authority.generation;
-        let current: Active | undefined;
-        try {
-          current = await open(generation);
-        } catch (error: unknown) {
-          if (!accepting()) return undefined;
-          if (generation !== authority.generation) continue;
-          if (error instanceof HarnessAccessDenied) {
-            if (active) await retire(active);
-          } else {
-            log("Could not verify the session for agent work.");
-            current = active;
-          }
-        }
-        if (!accepting()) return undefined;
-        if (generation !== authority.generation) continue;
-        transition(current ? "ready" : "unavailable");
-        return current;
-      }
-      return undefined;
-    })().finally(() => {
+    ensuring = Effect.runPromise(verifyAccount).finally(() => {
       ensuring = undefined;
     });
     return ensuring;
@@ -378,7 +381,7 @@ export function createAgentWorkService(options: {
     mcpConnections,
     workspaces,
     start() {
-      if (options.blocked?.()) return;
+      if (options.blocked()) return;
       if (transition("start")) void ensure();
       else transition("restart");
     },
@@ -388,7 +391,7 @@ export function createAgentWorkService(options: {
       if (!transition("stop")) return Promise.resolve();
       stopping = (async () => {
         await ensuring;
-        if (active) await retire(active);
+        if (active) await Effect.runPromise(retire(active));
       })().finally(() => {
         stopping = undefined;
         if (transition("restarted")) void ensure();
@@ -422,10 +425,7 @@ export function createAgentWorkService(options: {
       const resync = async (current?: Active) => {
         if (!available(current)) return;
         await Promise.all(
-          runtimesOf(current).map((runtime) => {
-            runtime.agentsChanged();
-            return runtime.sync();
-          }),
+          runtimesOf(current).map((runtime) => runtime.sync({ agentsChanged: true })),
         );
       };
       if (event.type === "ready") {
@@ -455,16 +455,31 @@ export function createAgentWorkService(options: {
       if (event.domain === "session" || appsChanged) void ensure().then(resync);
     },
     onHarnessEvent(event: HarnessEvent) {
-      active?.runtimes.get(event.organizationId)?.onHarnessEvent(event);
+      const runtime = active?.runtimes.get(event.organizationId);
+      if (runtime) {
+        runtime.onHarnessEvent(event);
+        return;
+      }
+      if (retiringOrganizations.has(event.organizationId)) return;
+      if (active && (state === "running" || state === "verifying"))
+        log("Harness event has no organization runtime.");
     },
-    observeToolCall(
+    async observeToolCall(
       request: WorkspaceApiRequest,
       result: WorkspaceApiResult,
       decided?: { requestId: string },
     ) {
-      return active?.runtimes
-        .get(request.organizationId)
-        ?.observeToolCall(request, result, decided);
+      const runtime = active?.runtimes.get(request.organizationId);
+      if (!runtime) {
+        log("Tool result has no organization runtime.");
+        throw new Error("Tool result could not be recorded. Do not retry this call.");
+      }
+      try {
+        await runtime.observeToolCall(request, result, decided);
+      } catch (error) {
+        log("Tool result could not be recorded.");
+        throw error;
+      }
     },
     requestStatus(organizationId: string, requestId: string) {
       return server.requestStatus(organizationId, requestId);

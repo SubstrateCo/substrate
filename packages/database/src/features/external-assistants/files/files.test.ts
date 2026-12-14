@@ -5,6 +5,7 @@ import {
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import { storageUsage } from "../../../core/storage/quota";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { fileUploads, messageAttachments, storedFiles } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
@@ -103,6 +104,11 @@ test("an assistant uploads a file and sends it with a reply that its readers can
   });
   const [stored] = await f.db.select().from(storedFiles).where(eq(storedFiles.id, upload.uploadId));
   expect(stored).toMatchObject({ uploadedByActorEntityId: assistant.actorId, publishedAt: null });
+  await call(assistant, "complete_upload", {
+    requestId: crypto.randomUUID(),
+    uploadId: upload.uploadId,
+  });
+  expect((await storageUsage(f.db, f.orgA))?.usedBytes).toBe(file.size);
   const input = {
     requestId: crypto.randomUUID(),
     itemId: await dmItem(assistant),
@@ -270,10 +276,10 @@ test("statements per upload, completion and reply; a reply without files reads n
     attachments: [{ type: "uploaded_file", fileId: uploadId }],
   });
   // Statements the driver runs, without BEGIN and COMMIT. Upload creation includes the workspace
-  // storage quota read, as the shared upload path does.
+  // storage quota read. Completion checks the current billing limit and charges storage once.
   expect({
     createUpload: upload.queries.length,
     completeUpload: complete.queries.length,
     replyWithFile: withFile.queries.length - plain.queries.length,
-  }).toEqual({ createUpload: 7, completeUpload: 5, replyWithFile: 4 });
+  }).toEqual({ createUpload: 7, completeUpload: 7, replyWithFile: 4 });
 });

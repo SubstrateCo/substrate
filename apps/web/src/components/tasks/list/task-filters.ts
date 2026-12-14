@@ -3,7 +3,8 @@ import type { Task } from "../types";
 import type { FilterValue } from "@/components/filters";
 import { isClosedTask } from "@/lib/tasks/task-status";
 
-export type TaskView = "list" | "board";
+export const taskViews = ["list", "board"] as const;
+export type TaskView = (typeof taskViews)[number];
 
 export type TaskSort = "default" | "priority" | "dueDate" | "title";
 
@@ -36,6 +37,15 @@ export function clearedFilters(filters: TaskFilters): TaskFilters {
   return { ...filters, query: "", assignee: "any", scope: "all", labelIds: [] };
 }
 
+/** The filter choices keep actor order, and include only people assigned to a listed task. */
+export function taskAssignees<T extends { entityId: string }>(
+  actors: readonly T[],
+  tasks: readonly Pick<Task, "assigneeActorEntityId">[],
+) {
+  const assigned = new Set(tasks.map((task) => task.assigneeActorEntityId));
+  return actors.filter((actor) => assigned.has(actor.entityId));
+}
+
 export type TaskFilterFieldId = "scope" | "assignee" | "labels";
 
 const scopes = ["active", "blocked"] as const;
@@ -61,6 +71,7 @@ export function withTaskFilterValue(
   };
 }
 
+const titleOrder = new Intl.Collator(undefined, { sensitivity: "base" });
 const comparers: Record<Exclude<TaskSort, "default">, (a: Task, b: Task) => number> = {
   priority: (a, b) => taskPriorityOrder.indexOf(a.priority) - taskPriorityOrder.indexOf(b.priority),
   dueDate: (a, b) => {
@@ -69,7 +80,7 @@ const comparers: Record<Exclude<TaskSort, "default">, (a: Task, b: Task) => numb
     if (!b.dueDate) return -1;
     return a.dueDate < b.dueDate ? -1 : 1;
   },
-  title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
+  title: (a, b) => titleOrder.compare(a.title, b.title),
 };
 
 export function filterTasks(
@@ -78,12 +89,13 @@ export function filterTasks(
   blocked: ReadonlySet<string> = new Set(),
 ) {
   const query = filters.query.trim().toLocaleLowerCase();
+  const labels = filters.labelIds.length ? new Set(filters.labelIds) : null;
   const matches = tasks.filter(
     (task) =>
       (!query || task.title.toLocaleLowerCase().includes(query)) &&
       (filters.scope === "all" || !isClosedTask(task)) &&
       (filters.scope !== "blocked" || blocked.has(task.entityId)) &&
-      (!filters.labelIds.length || filters.labelIds.some((id) => task.labelIds?.includes(id))) &&
+      (!labels || task.labelIds?.some((id) => labels.has(id))) &&
       (filters.assignee === "any" ||
         (filters.assignee === "unassigned"
           ? !task.assigneeActorEntityId

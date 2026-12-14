@@ -15,6 +15,14 @@ async function scenario(name: string) {
   return JSON.parse(stdout);
 }
 
+test.concurrent("tray startup requests no paint and only the workspace pauses hidden frames", async () => {
+  expect(await scenario("tray")).toEqual({
+    startupPaint: false,
+    throttleWorkspace: true,
+    throttleMeeting: false,
+  });
+});
+
 test.concurrent("refreshing the workspace does not destroy its meeting", async () => {
   expect(await scenario("refresh")).toEqual({ destroyed: false, registered: true });
 });

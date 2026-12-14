@@ -17,16 +17,11 @@ function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   );
 }
 
-function FieldLegend({
-  className,
-  variant,
-  ...props
-}: React.ComponentProps<"legend"> & { variant: "label" }) {
+function FieldLegend({ className, ...props }: React.ComponentProps<"legend">) {
   return (
     <legend
       data-slot="field-legend"
-      data-variant={variant}
-      className={cn("mb-1.5 font-medium data-[variant=label]:text-sm", className)}
+      className={cn("mb-1.5 text-sm font-medium", className)}
       {...props}
     />
   );

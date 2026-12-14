@@ -2,6 +2,7 @@ import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { launch, stopProcess, type NativeProcess } from "../../process/process.ts";
 import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
+import { Deferred, Effect } from "effect";
 
 const { terminalTimeoutMs: loginTimeoutMs } = runtimeLimits.auth;
 
@@ -51,8 +52,8 @@ export function stripAnsi(text: string): string {
 
 export interface TerminalLogin {
   write(line: string): void;
-  cancel(): Promise<void>;
-  done: Promise<boolean>;
+  cancel(): Effect.Effect<void>;
+  done: Effect.Effect<boolean>;
 }
 
 export function startTerminalLogin(
@@ -87,23 +88,18 @@ export function startTerminalLogin(
   };
   child.stdout.on("data", forward(0));
   child.stderr.on("data", forward(1));
-  // A closed pipe after exit must not crash the worker.
   child.stdin.on("error", () => {});
-  const done = new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => {
-      cancelled = true;
-      void stopProcess(child);
-    }, options.timeoutMs ?? loginTimeoutMs);
-    timer.unref();
-    child.once("error", () => {
-      clearTimeout(timer);
-      resolve(false);
-    });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      resolve(!cancelled && code === 0);
-    });
-  });
+  const exited = Deferred.makeUnsafe<boolean>();
+  child.once("error", () => Deferred.doneUnsafe(exited, Effect.succeed(false)));
+  child.once("close", (code) =>
+    Deferred.doneUnsafe(exited, Effect.succeed(!cancelled && code === 0)),
+  );
+  const done = Deferred.await(exited).pipe(
+    Effect.timeoutOrElse({
+      duration: options.timeoutMs ?? loginTimeoutMs,
+      orElse: () => stopProcess(child).pipe(Effect.as(false)),
+    }),
+  );
   return {
     write(line) {
       if (/[\r\n\0]/.test(line))
@@ -112,10 +108,10 @@ export function startTerminalLogin(
         throw new HarnessError("process-write", "The sign-in command is not reading input.");
       child.stdin.write(`${line}\n`);
     },
-    async cancel() {
+    cancel: Effect.fnUntraced(function* () {
       cancelled = true;
-      await stopProcess(child);
-    },
+      yield* stopProcess(child);
+    }),
     done,
   };
 }

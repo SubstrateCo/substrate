@@ -18,7 +18,29 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("the owner sets other agents' changes, then pauses and deletes the subscription", async () => {
+test("the owner's status condition survives an unrelated edit and can be cleared", async () => {
+  const x = await subscriptionFixture(f);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const { result: created } = await owner.createSubscription({
+    userAgentId: x.agent.agentId,
+    scope: "record",
+    recordId: x.task.entityId,
+    standing: true,
+    events: ["progress"],
+    taskStatus: "completed",
+    instructions: "Summarize the outcome.",
+  });
+  expect(created.taskStatus).toBe("completed");
+  const { result: edited } = await owner.updateSubscription(created.id, {
+    instructions: "Send a summary.",
+  });
+  expect(edited.taskStatus).toBe("completed");
+  const { result: cleared } = await owner.updateSubscription(created.id, { taskStatus: null });
+  expect(cleared.taskStatus).toBeNull();
+  expect((await x.reload(created)).revision).toBe(3);
+});
+
+test("the owner creates, pauses and deletes the subscription", async () => {
   const x = await subscriptionFixture(f);
   const owner = await ownerAgentWork(f.db, x.owner);
   const { result: created } = await owner.createSubscription({
@@ -26,14 +48,12 @@ test("the owner sets other agents' changes, then pauses and deletes the subscrip
     scope: "record",
     recordId: x.task.entityId,
     events: ["progress"],
-    includeAgents: true,
     instructions: "Move the launch along.",
   });
   expect(created).toMatchObject({
     scope: "record",
     scopeRecord: { id: x.task.entityId, entityType: "task", title: "Ship" },
     groups: ["progress"],
-    includeAgents: true,
     status: "active",
     createdBy: "owner",
   });
@@ -126,7 +146,6 @@ test("a view counts its turns and decided proposals of the last 30 days", async 
   await x.run((tx) => approveProposalInTransaction(tx, x.owner, approved));
   const owner = await ownerAgentWork(f.db, x.owner);
   const [view] = await owner.listSubscriptions(x.agent.agentId);
-  // Both proposals came from one more turn; the turn from 31 days ago does not count.
   expect(view!.figures).toEqual({
     turns: 4,
     replies: 1,
@@ -184,7 +203,6 @@ test("a view says when the queued run starts and what it waits for", async () =>
     .update(agentTurns)
     .set({ status: "completed" })
     .where(eq(agentTurns.id, claimed!.turn.id));
-  // The burst is spent: the next start is one refill away.
   const burstFullAt = new Date(
     start + subscriptionTiming.burst * subscriptionTiming.refillMs.container,
   );
@@ -237,14 +255,12 @@ test("the scope conversation keeps its kind but loses its title when the owner l
     userAgentId: x.agent.agentId,
     scope: "conversation",
     conversationId: channel.id,
-    includeAgents: true,
     instructions: "Tell me about new deals.",
   });
   expect(created).toMatchObject({
     scope: "conversation",
     scopeRecord: null,
     scopeConversation: { id: channel.id, kind: "channel", title: "deals" },
-    includeAgents: true,
   });
   await bob.removeMember(channel.id, f.alice);
   expect((await owner.listSubscriptions(x.agent.agentId))[0]!.scopeConversation).toEqual({
@@ -271,7 +287,6 @@ test("a setup review queues one background turn in the owner's direct conversati
     origin: { conversationId: x.dm.id, threadId: null },
   });
   expect(claimed!.turn.kind).toBe("unattended");
-  // A second click in the same minute queues nothing more.
   expect(await request()).toEqual({ itemId: null });
 
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));

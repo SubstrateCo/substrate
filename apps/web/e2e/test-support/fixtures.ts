@@ -6,7 +6,11 @@ import { realtimeMessage, type RealtimeEvent } from "@substrate/contracts/realti
 import type { ServiceResult } from "@substrate/contracts/result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
-import { provisionVerifiedAccount } from "../../../server/integration/test-support/auth";
+import {
+  provisionAuthRequest,
+  provisionVerifiedAccount,
+} from "../../../server/integration/test-support/auth";
+import { testClientHeaders } from "../../../server/integration/test-support/client-ip";
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { protocolRequest } from "./protocol-request";
@@ -48,7 +52,7 @@ export interface Client {
     message: string,
   ) => Promise<void>;
 }
-type Actors = { sender: Actor; member: Actor; partner: Actor };
+type Actors = { sender: Actor; member: Actor };
 interface ContextPool {
   take: (
     viewport: ViewportSize | null,
@@ -63,7 +67,10 @@ export function isolateContext(page: Page) {
   changedContexts.add(page.context());
 }
 
-const trustedOrigin = () => ({ origin: process.env.PLAYWRIGHT_BASE_URL! });
+const trustedOrigin = () => ({
+  origin: process.env.PLAYWRIGHT_BASE_URL!,
+  ...testClientHeaders(),
+});
 
 export async function inviteMember(
   actor: Actor,
@@ -101,13 +108,32 @@ async function provisionActor(
   };
 }
 
+async function activateMember(sender: Actor, member: Actor) {
+  const { id } = await inviteMember(sender, member.email);
+  const accepted = await member.request.post("/api/auth/organization/accept-invitation", {
+    data: { invitationId: id },
+  });
+  expect(accepted.ok()).toBe(true);
+  const activated = await member.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: sender.organizationId },
+  });
+  expect(activated.ok()).toBe(true);
+  member.organizationId = sender.organizationId;
+  member.organizationName = sender.organizationName;
+  member.state = await member.request.storageState();
+}
+
 export const test = base.extend<
   {
     client: (actor: Actor) => Promise<Client>;
     account: Actor;
+    historyActors: Actors;
     freshSession: (actor: Actor) => Promise<Actor>;
+    workspaceIdentity: Actor;
+    partnerAccount: Actor;
+    actors: Actors;
   },
-  { actors: Actors; contextPool: ContextPool; workspaceIdentity: Actor }
+  { contextPool: ContextPool }
 >({
   actors: [
     async ({ playwright }, use, workerInfo) => {
@@ -125,30 +151,30 @@ export const test = base.extend<
         });
       };
       try {
-        const [sender, member, partner] = await Promise.all([
-          account("sender"),
-          account("member"),
-          account("partner"),
-        ]);
-        const { id } = await inviteMember(sender, member.email);
-        const accepted = await member.request.post("/api/auth/organization/accept-invitation", {
-          data: { invitationId: id },
-        });
-        expect(accepted.ok()).toBe(true);
-        const activated = await member.request.post("/api/auth/organization/set-active", {
-          data: { organizationId: sender.organizationId },
-        });
-        expect(activated.ok()).toBe(true);
-        member.organizationId = sender.organizationId;
-        member.organizationName = sender.organizationName;
-        member.state = await member.request.storageState();
-        await use({ sender, member, partner });
+        const [sender, member] = await Promise.all([account("sender"), account("member")]);
+        await activateMember(sender, member);
+        await use({ sender, member });
       } finally {
         await Promise.all(requests.map((request) => request.dispose()));
       }
     },
-    { scope: "worker", timeout: 30_000 },
+    { timeout: 30_000 },
   ],
+
+  // Only cross-workspace tests need another owner, with cookies independent of `account`.
+  partnerAccount: async ({ playwright }, use, testInfo) => {
+    const request = protocolRequest(
+      await playwright.request.newContext({
+        baseURL: process.env.PLAYWRIGHT_API_URL,
+        extraHTTPHeaders: trustedOrigin(),
+      }),
+    );
+    try {
+      await use(await provisionActor(request, `E2E partner ${testInfo.parallelIndex}`));
+    } finally {
+      await request.dispose();
+    }
+  },
 
   workspaceIdentity: [
     async ({ playwright }, use, workerInfo) => {
@@ -168,7 +194,7 @@ export const test = base.extend<
         await request.dispose();
       }
     },
-    { scope: "worker", timeout: 30_000 },
+    { timeout: 30_000 },
   ],
 
   request: async ({ playwright }, use) => {
@@ -186,6 +212,23 @@ export const test = base.extend<
     await use(await provisionActor(request, `Account ${randomUUID()}`));
   },
 
+  // Long histories need two independent writers and must not exhaust the shared worker's budget.
+  historyActors: async ({ account, playwright }, use) => {
+    const request = protocolRequest(
+      await playwright.request.newContext({
+        baseURL: process.env.PLAYWRIGHT_API_URL,
+        extraHTTPHeaders: trustedOrigin(),
+      }),
+    );
+    try {
+      const member = await provisionActor(request, "History member", { workspace: false });
+      await activateMember(account, member);
+      await use({ sender: account, member });
+    } finally {
+      await request.dispose();
+    }
+  },
+
   freshSession: async ({ playwright }, use) => {
     const requests: APIRequestContext[] = [];
     try {
@@ -197,9 +240,11 @@ export const test = base.extend<
           }),
         );
         requests.push(request);
-        const signedIn = await request.post("/api/auth/sign-in/email", {
-          data: { email: actor.email, password: actor.password },
-        });
+        const signedIn = await provisionAuthRequest(() =>
+          request.post("/api/auth/sign-in/email", {
+            data: { email: actor.email, password: actor.password },
+          }),
+        );
         expect(signedIn.ok(), "The actor signs in to a new session").toBe(true);
         const activated = await request.post("/api/auth/organization/set-active", {
           data: { organizationId: actor.organizationId },
@@ -274,6 +319,16 @@ export const test = base.extend<
         }
         const page = await context.newPage();
         pages.push(page);
+        // Reused contexts must not carry saved drafts or staged shares into another test.
+        const storage = await context.newCDPSession(page);
+        try {
+          await storage.send("Storage.clearDataForOrigin", {
+            origin: process.env.PLAYWRIGHT_BASE_URL!,
+            storageTypes: "indexeddb,local_storage,cache_storage",
+          });
+        } finally {
+          await storage.detach();
+        }
         if (reducedMotion) await page.emulateMedia({ reducedMotion });
         if (record) recordings.push(page);
         await page.addInitScript(() => {
@@ -385,7 +440,7 @@ export async function post<T>(
   const response = await actor.request.post(`/api/v1/${path}`, {
     data: { organizationId: actor.organizationId, ...data },
   });
-  expect(response.ok(), `${path} fixture succeeds`).toBe(true);
+  expect(response.ok(), `${path} fixture succeeds (HTTP ${response.status()})`).toBe(true);
   const result: ServiceResult<T> = await response.json();
   if (!result.success) throw new Error(result.error.message);
   return result.data;

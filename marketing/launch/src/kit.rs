@@ -179,12 +179,25 @@ pub fn browser_chrome_with<'a>(ctx: &FFramesContext<'a, '_>, tabs: &[Tab], activ
         .map(|(i, tab)| {
             let x = 76.0 + i as f32 * tab_w;
             let is_active = i == active;
-            let title_fill = if is_active { "#e6e7e9" } else { "#8b8e93" };
-            let max_title = tab_w - 52.0;
+            let title_fill = if is_active { "#f7faff" } else { "#adb7c9" };
+            let max_title = tab_w - if tab.unread > 0 { 69.0 } else { 55.0 };
             let mut title = tab.title.to_owned();
             while title.chars().count() > 3 && tw(ctx, &title, 11.5, MEDIUM) > max_title {
                 title.pop();
             }
+            if title.len() < tab.title.len() {
+                title.pop();
+                title.push('…');
+            }
+            let symbol = match tab.title {
+                "Slack" => "M-1 -3.5 L-2 3.5 M2 -3.5 L1 3.5 M-3.5 -1 H3.5 M-3.5 1.5 H3.5",
+                "Linear" => "M-3 -1 L1 3 M-1 -3 L3 1",
+                title if title.contains("Gmail") => "M-3 2.5 V-2.5 L0 0 L3 -2.5 V2.5",
+                title if title.contains("Drive") => "M0 -3.5 L3.5 2.5 H-3.5 Z",
+                title if title.contains("Calendar") => "M-3 -2.5 H3 V3 H-3 Z M-3 -1 H3",
+                "Salesforce" => "M-3 1.5 Q-5 -2 -2 -1.5 Q0 -5 2 -1 Q5 -1 3 1.5 Z",
+                _ => "M-3 0 H3 M0 -3 V3",
+            };
             let badge = (tab.unread > 0).then(|| {
                 let label = if tab.unread > 99 { "99+".to_owned() } else { tab.unread.to_string() };
                 let w = tw(ctx, &label, 9.0, BOLD) + 9.0;
@@ -194,24 +207,30 @@ pub fn browser_chrome_with<'a>(ctx: &FFramesContext<'a, '_>, tabs: &[Tab], activ
                 </g>)
             });
             fframes::svgr!(<g>
-                {is_active.then(|| fframes::svgr!(<path d={format!("M{} 30 V11 a7 7 0 0 1 7 -7 H{} a7 7 0 0 1 7 7 V30 Z", x, x + tab_w - 11.0)} fill="#232528" />))}
-                <circle cx={x + 16.0} cy="17" r="5" fill={tab.color} />
+                {is_active.then(|| fframes::svgr!(<path d={format!("M{} 30 V11 a7 7 0 0 1 7 -7 H{} a7 7 0 0 1 7 7 V30 Z", x, x + tab_w - 11.0)} fill="#2a3344" />))}
+                <rect x={x + 9.5} y="10.5" width="13" height="13" rx="4" fill={tab.color} />
+                <path transform={format!("translate({} 17)", x + 16.0)} d={symbol} fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+                {(tab.unread == 0).then(|| fframes::svgr!(<path d={format!("M{} 14 l6 6 m0 -6 l-6 6", x + tab_w - 21.0)} stroke={title_fill} stroke-opacity="0.7" stroke-linecap="round" />))}
                 <text x={x + 28.0} y="21" font-family={SANS} font-weight={MEDIUM} font-size="11.5" fill={title_fill}>{title}</text>
                 {badge}
             </g>)
         })
         .collect();
     fframes::svgr!(<g>
-        <rect x="0" y="0" width={WIN_W} height={BROWSER_CHROME_H} fill="#131416" />
+        <rect x="0" y="0" width={WIN_W} height={BROWSER_CHROME_H} fill="#121927" />
         <circle cx="20" cy="17" r="5.5" fill="#ff5f57" />
         <circle cx="38" cy="17" r="5.5" fill="#febc2e" />
         <circle cx="56" cy="17" r="5.5" fill="#28c840" />
         {tab_items}
-        <rect x="0" y="30" width={WIN_W} height="30" fill="#232528" />
+        <rect x="0" y="30" width={WIN_W} height="30" fill="#2a3344" />
         <path d="M17 45 l5 -5 M17 45 l5 5 M17 45 h10" stroke="#8b8e93" stroke-width="1.4" fill="none" stroke-linecap="round" />
         <path d="M51 45 l-5 -5 M51 45 l-5 5 M51 45 h-10" stroke="#55585c" stroke-width="1.4" fill="none" stroke-linecap="round" />
         <path d={format!("M{} {} h9 M{} {} v9", plus.0 - 4.5, plus.1, plus.0, plus.1 - 4.5)} stroke="#8b8e93" stroke-width="1.4" fill="none" stroke-linecap="round" />
-        <rect x="68" y="35" width={WIN_W - 68.0 - 16.0} height="20" rx="10" fill="#131416" />
+        <rect x="68" y="35" width={WIN_W - 68.0 - 16.0} height="20" rx="10" fill="#101725" />
+        <g stroke="#a7b6cb" stroke-width="1" fill="none">
+            <rect x="74" y="44" width="6" height="5" rx="1" />
+            <path d="M75 44 v-2 a2 2 0 0 1 4 0 v2" />
+        </g>
         {url_focus.then(|| fframes::svgr!(<g>
             <rect x="68" y="35" width={WIN_W - 68.0 - 16.0} height="20" rx="10" fill="none" stroke="#7aaeef" stroke-width="1.2" />
             <rect x={caret_x} y="39.5" width="1.1" height="12" fill="#e6e7e9" />

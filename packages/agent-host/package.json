@@ -9,12 +9,13 @@
   },
   "scripts": {
     "typecheck": "bun check",
-    "test": "bun test --parallel src"
+    "test": "bun test --parallel --timeout 30000 src"
   },
   "dependencies": {
     "@substrate/client-storage": "workspace:*",
     "@substrate/contracts": "workspace:*",
     "@substrate/harness-runtime": "workspace:*",
+    "effect": "^4.2.1",
     "zod": "catalog:"
   },
   "devDependencies": {

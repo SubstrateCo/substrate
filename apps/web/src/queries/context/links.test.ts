@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { queryAt } from "../test-support";
@@ -6,12 +6,14 @@ import { appendedMessages, messageContextChanged } from "./empty-context";
 import {
   messagePageCache,
   messagePageOptions,
+  messageLocationOptions,
   messageTargetCache,
   recordLabelsCache,
   relatedContextCache,
 } from "./links";
 import type { getMessagePage, MessagePageContext } from "@/api/context/links";
-import { expect, test } from "bun:test";
+import * as requests from "@/api/context/links";
+import { expect, spyOn, test } from "bun:test";
 
 const taskLink = (messageId: string, title: string): MessagePageContext["links"][number] => ({
   entityId: `task-${messageId}`,
@@ -43,6 +45,70 @@ const fakeMessagePageServer = (row = (id: string) => pageRow(id)) => {
     messagePageOptions("org", conversationId, messageIds, getPage);
   return { requests, page };
 };
+
+test("a later lookup resolves a message that moved again instead of reusing its previous location", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const first = { conversationId: "first-destination", threadId: "root" };
+  const second = { conversationId: "second-destination", threadId: "root" };
+  const lookup = spyOn(requests, "getMessageLocation")
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second);
+  try {
+    const options = messageLocationOptions("org", "reply");
+    const resolved = [await client.query(options), await client.query(options)];
+    expect(resolved).toEqual([first, second]);
+    expect(lookup).toHaveBeenCalledTimes(2);
+  } finally {
+    lookup.mockRestore();
+    client.clear();
+  }
+});
+
+test("100 arrivals retain at most six rolling context windows without rereading older links", async () => {
+  const client = new QueryClient();
+  const { requests, page } = fakeMessagePageServer();
+  const ids = Array.from({ length: 150 }, (_, i) => `m${i}`);
+  try {
+    for (let i = 0; i <= 100; i++) {
+      const window = ids.slice(i, i + 50);
+      const rows = await client.query(page("conversation", window));
+      expect(rows.map((row) => row.messageId)).toEqual(window);
+    }
+    const pages = client
+      .getQueryCache()
+      .findAll({ queryKey: queryKeys.messagePages("org", "conversation") });
+    const older = await client.query(page("conversation", ids.slice(12, 61)));
+    expect(older.map((row) => row.links[0]?.title)).toEqual(ids.slice(12, 61));
+    expect(requests.flat()).toEqual(ids);
+    expect(pages.length).toBeLessThanOrEqual(6);
+  } finally {
+    client.clear();
+  }
+});
+
+test("a shared thread window remains subscribed and refetches when its links change", async () => {
+  const client = new QueryClient();
+  let title = "First";
+  const { page } = fakeMessagePageServer((id) => pageRow(id, title));
+  const thread = page("conversation", ["b", "c"]);
+  await client.query(page("conversation", ["a", "b"]));
+  await client.query(thread);
+  const observer = new QueryObserver(client, { ...thread, staleTime: Infinity });
+  const stop = observer.subscribe(() => {});
+  try {
+    await client.query(page("conversation", ["c", "d"]));
+    await client.query(page("conversation", ["b", "c", "d", "e"]));
+    title = "Changed";
+    await client.invalidateQueries({ queryKey: thread.queryKey, exact: true });
+    expect(observer.getCurrentResult().data?.map((row) => row.links[0]?.title)).toEqual([
+      "Changed",
+      "Changed",
+    ]);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
 
 test("a new message's context page requests only the IDs no cached page covers", async () => {
   const client = new QueryClient();
@@ -77,7 +143,6 @@ test("a new message appended without a reference token shows empty context witho
     const after = await client.query(page("conversation", ["a", "b", "c", "d"]));
     expect(requests).toEqual([["a", "b"], ["d"]]);
     expect<unknown>(after).toEqual([pageRow("a"), pageRow("b"), emptyRow("c"), pageRow("d")]);
-    // From then on the row is cached with its page; a refetch asks the server for every ID.
     await client.query({ ...page("conversation", ["a", "b", "c", "d"]), staleTime: 0 });
     expect(requests.at(-1)).toEqual(["a", "b", "c", "d"]);
   } finally {
@@ -98,7 +163,6 @@ test("a context change that names a new message, before or after it is appended,
     messageContextChanged(client, "late");
     await client.query(page("conversation", ["early", "late"]));
     expect(requests).toEqual([["early", "late"]]);
-    // A reconnect may have missed changes to any message.
     messageContextChanged(client);
     await client.query(page("conversation", ["missed"]));
     expect(requests.at(-1)).toEqual(["missed"]);
@@ -146,6 +210,40 @@ test("an invalidated context page is not reused", async () => {
   }
 });
 
+test("opening and refreshing a context window reads zero unrelated rows and reuses overlapping IDs on open", async () => {
+  const client = new QueryClient();
+  let title = "Original";
+  const { page, requests } = fakeMessagePageServer((id) => pageRow(id, id === "a" ? title : id));
+  const current = page("conversation", ["a", "b"]);
+  try {
+    await client.query(page("conversation", ["older", "a"]));
+    let reads = 0;
+    for (let i = 0; i < 50; i++) {
+      const id = `old-${i}`;
+      client.setQueryData(page("conversation", [id]).queryKey, [
+        {
+          ...pageRow(id),
+          get messageId() {
+            reads++;
+            return id;
+          },
+        },
+      ]);
+    }
+    const before = await client.query(current);
+    expect(requests).toEqual([["older", "a"], ["b"]]);
+    expect(before).toEqual([pageRow("a", title), pageRow("b")]);
+    title = "Renamed";
+    const after = await client.query({ ...current, staleTime: 0 });
+    expect(requests.at(-1)).toEqual(["a", "b"]);
+    expect(after[0]?.links[0]?.title).toBe(title);
+    expect(after[1]).toBe(before[1]);
+    expect(reads).toBe(0);
+  } finally {
+    client.clear();
+  }
+});
+
 test("a context page that refetches requests every ID", async () => {
   const client = new QueryClient();
   const { requests, page } = fakeMessagePageServer();
@@ -175,7 +273,6 @@ test("a context page longer than the server's request limit loads and refetches 
   try {
     await client.query(page(ids.slice(0, 50)));
     await client.query(page(ids.slice(0, 51)));
-    // Archiving linked work or settling a thread refetches the shown page.
     await client.invalidateQueries({ queryKey: queryKeys.messagePages("org", "conversation") });
     const refetched = await client.query({ ...page(ids.slice(0, 51)), staleTime: 0 });
     const loaded = await client.query(page(ids));

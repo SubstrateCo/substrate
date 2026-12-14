@@ -23,7 +23,7 @@ import { notify } from "../../notifications/effects";
 import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { messageEntityReferences } from "../schema";
 import { contextTargetsOf } from "../target-page";
-import { checkMessagingReferences } from "./messaging-references";
+import { checkMessagingReferences, type MessagingReference } from "./messaging-references";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 type ReferencedRecord = { entityId: string; entityType: ContextTargetType; accessEntityId: string };
@@ -52,7 +52,7 @@ export async function applyMessageEffects(
   const agentIds: string[] = [];
   const referencedAgentIds: string[] = [];
   const recordReferences: { id: string; kind: ReferenceEntityKind }[] = [];
-  const messagingReferences: { id: string; kind: "channel" | "thread" }[] = [];
+  const messagingReferences: MessagingReference[] = [];
   for (const reference of messageReferences(message.body)) {
     if (reference.kind === "channel" || reference.kind === "thread")
       messagingReferences.push({ id: reference.id, kind: reference.kind });
@@ -103,7 +103,6 @@ export async function applyMessageEffects(
   }
   if (recordReferences.length) {
     if (conversationOrganizationId !== scope.organizationId) throw new AccessDeniedError();
-    // A mention may name any linkable record the author can open, of an app that is on.
     const targets = await contextTargetsOf(
       ctx,
       recordReferences.map((reference) => reference.id),
@@ -136,8 +135,6 @@ export async function applyMessageEffects(
   if (options.delivery === false) return { referenced, work, notified: [], referencedAgentIds };
   const discussion = conversation.kind === "discussion";
   if (discussion && conversation.subjectEntityId) {
-    // A record discussion notifies the record's followers. notify() keeps only the people who
-    // can read the record.
     const followers = await db
       .select({ userId: actors.userId })
       .from(actors)
@@ -156,7 +153,6 @@ export async function applyMessageEffects(
       if (person.userId && !recipients.has(person.userId)) recipients.set(person.userId, "reply");
   }
   if (message.threadId && !discussion) {
-    // Live members who follow the thread get its replies, by the rule unread counts use.
     const followers = await db
       .selectDistinct({ userId: actors.userId })
       .from(messagingParticipants)
@@ -181,7 +177,6 @@ export async function applyMessageEffects(
         recipients.set(follower.userId, "reply");
   }
   const channel = conversation.kind === "channel";
-  // Thread replies reach only the thread's followers.
   const ordinaryRecipients =
     discussion || message.threadId
       ? []
@@ -224,6 +219,7 @@ export async function applyMessageEffects(
     })),
     {
       messageId: message.id,
+      threadId: message.threadId,
       conversationId: message.conversationId,
       conversationOrganizationId,
       eventKey: message.id,

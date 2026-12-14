@@ -30,7 +30,6 @@ export async function changePermission(
   ctx: RepositoryContext,
   access: AuthorizedAccess<"owner">,
   input: { actorEntityId: string; level?: PermissionLevel },
-  { beforeChange }: { beforeChange?: () => Promise<void> } = {},
 ) {
   if (input.level !== undefined) requirePermissionLevel(input.level);
   const { db: tx, scope } = ctx;
@@ -67,7 +66,6 @@ export async function changePermission(
     `);
     if (!owners?.remaining) throw new ValidationError("Cannot remove or downgrade the last owner.");
   }
-  await beforeChange?.();
   if (input.level) {
     await tx
       .insert(entityGrants)
@@ -88,20 +86,20 @@ export async function changePermission(
     audience: realtimeKeys.actor(scope.organizationId, input.actorEntityId),
     domain: "access",
   });
-  // Only the container's readers see its grants; the person's own access changes above.
   const readers = realtimeKeys.entity(scope.organizationId, entityId);
   ctx.effects.hint(
     entity.entityType === "project"
       ? { audience: readers, domain: "tasks", projectId: entityId }
       : { audience: readers, domain: "access" },
   );
+  return { before: existing?.level ?? null, after: input.level ?? null };
 }
 
-export function permissionRepository(context: RepositoryContext) {
+export function permissionRepository(context: RepositoryContext, changeAccess = changePermission) {
   function change(input: { entityId: string; actorEntityId: string; level?: PermissionLevel }) {
     return context.transaction(async (ctx) => {
       const access = await ctx.requireStructuralAccess(input.entityId, "owner");
-      await changePermission(ctx, access, input);
+      await changeAccess(ctx, access, input);
     });
   }
 

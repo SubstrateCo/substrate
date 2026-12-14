@@ -4,13 +4,14 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
-import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
+import { unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
 import { ensureDiscussion } from "../../messaging/discussions";
 import { messagingSidebarSections } from "../../messaging/sidebar/sidebar.schema";
+import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -31,12 +32,14 @@ test("an agent groups its owner's conversations by name, creating the group only
   const globex = await x.alice.createConversation({ kind: "channel", name: "globex" });
   const dm = await x.alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
 
-  const first = await executeAgentTool(
+  const first = await executeOwnerInstruction(
     f.db,
+    x.owner,
     { ...x.agentIdentity, installationId: x.agent.identity.installationId },
     "move_to_sidebar_section",
     { requestId: crypto.randomUUID(), conversationIds: [acme.id, globex.id], section: " Clients " },
     await x.turn(turn),
+    unexpectedFileReader,
   );
   expect(first.result).toMatchObject({
     output: { section: { name: "Clients", created: true }, conversationIds: [acme.id, globex.id] },

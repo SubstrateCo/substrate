@@ -5,12 +5,14 @@ import type {
   HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 
-import { stripAnsi } from "../acp/auth/terminal-login.ts";
-import type { AgentDetection } from "../acp/detect/detect.ts";
+import { compareVersions, type AgentDetection } from "../acp/detect/detect.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { launch, stopProcess, type NativeProcess } from "../process/process.ts";
+import { closeFailures, type Lifecycle } from "../native.ts";
+import { launch, stopProcess } from "../process/process.ts";
 import { resolveUpdate } from "./catalog.ts";
+import { runUpdateCommand } from "./command.ts";
+import { Cause, Effect, Exit, Fiber, Scope } from "effect";
 import { randomUUID } from "node:crypto";
 
 const { outputMaxCharacters, readMaxCharacters, jobTimeoutMs } = runtimeLimits.install;
@@ -24,16 +26,19 @@ interface Job {
   dropped: number;
   version?: string;
   error?: string;
-  child?: NativeProcess;
-  cancelled: boolean;
+  task?: Fiber.Fiber<void>;
 }
 
 export interface InstallOptions {
   cwd: string;
-  searchPath(): Promise<string>;
+  searchPath(): Lifecycle<string>;
   /** Forgets the cached PATH, so detection sees folders the update added. */
   resetSearchPath(): void;
-  inspect(harness: HarnessKind): Promise<AgentDetection>;
+  inspect(harness: HarnessKind): Lifecycle<AgentDetection>;
+  latest?(harness: HarnessKind): Lifecycle<string | undefined>;
+  onComplete?(harness: HarnessKind): void;
+  /** Stop read-only discovery peers before the updater replaces their executable. */
+  beforeStart?(harness: HarnessKind): Lifecycle<void>;
   /** True while sessions of the harness are open: its CLI must not change under them. */
   isBusy(harness: HarnessKind): boolean;
   /** Test seams. */
@@ -44,13 +49,14 @@ export interface InstallOptions {
 
 /**
  * Updates of harness CLIs, one at a time per harness. A job runs the CLI's own update command
- * without input, keeps its output, and ends succeeded only when Substrate can detect a usable CLI
- * afterwards.
+ * without input, keeps its output, and verifies a usable version against the known target
+ * or, without one, the version before the update.
  */
 export function createInstalls(options: InstallOptions) {
   const jobs = new Map<HarnessKind, Job>();
-  const starting = new Map<HarnessKind, Promise<HarnessInstallState>>();
+  const starting = new Map<HarnessKind, Lifecycle<HarnessInstallState>>();
   let disposed = false;
+  const scope = Scope.makeUnsafe();
   const start = options.launch ?? launch;
   const stop = options.stop ?? stopProcess;
 
@@ -65,6 +71,8 @@ export function createInstalls(options: InstallOptions) {
       status: job.status,
       output,
       cursor: from + output.length,
+      hasMore: from + output.length < end,
+      outputTruncated: job.dropped > 0,
     };
     if (job.version) result.version = job.version;
     if (job.error) result.error = job.error;
@@ -87,42 +95,79 @@ export function createInstalls(options: InstallOptions) {
   ) {
     if (job.status !== "running") return;
     job.status = status;
-    job.child = undefined;
     if (detail?.error) job.error = detail.error;
     if (detail?.version) job.version = detail.version;
+    options.onComplete?.(job.harness);
   }
 
-  async function settle(job: Job, code: number | null) {
-    if (job.cancelled) return finish(job, "cancelled");
+  const execute = Effect.fn("harness.update")(function* (
+    job: Job,
+    command: ReturnType<typeof resolveUpdate>,
+    path: string,
+    before: string,
+    target: string | undefined,
+  ) {
+    const code = yield* runUpdateCommand({
+      command,
+      path,
+      cwd: options.cwd,
+      append: (text) => append(job, text),
+      launch: start,
+      stop,
+    }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(() => options.resetSearchPath())));
     if (code !== 0)
-      return finish(job, "failed", {
+      return {
         error: `The ${job.action} command exited with code ${code}.`,
-      });
-    options.resetSearchPath();
-    const detection = await options.inspect(job.harness).catch(() => undefined);
-    if (detection?.launch) return finish(job, "succeeded", { version: detection.cli.version });
-    finish(job, "failed", {
-      error: `The ${job.action} command finished, but Substrate still cannot use it: ${
-        detection?.reason ?? "detection failed."
-      } If the CLI is installed, restart Substrate.`,
-    });
-  }
+      };
+    const detection = yield* options
+      .inspect(job.harness)
+      .pipe(Effect.catch(() => Effect.succeed(undefined)));
+    if (!detection?.launch)
+      return {
+        error: `The ${job.action} command finished, but Substrate still cannot use it: ${
+          detection?.reason ?? "detection failed."
+        } If the CLI is installed, restart Substrate.`,
+      };
+    const version = detection.cli.version;
+    if (target && compareVersions(version, target) < 0)
+      return {
+        version,
+        error: `The update command finished, but Substrate detects ${job.harness} ${version} instead of ${target} or newer.`,
+      };
+    if ((!target || compareVersions(before, target) < 0) && compareVersions(version, before) <= 0)
+      return {
+        version,
+        error: `The update command finished, but Substrate still detects ${job.harness} ${version}. Check the output and which installation is on PATH.`,
+      };
+    return { version };
+  });
 
-  async function begin(harness: HarnessKind, action: HarnessInstallAction) {
+  const begin = Effect.fn("harness.install")(function* (
+    harness: HarnessKind,
+    action: HarnessInstallAction,
+  ) {
     if (options.isBusy(harness))
-      throw new HarnessError(
-        "harness-busy",
-        "Sessions of this harness are open. Finish or close them, then try again.",
+      return yield* Effect.fail(
+        new HarnessError(
+          "harness-busy",
+          "Sessions of this harness are open. Finish or close them, then try again.",
+        ),
       );
-    const path = await options.searchPath();
-    const detection = await options.inspect(harness);
+    const path = yield* options.searchPath();
+    const detection = yield* options.inspect(harness);
     if (!detection.cli)
-      throw new HarnessError(
-        "unsupported-capability",
-        `Substrate cannot ${action} this harness on this device.`,
+      return yield* Effect.fail(
+        new HarnessError(
+          "unsupported-capability",
+          `Substrate cannot ${action} this harness on this device.`,
+        ),
       );
-    // dispose() may run while detection is pending; no command starts after it.
-    if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
+    const target = options.latest
+      ? yield* options.latest(harness).pipe(Effect.catch(() => Effect.succeed(undefined)))
+      : undefined;
+    if (options.beforeStart) yield* options.beforeStart(harness);
+    if (disposed)
+      return yield* Effect.fail(new HarnessError("disposed", "Harness host is disposed."));
     const command = resolveUpdate(harness, detection.cli.command);
     const job: Job = {
       id: randomUUID(),
@@ -131,48 +176,33 @@ export function createInstalls(options: InstallOptions) {
       status: "running",
       output: `> ${command.display}\n`,
       dropped: 0,
-      cancelled: false,
     };
-    let child: NativeProcess;
-    try {
-      child = start(command.command, command.args, options.cwd, { PATH: path, ...command.env });
-    } catch (cause) {
-      throw new HarnessError("process-spawn", `Cannot start the ${action} command.`, { cause });
-    }
-    job.child = child;
     jobs.set(harness, job);
-    const decoders = [new TextDecoder(), new TextDecoder()];
-    const forward = (index: number) => (chunk: Buffer) => {
-      const text = stripAnsi(decoders[index]!.decode(chunk, { stream: true }));
-      if (text) append(job, text);
-    };
-    child.stdout.on("data", forward(0));
-    child.stderr.on("data", forward(1));
-    // The vendor commands run without input; a closed pipe after exit must not crash the worker.
-    child.stdin.on("error", () => {});
-    child.stdin.end();
-    const timer = setTimeout(() => {
-      job.cancelled = true;
-      append(job, "\nTimed out.\n");
-      void stop(child);
-    }, options.timeoutMs ?? jobTimeoutMs);
-    timer.unref();
-    child.once("error", () => {
-      clearTimeout(timer);
-      finish(job, "failed", { error: `Cannot start the ${action} command.` });
-    });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      void settle(job, code);
-    });
+    const program = execute(job, command, path, detection.cli.version, target).pipe(
+      Effect.timeoutOrElse({
+        duration: options.timeoutMs ?? jobTimeoutMs,
+        orElse: () =>
+          Effect.fail(new HarnessError("process-timeout", "The update command timed out.")),
+      }),
+    );
+    job.task = yield* program.pipe(
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          if (Exit.isSuccess(exit))
+            return finish(job, exit.value.error ? "failed" : "succeeded", exit.value);
+          if (Cause.hasInterruptsOnly(exit.cause)) return finish(job, "cancelled");
+          const cause = Cause.squash(exit.cause);
+          finish(job, "failed", {
+            error: cause instanceof Error ? cause.message : "The update command failed.",
+          });
+        }),
+      ),
+      Effect.ignore,
+      Effect.asVoid,
+      Effect.forkIn(scope, { startImmediately: true }),
+    );
     return state(job);
-  }
-
-  async function cancel(job: Job) {
-    if (job.status !== "running") return;
-    job.cancelled = true;
-    if (job.child) await stop(job.child);
-  }
+  });
 
   function find(jobId: string) {
     for (const job of jobs.values()) if (job.id === jobId) return job;
@@ -180,35 +210,38 @@ export function createInstalls(options: InstallOptions) {
   }
 
   return {
-    async start(input: {
+    start: Effect.fnUntraced(function* (input: {
       harness: HarnessKind;
       action: HarnessInstallAction;
-    }): Promise<HarnessInstallState> {
+    }) {
       const running = jobs.get(input.harness);
       if (running?.status === "running") return state(running);
       const pending = starting.get(input.harness);
-      if (pending) return pending;
-      const started = begin(input.harness, input.action).finally(() =>
-        starting.delete(input.harness),
+      if (pending) return yield* pending;
+      const started = yield* Effect.cached(
+        begin(input.harness, input.action).pipe(
+          Effect.ensuring(Effect.sync(() => starting.delete(input.harness))),
+        ),
       );
       starting.set(input.harness, started);
-      return started;
-    },
+      return yield* started;
+    }),
     read(input: { jobId: string; cursor: number }): HarnessInstallState {
       return state(find(input.jobId), input.cursor);
     },
-    async cancel(input: { jobId: string }) {
-      await cancel(find(input.jobId));
-    },
+    cancel: Effect.fnUntraced(function* (input: { jobId: string }) {
+      const job = find(input.jobId);
+      if (job.status === "running" && job.task) yield* Fiber.interrupt(job.task);
+    }),
     /** True while an install or update of the harness runs. */
     running(harness: HarnessKind) {
       return jobs.get(harness)?.status === "running" || starting.has(harness);
     },
-    async dispose() {
+    dispose: Effect.fnUntraced(function* () {
       disposed = true;
-      await Promise.allSettled(starting.values());
-      await Promise.allSettled([...jobs.values()].map(cancel));
-    },
+      yield* closeFailures([...starting.values()]);
+      yield* Scope.close(scope, Exit.void);
+    }),
   };
 }
 

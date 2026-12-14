@@ -20,5 +20,7 @@ export const deleteAgent = (id: string) =>
   readResult(api.agents.actors.delete.$post({ json: { id } }));
 export const saveAgentTriggers = (json: SaveAgentTriggersInput) =>
   readResult(api.agents.actors.triggers.$post({ json }));
-export const setAgentHomeDevice = (id: string) =>
-  readResult(api.agents.actors.home.$post({ json: { id } }));
+export const listAgentDevices = (signal: AbortSignal) =>
+  readResult(api.agents.devices.$get({}, { init: { signal } }));
+export const setAgentHomeDevice = (id: string, deviceId: string) =>
+  readResult(api.agents.actors.home.$post({ json: { id, deviceId } }));

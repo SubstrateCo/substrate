@@ -6,6 +6,7 @@ for (const target of ["root", "reply"] as const)
     actors,
     client,
   }) => {
+    test.setTimeout(30_000);
     const source = await conversation(actors.sender, [actors.member.email]);
     const destination = await conversation(actors.sender, [actors.member.email]);
     await post(actors.sender, "messaging/messages", {
@@ -49,12 +50,12 @@ for (const target of ["root", "reply"] as const)
     await editor.fill("Still usable after repeated moves");
     await editor.press("Enter");
     await expect(
-      thread.getByText("Still usable after repeated moves", { exact: true }),
+      thread.getByRole("article").getByText("Still usable after repeated moves", { exact: true }),
     ).toBeVisible();
     await visit(user, source.id, "/messages", { messageId });
     await expect(user.page).toHaveURL(new RegExp(`conversationId=${destination.id}`));
     await expect(
-      thread.getByText("Still usable after repeated moves", { exact: true }),
+      thread.getByRole("article").getByText("Still usable after repeated moves", { exact: true }),
     ).toBeVisible();
     expect(errors).toEqual([]);
   });

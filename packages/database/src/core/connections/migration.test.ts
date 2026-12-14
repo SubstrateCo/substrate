@@ -7,7 +7,6 @@ import * as schema from "../../schema";
 import { discardEffects } from "../../testing/database/connection";
 import { testDatabaseURL } from "../../testing/database/environment";
 import { rejection } from "../../testing/rejection";
-import { rootEntityValues } from "../entities/identity";
 import { expect, test } from "bun:test";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -48,16 +47,16 @@ test("migration preserves legacy access, deduplicates both directions, and does 
       await cp(join(migrations, `${entry.tag}.sql`), join(directory, `${entry.tag}.sql`));
     // Use the real Drizzle migrator on the previous schema, not a hand-built substitute.
     await migrate(connection.db, { migrationsFolder: directory });
-    await db
-      .insert(schema.organization)
-      .values(["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase(), slug: id })));
+    for (const id of ["a", "b", "c", "d"])
+      await db.$client`
+        INSERT INTO organization (id, name, slug) VALUES (${id}, ${id.toUpperCase()}, ${id})
+      `;
     const people = ["a", "b", "c", "d"].map((id) => ({
       id: `user-${id}`,
       name: id,
       email: `${id}@example.com`,
       emailVerified: true,
     }));
-    // Write only columns present before the operator-auth migration.
     for (const person of people)
       await db.$client`
         INSERT INTO "user" (id, name, email, email_verified)
@@ -77,17 +76,12 @@ test("migration preserves legacy access, deduplicates both directions, and does 
       userId: `user-${organizationId}`,
       type: "human" as const,
     }));
-    await db
-      .insert(schema.entities)
-      .values(
-        actors.map((actor) => rootEntityValues(actor.organizationId, "actor", actor.entityId)),
-      );
-    // Later migrations add actor columns, so write the legacy rows by name.
     for (const actor of actors)
       await db.$client`
-        INSERT INTO actors (entity_id, organization_id, type, user_id)
-        VALUES (${actor.entityId}, ${actor.organizationId}, ${actor.type}, ${actor.userId})
+        INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
+        VALUES (${actor.entityId}, ${actor.organizationId}, 'actor', ${actor.entityId})
       `;
+    await db.insert(schema.actors).values(actors);
     const channels = [
       { organizationId: "a", partner: "b", kind: "channel" as const },
       { organizationId: "a", partner: "b", kind: "channel" as const },
@@ -101,14 +95,11 @@ test("migration preserves legacy access, deduplicates both directions, and does 
     const disconnectedAt = new Date("2026-02-01T00:00:00Z");
     for (const channel of channels) {
       const disconnected = channel.partner === "d" || channel.id === channels[1]!.id;
-      await db.insert(schema.messagingConversations).values({
-        id: channel.id,
-        organizationId: channel.organizationId,
-        kind: channel.kind,
-        name: "Legacy",
-        private: true,
-        createdBy: `user-${channel.organizationId}`,
-      });
+      await db.$client`
+        INSERT INTO messaging_conversations (id, organization_id, kind, name, private, created_by)
+        VALUES (${channel.id}, ${channel.organizationId}, ${channel.kind}, 'Legacy', true,
+          ${`user-${channel.organizationId}`})
+      `;
       await db.$client`
         INSERT INTO messaging_connections (conversation_id, organization_id, approved_by, approved_at, disconnected_at)
         VALUES (${channel.id}, ${channel.partner}, ${`user-${channel.partner}`}, ${approvedAt.toISOString()}, ${disconnected ? disconnectedAt.toISOString() : null})
@@ -144,14 +135,10 @@ test("migration preserves legacy access, deduplicates both directions, and does 
     const participantsBefore = await legacyParticipants();
     const messagesBefore = await legacyMessages();
     const pendingChannelId = crypto.randomUUID();
-    await db.insert(schema.messagingConversations).values({
-      id: pendingChannelId,
-      organizationId: "a",
-      kind: "channel",
-      name: "Awaiting approval",
-      private: true,
-      createdBy: "user-a",
-    });
+    await db.$client`
+      INSERT INTO messaging_conversations (id, organization_id, kind, name, private, created_by)
+      VALUES (${pendingChannelId}, 'a', 'channel', 'Awaiting approval', true, 'user-a')
+    `;
     await db.$client`
       INSERT INTO messaging_invitations (conversation_id, host_organization_id, sender_organization_id, inviter_id, email, purpose, target_organization_id, status, expires_at)
       VALUES (${pendingChannelId}, 'a', 'a', 'user-a', 'd@example.com', 'organization', 'd', 'pending', now() + interval '7 days')

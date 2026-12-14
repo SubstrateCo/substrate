@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { ComboboxPortalContainer, isComboboxEscape } from "@/components/ui/combobox";
+import { OverlayAccessory } from "@/components/ui/overlay-accessory";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
@@ -79,7 +80,11 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        className={cn(dialogContentVariants({ size }), className)}
+        className={cn(
+          dialogContentVariants({ size }),
+          "max-md:top-auto max-md:bottom-(--phone-keyboard,0px) max-md:max-h-(--phone-dialog-height,var(--spacing-dialog-height)) max-md:w-full max-md:rounded-b-none max-md:pb-safe-0 max-md:ease-drawer max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom-full max-md:data-closed:zoom-out-100 max-md:data-closed:slide-out-to-bottom-full",
+          className,
+        )}
         onEscapeKeyDown={(event) => {
           if (isComboboxEscape(event)) event.preventDefault();
           else onEscapeKeyDown?.(event);
@@ -100,6 +105,7 @@ function DialogContent({
         }}
         {...props}
       >
+        <OverlayAccessory draggable={showCloseButton} />
         <ComboboxPortalContainer value={container}>{children}</ComboboxPortalContainer>
         <div ref={setContainer} data-slot="dialog-popups" className="contents" />
         {showCloseButton && (

@@ -17,6 +17,17 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
+test("desktop startup defers loading reminders until first use and reads only once", () => {
+  const path = file();
+  let checks = 0;
+  const store = createReminderStore(path, () => ++checks);
+  expect(checks).toBe(0);
+  writeFileSync(path, JSON.stringify({ meetingReminders: { enabled: false, leadMinutes: 5 } }));
+  expect(store.settings().enabled).toBe(false);
+  writeFileSync(path, "{}");
+  expect(store.settings().leadMinutes).toBe(5);
+});
+
 test("a missing or damaged file falls back to the default settings", () => {
   const path = file();
   expect(createReminderStore(path).settings()).toEqual(defaultMeetingReminderSettings);

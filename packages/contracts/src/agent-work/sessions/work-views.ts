@@ -1,5 +1,6 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import type { AgentAvatarCode } from "../../agents/avatar.ts";
+import type { QuotaFailure } from "../../harness-runtime/quota.ts";
 import type { TurnKind, Usage } from "../../harness-runtime/runtime.ts";
 import type { AgentRequestView } from "../requests/request-views.ts";
 import type {
@@ -13,6 +14,7 @@ import type {
   TurnInterruption,
   TurnOutcome,
   TurnOutputView,
+  TurnProgressState,
   TurnSourceMessage,
   TurnStatus,
 } from "./turns.ts";
@@ -40,6 +42,8 @@ export interface AgentWorkTurnView {
   sessionId: string;
   userAgentId: string;
   sessionKind: AgentSessionKind;
+  /** Supports direct links to older turns outside the loaded activity page. */
+  sessionKey?: string;
   kind: TurnKind;
   status: TurnStatus;
   outcome: TurnOutcome | null;
@@ -50,6 +54,11 @@ export interface AgentWorkTurnView {
   itemIds: string[];
   /** Reasons for admitted work, including later input; empty when its place is hidden. */
   wakeReasons: string[];
+  inferredReply?: boolean;
+  /** The leased desktop, when still recorded. Never inferred from the current home. */
+  deviceName?: string;
+  subscriptionIds?: string[];
+  matchedMessages?: Pick<TurnSourceMessage, "messageId" | "conversationId">[];
   /** What the turn published: messages, requests and tasks the owner can still see. */
   outputs: TurnOutputView[];
   sourceMessages: TurnSourceMessage[];
@@ -59,6 +68,7 @@ export interface AgentWorkTurnView {
   resumesTurnId: string | null;
   activity: string | null;
   error: string | null;
+  quotaFailure?: QuotaFailure | null;
   attentionReason: TurnAttentionReason | null;
   interruption: TurnInterruption | null;
   usage: Usage | null;
@@ -88,6 +98,10 @@ export interface AgentWorkItemView {
 }
 
 export type AgentQueueWaitReason =
+  | "background_paused"
+  | "source_held"
+  | "task_held"
+  | "budget_held"
   | "agent_off"
   | "no_desktop"
   | "desktop_offline"
@@ -103,12 +117,16 @@ export interface AgentQueuedWorkView {
   sessionId: string;
   subject: string | null;
   items: AgentWorkItemView[];
+  wakeReasons?: string[];
+  matchedMessages?: Pick<TurnSourceMessage, "messageId" | "conversationId">[];
   waitReason: AgentQueueWaitReason;
   blockingTurnId: string | null;
 }
 
 /** GET /agent-work/agents/:id/activity: current work and a page of history. */
 export interface AgentActivityView {
+  /** Owner-readable live turns and queued inputs across workspaces, first page only. */
+  deviceCounts?: { deviceId: string; running: number; waiting: number };
   /** Current work is independent of history pagination. Only the first page carries it. */
   sessions: AgentWorkSessionView[];
   currentTurns: AgentWorkTurnView[];
@@ -135,11 +153,21 @@ export interface AgentPresenceView {
   anchorMessageId: string | null;
   /** The thread of the work in this conversation, or null at the top level. */
   threadId: string | null;
-  status: "running" | "waiting";
+  status: TurnProgressState | "queued";
+  /** Batching ends at this time, not a promised start. Other queue waits need not expose a time. */
+  availableAt?: string;
+}
+
+export interface AgentExecutionLimit {
+  name: string;
+  anchorMessageId: string;
+  /** Only the agent owner in this workspace may inspect or release this request. */
+  owner?: { itemId: string; reason: "starts" | "tools" | "minutes"; limit: number };
 }
 
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */
 export interface AgentConversationWorkView {
+  executionLimits?: AgentExecutionLimit[];
   conversationId: string;
   /** Sessions that come from or post to this conversation. */
   sessions: AgentWorkSessionView[];
@@ -151,7 +179,8 @@ export interface AgentConversationWorkView {
   requests: AgentRequestView[];
   /**
    * Agents that work here now and are not in the reader's owner work above: other people's, and
-   * the reader's own agents of another workspace. Every reader of the conversation gets it.
+   * the reader's own agents of another workspace. Pending conversation subscriptions also
+   * appear for their owner. Every reader gets only read-only presence, never queue details.
    */
   presence: AgentPresenceView[];
 }

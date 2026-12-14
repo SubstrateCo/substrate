@@ -11,12 +11,12 @@ export function MobileBackButton({ label }: { label: string }) {
   return (
     <Button
       variant="ghost"
-      size="icon-sm"
-      className="-ml-2 md:hidden"
+      size="selection"
+      className="-ml-2 min-w-11 md:hidden"
       aria-label={label}
       onClick={onBack}
     >
-      <ArrowLeft aria-hidden="true" />
+      <ArrowLeft aria-hidden="true" className="size-5" />
     </Button>
   );
 }

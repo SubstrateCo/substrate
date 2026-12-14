@@ -48,7 +48,6 @@ test("one source page skips plain messages that cannot hold a link", async () =>
     body,
     createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
   });
-  // Every way a body can hold a recognized link, including encoded and unusual hosts.
   const linked = [
     "https://example.org/plan",
     "See example.org/help",
@@ -103,7 +102,7 @@ test("source pages paginate equal timestamps without gaps and reread current con
         conversationId: conversation.id,
         authorActorEntityId: f.alice,
         authorOrganizationId: f.orgA,
-        body: `https://example.org/${index}`,
+        body: `https://example.org/${index} https://example.net/${index}`,
         createdAt: new Date("2026-12-01T00:00:00Z"),
       })),
     )

@@ -28,6 +28,7 @@ export const routineFields = {
   /** Null posts to the owner's direct conversation with the agent. */
   destination: z.strictObject({ conversationId: id, threadId: id.nullable() }).nullable(),
   enabled: z.boolean(),
+  allowReport: z.boolean().optional(),
   expiresAt: utcTimestamp.nullable().optional(),
   maxRuns: z.number().int().positive().max(2_147_483_647).nullable().optional(),
 };
@@ -76,6 +77,7 @@ export interface AgentRoutineView {
   /** Missed ticks collapse to the latest one. */
   catchUp: "latest";
   enabled: boolean;
+  allowReport?: boolean;
   expiresAt: string | null;
   maxRuns: number | null;
   runsStarted: number;
@@ -83,3 +85,4 @@ export interface AgentRoutineView {
   lastFiredAt: string | null;
   createdAt: string;
 }
+export type RoutineApprovalState = Pick<AgentRoutineView, "revision" | "approvedRevision">;

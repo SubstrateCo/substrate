@@ -5,18 +5,51 @@ import type { PermissionLevel, RepositoryContext } from "../../core/repository-c
 import { projectHeader, projectHeaderOn, projectRecord } from "./record";
 import { projects } from "./schema";
 import { and, asc, eq, sql } from "drizzle-orm";
+import type { SelectedFieldsFlat } from "drizzle-orm/pg-core";
 
 export async function queryProjects(
   ctx: RepositoryContext,
   page: { offset?: number; limit?: number } = {},
   archived: RecordArchiveFilter = "active",
 ) {
+  const rows = await projectRows(ctx, projectRecord, page, archived);
+  return rows.map((row) => ({
+    ...row.project,
+    ...(archived !== "active" && { level: row.level ?? undefined }),
+  }));
+}
+
+/** The IDs, names and archive state an agent's project list shows. */
+export async function queryProjectSummaries(
+  ctx: RepositoryContext,
+  page: { offset?: number; limit?: number } = {},
+  archived: RecordArchiveFilter = "active",
+) {
+  const rows = await projectRows(
+    ctx,
+    {
+      entityId: projects.entityId,
+      name: projectHeader.title,
+      archivedAt: projectHeader.archivedAt,
+    },
+    page,
+    archived,
+  );
+  return rows.map((row) => row.project);
+}
+
+async function projectRows<T extends SelectedFieldsFlat>(
+  ctx: RepositoryContext,
+  fields: T,
+  page: { offset?: number; limit?: number },
+  archived: RecordArchiveFilter,
+) {
   const level =
     archived === "active"
       ? sql<PermissionLevel | null>`null::permission_level`
       : sql<PermissionLevel | null>`${ctx.accessLevel(projects.entityId)}`;
   const query = ctx.db
-    .select({ project: projectRecord, level })
+    .select({ project: fields, level })
     .from(projects)
     .innerJoin(projectHeader, projectHeaderOn)
     .where(
@@ -28,9 +61,5 @@ export async function queryProjects(
     )
     .orderBy(asc(projectHeader.title), asc(projects.entityId))
     .offset(page.offset ?? 0);
-  const rows = await (page.limit === undefined ? query : query.limit(page.limit));
-  return rows.map((row) => ({
-    ...row.project,
-    ...(archived !== "active" && { level: row.level ?? undefined }),
-  }));
+  return page.limit === undefined ? query : query.limit(page.limit);
 }

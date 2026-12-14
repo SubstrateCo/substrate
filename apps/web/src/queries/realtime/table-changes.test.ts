@@ -42,13 +42,16 @@ test("table hints refresh visible rows once and stale inactive rows without read
   ];
   const reads = entries.map(() => 0);
   const observers = entries.map(({ key: queryKey, affected }, i) => {
+    const data = queryKey.includes("rows")
+      ? { rows: [] }
+      : { tableEntityId: affected ? "table" : "other", values: {} };
     const read = async () => {
       reads[i]++;
-      return { tableEntityId: affected ? "table" : "other", version: 2 };
+      return { ...data, version: 2 };
     };
     return new QueryObserver(client, {
       queryKey,
-      initialData: { tableEntityId: affected ? "table" : "other", version: 1 },
+      initialData: { ...data, version: 1 },
       staleTime: Infinity,
       queryFn: () => read(),
     });

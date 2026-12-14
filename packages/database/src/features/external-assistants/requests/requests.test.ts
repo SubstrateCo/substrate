@@ -4,7 +4,14 @@ import type { ApprovalPendingResult } from "@substrate/contracts/external-assist
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentRequests, entities, externalInboxItems, idempotentRequests } from "../../../schema";
+import {
+  agentRequests,
+  agentTurns,
+  agentWorkItems,
+  entities,
+  externalInboxItems,
+  idempotentRequests,
+} from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -153,6 +160,12 @@ test("a call without an item, as from scheduled work, waits with no place; appro
     { requestId },
     { requestId: declined.requestId },
   ]);
+  expect(
+    await f.db.select().from(agentWorkItems).where(eq(agentWorkItems.userAgentId, x.assistant.id)),
+  ).toEqual([]);
+  expect(
+    await f.db.select().from(agentTurns).where(eq(agentTurns.userAgentId, x.assistant.id)),
+  ).toEqual([]);
 });
 
 test("access is checked before the call waits: a record the owner cannot open is refused", async () => {

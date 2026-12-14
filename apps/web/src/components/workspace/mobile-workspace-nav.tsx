@@ -18,14 +18,13 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { cn } from "cn";
-import { LayoutGrid, Search, Settings } from "lucide-react";
+import { ChevronRight, Hand, LayoutGrid, Search, Settings } from "lucide-react";
 
 export type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
 type App = (typeof workspaceApps)[number];
@@ -36,7 +35,6 @@ function Destination({
   badge,
   onSelect,
   search,
-  compact,
 }: {
   app: {
     id?: AppId;
@@ -48,7 +46,6 @@ function Destination({
   badge?: AppBadge;
   onSelect?: () => void;
   search?: LinkProps["search"];
-  compact?: boolean;
 }) {
   // Not a default parameter: a default read from another prop stops the React Compiler.
   const label = labelProp ?? app.label;
@@ -80,14 +77,7 @@ function Destination({
             />
           )}
         </span>
-        <span
-          className={cn(
-            "mt-1 text-xs",
-            !(compact && ["Chat", "Agents", "Tasks", "Inbox"].includes(label)) && "w-full truncate",
-          )}
-        >
-          {label}
-        </span>
+        <span className="mt-1 w-full truncate text-xs">{label}</span>
         {experimental && <Tag size="sm">Experimental</Tag>}
       </Link>
     </Button>
@@ -107,48 +97,50 @@ export function MobileWorkspaceNav({
   inboxBadge: AppBadge;
   switcher: ReactNode;
   userMenu: ReactNode;
-  /** Shows Search in the phone navigation. The Electron title bar keeps its own search field. */
   searchable: boolean;
 }) {
   const workspaceSearch = useWorkspaceSearch();
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
+  const openingSearch = useRef(false);
   const location = useLocation();
   const { pathname } = location;
   const [destinations, setDestinations] = useState<Record<string, LinkProps["search"]>>({});
   const [previousLocation, setPreviousLocation] = useState(location);
-  const workspaceId = String(location.search.workspaceId ?? "");
+  const workspaceId = location.search.workspaceId;
   const appPath = `/${pathname.split("/")[1]}`;
   if (previousLocation !== location) {
     setPreviousLocation(location);
     const previousAppPath = `/${previousLocation.pathname.split("/")[1]}`;
     const previousWorkspace = String(previousLocation.search.workspaceId ?? "");
-    setDestinations((previous) => ({
-      ...previous,
-      [`${previousWorkspace}:${previousAppPath}`]: previousLocation.search,
-    }));
+    if (previousWorkspace) {
+      // Record sheets are temporary overlays, not the app's place to return to.
+      const { record: _record, ...search } = previousLocation.search;
+      setDestinations((previous) => ({
+        ...previous,
+        [`${previousWorkspace}:${previousAppPath}`]: search,
+      }));
+    }
   }
-  // Reopen other apps where they were left; tapping the current app returns to its start.
   const searchFor = (to: string) => {
     if (to !== appPath) return destinations[`${workspaceId}:${to}`] ?? { workspaceId };
     return { workspaceId };
   };
-  const appSearch = { workspaceId };
   const primary = ["messages", "agents", "tasks"].flatMap((id) =>
     apps.filter((app) => app.id === id),
   );
   const openSearch = () => {
+    openingSearch.current = true;
     setOpen(false);
     workspaceSearch.openSearch("all");
   };
-  const searchButton = (inSheet: boolean) =>
+  const searchButton = () =>
     searchable && (
       <Button
         variant="rail"
         size="selection"
-        className={inSheet ? "min-w-0 flex-col" : "min-w-0 flex-1 flex-col"}
-        aria-label="Search"
-        data-workspace-search-trigger
+        className="min-w-0 flex-col"
+        aria-label="Search workspace"
         onClick={openSearch}
       >
         <Search aria-hidden="true" className="size-5" />
@@ -160,6 +152,7 @@ export function MobileWorkspaceNav({
     !pathname.startsWith(notificationsApp.to);
   return (
     <nav
+      data-slot="mobile-workspace-nav"
       aria-label="Apps"
       className="z-20 flex shrink-0 items-center border-t bg-rail pb-safe-0 text-rail-foreground"
     >
@@ -168,21 +161,24 @@ export function MobileWorkspaceNav({
           key={app.id}
           app={app}
           label={app.id === "messages" ? "Chat" : app.label}
-          compact
           badge={badges[app.id]}
           search={searchFor(app.to)}
         />
       ))}
-      {searchButton(false)}
 
       <Destination
         app={notificationsApp}
         label="Inbox"
-        compact
         badge={inboxBadge}
         search={searchFor(notificationsApp.to)}
       />
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          openingSearch.current = false;
+          setOpen(next);
+        }}
+      >
         <DialogTrigger asChild>
           <Button
             variant="rail"
@@ -202,49 +198,69 @@ export function MobileWorkspaceNav({
             event.preventDefault();
             dialog.current?.focus();
           }}
+          onCloseAutoFocus={(event) => {
+            // Search owns focus now; do not move it back to the Apps tab.
+            if (openingSearch.current) event.preventDefault();
+          }}
         >
           <DialogHeader>
             <DialogTitle>Apps</DialogTitle>
           </DialogHeader>
-          {/* One shrinkable column keeps a long workspace or account name from widening the sheet. */}
           <DialogBody className="@container grid-cols-1">
-            <div className="flex items-center justify-between gap-3 border-b pb-4">
+            <div className="flex items-center justify-end gap-1 border-b pb-4">
               <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
-              <div className="flex items-center gap-2">{userMenu}</div>
+              <Button variant="ghost" size="selection" asChild>
+                <Link
+                  to="/settings/user"
+                  aria-label="Settings"
+                  title="Settings"
+                  onClick={() => setOpen(false)}
+                >
+                  <Settings aria-hidden="true" className="size-5" />
+                </Link>
+              </Button>
+              {userMenu}
             </div>
-            <nav
-              aria-label="All workspace apps"
-              className="grid grid-cols-2 gap-2 @3xs:grid-cols-3"
-            >
-              {searchButton(true)}
+            {workspaceId && badges.agents?.unread && apps.some((app) => app.id === "agents") && (
+              <Button asChild variant="outline" size="selection">
+                <Link
+                  to="/agents"
+                  search={{ workspaceId, section: "needs-you" }}
+                  onClick={() => setOpen(false)}
+                >
+                  <Hand aria-hidden="true" className="text-warning-text" />
+                  <span className="flex-1 text-left">Review agent requests</span>
+                  <ChevronRight aria-hidden="true" />
+                </Link>
+              </Button>
+            )}
+            <nav aria-label="All workspace apps" className="grid grid-cols-2 gap-2 @xs:grid-cols-3">
+              {searchButton()}
 
               {apps.map((app) => (
                 <Destination
                   key={app.id}
                   app={app}
+                  label={app.id === "messages" ? "Chat" : app.label}
                   badge={badges[app.id]}
-                  search={appSearch}
+                  search={searchFor(app.to)}
                   onSelect={() => setOpen(false)}
                 />
               ))}
-              <Destination app={contactsApp} search={appSearch} onSelect={() => setOpen(false)} />
+              <Destination
+                app={contactsApp}
+                search={searchFor(contactsApp.to)}
+                onSelect={() => setOpen(false)}
+              />
               <Destination
                 app={notificationsApp}
                 badge={inboxBadge}
-                search={appSearch}
+                search={searchFor(notificationsApp.to)}
                 onSelect={() => setOpen(false)}
               />
             </nav>
             <DesktopUpdateRail />
           </DialogBody>
-          <DialogFooter>
-            <Button variant="ghost" size="selection" className="w-full justify-start" asChild>
-              <Link to="/settings/user" onClick={() => setOpen(false)}>
-                <Settings aria-hidden="true" />
-                Settings
-              </Link>
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </nav>

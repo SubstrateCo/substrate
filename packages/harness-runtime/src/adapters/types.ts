@@ -1,8 +1,11 @@
 import type {
   AdapterCapabilities,
   HarnessAgent,
+  HarnessCancellationTarget,
   HarnessEventBody,
+  HarnessSessionInspection,
   InterruptReceipt,
+  McpTransport,
   TurnInput,
   TurnKind,
   TurnResult,
@@ -11,6 +14,7 @@ import type {
 import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
 import type { JsonValue } from "../json.ts";
 import type { McpLease } from "../mcp/mcp.ts";
+import type { Lifecycle } from "../native.ts";
 import type { HostTools } from "./tool-label.ts";
 
 /**
@@ -31,11 +35,19 @@ export type ResolvedMcpServer =
       args: string[];
       environment: Record<string, string>;
     }
-  | { name: string; transport: "http" | "sse"; url: string; headers: Record<string, string> };
+  | {
+      name: string;
+      transport: Exclude<McpTransport, "stdio">;
+      url: string;
+      headers: Record<string, string>;
+    };
 
 export interface AdapterContext {
   log?: AcpDiagnosticLog;
+  /** Explicit history resynchronization for a resumed session. */
+  replayFrom?: "start";
   model?: HarnessAgent["model"];
+  sessionTitle?: string;
   directory: string;
   /**
    * The session's own folder, with its instructions file and skills, when the session works in
@@ -67,8 +79,11 @@ export interface NativeAdapter {
   readonly nativeSessionId: string;
   /** Resolves when the native turn ends. Events stream through AdapterContext.emit meanwhile. */
   turn(input: TurnInput, options: TurnOptions): Promise<TurnResult>;
-  steer?(input: { inputId: string; text: string }): Promise<void>;
+  steer?(input: { inputId: string; text: string; submissionId?: string }): Promise<void>;
   compact?(): Promise<void>;
+  /** Read-only, on-demand native status and timeline positions. */
+  inspect?(): Promise<HarnessSessionInspection>;
+  cancelWork?(target: HarnessCancellationTarget): Promise<void>;
   interrupt(): Promise<InterruptReceipt>;
   /** The host has checked that the response is JSON. The adapter parses its shape. */
   respond(requestId: string, response: JsonValue | undefined): Promise<void>;
@@ -78,4 +93,19 @@ export interface NativeAdapter {
    * session with session.closed { native_exited }.
    */
   readonly closed?: Promise<void>;
+}
+
+/** The host lifts injected Promise adapters once, at the package boundary. */
+export interface SessionAdapter {
+  readonly capabilities: AdapterCapabilities;
+  readonly nativeSessionId: string;
+  turn(input: TurnInput, options: TurnOptions): Lifecycle<TurnResult>;
+  steer?(input: { inputId: string; text: string; submissionId?: string }): Lifecycle<void>;
+  compact?(): Lifecycle<void>;
+  inspect?(): Lifecycle<HarnessSessionInspection>;
+  cancelWork?(target: HarnessCancellationTarget): Lifecycle<void>;
+  interrupt(): Lifecycle<InterruptReceipt>;
+  respond(requestId: string, response: JsonValue | undefined): Lifecycle<void>;
+  disconnect(): Lifecycle<void>;
+  readonly closed?: Lifecycle<void>;
 }

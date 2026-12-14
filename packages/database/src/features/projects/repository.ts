@@ -1,3 +1,4 @@
+import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import {
@@ -5,6 +6,7 @@ import {
   profilePicturePath,
   projectIcon,
 } from "@substrate/contracts/files/pictures";
+import type { ActorType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
@@ -21,7 +23,6 @@ import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
-import { changePermission } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import {
@@ -33,6 +34,7 @@ import { requiredText } from "../../core/validation";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
+import { changeResourceAccess } from "../notifications/access-changes";
 import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
@@ -87,6 +89,7 @@ export interface ArchivedParent {
 }
 
 const archivedPageSize = 50;
+type ProjectChanges = Partial<Pick<typeof projects.$inferInsert, "image" | "description">>;
 const archivedCursor = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f-]{36})$/;
 
 export function projectRepository(context: RepositoryContext) {
@@ -140,7 +143,7 @@ export function projectRepository(context: RepositoryContext) {
             image: string | null;
             avatar: string | null;
             provider: ExternalProvider | null;
-            type: "human" | "agent";
+            type: ActorType;
             level: PermissionLevel;
           }[]
         >`coalesce(json_agg(json_build_object(${jsonObject({
@@ -175,7 +178,10 @@ export function projectRepository(context: RepositoryContext) {
     const listed = and(activeActorCondition(), visibleActorCondition(scope));
     const assignable = and(
       listed,
-      eq(actors.type, "human"),
+      or(
+        eq(actors.type, "human"),
+        sql`${permissionActorEntityId({ organizationId: scope.organizationId, actorEntityId: actors.entityId })} = ${scope.actorEntityId}::uuid`,
+      ),
       sql`${permissionActorEntityId({ organizationId: scope.organizationId, actorEntityId: actors.entityId })} IN (${entityReaders(scope.organizationId, projectEntityId)})`,
     );
     const assignedAgents = db
@@ -192,7 +198,7 @@ export function projectRepository(context: RepositoryContext) {
             image: string | null;
             avatar: string | null;
             provider: ExternalProvider | null;
-            type: "human" | "agent";
+            type: ActorType;
             assignable: boolean;
             email: string | null;
           }[]
@@ -336,7 +342,7 @@ export function projectRepository(context: RepositoryContext) {
   async function writeProject(
     ctx: RepositoryContext,
     entityId: string,
-    change: Partial<Pick<typeof projects.$inferInsert, "image" | "description">>,
+    change: ProjectChanges,
     header: EntityHeader = {},
     /** Write only when this holds; otherwise the project is returned unchanged, with no hint. */
     differs?: SQL,
@@ -346,7 +352,6 @@ export function projectRepository(context: RepositoryContext) {
       .set(change)
       .where(and(projectWhere(entityId), differs))
       .returning();
-    // The edit check above found the project, so no row means nothing would change.
     if (!project && differs) return readProject(ctx, entityId);
     if (!project) throw new AccessDeniedError();
     await ctx.updateHeader(entityId, header);
@@ -356,7 +361,7 @@ export function projectRepository(context: RepositoryContext) {
   /** Changes an unarchived project's fields and header, then reads it back. */
   function editProject(
     entityId: string,
-    change: Partial<Pick<typeof projects.$inferInsert, "image" | "description">>,
+    change: ProjectChanges,
     header: EntityHeader = {},
     differs?: SQL,
   ) {
@@ -381,7 +386,6 @@ export function projectRepository(context: RepositoryContext) {
         .select({ status: tasks.status, total: count().as("total") })
         .from(tasks)
         .innerJoin(taskHeader, taskHeaderOn)
-        // Counts describe the project's working set, so archived tasks stay out of them.
         .where(and(liveProjectTasks(scope, entityId), isNull(taskHeader.archivedAt)))
         .groupBy(tasks.status)
         .as("project_task_counts");
@@ -429,7 +433,7 @@ export function projectRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
         await requireUnarchived(ctx, [entityId]);
-        await changePermission(ctx, access, { actorEntityId, level });
+        await changeResourceAccess(ctx, access, { actorEntityId, level });
       });
     },
     async revoke(entityId: string, actorEntityId: string) {
@@ -437,10 +441,10 @@ export function projectRepository(context: RepositoryContext) {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
         await requireUnarchived(ctx, [entityId]);
         await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
-        await changePermission(ctx, access, { actorEntityId });
+        await changeResourceAccess(ctx, access, { actorEntityId });
       });
     },
-    async getPicture(entityId: string, minimum: "view" | "edit" = "view") {
+    async getPicture(entityId: string, minimum: ReadWriteLevel = "view") {
       const [row] = await db
         .select({ image: projects.image })
         .from(projects)
@@ -465,11 +469,50 @@ export function projectRepository(context: RepositoryContext) {
     },
     /** The workspace's actors as this project lists them, each marked assignable or not. */
     listedActors,
+    /** The opened task's local neighborhood, without the project's task/member collections. */
+    async getTaskInspector(projectEntityId: string, taskEntityId: string) {
+      const opened = alias(tasks, "inspector_task");
+      const selected = db
+        .select({ parentTaskEntityId: opened.parentTaskEntityId })
+        .from(opened)
+        .where(
+          and(
+            eq(opened.organizationId, scope.organizationId),
+            eq(opened.projectEntityId, projectEntityId),
+            eq(opened.entityId, taskEntityId),
+            context.readable(opened.entityId, "view", "task"),
+          ),
+        );
+      const [row] = await selectWithLevel(projectEntityId, {
+        actors: scalar(availableActors(projectEntityId)),
+        tasks: scalar(
+          projectTasks(
+            projectEntityId,
+            or(
+              eq(tasks.entityId, taskEntityId),
+              and(eq(tasks.parentTaskEntityId, taskEntityId), isNull(taskHeader.archivedAt)),
+              inArray(tasks.entityId, selected),
+            ),
+          ),
+        ),
+        links: namedTaskLinkRows(context, projectEntityId, [taskEntityId]),
+      });
+      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
+      if (!row.tasks.some((task) => task.entityId === taskEntityId))
+        return context.deny(taskEntityId, "view", { type: "task" });
+      return {
+        project: row.project,
+        level: row.level!,
+        currentActorEntityId: scope.actorEntityId,
+        actors: withPictures(row.actors),
+        tasks: row.tasks,
+        links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
+      };
+    },
     async getDetail(projectEntityId: string) {
       const [row] = await selectWithLevel(projectEntityId, {
         members: scalar(members(projectEntityId)),
         actors: scalar(availableActors(projectEntityId)),
-        // Archived tasks load on demand (archivedTasks); open subtasks still name their parent.
         tasks: scalar(projectTasks(projectEntityId, isNull(taskHeader.archivedAt))),
         archivedParents: scalar(archivedParents(projectEntityId)),
         archivedCount: archivedCount(projectEntityId),
@@ -485,7 +528,6 @@ export function projectRepository(context: RepositoryContext) {
         tasks: row.tasks,
         archivedParents: row.archivedParents,
         archivedCount: row.archivedCount,
-        // Ends in this project leave out its ID and name, which the detail carries once.
         links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
       };
     },
@@ -574,7 +616,6 @@ export function projectRepository(context: RepositoryContext) {
       input: { name: string; description: string; taskLabelChanges?: TaskLabelChanges },
     ) {
       const name = requiredText(input.name, 200);
-      // Saving the same name and description writes nothing and tells nobody.
       const differs = or(
         sql`${projects.description} IS DISTINCT FROM ${input.description}`,
         exists(

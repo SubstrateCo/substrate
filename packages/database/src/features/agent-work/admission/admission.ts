@@ -8,6 +8,7 @@ import {
   wakeDedupeKeys,
   type InboxSource,
   type InboxSourceRef,
+  type RequestInboxSource,
   type SubscriptionScope,
   type SubscriptionStatus,
   type TurnStatus,
@@ -24,21 +25,24 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { organization } from "../../../core/organizations/schema";
 import { homeDeviceOf } from "../device/home";
 import {
-  enqueue,
+  enqueueEffect,
   openStatuses,
-  setItemStatus,
+  setItemStatusEffect,
   subscriptionEventIds,
   type ItemRow,
   type SubscriptionBatch,
 } from "../queue/items";
-import { ensureSession, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
+import { ensureSessionEffect, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { ensureThreadFollow } from "../subscriptions/automatic";
+import { ensureThreadFollowEffect } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
-import { messageInputs, recordInputs, requestPlace } from "./facts";
+import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { openCollaboration } from "./collaboration";
+import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
 import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
 import { wakeSessionKey } from "./wake-kind";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { createHash } from "node:crypto";
 
 const passiveWindowMs = 10 * 60_000;
@@ -46,23 +50,32 @@ const passiveBatchBudget = 20;
 
 export type MessageTrigger = {
   type: "message";
+  overhead?: { tokens: number; elapsedMs: number };
+  /** Resolved by server-side thread addressing, never supplied by the sender. */
+  implicitActorId?: string;
+  inferred?: boolean;
+  continuation?: boolean;
   organizationId: string;
   author: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
   message: {
     id: string;
     conversationId: string;
     threadId: string | null;
+    replyToMessageId?: string | null;
+    requestId?: string | null;
     body: string;
     createdAt: Date;
+    originTurnId?: string | null;
   };
   conversationKind: ConversationKind;
 };
 
 export type RequestTrigger = {
   type: "request";
-  source: "answer" | "approval_result";
+  source: RequestInboxSource;
   request: {
     id: string;
+    turnId?: string | null;
     organizationId: string;
     userAgentId: string;
     agentActorEntityId: string;
@@ -119,8 +132,15 @@ export type RecordTrigger = {
 /** Record events or discussion messages that matched one of the agent's subscriptions. */
 export type SubscriptionTrigger = {
   type: "subscription";
+  addressed?: boolean;
+  newRequest?: boolean;
+  originTurnId?: string;
+  responsibleTaskId?: string;
+  observationSuppressed?: boolean;
   subscription: AgentRef & {
     id: string;
+    automaticSlot?: number | null;
+    revision?: number;
     scope: SubscriptionScope;
     status: SubscriptionStatus;
     destination: TurnPlace;
@@ -137,7 +157,7 @@ export type SubscriptionTrigger = {
 type ReviewTrigger = {
   type: "review";
   agent: AgentRef;
-  reason: "setup" | "weekly";
+  reason: Extract<InboxSourceRef, { source: "subscription_review" }>["reason"];
   period: string;
   place: TurnPlace;
   body: string;
@@ -178,6 +198,9 @@ export type ThreadTurnFacts = {
 };
 
 export type MessageFacts = {
+  peerMention?: boolean;
+  delegation?: { ownerUserId: string; rootId: string; senderTurnId: string } | null;
+  addressing?: "blocked" | "decide";
   agent: AdmissionAgent;
   mentioned: boolean;
   disabled: readonly AgentTriggerKind[];
@@ -210,6 +233,8 @@ export type AdmissionInput = { locked?: boolean } & (
 );
 
 type AdmissionDenial =
+  | "pending_address"
+  | "blocked_address"
   | OwnerWorkDenial
   | "invalid_session"
   | "not_homed"
@@ -217,6 +242,7 @@ type AdmissionDenial =
   | "billing_required";
 
 export type AdmissionDecision =
+  | { type: "check_thread_follow" }
   | { type: "deny"; reason: AdmissionDenial }
   | {
       type: "admit";
@@ -269,8 +295,12 @@ function threadContext(
 }
 
 function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionDecision {
+  if (facts.addressing)
+    return {
+      type: "deny",
+      reason: facts.addressing === "decide" ? "pending_address" : "blocked_address",
+    };
   const { author, message, conversationKind } = trigger;
-  // Who may give the agent work; `messageInputs` reads only active agents (liveAgentMember).
   const owner = decideOwnerWork(
     {
       type: "message",
@@ -282,37 +312,63 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
     { ...facts.agent, active: true },
   );
   if (owner.type === "deny" && owner.reason === "own_message") return owner;
-  if (owner.type === "allow") {
-    const kind = owner.kind;
-    const key = wakeSessionKey(conversationKind, message);
+  if (
+    author.kind === "agent" &&
+    facts.mentioned &&
+    facts.delegation?.ownerUserId === facts.agent.ownerUserId
+  ) {
     return {
       type: "admit",
-      source: "owner_message",
+      source: "agent_message",
       sourceRef: {
-        source: "owner_message",
+        source: "agent_message",
+        ...(trigger.inferred && { reason: "inferred" as const, overhead: trigger.overhead }),
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,
-        reason: kind === "mention" ? "mention" : "direct_message",
+        senderTurnId: facts.delegation.senderTurnId,
       },
       session: {
-        key,
+        key: wakeSessionKey(conversationKind, message),
         kind: isDirectConversation(conversationKind) ? "dm" : "thread",
         origin: {
           conversationId: message.conversationId,
-          threadId: isDirectConversation(conversationKind)
-            ? null
-            : (message.threadId ?? message.id),
+          threadId: message.threadId ?? message.id,
         },
       },
       dedupeKey: wakeDedupeKeys.message(message.id),
       body: null,
     };
   }
-  // A message that gives no work may still join the agent's live turn in its thread as context.
-  const passive = threadContext(trigger, facts);
-  if (passive) return passive;
-  return owner;
+  // A different owner's agent can only be asked through its own thread follow.
+  if (author.kind === "agent" && facts.peerMention) return { type: "check_thread_follow" };
+  if (owner.type === "allow") {
+    const key = wakeSessionKey(conversationKind, message);
+    const reason = owner.kind === "mention" ? "mention" : "direct_message";
+    return {
+      type: "admit",
+      source: "owner_message",
+      sourceRef: {
+        source: "owner_message",
+        overhead: trigger.overhead,
+        messageId: message.id,
+        conversationId: message.conversationId,
+        threadId: message.threadId,
+        reason: trigger.inferred ? "inferred" : reason,
+      },
+      session: {
+        key,
+        kind: isDirectConversation(conversationKind) ? "dm" : "thread",
+        origin: {
+          conversationId: message.conversationId,
+          threadId: message.threadId ?? message.id,
+        },
+      },
+      dedupeKey: wakeDedupeKeys.message(message.id),
+      body: null,
+    };
+  }
+  return threadContext(trigger, facts) ?? owner;
 }
 
 /**
@@ -324,7 +380,7 @@ function decideRecord(
   facts: Extract<AdmissionInput, { type: "record" }>["facts"],
 ): AdmissionDecision {
   const { changedBy, entity } = trigger;
-  // Work given while the agent is off waits for it: the claim takes only an enabled agent's.
+  // Work assigned while a harness agent is off waits until it can claim a turn.
   const owner = decideOwnerWork({ type: "record", changedBy }, { ...facts.agent, active: true });
   if (owner.type === "deny") return owner;
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
@@ -334,7 +390,15 @@ function decideRecord(
     type: "admit",
     source: "record_event",
     sourceRef: { source: "record_event", entityId: entity.id, activityId: trigger.activityId },
-    session: { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
+    session:
+      entity.type === "task"
+        ? {
+            key: sessionKeys.task(entity.id),
+            kind: "task",
+            origin: facts.place,
+            destination: facts.place,
+          }
+        : { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
     dedupeKey: wakeDedupeKeys.recordEvent(entity.id, trigger.activityId),
     body: `Your owner made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
   };
@@ -361,6 +425,7 @@ function decideRequest(trigger: RequestTrigger, place: TurnPlace | null): Admiss
  */
 function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
   const { subscription } = trigger;
+  if (trigger.observationSuppressed) return { type: "deny", reason: "not_triggered" };
   if (subscription.status !== "active") return { type: "deny", reason: "not_active" };
   const first = trigger.activityIds[0] ?? trigger.messageIds[0];
   if (!first) return { type: "deny", reason: "not_triggered" };
@@ -374,6 +439,7 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
   const sourceRef: Extract<InboxSourceRef, { source: "subscription_event" }> = {
     source: "subscription_event",
     subscriptionId: subscription.id,
+    revision: subscription.revision,
     ...listed,
   };
   if (trigger.thread) sourceRef.thread = trigger.thread;
@@ -381,14 +447,25 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
     type: "admit",
     source: "subscription_event",
     sourceRef,
-    session: {
-      key: sessionKeys.subscription(subscription.id),
-      kind: "subscription",
-      destination: subscription.destination,
-    },
-    dedupeKey: wakeDedupeKeys.subscriptionEvent(subscription.id, first),
+    session: trigger.responsibleTaskId
+      ? {
+          key: sessionKeys.task(trigger.responsibleTaskId),
+          kind: "task",
+          origin: subscription.destination,
+          destination: subscription.destination,
+        }
+      : {
+          key: sessionKeys.subscription(subscription.id),
+          kind: "subscription",
+          destination: subscription.destination,
+        },
+    dedupeKey: wakeDedupeKeys.subscriptionEvent(
+      subscription.id,
+      trigger.responsibleTaskId ? `${first}:${trigger.responsibleTaskId}` : first,
+    ),
     body: null,
     batch: {
+      addressed: trigger.addressed,
       earliestStart: subscriptionEarliestStart(subscription.scope, subscription.burstFullAt),
       agentHops: trigger.agentHops,
     },
@@ -402,7 +479,6 @@ function existingSession(session: ExistingSession): EnsureSessionInput | null {
 }
 
 export function decideAdmission(input: AdmissionInput): AdmissionDecision {
-  // A locked workspace runs nothing: no owner message, answer, routine, wake or review.
   if (input.locked) return { type: "deny", reason: "billing_required" };
   switch (input.type) {
     case "reflect": {
@@ -521,24 +597,26 @@ const agentOf = (agent: {
   agentActorEntityId: agent.agentActorEntityId ?? agent.actorId!,
 });
 
-async function inputsFor(
+const inputsFor = Effect.fn("inputsFor")(function* (
   db: DatabaseExecutor,
   trigger: AdmissionTrigger,
-): Promise<{ agent: AgentRef; input: AdmissionInput }[]> {
+): Effect.fn.Return<{ agent: AgentRef; input: AdmissionInput }[], WorkFailure> {
   switch (trigger.type) {
     case "reflect": {
-      const homeDeviceId = await homeDeviceOf(db, trigger.agent.userAgentId);
-      const previous = await db
-        .select({ item: agentWorkItems, turnStatus: agentTurns.status })
-        .from(agentWorkItems)
-        .leftJoin(agentTurns, eq(agentTurns.id, agentWorkItems.turnId))
-        .where(
-          and(
-            eq(agentWorkItems.organizationId, trigger.agent.organizationId),
-            eq(agentWorkItems.userAgentId, trigger.agent.userAgentId),
-            eq(agentWorkItems.source, "reflect"),
+      const homeDeviceId = yield* step(() => homeDeviceOf(db, trigger.agent.userAgentId));
+      const previous = yield* step(() =>
+        db
+          .select({ item: agentWorkItems, turnStatus: agentTurns.status })
+          .from(agentWorkItems)
+          .leftJoin(agentTurns, eq(agentTurns.id, agentWorkItems.turnId))
+          .where(
+            and(
+              eq(agentWorkItems.organizationId, trigger.agent.organizationId),
+              eq(agentWorkItems.userAgentId, trigger.agent.userAgentId),
+              eq(agentWorkItems.source, "reflect"),
+            ),
           ),
-        );
+      );
       return [
         {
           agent: trigger.agent,
@@ -568,7 +646,7 @@ async function inputsFor(
       ];
     }
     case "message":
-      return (await messageInputs(db, trigger)).map((input) => ({
+      return (yield* messageInputsEffect(db, trigger)).map((input) => ({
         agent: agentOf(input.facts.agent),
         input,
       }));
@@ -588,12 +666,12 @@ async function inputsFor(
     case "subscription":
       return [{ agent: agentOf(trigger.subscription), input: { type: "subscription", trigger } }];
     case "record":
-      return (await recordInputs(db, trigger)).map((input) => ({
+      return (yield* recordInputsEffect(db, trigger)).map((input) => ({
         agent: agentOf(input.facts.agent),
         input,
       }));
     case "host": {
-      const homeDeviceId = await homeDeviceOf(db, trigger.session.userAgentId);
+      const homeDeviceId = yield* step(() => homeDeviceOf(db, trigger.session.userAgentId));
       return [
         {
           agent: agentOf(trigger.session),
@@ -602,65 +680,124 @@ async function inputsFor(
       ];
     }
   }
-}
+});
 
-async function supersedeOlderTicks(db: DatabaseExecutor, item: ItemRow) {
-  if (item.source !== "routine") return;
-  const older = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.sessionId, item.sessionId),
-        eq(agentWorkItems.source, "routine"),
-        eq(agentWorkItems.status, "pending"),
-        ne(agentWorkItems.id, item.id),
+const supersedeOlderTicks = Effect.fn("supersedeOlderTicks")(function* (
+  db: DatabaseExecutor,
+  item: ItemRow,
+) {
+  const weekly =
+    item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "weekly";
+  if (item.source !== "routine" && !weekly) return;
+  const older = yield* step(() =>
+    db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(
+        and(
+          eq(agentWorkItems.sessionId, item.sessionId),
+          eq(agentWorkItems.source, item.source),
+          weekly ? sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'` : undefined,
+          eq(agentWorkItems.status, "pending"),
+          ne(agentWorkItems.id, item.id),
+        ),
       ),
-    );
-  await setItemStatus(
+  );
+  yield* setItemStatusEffect(
     db,
     older.map((row) => row.id),
     "supersede",
   );
-}
+});
 
 /** Whether a workspace is locked, read once per workspace and admission. */
-function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
-  const known = new Map<string, Promise<boolean>>();
-  return (organizationId: string) => {
+function workspaceLocks(db: DatabaseExecutor, now: Date) {
+  const known = new Map<string, Effect.Effect<boolean, WorkFailure>>();
+  return Effect.fn("workspaceLocked")(function* (organizationId: string) {
     let locked = known.get(organizationId);
     if (!locked) {
-      locked = db
-        .select({ billing: billingFactColumns, createdAt: organization.createdAt })
-        .from(organization)
-        .leftJoin(organizationBilling, eq(organizationBilling.organizationId, organization.id))
-        .where(eq(organization.id, organizationId))
-        .then(([row]) => !billingOpen(billingFacts(row?.billing ?? null, row?.createdAt), now));
+      locked = yield* Effect.cached(
+        step(() =>
+          db
+            .select({ billing: billingFactColumns, createdAt: organization.createdAt })
+            .from(organization)
+            .leftJoin(organizationBilling, eq(organizationBilling.organizationId, organization.id))
+            .where(eq(organization.id, organizationId)),
+        ).pipe(
+          Effect.map(
+            ([row]) => !billingOpen(billingFacts(row?.billing ?? null, row?.createdAt), now),
+          ),
+        ),
+      );
       known.set(organizationId, locked);
     }
-    return locked;
-  };
+    return yield* locked;
+  });
 }
 
-export async function admit(
+export function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
+  const locked = workspaceLocks(db, now);
+  return (organizationId: string) => runWorkflow(locked(organizationId));
+}
+
+function continuationThread(trigger: AdmissionTrigger) {
+  if (trigger.type === "message" && trigger.continuation && trigger.author.kind === "human")
+    return trigger.message.threadId ?? undefined;
+  if (
+    trigger.type === "subscription" &&
+    !trigger.newRequest &&
+    trigger.subscription.automaticSlot != null
+  )
+    return trigger.thread?.id;
+}
+
+function parentOf(trigger: AdmissionTrigger) {
+  if (trigger.type === "request") return trigger.request.turnId ?? undefined;
+  if (trigger.type === "subscription") return trigger.originTurnId;
+  if (trigger.type === "host" && trigger.source === "recovery") return trigger.turn.id;
+  if (trigger.type === "wake") return trigger.setInTurnId;
+}
+
+export const admitEffect = Effect.fn("admitEffect")(function* (
   db: DatabaseExecutor,
   triggers: AdmissionTrigger[],
   now = new Date(),
-): Promise<{ items: ItemRow[]; hints: RealtimeHint[] }> {
+) {
+  const suppressFollows = new Set<string>();
+  const peerMentions = new Set<string>();
+  let pendingAddress = false;
   const items: ItemRow[] = [];
-  const locked = lockedWorkspaces(db, now);
+  const locked = workspaceLocks(db, now);
   for (const trigger of triggers)
-    for (const { agent, input } of await inputsFor(db, trigger)) {
+    for (const { agent, input } of yield* inputsFor(db, trigger)) {
       const decision = decideAdmission({
         ...input,
-        locked: await locked(agent.organizationId),
+        locked: yield* locked(agent.organizationId),
       });
-      if (decision.type !== "admit") continue;
-      const session = await ensureSession(db, agent, decision.session, now);
-      const item = await enqueue(
+      if (decision.type === "check_thread_follow") {
+        peerMentions.add(agent.agentActorEntityId);
+        continue;
+      }
+      if (decision.type !== "admit") {
+        if (decision.reason === "pending_address") pendingAddress = true;
+        if (decision.reason === "pending_address" || decision.reason === "blocked_address")
+          suppressFollows.add(agent.userAgentId);
+        continue;
+      }
+      // A replay still owns its route even when the queue inserts nothing.
+      if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
+      const session = yield* ensureSessionEffect(db, agent, decision.session, now);
+      if (input.type === "message" && decision.source === "agent_message" && input.facts.delegation)
+        yield* step(() => openCollaboration(db, input.facts.delegation!));
+      const item = yield* enqueueEffect(
         db,
         {
           session,
+          parentTurnId:
+            trigger.type === "message" && decision.source === "agent_message"
+              ? (trigger.message.originTurnId ?? undefined)
+              : parentOf(trigger),
+          followThreadId: continuationThread(trigger),
           source: decision.source,
           sourceRef: decision.sourceRef,
           dedupeKey: decision.dedupeKey,
@@ -679,23 +816,29 @@ export async function admit(
         decision.sourceRef.source === "owner_message" &&
         decision.sourceRef.reason === "mention"
       )
-        await ensureThreadFollow(
+        yield* ensureThreadFollowEffect(
           db,
           agent,
           trigger.message.conversationId,
           trigger.message.threadId ?? trigger.message.id,
           now,
         );
-      await supersedeOlderTicks(db, item);
+      yield* supersedeOlderTicks(db, item);
       items.push(item);
     }
-  // The effects set keeps one hint per owner and workspace.
   return {
     items,
-    hints: items.map((item) => ({
+    suppressFollows,
+    peerMentions,
+    pendingAddress,
+    hints: items.map<RealtimeHint>((item) => ({
       audience: realtimeKeys.user(item.ownerUserId),
       domain: "agent-work",
       workOrganizationId: item.organizationId,
     })),
   };
+});
+
+export function admit(...args: Parameters<typeof admitEffect>) {
+  return runWorkflow(admitEffect(...args));
 }

@@ -2,6 +2,7 @@ import { desktopOrigin } from "@substrate/contracts/desktop/links";
 
 import {
   organizationInvitationMessage,
+  passwordChangedMessage,
   resetPasswordMessage,
   sharingInvitationMessage,
   verifyEmailMessage,
@@ -13,6 +14,16 @@ import { expect, test } from "bun:test";
 
 const origins = { webURL: "https://app.example.com", apiURL: "https://api.example.com" };
 const linkIn = (text: string) => new URL(text.match(/https:\/\/\S+/)![0]);
+
+test("password-change notices explain recovery without including a reset credential", async () => {
+  const message = await passwordChangedMessage(origins);
+  expect(message.subject).toBe("Your Substrate password changed");
+  expect(message.text).toContain("Your Substrate password was changed.");
+  expect(message.text).toContain("If you didn’t make this change");
+  const recovery = linkIn(message.text);
+  expect(recovery.toString()).toBe("https://app.example.com/forgot-password");
+  expect(message.html).toContain(recovery.toString());
+});
 
 test("verification and reset mails open Better Auth's link on the web app", async () => {
   const verify = await verifyEmailMessage(

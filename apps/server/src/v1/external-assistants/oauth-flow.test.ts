@@ -23,6 +23,7 @@ import { createSessionApi } from "../../auth/session-api";
 import { environment } from "../../environment";
 import { createExternalMcpService } from "../../mcp/service";
 import type { CommittedPublisher } from "../../shared/committed";
+import { allowRateLimiter } from "../../shared/rate-limit/test-support";
 import { createScopes } from "../../shared/scope/scope";
 import { createClientApp, createTestServices } from "../../test-support";
 import { createAgentService } from "../agents/service";
@@ -33,6 +34,7 @@ import { createExternalAssistantOAuthService } from "./oauth-service";
 import { createExternalAssistantService } from "./service";
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -50,7 +52,7 @@ const clientDocument = {
   token_endpoint_auth_method: "none",
 };
 
-const noMail = async () => {};
+const noMail = () => Effect.void;
 
 function fixture() {
   const hints: RealtimeHint[] = [];
@@ -61,11 +63,12 @@ function fixture() {
   const fetched: string[] = [];
   const auth = createAuth({
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
-    checkEmailDomain: () => {},
+    rateLimiter: allowRateLimiter,
     organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
     db: f.db,
     mail: {
       resetPassword: noMail,
+      passwordChanged: noMail,
       verifyEmail: noMail,
       organizationInvitation: noMail,
       sharingInvitation: noMail,
@@ -89,6 +92,7 @@ function fixture() {
     oauth: gateway,
   });
   const app = createClientApp({
+    rateLimiter: allowRateLimiter,
     auth,
     services: {
       ...createTestServices(),
@@ -102,6 +106,7 @@ function fixture() {
       }),
     },
     scopes: createScopes({
+      rateLimiter: allowRateLimiter,
       api: createSessionApi(auth.api),
       repositories: createRepositories(f.db),
     }),

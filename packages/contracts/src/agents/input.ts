@@ -1,6 +1,5 @@
 import { harnessKinds } from "../harness-runtime/kinds.ts";
 import { agentAvatarCode } from "./avatar.ts";
-import { agentTriggerKinds } from "./triggers.ts";
 import { z } from "zod";
 
 const id = z.uuid();
@@ -14,6 +13,33 @@ export const agentInstructions = z.string().max(agentLimits.instructionsLength);
  */
 export const agentKinds = ["harness", "external"] as const;
 export type AgentKind = (typeof agentKinds)[number];
+/** Null allows unlimited parallel sessions. */
+export const agentMaxConcurrentTurns = z.int32().positive().nullable();
+const count = z.int32().positive().nullable();
+export const executionLimits = z
+  .strictObject({
+    starts: count,
+    tools: count,
+    minutes: z.int().positive().max(35_791).nullable(),
+    proposals: count,
+    reviewedProposals: count,
+  })
+  .refine(
+    ({ proposals, reviewedProposals }) =>
+      reviewedProposals === null || (proposals !== null && reviewedProposals >= proposals),
+    {
+      path: ["reviewedProposals"],
+      message: "The total after approvals must be at least the initial limit.",
+    },
+  );
+export type ExecutionLimits = z.infer<typeof executionLimits>;
+export const defaultExecutionLimits = {
+  starts: 24,
+  tools: 128,
+  minutes: 60,
+  proposals: 4,
+  reviewedProposals: 8,
+} satisfies ExecutionLimits;
 /** Optional apps whose Substrate skill and tools an agent can go without. */
 export const agentOptionalAppIds = ["tasks", "crm"] as const;
 export type AgentOptionalAppId = (typeof agentOptionalAppIds)[number];
@@ -23,22 +49,25 @@ export const agentDisabledApps = z
   .refine((apps) => new Set(apps).size === apps.length, "Apps must be unique.");
 /** A harness agent's model or memory model; without one, its harness's default. */
 export const agentModel = z.string().trim().min(1).max(500);
-export const agentMaxConcurrentTurns = z.number().int().min(1).max(3);
 /** A new harness agent. `updateAgentInput` changes an agent of either kind. */
 export const saveAgentInput = z.strictObject({
+  homeDeviceId: id.optional(),
   name: agentName,
   instructions: agentInstructions,
   harness: z.enum(harnessKinds),
   model: agentModel.optional(),
   memoryModel: agentModel.optional(),
   maxConcurrentTurns: agentMaxConcurrentTurns.default(3),
+  executionLimits: executionLimits.optional(),
   enabled: z.boolean(),
+  isDefault: z.boolean().optional(),
   /** Apps whose Substrate skill and tools the agent does not get, even when they are enabled. */
   disabledApps: agentDisabledApps.default([]),
   /** Adds Substrate's workspace guide before the agent's own instructions. */
   substrateGuide: z.boolean().default(true),
 });
 export const deleteAgentInput = z.strictObject({ id });
+export const setAgentHomeInput = z.strictObject({ id, deviceId: id.optional() });
 export const saveSkillInput = z.strictObject({
   id: id.optional(),
   name: z
@@ -74,7 +103,9 @@ export const harnessAgentConfiguration = z.object({
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
   memoryModel: z.string().optional(),
-  maxConcurrentTurns: z.number().int().min(1).max(3),
+  maxConcurrentTurns: agentMaxConcurrentTurns,
+  executionLimits,
+  isDefault: z.boolean(),
   substrateGuide: z.boolean(),
 });
 /** A harness agent's configuration. `AgentView` is an agent of either kind. */
@@ -82,9 +113,15 @@ export type AgentConfiguration = z.infer<typeof harnessAgentConfiguration>;
 const agentRunSettings = z.object({
   agentId: z.string(),
   homeDevice: z
-    .object({ id: z.string(), name: z.string(), online: z.boolean(), current: z.boolean() })
+    .object({
+      id: z.string(),
+      name: z.string(),
+      online: z.boolean(),
+      current: z.boolean(),
+      backgroundPaused: z.boolean(),
+    })
     .nullable(),
-  triggers: z.array(z.object({ kind: z.enum(agentTriggerKinds), enabled: z.boolean() })),
+  proactiveEnabled: z.boolean(),
 });
 export type AgentRunSettings = z.infer<typeof agentRunSettings>;
 export { agentRunSettings };
