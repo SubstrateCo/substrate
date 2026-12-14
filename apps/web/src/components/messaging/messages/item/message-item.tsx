@@ -21,6 +21,7 @@ import { MoveThreadDialog } from "./move-thread-dialog";
 import {
   messageAttachmentUrl,
   messageAttachmentPreviewUrl,
+  getMessageAttachmentTextPreview,
   messageAttachmentPlaybackUrl,
 } from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
@@ -217,6 +218,12 @@ export function MessageItem({
           <ReferencedMessageBody context={context} body={message.body} />
         )}
         <MessageAttachments
+          loadTextPreview={(attachment, signal) =>
+            getMessageAttachmentTextPreview(
+              { ...attachmentScope, attachmentId: attachment.id },
+              signal,
+            )
+          }
           sender={{ actor: author, createdAt: message.createdAt }}
           attachments={message.attachments}
           previewHref={(attachment) =>

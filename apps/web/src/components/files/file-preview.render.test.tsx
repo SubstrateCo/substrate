@@ -11,6 +11,10 @@ const text = "x".repeat(100_000);
 const previews = new Map([
   ["text", { text, truncated: true, image: false }],
   ["image", { text: null, truncated: false, image: true }],
+  [
+    "markdown",
+    { text: "# Release notes\n\nRead **before shipping**.", truncated: false, image: false },
+  ],
 ]);
 const api = { ...(await import("@/api/files/library")) };
 await mock.module("@/api/files/library", () => ({
@@ -137,6 +141,19 @@ test("file-preview budget rejects unsupported image metadata without an eligibil
     await waitFor(() => expect(s.view.getByText("Preview unavailable")).toBeTruthy());
     expect(s.view.queryByRole("img")).toBeNull();
     expect(eligibilityReads).toEqual([]);
+  } finally {
+    s.close();
+  }
+});
+
+test("Markdown files open a formatted preview instead of a source-code block", async () => {
+  const s = open("markdown", "text/markdown");
+  try {
+    expect(await s.view.findByRole("heading", { name: "Release notes" })).toBeTruthy();
+    expect(s.view.getByText("before shipping").tagName).toBe("STRONG");
+    expect(s.view.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
+      api.fileDownloadUrl("org", "markdown"),
+    );
   } finally {
     s.close();
   }

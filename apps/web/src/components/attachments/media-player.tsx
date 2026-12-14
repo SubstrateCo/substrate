@@ -3,15 +3,22 @@ import { fileMediaKind } from "@substrate/contracts/files/media";
 import { useCallback, useState } from "react";
 
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { cn } from "cn";
 import { File } from "lucide-react";
 
-type MediaPlayerProps = { src: string; filename: string; contentType: string; autoPlay?: boolean };
+type MediaPlayerProps = {
+  src: string;
+  filename: string;
+  contentType: string;
+  autoPlay?: boolean;
+  fill?: boolean;
+};
 
 export function MediaPlayer(props: MediaPlayerProps) {
   return <MediaPlayback key={props.src} {...props} />;
 }
 
-function MediaPlayback({ src, filename, contentType, autoPlay }: MediaPlayerProps) {
+function MediaPlayback({ src, filename, contentType, autoPlay, fill }: MediaPlayerProps) {
   const [failed, setFailed] = useState(false);
   const attachPlayer = useCallback((element: HTMLMediaElement | null) => {
     if (!element) return;
@@ -40,7 +47,11 @@ function MediaPlayback({ src, filename, contentType, autoPlay }: MediaPlayerProp
     onError: () => setFailed(true),
   } as const;
   return kind === "video" ? (
-    <video {...props} playsInline className="max-h-96 w-full rounded-lg" />
+    <video
+      {...props}
+      playsInline
+      className={cn("w-full", fill ? "h-full min-h-0 object-contain" : "max-h-96 rounded-lg")}
+    />
   ) : (
     <audio {...props} className="w-full" />
   );

@@ -6,20 +6,20 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { fitViewerImage, type ImageSize } from "./image-viewer-layout";
 import { useImageSwipe } from "./use-image-swipe";
 import { AttachmentList } from "@/components/attachments/attachment-list";
+import {
+  AttachmentViewerContent,
+  AttachmentViewerHeader,
+  AttachmentViewerFooter,
+} from "@/components/attachments/attachment-viewer";
 import { imageFileActions } from "@/components/attachments/image-file-actions";
+import type { TextPreview } from "@/components/attachments/markdown-preview";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ActionContextMenu } from "@/components/layout/actions/action-context-menu";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription } from "@/components/ui/dialog";
 import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,15 +27,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
-import {
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
-  RotateCw,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 
 const isImage = (attachment: Attachment) =>
   !!imagePreviewType(attachment.contentType, attachment.filename);
@@ -45,12 +37,14 @@ export function MessageAttachments({
   href,
   playbackHref,
   previewHref,
+  loadTextPreview,
   sender,
 }: {
   attachments: Attachment[];
   href: (attachment: Attachment) => string;
   playbackHref: (attachment: Attachment) => string;
   previewHref: (attachment: Attachment) => string;
+  loadTextPreview: (attachment: Attachment, signal: AbortSignal) => Promise<TextPreview>;
   sender?: ImageViewerSender;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -109,7 +103,13 @@ export function MessageAttachments({
           })}
         </ul>
       )}
-      <AttachmentList attachments={files} href={href} playbackHref={playbackHref} compact />
+      <AttachmentList
+        attachments={files}
+        href={href}
+        playbackHref={playbackHref}
+        loadTextPreview={loadTextPreview}
+        compact
+      />
       {selected && (
         <ImageViewer
           sender={sender}
@@ -297,11 +297,8 @@ function ImageViewer({
         if (!open) onClose();
       }}
     >
-      <DialogContent
+      <AttachmentViewerContent
         ref={dialog}
-        showCloseButton={false}
-        // oxlint-disable-next-line shadcn/no-restyle -- Media viewing needs a frameless, locally dark canvas, not the shared form-dialog shell. Large windows inset it to 80% so its close button stays clear of the window controls.
-        className="dark inset-0 top-0! left-0! h-full! max-h-none! w-full! max-w-none! translate-x-0 overflow-hidden rounded-none! border-0! bg-background! text-foreground! shadow-none! lg:top-1/10! lg:left-1/10! lg:h-4/5! lg:w-4/5! lg:rounded-xl! lg:border! lg:shadow-floating!"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           dialog.current?.focus();
@@ -339,41 +336,29 @@ function ImageViewer({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-linear-to-b from-background/70 via-transparent to-background/70"
         />
-        <header
-          data-viewer-controls
-          className={cn(
-            controlsClass,
-            "flex shrink-0 items-center justify-between gap-4 p-6",
-            phone && "gap-3 px-3 pt-safe-2 pb-2",
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            {sender && <ActorAvatar actor={sender.actor} size="md" />}
-            <div className="min-w-0">
-              <DialogTitle className="truncate">{attachment.filename}</DialogTitle>
-              <DialogDescription>
-                <span className={phone ? "block truncate" : undefined}>
-                  {sender && (
-                    <>
-                      {sender.actor.name} ·{" "}
-                      <Timestamp value={sender.createdAt} format={phone ? "time" : "datetime"} />
-                    </>
-                  )}
-                  {(!phone || !sender) && (
-                    <>
-                      {sender && " · "}Image {position + 1} of {count}
-                    </>
-                  )}
-                </span>
-              </DialogDescription>
-            </div>
-          </div>
-          <DialogClose asChild>
-            <IconAction label="Close image viewer" size={phone ? "icon-touch" : "icon-sm"}>
-              <X aria-hidden="true" />
-            </IconAction>
-          </DialogClose>
-        </header>
+        <AttachmentViewerHeader
+          filename={attachment.filename}
+          className={controlsClass}
+          closeLabel="Close image viewer"
+          avatar={sender && <ActorAvatar actor={sender.actor} size="md" />}
+          description={
+            <DialogDescription>
+              <span className={phone ? "block truncate" : undefined}>
+                {sender && (
+                  <>
+                    {sender.actor.name} ·{" "}
+                    <Timestamp value={sender.createdAt} format={phone ? "time" : "datetime"} />
+                  </>
+                )}
+                {(!phone || !sender) && (
+                  <>
+                    {sender && " · "}Image {position + 1} of {count}
+                  </>
+                )}
+              </span>
+            </DialogDescription>
+          }
+        />
         <div
           ref={observeStage}
           {...(phone && swipe)}
@@ -426,14 +411,7 @@ function ImageViewer({
             )}
           </div>
         </div>
-        <footer
-          data-viewer-controls
-          className={cn(
-            controlsClass,
-            "flex shrink-0 flex-wrap items-center justify-between gap-4 p-6",
-            phone && "gap-0 p-1",
-          )}
-        >
+        <AttachmentViewerFooter className={controlsClass}>
           <div
             role="group"
             aria-label="Image view"
@@ -531,8 +509,8 @@ function ImageViewer({
               </Button>
             </ActionTooltip>
           </div>
-        </footer>
-      </DialogContent>
+        </AttachmentViewerFooter>
+      </AttachmentViewerContent>
     </Dialog>
   );
 }

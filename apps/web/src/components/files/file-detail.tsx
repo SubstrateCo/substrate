@@ -4,6 +4,7 @@ import {
   filePreviewKind,
   type LibraryRecord,
 } from "@substrate/contracts/files/library";
+import { isMarkdownFile } from "@substrate/contracts/files/markdown";
 import { videoContentType } from "@substrate/contracts/files/media";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
@@ -20,6 +21,7 @@ import {
   getFileAccess,
   shareFileRecord,
 } from "@/api/files/library";
+import { MarkdownPreview } from "@/components/attachments/markdown-preview";
 import { MediaPlayer } from "@/components/attachments/media-player";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -188,9 +190,13 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                     <MediaPlayer
                       src={filePlaybackUrl(organizationId, record.entityId)}
                       filename={record.name}
-                      contentType={videoContentType(record.contentType, record.name) ?? record.contentType!}
+                      contentType={
+                        videoContentType(record.contentType, record.name) ?? record.contentType!
+                      }
                     />
                   );
+                if (data.text !== null && isMarkdownFile(record.contentType, record.name))
+                  return <MarkdownPreview text={data.text} truncated={data.truncated} />;
                 if (data.text !== null)
                   return (
                     <>

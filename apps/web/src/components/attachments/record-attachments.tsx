@@ -8,7 +8,11 @@ import { useRef } from "react";
 import { AttachmentList } from "./attachment-list";
 import { AttachFilesButton, AttachmentDraftList } from "./attachment-picker";
 import { FileDropZone } from "./file-drop-zone";
-import { recordAttachmentUrl, recordAttachmentPlaybackUrl } from "@/api/files/attachments";
+import {
+  recordAttachmentUrl,
+  recordAttachmentPlaybackUrl,
+  getRecordAttachmentTextPreview,
+} from "@/api/files/attachments";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -192,6 +196,9 @@ export function RecordAttachments({
                   attachments={attachments}
                   href={(attachment) => recordAttachmentUrl(target, attachment.id)}
                   playbackHref={(attachment) => recordAttachmentPlaybackUrl(target, attachment.id)}
+                  loadTextPreview={(attachment, signal) =>
+                    getRecordAttachmentTextPreview(target, attachment.id, signal)
+                  }
                   renderActions={
                     canEdit
                       ? (attachment) => (

@@ -19,6 +19,7 @@ import { TaskProperties } from "./task-properties";
 import { TaskSubtasks } from "./task-subtasks";
 import {
   messageAttachmentPreviewUrl,
+  getMessageAttachmentTextPreview,
   messageAttachmentPlaybackUrl,
   messageAttachmentUrl,
   type TaskAttachmentTarget,
@@ -429,6 +430,9 @@ function TaskSourceAttachments({
       }
     >
       <MessageAttachments
+        loadTextPreview={(attachment, signal) =>
+          getMessageAttachmentTextPreview(file(attachment.id), signal)
+        }
         attachments={query.data.attachments}
         href={(attachment) => messageAttachmentUrl(file(attachment.id))}
         playbackHref={(attachment) => messageAttachmentPlaybackUrl(file(attachment.id))}

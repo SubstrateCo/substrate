@@ -1,15 +1,13 @@
 import { useState, type ComponentProps } from "react";
 
-import { MediaPlayer } from "./media-player";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AttachmentViewerContent,
+  AttachmentViewerHeader,
+  AttachmentViewerFooter,
+  AttachmentViewerDownload,
+} from "./attachment-viewer";
+import { MediaPlayer } from "./media-player";
+import { Dialog } from "@/components/ui/dialog";
 
 export function MediaPreviewLink({
   filename,
@@ -42,26 +40,28 @@ export function MediaPreviewLink({
       </a>
       {open && (
         <Dialog open onOpenChange={setOpen}>
-          <DialogContent size="lg" aria-describedby={undefined}>
-            <DialogHeader>
-              <DialogTitle>{filename}</DialogTitle>
-            </DialogHeader>
-            <DialogBody>
-              <MediaPlayer
-                src={playbackHref ?? href}
-                autoPlay={autoPlay}
-                filename={filename ?? "Media"}
-                contentType={contentType ?? ""}
-              />
-            </DialogBody>
-            <DialogFooter>
-              <Button variant="outline" asChild>
-                <a href={href} download={filename} target="_blank" rel="noopener noreferrer">
-                  Download
-                </a>
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+          <AttachmentViewerContent aria-describedby={undefined}>
+            <AttachmentViewerHeader
+              filename={filename ?? "Media"}
+              closeLabel="Close attachment viewer"
+            />
+            <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto px-6 py-4">
+              <div className="flex h-full w-full min-w-0 items-center">
+                <MediaPlayer
+                  src={playbackHref ?? href}
+                  autoPlay={autoPlay}
+                  filename={filename ?? "Media"}
+                  contentType={contentType ?? ""}
+                  fill
+                />
+              </div>
+            </div>
+            <AttachmentViewerFooter>
+              <div className="ml-auto flex gap-0.5">
+                <AttachmentViewerDownload href={href} filename={filename ?? "Media"} />
+              </div>
+            </AttachmentViewerFooter>
+          </AttachmentViewerContent>
         </Dialog>
       )}
     </>
