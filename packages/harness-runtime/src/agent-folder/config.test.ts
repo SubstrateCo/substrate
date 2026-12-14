@@ -87,13 +87,13 @@ afterEach(async () => {
 });
 
 for (const harness of harnessKinds) {
-  test(`${harness} gets its own instructions file and scannable managed skills`, async () => {
+  test(`${harness} gets shared instructions and scannable managed skills`, async () => {
     await runLifecycle(materialize(root, configuration(agent(harness))));
     const directory = await agentDirectory(root, "org-a", "agent-a");
     const { instructions } = harnessDefinitions[harness];
     expect(await read(directory, instructions)).toBe(block("# Host\n\nReview only.\n"));
-    for (const other of ["AGENTS.md", "CLAUDE.md"].filter((name) => name !== instructions))
-      expect(await exists(directory, other)).toBe(false);
+    expect(await exists(directory, "CLAUDE.md")).toBe(harness === "claude");
+    if (harness === "claude") expect(await read(directory, "CLAUDE.md")).toBe("@AGENTS.md\n");
     expect(byId(await runLifecycle(scanNativeSkills(directory, harness)))).toEqual(byId(skills));
   });
 }
@@ -146,8 +146,8 @@ test("without installed skills, only the instructions are seeded", async () => {
 test("reset replaces only managed content with the current agent", async () => {
   await runLifecycle(materialize(root, configuration(agent("claude"))));
   const directory = await agentDirectory(root, "org-a", "agent-a");
-  const file = join(directory, "CLAUDE.md");
-  await writeFile(file, `# Mine\n\n${await read(directory, "CLAUDE.md")}\nAgent notes.\n`);
+  const file = join(directory, "AGENTS.md");
+  await writeFile(file, `# Mine\n\n${await read(directory, "AGENTS.md")}\nAgent notes.\n`);
   const userSkill = { id: "review", name: "review", description: "Mine", content: "Keep me." };
   await runLifecycle(saveNativeSkill(directory, "claude", userSkill));
   await runLifecycle(
@@ -155,7 +155,7 @@ test("reset replaces only managed content with the current agent", async () => {
       replaceInstructions: true,
     }),
   );
-  expect(await read(directory, "CLAUDE.md")).toBe(
+  expect(await read(directory, "AGENTS.md")).toBe(
     `# Mine\n\n${block("Updated.\n")}\nAgent notes.\n`,
   );
   expect(await runLifecycle(scanNativeSkills(directory, "claude"))).toContainEqual(userSkill);
@@ -182,11 +182,13 @@ test("rewriting unchanged instructions leaves the file byte-identical", async ()
   expect(await read(directory, "AGENTS.md")).toBe(before);
 });
 
-test("a file from before managed blocks is replaced once", async () => {
+test("adoption preserves a file from before managed blocks outside the new block", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
   await writeFile(join(directory, "AGENTS.md"), "# Policy v20\n\nOld instructions.\n");
   await runLifecycle(prepareAgentFiles(directory, agent("codex"), { replaceInstructions: true }));
-  expect(await read(directory, "AGENTS.md")).toBe(block("# Host\n\nReview only.\n"));
+  expect(await read(directory, "AGENTS.md")).toBe(
+    `${block("# Host\n\nReview only.\n")}# Policy v20\n\nOld instructions.\n`,
+  );
 });
 
 test("a lost end marker keeps the text before the block", async () => {

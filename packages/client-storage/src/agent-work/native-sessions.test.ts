@@ -27,6 +27,30 @@ async function open(sessionId: string, policyVersion = 1, organizationId = "org-
   );
 }
 
+test("changing harness starts one fresh epoch without touching another organization", async () => {
+  const id = await session();
+  const { nativeSessions } = fixture.store;
+  await open(id);
+  await nativeSessions.advanceMemoryCursor("org-1", id, 100, 100);
+  await nativeSessions.ensure(
+    "org-2",
+    { sessionId: id, userAgentId: "agent-1", harness: "claude" },
+    0,
+  );
+  await open(id, 1, "org-2");
+  const other = await nativeSessions.get("org-2", id);
+  const input = { sessionId: id, userAgentId: "agent-1", harness: "opencode" as const };
+  expect(await nativeSessions.ensure("org-1", input, 101)).toMatchObject({
+    harness: "opencode",
+    epoch: 1,
+    nativeSessionId: null,
+    prefix: null,
+    memoryCursor: null,
+  });
+  expect((await nativeSessions.ensure("org-1", input, 102)).epoch).toBe(1);
+  expect(await nativeSessions.get("org-2", id)).toEqual(other);
+});
+
 test("an epoch's first prefix fixes its working folder until the next epoch", async () => {
   const { store } = fixture;
   const id = await session();
