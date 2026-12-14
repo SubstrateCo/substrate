@@ -1,5 +1,5 @@
 import { user } from "../authentication/schema";
-import { index, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 
 export const organization = pgTable("organization", {
   id: text("id").primaryKey(),
@@ -7,6 +7,7 @@ export const organization = pgTable("organization", {
   slug: text("slug").notNull().unique(),
   logo: text("logo"),
   metadata: text("metadata"),
+  taskDependencyVersion: integer("task_dependency_version").default(0).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

@@ -1,8 +1,10 @@
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { measureDatabaseWork } from "../../measurement";
+import { ActorRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../testing/locks";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { expect, test } from "bun:test";
@@ -110,9 +112,10 @@ test("concurrent opposite block links between two tasks keep exactly one link", 
     bob.tasks.addLink(second.entityId, "blocks", open.entityId),
   ]);
   expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-  expect(
-    results.flatMap((result) => (result.status === "rejected" ? [result.reason] : [])),
-  ).toEqual([new ValidationError("This link would make the tasks block each other.")]);
+  const failed = results.find((result) => result.status === "rejected");
+  expect(failed?.reason instanceof ValidationError || failed?.reason instanceof ConflictError).toBe(
+    true,
+  );
   expect(await fixture.db.select().from(entityLinks)).toHaveLength(1);
   expect(
     (await fixture.db.select().from(entityActivity)).filter((row) => row.action === "link_added"),
@@ -148,20 +151,52 @@ test("adding a link needs edit on the task and view on the other task", async ()
   expect(await fixture.db.select().from(entityLinks)).toEqual([]);
 });
 
-test("a reader without access to the other task sees a link with no task details", async () => {
+test("a reader without access to the other task cannot see or remove its link", async () => {
   const { alice, bob, shared, open, secret } = await twoProjects();
   const link = await alice.tasks.addLink(secret.entityId, "blocks", open.entityId);
-  const expected = [
-    { id: link.id, kind: "blocks", source: null, target: { entityId: open.entityId } },
-  ];
-  expect(await bob.tasks.listLinks(open.entityId)).toMatchObject(expected);
-  expect((await bob.projects.getDetail(shared.entityId)).links).toMatchObject(expected);
+  expect(await bob.tasks.listLinks(open.entityId)).toEqual([]);
+  expect((await bob.projects.getDetail(shared.entityId)).links).toEqual([]);
   expect((await alice.tasks.listLinks(open.entityId))[0]!.source).toMatchObject({
     title: "Secret",
     projectName: "Hidden",
   });
-  await bob.tasks.removeLink(open.entityId, link.id);
+  expect(await rejection(bob.tasks.removeLink(open.entityId, link.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await alice.tasks.update(secret.entityId, { status: "completed" });
+  expect(await bob.tasks.listLinks(open.entityId)).toEqual([]);
+  await alice.tasks.removeLink(open.entityId, link.id);
   expect(await fixture.db.select().from(entityLinks)).toEqual([]);
+});
+
+test("concurrent links on different pairs cannot complete a three-task cycle", async () => {
+  const { alice, shared, open, second } = await twoProjects();
+  const third = await alice.tasks.create({ projectEntityId: shared.entityId, title: "Third" });
+  await alice.tasks.addLink(second.entityId, "blocks", third.entityId);
+  const inserted = Promise.withResolvers<number>();
+  const release = Promise.withResolvers<void>();
+  const first = fixture.db.transaction(async (tx) => {
+    const repos = new ActorRepositories(tx, {
+      organizationId: fixture.orgA,
+      actorEntityId: fixture.alice,
+    });
+    await repos.tasks.addLink(open.entityId, "blocks", second.entityId);
+    inserted.resolve(await backendOf(tx));
+    await release.promise;
+  });
+  const pid = await inserted.promise;
+  const competing = rejection(alice.tasks.addLink(third.entityId, "blocks", open.entityId));
+  try {
+    await untilBlockedBy(pid, competing);
+  } finally {
+    release.resolve();
+  }
+  await first;
+  expect(await competing).toBeInstanceOf(ConflictError);
+  expect(await fixture.db.select().from(entityLinks)).toHaveLength(2);
+  expect(await rejection(alice.tasks.addLink(third.entityId, "blocks", open.entityId))).toEqual(
+    new ValidationError("This link would make the tasks block each other."),
+  );
 });
 
 test("removing a link needs edit on a task the link touches", async () => {
