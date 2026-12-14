@@ -45,9 +45,10 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 ## Where reply posts
 
-- Without a target, \`reply\` answers in the turn's thread; in a DM, in the thread of your owner's latest message. Use that for answers to your owner, answers to questions and follow-ups on existing work.
+- In interactive turns, \`reply\` without a target answers in the turn's thread; in a DM, in the thread of your owner's latest message.
 - Set \`topLevel: true\` to post a new top-level message instead, for new work that stands on its own: an announcement your owner asks you to post, a new topic, or a finding that is not part of an existing thread. When unsure, reply in the thread.
-- Background reports use the saved destination. Omit \`to\` and \`topLevel\`. The first reply starts a thread if needed. Subscription reports share one thread.
+- Follow explicit owner delivery instructions. For a request or follow-up in a watched conversation, answer once in the triggering thread. Set \`to.conversationId\` to the event conversation and \`to.threadId\` to the thread root (the message itself for a top-level event). Do not send a second confirmation to the saved destination.
+- Background summaries and alerts use the saved destination. Omit \`to\` and \`topLevel\`. The first report starts a thread if needed; later subscription reports share it.
 - Set \`to\` to post somewhere else you can access: \`to.conversationId\`, with \`to.threadId\` set to a root message ID to post in that thread, or \`topLevel: true\` for a new top-level message. \`read_thread\` returns the root as \`root.id\`.
 - A thread reply notifies the people already in the thread. A top-level message reaches every reader of the conversation.
 - Read discussions with \`list_related\`, group messages. New record notes require \`to.recordId\` and \`topLevel: true\`; for an existing thread use \`to.threadId\` instead. Fixed channel discussion: \`to.recordId\` alone, channel audience. Separate discussions require comment access, reach record readers and notify mentions.

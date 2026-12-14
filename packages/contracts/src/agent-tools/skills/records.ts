@@ -56,7 +56,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 
 ## Background turns
 
-Recommend changes outside the saved instructions instead of making them. Report once to the saved destination with reply, omitting ask, to and topLevel.
+Recommend changes outside the saved instructions instead of making them. Omit ask and topLevel. Unless your owner specified otherwise, confirm a request or follow-up from a watched conversation once in its triggering thread using reply.to with conversationId and root threadId. Send background reports to the saved destination without reply.to.
 
 ## Reporting
 
