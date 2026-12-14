@@ -49,7 +49,7 @@ export interface TurnAnalyticsProperties extends AgentProperties {
   turn_kind: TurnKind;
   is_handoff: boolean;
   harness: HarnessKind;
-  /** Native session model when reported, otherwise the agent configuration. */
+  /** Native session model when reported, otherwise unknown. */
   model: string | null;
 }
 
