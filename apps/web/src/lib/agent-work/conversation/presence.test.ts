@@ -91,6 +91,18 @@ test("a reader sees another person's agent as the owner sees a running or waitin
   }
 });
 
+test("queued presence stops claiming to gather updates once its eligibility time passes", () => {
+  const now = Date.now();
+  const entry = { status: "queued" as const, availableAt: new Date(now + 60_000).toISOString() };
+  expect(presenceStatus(entry, now)).toEqual({
+    tone: "muted",
+    mood: "waiting",
+    label: "Gathering updates",
+  });
+  expect(presenceStatus(entry, now + 60_000).label).toBe("Queued");
+  expect(presenceStatus({ status: "queued" }, now).label).toBe("Queued");
+});
+
 test("another owner's presence links to its anchor in the visible conversation", () => {
   const location = workspacePresenceLocation(
     "workspace",

@@ -21,6 +21,7 @@ import { currentTaskScope } from "../../admission/task-scope";
 import { turnAnalytics } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
+import { hintQueuedSources } from "../../presence/queued-presence";
 import { setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
@@ -346,6 +347,12 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
     yield* chargeStartEffect(db, turn.sessionId, turn.attempt, inputs, session, turn.id);
     const queued = requested.length ? requested : inputs;
     hintPresence(db, [session]);
+    yield* step(() =>
+      hintQueuedSources(
+        db,
+        inputs.map((item) => item.sourceRef),
+      ),
+    );
     const common = yield* step(() => turnAnalytics(db, turn));
     effectsFor(db).track({
       ...common,
@@ -515,7 +522,10 @@ const finishHeldTurnEffect = Effect.fn("AgentWork.finishHeldTurn")(function* (
   );
   yield* receiveInlineEffect(db, turn, input.decidedRequestIds);
   const result = yield* finishTurnEffect(db, turn, input, identity.deviceId, now, { session });
-  if (result && isPresent(turn.status)) hintPresence(db, [session]);
+  if (result && isPresent(turn.status)) {
+    if (session?.kind === "subscription") yield* step(() => hintTurnPresence(db, [turn]));
+    else hintPresence(db, [session]);
+  }
   changed(db, turn, "host-attention");
   if (!result)
     return {
@@ -564,7 +574,10 @@ const recoverHeldTurnEffect = Effect.fn("AgentWork.recoverHeldTurn")(function* (
     requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
   const decision = yield* recoverTurnEffect(db, turn, input, identity.deviceId, now);
-  if (isPresent(turn.status)) hintPresence(db, [session]);
+  if (isPresent(turn.status)) {
+    if (session?.kind === "subscription") yield* step(() => hintTurnPresence(db, [turn]));
+    else hintPresence(db, [session]);
+  }
   changed(db, turn, "host-attention");
   return decision;
 });
