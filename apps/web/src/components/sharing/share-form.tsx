@@ -69,7 +69,6 @@ export function ShareForm({
         onSend();
       }}
     >
-      {recentChannels}
       <Field>
         <FieldLabel htmlFor="share-workspace">Workspace</FieldLabel>
         <OptionSelect
@@ -87,35 +86,6 @@ export function ShareForm({
             Switching also changes the workspace in your other Substrate tabs.
           </FieldDescription>
         )}
-      </Field>
-      {files?.length ? (
-        <ul aria-label="Shared files" className="space-y-2">
-          {files.map((file, index) => (
-            <li key={`${index}-${file.name}`} className="flex min-w-0 items-center gap-2 text-sm">
-              <AttachmentDraftMedia file={file} compact />
-              <span className="wrap-anywhere">{file.name}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <Field>
-        <FieldLabel htmlFor="share-body">
-          {files?.length ? "Caption (optional)" : "Message"}
-        </FieldLabel>
-        <Textarea
-          id="share-body"
-          rows={files?.length ? 3 : 8}
-          value={body}
-          maxLength={messagingLimits.body}
-          disabled={locked || pending}
-          onChange={(event) => onBodyChange(event.target.value)}
-          onBlur={onBodyBlur}
-        />
-        <FieldDescription>
-          {locked
-            ? "A send was attempted. Retry the same message and destination to avoid duplicates. Cancelling does not undo a message that already reached the server."
-            : "Review the shared content and add a note. Nothing is sent until you confirm."}
-        </FieldDescription>
       </Field>
       {!needsSwitch && workspaceId && (
         <Field>
@@ -142,12 +112,43 @@ export function ShareForm({
           )}
         </Field>
       )}
+      {recentChannels}
+      {files?.length ? (
+        <ul aria-label="Shared files" className="space-y-2">
+          {files.map((file, index) => (
+            <li key={`${index}-${file.name}`} className="flex min-w-0 items-center gap-2 text-sm">
+              <AttachmentDraftMedia file={file} compact />
+              <span className="wrap-anywhere">{file.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Field>
+        <FieldLabel htmlFor="share-body">
+          {files?.length ? "Caption (optional)" : "Message"}
+        </FieldLabel>
+        <Textarea
+          id="share-body"
+          rows={3}
+          value={body}
+          maxLength={messagingLimits.body}
+          disabled={locked || pending}
+          onChange={(event) => onBodyChange(event.target.value)}
+          onBlur={onBodyBlur}
+        />
+        {locked && (
+          <FieldDescription>
+            A send was attempted. Retry the same message and destination to avoid duplicates.
+            Cancelling does not undo a message that already reached the server.
+          </FieldDescription>
+        )}
+      </Field>
       <FormMessage error={error} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           touchTarget="medium"
           type="button"
-          variant="outline"
+          variant="ghost"
           disabled={pending}
           onClick={onCancel}
         >
@@ -169,7 +170,13 @@ export function ShareForm({
             Switch workspace to continue
           </PendingButton>
         ) : (
-          <PendingButton touchTarget="medium" type="submit" pending={pending} disabled={!canSend}>
+          <PendingButton
+            className="flex-1"
+            touchTarget="medium"
+            type="submit"
+            pending={pending}
+            disabled={!canSend}
+          >
             {locked ? "Retry send" : "Send message"}
           </PendingButton>
         )}
