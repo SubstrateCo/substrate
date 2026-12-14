@@ -1,6 +1,7 @@
 import type { AddressPacket } from "@substrate/database/trusted";
 
 import {
+  APICallError,
   createGateway,
   experimental_decide,
   InvalidResponseDataError,
@@ -11,7 +12,12 @@ import { Effect, Schema } from "effect";
 class DecisionUnavailable extends Schema.TaggedError<
   DecisionUnavailable,
   { readonly brand: unique symbol }
->()("DecisionUnavailable", { invalid: Schema.Boolean }) {}
+>()("DecisionUnavailable", {
+  invalid: Schema.Boolean,
+  category: Schema.Literals(["api_error", "invalid_response", "provider_error"]),
+  statusCode: Schema.optional(Schema.Number),
+  retryable: Schema.optional(Schema.Boolean),
+}) {}
 
 export function decisionModel(config: { apiKey: string; model: string }) {
   return createGateway({ apiKey: config.apiKey }).decisionModel(config.model);
@@ -94,8 +100,20 @@ export const decideAddressee = Effect.fn("decideAddressee")(
             },
           },
         }),
-      catch: (cause) =>
-        new DecisionUnavailable({ invalid: InvalidResponseDataError.isInstance(cause) }),
+      catch: (cause) => {
+        const invalid = InvalidResponseDataError.isInstance(cause);
+        let category: DecisionUnavailable["category"] = "provider_error";
+        if (invalid) category = "invalid_response";
+        if (APICallError.isInstance(cause)) category = "api_error";
+        return new DecisionUnavailable({
+          invalid,
+          category,
+          ...(APICallError.isInstance(cause) && {
+            statusCode: cause.statusCode,
+            retryable: cause.isRetryable,
+          }),
+        });
+      },
     });
     const choice = result.answers.target.choice;
     const continuation = choice.startsWith("continue_");
@@ -116,6 +134,14 @@ export const decideAddressee = Effect.fn("decideAddressee")(
     let decision: "timeout" | "uncertain" | "unavailable" = "unavailable";
     if (error._tag === "TimeoutError") decision = "timeout";
     else if (error.invalid) decision = "uncertain";
-    return Effect.succeed({ target: null, decision, usage: null } as const);
+    const failure =
+      error._tag === "TimeoutError"
+        ? { category: "timeout" as const }
+        : {
+            category: error.category,
+            ...(error.statusCode !== undefined && { statusCode: error.statusCode }),
+            ...(error.retryable !== undefined && { retryable: error.retryable }),
+          };
+    return Effect.succeed({ target: null, decision, usage: null, failure } as const);
   }),
 );

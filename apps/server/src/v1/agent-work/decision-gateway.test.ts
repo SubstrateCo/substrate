@@ -17,8 +17,9 @@ import { rejection } from "../../../../../packages/database/src/testing/rejectio
 import { effectClock } from "../../shared/test-support";
 import { decideAddressee } from "./decision-gateway";
 import { createThreadDecisions, resolveThreadReply } from "./thread-decisions";
+import { APICallError } from "ai";
 import { Experimental_DecisionMockModelV4 } from "ai/test";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -129,8 +130,32 @@ test("a provider timeout does not turn an uncertain decision into an activation"
     target: null,
     decision: "unavailable",
     usage: null,
+    failure: { category: "provider_error" },
   });
   expect(model.calls).toHaveLength(1);
+});
+
+test("routing failures retain only safe provider diagnostics", async () => {
+  const secret = "private thread and bearer token";
+  const model = mockDecision("agent_0", async () => {
+    throw new APICallError({
+      message: secret,
+      url: `https://provider.example/${secret}`,
+      requestBodyValues: { prompt: secret },
+      statusCode: 429,
+      responseBody: secret,
+      responseHeaders: { authorization: secret },
+      isRetryable: true,
+    });
+  });
+  const result = await Effect.runPromise(decideAddressee(model, packet));
+  expect(result).toEqual({
+    target: null,
+    decision: "unavailable",
+    usage: null,
+    failure: { category: "api_error", statusCode: 429, retryable: true },
+  });
+  expect(JSON.stringify(result)).not.toContain(secret);
 });
 
 describe("owner reply through the server queue and AI SDK", () => {
@@ -311,9 +336,33 @@ describe("owner reply through the server queue and AI SDK", () => {
     await send(`@[agent:${x.agent.actorId}] Keep watching`);
     const reply = await x.bob.sendMessage(channel.id, "Planner, can you check?", root.id);
     const model = mockDecision("agent_0", async () => {
-      throw new Error("offline");
+      throw new APICallError({
+        message: "private provider error",
+        url: "https://provider.example",
+        requestBodyValues: { prompt: reply.body },
+        statusCode: 503,
+        isRetryable: true,
+      });
     });
-    await Effect.runPromise(work(model));
+    const log = spyOn(console, "info").mockImplementation(() => {});
+    try {
+      await Effect.runPromise(work(model));
+      expect(log.mock.calls).toEqual([
+        [
+          "Thread routing decision",
+          {
+            messageId: reply.id,
+            decision: "unavailable",
+            disposition: "quiet",
+            candidates: 1,
+            elapsedMs: expect.any(Number),
+            failure: { category: "api_error", statusCode: 503, retryable: true },
+          },
+        ],
+      ]);
+    } finally {
+      log.mockRestore();
+    }
     expect(model.calls).toHaveLength(1);
     expect(await deliveries(reply.id)).toEqual([]);
   });

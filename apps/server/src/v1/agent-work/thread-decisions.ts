@@ -49,6 +49,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
       disposition: committed.result,
       candidates: claim.candidateIds.length,
       elapsedMs,
+      ...(result && "failure" in result && { failure: result.failure }),
     });
   }
   if (result) {
