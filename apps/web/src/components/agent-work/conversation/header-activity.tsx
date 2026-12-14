@@ -11,7 +11,7 @@ import { PersonRow } from "@/components/people/person-row";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkMood } from "@/lib/agent-work/status";
-import { ChevronDown, Clock3 } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 export type HeaderAgentActivity = {
   id: string;
@@ -21,7 +21,6 @@ export type HeaderAgentActivity = {
   mood: WorkMood | null;
   status: ReactNode;
   row?: ReactNode;
-  queued?: boolean;
 };
 
 type AgentGroup = { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] };
@@ -121,7 +120,6 @@ export function HeaderActivity({
       current
         ? {
             ...current,
-            queued: current.queued && entry.queued,
             status: (
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 {current.status}
@@ -151,11 +149,7 @@ export function HeaderActivity({
       setMode((current) => (current === "hover" ? "closed" : current));
     }, 150);
   };
-  const queued = agents.filter((agent) => agent.queued).length;
-  const working = agents.length - queued;
-  const label = [working && `${working} working`, queued && `${queued} queued`]
-    .filter(Boolean)
-    .join(", ");
+  const label = `${agents.length} working`;
   const summary = (
     <span className="inline-flex items-center gap-2">
       <ActorAvatarStack
@@ -166,16 +160,11 @@ export function HeaderActivity({
         size="sm"
         surface={surface}
       />
-      {queued > 0 && (
-        <Clock3 aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-      )}
       {compact ? (
         agents.length > 1 && <span className="tabular-nums">{agents.length}</span>
       ) : (
         <span className="whitespace-nowrap tabular-nums">
-          {queued === agents.length
-            ? `${queued} queued`
-            : `${agents.length} ${agents.length === 1 ? "agent" : "agents"}`}
+          {agents.length} {agents.length === 1 ? "agent" : "agents"}
         </span>
       )}
     </span>
@@ -216,7 +205,7 @@ export function HeaderActivity({
         align="start"
         collisionPadding={12}
         className="max-h-(--radix-popover-content-available-height) w-96"
-        aria-label={queued ? "Agent activity" : "Agents working"}
+        aria-label="Agents working"
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
         onClick={(event) => {

@@ -25,7 +25,6 @@ import { leaseUntil } from "../host/leases/lease-time";
 import { settleUncertainTurnEffect } from "../host/lifecycle/uncertain";
 import { inStates } from "../machine-sql";
 import { hintPresence } from "../presence/presence";
-import { hintQueuedSources } from "../presence/queued-presence";
 import { claimableStatuses, setItemStatusEffect } from "../queue/items";
 import { setSessionStatus } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
@@ -429,7 +428,6 @@ const discardItemEffect = Effect.fn("discardItem")(function* (
     return yield* failWork(
       new ConflictError("This item no longer waits. Refresh to see its current work."),
     );
-  yield* step(() => hintQueuedSources(db, [item.sourceRef]));
   if (item.turnId) yield* settleUncertainTurnEffect(db, item.turnId, now);
   if (item.goalTurnId && item.source === "subscription_event") {
     const [session] = yield* step(() =>

@@ -22,7 +22,6 @@ import { tasks } from "../../../tasks/tasks.schema";
 import { admitEffect, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessageEffect } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
-import { hintQueuedConversation } from "../../presence/queued-presence";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../../workflow";
@@ -578,9 +577,6 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
       ),
     );
     yield* countMatches(db, triggers, admitted, now);
-    for (const { subscription } of deliveries)
-      if (admitted.has(subscription.id) && subscription.scopeConversationId)
-        hintQueuedConversation(db, subscription.scopeConversationId);
     return hints;
   },
 );

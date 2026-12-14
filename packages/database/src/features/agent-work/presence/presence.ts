@@ -1,8 +1,4 @@
-import type {
-  AgentPresenceView,
-  TurnProgressState,
-  TurnStatus,
-} from "@substrate/contracts/agent-work";
+import type { AgentPresenceView, TurnStatus } from "@substrate/contracts/agent-work";
 import { activityThreadId } from "@substrate/contracts/agent-work";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { realtimeKeys } from "@substrate/contracts/realtime";
@@ -16,22 +12,20 @@ import { messagingMessages } from "../../messaging/schema";
 import type { SessionRow } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurnSourceMessages, agentTurns } from "../turns/turns.schema";
-import { queuedConversationPresence } from "./queued-presence";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 const presenceStatuses = ["running", "waiting"] as const satisfies TurnStatus[];
 
 /** Whether a turn in this status shows as presence to the readers of its conversations. */
-export const isPresent = (status: TurnStatus): status is TurnProgressState =>
+export const isPresent = (status: TurnStatus): status is AgentPresenceView["status"] =>
   status === "running" || status === "waiting";
 
 /**
  * The agents that work in the conversation now, except the reader's own agents of the workspace
- * they view, which the owner views show. Live turns and queued batches use one statement each. The caller has
+ * they view, which the owner views show. One statement. The caller has
  * already checked that the reader can open the conversation. It returns only safe fields: no
- * turn, session, activity or request. Pending conversation batches add safe queued presence.
+ * turn, session, activity or request.
  */
 export async function conversationPresence(
   db: DatabaseExecutor,
@@ -83,27 +77,6 @@ export async function conversationPresence(
     )
     .orderBy(desc(agentWorkItems.createdAt), desc(agentWorkItems.id))
     .limit(1);
-  const subscriptionInput = db
-    .select({
-      message: sql`json_build_object('messageId', ${messagingMessages.id}, 'threadId', ${messagingMessages.threadId})`,
-    })
-    .from(agentWorkItems)
-    .innerJoin(
-      messagingMessages,
-      and(
-        eq(messagingMessages.conversationId, conversationId),
-        sql`${agentWorkItems.sourceRef}->'messageIds' ? ${messagingMessages.id}::text`,
-        isNull(messagingMessages.deletedAt),
-      ),
-    )
-    .where(
-      and(
-        eq(agentWorkItems.turnId, agentTurns.id),
-        eq(agentWorkItems.source, "subscription_event"),
-      ),
-    )
-    .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
-    .limit(1);
   const rows = await db
     .select({
       actorId: actors.entityId,
@@ -117,10 +90,6 @@ export async function conversationPresence(
       source: sql<{ messageId: string; threadId: string | null } | null>`(${anchor})`,
       output: sql<{ threadId: string | null } | null>`(${output})`,
       input: sql<{ threadId: string | null } | null>`(${input})`,
-      subscriptionSource: sql<{
-        messageId: string;
-        threadId: string | null;
-      } | null>`(${subscriptionInput})`,
     })
     .from(agentTurns)
     .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
@@ -142,26 +111,23 @@ export async function conversationPresence(
         or(
           eq(agentSessions.originConversationId, conversationId),
           eq(agentSessions.destinationConversationId, conversationId),
-          sql`exists (${subscriptionInput})`,
         ),
       ),
     )
     .orderBy(asc(agentTurns.createdAt), asc(agentTurns.id));
   // The query selects only these statuses; the guard narrows the type.
-  const running = rows.flatMap(
-    ({ actorId, name, avatar, status, threadId, source, output, input, subscriptionSource }) =>
-      isPresent(status)
-        ? [
-            {
-              agent: { actorId, name, avatar },
-              anchorMessageId: source?.messageId ?? subscriptionSource?.messageId ?? null,
-              threadId: activityThreadId(threadId, output, source ?? subscriptionSource ?? input),
-              status,
-            },
-          ]
-        : [],
+  return rows.flatMap(({ actorId, name, avatar, status, threadId, source, output, input }) =>
+    isPresent(status)
+      ? [
+          {
+            agent: { actorId, name, avatar },
+            anchorMessageId: source?.messageId ?? null,
+            threadId: activityThreadId(threadId, output, source ?? input),
+            status,
+          },
+        ]
+      : [],
   );
-  return [...running, ...(await queuedConversationPresence(db, conversationId))];
 }
 
 type SessionPlaces = Pick<SessionRow, "originConversationId" | "destinationConversationId">;
@@ -190,37 +156,17 @@ export function hintPresence(db: DatabaseExecutor, sessions: Iterable<SessionPla
  */
 export async function hintTurnPresence(
   db: DatabaseExecutor,
-  turns: readonly Pick<typeof agentTurns.$inferSelect, "id" | "sessionId">[],
+  turns: readonly Pick<typeof agentTurns.$inferSelect, "sessionId">[],
 ) {
   if (!turns.length) return;
-  const places = await db
-    .selectDistinct({
-      originConversationId: agentSessions.originConversationId,
-      destinationConversationId: agentSessions.destinationConversationId,
-      sourceConversationId: agentSubscriptions.scopeConversationId,
-    })
-    .from(agentSessions)
-    .leftJoin(
-      agentWorkItems,
-      and(
-        eq(agentWorkItems.sessionId, agentSessions.id),
-        inArray(
-          agentWorkItems.turnId,
-          turns.map((turn) => turn.id),
-        ),
-        eq(agentWorkItems.source, "subscription_event"),
-      ),
-    )
-    .leftJoin(
-      agentSubscriptions,
-      sql`${agentWorkItems.sourceRef}->>'subscriptionId' = ${agentSubscriptions.id}::text`,
-    )
-    .where(inArray(agentSessions.id, [...new Set(turns.map((turn) => turn.sessionId))]));
   hintPresence(
     db,
-    places.flatMap((place) => [
-      place,
-      { originConversationId: place.sourceConversationId, destinationConversationId: null },
-    ]),
+    await db
+      .select({
+        originConversationId: agentSessions.originConversationId,
+        destinationConversationId: agentSessions.destinationConversationId,
+      })
+      .from(agentSessions)
+      .where(inArray(agentSessions.id, [...new Set(turns.map((turn) => turn.sessionId))])),
   );
 }
