@@ -173,9 +173,8 @@ class Sessions extends DriverSessions<SessionUpdate> {
         turns.onSubagent(params.childSessionId, "idle");
       return;
     }
-    if (!children?.has(params.childSessionId)) return;
-    const progress = openCodeChildProgress(params.update);
-    if (progress) this.handlers.update(params.rootSessionId, progress);
+    if (!children?.has(params.childSessionId) || !params.update) return;
+    this.handlers.update(params.rootSessionId, openCodeChildProgress(params.update));
   }
 
   failAll(error: Error) {

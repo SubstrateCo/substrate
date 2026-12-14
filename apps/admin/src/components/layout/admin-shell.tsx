@@ -38,7 +38,7 @@ export function AdminShell({
             onClick={onSignOut}
             pending={pending}
           >
-            <LogOut aria-hidden="true" />
+            <LogOut aria-hidden="true" data-icon="inline-start" />
             Sign out
           </PendingButton>
         </header>

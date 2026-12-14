@@ -23,8 +23,8 @@ export function rowTitle(primary: TableColumn | undefined, value: CellValue | un
     primary.type === "select"
       ? (primary.options.find((option) => option.id === value)?.name ?? "")
       : String(value);
-  // oxlint-disable-next-line typescript/no-misused-spread -- PostgreSQL counts code points, so the title is cut at a code point.
-  return [...text.trim()].slice(0, titleLength).join("");
+  // PostgreSQL counts code points.
+  return Array.from(text.trim()).slice(0, titleLength).join("");
 }
 
 /** The table's primary column, after checking that it can title rows. */

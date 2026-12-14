@@ -348,6 +348,12 @@ test("OpenCode v1 child status keeps the parent turn live without publishing chi
         },
         { v1Update: child({ type: "status", status: "created" }) },
         { v1Update: child({ type: "status", status: "running" }) },
+        {
+          v1Update: child({
+            type: "update",
+            update: { sessionUpdate: "tool_call", toolCallId: "child:read", status: "completed" },
+          }),
+        },
         { v1Update: child({ childSessionId: "second", type: "status", status: "running" }) },
       ],
       afterPrompt: [
@@ -367,6 +373,10 @@ test("OpenCode v1 child status keeps the parent turn live without publishing chi
   );
   try {
     const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    expect(f.events).toContainEqual({
+      body: { type: "item.completed", itemId: "child:read", status: "completed" },
+      scope: "turn",
+    });
     expect(f.events.filter(({ body }) => body.type === "text")).toEqual([
       { body: { type: "text", text: "Final report" }, scope: "turn" },
     ]);

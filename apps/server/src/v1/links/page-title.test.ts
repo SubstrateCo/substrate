@@ -6,9 +6,9 @@ import {
 } from "./page-title";
 import { expect, test } from "bun:test";
 
-test("extracts bounded OG metadata and resolves relative images without accepting unsafe schemes", async () => {
+test("extracts bounded OG metadata and resolves relative images without accepting unsafe schemes", () => {
   expect(
-    await extractPageMetadata(
+    extractPageMetadata(
       `<title>Fallback</title>
     <meta property="og:title" content="Launch &amp; learn">
     <meta property="og:description" content="A better workspace">
@@ -31,13 +31,11 @@ test("extracts bounded OG metadata and resolves relative images without acceptin
     "https://u:p@example.com/a",
   ]) {
     expect(
-      (await extractPageMetadata(`<meta property="og:image" content="${image}">`)).image,
+      extractPageMetadata(`<meta property="og:image" content="${image}">`).image,
     ).toBeUndefined();
   }
   expect(
-    await extractPageTitle(
-      '<meta property="og:title" content="Sign in"><title>Useful title</title>',
-    ),
+    extractPageTitle('<meta property="og:title" content="Sign in"><title>Useful title</title>'),
   ).toBe("Useful title");
 });
 
@@ -134,23 +132,21 @@ test("X metadata refuses external author destinations and unavailable post bodie
   ).toBeNull();
 });
 
-test("prefers Open Graph over a generic document title and decodes entities", async () => {
+test("prefers Open Graph over a generic document title and decodes entities", () => {
   expect(
-    await extractPageTitle(`<html><head><title>Site</title>
+    extractPageTitle(`<html><head><title>Site</title>
     <meta content="Release &amp; rollout &#x1f680;" property="og:title">
     </head></html>`),
   ).toBe("Release & rollout 🚀");
 });
 
-test("falls back to Twitter metadata and then the page title", async () => {
-  expect(await extractPageTitle('<meta name="twitter:title" content="Launch plan">')).toBe(
-    "Launch plan",
-  );
-  expect(await extractPageTitle("<title>  Launch\n  plan  </title>")).toBe("Launch plan");
-  expect(await extractPageTitle("<body>No title here</body>")).toBeNull();
+test("falls back to Twitter metadata and then the page title", () => {
+  expect(extractPageTitle('<meta name="twitter:title" content="Launch plan">')).toBe("Launch plan");
+  expect(extractPageTitle("<title>  Launch\n  plan  </title>")).toBe("Launch plan");
+  expect(extractPageTitle("<body>No title here</body>")).toBeNull();
 });
 
-test("does not replace a useful label with a sign-in, blocked, or error title", async () => {
+test("does not replace a useful label with a sign-in, blocked, or error title", () => {
   for (const title of [
     "Sign in - Google Accounts",
     "Notion – Log in",
@@ -158,12 +154,12 @@ test("does not replace a useful label with a sign-in, blocked, or error title", 
     "Access denied",
     "404 Not Found",
   ]) {
-    expect(await extractPageTitle(`<title>${title}</title>`)).toBeNull();
+    expect(extractPageTitle(`<title>${title}</title>`)).toBeNull();
   }
 });
 
-test("bounds an untrusted title and removes control and bidi characters", async () => {
-  const title = await extractPageTitle(`<title>Launch\u202e\u0001 ${"x".repeat(500)}</title>`);
+test("bounds an untrusted title and removes control and bidi characters", () => {
+  const title = extractPageTitle(`<title>Launch\u202e\u0001 ${"x".repeat(500)}</title>`);
   expect(title).toStartWith("Launch ");
   expect(title?.length).toBeLessThanOrEqual(200);
 });

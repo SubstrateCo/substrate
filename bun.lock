@@ -241,6 +241,7 @@
       "dependencies": {
         "@substrate/contracts": "workspace:*",
         "drizzle-orm": "catalog:database",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@types/node": "catalog:tooling",

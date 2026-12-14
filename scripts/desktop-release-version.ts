@@ -1,15 +1,10 @@
-export type ReleaseBump = "patch" | "minor" | "major";
+const releaseBumps = ["patch", "minor", "major"] as const;
+export type ReleaseBump = (typeof releaseBumps)[number];
 
-// oxlint-disable-next-line deslop/prefer-literal-union
 export function parseReleaseBump(value: string): ReleaseBump {
-  switch (value) {
-    case "patch":
-    case "minor":
-    case "major":
-      return value;
-    default:
-      throw new Error(`Unknown release bump: ${value}`);
-  }
+  const bump = releaseBumps.find((option) => option === value);
+  if (!bump) throw new Error(`Unknown release bump: ${value}`);
+  return bump;
 }
 
 export function nextDesktopVersion(current: string, bump: ReleaseBump): string {

@@ -179,11 +179,13 @@ class AcpAdapter {
         signal,
       );
     } catch {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- disconnect() sets closed while the request waits; the narrowing from the early return is stale.
-      if (requestId && !this.closed)
-        this.context.emit({ type: "request.closed", requestId }, this.scope());
+      if (requestId) this.closeRequest(requestId);
       return request.cancelled();
     }
+  }
+
+  private closeRequest(requestId: string) {
+    if (!this.closed) this.context.emit({ type: "request.closed", requestId }, this.scope());
   }
 
   setup(options: AcpConnectOptions) {

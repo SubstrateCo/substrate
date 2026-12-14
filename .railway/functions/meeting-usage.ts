@@ -71,11 +71,26 @@ function total(value: unknown): UsageSample {
   };
 }
 
+function sessionSample(value: unknown): UsageSample {
+  const dimensions = record(record(value).dimensions);
+  if (
+    typeof dimensions.sessionId !== "string" ||
+    !dimensions.sessionId ||
+    typeof dimensions.trackType !== "string"
+  )
+    throw new Error("Cloudflare meeting analytics failed.");
+  return { subjectId: dimensions.sessionId, mediaType: dimensions.trackType, ...sum(value) };
+}
+/* oxlint-enable deslop/no-unknown-parameters, deslop/no-unsafe-dictionary-type, deslop/no-runtime-typeof */
+
 export function createCloudflareMeetingAnalytics(
   config: { accountId: string; apiToken: string },
   request: MeetingFetch = fetch,
 ) {
-  async function query(text: string, filters: Record<string, string>) {
+  async function query(
+    text: string,
+    filters: TurnUsageFilter | (ReturnType<typeof meetingUsageDay> & { appId: string }),
+  ) {
     const result = await request("https://api.cloudflare.com/client/v4/graphql", {
       method: "POST",
       headers: { Authorization: `Bearer ${config.apiToken}`, "Content-Type": "application/json" },
@@ -120,19 +135,7 @@ export function createCloudflareMeetingAnalytics(
         day,
         service: "sfu",
         resourceId: appId,
-        samples: [
-          total(result.total),
-          ...sessions.map((s) => {
-            const dimensions = record(record(s).dimensions);
-            if (
-              typeof dimensions.sessionId !== "string" ||
-              !dimensions.sessionId ||
-              typeof dimensions.trackType !== "string"
-            )
-              throw new Error("Cloudflare meeting analytics failed.");
-            return { subjectId: dimensions.sessionId, mediaType: dimensions.trackType, ...sum(s) };
-          }),
-        ],
+        samples: [total(result.total), ...sessions.map(sessionSample)],
       };
     },
     async turn(
@@ -162,8 +165,6 @@ export function createCloudflareMeetingAnalytics(
     },
   };
 }
-
-/* oxlint-enable deslop/no-unknown-parameters, deslop/no-unsafe-dictionary-type, deslop/no-runtime-typeof */
 
 export interface MeetingUsageSource {
   accountId: string;

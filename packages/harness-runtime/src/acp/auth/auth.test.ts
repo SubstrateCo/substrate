@@ -2,22 +2,21 @@ import { authSnapshot, requestUrl } from "./auth.ts";
 import { expect, test } from "bun:test";
 
 test("auth display snapshots retain only account display fields", () => {
-  expect(
-    authSnapshot({
-      state: "authenticated",
-      accounts: [
-        {
-          label: "Claude Max",
-          email: "me@example.com",
-          active: true,
-          token: "secret",
-          _meta: { private: "secret" },
-        },
-        { email: "missing-label@example.com" },
-      ],
-      accessToken: "secret",
-    }),
-  ).toEqual({
+  const status = {
+    state: "authenticated",
+    accounts: [
+      {
+        label: "Claude Max",
+        email: "me@example.com",
+        active: true,
+        token: "secret",
+        _meta: { private: "secret" },
+      },
+      { email: "missing-label@example.com" },
+    ],
+    accessToken: "secret",
+  };
+  expect(authSnapshot(status)).toEqual({
     state: "authenticated",
     accounts: [{ label: "Claude Max", email: "me@example.com", active: true }],
   });
