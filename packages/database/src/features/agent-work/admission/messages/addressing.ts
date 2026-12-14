@@ -121,11 +121,9 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
   if (message.replyToMessageId) return;
   if (mentionedAgents(message.body).size > 0) return;
   const text = addressedText(message.body).slice(0, 1024);
-  if (
-    mentionsPerson(message.body) ||
-    (author.kind === "human" && message.threadId && acknowledgment(text))
-  )
+  if (author.kind === "human" && message.threadId && acknowledgment(text))
     return { kind: "ambient" as const, agents: [] };
+  const personMention = mentionsPerson(message.body);
   if (author.kind === "agent") {
     const { threadId } = message;
     if (!threadId || !message.originTurnId || !text) return;
@@ -293,7 +291,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
     : [];
   const named = eligible.filter((agent) => namesAgent(text, agent.name));
   const uniqueAlias = !shared && !named.length && aliases.length === 1 ? aliases[0] : undefined;
-  if (uniqueAlias?.proactiveEnabled && uniqueAlias.homeDeviceId)
+  if (!personMention && uniqueAlias?.proactiveEnabled && uniqueAlias.homeDeviceId)
     return { kind: "direct" as const, agents: aliases, inferred: true, shared };
   const focus = eligible.find((agent) => agent.actorId === assigned[0]);
   const available = assigned.length === 1 && focus?.proactiveEnabled && focus.homeDeviceId;
@@ -301,12 +299,12 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
   const redirect = [...named, ...aliases].some((agent) => agent !== focus);
   const solo = ids.length === 1 && ids[0] === focus?.actorId && !shared;
   const useFocus = continuation && !redirect && !solo;
-  if (available && useFocus)
+  if (!personMention && available && useFocus)
     return { kind: "direct" as const, agents: [focus], inferred: true, continuation: true, shared };
   if (!eligible.length && !ids.length) return;
   const soleParticipant =
     ids.length === 1 && eligible.length === 1 && !authors.some((row) => row.owner && !row.present);
-  const decide = shared || !soleParticipant;
+  const decide = personMention || shared || !soleParticipant;
   const unavailable =
     decide && !eligible.some((agent) => agent.proactiveEnabled && agent.homeDeviceId);
   if (ids.some((id) => !eligible.some((agent) => agent.actorId === id)) || unavailable)

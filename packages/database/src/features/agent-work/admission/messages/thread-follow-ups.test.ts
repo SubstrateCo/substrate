@@ -63,14 +63,34 @@ test("a prior author does not steal an established owner exchange or require ano
   expect((await claimThreadReply(f.db))?.packet?.agents).toContain("Research");
 });
 
-test("human addressing and acknowledgments do not wake the sole participating agent", async () => {
+test("acknowledgments do not wake the sole participating agent", async () => {
   const x = await council(1);
   await x.send(`@[agent:${x.agent.actorId}] investigate`);
-  for (const body of ["Thanks!", `@[person:${f.bob}] can you review this?`]) {
-    const reply = await x.send(body);
-    expect(await messageWakes(reply.id)).toEqual([]);
-  }
+  const reply = await x.send("Thanks!");
+  expect(await messageWakes(reply.id)).toEqual([]);
   expect(await claimThreadReply(f.db)).toBeUndefined();
+});
+
+test("person mentions leave mixed addressing to inference instead of vetoing the agent", async () => {
+  const x = await council(1);
+  const input = await x.send(`@[person:${f.bob}] Research, assign this to me`);
+  expect(await messageWakes(input.id)).toEqual([]);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.reply).toBe(input.body);
+  expect(claim?.packet?.agents).toEqual(["Research"]);
+  await claim!.complete(0);
+  expect(await ownerMessages(input.id)).toMatchObject([{ userAgentId: x.agent.agentId }]);
+});
+
+test("a person-only request can stay quiet even with a sole participating agent", async () => {
+  const x = await council(1);
+  await x.send(`@[agent:${x.agent.actorId}] investigate`);
+  const reply = await x.send(`@[person:${f.bob}] can you review this?`);
+  expect(await messageWakes(reply.id)).toEqual([]);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.reply).toBe(reply.body);
+  expect((await claim!.complete("none")).result).toBe("quiet");
+  expect(await messageWakes(reply.id)).toEqual([]);
 });
 
 test("an unrelated unhomed agent does not block a named recipient or become its substitute", async () => {
