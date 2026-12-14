@@ -297,8 +297,10 @@ test("work groups use entity identity, page tied timestamps after a deleted anch
   }
   expect(await service.hasUnread()).toBe(true);
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
-  expect(await service.hasUnread()).toBe(false);
-  expect((await service.groups({ limit: 20, filter: "all" })).items).toEqual([]);
+  expect(await service.hasUnread()).toBe(true);
+  expect((await service.groups({ limit: 20, filter: "all" })).items).toMatchObject([
+    { kind: "access_removed", entityId: null, entityType: null },
+  ]);
   expect(
     (await service.groupEvents({ groupKey: first.items[0]!.groupKey, limit: 20 })).items,
   ).toEqual([]);
@@ -519,12 +521,14 @@ test("feed pages read current work and message targets in one statement without 
     "Shared work",
   ]);
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
-  expect(await service.list()).toEqual([]);
+  expect(await service.list()).toMatchObject([{ kind: "access_removed", entityId: null }]);
   await alice.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.bob,
     level: "view",
   });
+  await f.db.delete(notifications).where(eq(notifications.kind, "access_removed"));
+  await f.db.delete(notifications).where(eq(notifications.kind, "access_granted"));
   await f.db
     .update(entities)
     .set({ deletedAt: new Date() })
@@ -640,6 +644,8 @@ async function setup() {
     actorEntityId: f.bob,
     level: "edit",
   });
+  // These cases exercise message and assignment history, not the fixture's initial sharing.
+  await f.db.delete(notifications);
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const channel = await chat.createConversation({
     kind: "channel",
@@ -672,7 +678,7 @@ test("assignment notifications exclude self and unchanged assignments; read stat
   expect(await feed("bob").list()).toHaveLength(1);
   expect((await activity("bob", task.entityId)).map((event) => event.action)).toEqual(["created"]);
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
-  expect(await feed("bob").list()).toEqual([]);
+  expect(await feed("bob").list()).toMatchObject([{ kind: "access_removed", entityId: null }]);
 });
 
 test("mentions notify accessible recipients once, reply notifications are deduplicated, and invalid references roll back sends", async () => {

@@ -117,7 +117,8 @@ test("project sharing claims the project once and keeps grant rules", async () =
   const shared = await repos.transaction((tx) =>
     tx.projects.share(project.entityId, f.bob, "edit"),
   );
-  expect(queries).toHaveLength(6);
+  // The activity event and recipient-checked Inbox insert add two writes.
+  expect(queries).toHaveLength(8);
   expect(shared.hints).toEqual(
     expect.arrayContaining([
       { audience: realtimeKeys.actor(f.orgA, f.bob), domain: "access" },
@@ -208,7 +209,8 @@ test("project revocation keeps assignments, claims once, and protects the last o
   const { db, queries } = recordQueries();
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
   const revoked = await repos.transaction((tx) => tx.projects.revoke(project.entityId, f.bob));
-  expect(queries).toHaveLength(6);
+  // Revocation also records activity and a safe Inbox notice.
+  expect(queries).toHaveLength(8);
   expect(revoked.hints).toContainEqual({
     audience: realtimeKeys.actor(f.orgA, f.bob),
     domain: "access",

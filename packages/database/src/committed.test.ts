@@ -241,6 +241,9 @@ test("feed read hints reflect changed rows and repeated reads cause no echo", as
     { audience: realtimeKeys.user("bob"), domain: "notifications", scope: "read" },
   ]);
   expect((await bob.feed.markEntityRead(task.entityId)).hints).toEqual([]);
+  expect((await bob.feed.markAllRead()).hints).toEqual([
+    { audience: realtimeKeys.user("bob"), domain: "notifications", scope: "read" },
+  ]);
   expect((await bob.feed.markAllRead()).hints).toEqual([]);
 });
 
@@ -330,7 +333,9 @@ test("MCP proposals and approved actions expose owner and confirmed notification
     domain: "notifications",
   });
   expect(await rejection(ownerWork.approveProposal(proposed.result))).toBeInstanceOf(ConflictError);
-  expect(await f.db.select().from(notifications)).toHaveLength(1);
+  expect(
+    await f.db.select().from(notifications).where(eq(notifications.kind, "assignment")),
+  ).toHaveLength(1);
 });
 
 test("a host claim exposes the owner's agent-work hint, and an empty claim exposes none", async () => {

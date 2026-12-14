@@ -15,12 +15,13 @@ import { workspacePeople } from "../../core/actors/people";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
 import { headerAlias, headerOn } from "../../core/entities/header";
-import { changePermission, containerGrants } from "../../core/permissions/repository";
+import { containerGrants } from "../../core/permissions/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
+import { changeResourceAccess } from "../notifications/access-changes";
 import { deleteOwnedContainer } from "../resources/deleted-records";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq } from "drizzle-orm";
@@ -225,7 +226,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return { interfaceId: previous };
-      await changePermission(tx, access, {
+      await changeResourceAccess(tx, access, {
         actorEntityId: input.actorEntityId,
         level: input.level ?? undefined,
       });

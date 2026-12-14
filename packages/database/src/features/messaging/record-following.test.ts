@@ -64,7 +64,7 @@ test("an assignee who unfollows a task gets no comments, but still gets mentions
   const id = await alice.tasks.ensureDiscussion(task.entityId);
   await alice.tasks.update(task.entityId, { assigneeActorEntityId: f.bob });
   expect(
-    (await f.db.select().from(notifications)).map(
+    (await f.db.select().from(notifications).where(eq(notifications.entityId, task.entityId))).map(
       (row) => `${row.recipientActorEntityId}:${row.kind}`,
     ),
   ).toEqual([`${f.bob}:assignment`]);

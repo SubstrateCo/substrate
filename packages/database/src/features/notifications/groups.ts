@@ -18,7 +18,7 @@ import {
   messagingParticipants,
 } from "../messaging/schema";
 import type { toFeedItem } from "./feed-item";
-import { visibleRecordTarget } from "./record-target";
+import { visibleNotificationRecord } from "./record-target";
 import { notifications } from "./schema";
 import { sql } from "drizzle-orm";
 
@@ -64,7 +64,7 @@ function eligible(
     WHERE ${notifications.organizationId} = ${scope.organizationId}
       AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
       AND (
-        (${notifications.entityId} IS NOT NULL AND ${visibleRecordTarget(ctx, notifications.entityId)})
+        (${notifications.entityId} IS NOT NULL AND ${visibleNotificationRecord(ctx)})
          OR (${notifications.entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
            AND ${messagingMessages.deletedAt} IS NULL
           AND ${visibleConversations(db, scope)})
@@ -133,7 +133,7 @@ export function createNotificationGroups(
             message_actor, ${entityActivity.actorEntityId}
           ) AS actor_id
           FROM eligible LEFT JOIN ${entityActivity}
-            ON eligible.kind IN ('assignment', 'update')
+            ON eligible.kind IN ('assignment', 'update', 'access_granted', 'access_changed', 'access_removed')
             AND ${entityActivity.organizationId} = ${scope.organizationId}
             AND ${entityActivity.entityId} = eligible.entity_id
             AND ${entityActivity.id}::text = eligible.event_key

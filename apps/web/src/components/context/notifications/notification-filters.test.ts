@@ -14,3 +14,10 @@ test("notification filters omit unset choices and canonicalize the selected type
     kinds: "update",
   });
 });
+
+test("the Access changes filter includes all three access events", () => {
+  expect(notificationFilterInput({ type: { operator: "is", values: ["access"] } })).toEqual({
+    filter: "all",
+    kinds: "access_granted,access_changed,access_removed",
+  });
+});

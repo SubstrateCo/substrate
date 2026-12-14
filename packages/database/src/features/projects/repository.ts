@@ -22,7 +22,6 @@ import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
-import { changePermission } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import {
@@ -34,6 +33,7 @@ import { requiredText } from "../../core/validation";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
+import { changeResourceAccess } from "../notifications/access-changes";
 import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
@@ -427,7 +427,7 @@ export function projectRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
         await requireUnarchived(ctx, [entityId]);
-        await changePermission(ctx, access, { actorEntityId, level });
+        await changeResourceAccess(ctx, access, { actorEntityId, level });
       });
     },
     async revoke(entityId: string, actorEntityId: string) {
@@ -435,7 +435,7 @@ export function projectRepository(context: RepositoryContext) {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
         await requireUnarchived(ctx, [entityId]);
         await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
-        await changePermission(ctx, access, { actorEntityId });
+        await changeResourceAccess(ctx, access, { actorEntityId });
       });
     },
     async getPicture(entityId: string, minimum: ReadWriteLevel = "view") {

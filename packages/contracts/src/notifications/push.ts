@@ -71,6 +71,9 @@ export function alertSummary(counts: AlertCounts, latest: Pick<PushPayload, "tit
     reply: ["reply", "replies"],
     message: ["message", "messages"],
     update: ["update", "updates"],
+    access_granted: ["access change", "access changes"],
+    access_changed: ["access change", "access changes"],
+    access_removed: ["access change", "access changes"],
   } as const;
   const parts = [];
   for (const kind of pushKind.options) {

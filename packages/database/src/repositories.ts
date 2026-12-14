@@ -62,6 +62,7 @@ import {
   createSharingService,
   createSharingRepository,
 } from "./features/messaging/sharing/service";
+import { changeResourceAccess } from "./features/notifications/access-changes";
 import {
   accountNotificationRepository,
   notificationPreferencesRepository,
@@ -176,7 +177,7 @@ export class ActorRepositories {
     this.contactInteractions = contextContactInteractionRepository(this.repositoryContext);
     this.entities = entityRepository(this.repositoryContext);
     this.links = linkRepository(this.repositoryContext);
-    this.permissions = permissionRepository(this.repositoryContext);
+    this.permissions = permissionRepository(this.repositoryContext, changeResourceAccess);
     this.projects = projectRepository(this.repositoryContext);
     this.tasks = taskRepository(this.repositoryContext);
     this.crm = crmRepository(this.repositoryContext);

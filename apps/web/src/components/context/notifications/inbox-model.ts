@@ -1,9 +1,14 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { OptionalAppId } from "@substrate/contracts/apps";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { NotificationGroupFilters } from "@substrate/contracts/context/notification-groups";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
+import {
+  accessNotificationKinds,
+  isAccessNotification,
+} from "@substrate/contracts/notifications/alerts";
 import { recordTypes } from "@substrate/contracts/records";
 
 import type { KeyboardEvent } from "react";
@@ -31,8 +36,9 @@ export type Notification = {
   excerpt: string | null;
   /** How a record update changed the record. */
   change?: NotificationGroup["change"];
+  accessLevel?: PermissionLevel | null;
   entityType: ContextTargetType | null;
-  link: RecordLink;
+  link: RecordLink | null;
   read: boolean;
   createdAt: string;
   count?: number;
@@ -66,6 +72,7 @@ export function notificationFilterInput(value: NotificationFilters): Notificatio
   const kinds = ["assignment", "mention", "message", "reply", "update"].filter((kind) =>
     value.type?.values.includes(kind),
   );
+  if (value.type?.values.includes("access")) kinds.push(...accessNotificationKinds);
   return {
     filter: status === "read" || status === "unread" ? status : "all",
     kinds: kinds.length ? kinds.join(",") : undefined,
@@ -83,16 +90,19 @@ export function notificationPresentation(
   organizationId: string,
   item: NotificationEvent | NotificationGroup,
 ): Notification {
+  let link: RecordLink | null = null;
+  if (item.conversationId)
+    link = messageLink(organizationId, item.conversationId, item.messageId!, undefined, "auto");
+  else if (item.entityType && item.entityId)
+    link = recordLink(organizationId, {
+      entityType: item.entityType,
+      entityId: item.entityId,
+      location: item.location,
+    });
   return {
     ...item,
     read: "unreadCount" in item ? item.unreadCount === 0 : !!item.readAt,
-    link: item.conversationId
-      ? messageLink(organizationId, item.conversationId, item.messageId!, undefined, "auto")
-      : recordLink(organizationId, {
-          entityType: item.entityType!,
-          entityId: item.entityId!,
-          location: item.location,
-        }),
+    link,
   };
 }
 
@@ -117,6 +127,17 @@ export function updateSummary(
   let people = actor;
   if (others === 1) people = `${actor} and 1 other`;
   else if (others > 1) people = `${actor} and ${others} others`;
+  if (isAccessNotification(item.kind))
+    return {
+      people,
+      action: {
+        access_granted: "shared",
+        access_changed: "changed your access to",
+        access_removed: "removed your access to",
+      }[item.kind],
+      place: true,
+      suffix: item.kind === "access_granted" ? "with you" : undefined,
+    };
   if (item.source.kind === "record" && item.kind === "update") {
     const action = {
       completed: "completed",

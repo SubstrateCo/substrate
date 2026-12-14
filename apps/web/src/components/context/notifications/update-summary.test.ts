@@ -45,3 +45,18 @@ test("a grouped update counts the other people and names an unknown actor someon
   expect(updateSummary(update({ otherActorCount: 3 })).people).toBe("Ana Ruiz and 3 others");
   expect(updateSummary(update({ actorName: null })).people).toBe("Someone");
 });
+
+test("access notices describe sharing, level changes and removal, not assignments", () => {
+  const source = { kind: "record" as const, name: "Project" };
+  expect(updateSummary(update({ source, kind: "access_granted" }))).toMatchObject({
+    action: "shared",
+    suffix: "with you",
+    place: true,
+  });
+  expect(updateSummary(update({ source, kind: "access_changed" })).action).toBe(
+    "changed your access to",
+  );
+  expect(updateSummary(update({ source, kind: "access_removed" })).action).toBe(
+    "removed your access to",
+  );
+});

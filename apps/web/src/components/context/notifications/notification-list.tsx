@@ -71,6 +71,7 @@ const updateFields: readonly FilterField<"status" | "type">[] = [
       { value: "reply", label: "Replies" },
       { value: "assignment", label: "Assignments" },
       { value: "update", label: "Record updates" },
+      { value: "access", label: "Access changes" },
       { value: "message", label: "Messages" },
     ],
   },
