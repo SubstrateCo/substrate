@@ -23,6 +23,7 @@ import type {
   hostSubmitReflectInput,
   InputReceipt,
   RecoveryDecision,
+  HostQuotaInput,
 } from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
 import type { AgentOptionalAppId } from "@substrate/contracts/agents";
@@ -41,6 +42,7 @@ export type HostProgress = HostCommandBody<z.input<typeof hostProgressInput>>;
 export type SteerReport = Extract<InputReceipt, { kind: "item" }>["result"];
 
 export interface HostApi {
+  quota(organizationId: string, input: HostCommandBody<HostQuotaInput>): Promise<void>;
   reconcile(
     organizationId: string,
     input: HostCommandBody<HostReconcileInput>,

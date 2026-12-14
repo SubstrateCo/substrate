@@ -168,6 +168,7 @@ const rerun = Effect.fn("rerun")(function* (
     generation: turn.generation + 1,
     attentionReason: null,
     error: null,
+    quotaFailure: null,
     finishedAt: null,
     leaseDeviceId: home,
     leaseExpiresAt: leaseUntil(now),

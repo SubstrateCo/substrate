@@ -1048,6 +1048,37 @@ test("a turn the model provider refused needs the owner, with the refusal as its
   } satisfies Partial<HostFinish>);
 });
 
+test("quota failures reach the owner without automatic retry or losing the reset details", async () => {
+  const f = await started();
+  await f.message();
+  const turn = f.turns()[0]!;
+  const quotaFailure = { poolId: "plan", meterId: "weekly", resetsAt: "2026-12-18T09:00:00Z" };
+  await f.emit(turn.turnId, {
+    type: "turn.completed",
+    result: { status: "failed", error: "Weekly limit reached", quotaFailure },
+  });
+  expect(f.finished(turn.turnId)).toMatchObject({ status: "needs_attention", quotaFailure });
+  expect(f.turns()).toHaveLength(1);
+});
+
+test("quota updates outside a turn report and clear the current owner account state", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.completeWithReply(sent.turnId);
+  const connectionId = crypto.randomUUID();
+  const snapshot = {
+    pools: [{ poolId: "plan", meters: [{ meterId: "weekly", usedPercent: 92 }] }],
+  };
+  await f.nativeOutput(sent.sessionId, { type: "quota.updated", connectionId, snapshot });
+  expect(f.hostCalls("quota").at(-1)).toMatchObject({
+    body: { connectionId, snapshot },
+  });
+  await f.nativeOutput(sent.sessionId, { type: "quota.updated", connectionId, snapshot: null });
+  expect(f.hostCalls("quota").at(-1)).toMatchObject({
+    body: { connectionId, snapshot: null },
+  });
+});
+
 test("agent notices are kept in the transcript, and warnings show as errors", async () => {
   const f = await started();
   await f.message();

@@ -402,7 +402,10 @@ test("after the owner leaves the live conversation, status and needs-you show no
   const turn = await insertTurn(f.db, agent, threadTurn(shared.id, root.id));
   await f.db
     .update(agentTurns)
-    .set({ activity: "Reading the secret launch notes" })
+    .set({
+      activity: "Reading the secret launch notes",
+      quotaFailure: { poolId: "secret allowance", meterId: "weekly" },
+    })
     .where(eq(agentTurns.id, turn.id));
   expect((await work.listStatus())[0]).toMatchObject({
     liveConversationId: shared.id,
@@ -445,6 +448,7 @@ test("after the owner leaves the live conversation, status and needs-you show no
   const needsYou = await work.listNeedsYou();
   expect((await work.listStatus())[0]).toMatchObject({ ...hidden, state: "needs_you" });
   expect(needsYou.turns[0]?.place).toBeNull();
+  expect(needsYou.turns[0]?.quotaFailure).toBeNull();
   expect(needsYou.items[0]?.place).toBeNull();
   const text = JSON.stringify([await work.listStatus(), needsYou]);
   for (const secret of ["secret", shared.id, root.id]) expect(text).not.toContain(secret);

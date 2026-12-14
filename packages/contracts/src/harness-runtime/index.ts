@@ -7,6 +7,7 @@ export * from "./mcp/catalog.ts";
 export * from "./mcp/connections.ts";
 export * from "./mcp/tools.ts";
 export * from "./models.ts";
+export * from "./quota.ts";
 export * from "./requests.ts";
 export * from "./runtime.ts";
 export * from "./session-inspection.ts";

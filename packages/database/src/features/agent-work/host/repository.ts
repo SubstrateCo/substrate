@@ -5,6 +5,7 @@ import type {
   HostReconcileResult,
   HostReceiptInput,
   HostStartInput,
+  HostQuotaInput,
 } from "@substrate/contracts/agent-work/control";
 
 import { committedWrite, type Committed } from "../../../core/effects";
@@ -20,6 +21,7 @@ import {
   startTurn,
 } from "./lifecycle/lifecycle";
 import { removedMemoryScopes } from "./memory-scopes";
+import { quotaScope } from "./quota";
 import { receiveInput } from "./steering/receipts";
 import { steerTurn, type SteerInput } from "./steering/steer";
 import { submitEpoch, submitReflect } from "./submit";
@@ -37,6 +39,7 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
     reconcileHost(tx, scope, input),
   );
   return {
+    quotaScope: (input: HostInput<HostQuotaInput>) => quotaScope(db, identity, input),
     /** A host that reports no turns usually has nothing to do: a read-only probe skips the write. */
     async reconcile(input: HostInput<HostReconcileInput>): Promise<Committed<HostReconcileResult>> {
       const removed = input.memoryScopes?.length

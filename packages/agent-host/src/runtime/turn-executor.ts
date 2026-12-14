@@ -896,6 +896,8 @@ export function createTurnExecutor(
         result.status === "completed" && state.reflection && !state.reflection.committed
           ? "Memory review ended without a successful update_memory call."
           : (result.error ?? null),
+      quotaFailure:
+        status === "needs_attention" || status === "failed" ? result.quotaFailure : null,
       attentionReason: status === "needs_attention" ? attentionReason(result) : null,
       interruption: state.stopping,
       consumedItemIds: [...new Set([...(result.consumedInputIds ?? []), ...state.consumed])],
@@ -1111,6 +1113,9 @@ export function createTurnExecutor(
         state.usage = event.usage;
         report(state, { usage: event.usage });
         return;
+      case "quota.updated":
+        // Connection-scoped quota is handled before turn event routing.
+        return;
       case "error":
         yield* append(state, [
           { kind: "error", data: { code: event.code, message: event.message } },
@@ -1184,6 +1189,23 @@ export function createTurnExecutor(
   });
 
   const outside = deps.work.serial();
+  const quotas = new Map<string, Extract<HarnessEvent, { type: "quota.updated" }>>();
+  const reportQuota = Effect.fnUntraced(function* (
+    event: Extract<HarnessEvent, { type: "quota.updated" }>,
+  ) {
+    if (event.snapshot && quotas.get(event.sessionId) !== event) return;
+    const native = yield* runtimeCall(() => context.store.nativeSessions.get(org, event.sessionId));
+    if (!native) return;
+    yield* runtimeCall(() =>
+      context.host.quota(org, {
+        userAgentId: native.userAgentId,
+        harness: native.harness,
+        connectionId: event.connectionId,
+        snapshot: event.snapshot,
+        receivedAt: new Date(event.timestamp).toISOString(),
+      }),
+    );
+  });
 
   const interrupt = Effect.fn("agentHost.interrupt")(function* (
     turnId: string,
@@ -1376,8 +1398,17 @@ export function createTurnExecutor(
     reportEnds: Effect.fnUntraced(function* () {
       for (const [turnId, { attempt, input }] of unreported)
         yield* reportEnd({ turnId, attempt }, input);
+      for (const event of quotas.values())
+        outside.run(reportQuota(event), "Could not renew account usage.");
     }),
     onEvent(event: HarnessEvent) {
+      if (event.type === "quota.updated") {
+        if (event.snapshot) quotas.set(event.sessionId, event);
+        else if (quotas.get(event.sessionId)?.connectionId === event.connectionId)
+          quotas.delete(event.sessionId);
+        outside.run(reportQuota(event), "Could not report account usage.");
+        return;
+      }
       // A compaction can span turn and session scopes. Keep its lifecycle on one chain so a
       // terminal session event cannot overtake an in-progress event still being persisted.
       if (event.type === "compaction") {
@@ -1393,6 +1424,11 @@ export function createTurnExecutor(
         return;
       }
       if (event.type === "session.closed") {
+        const quota = quotas.get(event.sessionId);
+        if (quota) {
+          quotas.delete(event.sessionId);
+          outside.run(reportQuota({ ...quota, snapshot: null }), "Could not clear account usage.");
+        }
         outside.run(
           Effect.sync(() => compacting.delete(event.sessionId)),
           "Could not clear context compaction.",

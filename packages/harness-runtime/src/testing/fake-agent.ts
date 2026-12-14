@@ -1,3 +1,5 @@
+import type { QuotaSnapshot, QuotaFailure } from "@substrate/contracts/harness-runtime";
+
 import type { AcpProcess } from "../acp/connection/connection.ts";
 import type { JsonValue } from "../json.ts";
 import { fakeRecorder, promptText } from "./fake-agent-record.ts";
@@ -41,6 +43,7 @@ import { z } from "zod";
 type V1Update = SessionUpdate | { method: string; params: JsonValue };
 
 export type FakeStep =
+  | { quota: QuotaSnapshot }
   | { v1Update: V1Update; sessionId?: string }
   | { child: { sessionId: string; parent?: string; running: boolean } }
   | { text: string; messageId?: string }
@@ -73,6 +76,8 @@ export type FakeStep =
   | { exit: number };
 
 export interface FakeAgentScript {
+  quota?: QuotaSnapshot;
+  promptQuotaFailure?: QuotaFailure;
   protocolVersions?: number[];
   rejectUnsupportedVersion?: boolean;
   agentInfo?: { name: string; version: string };
@@ -187,7 +192,8 @@ function fakeAgentApp(
     try {
       for (const step of steps) {
         if (state.cancelled) break;
-        if ("v1Update" in step) await send(client, step.sessionId ?? sessionId, step.v1Update);
+        if ("quota" in step) await client.notify("quota/status_update", step.quota);
+        else if ("v1Update" in step) await send(client, step.sessionId ?? sessionId, step.v1Update);
         else if ("child" in step)
           await send(client, step.child.parent ?? sessionId, {
             sessionUpdate: "subagent_update",
@@ -292,6 +298,10 @@ function fakeAgentApp(
   }
 
   return agent({ name: "fake-agent" })
+    .onRequest("quota/status", ({ params }) => {
+      log("quota/status", params);
+      return script.quota ?? { pools: [] };
+    })
     .onRequest("initialize", ({ params }) => {
       log("initialize", params);
       const requested = params.protocolVersion;
@@ -427,6 +437,8 @@ function fakeAgentApp(
           ? [{ compaction: "in_progress" }, { compaction: "completed" }]
           : (script.turns?.[text] ?? script.defaultTurn ?? [{ text: "ok" }]);
       const cancelled = await run(client, params.sessionId, steps);
+      if (script.promptQuotaFailure)
+        throw new RequestError(-32003, "Usage limit reached", script.promptQuotaFailure);
       const followUp = script.afterPrompt;
       if (followUp && !cancelled)
         setImmediate(async () => {

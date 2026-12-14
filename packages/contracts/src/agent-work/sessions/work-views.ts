@@ -1,5 +1,6 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import type { AgentAvatarCode } from "../../agents/avatar.ts";
+import type { QuotaFailure } from "../../harness-runtime/quota.ts";
 import type { TurnKind, Usage } from "../../harness-runtime/runtime.ts";
 import type { AgentRequestView } from "../requests/request-views.ts";
 import type {
@@ -67,6 +68,7 @@ export interface AgentWorkTurnView {
   resumesTurnId: string | null;
   activity: string | null;
   error: string | null;
+  quotaFailure?: QuotaFailure | null;
   attentionReason: TurnAttentionReason | null;
   interruption: TurnInterruption | null;
   usage: Usage | null;

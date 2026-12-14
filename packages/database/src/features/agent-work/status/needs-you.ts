@@ -66,6 +66,7 @@ async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
           sessionId: agentTurns.sessionId,
           kind: agentTurns.kind,
           attentionReason: agentTurns.attentionReason,
+          quotaFailure: agentTurns.quotaFailure,
           createdAt: agentTurns.createdAt,
           finishedAt: agentTurns.finishedAt,
         },
@@ -253,6 +254,11 @@ export async function queryNeedsYou(
       agent,
       sessionId: turn.sessionId,
       attentionReason: turn.attentionReason,
+      quotaFailure:
+        workPlace(session, turn.kind, visible) ||
+        (!session.originConversationId && !session.destinationConversationId)
+          ? turn.quotaFailure
+          : null,
       place: workPlace(session, turn.kind, visible),
       createdAt: turn.createdAt.toISOString(),
       finishedAt: iso(turn.finishedAt),

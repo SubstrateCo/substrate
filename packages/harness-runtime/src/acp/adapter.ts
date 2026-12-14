@@ -28,8 +28,10 @@ import type {
   AcpOutput,
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
+import { quotaFailure } from "./quota.ts";
 import { AcpTranscript } from "./transcript.ts";
 import { Deferred, Effect, Result, type Scope } from "effect";
+import { randomUUID } from "node:crypto";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
   setupTimeoutMs?: number;
@@ -105,6 +107,7 @@ function acpMcpServers(
 }
 
 class AcpAdapter {
+  private readonly connectionId = randomUUID();
   private readonly requests = new PendingRequests();
   private readonly transcript: AcpTranscript;
   readonly client = new AcpClient((update) => this.update(update));
@@ -122,6 +125,13 @@ class AcpAdapter {
 
   readonly handlers: Omit<AcpDriverHandlers, "update"> = {
     authStatus: () => this.context.authChanged?.(),
+    quotaStatus: (snapshot) => {
+      if (!this.closed)
+        this.context.emit(
+          { type: "quota.updated", connectionId: this.connectionId, snapshot },
+          "session",
+        );
+    },
     request: (request, signal) => this.request(request, signal),
   };
 
@@ -193,6 +203,11 @@ class AcpAdapter {
       const cleanup = yield* Effect.cached(Effect.suspend(() => this.releaseTools()));
       yield* Effect.addFinalizer(() => {
         this.closed = true;
+        if (this.connection.capabilities.quota)
+          this.context.emit(
+            { type: "quota.updated", connectionId: this.connectionId, snapshot: null },
+            "session",
+          );
         this.requests.cancel();
         return cleanup;
       });
@@ -258,6 +273,15 @@ class AcpAdapter {
         replayFrom: options.replayFrom,
         model: context.model,
       });
+      // A missing quota source must not fail session setup.
+      yield* this.client.quotaStatus().pipe(
+        Effect.tap((snapshot) =>
+          Effect.sync(() => {
+            if (snapshot) this.handlers.quotaStatus?.(snapshot);
+          }),
+        ),
+        Effect.ignore,
+      );
       yield* Effect.promise(() => connection.closed).pipe(
         Effect.andThen(Effect.sync(() => this.lost())),
         Effect.andThen(Effect.uninterruptible(cleanup)),
@@ -366,9 +390,11 @@ class AcpAdapter {
           (error instanceof HarnessError && error.code === "request-cancelled")
         )
           return { status: "interrupted", consumedInputIds: turn.consumed };
+        const quota = quotaFailure(error);
         return {
           status: "failed",
           error: error instanceof Error ? error.message : "ACP turn failed.",
+          ...(quota !== undefined && { quotaFailure: quota }),
         };
       }
       const response = outcome.success;

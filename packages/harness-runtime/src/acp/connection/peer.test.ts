@@ -98,6 +98,7 @@ test("the peer reports the agent's advertised capabilities and sign-in methods",
     steering: "extension",
     logout: true,
     authStatus: false,
+    quota: false,
   });
   expect(peer.authMethods).toEqual([
     { id: "login", name: "Log in", type: "terminal", args: ["--login"] },

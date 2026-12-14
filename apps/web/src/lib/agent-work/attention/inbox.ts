@@ -65,7 +65,7 @@ export function attentionEntries(
     ...turns.map((turn): AttentionEntry => ({
       id: `turn:${turn.id}`,
       kind: "turn",
-      subject: recoverySubject(turn.attentionReason),
+      subject: turn.quotaFailure ? "Review a usage limit" : recoverySubject(turn.attentionReason),
       group: "Recovery",
       createdAt: turn.finishedAt ?? turn.createdAt,
       turn,

@@ -8,6 +8,7 @@ import {
   hostSubmitResult,
   hostTurnStatusResult,
   recoveryDecision,
+  hostQuotaInput,
 } from "@substrate/contracts/agent-work/control";
 
 import type { HostApi, HostFinish, HostProgress } from "../ports.ts";
@@ -33,6 +34,13 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
     ({ ...device(organizationId), ...value }) as z.core.util.JSONType;
 
   return {
+    quota(organizationId, input) {
+      return call(
+        "/agent-work/host/quota",
+        hostQuotaInput.parse({ ...device(organizationId), ...input }),
+        receipt,
+      );
+    },
     async submitReflect(organizationId, input) {
       const body = hostSubmitReflectInput.parse({ ...device(organizationId), ...input });
       return call("/agent-work/host/reflect", body, created);

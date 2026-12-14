@@ -1,3 +1,6 @@
+import type { HarnessKind } from "../harness-runtime/kinds.ts";
+import type { AgentQuotaView } from "../harness-runtime/quota.ts";
+
 /** An agent's status, derived on the server from its sessions, items, turns and requests. */
 const agentStatusStates = ["idle", "working", "queued", "needs_you"] as const;
 type AgentStatusState = (typeof agentStatusStates)[number];
@@ -29,6 +32,8 @@ export interface AgentStatusView {
   liveThreadId: string | null;
   /** The live turn's activity. Null when its conversation is one the owner can no longer open. */
   activity: string | null;
+  quota?: AgentQuotaView | null;
+  harness?: HarnessKind;
   /** When the agent's work last changed. */
   updatedAt: string;
   /** The agent's home desktop, or null when no desktop runs this agent. */

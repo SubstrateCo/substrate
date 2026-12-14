@@ -22,6 +22,7 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
+import { quotaSnapshot } from "../quota.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
 import { requestError, native, unsupportedVersion } from "../requests/request-errors.ts";
 import { childUpdateV2, commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
@@ -521,6 +522,8 @@ function connectionV2(
         const status = await agent.request("auth/status", {}, bounded(signal));
         return authSnapshot(status);
       }),
+    quotaStatus: (signal) =>
+      call(async () => quotaSnapshot(await agent.request("quota/status", {}, bounded(signal)))),
     sessionStatus: (sessionId, signal) =>
       call(async () => {
         const snapshot = await agent.request("session/status", { sessionId }, bounded(signal));
@@ -565,9 +568,13 @@ async function initialize(
   signal: AbortSignal,
 ): Promise<AcpInitializeOutcome> {
   const sessions = new Sessions(handlers);
+  let quotaSupported = false;
   // Serves servers registered through provideMcpServer.
   const mcp = new McpOverAcpProvider();
   const app = client({ name: "substrate" })
+    .onNotification("quota/status_update", ({ params }) => {
+      if (quotaSupported) handlers.quotaStatus?.(quotaSnapshot(params));
+    })
     .onNotification("auth/status_update", ({ params }) =>
       handlers.authStatus?.(authSnapshot(params)),
     )
@@ -624,6 +631,7 @@ async function initialize(
     if (rejected.success) return { type: "retry", versions: rejected.data.data.supported };
     return native(() => Promise.reject(error));
   }
+  quotaSupported = initialized.capabilities?.quota != null;
   return {
     type: "ready",
     connection: connectionV2(connection, initialized, sessions, handlers, mcp),

@@ -6,6 +6,7 @@ import type {
   NativeRequestKind,
   ToolProgress,
   Usage,
+  QuotaSnapshot,
 } from "@substrate/contracts/harness-runtime";
 
 import type { JsonValue } from "../json.ts";
@@ -112,6 +113,7 @@ export interface AcpDriverHandlers {
   opened?(sessionId: string): void;
   diagnostic?: AcpDiagnosticLog;
   authStatus?(status: AcpAuthStatus): void;
+  quotaStatus?(snapshot: QuotaSnapshot): void;
   urlRequest?(request: AcpUrlRequest, signal: AbortSignal): Promise<AcpUrlResponse>;
   urlComplete?(elicitationId: string): void;
   update(sessionId: string, update: AcpUpdate): void;
@@ -179,6 +181,7 @@ export interface AcpDriverConnection {
   logout(signal: AbortSignal): DriverCall<void>;
   /** auth/status. Call only when capabilities.authStatus. */
   authStatus(signal: AbortSignal): DriverCall<AcpAuthStatus>;
+  quotaStatus?(signal: AbortSignal): DriverCall<QuotaSnapshot>;
   /** session/status. Call only when capabilities.sessionStatus. Never emits completion. */
   sessionStatus(sessionId: string, signal: AbortSignal): DriverCall<HarnessSessionStatus>;
   /**

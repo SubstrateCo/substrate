@@ -39,6 +39,7 @@ export interface AcpPeerCapabilities {
   steering: "extension" | "native" | "none";
   logout: boolean;
   authStatus: boolean;
+  quota?: boolean;
 }
 
 export interface AcpAuthMethod extends HarnessAuthMethod {

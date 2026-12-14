@@ -287,6 +287,7 @@ async function turnViews(
       resumesTurnId: shown ? turn.resumesTurnId : null,
       activity: shown ? turn.activity : null,
       error: shown ? turn.error : null,
+      quotaFailure: shown ? turn.quotaFailure : null,
       attentionReason: shown ? turn.attentionReason : null,
       interruption: shown ? turn.interruption : null,
       usage: shown ? turn.usage : null,

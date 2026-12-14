@@ -85,7 +85,11 @@ async function fillRecordDetails(
   const turn = await insertTurn(db, x.agent, dmTurn(x.hostedByA));
   await db
     .update(agentTurns)
-    .set({ collaborationRootTurnId: turn.id, collaborationState: "active" })
+    .set({
+      collaborationRootTurnId: turn.id,
+      collaborationState: "active",
+      quotaFailure: { poolId: "plan", meterId: "weekly", resetsAt: "2026-12-18T09:00:00Z" },
+    })
     .where(eq(agentTurns.id, turn.id));
   const { agentId, actorId } = x.agent;
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();

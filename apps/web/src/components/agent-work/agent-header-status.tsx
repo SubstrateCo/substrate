@@ -1,7 +1,11 @@
+import type { AgentQuotaView } from "@substrate/contracts/harness-runtime";
+
 import { Link } from "@tanstack/react-router";
 
+import { QuotaUsage } from "./quota/quota-usage";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { quotaWarning } from "@/lib/agent-work/quota";
 import type { AgentHeaderStatus as HeaderStatus } from "@/lib/agent-work/status";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
@@ -20,12 +24,24 @@ function AgentHeaderWarning({ text = "Warning" }: { text?: string }) {
 export function AgentHeaderStatus({
   status,
   conversations,
+  agentId,
+  quota,
 }: {
   status: HeaderStatus;
   conversations: readonly Conversation[];
+  agentId?: string;
+  quota?: AgentQuotaView | null;
 }) {
   const { organizationId } = useWorkspaceScope();
-  if (status.tone === "attention") return <AgentHeaderWarning text={status.label} />;
+  if (status.tone === "attention")
+    return (
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
+        <AgentHeaderWarning text={status.label} />
+        {agentId && !!quota?.pools.length && (
+          <QuotaUsage agentId={agentId} warning={quotaWarning(quota)} />
+        )}
+      </span>
+    );
   const place = conversations.find(
     (conversation) => conversation.id === status.elsewhereConversationId,
   );
@@ -43,6 +59,9 @@ export function AgentHeaderStatus({
             {conversationTextLabel(place)}
           </Link>
         </span>
+      )}
+      {agentId && !!quota?.pools.length && (
+        <QuotaUsage agentId={agentId} warning={quotaWarning(quota)} />
       )}
     </span>
   );

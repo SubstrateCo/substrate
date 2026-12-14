@@ -3,6 +3,7 @@ import { harnessIdSchema, harnessKinds } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
+import { quotaFailureSchema, quotaSnapshotSchema } from "./quota.ts";
 import { nativeRequestKinds } from "./requests.ts";
 import {
   harnessCancellationTargetSchema,
@@ -196,6 +197,7 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
     result: z.object({
       status: z.enum(["completed", "interrupted", "failed"]),
       error: z.string().optional(),
+      quotaFailure: quotaFailureSchema.optional(),
       /** Why the agent ended a failed turn early, when it said so. */
       stopReason: z.enum(["refusal", "max_tokens", "max_turn_requests"]).optional(),
       consumedInputIds: z.array(z.string()).optional(),
@@ -235,6 +237,11 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("request.closed"), requestId: z.string() }),
   z.object({ type: z.literal("input.consumed"), inputId: z.string() }),
   z.object({ type: z.literal("usage.updated"), usage: usageSchema }),
+  z.object({
+    type: z.literal("quota.updated"),
+    connectionId: z.uuid(),
+    snapshot: quotaSnapshotSchema.nullable(),
+  }),
   z.object({
     type: z.literal("compaction"),
     compactionId: z.string(),

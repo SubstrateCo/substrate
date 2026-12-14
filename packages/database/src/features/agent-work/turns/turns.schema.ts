@@ -5,7 +5,7 @@ import {
   type TurnOutcome,
   type TurnStatus,
 } from "@substrate/contracts/agent-work";
-import type { TurnKind, Usage } from "@substrate/contracts/harness-runtime";
+import type { QuotaFailure, TurnKind, Usage } from "@substrate/contracts/harness-runtime";
 
 import { desktopDevices } from "../../../core/devices/schema";
 import { idColumn } from "../../../core/ids";
@@ -63,6 +63,7 @@ export const agentTurns = pgTable(
     handoff: boolean("handoff").notNull().default(false),
     resetGeneration: integer("reset_generation").notNull().default(0),
     error: text("error"),
+    quotaFailure: jsonb("quota_failure").$type<QuotaFailure>(),
     attentionReason: text("attention_reason").$type<TurnAttentionReason>(),
     interruption: text("interruption").$type<TurnInterruption>(),
     recoveries: integer("recoveries").notNull().default(0),

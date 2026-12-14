@@ -89,6 +89,7 @@ export function turnLabel(
   const resumed = turn.attempt > 1 || turn.resumesTurnId !== null;
   switch (turn.status) {
     case "needs_attention":
+      if (turn.quotaFailure) return "Stopped · usage limit";
       return stoppedNeedsYouLabel;
     case "assigned":
       return resumed ? resumedLabel : "Starting";

@@ -92,6 +92,14 @@ export class AcpClient {
     });
   }
 
+  quotaStatus() {
+    return Effect.gen({ self: this }, function* () {
+      const connection = this.connection;
+      if (!connection.capabilities.quota || !connection.quotaStatus) return undefined;
+      return yield* setupCall((signal) => connection.quotaStatus!(signal));
+    });
+  }
+
   owns(sessionId: string | undefined) {
     return this.id !== undefined && sessionId === this.id;
   }

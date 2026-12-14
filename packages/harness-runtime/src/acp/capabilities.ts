@@ -48,6 +48,8 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
     steering: steeringSupported ? "extension" : "none",
     logout: agent.auth?.logout != null,
     authStatus: agent.auth?.status != null,
+    // SDK schema/v1/schema.unstable.json:2760: quota enables status and status_update.
+    quota: agent.quota != null,
   };
 }
 
@@ -94,6 +96,8 @@ export function peerCapabilitiesV2(initialized: InitializeResponseV2): AcpPeerCa
     steering: session != null ? "native" : "none",
     logout: (initialized.authMethods ?? []).length > 0,
     authStatus: capabilities.auth?.status != null,
+    // SDK schema/v2/schema.unstable.json:3282: quota enables status and status_update.
+    quota: capabilities.quota != null,
   };
 }
 
