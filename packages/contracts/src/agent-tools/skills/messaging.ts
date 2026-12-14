@@ -76,8 +76,9 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 ## Moving messages
 
-- To move a whole thread to another channel, call \`move_messages\` with \`requestId\`, the root message ID in \`messageIds\`, \`to: "channel"\` and the channel's \`conversationId\` from \`list_conversations\`. Its replies move with it. Do not repost the messages with \`reply\`: a move keeps authors, times, reactions and files.
-- To regroup messages inside one conversation, use \`to\` "thread", "top_level" or "new_thread" instead.
+- To move messages to an internal channel, DM or group, call \`move_messages\` with \`requestId\`, \`messageIds\`, \`to: "top_level"\` and the destination \`conversationId\` from \`list_conversations\`. A selected root takes all its replies; selecting a reply moves just it. Do not repost with \`reply\`: moving preserves IDs, authors, times, reactions and files.
+- Use \`to: "thread"\` with the destination root's \`threadId\` to merge into a thread, or \`"new_thread"\` to start one with the earliest selected message. Omit \`conversationId\` to regroup in the source conversation; a destination thread identifies its own conversation.
+- Neither end of a transfer may be shared with a partner or belong to another workspace. Moves use the destination audience and grant no membership. Threads anchoring agent work or a fixed record discussion may move whole, but cannot merge into another thread.
 - Your owner approves each move before it runs. Tell your owner what you proposed in your reply.
 
 ## Replying well

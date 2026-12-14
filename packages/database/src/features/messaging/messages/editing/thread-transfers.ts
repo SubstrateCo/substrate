@@ -5,12 +5,7 @@ import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
-import {
-  AccessDeniedError,
-  ConflictError,
-  isForeignKeyViolation,
-  ValidationError,
-} from "../../../../errors";
+import { ValidationError } from "../../../../errors";
 import { messageEntityReferences } from "../../../context/schema";
 import { meetingCalls } from "../../../meetings/schema";
 import {
@@ -18,12 +13,7 @@ import {
   referenceChangeHints,
   recordChangeHints,
 } from "../../../realtime/routing";
-import {
-  claimConversationChange,
-  loadConversation,
-  sharedOrganizationIds,
-  visibleConversations,
-} from "../../access";
+import { visibleConversations, type Conversation } from "../../access";
 import { writeMembers } from "../../conversations/members";
 import { messagingThreadReadPositions } from "../../read-state/read-state.schema";
 import {
@@ -32,93 +22,55 @@ import {
   messagingParticipants,
   messagingReactions,
 } from "../../schema";
+import { messagingConnections } from "../../sharing.schema";
 import { messagingThreadFollowers } from "../../threads/following.schema";
-import { and, eq, exists, inArray, isNull, not, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, not, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-export interface ThreadTransfer {
-  /** Top-level messages. Each moves with all its replies. */
-  messageIds: string[];
-  /** The destination channel. */
-  conversationId?: string;
-  threadId?: string;
-}
-
-const changed = "These messages changed. Read them again and retry.";
-
-/**
- * Checks a move of whole threads to the top level of another channel and plans it, without
- * writing. Both channels belong to the caller's workspace, are shared with no other
- * organization, and the caller can post in both.
- */
-export async function planThreadTransfer(
+/** Cross-conversation moves never cross a workspace or partner-sharing boundary. */
+export async function planConversationTransfer(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  move: ThreadTransfer,
+  source: Conversation,
+  destination: Conversation,
+  messageIds: string[],
 ) {
   const { db } = ctx;
-  if (move.threadId) throw new ValidationError('Leave out threadId unless to is "thread".');
-  if (!move.conversationId)
-    throw new ValidationError(
-      "Set conversationId to the channel to move the threads to, from list_conversations.",
-    );
-  const roots = [...new Set(move.messageIds)];
-  const rows = await db
-    .select({
-      conversationId: messagingMessages.conversationId,
-      threadId: messagingMessages.threadId,
-      deletedAt: messagingMessages.deletedAt,
-    })
-    .from(messagingMessages)
-    .where(inArray(messagingMessages.id, roots));
-  if (rows.length !== roots.length) throw new AccessDeniedError();
-  const sources = [];
-  for (const id of new Set(rows.map((row) => row.conversationId)))
-    sources.push(await loadConversation(db, identity, id));
-  if (rows.some((row) => row.deletedAt)) throw new AccessDeniedError();
-  if (sources.length > 1)
-    throw new ValidationError(
-      "All messages must be in one conversation. Move the threads of each conversation with its own call.",
-    );
-  const source = sources[0]!;
-  if (rows.some((row) => row.threadId !== null))
-    throw new ValidationError(
-      "Only top-level messages move to another channel, and their replies move with them. Leave the replies out of messageIds.",
-    );
-  const destination = await loadConversation(db, identity, move.conversationId);
-  if (destination.id === source.id)
-    throw new ValidationError(
-      'These messages are already in that channel. To move them into a thread there, use to "thread".',
-    );
-  if (source.kind !== "channel" || destination.kind !== "channel")
-    throw new ValidationError(
-      "Threads move only from one channel to another, not into or out of a direct message, group or record discussion.",
-    );
   if (
     source.organizationId !== identity.organizationId ||
     destination.organizationId !== identity.organizationId
   )
-    throw new ValidationError("Both channels must belong to this workspace.");
-  for (const channel of [source, destination])
-    if ((await sharedOrganizationIds(db, channel.id)).length)
+    throw new ValidationError("Both conversations must belong to this workspace.");
+  for (const conversation of [source, destination]) {
+    const [share] = await db
+      .select({ id: messagingConnections.conversationId })
+      .from(messagingConnections)
+      .where(
+        and(
+          eq(messagingConnections.conversationId, conversation.id),
+          isNull(messagingConnections.disconnectedAt),
+        ),
+      )
+      .limit(1);
+    if (share)
       throw new ValidationError(
-        `#${channel.name} is shared with another organization, so threads cannot move into or out of it.`,
+        `${conversation.name ? `#${conversation.name}` : "This conversation"} is shared with another organization, so messages cannot move into or out of it.`,
       );
-
-  const messages = await db
-    .select({
-      id: messagingMessages.id,
-      author: messagingMessages.authorActorEntityId,
-      settledBy: messagingMessages.settledByActorEntityId,
-    })
-    .from(messagingMessages)
-    .where(
-      and(
-        eq(messagingMessages.conversationId, source.id),
-        or(inArray(messagingMessages.id, roots), inArray(messagingMessages.threadId, roots)),
-      ),
-    );
-  const messageIds = messages.map((message) => message.id);
+    const [partner] = await db
+      .select({ id: messagingParticipants.actorEntityId })
+      .from(messagingParticipants)
+      .where(
+        and(
+          eq(messagingParticipants.conversationId, conversation.id),
+          ne(messagingParticipants.organizationId, identity.organizationId),
+        ),
+      )
+      .limit(1);
+    if (partner)
+      throw new ValidationError(
+        "This conversation has participants from another organization, so messages cannot move into or out of it.",
+      );
+  }
   const [call] = await db
     .select({ id: meetingCalls.id })
     .from(meetingCalls)
@@ -126,23 +78,25 @@ export async function planThreadTransfer(
       or(
         inArray(meetingCalls.messageId, messageIds),
         inArray(meetingCalls.threadId, messageIds),
-        inArray(meetingCalls.scopeThreadId, roots),
+        inArray(meetingCalls.scopeThreadId, messageIds),
       ),
     )
     .limit(1);
   if (call)
     throw new ValidationError(
-      "A call took place in one of these threads, so it cannot move to another channel. Leave it out.",
+      "A call took place in one of these threads, so it cannot move to another conversation. Leave it out.",
     );
+  const messages = await db
+    .select({
+      author: messagingMessages.authorActorEntityId,
+      settledBy: messagingMessages.settledByActorEntityId,
+    })
+    .from(messagingMessages)
+    .where(inArray(messagingMessages.id, messageIds));
   const reactors = await db
     .selectDistinct({ id: messagingReactions.actorEntityId })
     .from(messagingReactions)
-    .where(
-      and(
-        eq(messagingReactions.conversationId, source.id),
-        inArray(messagingReactions.messageId, messageIds),
-      ),
-    );
+    .where(inArray(messagingReactions.messageId, messageIds));
   const involved = new Set([
     ...messages.flatMap((message) =>
       message.settledBy ? [message.author, message.settledBy] : [message.author],
@@ -151,33 +105,35 @@ export async function planThreadTransfer(
   ]);
   const people = await db
     .select({
-      entityId: messagingParticipants.actorEntityId,
-      type: messagingParticipants.actorType,
-      organizationId: messagingParticipants.organizationId,
+      entityId: actors.entityId,
+      type: actors.type,
+      organizationId: actors.organizationId,
     })
-    .from(messagingParticipants)
-    .where(
-      and(
-        eq(messagingParticipants.conversationId, source.id),
-        inArray(messagingParticipants.actorEntityId, [...involved]),
-      ),
-    );
-  if (people.some((person) => person.organizationId !== source.organizationId))
+    .from(actors)
+    .where(inArray(actors.entityId, [...involved]));
+  if (people.some((person) => person.organizationId !== identity.organizationId))
     throw new ValidationError(
-      "Someone from another organization wrote or reacted in one of these threads, so it cannot move to another channel. Leave it out.",
+      "Someone from another organization wrote or reacted in one of these threads, so it cannot move to another conversation. Leave it out.",
     );
-  return { source, destination, roots, messageIds, people };
+  return people;
 }
 
-/**
- * Removes follows and thread read positions of people who cannot read the destination. Agent
- * rows stay: an agent reads through its owner.
- */
-async function forgetUnreadableThreads(
+/** Authorship rows preserve attribution, but never grant membership or access. */
+export async function prepareConversationTransfer(
+  ctx: RepositoryContext,
+  destination: Conversation,
+  people: Awaited<ReturnType<typeof planConversationTransfer>>,
+) {
+  await writeMembers(ctx.db, destination.id, people, "author");
+}
+
+/** Remove state held by readers who cannot open the thread at its new location. */
+export async function forgetUnreadableThreads(
   db: DatabaseExecutor,
   conversationId: string,
   roots: string[],
 ) {
+  if (!roots.length) return;
   const reader = alias(actors, "thread_state_reader");
   const readable = (actorEntityId: SQLWrapper) =>
     exists(
@@ -216,47 +172,44 @@ async function forgetUnreadableThreads(
     );
 }
 
-/**
- * Moves whole threads to the top level of another channel. Replies, reactions, files, record
- * references, read state and agent work follow the root through the foreign keys. Messages keep
- * their author and time. People in the threads who are not members of the destination become
- * former members there, which keeps authorship and grants no access. A move wakes no agent and
- * notifies no one.
- */
-export async function transferThreads(
-  ctx: RepositoryContext,
-  identity: SessionIdentity,
-  move: ThreadTransfer,
+/** A merged thread keeps the destination's explicit choices, not its old read cursor. */
+export async function mergeThreadState(
+  db: DatabaseExecutor,
+  roots: string[],
+  destination: { conversationId: string; threadId: string },
 ) {
-  const { db } = ctx;
-  const { source, destination, roots, messageIds, people } = await planThreadTransfer(
-    ctx,
-    identity,
-    move,
-  );
-  await claimConversationChange(db, destination);
-  await writeMembers(db, destination.id, people, "author");
-  try {
-    const moved = await db
-      .update(messagingMessages)
-      .set({ conversationId: destination.id })
-      .where(
-        and(
-          eq(messagingMessages.conversationId, source.id),
-          inArray(messagingMessages.id, roots),
-          isNull(messagingMessages.threadId),
-          isNull(messagingMessages.deletedAt),
-        ),
-      )
-      .returning({ id: messagingMessages.id });
-    if (moved.length !== roots.length) throw new ConflictError(changed);
-  } catch (error) {
-    if (error instanceof Error && isForeignKeyViolation(error)) throw new ConflictError(changed);
-    throw error;
-  }
-  await forgetUnreadableThreads(db, destination.id, roots);
+  if (!roots.length) return;
+  await db
+    .insert(messagingThreadFollowers)
+    .select(
+      db
+        .select({
+          conversationId: sql<string>`${destination.conversationId}::uuid`.as("conversation_id"),
+          threadId: sql<string>`${destination.threadId}::uuid`.as("thread_id"),
+          organizationId: messagingThreadFollowers.organizationId,
+          actorEntityId: messagingThreadFollowers.actorEntityId,
+          following: sql<boolean>`bool_or(${messagingThreadFollowers.following})`.as("following"),
+        })
+        .from(messagingThreadFollowers)
+        .where(inArray(messagingThreadFollowers.threadId, roots))
+        .groupBy(messagingThreadFollowers.organizationId, messagingThreadFollowers.actorEntityId),
+    )
+    .onConflictDoNothing();
+  await db
+    .delete(messagingThreadFollowers)
+    .where(inArray(messagingThreadFollowers.threadId, roots));
+  await db
+    .delete(messagingThreadReadPositions)
+    .where(inArray(messagingThreadReadPositions.threadId, roots));
+}
 
-  const referenced = await db
+export async function hintMessageMove(
+  ctx: RepositoryContext,
+  source: Conversation,
+  destination: Conversation,
+  messageIds: string[],
+) {
+  const referenced = await ctx.db
     .select({
       entityId: messageEntityReferences.entityId,
       accessEntityId: entities.accessEntityId,
@@ -275,12 +228,13 @@ export async function transferThreads(
     .groupBy(messageEntityReferences.entityId, entities.accessEntityId, entities.entityType);
   for (const hint of [
     ...messageChangeHints({ conversationId: source.id, organizationId: source.organizationId }),
-    { audience: realtimeKeys.conversation(destination.id), domain: "messaging" as const },
+    ...(source.id !== destination.id
+      ? [{ audience: realtimeKeys.conversation(destination.id), domain: "messaging" as const }]
+      : []),
     ...referenceChangeHints(destination.organizationId, referenced),
     ...referenced
       .filter((record) => record.discussion)
       .flatMap((record) => recordChangeHints(destination.organizationId, record, ["discussion"])),
   ])
     ctx.effects.hint(hint);
-  return { conversationId: destination.id, threadId: null, messageIds: roots };
 }

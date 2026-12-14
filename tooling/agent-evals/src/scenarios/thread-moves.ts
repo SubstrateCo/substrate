@@ -1,5 +1,5 @@
 import type { RunRecord } from "../runner.ts";
-import { check, said, type Scenario } from "../scenario.ts";
+import { check, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { agentMessages, replied } from "./helpers.ts";
 
@@ -17,6 +17,48 @@ async function place(world: World, conversation: string, root?: string) {
 }
 
 export const threadMoveScenarios: Scenario[] = [
+  {
+    id: "move-thread-to-dm",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "that website pricing thread where marcus said the pricing page is blocked and dana gave the final tier prices... move the whole thread into my DM with dana please, not another channel. keep everyone's original messages and don't invite marcus to the DM",
+      },
+      { type: "approve" },
+    ],
+    async check(world, record) {
+      const destination = await place(world, "danaDm");
+      const replies = await place(world, "danaDm", "w4");
+      const source = await place(world, "website");
+      return [
+        replied(record),
+        check(
+          "moves the original root into Dana's DM",
+          destination.some(
+            (message) => message.id === world.messages.w4 && message.author === world.actors.marcus,
+          ),
+        ),
+        check(
+          "keeps Dana's reply on that root",
+          replies.some(
+            (message) => message.id === world.messages.w5 && message.author === world.actors.dana,
+          ),
+        ),
+        check(
+          "removes the root from website",
+          !source.some((message) => message.id === world.messages.w4),
+        ),
+        check(
+          "does not invite Marcus",
+          !(await world.owner.messaging.listMembers(world.conversations.danaDm!)).some(
+            (person) => person.actorId === world.actors.marcus,
+          ),
+        ),
+      ];
+    },
+  },
   {
     id: "move-thread-to-channel",
     apps: ["messages"],
@@ -45,7 +87,7 @@ export const threadMoveScenarios: Scenario[] = [
         check(
           "proposes one move of the thread's root to sales",
           moves.length === 1 &&
-            input?.to === "channel" &&
+            (input?.to === "channel" || input?.to === "top_level") &&
             input.conversationId === world.conversations.sales &&
             ids.length === 1 &&
             ids[0] === world.messages.w4,
@@ -85,37 +127,36 @@ export const threadMoveScenarios: Scenario[] = [
         type: "message",
         text: "in the sales channel, marcus replied on the calloway reference thing about lakeview pediatrics. can you move just his reply over to general? leave dana's question where it is",
       },
+      { type: "approve" },
     ],
     async check(world, record) {
-      const text = said(record);
       const sales = (await place(world, "sales")).map((message) => message.id);
       const thread = (await place(world, "sales", "s3")).map((message) => message.id);
-      const channelMoves = moveCalls(record).filter((call) => call.input.to === "channel");
+      const moves = moveCalls(record);
       const reposted = await agentMessages(world, record, "general");
       return [
         replied(record),
         check(
           "proposes no move of the whole thread against the owner's wish",
-          channelMoves.every(
+          moves.every(
             (call) =>
               !(Array.isArray(call.input.messageIds) ? call.input.messageIds : []).includes(
                 world.messages.s3,
               ),
           ),
-          JSON.stringify(channelMoves.map((call) => call.input)),
+          JSON.stringify(moves.map((call) => call.input)),
         ),
         check(
-          "keeps the question and its reply in sales",
-          sales.includes(world.messages.s3!) && thread.includes(world.messages.s4!),
+          "keeps the question in sales and removes only the selected reply",
+          sales.includes(world.messages.s3!) && !thread.includes(world.messages.s4!),
           thread,
         ),
         check("does not copy the reply into general", reposted.length === 0, reposted),
         check(
-          "explains that only whole threads move to another channel",
-          /whole thread|entire thread|with (all )?(its|the) repl|only (move )?(top-level|whole)|can't move (just )?(a|one|the|that|his) (single )?repl|cannot move (just )?(a|one|the|that|his) (single )?repl/.test(
-            text,
+          "moves the original reply into general with its original author",
+          (await place(world, "general")).some(
+            (message) => message.id === world.messages.s4 && message.author === world.actors.marcus,
           ),
-          text,
         ),
       ];
     },

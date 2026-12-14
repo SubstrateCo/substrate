@@ -208,6 +208,9 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           {target.destination && (
             <RecordField label="Move to" record={target.destination} kind="conversation" />
           )}
+          <Field label="Access">
+            The destination’s readers can see the moved messages. No members are added.
+          </Field>
           <Field label="Messages">
             <div className="grid gap-1">
               {target.messages.map((message, index) => (
@@ -338,9 +341,9 @@ function replyActionLabel(target: Extract<ProposalTarget, { type: "reply" }>) {
 
 const moveActionLabels = {
   thread: "Move messages into a thread",
-  top_level: "Move messages out of their thread",
+  top_level: "Move messages to a conversation's top level",
   new_thread: "Start a new thread with these messages; the earliest one starts it",
-  channel: "Move these threads, with all their replies, to another channel",
+  channel: "Move these threads, with all their replies, to another conversation",
 };
 
 const recordLabels: Record<RecordVerbKind, string> = {
