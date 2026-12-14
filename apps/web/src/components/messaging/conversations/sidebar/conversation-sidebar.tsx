@@ -39,6 +39,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Heading } from "@/components/ui/heading";
+import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -643,6 +644,10 @@ function ConversationSidebarIcon({
         size={mobile ? "lg" : "xs"}
       />
     );
+  const partnerOrganization =
+    conversation.kind === "channel" && conversation.partner
+      ? conversation.organizations.find((organization) => !organization.own)
+      : undefined;
   const channelIcon = (icon: ReactNode) => (
     <span
       className={cn(
@@ -650,7 +655,12 @@ function ConversationSidebarIcon({
         mobile && "flex size-9 items-center justify-center rounded-lg bg-inset text-foreground",
       )}
     >
-      {icon}
+      <Image
+        src={partnerOrganization?.logo}
+        alt={`${partnerOrganization?.name} logo`}
+        className={cn("size-4 shrink-0 rounded-sm object-contain", mobile && "size-6")}
+        fallback={icon}
+      />
     </span>
   );
   if (conversation.kind === "channel" && conversation.partner && !conversation.private)
