@@ -623,6 +623,24 @@ export async function deleteSubscription(db: DatabaseExecutor, row: Subscription
   changed(db, row);
 }
 
+/** Deleted messages cannot remain watched roots or report destinations. */
+export async function deleteMessageSubscriptions(db: DatabaseExecutor, messageIds: string[]) {
+  if (!messageIds.length) return;
+  const rows = await db
+    .delete(agentSubscriptions)
+    .where(
+      or(
+        inArray(agentSubscriptions.scopeThreadId, messageIds),
+        inArray(agentSubscriptions.destinationThreadId, messageIds),
+      ),
+    )
+    .returning();
+  for (const row of rows) {
+    await dropQueued(db, row, "subscription_deleted");
+    changed(db, row);
+  }
+}
+
 /** Only the report for the task's latest status transition can retire its approved watch. */
 export async function retireReportedWatch(
   db: DatabaseExecutor,

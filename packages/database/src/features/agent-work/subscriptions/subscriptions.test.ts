@@ -258,6 +258,51 @@ test("deleting a conversation removes the subscriptions to it", async () => {
   ).toEqual([]);
 });
 
+test("deleting a watched thread removes its subscription and drops queued events before channel archive", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "alice" }, "Review");
+  const watch = await x.subscribeTo(x.channel.id, { threadId: root.id });
+  await x.post({ userId: "bob" }, "Please check", root.id);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+
+  await f.messaging("alice").deleteMessage(root.id);
+  await f.messaging("alice").setChannelArchived(x.channel.id, true);
+
+  expect(await x.reload(watch)).toBeUndefined();
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+});
+
+test("deleting a report destination removes the record subscription and drops queued events", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
+  const root = await x.post({ userId: "alice" }, "Report here");
+  const watch = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Watch.",
+    destination: { conversationId: x.channel.id, threadId: root.id },
+  });
+  await x.alice.tasks.update(x.task.entityId, { title: "Ready" });
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+
+  await f.messaging("alice").deleteMessage(root.id);
+
+  expect(await x.reload(watch)).toBeUndefined();
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+});
+
+test("deleting a reply and archiving its channel preserve subscriptions to the live thread", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "alice" }, "Review");
+  const watch = await x.subscribeTo(x.channel.id, { threadId: root.id });
+  const reply = await x.post({ userId: "alice" }, "More detail", root.id);
+
+  await f.messaging("alice").deleteMessage(reply.id);
+  await f.messaging("alice").setChannelArchived(x.channel.id, true);
+
+  expect(await x.reload(watch)).toMatchObject({ id: watch.id, status: "active" });
+});
+
 test("deleting an agent removes its subscriptions", async () => {
   const x = await subscriptionFixture(f);
   await x.subscribe({ scope: "record", recordId: x.task.entityId, instructions: "Watch." });
