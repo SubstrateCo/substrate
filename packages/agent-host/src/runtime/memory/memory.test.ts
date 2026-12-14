@@ -15,6 +15,35 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
+test("harness changes preserve stored memory and redeliver it in the same conversation", async () => {
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Use short answers." },
+      { op: "add", scope: { kind: "notes" }, text: "Waiting for a draft." },
+    ],
+    origin,
+    f.now(),
+  );
+  const before = await f.runtime.memoryList(agentId);
+  await f.runtime.start();
+  const threadId = crypto.randomUUID();
+  for (const harness of ["claude", "opencode", "codex", "claude"] as const) {
+    f.catalog[0]!.harness = harness;
+    await f.runtime.sync({ agentsChanged: true });
+    const message = await f.message({ threadId });
+    const opened = f.commands.findLast(
+      (command) => command.type === "open" && command.sessionId === message.sessionId,
+    );
+    expect(opened?.type === "open" && opened.prefix).toContain("Use short answers.");
+    expect(opened?.type === "open" && opened.nativeSessionId).toBeUndefined();
+    expect(f.turnCommand(message.turnId).input.text).toContain("Waiting for a draft.");
+    expect(await f.runtime.memoryList(agentId)).toEqual(before);
+    await f.completeWithReply(message.turnId);
+  }
+});
+
 test("profile prefix is stable and notes and deltas arrive once", async () => {
   await f.store.memories.apply(
     organizationId,

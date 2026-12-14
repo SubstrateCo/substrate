@@ -24,7 +24,7 @@ export interface HarnessDefinition {
 export const harnessDefinitions = {
   opencode: {
     instructions: harnessInstructionsFiles.opencode,
-    skills: ".opencode/skills",
+    skills: ".agents/skills",
     prefixChannel: acpManifest.opencode.prefixChannel,
     // opencode 2.4.1 reads neither instructions nor skills from ACP additionalDirectories. It
     // merges OPENCODE_CONFIG_CONTENT over its config files; `instructions` and `skills` take
@@ -35,13 +35,13 @@ export const harnessDefinitions = {
           ...(prefixFile ? [prefixFile] : []),
           join(folder, harnessInstructionsFiles.opencode),
         ],
-        skills: [join(folder, ".opencode", "skills")],
+        skills: [join(folder, ".agents", "skills")],
       }),
     }),
   },
   claude: {
     instructions: harnessInstructionsFiles.claude,
-    skills: ".claude/skills",
+    skills: ".agents/skills",
     prefixChannel: acpManifest.claude.prefixChannel,
   },
   codex: {

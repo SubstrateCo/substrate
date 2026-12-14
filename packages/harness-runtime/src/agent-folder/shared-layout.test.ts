@@ -1,0 +1,239 @@
+import type { HarnessAgent } from "@substrate/contracts/harness-runtime";
+
+import { createHarnessHost } from "../host.ts";
+import { runLifecycle } from "../native.ts";
+import { agentDirectory } from "../paths.ts";
+import { prepareAgentFiles } from "./config.ts";
+import { syncClaudeSkills } from "./shared-layout.ts";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+let root: string;
+const agent: HarnessAgent = {
+  id: "agent-a",
+  harness: "opencode",
+  instructions: "Work carefully.",
+  enabled: true,
+  managedSkills: [],
+  tools: null,
+};
+beforeEach(async () => {
+  await mkdir(join(tmpdir(), "opencode"), { recursive: true });
+  root = await mkdtemp(join(tmpdir(), "opencode", "shared-layout-"));
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+test("harness round trips share custom instructions, skill edits and supporting files", async () => {
+  const host = await createHarnessHost({ accountDirectory: root });
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  try {
+    await host.configure({ organizationId: "org-a", agents: [agent] });
+    await writeFile(
+      join(directory, "AGENTS.md"),
+      `${await readFile(join(directory, "AGENTS.md"), "utf8")}\nKeep my rules.\n`,
+    );
+    for (const harness of ["opencode", "codex", "claude", "opencode", "claude"] as const) {
+      await host.configure({ organizationId: "org-a", agents: [{ ...agent, harness }] });
+      const scope = { organizationId: "org-a", agentId: agent.id, harness };
+      await host.saveSkill({
+        ...scope,
+        skill: {
+          id: "review",
+          name: "review",
+          description: "Review.",
+          content: `Edited through ${harness}`,
+        },
+      });
+      await mkdir(join(directory, ".agents/skills/review/references"), { recursive: true });
+      await writeFile(
+        join(directory, ".agents/skills/review/references/check.md"),
+        "Keep this asset.",
+      );
+      expect((await host.scanConfiguration(scope)).skills[0]?.content).toBe(
+        `Edited through ${harness}`,
+      );
+      expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toContain("Keep my rules.");
+      if (harness === "claude") {
+        expect(await readFile(join(directory, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\n");
+        expect(
+          await readFile(join(directory, ".claude/skills/review/references/check.md"), "utf8"),
+        ).toBe("Keep this asset.");
+        await writeFile(
+          join(directory, ".claude/skills/review/references/check.md"),
+          "Edited through Claude.",
+        );
+        expect(
+          await readFile(join(directory, ".agents/skills/review/references/check.md"), "utf8"),
+        ).toBe("Edited through Claude.");
+      }
+    }
+    await host.deleteSkill({
+      organizationId: "org-a",
+      agentId: agent.id,
+      harness: "claude",
+      id: "review",
+    });
+    expect(
+      (
+        await host.scanConfiguration({
+          organizationId: "org-a",
+          agentId: agent.id,
+          harness: "claude",
+        })
+      ).skills,
+    ).toEqual([]);
+    expect(await Bun.file(join(directory, ".claude/skills/review/SKILL.md")).exists()).toBe(false);
+  } finally {
+    await host.dispose();
+  }
+});
+
+test("adopts old Claude instructions and complete skills once, keeping originals", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  const instructions = "My old custom rules.\n";
+  await writeFile(join(directory, "CLAUDE.md"), instructions);
+  await mkdir(join(directory, ".claude/skills/review/scripts"), { recursive: true });
+  await writeFile(
+    join(directory, ".claude/skills/review/SKILL.md"),
+    "---\nname: review\ndescription: Review.\n---\n\nOld skill.",
+  );
+  await writeFile(
+    join(directory, ".claude/skills/review/scripts/check.ps1"),
+    "Write-Output review",
+  );
+  await runLifecycle(
+    prepareAgentFiles(directory, { ...agent, harness: "claude" }, { replaceInstructions: true }),
+  );
+  expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toContain(instructions);
+  expect(await readFile(join(directory, ".agents/legacy/CLAUDE.md"), "utf8")).toBe(instructions);
+  expect(await readFile(join(directory, ".agents/skills/review/scripts/check.ps1"), "utf8")).toBe(
+    "Write-Output review",
+  );
+  expect(
+    await readFile(
+      join(directory, ".agents/legacy/claude-skills/review/scripts/check.ps1"),
+      "utf8",
+    ),
+  ).toBe("Write-Output review");
+  await runLifecycle(prepareAgentFiles(directory, { ...agent, harness: "codex" }));
+  await runLifecycle(prepareAgentFiles(directory, { ...agent, harness: "claude" }));
+  expect((await readFile(join(directory, "AGENTS.md"), "utf8")).split(instructions)).toHaveLength(
+    2,
+  );
+});
+
+test("conflicting legacy skills fail without overwriting either copy", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  for (const path of [".opencode/skills/review", ".agents/skills/review"]) {
+    await mkdir(join(directory, path), { recursive: true });
+    await writeFile(join(directory, path, "SKILL.md"), path);
+  }
+  await mkdir(join(directory, ".opencode/skills/new"), { recursive: true });
+  await writeFile(join(directory, ".opencode/skills/new/SKILL.md"), "New skill.");
+  await rejects(runLifecycle(prepareAgentFiles(directory, agent)), { code: "invalid-config" });
+  expect(await readFile(join(directory, ".opencode/skills/review/SKILL.md"), "utf8")).toBe(
+    ".opencode/skills/review",
+  );
+  expect(await readFile(join(directory, ".agents/skills/review/SKILL.md"), "utf8")).toBe(
+    ".agents/skills/review",
+  );
+  expect(await Bun.file(join(directory, ".agents/skills/new/SKILL.md")).exists()).toBe(false);
+});
+
+test("different old managed skill versions regenerate rather than block adoption", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  for (const path of [".opencode/skills/review", ".claude/skills/review"]) {
+    await mkdir(join(directory, path), { recursive: true });
+    await writeFile(
+      join(directory, path, "SKILL.md"),
+      `---\nname: review\nsubstrateManaged: true\n---\n\n${path}`,
+    );
+  }
+  await runLifecycle(
+    prepareAgentFiles(directory, {
+      ...agent,
+      managedSkills: [
+        {
+          id: "review",
+          name: "review",
+          description: "Review.",
+          content: "Current version.",
+          installed: true,
+        },
+      ],
+    }),
+  );
+  expect(await readFile(join(directory, ".agents/skills/review/SKILL.md"), "utf8")).toContain(
+    "Current version.",
+  );
+});
+
+test("adoption keeps executable assets and retires legacy OpenCode discovery paths", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  const skill = ".opencode/skills/review";
+  await mkdir(join(directory, skill, "scripts"), { recursive: true });
+  await writeFile(join(directory, skill, "SKILL.md"), "---\nname: review\n---\n\nReview.");
+  const executable = join(directory, skill, "scripts/check.sh");
+  await writeFile(executable, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  await runLifecycle(prepareAgentFiles(directory, agent));
+  expect(
+    await readFile(join(directory, ".agents/legacy/opencode-skills/review/SKILL.md"), "utf8"),
+  ).toContain("Review.");
+  expect(await Bun.file(join(directory, skill, "SKILL.md")).exists()).toBe(false);
+  expect(
+    (await lstat(join(directory, ".agents/skills/review/scripts/check.sh"))).mode & 0o777,
+  ).toBe(
+    (await lstat(join(directory, ".agents/legacy/opencode-skills/review/scripts/check.sh"))).mode &
+      0o777,
+  );
+  await rm(join(directory, ".agents/skills/review"), { recursive: true });
+  await runLifecycle(prepareAgentFiles(directory, agent));
+  expect(await Bun.file(join(directory, ".agents/skills/review/SKILL.md")).exists()).toBe(false);
+});
+
+test("Claude links never accept an outside target and stale owned links can be removed", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  await runLifecycle(prepareAgentFiles(directory, { ...agent, harness: "claude" }));
+  const outside = join(root, "outside");
+  await mkdir(outside);
+  await writeFile(join(outside, "SKILL.md"), "Outside.");
+  const link = join(directory, ".claude/skills/review");
+  await symlink(outside, link, process.platform === "win32" ? "junction" : "dir");
+  await rejects(runLifecycle(syncClaudeSkills(directory)), { code: "invalid-config" });
+  expect(await readFile(join(outside, "SKILL.md"), "utf8")).toBe("Outside.");
+  await unlink(link);
+  await mkdir(join(directory, ".agents/skills/review"), { recursive: true });
+  await runLifecycle(syncClaudeSkills(directory));
+  await rm(join(directory, ".agents/skills/review"), { recursive: true });
+  await runLifecycle(syncClaudeSkills(directory));
+  await rejects(lstat(link), { code: "ENOENT" });
+});
+
+test("conflicting instruction notes are not overwritten", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  await writeFile(join(directory, "AGENTS.md"), "Shared rules.");
+  await writeFile(join(directory, "CLAUDE.md"), "Different rules.");
+  await rejects(runLifecycle(prepareAgentFiles(directory, agent)), { code: "invalid-config" });
+  expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toBe("Shared rules.");
+  expect(await readFile(join(directory, "CLAUDE.md"), "utf8")).toBe("Different rules.");
+});
+
+test("adoption rejects legacy skill junctions outside the agent folder", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  const outside = join(root, "outside");
+  await mkdir(outside);
+  await writeFile(join(outside, "SKILL.md"), "Outside.");
+  await mkdir(join(directory, ".opencode/skills"), { recursive: true });
+  await symlink(
+    outside,
+    join(directory, ".opencode/skills/review"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  await rejects(runLifecycle(prepareAgentFiles(directory, agent)), { code: "unsafe-path" });
+  expect(await readFile(join(outside, "SKILL.md"), "utf8")).toBe("Outside.");
+});

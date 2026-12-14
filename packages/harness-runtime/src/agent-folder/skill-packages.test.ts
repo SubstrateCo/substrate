@@ -1,4 +1,5 @@
 import { runLifecycle } from "../native.ts";
+import { prepareAgentFiles } from "./config.ts";
 import * as skills from "./skill-packages.ts";
 import { skillUpdateDue } from "./skill-updates.ts";
 import { expect, test } from "bun:test";
@@ -26,7 +27,7 @@ async function packageFixture() {
   const directory = await mkdtemp(join(tmpdir(), "opencode", "skill-update-"));
   const root = join(directory, ".substrate-skills");
   const source = join(root, ".agents", "skills", "review");
-  const native = join(directory, ".opencode", "skills", "review");
+  const native = join(directory, ".agents", "skills", "review");
   await mkdir(join(source, "references"), { recursive: true });
   await writeFile(
     join(source, "SKILL.md"),
@@ -99,6 +100,43 @@ test("successful updates activate the entire package, including changed referenc
     );
     expect(await readFile(join(f.native, "references", "new.md"), "utf8")).toBe("New reference");
     expect((await scanSkillPackages(f.directory)).updates.lastSuccessAt).toBe(day);
+  } finally {
+    await rm(f.directory, { recursive: true, force: true });
+  }
+});
+
+test("catalog tracking and whole-package updates survive adoption and harness changes", async () => {
+  const f = await packageFixture();
+  try {
+    const old = join(f.directory, ".opencode/skills/review");
+    await mkdir(join(f.directory, ".opencode/skills"), { recursive: true });
+    await cp(f.native, old, { recursive: true });
+    await rm(join(f.directory, ".agents"), { recursive: true });
+    const lock = await readFile(join(f.root, "skills-lock.json"), "utf8");
+    for (const harness of ["opencode", "claude", "codex", "claude"] as const)
+      await runLifecycle(
+        prepareAgentFiles(f.directory, {
+          id: "agent-a",
+          harness,
+          instructions: "",
+          enabled: true,
+          managedSkills: [],
+          tools: null,
+        }),
+      );
+    expect((await scanSkillPackages(f.directory)).skills).toMatchObject([
+      { name: "review", source: "owner/repo" },
+    ]);
+    expect(await readFile(join(f.root, "skills-lock.json"), "utf8")).toBe(lock);
+    await updateSkillPackages(f.directory, "claude", false, day, async () => {
+      await writeFile(join(f.source, "references/guide.md"), "Updated after switching.");
+    });
+    expect(
+      await readFile(join(f.directory, ".claude/skills/review/references/guide.md"), "utf8"),
+    ).toBe("Updated after switching.");
+    expect(await readFile(join(f.native, "references/guide.md"), "utf8")).toBe(
+      "Updated after switching.",
+    );
   } finally {
     await rm(f.directory, { recursive: true, force: true });
   }

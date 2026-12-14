@@ -11,6 +11,7 @@ import {
   saveNativeSkill,
   scanNativeSkills,
 } from "../agent-folder/native-config.ts";
+import { syncClaudeSkills } from "../agent-folder/shared-layout.ts";
 import * as skillPackages from "../agent-folder/skill-packages.ts";
 import { skillUpdateDue } from "../agent-folder/skill-updates.ts";
 import { HarnessError } from "../errors.ts";
@@ -83,7 +84,11 @@ export function createHostFiles(options: HostFileOptions) {
     scope: HarnessLocalScope,
     action: (root: string) => Effect.Effect<void, HarnessError | NativeLifecycleError>,
   ) {
-    return sessions.changeFiles(scope, packageDirectory(scope), action);
+    return sessions.changeFiles(scope, packageDirectory(scope), (root) =>
+      action(root).pipe(
+        Effect.andThen(scope.harness === "claude" ? syncClaudeSkills(root) : Effect.void),
+      ),
+    );
   }
 
   const methods: FileMethods = {
@@ -165,6 +170,7 @@ export function createHostFiles(options: HostFileOptions) {
               "Catalog skills cannot be edited. Create a custom skill instead.",
             );
           yield* saveNativeSkill(root, input.harness, input.skill);
+          if (input.harness === "claude") yield* syncClaudeSkills(root);
         }),
       );
     },
@@ -179,6 +185,7 @@ export function createHostFiles(options: HostFileOptions) {
           )
             throw new HarnessError("invalid-skill", "Remove catalog skills through the catalog.");
           yield* deleteNativeSkill(root, input.harness, input.id);
+          if (input.harness === "claude") yield* syncClaudeSkills(root);
         }),
       );
     },

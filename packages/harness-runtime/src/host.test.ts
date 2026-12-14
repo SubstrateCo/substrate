@@ -876,6 +876,11 @@ test("a session with a working folder works there and keeps its own folder as an
   const f = await host();
   const project = await mkdtemp(join(tmpdir(), "opencode", "harness-project-"));
   try {
+    const instructions = join(await realpath(root), "orgs", "org-a", agentId, "AGENTS.md");
+    await writeFile(
+      instructions,
+      `${await readFile(instructions, "utf8")}\nKeep custom workspace rules.\n`,
+    );
     await f.host.execute({ ...open, workspace: project });
     const folder = join(await realpath(root), "orgs", "org-a", agentId);
     expect(f.native.state.context).toMatchObject({
@@ -884,7 +889,8 @@ test("a session with a working folder works there and keeps its own folder as an
     });
     await rejects(readFile(join(project, "AGENTS.md"), "utf8"), { code: "ENOENT" });
     expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain("Work locally");
-    expect(f.native.state.prefix).toBe("# Managed policy\n\nWork locally");
+    expect(f.native.state.prefix).toContain("Work locally");
+    expect(f.native.state.prefix).toContain("Keep custom workspace rules.");
   } finally {
     await f.host.dispose();
     await rm(project, { recursive: true, force: true });

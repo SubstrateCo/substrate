@@ -16,6 +16,7 @@ import {
 } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
+import { adoptSharedLayout, prepareClaudeBridge } from "./shared-layout.ts";
 import { Effect } from "effect";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 
@@ -73,6 +74,7 @@ export const prepareAgentFiles = Effect.fn("harness.prepareAgentFiles")(function
     resetInstructions?: boolean;
   } = {},
 ) {
+  yield* adoptSharedLayout(folder);
   const { replaceInstructions = false, managedPrefix } = options;
   const content = `${agent.instructions}\n`;
   const target = yield* managedPath(
@@ -90,6 +92,7 @@ export const prepareAgentFiles = Effect.fn("harness.prepareAgentFiles")(function
     if (next !== previous) yield* writeAtomic(target, next);
   }
   yield* writeManagedSkills(folder, agent);
+  if (agent.harness === "claude") yield* prepareClaudeBridge(folder);
 });
 
 export const materialize = Effect.fnUntraced(function* (
