@@ -1,4 +1,5 @@
 import { appEnabled, type AppId } from "../../apps/index.ts";
+import { agentsSkill } from "./agents.ts";
 import { calendarGuide } from "./calendar.ts";
 import { contactsSkill } from "./contacts.ts";
 import { crmGuide } from "./crm.ts";
@@ -31,7 +32,14 @@ export function enabledAppGuides(enabledApps: readonly AppId[]) {
   return [...coreAppGuides, ...appGuides.filter((guide) => appEnabled(enabledApps, guide.app))];
 }
 
-const coreSkills = [recordsSkill, searchSkill, messagingSkill, contactsSkill, filesGuide.skill];
+const coreSkills = [
+  recordsSkill,
+  searchSkill,
+  messagingSkill,
+  contactsSkill,
+  filesGuide.skill,
+  agentsSkill,
+];
 
 /**
  * Domain skills that Substrate owns. They are rewritten on every sync so they match the

@@ -198,6 +198,7 @@ function genericFields(input: JsonObject, lookups: ProposalLookups) {
 }
 
 export function proposalRecordIds(action: ProposalAction): string[] {
+  if (action.agentReview) return [];
   const ids = new Set<string>();
   const visit = (value: Json) => {
     const id = recordId.safeParse(value);
@@ -219,6 +220,8 @@ export function proposalDetailTask(action: ProposalAction): string | undefined {
 
 function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
   switch (target.type) {
+    case "agent":
+      return [];
     case "reply":
       return [target.conversation, target.thread];
     case "move_messages":
@@ -395,6 +398,20 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups) {
 }
 
 export function proposalTarget(action: ProposalAction, lookups: ProposalLookups) {
+  if (action.agentReview) {
+    const { name, instructions } = z
+      .object({
+        name: z.string().optional(),
+        instructions: z.string().optional(),
+      })
+      .parse(action.input);
+    return {
+      type: "agent" as const,
+      review: action.agentReview,
+      name,
+      instructions,
+    };
+  }
   const typed = typedAction(action);
   if (typed) return typedTarget(typed, lookups);
   return {

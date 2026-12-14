@@ -17,6 +17,13 @@ const unattended = {
   privateDestination: false,
 } as const;
 
+test("only interactive turns can propose agent changes", () => {
+  for (const tool of ["create_agent", "update_agent"] as const) {
+    expect(decideToolCall(interactive, tool).type).toBe("propose");
+    expect(decideToolCall(unattended, tool).type).toBe("refuse");
+  }
+});
+
 test("saved work can investigate and file tickets without bypassing mandatory approvals", () => {
   for (const sessionKind of ["subscription", "routine", "task"] as const) {
     const turn = { ...unattended, sessionKind, proactiveEnabled: false };

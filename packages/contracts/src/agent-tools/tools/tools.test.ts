@@ -141,6 +141,8 @@ test("every write with a requestId names what a replay or proposal must check", 
   // Their checks are not about records: a setting, the owner's own sidebar groups, the agent's
   // wake or subscription, a published message, a new channel.
   const special = [
+    "create_agent",
+    "update_agent",
     "create_channel",
     "update_crm_settings",
     "update_sidebar_section",
