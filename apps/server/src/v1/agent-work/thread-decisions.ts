@@ -35,9 +35,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
   const tokens = usage?.totalTokens ?? (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
   const committed = yield* persist(() =>
     claim.complete(
-      result?.decision === "timeout" || result?.decision === "unavailable"
-        ? "unavailable"
-        : (result?.target ?? null),
+      result?.target ?? null,
       new Date(finished),
       result ? { tokens, elapsedMs } : undefined,
       result && "continuation" in result ? result.continuation : false,
@@ -54,7 +52,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
     });
   }
   if (result) {
-    const indices = result.target === "multiple" ? claim.packet?.named : result.target;
+    const indices = result.target;
     committed.analytics = [
       ...(committed.analytics ?? []),
       {

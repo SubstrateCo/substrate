@@ -83,7 +83,7 @@ test("joint continuations require an explicitly named group", async () => {
   expect((await Effect.runPromise(decideAddressee(model, packet))).target).toBeNull();
   const joint = { ...packet, named: [0, 1], reply: "Editor and Planner, both keep going." };
   expect(await Effect.runPromise(decideAddressee(model, joint))).toMatchObject({
-    target: "multiple",
+    target: [0, 1],
     continuation: true,
   });
 });

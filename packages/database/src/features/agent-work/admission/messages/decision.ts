@@ -265,85 +265,86 @@ const completeReply = Effect.fn("completeReply")(function* (
       .returning({ due: messagingMessages.attentionDueAt }),
   );
   if (!owned || owned.due || !before) return "stale" as const;
-  const current = before.packet && (yield* evidence(tx, messageId, finished));
-  if (before.packet && !current) return "stale" as const;
+  if (!before.packet) return "quiet" as const;
+  const current = yield* evidence(tx, messageId, finished);
+  if (!current) return "stale" as const;
   const sameThread =
-    current?.trigger.message.conversationId === before.trigger.message.conversationId &&
+    current.trigger.message.conversationId === before.trigger.message.conversationId &&
     current.trigger.message.threadId === before.trigger.message.threadId;
   if (
-    current?.packet &&
-    sameThread &&
-    JSON.stringify([current.packet, current.agents, current.messages.map((item) => item.id)]) ===
+    !current.packet ||
+    !sameThread ||
+    JSON.stringify([current.packet, current.agents, current.messages.map((item) => item.id)]) !==
       JSON.stringify([before.packet, before.agents, before.messages.map((item) => item.id)])
-  ) {
-    const { messages, agents, trigger, owner, packet } = current;
-    if (messages.length > 1)
-      yield* step(() =>
-        tx
-          .update(messagingMessages)
-          .set({ attentionDueAt: null })
-          .where(
-            inArray(
-              messagingMessages.id,
-              messages.slice(0, -1).map((item) => item.id),
-            ),
+  )
+    return "quiet" as const;
+  const { messages, agents, trigger, owner, packet } = current;
+  if (messages.length > 1)
+    yield* step(() =>
+      tx
+        .update(messagingMessages)
+        .set({ attentionDueAt: null })
+        .where(
+          inArray(
+            messagingMessages.id,
+            messages.slice(0, -1).map((item) => item.id),
           ),
-      );
-    const indices = selected === "multiple" ? packet.named : selected;
-    const targets = agents.filter((_, index) =>
-      Array.isArray(indices) ? indices.includes(index) : index === indices,
+        ),
     );
-    const peer = trigger.author.kind === "agent";
-    const ambient = selected === "none";
-    if (
-      ambient ||
-      (targets.length &&
-        (!peer || continuation || targets.every((agent) => agent.ownerUserId === owner)) &&
-        targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
-    ) {
-      const own = targets.filter((agent) => agent.ownerUserId === owner);
-      const others = new Set(
-        targets.filter((agent) => agent.ownerUserId !== owner).map((agent) => agent.actorId),
+  const indices = selected === "multiple" ? packet.named : selected;
+  const targets = agents.filter((_, index) =>
+    Array.isArray(indices) ? indices.includes(index) : index === indices,
+  );
+  const peer = trigger.author.kind === "agent";
+  const ambient = selected === "none";
+  if (
+    ambient ||
+    (targets.length &&
+      (!peer || continuation || targets.every((agent) => agent.ownerUserId === owner)) &&
+      targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
+  ) {
+    const own = targets.filter((agent) => agent.ownerUserId === owner);
+    const others = new Set(
+      targets.filter((agent) => agent.ownerUserId !== owner).map((agent) => agent.actorId),
+    );
+    const inputs = messages.flatMap((message, index) => {
+      if (ambient) return [{ ...trigger, message }];
+      return own.map((agent, recipient) => ({
+        ...trigger,
+        message,
+        implicitActorId: agent.actorId,
+        resolvedPeer: current.origin,
+        inferred: true,
+        continuation,
+        overhead: !recipient && !index ? overhead : undefined,
+      }));
+    });
+    const { hints, suppressFollows: addressedAgents } = yield* admitEffect(tx, inputs, finished);
+    const observe = peer || ambient;
+    if (observe || others.size) {
+      const writer = {
+        actorEntityId: trigger.message.authorActorEntityId,
+        kind: trigger.author.kind,
+      };
+      hints.push(
+        ...(yield* admitConversationMessages(
+          tx,
+          messages,
+          writer,
+          addressedAgents,
+          others.size
+            ? {
+                kind: "direct",
+                actors: others,
+                continuation,
+                peerMentions: peer ? others : undefined,
+              }
+            : { kind: peer ? "observe" : "ambient" },
+        )),
       );
-      const inputs = messages.flatMap((message, index) => {
-        if (ambient) return [{ ...trigger, message }];
-        return own.map((agent, recipient) => ({
-          ...trigger,
-          message,
-          implicitActorId: agent.actorId,
-          resolvedPeer: current.origin,
-          inferred: true,
-          continuation,
-          overhead: !recipient && !index ? overhead : undefined,
-        }));
-      });
-      const { hints, suppressFollows: addressedAgents } = yield* admitEffect(tx, inputs, finished);
-      const observe = peer || ambient;
-      if (observe || others.size) {
-        const writer = {
-          actorEntityId: trigger.message.authorActorEntityId,
-          kind: trigger.author.kind,
-        };
-        hints.push(
-          ...(yield* admitConversationMessages(
-            tx,
-            messages,
-            writer,
-            addressedAgents,
-            others.size
-              ? {
-                  kind: "direct",
-                  actors: others,
-                  continuation,
-                  peerMentions: peer ? others : undefined,
-                }
-              : { kind: peer ? "observe" : "ambient" },
-          )),
-        );
-      }
-      for (const hint of hints) effectsFor(tx).hint(hint);
-      if (hints.length) return "admitted" as const;
     }
+    for (const hint of hints) effectsFor(tx).hint(hint);
+    if (hints.length) return "admitted" as const;
   }
   return "quiet" as const;
 });

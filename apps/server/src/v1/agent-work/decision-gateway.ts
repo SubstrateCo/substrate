@@ -106,7 +106,7 @@ export const decideAddressee = Effect.fn("decideAddressee")(
     const group = groups.get(recipient);
     if (group) return { target: group, decision: "multiple", usage, continuation } as const;
     if (recipient === "multiple" && packet.named)
-      return { target: "multiple", decision: "multiple", usage, continuation } as const;
+      return { target: packet.named, decision: "multiple", usage, continuation } as const;
     if (index < 0) return { target: null, decision: "uncertain", usage } as const;
     return { target: index, decision: "selected", usage, continuation } as const;
   },
