@@ -164,7 +164,7 @@ export function ConversationAgentWork({
   useLayoutEffect(() => store.set(value), [store, value]);
   return (
     <AgentWorkHeaderContext.Provider value={header}>
-      <WorkspacePresence presence={work.data?.presence} members={conversation.members} />
+      <WorkspacePresence presence={work.data?.presence} conversation={conversation} />
       <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>
     </AgentWorkHeaderContext.Provider>
   );
