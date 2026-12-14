@@ -31,6 +31,28 @@ async function add(scope: MemoryScope, text = "Keep this", expiresAt?: string) {
 const list = (scopes?: MemoryScope[], at = now) =>
   fixture.store.memories.list("org", "agent", scopes, at);
 
+test("owner inputs from the same turn keep separate provenance through a correction", async () => {
+  const first = { inputId: crypto.randomUUID(), memoryId: null, ...origin, private: true };
+  const second = { ...first, inputId: crypto.randomUUID(), private: false };
+  const saved = await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "add", scope: { kind: "profile" }, text: "Use Friday.", provenance: [first] }],
+    origin,
+    now,
+  );
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "replace", id: saved.createdIds[0]!, text: "Use Monday.", provenance: [second] }],
+    origin,
+    now + 1,
+  );
+  const entries = await list(undefined, now + 1);
+  expect(entries[0]!.sources).toEqual([first, second]);
+  expect(entries[0]!.originPrivate).toBe(true);
+});
+
 test("cleanup scope references stay isolated and refresh after memory writes and removals", async () => {
   const refs = () => fixture.store.memories.scopedRefs("org", ["agent"], now);
   expect(await refs()).toEqual([]);

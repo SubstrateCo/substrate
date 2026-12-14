@@ -1,10 +1,6 @@
 import type { NativeSessionRow } from "@substrate/client-storage/agent-work";
-import {
-  memoryTodoPrefix,
-  type EnvelopeItem,
-  type MemoryEntry,
-} from "@substrate/contracts/agent-work";
-import type { HostItem } from "@substrate/contracts/agent-work/control";
+import type { EnvelopeItem, MemoryEntry } from "@substrate/contracts/agent-work";
+import type { HostItem, HostSession } from "@substrate/contracts/agent-work/control";
 
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
@@ -17,6 +13,12 @@ export type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
 };
 
 type MemorySession = Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">;
+
+export function excludePrivateMemory(
+  session: Pick<HostSession, "kind" | "origin" | "destination">,
+) {
+  return !!session.destination || (session.kind !== "dm" && !!session.origin);
+}
 
 export function memoryChanges(
   context: MemoryContext,
@@ -35,6 +37,7 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
   native: MemorySession,
   profileAndNotes?: RuntimeTask<MemoryEntry[]>,
   budget?: MemoryBudget,
+  excludePrivate = false,
 ) {
   const org = context.organizationId;
   const now = context.now();
@@ -59,7 +62,17 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
           ),
         );
   return yield* Effect.try({
-    try: () => selectMemory(native, delta, budget),
+    try: () =>
+      selectMemory(
+        native,
+        {
+          ...delta,
+          entries: excludePrivate
+            ? delta.entries.filter((entry) => !entry.originPrivate)
+            : delta.entries,
+        },
+        budget,
+      ),
     catch: (cause) => new RuntimeWorkError({ cause }),
   });
 });
@@ -81,13 +94,7 @@ function selectMemory(
     const required = entries.filter((entry) => entry.scope.kind === "profile");
     const notes = entries
       .filter((entry) => entry.scope.kind === "notes")
-      .sort(
-        (a, b) =>
-          Number(b.text.startsWith(memoryTodoPrefix)) -
-            Number(a.text.startsWith(memoryTodoPrefix)) ||
-          b.updatedAt - a.updatedAt ||
-          a.id.localeCompare(b.id),
-      );
+      .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
     entries = required;
     if (!budget.fits(renderMemoryChanges(entries, rules, delta.removedIds) ?? ""))
       budget.require(renderMemoryChanges(entries, rules, delta.removedIds) ?? "");
@@ -103,12 +110,7 @@ function selectMemory(
 }
 
 function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], removedIds: string[]) {
-  // Work that a memory review set stands apart from what the agent only has to know.
-  const todo = entries.filter(
-    (entry) => entry.scope.kind === "notes" && entry.text.startsWith(memoryTodoPrefix),
-  );
-  const known = entries.filter((entry) => !todo.includes(entry));
-  const lines = [...known.map(memoryLine), ...removedIds.map((id) => `- [${id}]`)];
+  const lines = [...entries.map(memoryLine), ...removedIds.map((id) => `- [${id}]`)];
   // The first turn of a session restates the owner's rules in the turn itself. The prefix holds
   // them too, but a harness that checks whether an action was asked for reads the conversation:
   // without this, it refuses work that only a remembered rule asks for.
@@ -119,11 +121,6 @@ function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], remov
         ]
       : []),
     ...(lines.length ? [`Memory changed:\n${lines.join("\n")}`] : []),
-    ...(todo.length
-      ? [
-          `Your memory review set this work for you. In a turn of your owner's direct conversation, do each one, say what you did in your reply, then forget its note:\n${todo.map((entry) => `- [${entry.id}] ${entry.text.slice(memoryTodoPrefix.length).trim()}`).join("\n")}`,
-        ]
-      : []),
   ];
   return blocks.length ? blocks.join("\n") : null;
 }

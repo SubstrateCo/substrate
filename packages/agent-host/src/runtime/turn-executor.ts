@@ -26,6 +26,7 @@ import {
 
 import type { CatalogAgent, HostFinish, HostProgress } from "../ports.ts";
 import { availableLocalTools } from "../tools/available-local-tools.ts";
+import { ownerInputSources } from "../tools/memory-sources.ts";
 import {
   envelopeItem,
   handoffChange,
@@ -39,7 +40,7 @@ import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
-import { prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
+import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { prepareReflection } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
@@ -389,6 +390,15 @@ export function createTurnExecutor(
       ),
     );
     const reset = session.resetGeneration > native.resetGeneration;
+    // Shared sessions opened before audience filtering may already contain private memory.
+    // Do not resume or hand off that native context into a new shared turn.
+    const unsafeSharedContext =
+      excludePrivateMemory(session) && !!native.prefix && (native.policyVersion ?? 0) < 53;
+    if (!reset && unsafeSharedContext) {
+      yield* closeNative(session.id);
+      yield* runtimeCall(() => context.store.nativeSessions.rotate(org, session.id, now));
+      return (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!;
+    }
     if (!reset && (!native.rotation || turn.handoff)) return native;
     yield* closeNative(session.id);
     if (reset)
@@ -481,7 +491,10 @@ export function createTurnExecutor(
     const recovery = turn.attempt > 1 || turn.resumesTurnId !== null || turn.recoveries > 0;
     const direct = turn.kind === "interactive" && !recovery && !turn.handoff;
     // Limit the context the host supplies. Native permissions belong to the harness.
-    const isolated = !direct || hostTurn.items.some((item) => item.source === "record_event");
+    const isolated =
+      !direct ||
+      (session.kind === "dm" && !!session.destination) ||
+      hostTurn.items.some((item) => item.source === "record_event");
     const native = yield* nativeSession(hostTurn, agent.harness);
     const main = session.kind !== "memory";
     if (session.kind === "memory") {
@@ -519,6 +532,7 @@ export function createTurnExecutor(
       if (previous) resume = yield* resumeNote(previous.turnId, previous.attempt);
     }
     const memoryAt = context.now();
+    const excludePrivate = excludePrivateMemory(session);
     // A new epoch reads profile and notes for both its prefix and its memory block: read once.
     const profileAndNotes = yield* Effect.cached(
       runtimeCall(() =>
@@ -529,7 +543,9 @@ export function createTurnExecutor(
           memoryAt,
         ),
       ).pipe(
-        Effect.map((rows) => (isolated ? rows.filter((entry) => !entry.originPrivate) : rows)),
+        Effect.map((rows) =>
+          isolated || excludePrivate ? rows.filter((entry) => !entry.originPrivate) : rows,
+        ),
       ),
     );
     const managed =
@@ -555,12 +571,13 @@ export function createTurnExecutor(
           { ...native, prefix: managed.value, memoryCursor },
           profileAndNotes,
           budget,
+          excludePrivate,
         );
         const scopedMemory = yield* scopedSnapshot(
           context,
           turn.userAgentId,
           budget,
-          isolated && !!session.destination,
+          excludePrivate,
         );
         const sources = new Map(loaded.remaining.map((item) => [item.id, item]));
         for (let index = 0; index < loaded.items.length; index++) {
@@ -748,6 +765,7 @@ export function createTurnExecutor(
       conversationId: place?.conversationId ?? null,
       threadId: place?.threadId ?? null,
       sourceMessages,
+      ownerInputSources: ownerInputSources(envelope, turn.id, session.kind === "dm"),
       outputs: [],
       answeredInPlace: false,
       nudged: false,

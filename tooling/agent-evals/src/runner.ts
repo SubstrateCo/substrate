@@ -4,6 +4,7 @@ import {
   createScopedMemory,
   handoffInstruction,
   memoryChanges,
+  ownerInputSources,
   reflectInput,
   MemoryBudget,
   type LocalToolTurn,
@@ -609,6 +610,10 @@ export async function runScenario(
           inputId: item.id,
           text,
         });
+        const localTurn = live.get(turn.id);
+        if (localTurn)
+          for (const [id, sources] of ownerInputSources(text, turn.id, session.kind === "dm"))
+            localTurn.ownerInputSources.set(id, sources);
         turnRecord.steeredEnvelopes?.push(text);
         await receipt("delivered");
         turnRecord.steered?.push(item.id);
@@ -830,6 +835,7 @@ export async function runScenario(
           conversationId: place?.conversationId ?? null,
           threadId: place?.threadId ?? null,
           reflection: review,
+          ownerInputSources: ownerInputSources(envelope, turn.id, session.kind === "dm"),
           items: loaded.batch,
         };
         live.set(turn.id, localTurn);

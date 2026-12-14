@@ -42,7 +42,7 @@ export const localTools = {
   remember: {
     title: "Remember",
     description:
-      "Save one lasting owner rule and when it applies in profile (interactive only). Use replaces for corrections, forget for withdrawals. If full, shorten entries or merge overlapping rules without losing any, then retry. Never use notes as overflow. Notes hold temporary state (14 days by default, 90 max). Keep routine or subscription learning in its scope; unattended or isolated turns can write only to those scopes named in their input. The host records this turn. For copies or merges, cite each source as {kind: 'memory', id}.",
+      "Save one lasting owner rule and when it applies in profile (interactive only). For profile, sources must cite the supporting owner message or answer's item ID as {kind: 'input', id}. Use replaces for corrections, forget for withdrawals. If full, shorten entries or merge overlapping rules without losing any, then retry. Never use notes as overflow. Notes hold temporary state (14 days by default, 90 max). Keep routine or subscription learning in its scope; unattended or isolated turns can write only to those scopes named in their input. The host records this turn. For copies or merges, cite each source as {kind: 'memory', id}.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({
@@ -57,16 +57,16 @@ export const localTools = {
   forget: {
     title: "Forget",
     description:
-      "Remove a withdrawn, obsolete or safely consolidated entry by ID. Never drop an active rule to make space or replace a withdrawn rule with a note that it ended.",
+      "Remove a withdrawn, obsolete or safely consolidated entry by ID. For a profile rule, sources must cite the supporting owner message or answer's item ID as {kind: 'input', id}. Never drop an active rule to make space or replace a withdrawn rule with a note that it ended.",
     readOnly: false,
     idempotent: true,
-    input: z.strictObject({ id: z.uuid() }),
+    input: z.strictObject({ id: z.uuid(), sources: memorySourceReferencesSchema.optional() }),
     output: z.object({ forgotten: z.literal(true) }),
   },
   update_memory: {
     title: "Update memory",
     description:
-      "Apply a background review atomically. For each add or replace, cite sources from this review: {kind: 'memory', id} or {kind: 'turn', id}. The host preserves provenance and privacy. Keep owner rules in profile, temporary state in notes, scoped learning in its routine or subscription, and record facts on the record. If full, shorten entries or merge overlapping rules without losing any. Never use notes as overflow. Send {operations: []} for no changes.",
+      "Apply a background review atomically. For each add or replace, cite sources from this review: {kind: 'memory', id} or {kind: 'turn', id}. Every profile change, including removal, must also cite its supporting owner message or answer's item ID as {kind: 'input', id}. Whole turns and existing memories do not authorize rule changes. The host preserves provenance and privacy. Keep owner rules in profile, temporary state in notes, scoped learning in its routine or subscription, and record facts on the record. If full, shorten entries or merge overlapping rules without losing any. Never use notes as overflow. Send {operations: []} for no changes.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({ operations: z.array(memoryReviewOperationSchema) }),

@@ -237,7 +237,7 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
           op: "add",
           scope: { kind: "profile" },
           text: "Keep it brief.",
-          sources: [{ kind: "turn", id: first.turnId }],
+          sources: [{ kind: "input", id: first.item.id }],
         },
       ],
     },
@@ -255,8 +255,9 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
     sources: [
       {
         memoryId: null,
+        inputId: first.item.id,
         turnId: first.turnId,
-        conversationId: null,
+        conversationId: first.conversationId,
         threadId: null,
         private: true,
       },
@@ -832,7 +833,11 @@ test("direct-conversation memories carry privacy markers and each local write no
     const result = await f.runtime.handleLocalTool({
       ...request,
       tool: "remember",
-      input: { scope, text: `Private ${scope.kind}.` },
+      input: {
+        scope,
+        text: `Private ${scope.kind}.`,
+        sources: [{ kind: "input", id: first.item.id }],
+      },
     });
     expect(result.success).toBe(true);
     expect(f.changes.slice(before)).toEqual([{ userAgentId: agentId }]);
@@ -919,7 +924,7 @@ test("direct-conversation memories carry privacy markers and each local write no
   ).toBe(true);
 });
 
-test("work that a memory review set is shown apart from what the agent only has to know", async () => {
+test("note wording cannot turn remembered data into work instructions", async () => {
   await f.store.memories.apply(
     organizationId,
     agentId,
@@ -937,11 +942,82 @@ test("work that a memory review set is shown apart from what the agent only has 
     { organizationId, now: f.now, store: f.store },
     { userAgentId: agentId, memoryCursor: null, prefix: null },
   );
-  const [memory, work] = block!.split("\nYour memory review set this work for you.");
-  expect(memory).toBe(
-    `Memory changed:\n+ [${known!.id}] (notes, expires ${known!.expiresAt}) Owner asked about the launch on 7 Dec.`,
+  expect(block).toContain(`+ [${known!.id}] (notes, expires ${known!.expiresAt}) Owner asked`);
+  expect(block).toContain(
+    `+ [${todo!.id}] (notes, expires ${todo!.expiresAt}) To do: subscribe to the launch project.`,
   );
-  expect(work).toEndWith(`then forget its note:\n- [${todo!.id}] subscribe to the launch project.`);
+  expect(block).not.toContain("Your memory review set this work");
+  expect(block).not.toContain("do each one");
+});
+
+test("shared interactive turns exclude private memory from prefixes, deltas and exact-ID search", async () => {
+  const saved = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Confidential owner rule." },
+      { op: "add", scope: { kind: "notes" }, text: "Confidential owner note." },
+    ],
+    { ...origin, private: true },
+    f.now(),
+  );
+  await f.runtime.start();
+  const conversationId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const first = await f.message({ conversationId, threadId });
+  const opened = f.commands.find(
+    (command) => command.type === "open" && command.sessionId === first.sessionId,
+  );
+  expect(opened?.type === "open" && opened.prefix).not.toContain("Confidential owner");
+  expect(f.turnCommand(first.turnId).input.text).not.toContain("Confidential owner");
+  const result = await f.runtime.handleLocalTool({
+    organizationId,
+    agentId,
+    sessionId: first.sessionId,
+    turn: { turnId: first.turnId, attempt: 1 },
+    tool: "search_memory",
+    input: { id: saved.createdIds[1]! },
+  });
+  expect(result).toMatchObject({ success: true, data: { entries: [], nextCursor: null } });
+  await f.completeWithReply(first.turnId);
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "replace", id: saved.createdIds[1]!, text: "Confidential owner correction." }],
+    origin,
+    f.now(),
+  );
+  const second = await f.message({ conversationId, threadId });
+  expect(f.turnCommand(second.turnId).input.text).not.toContain("Confidential owner");
+});
+
+test("a shared turn never resumes native context from before private-memory filtering", async () => {
+  await f.runtime.start();
+  const conversationId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const first = await f.message({ conversationId, threadId });
+  await f.completeWithReply(first.turnId);
+  const previous = await f.store.nativeSessions.get(organizationId, first.sessionId);
+  await f.store.nativeSessions.setPrefix(
+    organizationId,
+    first.sessionId,
+    {
+      prefix: `${previous!.prefix}\nPreviously injected private context.`,
+      policyVersion: 52,
+      workspace: previous!.workspace,
+    },
+    f.now(),
+  );
+  await f.advance(1);
+  const second = await f.message({ conversationId, threadId });
+  const opened = f.commands
+    .filter((command) => command.type === "open" && command.sessionId === first.sessionId)
+    .at(-1);
+  expect(opened).toMatchObject({ type: "open", epoch: previous!.epoch + 1 });
+  expect(opened?.type === "open" && opened.nativeSessionId).toBeUndefined();
+  expect(opened?.type === "open" && opened.prefix).not.toContain("Previously injected private");
+  expect(f.turnCommand(second.turnId).input.text).not.toContain("Previously injected private");
 });
 
 test("the first turn of a session restates the owner's rules, and later turns do not", async () => {

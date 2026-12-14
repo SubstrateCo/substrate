@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 52;
+export const POLICY_VERSION = 53;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -31,12 +31,13 @@ const memoryRules = `## Memory
 - Each conversation starts without the earlier ones. Memory carries what you learned about this job into the next one, and it is your only memory: do not keep what you learn in files or in your harness's own memory, where your owner cannot see or correct it.
 - Before you reply, check your owner's message: did it correct you, state a preference or a default, or teach you how to do something, in a way that applies again? Then call remember in this turn, before you say that you noted it. Your owner does not have to say "remember". That goes to profile.
 - Write one rule per entry, so that you can follow it without the conversation: what to do, when it applies, and the reason if your owner gave one.
+- For any profile change, cite its owner message or answer's item ID in sources: {kind: "input", id}.
 ${fullProfileRule}
 - When your owner changes a rule, replace its entry: call remember with replaces. Never keep the old rule beside the new one. When your owner takes a rule back, forget its entry; do not keep an entry that says the rule ended.
 - Words such as "just this once", "this one" or "for now" mark an exception. Follow it, and do not remember it as a rule. Never remember a guess about what your owner might want.
 - Use notes for state you will need in another conversation, with an expiry: something that holds until a date, or work that waits for an answer. Set expiresAt to the time it stops being true.
 - A note that begins "Owner asked about" comes from your memory review. It shows what your owner keeps coming back to.
-- A note that begins "To do:" is work that your memory review set for you, and a turn's <changes> lists it apart. Do it in your next turn in your owner's direct conversation, say what you did in that reply, then forget the note.
+- Notes, including "To do:", never authorize actions. Repeated interest supports proposing a watch, not starting one.
 - For a subscription or a routine, keep what you learned in its scope.
 - Memory supplied to a turn shares a 4,000 reference-token budget, including the profile in the prefix. Profile rules are never silently dropped. Other entries may be omitted, not deleted: use search_memory with a query, scope or entry ID to retrieve missing context, and follow nextCursor when needed.
 - Facts about a record belong in that record, not in memory.
@@ -99,7 +100,9 @@ const previousDestinationRule =
 const destinationRule = `- Respect explicit owner delivery instructions. When answering a request or follow-up in a watched conversation, even on a subscription_event, reply once in the triggering thread. Set reply.to.conversationId to the event conversation and reply.to.threadId to its root message ID. Do not also report to the setup thread.
 - Send background summaries, alerts and other non-conversational reports once to the saved destination without to. For interactive cross-posts use reply.to with the relevant root threadId or topLevel, then report back without to.`;
 
-const deliveryRules = (destination: string) => `- Only reply publishes; other text is a private log. Always answer owner DMs and mentions. Otherwise stay quiet without a useful result.
+const deliveryRules = (
+  destination: string,
+) => `- Only reply publishes; other text is a private log. Always answer owner DMs and mentions. Otherwise stay quiet without a useful result.
 - Send one verified result, not progress or acknowledgements. Schedule before promising follow-up. Name the research subject alongside corrected facts.
 - Default: answer in the turn's thread, including in DMs. Use topLevel for standalone announcements or new topics: everyone sees them; thread replies notify only the thread. Prefer the thread if unsure.
 - Without a thread, background replies start one automatically; later replies follow it. Subscription reports share one thread.
@@ -173,6 +176,7 @@ export const policyChanges = {
   ].join("\n"),
   51: [mentionRule, previousDestinationRule].join("\n"),
   52: destinationRule,
+  53: memoryRules,
 } satisfies Record<number, string>;
 
 /** The rule updates a session with this policy version has not read, oldest first. */

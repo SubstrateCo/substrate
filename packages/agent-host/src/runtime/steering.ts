@@ -3,12 +3,13 @@ import type { HostItem, HostReconcileResult } from "@substrate/contracts/agent-w
 import { harnessCodesWithClassification } from "@substrate/contracts/harness-runtime";
 
 import type { SteerReport } from "../ports.ts";
+import { ownerInputSources } from "../tools/memory-sources.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { classifyFailure } from "./failures.ts";
 import type { InputReceipts } from "./input-receipts.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
-import { scopedSnapshot } from "./memory/memory.ts";
+import { excludePrivateMemory, scopedSnapshot } from "./memory/memory.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import type { TurnExecutor } from "./turn-executor.ts";
 import { runtimeCall } from "./work.ts";
@@ -122,7 +123,7 @@ export function createSteering(
         context,
         state.userAgentId,
         budget,
-        state.isolated && !!state.session.destination,
+        excludePrivateMemory(state.session),
       );
       const rendered = hidden.has(item.id)
         ? []
@@ -145,7 +146,13 @@ export function createSteering(
         items: enriched,
         resume: null,
       });
-      if (yield* steerInput(state, item.id, text))
+      if (yield* steerInput(state, item.id, text)) {
+        for (const [key, sources] of ownerInputSources(
+          text,
+          state.turnId,
+          state.session.kind === "dm",
+        ))
+          state.ownerInputSources.set(key, sources);
         yield* sawThreadMessages(
           state,
           rendered.flatMap((entry) => {
@@ -153,6 +160,7 @@ export function createSteering(
             return message ? [message] : [];
           }),
         );
+      }
     }
   });
 

@@ -2,6 +2,7 @@ import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
+import { excludePrivateMemory } from "../runtime/memory/memory.ts";
 import { runtimeCall, runRuntime, RuntimeWorkError } from "../runtime/work.ts";
 import { memorySources, resolveMemorySources } from "./memory-sources.ts";
 import { searchMemory } from "./search-memory.ts";
@@ -25,6 +26,7 @@ export type LocalToolTurn = Pick<
   | "conversationId"
   | "threadId"
   | "reflection"
+  | "ownerInputSources"
 > &
   Partial<Pick<LiveTurn, "stopping" | "handoff" | "isolated" | "ownerRecovery" | "items">>;
 
@@ -106,17 +108,39 @@ export function createLocalTools(
           );
       liveTurn(request);
       if (request.tool === "search_memory")
-        return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));
-      const sources = live.reflection?.sources ?? memorySources(entries);
+        return searchMemory(
+          excludePrivateMemory(live.session)
+            ? entries.filter((entry) => !entry.originPrivate)
+            : entries,
+          mcpTools.search_memory.input.parse(request.input),
+        );
+      const sources =
+        live.reflection?.sources ?? new Map([...memorySources(entries), ...live.ownerInputSources]);
       if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
       const withSources = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
         operations.map((operation) => {
-          if (operation.op === "remove") return operation;
+          const scope =
+            operation.op === "add"
+              ? operation.scope
+              : entries.find((entry) => entry.id === operation.id)?.scope;
+          if (
+            scope?.kind === "profile" &&
+            !operation.sources?.some(
+              (source) => source.kind === "input" && sources.has(`input:${source.id}`),
+            )
+          )
+            throw new Error(
+              "Profile changes require an owner-authored input shown here. Cite its item ID as {kind: 'input', id}; memory entries and whole transcript turns cannot authorize rule changes.",
+            );
+          if (operation.op === "remove") {
+            resolveMemorySources(operation.sources, sources, false);
+            return operation;
+          }
           // Only a review shows turn IDs. Elsewhere a turn source is a guess, and the entry's
           // origin already records the turn that wrote it.
           const named = keeper
             ? operation.sources
-            : operation.sources?.filter((source) => source.kind === "memory");
+            : operation.sources?.filter((source) => source.kind !== "turn");
           const { sources: _, ...rest } = operation;
           const resolved: (typeof operations)[number] = {
             ...rest,
@@ -166,7 +190,7 @@ export function createLocalTools(
       if (request.tool === "forget") {
         const input = mcpTools.forget.input.parse(request.input);
         check(entries.find((entry) => entry.id === input.id)?.scope);
-        yield* apply([{ op: "remove", id: input.id }]);
+        yield* apply([{ op: "remove", ...input }]);
         return { forgotten: true };
       }
       const input = mcpTools.update_memory.input.parse(request.input);
