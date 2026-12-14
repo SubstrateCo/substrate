@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { InteractionChangeDialog, type InteractionChange } from "../editor/interaction-dialogs";
+import { editInteractionPrompt } from "../editor/interaction-prompt";
 import {
   interactionScopeMode,
   interactionScopeValue,
@@ -16,6 +17,7 @@ import {
   type InteractionRow,
   type InteractionSources,
 } from "../interaction-types";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -118,6 +120,7 @@ export function InteractionHistory({
   const apps = useOrganizationApps();
   const sources = useInteractionSources(organizationId, state.data ?? [], apps.enabled("calendar"));
   const selected = useStateDialog<InteractionChange>();
+  const askAgent = useAgentAction();
   const change = selected.value?.action === "edit" && !canEdit ? undefined : selected.value;
   const [expanded, setExpanded] = useState(false);
   return (
@@ -160,7 +163,11 @@ export function InteractionHistory({
                         {canEdit && (
                           <RowAction
                             label="Edit interaction"
-                            onClick={() => selected.open({ ...interaction, action: "edit" })}
+                            onClick={() =>
+                              askAgent(editInteractionPrompt(interaction), () =>
+                                selected.open({ ...interaction, action: "edit" }),
+                              )
+                            }
                           >
                             <Pencil aria-hidden />
                           </RowAction>

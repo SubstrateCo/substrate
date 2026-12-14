@@ -12,6 +12,7 @@ import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
 import { RoutineApprovalView } from "./routine-approval-view";
 import { describeSchedule } from "./schedule";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -357,6 +358,7 @@ export function Routines({
   const { userId, organizationId } = useWorkspaceScope();
   const routines = useQuery(routinesOptions(userId, organizationId, agentId));
   const actions = useRoutineActions(userId, organizationId);
+  const askAgent = useAgentAction();
   const toggles = useRoutineActions(userId, organizationId);
   const now = useNow(true, 60_000);
   const region = useRef<HTMLDivElement>(null);
@@ -399,7 +401,17 @@ export function Routines({
       );
   };
   const rowActions: RoutineRowActions = {
-    onEdit: (routineId) => editor.open(routineId),
+    onEdit: (routineId) => {
+      const routine = routines.data?.find((row) => row.id === routineId);
+      if (!routine) return;
+      askAgent(
+        {
+          ownAgentId: agentId,
+          body: `Update your routine ${JSON.stringify(routine.name)} (routine ID: ${routine.id}). Keep other settings unchanged. Changes: `,
+        },
+        () => editor.open(routineId),
+      );
+    },
     onDelete: (routine) => deletion.open(routine),
     approvingId: actions.approve.isPending ? actions.approve.variables.routineId : undefined,
     onApprove: (routine) =>
@@ -498,7 +510,15 @@ export function Routines({
             loading={routines.isPending}
             error={routines.error}
             onRetry={() => void routines.refetch()}
-            onAdd={() => editor.open("new")}
+            onAdd={() =>
+              askAgent(
+                {
+                  ownAgentId: agentId,
+                  body: `Create a routine for me. Schedule and time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}), instructions and report destination: `,
+                },
+                () => editor.open("new"),
+              )
+            }
             {...rowActions}
           />
         )}

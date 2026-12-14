@@ -15,6 +15,7 @@ import { NameDialog } from "./name-dialog";
 import { RowDetailsContent } from "./row-details";
 import { TablePane } from "./table-pane";
 import { mutateTables, type listTables } from "@/api/tables/requests";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
@@ -182,6 +183,7 @@ export function TablesWorkspace({
   const navigate = useNavigate();
   const client = useQueryClient();
   const listing = !selection.tableId && !selection.rowId;
+  const askAgent = useAgentAction();
   /** One create request per opened dialog, so a retry cannot create a second table. */
   const [requestId, setRequestId] = useState<string>();
   const create = useMutation({
@@ -198,8 +200,13 @@ export function TablesWorkspace({
     },
   });
   const openCreate = () => {
-    create.reset();
-    setRequestId(crypto.randomUUID());
+    askAgent(
+      { body: "Create a table for me. What I want to track, its name and columns: " },
+      () => {
+        create.reset();
+        setRequestId(crypto.randomUUID());
+      },
+    );
   };
   return (
     <PageLayout id="tables" aria-label="Tables application">

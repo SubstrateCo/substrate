@@ -27,6 +27,8 @@ export const ComposerDrafts = createContext<Pick<
 export const ComposerDraftReferences = createContext<Map<string, WorkspaceReference[]> | null>(
   null,
 );
+export const ComposerDraftFocus = createContext<Map<string, number> | null>(null);
+export const ComposerDraftRestoration = createContext<(() => Promise<void>) | null>(null);
 export const ComposerSendRequests = createContext<Map<string, { id: string; body: string }> | null>(
   null,
 );

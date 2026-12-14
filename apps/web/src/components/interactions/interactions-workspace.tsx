@@ -8,6 +8,7 @@ import { InteractionDashboard } from "./dashboard/interaction-dashboard";
 import { InteractionDirectory } from "./directory/interaction-directory";
 import { InteractionProfile } from "./directory/interaction-profile";
 import { NewInteraction } from "./editor/interaction-dialogs";
+import { newInteractionPrompt } from "./editor/interaction-prompt";
 import {
   loggedByField,
   periodField,
@@ -26,6 +27,7 @@ import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
 import type { InteractionProfileTab, InteractionSection } from "./interaction-types";
 import { InteractionTimeline } from "./timeline/interaction-timeline";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
@@ -44,6 +46,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { recordPrompt } from "@/lib/agents/action-prompt";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
 import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
@@ -94,11 +97,27 @@ export function InteractionsWorkspace({
   const dismiss = usePanelReturn();
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
+  const askAgent = useAgentAction();
   const mobile = useMediaQuery("(max-width: 767px)");
   const activeDays = sectionDays(section, days);
   const showsProfile = !!profileId && (section === "person" || section === "company");
+  const createInteraction = () => {
+    let prompt = newInteractionPrompt();
+    if (section === "person" && profileId) {
+      prompt = newInteractionPrompt({ contactEntityId: profileId, name: "Selected contact" });
+    } else if (section === "company" && profileId) {
+      prompt = recordPrompt(
+        "company",
+        profileId,
+        "Selected company",
+        (token) =>
+          `Log an interaction with contacts at ${token}. Contacts, type, date and summary: `,
+      );
+    }
+    askAgent(prompt, () => setCreating(true));
+  };
   const createButton = (
-    <Button size="sm" onClick={() => setCreating(true)}>
+    <Button size="sm" onClick={createInteraction}>
       <Plus aria-hidden />
       New interaction
     </Button>

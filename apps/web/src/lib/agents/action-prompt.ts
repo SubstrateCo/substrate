@@ -1,0 +1,64 @@
+import type { AgentConfiguration, AgentOptionalAppId } from "@substrate/contracts/agents";
+import type { ReferenceKind } from "@substrate/contracts/messaging/references";
+
+type PromptReference = { id: string; kind: ReferenceKind; label: string };
+
+export class ActionPromptError extends Error {
+  constructor(readonly userMessage: string) {
+    super(userMessage);
+  }
+}
+
+export type ActionPrompt = {
+  body: string;
+  references?: PromptReference[];
+  app?: AgentOptionalAppId;
+  ownAgentId?: string;
+};
+
+export function defaultPromptAgent<
+  Agent extends Pick<AgentConfiguration, "id" | "isDefault" | "enabled" | "disabledApps">,
+>(agents: readonly Agent[], prompt: ActionPrompt) {
+  const agent = agents.find((agent) => agent.isDefault);
+  if (!agent) throw new ActionPromptError("Choose a default agent in Agents first.");
+  if (!agent.enabled) throw new ActionPromptError("Turn on your default agent first.");
+  if (prompt.app && agent.disabledApps.includes(prompt.app))
+    throw new ActionPromptError(`Enable ${prompt.app} for your default agent first.`);
+  if (prompt.ownAgentId && prompt.ownAgentId !== agent.id)
+    throw new ActionPromptError(
+      "Your default agent cannot edit another agent’s routines or subscriptions. Use this form instead.",
+    );
+  return agent;
+}
+
+export function appendActionPrompt(
+  previous: string,
+  previousReferences: PromptReference[],
+  prompt: ActionPrompt,
+) {
+  const references = new Map(
+    previousReferences.map((reference) => [`${reference.kind}:${reference.id}`, reference]),
+  );
+  for (const reference of prompt.references ?? [])
+    references.set(`${reference.kind}:${reference.id}`, reference);
+  const body = previous.trim() ? `${previous}\n\n${prompt.body}` : prompt.body;
+  if (body.length > 20000)
+    throw new ActionPromptError(
+      "Your existing draft is too long to add this request. Send or shorten it first.",
+    );
+  return { body, references: [...references.values()] };
+}
+
+export function recordPrompt(
+  kind: ReferenceKind,
+  id: string,
+  label: string,
+  instruction: (token: string) => string,
+  app?: AgentOptionalAppId,
+): ActionPrompt {
+  return {
+    body: instruction(`@[${kind}:${id}]`),
+    references: [{ kind, id, label }],
+    app,
+  };
+}

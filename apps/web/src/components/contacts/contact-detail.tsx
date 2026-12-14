@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { getContact } from "@/api/contacts/requests";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -19,6 +20,7 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { NewInteraction } from "@/components/interactions/editor/interaction-dialogs";
+import { newInteractionPrompt } from "@/components/interactions/editor/interaction-prompt";
 import { PublishInteraction } from "@/components/interactions/editor/publish-interaction";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { InteractionHistory } from "@/components/interactions/timeline/interaction-history";
@@ -34,6 +36,7 @@ import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item"
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { recordPrompt } from "@/lib/agents/action-prompt";
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
 import { useRecordMutation } from "@/queries/records/mutations";
@@ -44,6 +47,7 @@ type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
+  const askAgent = useAgentAction();
   const history = useQuery({
     ...interactionsOptions(organizationId, entityId),
     retryOnMount: false,
@@ -100,6 +104,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
       >
         <ContactMethods
           contactEntityId={entityId}
+          contactName={profile.displayName}
           identifiers={data.identifiers}
           canEdit={canChange}
         />
@@ -130,7 +135,11 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <InteractionHistory
           contactEntityId={entityId}
           canEdit={canChange}
-          onCreate={canChange ? () => open("interaction") : undefined}
+          onCreate={
+            canChange
+              ? () => askAgent(newInteractionPrompt(contact), () => open("interaction"))
+              : undefined
+          }
         />
         <ContactMeetings contactEntityId={entityId} />
       </RecordDetail>
@@ -212,10 +221,12 @@ function contactMethodHref(identifier: Identifier) {
 
 function ContactMethods({
   contactEntityId,
+  contactName,
   identifiers,
   canEdit,
 }: {
   contactEntityId: string;
+  contactName: string;
   identifiers: Identifier[];
   canEdit: boolean;
 }) {
@@ -225,6 +236,16 @@ function ContactMethods({
     { kind: "edit"; record?: Identifier } | { kind: "remove"; record: Identifier } | null
   >(null);
   const mutation = useRecordMutation(organizationId, "contacts");
+  const askAgent = useAgentAction();
+  const editMethod = (record?: Identifier) =>
+    askAgent(
+      recordPrompt("contact", contactEntityId, contactName, (token) =>
+        record
+          ? `Update the ${record.type} ${JSON.stringify(record.value)} (detail ID: ${record.id}) on ${token}. Changes: `
+          : `Add a contact method to ${token}. Email or phone, label and whether it is primary: `,
+      ),
+      () => setDialog({ kind: "edit", record }),
+    );
   return (
     <PanelSection
       id="contactMethods"
@@ -233,7 +254,7 @@ function ContactMethods({
         canEdit && {
           label: "Add contact method",
           icon: AtSign,
-          onClick: () => setDialog({ kind: "edit" }),
+          onClick: () => editMethod(),
         }
       }
       overlay={
@@ -310,10 +331,7 @@ function ContactMethods({
               {canEdit && (
                 <ItemActions className="-my-1">
                   <RowActions label="Contact method actions">
-                    <RowAction
-                      label="Edit contact method"
-                      onClick={() => setDialog({ kind: "edit", record: identifier })}
-                    >
+                    <RowAction label="Edit contact method" onClick={() => editMethod(identifier)}>
                       <Pencil aria-hidden />
                     </RowAction>
                     <RowAction
