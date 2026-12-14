@@ -8,6 +8,7 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import { isOptionalApp } from "@substrate/contracts/apps";
 
+import { permissionActorEntityId } from "../../../core/actors/access";
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -25,6 +26,7 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
+import { accessRequests } from "../../access-requests/schema";
 import { chargeTool } from "../../agent-work/admission/goal-budget";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
@@ -226,6 +228,27 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     yield* requireReplayTargets(ctx, identity, tool, input, existing.result);
     // Checks that the targets metadata cannot state: settings, messages and uploads.
     if (tool === "update_crm_settings") yield* step(() => crm().requireSettingsAdmin());
+    if (tool === "request_access") {
+      const receipt = mcpTools.request_access.output.parse(result);
+      if (receipt.accessRequestId) {
+        const [request] = yield* step(() =>
+          tx
+            .select({ id: accessRequests.id })
+            .from(accessRequests)
+            .where(
+              and(
+                eq(accessRequests.organizationId, ctx.scope.organizationId),
+                eq(accessRequests.id, receipt.accessRequestId!),
+                eq(accessRequests.requesterActorEntityId, permissionActorEntityId(ctx.scope)),
+              ),
+            ),
+        );
+        if (!request) return yield* failWork(new AccessDeniedError());
+      } else {
+        const requested = mcpTools.request_access.input.parse(input);
+        yield* step(() => ctx.requireAccess(requested.recordId, requested.level));
+      }
+    }
     if (tool === "reply")
       yield* step(() =>
         requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId),

@@ -9,6 +9,7 @@ import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
 import { fileUploads, organizationStorage, storedFiles } from "../core/storage/schema";
+import { accessRequests } from "../features/access-requests/schema";
 import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { createMeetingRepository } from "../features/meetings/repository";
@@ -81,7 +82,14 @@ async function fillRecordDetails(
   const [cell] = await db.execute<{ table: string; row: string; column: string }>(sql`
     SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
-    WHERE r.organization_id = ${org} LIMIT 1`);
+     WHERE r.organization_id = ${org} LIMIT 1`);
+  await db.insert(accessRequests).values({
+    organizationId: org,
+    resourceEntityId: project,
+    requesterActorEntityId: f.bob,
+    level: "view",
+    reason: "Review this project.",
+  });
   const turn = await insertTurn(db, x.agent, dmTurn(x.hostedByA));
   await db
     .update(agentTurns)

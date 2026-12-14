@@ -117,6 +117,8 @@ export function toFeedItem(row: FeedRow) {
     access_granted: "Access granted",
     access_changed: "Access changed",
     access_removed: "Access removed",
+    access_requested: "Access requested",
+    access_denied: "Access denied",
   };
   return {
     ...base,

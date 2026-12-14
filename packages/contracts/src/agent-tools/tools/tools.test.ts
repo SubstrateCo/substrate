@@ -151,6 +151,8 @@ test("every write with a requestId names what a replay or proposal must check", 
     "unsubscribe",
     "reply",
     "upload_file",
+    // Access requests check the request receipt, not readability of the requested record.
+    "request_access",
   ];
   const unchecked = Object.entries(mcpTools)
     .filter(([name, tool]: [string, ToolDefinition]) => {

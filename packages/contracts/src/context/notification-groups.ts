@@ -32,7 +32,7 @@ const kinds = z
   .string()
   .max(120)
   .regex(
-    /^(mention|reply|assignment|message|update|access_granted|access_changed|access_removed)(,(mention|reply|assignment|message|update|access_granted|access_changed|access_removed))*$/,
+    /^(mention|reply|assignment|message|update|access_granted|access_changed|access_removed|access_requested|access_denied)(,(mention|reply|assignment|message|update|access_granted|access_changed|access_removed|access_requested|access_denied))*$/,
   )
   .optional();
 export const notificationGroupsInput = page.extend({

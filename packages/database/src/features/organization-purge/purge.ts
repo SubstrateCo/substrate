@@ -346,6 +346,7 @@ async function purgeMeetings(db: DatabaseExecutor, organizationId: string, limit
  * matches an index: work items are found by agent, the others by organization.
  */
 const leafTables = (organizationId: string): [string, SQL][] => [
+  ["access_requests", sql`organization_id = ${organizationId}`],
   ["notifications", sql`organization_id = ${organizationId}`],
   ["entity_activity", sql`organization_id = ${organizationId}`],
   [

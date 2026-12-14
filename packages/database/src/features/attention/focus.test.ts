@@ -24,6 +24,7 @@ async function shownKeys(userId: string, organizationId: string) {
     ...focus.updates.map((item) => item.groupKey),
     ...focus.work.map((row) => `entity:${row.entityId}`),
     ...focus.routines.map((routine) => `routine:${routine.id}`),
+    ...focus.accessRequests.map((request) => `access:${request.id}`),
     ...focus.invitations.map((row) =>
       row.kind === "sharing" ? `sharing:${row.id}` : `invitation:${row.id}`,
     ),

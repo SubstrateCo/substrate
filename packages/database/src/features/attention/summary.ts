@@ -12,6 +12,7 @@ import {
   type ResolvedWorkspace,
 } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
+import { pendingAccessRequests } from "../access-requests/repository";
 import { heldReplies } from "../agent-work/owner/execution-limits";
 import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
 import { agentRoutines } from "../agent-work/routines/routines.schema";
@@ -48,6 +49,7 @@ export const focusSources = {
   "routine-approval": "agent-work",
   /** An invitation to a workspace: organization hints reach the invited person. */
   "workspace-invitation": "organization",
+  "access-request": "attention",
 } as const satisfies Record<string, RealtimeDomain>;
 export type FocusSource = keyof typeof focusSources;
 
@@ -84,6 +86,7 @@ async function focusKeyRows(db: DatabaseExecutor, userId: string) {
     const identity = { userId, organizationId };
     const keys = [
       directUnreadGroupKeys(context, identity),
+      sql`SELECT 'access:' || id::text AS key FROM (${pendingAccessRequests(context)}) requests`,
       sql`SELECT key FROM ${dueTasks(context, today, { key: key("entity:", tasks.entityId) })} due`,
       sql`SELECT key FROM ${overdueDeals(context, today, { key: key("entity:", crmDeals.entityId) })} overdue`,
     ];

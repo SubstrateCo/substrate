@@ -4,6 +4,7 @@ import type { ProposalAction } from "@substrate/contracts/agent-work";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
+import { accessRequestRepository } from "../access-requests/repository";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { libraryRepository } from "../files/library/library";
@@ -113,6 +114,7 @@ export function serverToolHandlers(
     };
   }
   return {
+    request_access: (input) => accessRequestRepository(ctx).request(input),
     remove_message_attachments: async (value) => {
       const result = await removeMessageAttachments(ctx, identity, value.attachments);
       const ids = [...new Set(value.attachments.map((item) => item.messageId))];

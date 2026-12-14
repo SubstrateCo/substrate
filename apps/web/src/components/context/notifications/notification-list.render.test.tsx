@@ -1,10 +1,12 @@
 import "@/components/test-support";
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
+import type { AccessDecision } from "@substrate/contracts/attention";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ComponentProps, ReactNode } from "react";
 
+import type { FocusAccessRequest } from "./inbox-model";
 import { Button } from "@/components/ui/button";
 import type { GroupRead } from "@/queries/context/notifications/groups";
 import { queryKeys } from "@/queries/keys";
@@ -29,7 +31,8 @@ const work = {
   title: "Private assigned work",
   location: "project",
 };
-const focus = { updates: [notice], work: [work], routines: [], invitations: [] };
+const accessRequests: FocusAccessRequest[] = [];
+const focus = { updates: [notice], work: [work], routines: [], invitations: [], accessRequests };
 let focusResponse = focus;
 const needsYou = { requests: [], turns: [], items: [] };
 const agents: AgentStatusView[] = [];
@@ -61,6 +64,15 @@ const success = mock(
 const readMutation = { mutate, isPending: false };
 const readAllMutation = { mutate: mock(), isPending: false };
 const taskMutation = { mutate: mock(), isPending: false };
+const accessMutation = {
+  mutate: mock(
+    (
+      _input: { accessRequestId: string; decision: AccessDecision },
+      _callbacks?: { onSuccess?: () => void },
+    ) => {},
+  ),
+  isPending: false,
+};
 await mock.module("sonner", () => ({ toast: { success, error: mock() } }));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => scope,
@@ -89,6 +101,9 @@ await mock.module("@/queries/context/notifications/mutations", () => ({
 }));
 await mock.module("@/queries/tasks/mutations", () => ({
   useTaskUpdate: () => taskMutation,
+}));
+await mock.module("@/queries/attention/access-requests", () => ({
+  useAccessRequestDecision: () => accessMutation,
 }));
 const childrenOnly = ({ children }: { children: ReactNode }) => children;
 await mock.module("@/components/layout/page-layout", () => ({
@@ -119,6 +134,7 @@ await mock.module("./inbox-focus", () => ({
   InboxFocus: ({
     messages,
     work,
+    accessRequests = [],
     onSelect,
     onOpenMessage,
     onReadMessage,
@@ -145,10 +161,26 @@ await mock.module("./inbox-focus", () => ({
           Select {item.title}
         </Button>
       ))}
+      {accessRequests.map((request) => (
+        <Button key={request.id} onClick={() => onSelect({ kind: "access", request })}>
+          Select {request.title}
+        </Button>
+      ))}
     </>
   ),
-  FocusDetail: ({ item }: ComponentProps<FocusModule["FocusDetail"]>) =>
-    item.kind === "work" ? <p>Detail: {item.work.title}</p> : null,
+  FocusDetail: ({ item, onAccessDecision }: ComponentProps<FocusModule["FocusDetail"]>) => {
+    if (item.kind === "work") return <p>Detail: {item.work.title}</p>;
+    if (item.kind === "access")
+      return (
+        <>
+          <p>Decision: {item.request.title}</p>
+          <Button onClick={() => onAccessDecision?.(item.request.id, "approve")}>
+            Approve access
+          </Button>
+        </>
+      );
+    return null;
+  },
 }));
 const { NotificationList } = await import("./notification-list");
 
@@ -156,6 +188,7 @@ function setup() {
   focusResponse = focus;
   mutate.mockClear();
   success.mockClear();
+  accessMutation.mutate.mockClear();
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -261,6 +294,36 @@ test("a selected Focus detail disappears when the refreshed access-filtered list
       true,
     );
     expect(view.getByRole("button", { name: "Select Other assigned work" })).toBeTruthy();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
+test("finishing an access decision does not close the next request selected while it was saving", async () => {
+  const { client, view } = setup();
+  const request = (id: string, title: string): FocusAccessRequest => ({
+    id,
+    title,
+    resourceEntityId: id,
+    requesterName: "Jordan Lee",
+    level: "edit",
+    reason: "Prepare the launch.",
+    createdAt: "2026-12-14T09:00:00.000Z",
+  });
+  try {
+    act(() => {
+      focusResponse = {
+        ...focus,
+        accessRequests: [request("first", "First request"), request("next", "Next request")],
+      };
+      client.setQueryData(focusQuery.queryKey, focusResponse);
+    });
+    fireEvent.click(await view.findByRole("button", { name: "Select First request" }));
+    fireEvent.click(view.getByRole("button", { name: "Approve access" }));
+    fireEvent.click(view.getByRole("button", { name: "Select Next request" }));
+    act(() => accessMutation.mutate.mock.calls[0]![1]!.onSuccess?.());
+    expect(view.queryByText("Decision: Next request") !== null).toBe(true);
   } finally {
     view.unmount();
     client.clear();

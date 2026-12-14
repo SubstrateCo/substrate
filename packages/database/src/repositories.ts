@@ -27,6 +27,7 @@ import { ownerSession } from "./core/session/owner";
 import { workspaceContext, type ResolvedWorkspace } from "./core/session/workspace";
 import { createWorkspaceCache } from "./core/session/workspace-cache";
 import { AccessDeniedError } from "./errors";
+import { accessRequestRepository } from "./features/access-requests/repository";
 import { activityPage, listActivity } from "./features/activity/activity";
 import { createDeviceWorkRepository } from "./features/agent-work/device/device-repository";
 import { renewLeases } from "./features/agent-work/host/leases/lease";
@@ -209,6 +210,7 @@ class WorkspaceRepositories extends ActorRepositories {
   readonly sharing;
   readonly feed;
   readonly focus;
+  readonly accessRequests;
   readonly notificationPreferences;
   readonly files;
   readonly agentWork;
@@ -236,6 +238,7 @@ class WorkspaceRepositories extends ActorRepositories {
     this.sharing = createSharingRepository(context.db, identity, resolved);
     this.feed = createFeedRepository(context, identity);
     this.focus = createFocusRepository(context, identity, resolved.admin);
+    this.accessRequests = accessRequestRepository(context);
     this.notificationPreferences = notificationPreferencesRepository(context, identity);
     this.files = createAttachmentRepository(context);
     this.agentWork = createAgentWorkReadRepository(context, identity);
@@ -418,6 +421,7 @@ function standalone(
     sharing: domain("sharing", ["list", "listConversations"]),
     feed: domain("feed", ["list", "groups", "groupEvents", "hasUnread"]),
     focus: domain("focus", ["list"]),
+    accessRequests: domain("accessRequests", ["list"]),
     activity: domain("activity", ["list"]),
     notificationPreferences: domain("notificationPreferences", ["workspace", "conversation"]),
     files: domain("files", ["list", "listTaskSource", "content", "messageContent"]),
