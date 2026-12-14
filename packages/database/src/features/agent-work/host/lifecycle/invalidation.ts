@@ -2,6 +2,7 @@ import { inboxItemMachine } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { inStates } from "../../machine-sql";
+import { hintQueuedSources } from "../../presence/queued-presence";
 import { claimableStatuses } from "../../queue/items";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
@@ -34,7 +35,7 @@ const invalidateUnstartedEffect = Effect.fn("AgentWork.invalidateUnstarted")(fun
   );
   const now = DateTime.toDateUtc(yield* DateTime.now);
   for (const { turn } of claims) yield* requeueTurnEffect(db, turn, now, now);
-  yield* step(() =>
+  const dropped = yield* step(() =>
     db
       .update(agentWorkItems)
       .set({ status: inboxItemMachine.events.drop.to, reason })
@@ -44,7 +45,14 @@ const invalidateUnstartedEffect = Effect.fn("AgentWork.invalidateUnstarted")(fun
           inArray(agentWorkItems.status, claimableStatuses),
           inStates(agentWorkItems.status, inboxItemMachine.from("drop")),
         ),
-      ),
+      )
+      .returning({ sourceRef: agentWorkItems.sourceRef }),
+  );
+  yield* step(() =>
+    hintQueuedSources(
+      db,
+      dropped.map((item) => item.sourceRef),
+    ),
   );
 });
 
