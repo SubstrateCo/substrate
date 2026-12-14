@@ -114,8 +114,45 @@ function GenericValue({ field }: { field: ProposalField }) {
   return field.markdown ? <MessageMarkdown body={field.text} /> : field.text;
 }
 
+function AgentChange({ before, after }: { before?: string; after: string }) {
+  return (
+    <div className="grid gap-1 whitespace-pre-wrap">
+      {before !== undefined && <del className="text-muted-foreground">− {before || "(empty)"}</del>}
+      <ins className="no-underline">+ {after || "(empty)"}</ins>
+    </div>
+  );
+}
+
 export function ProposalPreview({ target }: { target: ProposalTarget }) {
   switch (target.type) {
+    case "agent": {
+      const { review, name, instructions } = target;
+      const before = review.kind === "update" ? review : undefined;
+      return (
+        <PreviewFields>
+          <Field label="Action">{before ? "Update agent" : "Create agent"}</Field>
+          <Field label="Name">
+            {name !== undefined && name !== before?.name ? (
+              <AgentChange before={before?.name} after={name} />
+            ) : (
+              before?.name
+            )}
+          </Field>
+          {instructions !== undefined && instructions !== before?.instructions && (
+            <Field label="Instructions">
+              <AgentChange before={before?.instructions} after={instructions} />
+            </Field>
+          )}
+          {review.kind === "create" && (
+            <>
+              <Field label="Desktop">{review.deviceName}</Field>
+              <Field label="Runtime">{review.harness} · Default model</Field>
+              <Field label="Proactive">Off</Field>
+            </>
+          )}
+        </PreviewFields>
+      );
+    }
     case "remove_message_attachments":
       return (
         <PreviewFields>

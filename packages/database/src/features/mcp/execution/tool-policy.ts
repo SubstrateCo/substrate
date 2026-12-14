@@ -26,6 +26,8 @@ function writeGate(
   if (turn.sessionKind === "memory")
     return "Memory reviews cannot call server tools. Use update_memory only.";
   if (turn.handoff) return handoffIsQuiet;
+  if ((tool === "create_agent" || tool === "update_agent") && turn.kind !== "interactive")
+    return "Create or change agents only in an interactive turn.";
   if (turn.kind !== "unattended") return null;
   const definition: ToolDefinition = mcpTools[tool];
   if (definition.ownWork) return null;

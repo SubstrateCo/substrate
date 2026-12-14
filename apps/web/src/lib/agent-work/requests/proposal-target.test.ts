@@ -89,6 +89,18 @@ const hidden = { access: "hidden" } as const;
 const loading = { access: "loading" } as const;
 const call = (tool: string, input: ProposalAction["input"]): ProposalAction => ({ tool, input });
 
+test("an agent edit previews the exact change without treating its private ID as a record", () => {
+  const action: ProposalAction = {
+    tool: "update_agent",
+    input: { agentId: id(98), instructions: "" },
+    agentReview: { kind: "update", name: "Research", instructions: "Check dates." },
+  };
+  expect(proposalRecordIds(action)).toEqual([]);
+  const target = proposalTarget(action, lookups);
+  expect(proposalTargetHidden(target)).toBe(false);
+  expect(target).toMatchObject({ type: "agent", review: action.agentReview, instructions: "" });
+});
+
 test("attachment removal previews keep exact selections and block approval for hidden messages", () => {
   const attachments = [
     { messageId: ids.question, attachmentId: id(70), filename: "draft.mp4" },

@@ -28,6 +28,14 @@ import { agentRefreshHints } from "../realtime/routing";
 import { and, desc, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
+export function agentSaveError(error: Error): never {
+  mapPostgresError(error, {
+    uniqueConstraint: {
+      user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
+    },
+  });
+}
+
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
     id: row.id,
@@ -227,7 +235,10 @@ export function createAgentRepository(
         })),
       };
     },
-    async saveAgent(input: SaveAgentValues): Promise<AgentConfiguration> {
+    async saveAgent(
+      input: SaveAgentValues,
+      creation?: { proactiveEnabled: boolean },
+    ): Promise<AgentConfiguration> {
       const { id } = input;
       if (id && input.homeDeviceId)
         throw new ValidationError("Change the desktop in Running settings.");
@@ -274,14 +285,14 @@ export function createAgentRepository(
             enabledChanged = previousEnabled !== current.enabled;
             row = current;
           }
-        } else [row] = await createAgent(values, input.homeDeviceId);
+        } else
+          [row] = await createAgent(
+            { ...values, proactiveEnabled: creation?.proactiveEnabled },
+            input.homeDeviceId,
+          );
       } catch (error) {
         if (!(error instanceof Error)) throw error;
-        mapPostgresError(error, {
-          uniqueConstraint: {
-            user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
-          },
-        });
+        agentSaveError(error);
       }
       if (!row) throw new AccessDeniedError();
       const analytics = {

@@ -663,7 +663,13 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     ctx,
     identity,
     agent,
-    { kind: "proposal", id: proposal.id, turnId: proposal.turnId, userAgentId: source.userAgentId },
+    {
+      kind: "proposal",
+      id: proposal.id,
+      turnId: proposal.turnId,
+      userAgentId: source.userAgentId,
+      agentReview: action.agentReview,
+    },
     { bytes: noFileContent, preview: noFileContent },
   );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.
