@@ -23,6 +23,7 @@ import { endMovedLeasesEffect } from "../agent-work/host/leases/lease";
 import { refreshLimitWarnings } from "../agent-work/owner/execution-limits";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { failWork, runWorkflow, step } from "../agent-work/workflow";
+import { endAgentParticipations } from "../messaging/conversations/agent-memberships";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
 import { and, desc, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
@@ -357,6 +358,7 @@ export function createAgentRepository(
         });
         await endDeletedAgentWork(tx, id);
         await deleteAgentDirectMessages(tx, userId, id);
+        await endAgentParticipations(tx, id);
         await changed(tx);
         return null;
       });

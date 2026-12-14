@@ -8,7 +8,12 @@ import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { createRepositories } from "../../repositories";
-import { messagingConversations, messagingMessages, member } from "../../schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+  member,
+} from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
@@ -309,7 +314,12 @@ test("deleting an agent removes its DMs but keeps shared conversations", async (
   const channel = await alice.createConversation({
     kind: "channel",
     name: "Shared",
-    agentIds: [agent.agentId],
+    agentIds: [agent.agentId, sibling.agentId],
+  });
+  const group = await alice.createConversation({
+    kind: "group",
+    name: "Shared group",
+    agentIds: [agent.agentId, sibling.agentId],
   });
   await alice.sendMessage(dm.id, "Private history");
   await alice.sendMessage(channel.id, "Shared history");
@@ -330,6 +340,27 @@ test("deleting an agent removes its DMs but keeps shared conversations", async (
   expect((await alice.listMessages(channel.id)).map(({ body }) => body)).toEqual([
     "Shared history",
   ]);
+  for (const conversation of [channel, group]) {
+    expect((await alice.listMembers(conversation.id)).map(({ actorId }) => actorId)).not.toContain(
+      agent.actorId,
+    );
+    const ended = await f.db
+      .select()
+      .from(messagingParticipants)
+      .where(eq(messagingParticipants.actorEntityId, agent.actorId));
+    expect(ended.find((row) => row.conversationId === conversation.id)).toMatchObject({
+      leftAt: expect.any(Date),
+      consentedAt: null,
+    });
+    expect(hints).toContainEqual({
+      audience: realtimeKeys.conversation(conversation.id),
+      domain: "messaging",
+      scope: "members",
+    });
+  }
+  expect((await alice.listMembers(channel.id)).map(({ actorId }) => actorId)).toContain(
+    sibling.actorId,
+  );
   expect(hints).toEqual(
     expect.arrayContaining([
       {
@@ -351,6 +382,11 @@ test("agent deletion and DM cleanup roll back together", async () => {
   const agent = await ownedAgent(f);
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });
+  const channel = await alice.createConversation({
+    kind: "channel",
+    name: "Keep membership",
+    agentIds: [agent.agentId],
+  });
   await alice.sendMessage(dm.id, "Keep this");
   const failure = new Error("Abort deletion");
   expect(
@@ -363,6 +399,9 @@ test("agent deletion and DM cleanup roll back together", async () => {
   ).toBe(failure);
   expect((await agents().list()).agents.map(({ id }) => id)).toContain(agent.agentId);
   expect((await alice.listMessages(dm.id)).map(({ body }) => body)).toEqual(["Keep this"]);
+  expect((await alice.listMembers(channel.id)).map(({ actorId }) => actorId)).toContain(
+    agent.actorId,
+  );
 });
 
 test("a save refreshes names across the workspace only when the name or enabled state changes", async () => {
