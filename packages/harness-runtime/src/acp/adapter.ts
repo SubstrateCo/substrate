@@ -272,6 +272,7 @@ class AcpAdapter {
         resumeId: options.resumeId,
         replayFrom: options.replayFrom,
         model: context.model,
+        title: context.sessionTitle,
       });
       // A missing quota source must not fail session setup.
       yield* this.client.quotaStatus().pipe(

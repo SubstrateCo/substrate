@@ -218,6 +218,104 @@ const open = {
   mcpServers: [],
 };
 
+test("each harness uses the named folder for sessions and local skills, across host restarts", async () => {
+  for (const harness of ["opencode", "codex", "claude"] as const) {
+    const id = `${harness}-agent`;
+    const configured = agent({
+      id,
+      harness,
+      directoryName: `Acme--${harness} helper`,
+      sessionTitle: `Acme · ${harness} helper`,
+    });
+    const directory = join(
+      await realpath(root),
+      "orgs",
+      "org-a",
+      "_agents",
+      `acme--${harness}-helper`,
+    );
+    const f = await host();
+    try {
+      await f.host.configure({ organizationId: "org-a", agents: [configured] });
+      await f.host.saveSkill({
+        organizationId: "org-a",
+        agentId: id,
+        harness,
+        skill: { id: "notes", name: "notes", description: "Local notes", content: "Keep these" },
+      });
+      await f.host.execute({ ...open, agentId: id });
+      expect(f.native.state.context).toMatchObject({
+        directory,
+        sessionTitle: `Acme · ${harness} helper`,
+      });
+      await f.host.execute({ ...open, agentId: id, sessionId: "keeper", folder: { keeper: true } });
+      expect(f.native.state.context?.directory).toBe(
+        join(await realpath(root), "orgs", "org-a", "_memory", id),
+      );
+      expect(f.native.state.context?.sessionTitle).toBeUndefined();
+    } finally {
+      await f.host.dispose();
+    }
+    const restarted = await host();
+    try {
+      await restarted.host.configure({
+        organizationId: "org-a",
+        agents: [{ ...configured, directoryName: "Renamed--Helper" }],
+      });
+      const skills = await restarted.host.scanConfiguration({
+        organizationId: "org-a",
+        agentId: id,
+        harness,
+      });
+      expect(skills.skills.map((skill) => skill.id)).toContain("notes");
+      await restarted.host.execute({ ...open, agentId: id, nativeSessionId: "native-new" });
+      expect(restarted.native.state.context?.directory).toBe(directory);
+      expect(restarted.native.state.resumes).toEqual(["native-new"]);
+    } finally {
+      await restarted.host.dispose();
+    }
+  }
+});
+
+test("legacy folders do not receive native titles when new labels are configured", async () => {
+  const f = await host();
+  try {
+    await f.host.configure({
+      organizationId: "org-a",
+      agents: [agent({ directoryName: "Acme--Research", sessionTitle: "Acme · Research" })],
+    });
+    await f.host.execute(open);
+    expect(f.native.state.context?.directory).toBe(
+      join(await realpath(root), "orgs", "org-a", agentId),
+    );
+    expect(f.native.state.context?.sessionTitle).toBeUndefined();
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a named agent in a user workspace leaves its project files untouched", async () => {
+  const project = await mkdtemp(join(tmpdir(), "opencode", "named-workspace-"));
+  const f = await host();
+  try {
+    const id = "named-agent";
+    await f.host.configure({
+      organizationId: "org-a",
+      agents: [agent({ id, directoryName: "Acme--Research", sessionTitle: "Acme · Research" })],
+    });
+    await f.host.execute({ ...open, agentId: id, workspace: project });
+    expect(f.native.state.context).toMatchObject({
+      directory: await realpath(project),
+      managedDirectory: join(await realpath(root), "orgs", "org-a", "_agents", "acme--research"),
+      sessionTitle: "Acme · Research",
+    });
+    expect(await readdir(project)).toEqual([]);
+  } finally {
+    await f.host.dispose();
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("old prefix files go at start and when their last session closes", async () => {
   const folder = join(root, "orgs", "org-a", agentId);
   const prefixes = join(folder, ".substrate", "prefixes");

@@ -421,6 +421,10 @@ export function fakeAgentAppV2(
       log("session/options", params);
       return { configOptions, availableCommands: availableCommands() };
     })
+    .onRequest("session/set_title", ({ params }) => {
+      log("session/set_title", params);
+      return { title: params.title };
+    })
     .onRequest("session/close", async ({ params }) => {
       log("session/close", params);
       dropHeld();

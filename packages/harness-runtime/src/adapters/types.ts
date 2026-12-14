@@ -47,6 +47,7 @@ export interface AdapterContext {
   /** Explicit history resynchronization for a resumed session. */
   replayFrom?: "start";
   model?: HarnessAgent["model"];
+  sessionTitle?: string;
   directory: string;
   /**
    * The session's own folder, with its instructions file and skills, when the session works in

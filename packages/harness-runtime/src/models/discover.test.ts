@@ -40,6 +40,7 @@ function agents(probe: () => Promise<AcpConfigOption[]>, status?: () => Promise<
       delete: false,
       sessionOptions: false,
       sessionStatus: false,
+      sessionTitle: false,
       additionalDirectories: false,
       systemPrompt: { append: false, override: false },
       mcp: { http: false, sse: false, stdio: false, acp: false },

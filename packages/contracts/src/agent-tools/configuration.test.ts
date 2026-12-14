@@ -13,6 +13,19 @@ const definition: RuntimeAgentDefinition = {
   substrateGuide: true,
 };
 
+test("native labels use the agent's workspace name without changing its identity", () => {
+  const [agent] = harnessConfiguration({
+    organizationId: "org-a",
+    organizationName: "Acme",
+    agents: [{ ...definition, name: "Research Assistant" }],
+  }).agents;
+  expect(agent).toMatchObject({
+    id: "agent-a",
+    directoryName: "Acme--Research Assistant",
+    sessionTitle: "Acme · Research Assistant",
+  });
+});
+
 function runtimeAgent(
   overrides: Partial<RuntimeAgentDefinition> = {},
   enabledApps: AppId[] = ["tasks"],

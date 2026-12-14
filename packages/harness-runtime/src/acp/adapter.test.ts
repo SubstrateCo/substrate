@@ -21,6 +21,54 @@ const lease: McpLease = {
 
 const httpMcp = { mcpCapabilities: { http: true } };
 
+test("ACP titles are set only for new sessions on peers that advertise title support", async () => {
+  for (const version of [1, 2] as const) {
+    for (const supported of [true, false]) {
+      for (const resumeId of [undefined, "native-1"]) {
+        const f = await open(
+          {
+            protocolVersions: [version],
+            agentCapabilities: {
+              sessionCapabilities: { resume: {}, title: supported ? {} : undefined },
+            },
+            v2: { capabilities: { session: supported ? { title: {} } : {} } },
+          },
+          { resumeId },
+          { sessionTitle: "Acme · Research Assistant" },
+        );
+        try {
+          expect(f.calls("session/set_title")).toEqual(
+            supported && !resumeId
+              ? [{ sessionId: f.adapter.nativeSessionId, title: "Acme · Research Assistant" }]
+              : [],
+          );
+        } finally {
+          await f.adapter.disconnect();
+        }
+      }
+    }
+  }
+});
+
+test("a rejected cosmetic title does not prevent a native session from opening", async () => {
+  const f = await open(
+    { agentCapabilities: { sessionCapabilities: { title: {} } }, rejectTitle: true },
+    {},
+    { sessionTitle: "Acme · Research Assistant" },
+  );
+  try {
+    expect(f.adapter.nativeSessionId).toBeTruthy();
+    expect(f.calls("session/set_title")).toHaveLength(1);
+    const result = await f.adapter.turn(
+      { inputIds: ["hello"], text: "Hello" },
+      { mode: "interactive" },
+    );
+    expect(result.status).toBe("completed");
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
 test("session setup passes the lease, user MCP servers and the system prompt on every setup", async () => {
   const f = await open(
     {

@@ -443,6 +443,10 @@ function connectionV2(
         sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session closed."));
         await agent.request("session/close", { sessionId }, bounded(signal));
       }),
+    setSessionTitle: (sessionId, title, signal) =>
+      call(async () => {
+        await agent.request("session/set_title", { sessionId, title }, bounded(signal));
+      }),
     deleteSession: (sessionId, signal) =>
       call(async () => {
         sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session was deleted."));

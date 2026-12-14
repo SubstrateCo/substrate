@@ -7,7 +7,13 @@ import {
 
 import { HarnessError } from "../errors.ts";
 import { nativeCall } from "../native.ts";
-import { resolveOrganizationDirectory, readOptional, safeId, managedPath } from "../paths.ts";
+import {
+  resolveAgentDirectory,
+  resolveOrganizationDirectory,
+  readOptional,
+  safeId,
+  managedPath,
+} from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
 import { Effect } from "effect";
@@ -100,7 +106,12 @@ export const materialize = Effect.fnUntraced(function* (
       );
     ids.add(agent.id);
     if (agent.enabled) {
-      const folder = yield* managedPath(directory, safeId(agent.id), true);
+      const folder = yield* resolveAgentDirectory(
+        accountDirectory,
+        config.organizationId,
+        agent.id,
+        agent.directoryName,
+      );
       yield* prepareAgentFiles(folder, agent);
     }
   }

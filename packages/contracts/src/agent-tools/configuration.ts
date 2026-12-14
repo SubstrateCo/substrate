@@ -31,10 +31,11 @@ function harnessAgent(
   organizationId: string,
   agent: RuntimeAgentDefinition,
   enabledApps: readonly AppId[],
+  organizationName?: string,
 ): HarnessAgent {
   const apps = agentApps(enabledApps, agent);
   const installed = enabledStartupSkills(apps);
-  return {
+  const configured: HarnessAgent = {
     id: agent.id,
     harness: agent.harness,
     model: agent.model,
@@ -61,18 +62,24 @@ function harnessAgent(
       keeper: leaseTools("keeper", apps),
     },
   };
+  if (organizationName) {
+    configured.directoryName = `${organizationName.slice(0, 40)}--${agent.name.slice(0, 40)}`;
+    configured.sessionTitle = `${organizationName} · ${agent.name}`.slice(0, 256);
+  }
+  return configured;
 }
 
 /** The runtime configuration of an organization's agents. */
 export function harnessConfiguration(input: {
   organizationId: string;
+  organizationName?: string;
   agents: readonly RuntimeAgentDefinition[];
   enabledApps?: readonly AppId[];
 }): HarnessConfiguration {
   return {
     organizationId: input.organizationId,
     agents: input.agents.map((agent) =>
-      harnessAgent(input.organizationId, agent, input.enabledApps ?? []),
+      harnessAgent(input.organizationId, agent, input.enabledApps ?? [], input.organizationName),
     ),
   };
 }
