@@ -1,6 +1,6 @@
 {
   "name": "@substrate/desktop",
-  "version": "0.1.74",
+  "version": "0.1.75",
   "private": true,
   "description": "The connected Substrate desktop workspace",
   "author": "Substrate",
