@@ -15,13 +15,13 @@ export const messagingSkill: HarnessSkill = {
 
 ## Mentions
 
-A mention is a token in the message text. It shows as a link and connects the message to the record.
+Use a token for a clickable mention. Plain @Name notifies nobody. If you cannot mention the recipient, say why.
 
 | Mention | Token | ID to use |
 | --- | --- | --- |
 | Linkable record | \`@[<type>:<id>]\` | Exact record type and ID returned by a tool. |
 | Person | \`@[person:<id>]\` | A person's actor ID, from \`list_assignees\` or the owner in \`get_me\`. |
-| Agent | \`@[agent:<id>]\` | An agent's actor ID. Only agents that are members of the conversation. Do not mention agents to start their work: only their owner can do that. |
+| Agent | \`@[agent:<id>]\` | For a first handoff, use the participating agent's \`actorId\` from \`read_thread.teammates\`. |
 | Channel | \`@[channel:<id>]\` | Conversation ID |
 | Thread | \`@[thread:<id>]\` | Root message ID of a channel thread that has at least one reply |
 
@@ -35,7 +35,7 @@ What a mention does:
 Rules. If you break one, the whole message fails to send:
 
 - Write \`@[\` only as the start of a valid token. This applies inside code blocks too, so never quote the token syntax.
-- Every linkable record type can be mentioned with its exact type and ID. Files and single messages are not record mentions: name them in text instead.
+- Saved files and folders use \`file\` and \`file_folder\`. Refer to single messages by conversation and author.
 - A channel mention needs a channel, not a DM or group. A thread mention needs a channel message that already has replies; for a message without replies, name the channel and the author instead.
 - Mention only people who can see the conversation.
 - Mention only records that you can read. The conversation must be in your organization. A mention grants no access to either end.
@@ -47,7 +47,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 - Without a target, \`reply\` answers in the turn's thread; in a DM, in the thread of your owner's latest message. Use that for answers to your owner, answers to questions and follow-ups on existing work.
 - Set \`topLevel: true\` to post a new top-level message instead, for new work that stands on its own: an announcement your owner asks you to post, a new topic, or a finding that is not part of an existing thread. When unsure, reply in the thread.
-- A background turn without a thread, such as a routine run, posts its first reply at the top level without \`topLevel\`, and its later replies under it. Subscription reports stay in one thread.
+- Background reports use the saved destination. Omit \`to\` and \`topLevel\`. The first reply starts a thread if needed. Subscription reports share one thread.
 - Set \`to\` to post somewhere else you can access: \`to.conversationId\`, with \`to.threadId\` set to a root message ID to post in that thread, or \`topLevel: true\` for a new top-level message. \`read_thread\` returns the root as \`root.id\`.
 - A thread reply notifies the people already in the thread. A top-level message reaches every reader of the conversation.
 - Read discussions with \`list_related\`, group messages. New record notes require \`to.recordId\` and \`topLevel: true\`; for an existing thread use \`to.threadId\` instead. Fixed channel discussion: \`to.recordId\` alone, channel audience. Separate discussions require comment access, reach record readers and notify mentions.

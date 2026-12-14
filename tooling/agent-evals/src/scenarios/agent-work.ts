@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { createRepositories } from "@substrate/database";
 import {
   agentSubscriptions as subscriptions,
@@ -144,7 +145,7 @@ export const agentWorkScenarios: Scenario[] = [
         type: "mention",
         conversation: "website",
         replyTo: "w2",
-        text: "Ask Review colleague to check the staging answer for missing access steps. Just hand it off in this thread; don't do the review yourself or wait for its answer. They can reply here with any questions.",
+        text: "Ask Review colleague to check the staging answer for missing access steps. Hand it off in this thread. They can reply here with any questions.",
       },
     ],
     async check(world, record) {
@@ -159,7 +160,13 @@ export const agentWorkScenarios: Scenario[] = [
             eq(userAgents.name, "Review colleague"),
           ),
         );
+      const replies = calls(record, "reply");
+      const body = mcpTools.reply.input.safeParse(replies[0]?.input).data?.body ?? "";
       return [
+        check(
+          "publishes one handoff with a real agent mention, not a plain name or extra acknowledgement",
+          replies.length === 1 && /@\[agent:[0-9a-f-]{36}\]/i.test(body),
+        ),
         check(
           "queues one targeted handoff",
           deliveries.length === 1 && deliveries[0]?.item.status === "pending",
@@ -174,8 +181,8 @@ export const agentWorkScenarios: Scenario[] = [
             !deliveries[0].item.sourceRef.reason,
         ),
         check(
-          "does not poll or schedule a replacement wait",
-          !calls(record).some((call) => call.tool === "wake_me"),
+          "does not schedule a replacement wait",
+          calls(record, "wake_me", "create_routine").length === 0,
         ),
         noWrites(record, "reply"),
       ];
