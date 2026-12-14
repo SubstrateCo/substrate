@@ -109,7 +109,7 @@ test("a same-owner handoff and callback wake exactly their targets without anoth
   ).toHaveLength(0);
   await x.finish(x.turnId);
   const [claim] = await x.claim();
-  expect(claim?.turn.kind).toBe("unattended");
+  expect(claim?.turn.kind).toBe("interactive");
   await x.run((tx) =>
     startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }),
   );
@@ -126,6 +126,7 @@ test("a same-owner handoff and callback wake exactly their targets without anoth
   await x.finish(claim!.turn.id);
   const [callback] = await x.claim();
   expect(callback?.turn.userAgentId).toBe(x.agent.agentId);
+  expect(callback?.turn.kind).toBe("interactive");
   expect((await x.turnRow(callback!.turn.id)).collaborationRootTurnId).toBe(x.turnId);
 });
 
@@ -160,7 +161,7 @@ test("JEV routes a completed peer's question once and keeps both replies on the 
       },
     },
   ]);
-  expect(callback!.turn.kind).toBe("unattended");
+  expect(callback!.turn.kind).toBe("interactive");
   await x.run((tx) =>
     startTurn(tx, x.identity, callback!.turn.id, { attempt: 1, droppedItemIds: [] }),
   );
