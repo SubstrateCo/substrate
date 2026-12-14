@@ -306,25 +306,6 @@ export function SubscriptionEditor({
           />
         </Field>
       )}
-      <Field orientation="horizontal" className="items-center">
-        <FieldContent>
-          <FieldLabel htmlFor={fieldId("include-agents")}>
-            {draft.scope === "conversation"
-              ? "Also hear messages from other agents"
-              : "Also hear changes made by other agents"}
-          </FieldLabel>
-          <FieldDescription>
-            Only standing instructions can run on another agent’s updates. {agentName} never hears
-            its own changes.
-          </FieldDescription>
-        </FieldContent>
-        <Switch
-          id={fieldId("include-agents")}
-          checked={draft.includeAgents}
-          disabled={!draft.standing}
-          onCheckedChange={(includeAgents) => form.setFieldValue("includeAgents", includeAgents)}
-        />
-      </Field>
     </FormDialog>
   );
 }

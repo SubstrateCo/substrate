@@ -124,7 +124,6 @@ export async function subscriptionViews(
       changedFields: row.changedFields,
       taskStatus: row.taskStatus,
       stopOnCompletion: row.stopOnCompletion,
-      includeAgents: row.includeAgents,
       status: row.status,
       pauseReason: row.pauseReason,
       createdBy: row.createdBy,
@@ -204,7 +203,6 @@ export async function ownerCreateSubscription(
       groups: input.events,
       changedFields: input.changedFields,
       taskStatus: input.taskStatus,
-      includeAgents: input.includeAgents,
       instructions: input.instructions,
       standing: input.standing,
       allowReport: input.allowReport,
@@ -214,7 +212,7 @@ export async function ownerCreateSubscription(
   return (await subscriptionViews(ctx, [subscription]))[0]!;
 }
 
-/** The owner changes any field, including other agents' changes. */
+/** The owner changes any field. */
 export async function ownerUpdateSubscription(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -233,7 +231,6 @@ export async function ownerUpdateSubscription(
       standing: changes.standing,
       allowReport: changes.allowReport,
       paused: changes.paused,
-      includeAgents: changes.includeAgents,
       threadId: changes.threadId,
     } satisfies SubscriptionChanges,
     "owner",

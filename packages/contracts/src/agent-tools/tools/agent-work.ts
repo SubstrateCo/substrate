@@ -98,11 +98,6 @@ const subscription = z.object({
       "The kinds of record events that this subscription's filter leaves out, in words. Compare them with the instructions: when the instructions need one of them, add its kind to events with update_subscription. Empty for a conversation scope, which has no kinds.",
     ),
   changedFields: z.array(z.enum(activityFields)),
-  includeAgents: z
-    .boolean()
-    .describe(
-      "Whether changes and messages made by other agents reach you. Only your owner sets it.",
-    ),
   paused: z.boolean(),
   pauseReason: z
     .enum(subscriptionPauseReasons)

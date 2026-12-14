@@ -163,11 +163,11 @@ test("subscriptions are listed, created, changed, reviewed and deleted for the c
   expect(await created.json()).toEqual({ success: true, data: { id } });
   expect(createSubscription).toHaveBeenCalledWith({ userAgentId, ...fields });
   const patch = await routed.request(`/subscriptions/${id}`, {
-    ...post({ organizationId: "org", changes: { includeAgents: true, paused: true } }),
+    ...post({ organizationId: "org", changes: { paused: true } }),
     method: "PATCH",
   });
   expect(patch.status).toBe(200);
-  expect(updateSubscription).toHaveBeenCalledWith(id, { includeAgents: true, paused: true });
+  expect(updateSubscription).toHaveBeenCalledWith(id, { paused: true });
   const review = await routed.request(
     "/subscriptions/review",
     post({ organizationId: "org", userAgentId }),

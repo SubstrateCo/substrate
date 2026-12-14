@@ -92,7 +92,6 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
       view.groups.includes(group) ? [] : [`${group}: ${eventGroupMeanings[group]}`],
     ),
     changedFields: view.changedFields,
-    includeAgents: view.includeAgents,
     paused: view.status === "paused",
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,

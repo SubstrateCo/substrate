@@ -533,6 +533,13 @@
       "when": 1797277814709,
       "tag": "0075_nostalgic_meteorite",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797281081600,
+      "tag": "0076_large_warstar",
+      "breakpoints": true
     }
   ]
 }

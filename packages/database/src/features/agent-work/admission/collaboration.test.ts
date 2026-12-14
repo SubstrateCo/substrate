@@ -219,19 +219,23 @@ test("JEV cannot wake a removed teammate or a foreign agent, or route back to th
   expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
 });
 
-test("JEV keeps a peer acknowledgment quiet and holds the last callback until Continue", async () => {
+test("a peer acknowledgment is subscription data, and the last callback waits for Continue", async () => {
   const x = await exchange();
-  await x.send(x.peer.actorId, x.peerId, "Thanks!");
+  const thanks = await x.send(x.peer.actorId, x.peerId, "Thanks!");
   const quiet = await claimThreadReply(f.db);
   await quiet!.complete("none");
-  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(1);
+  expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
+  expect((await x.items()).filter((item) => item.source === "subscription_event")).toMatchObject([
+    { sourceRef: { messageIds: [thanks.id] } },
+  ]);
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(2);
   await f.db.update(agentTurns).set({ collaborationSteps: 10 }).where(eq(agentTurns.id, x.turnId));
   await x.send(x.peer.actorId, x.peerId, "Here are my findings.");
   await x.finish(x.peerId);
   await (await claimThreadReply(f.db))!.complete(0);
   expect(await x.claim()).toHaveLength(0);
   expect((await queryNeedsYou(f.db, x.owner)).collaborations).toMatchObject([
-    { id: x.turnId, pending: 1 },
+    { id: x.turnId, pending: 2 },
   ]);
   await x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "continue"));
   expect((await x.claim())[0]?.turn.userAgentId).toBe(x.agent.agentId);
@@ -433,19 +437,29 @@ test("a queued peer follow cannot start after proactive assistance is revoked", 
   expect(await x.claim({}, undefined, x.device)).toEqual([]);
 });
 
-test("a peer follow requires a live explicit mention and proactive permission", async () => {
+test("a peer mention needs proactive permission, while its subscription still hears agent posts", async () => {
   const x = await followedPeer();
   await x.send(x.agent.actorId, undefined, `@[agent:${x.chief.actorId}] Missing turn`);
-  await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.chief.actorId}] Quoted`);
-  await x.send(x.agent.actorId, x.turnId, "Chief, review this");
+  const quoted = await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.chief.actorId}] Quoted`);
+  const plain = await x.send(x.agent.actorId, x.turnId, "Chief, review this");
   await f.db
     .update(userAgents)
     .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.chief.agentId));
-  await x.ask();
-  expect(
-    await f.db.select().from(agentWorkItems).where(eq(agentWorkItems.userAgentId, x.chief.agentId)),
-  ).toEqual([]);
+  const mention = await x.ask();
+  const observed = await f.db
+    .select()
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.userAgentId, x.chief.agentId),
+        eq(agentWorkItems.source, "subscription_event"),
+      ),
+    );
+  expect(observed).toMatchObject([
+    { sourceRef: { messageIds: [quoted.id, plain.id, mention.id] } },
+  ]);
+  expect(await x.claim({}, undefined, x.device)).toEqual([]);
 });
 
 test("missing provenance, foreign owners and quoted mentions cannot delegate work", async () => {

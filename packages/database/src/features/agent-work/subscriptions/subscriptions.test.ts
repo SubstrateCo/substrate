@@ -1,4 +1,4 @@
-import { subscriptionLimits, type AgentWorkCaller } from "@substrate/contracts/agent-work";
+import { subscriptionLimits } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentSubscriptions, messagingConversations } from "../../../schema";
@@ -14,10 +14,8 @@ import {
   conversationFilterRefused,
   conversationKindRefused,
   createSubscription,
-  includeAgentsRefused,
   updateSubscription,
   type NewSubscription,
-  type SubscriptionRow,
 } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -85,11 +83,9 @@ async function refused(work: Promise<unknown>, message: string) {
   expect(error.message).toBe(message);
 }
 
-test("an agent subscribes at once, but only its owner includes agents", async () => {
+test("an agent subscribes at once", async () => {
   const x = await subscriptionFixture(f);
   const record = { scope: "record" as const, recordId: x.task.entityId, instructions: "Watch." };
-  await refused(x.subscribe({ ...record, includeAgents: true }, "agent"), includeAgentsRefused);
-
   const created = await x.subscribe(record, "agent");
   expect(created).toMatchObject({
     status: "active",
@@ -97,17 +93,6 @@ test("an agent subscribes at once, but only its owner includes agents", async ()
     groups: ["lifecycle", "responsibility", "progress", "content", "related", "comments"],
     destinationConversationId: x.dm.id,
   });
-  const update = (
-    row: SubscriptionRow,
-    changes: Parameters<typeof updateSubscription>[2],
-    caller: AgentWorkCaller,
-  ) => x.run((tx) => updateSubscription(tx, row, changes, caller));
-  await refused(update(created, { includeAgents: true }, "agent"), includeAgentsRefused);
-
-  const included = await update(created, { includeAgents: true }, "owner");
-  expect(included).toMatchObject({ includeAgents: true });
-  const excluded = await update(included, { includeAgents: false }, "agent");
-  expect(excluded).toMatchObject({ includeAgents: false });
 });
 
 test("instructions longer than the limit are refused on subscribe and on update", async () => {

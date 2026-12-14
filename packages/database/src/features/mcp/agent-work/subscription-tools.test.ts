@@ -120,7 +120,6 @@ test("an agent subscribes at once, and a repeat returns the same subscription", 
     events: ["progress", "comments"],
     paused: false,
     createdBy: "agent",
-    includeAgents: false,
   });
   // A retry of the same call replays it; a new call for the same target finds it.
   expect(await x.call("subscribe", input, x.main)).toEqual(created);
@@ -159,13 +158,12 @@ test("an agent subscribes to a channel, and its result names the channel without
     conversation: { conversationId: channel.id, kind: "channel", name: "sales" },
     events: [],
     notDelivered: [],
-    includeAgents: false,
   });
   const again = await x.subscribe({ scope: "conversation", conversationId: channel.id });
   expect(again).toMatchObject({ created: false, subscriptionId: created.subscriptionId });
 });
 
-test("an agent cannot watch a direct conversation or include other agents' messages", async () => {
+test("an agent cannot watch a direct conversation", async () => {
   const x = await subscriber();
   const dm = await f
     .messaging("alice")
@@ -173,10 +171,6 @@ test("an agent cannot watch a direct conversation or include other agents' messa
   expect(
     await rejection(x.subscribe({ scope: "conversation", conversationId: dm.id })),
   ).toBeInstanceOf(ValidationError);
-  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "sales" });
-  await rejection(
-    x.subscribe({ scope: "conversation", conversationId: channel.id, includeAgents: true }),
-  );
   expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
 });
 

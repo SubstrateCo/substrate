@@ -50,8 +50,6 @@ export const agentSubscriptions = pgTable(
     changedFields: jsonb("changed_fields").$type<ActivityField[]>().notNull().default([]),
     taskStatus: text("task_status").$type<TaskStatus>(),
     stopOnCompletion: boolean("stop_on_completion").notNull().default(false),
-    /** Events made by other agents match only when the owner allowed it. */
-    includeAgents: boolean("include_agents").notNull().default(false),
     standing: boolean("standing").notNull().default(false),
     allowReport: boolean("allow_report").notNull().default(false),
     revision: integer("revision").notNull().default(1),

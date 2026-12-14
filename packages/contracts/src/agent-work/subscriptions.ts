@@ -148,7 +148,6 @@ export const subscriptionFields = {
   groups,
   changedFields,
   entityTypes: recordTypes,
-  includeAgents: z.boolean(),
   instructions,
 };
 
@@ -191,7 +190,6 @@ export interface SubscriptionView {
   changedFields: ActivityField[];
   taskStatus?: TaskStatus | null;
   stopOnCompletion?: boolean;
-  includeAgents: boolean;
   standing?: boolean;
   allowReport?: boolean;
   status: SubscriptionStatus;
@@ -303,7 +301,6 @@ export const ownerCreateSubscriptionInput = z
     events: groups.optional(),
     changedFields: changedFields.optional(),
     taskStatus: z.enum(taskStatusValues).optional(),
-    includeAgents: z.boolean().optional(),
     standing: z.boolean().optional(),
     allowReport: z.boolean().optional(),
     instructions,
@@ -319,7 +316,6 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
       taskStatus: z.enum(taskStatusValues).nullable(),
       instructions,
       paused: z.boolean(),
-      includeAgents: z.boolean(),
       standing: z.boolean(),
       allowReport: z.boolean(),
       threadId: id.nullable(),

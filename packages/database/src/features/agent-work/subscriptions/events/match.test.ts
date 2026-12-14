@@ -41,10 +41,10 @@ async function shareWithBob(x: Awaited<ReturnType<typeof subscriptionFixture>>) 
   });
 }
 
-test("a peer opt-in alone cannot turn an observation into an assignment", async () => {
+test("self changes and unanchored peer changes do not start work", async () => {
   const x = await subscriptionFixture(f);
   await shareWithBob(x);
-  const subscription = await x.subscribe({
+  await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
     instructions: "Watch the launch task.",
@@ -53,23 +53,17 @@ test("a peer opt-in alone cannot turn an observation into an assignment", async 
   const other = await ownedAgent(f, "bob", "Other");
   await f.forActor(other.actorId).tasks.update(x.task.entityId, { title: "By another agent" });
   expect(await x.items()).toEqual([]);
-
-  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
-  await f.forActor(other.actorId).tasks.update(x.task.entityId, { title: "Again" });
-  expect(await x.items()).toEqual([]);
 });
 
-test("an agent-to-agent chain stops past three hops, and a person's event starts at none", async () => {
+test("an ordinary watch hears agents within the hop limit, and a person's event starts at none", async () => {
   const x = await subscriptionFixture(f);
   const subscription = await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
-    standing: true,
     groups: ["content"],
     changedFields: ["title"],
     instructions: "Watch the launch task.",
   });
-  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
   const writer = await x.sibling("Writer");
   const watched = await x.subscribe(
     { scope: "record", recordId: x.project.entityId, instructions: "Watch the project." },
@@ -154,7 +148,6 @@ test("a peer response cannot echo back on the same task but can satisfy a separa
       groups: ["content"],
       changedFields: ["title"],
       standing: true,
-      includeAgents: true,
       instructions: "Record the new title.",
     });
   const events = await x.run((db) =>
@@ -472,7 +465,6 @@ test("a changed-field filter narrows content events only", () => {
     agentActorEntityId: "agent",
     groups: ["content" as const, "progress" as const],
     changedFields: ["amount" as const],
-    includeAgents: false,
   };
   expect(groupMatches(subscription, "content", ["amount", "stage"])).toBe(true);
   expect(groupMatches(subscription, "content", ["name"])).toBe(false);

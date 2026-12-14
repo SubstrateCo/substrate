@@ -36,8 +36,6 @@ import { and, count, eq, isNull, ne, or, sql, inArray } from "drizzle-orm";
 
 export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
 
-export const includeAgentsRefused =
-  "Only your owner can include changes made by other agents. Ask them in a reply if you need it.";
 const ownerPauseRefused =
   "Your owner paused this subscription. Only your owner can resume it; ask them in a reply.";
 
@@ -62,7 +60,6 @@ export interface NewSubscription {
   /** Left out: every group. A conversation scope takes none. */
   groups?: EventGroup[];
   changedFields?: ActivityField[];
-  includeAgents?: boolean;
   instructions: string;
   /** Left out or null: the owner's direct conversation with the agent. */
   destination?: TurnPlace | null;
@@ -77,7 +74,6 @@ export interface SubscriptionChanges {
   groups?: EventGroup[];
   changedFields?: ActivityField[];
   entityTypes?: EntityType[];
-  includeAgents?: boolean;
   instructions?: string;
   paused?: boolean;
   destination?: TurnPlace | null;
@@ -129,16 +125,6 @@ async function checkStatusTarget(
     .where(and(eq(entities.organizationId, organizationId), eq(entities.entityId, entityId)));
   if (target?.type !== (scope === "record" ? "task" : "project"))
     throw new ValidationError("Choose a task or a project for a task status condition.");
-}
-
-function checkAuthority(
-  caller: AgentWorkCaller,
-  input: { includeAgents?: boolean },
-  current: Pick<SubscriptionRow, "includeAgents"> | null,
-) {
-  if (caller === "owner") return;
-  if (input.includeAgents && !current?.includeAgents)
-    throw new ValidationError(includeAgentsRefused);
 }
 
 async function destinationOf(
@@ -280,7 +266,6 @@ export async function createSubscription(
 ): Promise<{ subscription: SubscriptionRow; created: boolean }> {
   checkText(input);
   checkFilter({ groups: input.groups, entityTypes: input.recordTypes });
-  checkAuthority(caller, input, null);
   if (caller !== "owner" && (input.standing || input.allowReport))
     throw new ValidationError("Only the owner can authorize a standing instruction.");
   if (input.allowReport && !input.standing)
@@ -343,7 +328,6 @@ export async function createSubscription(
         standing: caller === "owner" && input.standing === true,
         allowReport:
           caller === "owner" ? input.standing === true && input.allowReport === true : undefined,
-        includeAgents: input.includeAgents,
         destination: input.destination,
       },
       caller,
@@ -381,7 +365,6 @@ export async function createSubscription(
       changedFields: [...new Set(input.changedFields ?? [])],
       taskStatus: input.taskStatus,
       stopOnCompletion: input.stopOnCompletion ?? false,
-      includeAgents: input.includeAgents ?? false,
       standing: caller === "owner" && input.standing === true,
       allowReport: caller === "owner" && input.standing === true && input.allowReport === true,
       status: "active",
@@ -469,8 +452,7 @@ async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: st
 }
 
 /**
- * Applies the supplied changes at once. Only the owner includes other agents' changes or resumes
- * what the owner paused.
+ * Applies the supplied changes at once. Only the owner resumes what the owner paused.
  */
 export async function updateSubscription(
   db: DatabaseExecutor,
@@ -481,7 +463,6 @@ export async function updateSubscription(
 ) {
   checkText(changes);
   checkFilter(changes);
-  checkAuthority(caller, changes, row);
   if (changes.entityTypes !== undefined && row.scope !== "type")
     throw new ValidationError("Only a type subscription has record types.");
   if (
@@ -551,16 +532,13 @@ export async function updateSubscription(
     standing: values.standing ?? row.standing,
     allowReport: values.allowReport ?? row.allowReport,
     instructions: values.instructions ?? row.instructions,
-    includeAgents: values.includeAgents ?? row.includeAgents,
     groups: values.groups ?? row.groups,
     changedFields: values.changedFields ?? row.changedFields,
     taskStatus: fields.taskStatus === undefined ? row.taskStatus : fields.taskStatus,
     entityTypes: values.entityTypes ?? row.entityTypes,
   };
   const instructionChanged =
-    next.standing !== row.standing ||
-    next.instructions !== row.instructions ||
-    next.includeAgents !== row.includeAgents;
+    next.standing !== row.standing || next.instructions !== row.instructions;
   const error = subscriptionConditionError(next);
   if (error) throw new ValidationError(error);
   if (next.standing && !next.instructions.trim())

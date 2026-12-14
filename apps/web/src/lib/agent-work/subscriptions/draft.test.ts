@@ -57,7 +57,7 @@ test("a new subscription must name its target, its events and its instructions",
 
 test("an edit keeps its target, and unchanged empty instructions don't block it", () => {
   const builtIn = subscription({ scope: "responsible", scopeRecord: null, instructions: "" });
-  const draft = { ...subscriptionDraft(builtIn), includeAgents: true };
+  const draft = { ...subscriptionDraft(builtIn), allowReport: false };
   expect(subscriptionDraftErrors(draft, builtIn)).toEqual({});
   const cleared = subscription();
   expect(
@@ -80,14 +80,12 @@ test("the create request names a record or the record types, never both", () => 
     recordId: "task",
     events: ["progress", "comments"],
     instructions: "Watch it",
-    includeAgents: false,
   });
   expect(subscriptionCreateFields({ ...draft, scope: "type" })).toEqual({
     scope: "type",
     recordTypes: ["deal"],
     events: ["progress", "comments"],
     instructions: "Watch it",
-    includeAgents: false,
   });
 });
 
@@ -107,7 +105,6 @@ test("a conversation subscription names its conversation and never sends event k
     scope: "conversation",
     conversationId: "c1",
     instructions: "Answer",
-    includeAgents: false,
   });
   const current = subscription({
     scope: "conversation",
@@ -119,9 +116,8 @@ test("a conversation subscription names its conversation and never sends event k
     subscriptionChanges(current, {
       ...subscriptionDraft(current),
       events: [],
-      includeAgents: true,
     }),
-  ).toEqual({ includeAgents: true });
+  ).toEqual({});
 });
 
 test("an update sends only what the owner changed", () => {
@@ -134,10 +130,9 @@ test("an update sends only what the owner changed", () => {
   expect(
     subscriptionChanges(current, {
       ...unchanged,
-      includeAgents: true,
       instructions: "Post a summary. ",
     }),
-  ).toEqual({ includeAgents: true, instructions: "Post a summary." });
+  ).toEqual({ instructions: "Post a summary." });
 });
 
 test("a thread filter survives other edits and can be cleared without changing event kinds", () => {
