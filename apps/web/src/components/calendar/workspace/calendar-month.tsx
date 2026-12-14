@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { CalendarAgenda, EventRow } from "./calendar-agenda";
 import type { CalendarGridProps } from "./calendar-week";
 import { Button } from "@/components/ui/button";
@@ -13,8 +11,10 @@ const weekdays = Array.from({ length: 7 }, (_, index) => (
   </span>
 ));
 
-export function CalendarMonth({ mobile, ...grid }: CalendarGridProps & { mobile: boolean }) {
-  if (mobile) return <CalendarMonthMobile key={formatDateOnly(grid.days[0]!)} {...grid} />;
+type MonthProps = CalendarGridProps & { anchor: Date; pick: (day: Date) => void };
+
+export function CalendarMonth({ mobile, anchor, pick, ...grid }: MonthProps & { mobile: boolean }) {
+  if (mobile) return <CalendarMonthMobile {...grid} anchor={anchor} pick={pick} />;
   const { days, events, ...row } = grid;
   const { now } = row;
   const offset = days[0]!.getDay();
@@ -41,18 +41,28 @@ export function CalendarMonth({ mobile, ...grid }: CalendarGridProps & { mobile:
               <section
                 key={index}
                 aria-label={label}
-                className="flex min-h-0 min-w-0 flex-col border-r border-b p-1"
+                className={cn(
+                  "flex min-h-0 min-w-0 flex-col border-r border-b p-1",
+                  isSameDay(day, anchor) && "bg-primary/5",
+                )}
               >
-                <time
-                  dateTime={formatDateOnly(day)}
-                  aria-current={isSameDay(day, now) ? "date" : undefined}
-                  className={cn(
-                    "mb-1 flex size-6 shrink-0 items-center justify-center rounded-full text-xs tabular-nums",
-                    isSameDay(day, now) && "bg-primary text-primary-foreground",
-                  )}
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Select ${label}`}
+                  onClick={() => pick(day)}
                 >
-                  {day.getDate()}
-                </time>
+                  <time
+                    dateTime={formatDateOnly(day)}
+                    aria-current={isSameDay(day, now) ? "date" : undefined}
+                    className={cn(
+                      "flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums",
+                      isSameDay(day, now) && "bg-primary text-primary-foreground",
+                    )}
+                  >
+                    {day.getDate()}
+                  </time>
+                </Button>
                 <ul aria-label={label} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
                   {buckets[index - offset]!.map((event) => (
                     <EventRow key={event.entityId} compact event={event} day={day} {...row} />
@@ -67,18 +77,9 @@ export function CalendarMonth({ mobile, ...grid }: CalendarGridProps & { mobile:
   );
 }
 
-function CalendarMonthMobile(grid: CalendarGridProps) {
-  const { days, events, now, selectedEventId } = grid;
+function CalendarMonthMobile({ anchor: selectedDay, pick, ...grid }: MonthProps) {
+  const { days, events, now } = grid;
   const buckets = eventsByDay(events, days);
-  const [selectedDay, setSelectedDay] = useState(() => {
-    const selectedEvent = events.find((event) => event.entityId === selectedEventId);
-    return (
-      days.find((_, i) => selectedEvent && buckets[i]!.includes(selectedEvent)) ??
-      days.find((day) => isSameDay(day, now)) ??
-      days.find((_, i) => buckets[i]!.length) ??
-      days[0]!
-    );
-  });
   const offset = days[0]!.getDay();
   return (
     <div role="region" aria-label="Month" className="min-h-0 flex-1 overflow-y-auto">
@@ -99,7 +100,7 @@ function CalendarMonthMobile(grid: CalendarGridProps) {
               className="w-full min-w-0 flex-col"
               aria-label={`${label}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`}
               aria-pressed={selected}
-              onClick={() => setSelectedDay(day)}
+              onClick={() => pick(day)}
             >
               <time
                 dateTime={formatDateOnly(day)}

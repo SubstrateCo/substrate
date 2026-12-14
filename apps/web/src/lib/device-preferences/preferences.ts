@@ -52,9 +52,9 @@ export const preferences = {
     schema: z.array(z.string()),
     fallback: [],
   }),
-  calendarView: definePreference<CalendarViewMode>("substrate:calendar:view", {
-    schema: z.enum(calendarViewModes),
-    fallback: "agenda",
+  calendarView: definePreference<CalendarViewMode | undefined>("substrate:calendar:view", {
+    schema: z.enum(calendarViewModes).optional(),
+    fallback: undefined,
     format: "text",
   }),
   taskSections: defineScopedPreference(

@@ -11,7 +11,7 @@ import {
   parseDateOnly,
 } from "@/lib/format/date";
 
-export const calendarViewModes = ["agenda", "week", "month"] as const;
+export const calendarViewModes = ["agenda", "day", "week", "month"] as const;
 export type CalendarViewMode = (typeof calendarViewModes)[number];
 type CalendarEventTimes = Pick<CalendarEventSummary, "startsAt" | "endsAt" | "allDay">;
 
@@ -28,6 +28,7 @@ export function viewAnchor(date: string | undefined, now: Date = new Date()) {
 }
 
 export function visibleDays(view: CalendarViewMode, anchor: Date): Date[] {
+  if (view === "day") return [startOfDay(anchor)];
   if (view === "month") {
     const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     const count = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
@@ -39,6 +40,7 @@ export function visibleDays(view: CalendarViewMode, anchor: Date): Date[] {
 }
 
 export function shiftAnchor(view: CalendarViewMode, anchor: Date, direction: 1 | -1) {
+  if (view === "day") return formatDateOnly(addDays(anchor, direction));
   if (view === "month") {
     const first = new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1);
     const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();

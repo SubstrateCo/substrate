@@ -44,6 +44,13 @@ test("the week view starts on Sunday and the agenda on its anchor day", () => {
   expect(agenda[0]).toEqual(wednesday);
 });
 
+test("day view covers one local day and pages across leap day", () => {
+  const anchor = new Date(2024, 1, 29, 17);
+  expect(visibleDays("day", anchor)).toEqual([new Date(2024, 1, 29)]);
+  expect(shiftAnchor("day", anchor, 1)).toBe("2024-03-01");
+  expect(shiftAnchor("day", anchor, -1)).toBe("2024-02-28");
+});
+
 test("paging moves a week view by a week and the agenda by its length", () => {
   const anchor = new Date(2026, 10, 25);
   expect(shiftAnchor("week", anchor, 1)).toBe("2026-12-02");

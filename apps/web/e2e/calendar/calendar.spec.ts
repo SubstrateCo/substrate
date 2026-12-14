@@ -123,16 +123,16 @@ test("calendar history restores its view, month view persists and shares event s
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  const picker = page.getByRole("radiogroup", { name: "Calendar view", exact: true });
-  const selectedView = picker.getByRole("radio", { checked: true });
+  const picker = page.getByRole("tablist", { name: "Calendar view", exact: true });
+  const selectedView = picker.getByRole("tab", { selected: true });
 
   await test.step("calendar history restores its original view and event dismissal preserves Forward", async () => {
-    await expect(selectedView).toHaveText("Agenda");
-    await expect(page).toHaveURL(/view=agenda/);
-    await picker.getByRole("radio", { name: "Month" }).click();
+    await expect(selectedView).toHaveText("Week");
+    await expect(page).toHaveURL(/view=week/);
+    await picker.getByRole("tab", { name: "Month" }).click();
     await expect(selectedView).toHaveText("Month");
     await page.goBack();
-    await expect(selectedView).toHaveText("Agenda");
+    await expect(selectedView).toHaveText("Week");
     await page.goForward();
     await expect(selectedView).toHaveText("Month");
     await page
@@ -149,14 +149,14 @@ test("calendar history restores its view, month view persists and shares event s
     await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
   });
 
-  // The history step left Month as the remembered view. Return to Agenda, the fresh default,
+  // The history step left Month as the remembered view. Return to Agenda,
   // so the month flow below proves its own Agenda -> Month change persists.
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  await picker.getByRole("radio", { name: "Agenda" }).click();
+  await picker.getByRole("tab", { name: "Agenda" }).click();
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
   await expect(selectedView).toHaveText("Agenda");
   await captureScreenshot(page, "calendar-view-switcher");
-  await picker.getByRole("radio", { name: "Month" }).click();
+  await picker.getByRole("tab", { name: "Month" }).click();
   const month = page.getByRole("region", { name: "Month", exact: true });
   await expect(month).toBeVisible();
   await expect(page.getByRole("heading", { name: "January 2020", exact: true })).toBeVisible();
@@ -272,14 +272,14 @@ test("an event opens beside the calendar from its link and shows what it recorde
   const saved = await seedCalendar(account);
   const user = await client(account);
   const { page } = user;
-  await visit(user, undefined, "/calendar", { date: "2020-01-15" });
+  await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "agenda" });
   await page.getByRole("link", { name: /Pricing review/ }).click();
   await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
   const panel = page.getByRole("dialog", { name: "Event", exact: true });
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  const selectedRow = page.getByRole("link", { name: /Pricing review/ }).filter({
-    has: page.getByText("Customer meetings", { exact: true }),
-  });
+  const selectedRow = page
+    .getByRole("list", { name: "Agenda" })
+    .getByRole("link", { name: /Pricing review/ });
   await page.getByRole("heading", { name: "Pricing review", exact: true }).hover();
   const selectedBackground = await selectedRow.evaluate(
     (element) => getComputedStyle(element).backgroundColor,

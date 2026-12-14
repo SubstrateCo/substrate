@@ -28,7 +28,12 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
     if (search.section !== "settings" && !search.view)
       throw redirect({
         to: "/calendar",
-        search: { ...search, view: preferences.calendarView.read() },
+        search: {
+          ...search,
+          view:
+            preferences.calendarView.read() ??
+            (window.matchMedia("(max-width: 767px)").matches ? "agenda" : "week"),
+        },
         replace: true,
         resetScroll: false,
       });
