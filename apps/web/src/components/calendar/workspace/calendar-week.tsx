@@ -62,22 +62,23 @@ export function CalendarWeek({
     : first;
   const hasAllDay = columns.some(({ allDay }) => allDay.length > 0);
   const weekKey = mobile ? anchor?.getTime() : days[0]?.getTime();
-  const scrollToStart = useEffectEvent(() => {
-    const viewport = track.current;
-    if (viewport && mobile && !single) {
-      const index = columns.findIndex(({ day }) => isSameDay(day, anchor ?? now));
-      viewport.scrollLeft =
-        (Math.max(0, index) * (viewport.scrollWidth - viewport.clientWidth)) / 5;
-    }
-    const element = scroller.current;
-    if (element)
-      (mobile && viewport ? viewport : element).scrollTop = Math.max(
-        0,
-        (element.scrollHeight * scrollMinutes) / dayMinutes - hourLabelOffset,
-      );
-  });
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Keep the user's position on background refreshes.
-  useLayoutEffect(() => scrollToStart(), [weekKey, single, mobile]);
+  const scrollToStart = useEffectEvent(
+    (start: number | undefined, phone: boolean, oneDay: boolean) => {
+      const viewport = track.current;
+      if (viewport && phone && !oneDay) {
+        const index = columns.findIndex(({ day }) => isSameDay(day, start ?? now));
+        viewport.scrollLeft =
+          (Math.max(0, index) * (viewport.scrollWidth - viewport.clientWidth)) / 5;
+      }
+      const element = scroller.current;
+      if (element)
+        (phone && viewport ? viewport : element).scrollTop = Math.max(
+          0,
+          (element.scrollHeight * scrollMinutes) / dayMinutes - hourLabelOffset,
+        );
+    },
+  );
+  useLayoutEffect(() => scrollToStart(weekKey, mobile, single), [weekKey, mobile, single]);
   function eventBlock(event: CalendarEventSummary, height?: number, crowded = false) {
     const title = eventTitle(event.title);
     const time = height === undefined ? undefined : formatTimeRange(event.startsAt, event.endsAt);

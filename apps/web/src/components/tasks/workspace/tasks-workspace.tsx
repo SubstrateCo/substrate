@@ -24,18 +24,10 @@ import {
   projectsQueryOptions,
   projectQueryOptions,
   taskLocationQueryOptions,
+  taskNeedsLocation,
 } from "@/queries/tasks/options";
 import { cn } from "cn";
 import { ArrowRight, FolderKanban, Plus, Unlink } from "lucide-react";
-
-// oxlint-disable-next-line react/only-export-components -- Keep the workspace query policy beside its consumer and unit test.
-export function taskNeedsLocation(
-  taskId: string | undefined,
-  projectId: string | undefined,
-  tasks: readonly { entityId: string }[] | undefined,
-) {
-  return !!taskId && (!projectId || !tasks?.some((task) => task.entityId === taskId));
-}
 
 export function TasksWorkspace({
   projectId,

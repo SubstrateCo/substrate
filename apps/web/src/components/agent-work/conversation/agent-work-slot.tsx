@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
+import { WorkIndicator } from "../work-ui";
 import {
   AgentWorkContext,
   useAgentWorkMood,
@@ -53,5 +54,6 @@ export function AgentWorkMood({
 }
 
 export function AgentWorkBadge({ messageId }: { messageId: string }) {
-  return useMessageWork(messageId).renderer?.badge(messageId);
+  const { badge } = useMessageWork(messageId);
+  return badge ? <WorkIndicator tone={badge} /> : null;
 }

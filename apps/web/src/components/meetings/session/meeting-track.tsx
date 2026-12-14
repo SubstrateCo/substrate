@@ -82,7 +82,7 @@ function MeetingAudioTrack({
   }, [onBlocked, track]);
   useEffect(() => {
     const audio = ref.current;
-    if (!audio) return;
+    if (!audio || track.readyState === "ended") return;
     // An object, not a reassigned variable, so the React Compiler can memoise this track.
     const run = { active: true };
     const route = async () => {
@@ -113,7 +113,6 @@ function MeetingAudioTrack({
       run.active = false;
       onOutputError(audio, false);
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Reapply speaker routing when this element receives a replacement track.
   }, [onOutputError, speakerId, track]);
   return <audio ref={ref} autoPlay />;
 }

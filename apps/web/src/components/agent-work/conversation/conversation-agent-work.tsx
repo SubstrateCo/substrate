@@ -6,7 +6,6 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 
 import { AgentHeaderStatus } from "../agent-header-status";
 import { TurnStatus } from "../turns/turn-work";
-import { WorkIndicator } from "../work-ui";
 import {
   AgentWorkContext,
   AgentWorkHeaderContext,
@@ -134,12 +133,6 @@ export function ConversationAgentWork({
               onTranscript={onTranscript}
             />
           )),
-      // oxlint-disable-next-line react/no-unstable-nested-components -- The slot calls this render callback directly; React never mounts it as a component.
-      badge: (messageId) => {
-        const turn = replyTurn(messageId);
-        if (!turn) return null;
-        return <WorkIndicator tone={turnTone(turn, openRequest(turn.id))} />;
-      },
       pendingKey: [...limits.keys()].sort().join("\n"),
       // Every value that `work`, `status`, `badge` and `mood` read for the message, so a message
       // whose values did not change keeps its slots as they are.

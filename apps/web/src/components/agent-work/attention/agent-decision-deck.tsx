@@ -63,10 +63,11 @@ export function AgentDecisionDeck({
   const scroll = useRef<HTMLDivElement>(null);
   const rail = useAgentRailMotion(groups.map((agent) => agent.id));
   const receipt = useDecisionFade(!selected && !!group);
+  // A receipt belongs to the agent after its selected decision disappears.
+  const pageId = selectedId ?? state.agentId;
   useLayoutEffect(() => {
-    scroll.current?.scrollTo({ top: 0 });
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A page switch resets the shared scroll region, not its drafts.
-  }, [state.agentId, selectedId]);
+    if (pageId) scroll.current?.scrollTo({ top: 0 });
+  }, [pageId]);
   if (!groups.length) return <div className="min-w-0">{notice}</div>;
   return (
     <div className="flex min-h-0 flex-1">

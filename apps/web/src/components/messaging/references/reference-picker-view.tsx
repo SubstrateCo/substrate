@@ -8,15 +8,7 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
-import {
-  useContext,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useContext, useEffect, useId, useImperativeHandle, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../../feedback/states/error-state";
 import type { WorkspaceReference } from "./entity-reference";
@@ -121,7 +113,6 @@ export function ReferencePickerView({
   const link = useContext(ReferencePickerLink);
   const ownListId = useId();
   const listId = link?.listId ?? ownListId;
-  const list = useRef<HTMLDivElement>(null);
   const phase = listPhase({ items: results, loading, error });
   const rows = phase.status === "ready" || phase.status === "stale" ? phase.items : [];
   const groups = kind === "all" ? [...Map.groupBy(rows, (row) => row.kind)] : undefined;
@@ -174,9 +165,10 @@ export function ReferencePickerView({
     },
   }));
   useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Keep the selected option in view after the selection renders.
-  }, [selectedId, selectedIndex]);
+    const options = document.getElementById(listId)?.querySelectorAll('[role="option"]');
+    const option = options?.[selectedIndex];
+    if (option && option.id === selectedId) option.scrollIntoView({ block: "nearest" });
+  }, [listId, selectedId, selectedIndex]);
   const renderOption = (item: ReferenceResult) => (
     <ReferencePickerOption
       id={optionId(item)}
@@ -220,7 +212,7 @@ export function ReferencePickerView({
         )}
         {kinds.map((type) => (
           <TabsContent key={type} value={type} forceMount hidden={type !== kind} asChild>
-            <div ref={type === kind ? list : undefined} className="min-h-8 flex-1 overflow-y-auto">
+            <div className="min-h-8 flex-1 overflow-y-auto">
               {type === kind && (
                 <>
                   <ReferenceSearchNotice phase={phase} onRetry={onRetry} />

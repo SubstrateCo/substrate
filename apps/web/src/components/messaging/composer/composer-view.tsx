@@ -81,7 +81,8 @@ export function Composer({
     () => drafts.get(draftKey) ?? "",
   );
   const setDraft = (value: string) => drafts.set(draftKey, value);
-  const [pendingCaret, setPendingCaret] = useState<number | null>(null);
+  const [focusRequest, requestFocus] = useState<{ caret: number } | null>(null);
+  const appliedFocus = useRef(focusRequest);
   const [initialFocus] = useState(edit ? draft.length : null);
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
@@ -90,18 +91,15 @@ export function Composer({
     if (!selection.current) return;
     editor.current?.focusRange(selection.current.start, selection.current.end);
     selection.current = null;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Restore the selection after the editor applies the new draft.
-  }, [draft]);
+  });
   useEffect(() => {
     if (initialFocus !== null) editor.current?.focusAt(initialFocus);
   }, [initialFocus]);
   useEffect(() => {
-    if (pendingCaret === null || pending) return;
-    editor.current?.focusAt(pendingCaret);
-    // oxlint-disable-next-line react/set-state-in-effect -- The request is spent only after the editor has the committed draft and is enabled; one extra render clears it.
-    setPendingCaret(null);
-  }, [pendingCaret, pending]);
-  const requestFocus = (caret = 0) => setPendingCaret(caret);
+    if (!focusRequest || appliedFocus.current === focusRequest || pending) return;
+    editor.current?.focusAt(focusRequest.caret);
+    appliedFocus.current = focusRequest;
+  }, [focusRequest, pending]);
   const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
@@ -112,7 +110,7 @@ export function Composer({
     if (!canSend || pending || (composing.current && !phone)) return;
     const sent = drafts.capture(draftKey);
     onSend(draft.trim(), () => {
-      if (drafts.clear(draftKey, sent) && !phone) requestFocus();
+      if (drafts.clear(draftKey, sent) && !phone) requestFocus({ caret: 0 });
     });
   };
   const insert = (prefix: string, suffix = "") => {
@@ -163,7 +161,7 @@ export function Composer({
     ];
     draftReferences.set(draftKey, nextReferences);
     const nextCaret = activeReference.start + token.length + 1;
-    requestFocus(nextCaret);
+    requestFocus({ caret: nextCaret });
     setCaret(nextCaret);
     setDraft(
       draft.slice(0, activeReference.start) + token + " " + draft.slice(activeReference.end),

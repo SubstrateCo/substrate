@@ -1,3 +1,5 @@
+import { Profiler } from "react";
+
 import type { AgentWorkRenderer } from "./agent-work-context";
 import type { MessageWork } from "./agent-work-store";
 import { isCompiled, renderCounter } from "@/components/test-support";
@@ -24,10 +26,6 @@ function renderer(work: Record<string, Partial<MessageWork>>): AgentWorkRenderer
       slots.hit(messageId);
       return null;
     },
-    badge: (messageId) => {
-      slots.hit(messageId);
-      return null;
-    },
     pendingKey: "",
     view,
   };
@@ -45,7 +43,9 @@ function Rows() {
           return mood;
         }}
       </AgentWorkMood>
-      <AgentWorkBadge messageId={id} />
+      <Profiler id={id} onRender={(messageId) => slots.hit(messageId)}>
+        <AgentWorkBadge messageId={id} />
+      </Profiler>
       <AgentWorkStatus messageId={id} />
       <AgentWorkSlot messageId={id} fromAgent={false} />
     </div>

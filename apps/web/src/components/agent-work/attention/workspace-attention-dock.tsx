@@ -56,21 +56,21 @@ export function WorkspaceAttentionDock({
   const [deck, setDeck] = useState(emptyDockDeck);
   const [turn, setTurn] = useState<DeckTurn | null>(null);
   const selectedId = deck.agentId ? deck.pages[deck.agentId] : null;
-  const selected = entries.find((entry) => entry.id === selectedId);
   const bottom = useWorkspaceDockBottom();
   const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const count = entries.length;
-  const selectedPresent = !!selected;
+  if (!query.error) {
+    const reconciled = reconcileDockDeck(deck, entries);
+    if (reconciled !== deck) setDeck(reconciled);
+    if (!count && open) setOpen(false);
+  }
+  // A resolved decision leaves a receipt. Focus the panel, never the next action.
+  const receipt = open && !!deck.agentId && !selectedId;
   useEffect(() => {
-    if (query.error) return;
-    // A server-confirmed resolution clears selection, never advances to another action.
-    // oxlint-disable-next-line react/set-state-in-effect -- Reconcile removed server records, including resolution on another device.
-    setDeck((current) => reconcileDockDeck(current, entries));
-    if (!count) setOpen(false);
-    else if (selectedId && !selectedPresent) panel.current?.focus({ preventScroll: true });
-  }, [count, entries, selectedId, selectedPresent, query.error]);
+    if (receipt) panel.current?.focus({ preventScroll: true });
+  }, [receipt]);
   const changeOpen = (next: boolean) => {
     if (next) {
       setDeck((current) => openDockDeck(current, groups));

@@ -311,7 +311,7 @@ export function MeetingSession({
   useEffect(() => {
     if (!unproven || !callId || !participantId) return;
     let active = true;
-    const startedAt = Date.now();
+    const startedAt = Math.max(snapshot.dataUpdatedAt, Date.now());
     void refetchSnapshot().then((result) => {
       // A cancelled or failed read proves nothing; the next update tries again.
       if (!active || !result.data || result.dataUpdatedAt < startedAt) return;
@@ -324,7 +324,6 @@ export function MeetingSession({
     return () => {
       active = false;
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each new snapshot that still does not list you needs its own fresh read.
   }, [callId, joinRevision, participantId, refetchSnapshot, snapshot.dataUpdatedAt, unproven]);
   const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
     setEndReason("idle");

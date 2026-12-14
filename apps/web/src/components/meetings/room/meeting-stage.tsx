@@ -178,19 +178,22 @@ export function MeetingStage({
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0, gap: 0 });
-  const [roster, setRoster] = useState<StageRoster>({ ids: [], activity: {}, speaking: [] });
   const limit = stageLimit(bounds.width, Boolean(screenShare));
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- Roster changes preserve tile positions across speaker and membership changes.
-    setRoster((previous) => {
-      const next = updateStageRoster(previous, allParticipants, limit, focusedId, Date.now());
-      return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
-    });
-  }, [allParticipants, limit, focusedId]);
-  const stageIds = roster.ids.length
-    ? roster.ids
-    : allParticipants.slice(0, limit).map((participant) => participant.id);
-  const participants = stageIds.flatMap((id) => {
+  const nextStage = (previous: StageRoster) => ({
+    allParticipants,
+    limit,
+    focusedId,
+    roster: updateStageRoster(previous, allParticipants, limit, focusedId),
+  });
+  const [stage, setStage] = useState(() => nextStage({ ids: [], activity: {}, speaking: [] }));
+  const { roster } = stage;
+  if (
+    stage.allParticipants !== allParticipants ||
+    stage.limit !== limit ||
+    stage.focusedId !== focusedId
+  )
+    setStage(nextStage(roster));
+  const participants = roster.ids.flatMap((id) => {
     const participant = allParticipants.find((item) => item.id === id);
     return participant ? [participant] : [];
   });
@@ -210,13 +213,9 @@ export function MeetingStage({
   const participantIds = participants.map((participant) => participant.id).join(",");
   const sharing = !!screenShare;
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
+  if (!participantIds && visibleIds.length) setVisibleIds([]);
   useEffect(() => {
-    if (!participantIds) {
-      // oxlint-disable-next-line react/set-state-in-effect -- Clear observations when there are no DOM targets left to report exits.
-      setVisibleIds([]);
-      return;
-    }
-    if (!viewport || !onVisibleParticipantsChange) return;
+    if (!viewport || !participantIds || !onVisibleParticipantsChange) return;
     const visible = new Map<Element, string>();
     const observer = new IntersectionObserver(
       (entries) => {
@@ -256,6 +255,7 @@ export function MeetingStage({
     }
   }
   const qualityPairs = visibleIds
+    .filter((id) => roster.ids.includes(id))
     .map((id) => `${id}:${cameraQuality(id, focused?.id ?? null, sharing, layout.tileWidth)}`)
     .join(",");
   useEffect(() => {
