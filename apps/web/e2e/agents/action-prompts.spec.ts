@@ -1,14 +1,11 @@
 import { result } from "../../../server/integration/test-support/api";
 import { createCrm } from "../../../server/integration/test-support/crm";
 import { createAgent } from "../test-support/agents/agent-work";
-import { post, test, visit } from "../test-support/fixtures";
+import { post, test, visit, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("action prompts reuse the default agent DM without losing its draft or sending before review", async ({
-  account,
-  client,
-}) => {
-  const agent = await createAgent(account, "Workspace helper");
+async function createDefaultAgent(account: Actor, name: string) {
+  const agent = await createAgent(account, name);
   await result(
     await account.request.post("/api/v1/agents/actors/save", {
       data: {
@@ -21,6 +18,14 @@ test("action prompts reuse the default agent DM without losing its draft or send
       },
     }),
   );
+  return agent;
+}
+
+test("action prompts reuse the default agent DM without losing its draft or sending before review", async ({
+  account,
+  client,
+}) => {
+  const agent = await createDefaultAgent(account, "Workspace helper");
   const user = await client(account);
   await visit(user, undefined, "/tasks");
   await user.page.getByRole("button", { name: "New project", exact: true }).first().click();
@@ -50,19 +55,7 @@ test("contextual action chips retain their record IDs through editing and sendin
   account,
   client,
 }) => {
-  const agent = await createAgent(account, "Customer helper");
-  await result(
-    await account.request.post("/api/v1/agents/actors/save", {
-      data: {
-        id: agent.id,
-        name: agent.name,
-        instructions: "Help with work",
-        harness: "opencode",
-        enabled: true,
-        isDefault: true,
-      },
-    }),
-  );
+  const agent = await createDefaultAgent(account, "Customer helper");
   const contact = await createCrm(account, {
     action: "createContact",
     displayName: "Jamie Rivera",
@@ -89,4 +82,24 @@ test("contextual action chips retain their record IDs through editing and sendin
   await expect(
     user.page.getByRole("article").filter({ hasText: "jamie@example.test" }),
   ).toHaveCount(1);
+});
+
+test("a default changed on another device does not send the next draft to the previous agent", async ({
+  account,
+  client,
+}) => {
+  const first = await createDefaultAgent(account, "First helper");
+  const user = await client(account);
+  await visit(user, undefined, "/tasks");
+  const create = user.page.getByRole("button", { name: "New project", exact: true }).first();
+  await create.click();
+  await expect(user.page.getByRole("textbox", { name: `Message ${first.name}` })).toContainText(
+    "Create a project",
+  );
+  await user.page.getByRole("link", { name: "Tasks", exact: true }).click();
+  const next = await createDefaultAgent(account, "Next helper");
+  await create.click();
+  await expect(user.page.getByRole("textbox", { name: `Message ${next.name}` })).toContainText(
+    "Create a project",
+  );
 });

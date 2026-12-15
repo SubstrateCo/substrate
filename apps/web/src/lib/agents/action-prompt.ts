@@ -1,5 +1,9 @@
 import type { AgentConfiguration, AgentOptionalAppId } from "@substrate/contracts/agents";
-import type { ReferenceKind } from "@substrate/contracts/messaging/references";
+import {
+  referenceToken,
+  referenceTokenPattern,
+  type ReferenceKind,
+} from "@substrate/contracts/messaging/references";
 
 type PromptReference = { id: string; kind: ReferenceKind; label: string };
 
@@ -36,6 +40,13 @@ export function appendActionPrompt(
   previousReferences: PromptReference[],
   prompt: ActionPrompt,
 ) {
+  // Names and filter values can contain tokens even inside quoted JSON.
+  for (const [token] of prompt.body.matchAll(referenceTokenPattern)) {
+    if (!prompt.references?.some(({ kind, id }) => referenceToken(kind, id) === token))
+      throw new ActionPromptError(
+        "The request contains an unexpected reference. Use this form instead.",
+      );
+  }
   const references = new Map(
     previousReferences.map((reference) => [`${reference.kind}:${reference.id}`, reference]),
   );
@@ -57,7 +68,7 @@ export function recordPrompt(
   app?: AgentOptionalAppId,
 ): ActionPrompt {
   return {
-    body: instruction(`@[${kind}:${id}]`),
+    body: instruction(referenceToken(kind, id)),
     references: [{ kind, id, label }],
     app,
   };
