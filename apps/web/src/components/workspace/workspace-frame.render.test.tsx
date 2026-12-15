@@ -68,9 +68,6 @@ await mock.module("@/components/agent-work/workspace-activity", () => ({
 await mock.module("@/components/agent-work/attention/workspace-attention-dock", () => ({
   WorkspaceAttentionDock: () => null,
 }));
-await mock.module("@/components/billing/workspace-billing-setup", () => ({
-  WorkspaceBillingSetup: () => null,
-}));
 await mock.module("@/components/desktop-updates/desktop-updates", () => ({
   DesktopUpdateRail: () => null,
 }));

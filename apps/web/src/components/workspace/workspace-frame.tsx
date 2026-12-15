@@ -20,7 +20,6 @@ import {
   MobileActivityTargets,
   WorkspaceActivityContext,
 } from "@/components/agent-work/workspace-activity-context";
-import { WorkspaceBillingSetup } from "@/components/billing/workspace-billing-setup";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import {
   WorkspaceSearchProvider,
@@ -238,11 +237,6 @@ export function WorkspaceFrame({
                       />
                     )}
                     {organizationId && <MeetingRingInbox organizationId={organizationId} />}
-                    <WorkspaceBillingSetup
-                      organizationId={organizationId}
-                      notice={organization.data?.billing}
-                      owner={organization.data?.role === "owner"}
-                    />
                     {organizationId && !isAccessFailure(organization.error) && (
                       <WorkspaceActivity
                         desktopTarget={browserDesktop ? desktopActivity : undefined}
