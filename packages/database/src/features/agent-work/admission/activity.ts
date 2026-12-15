@@ -135,15 +135,15 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
   )`;
 }
 
-/** Peer activity may carry a goal from another agent. Evaluate the original
- * source under that agent's policy, not the receiving agent's policy. */
+/** Peer work keeps the original goal's controls, not its trigger's lifecycle. */
 export function upstreamHeld(source: typeof agentWorkItems | typeof agentTurns) {
   return sql<boolean>`exists (
     select 1 from ${agentTurns} root join ${userAgents} origin on origin.id=root.user_agent_id
+    join ${agentSessions} parent on parent.id=root.session_id
     where root.id=${source.goalTurnId} and root.organization_id=${source.organizationId}
       and root.session_id<>${source.sessionId} and (
         not origin.enabled or root.status in ('stopping','cancelled') or root.interruption='stop'
-        or not (${liveParent(sql`root.session_id`)})
+        or parent.status='closed'
         or not (${currentTaskScope(sql`root.session_id`)})
       )
   )`;

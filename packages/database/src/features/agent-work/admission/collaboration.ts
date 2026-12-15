@@ -10,7 +10,6 @@ import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
 import { agentTurns, agentTurnSourceMessages } from "../turns/turns.schema";
-import { liveParent } from "./activity";
 import { currentTaskScope } from "./task-scope";
 import { and, eq, exists, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 
@@ -141,7 +140,6 @@ export function collaborationLive(db: DatabaseExecutor, rootId: SQLWrapper) {
          join ${messagingMessages} m on m.id=source.message_id
          where source.turn_id=root.id and m.deleted_at is not null
        )
-      and ${liveParent(sql`root.session_id`)}
       and ${currentTaskScope(sql`root.session_id`)}
       and (original_session.origin_conversation_id is null or exists (
         select 1 from ${messagingConversations} where ${messagingConversations.id}=original_session.origin_conversation_id

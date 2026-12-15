@@ -2,9 +2,16 @@ import { inboxLaneAgingMs, sessionKeys } from "@substrate/contracts/agent-work";
 import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { registerDevice } from "../../../../core/devices/repository";
-import { agentTurns, userAgents, desktopDevices } from "../../../../schema";
+import {
+  agentRoutines,
+  agentTurns,
+  agentWorkItems,
+  userAgents,
+  desktopDevices,
+} from "../../../../schema";
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
+import { ensureThreadFollow } from "../../subscriptions/automatic";
 import { finishHeldTurn, recoverHeldTurn, startTurn } from "../lifecycle/lifecycle";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -64,6 +71,112 @@ const routineRef = () => ({
   revision: 1,
   scheduledAt: new Date().toISOString(),
 });
+
+for (const scenario of [
+  { active: false, hold: null },
+  { active: true, hold: null },
+  { active: true, hold: "stop" },
+  { active: true, hold: "budget" },
+] as const) {
+  const { active, hold } = scenario;
+  test(`queued peer work after routine expiry: ${active ? "active" : "implicit"} collaboration, ${hold ?? "no hold"}`, async () => {
+    const x = await hostFixture(f);
+    const peer = await x.sibling("Editor");
+    const channel = await x.alice.createConversation({ kind: "channel", name: "Research" });
+    await x.alice.addAgent(channel.id, x.agent.agentId);
+    await x.alice.addAgent(channel.id, peer.agentId);
+    const message = await x.alice.sendMessage(channel.id, "Research this");
+    const ref = routineRef();
+    const routine = await x.session({
+      kind: "routine",
+      key: sessionKeys.routine(ref.routineId),
+      destination: { conversationId: channel.id, threadId: null },
+    });
+    await x.item(routine, ref);
+    const [first] = await x.claim();
+    const rootId = first!.turn.id;
+    await x.run((tx) => startTurn(tx, x.identity, rootId, { attempt: 1, droppedItemIds: [] }));
+    const watch = await x.run((tx) =>
+      ensureThreadFollow(
+        tx,
+        {
+          organizationId: f.orgA,
+          userAgentId: peer.agentId,
+          agentActorEntityId: peer.actorId,
+          ownerUserId: "alice",
+        },
+        channel.id,
+        message.id,
+      ),
+    );
+    const session = await x.session(
+      {
+        kind: "subscription",
+        key: sessionKeys.subscription(watch.id),
+        origin: { conversationId: channel.id, threadId: null },
+        destination: { conversationId: channel.id, threadId: null },
+      },
+      peer,
+    );
+    const item = await x.item(session, {
+      source: "subscription_event",
+      subscriptionId: watch.id,
+      revision: watch.revision,
+      messageIds: [message.id],
+      activityIds: [],
+      more: 0,
+    });
+    await f.db
+      .update(agentWorkItems)
+      .set({ goalTurnId: rootId, collaborationRootTurnId: rootId })
+      .where(eq(agentWorkItems.id, item.id));
+    await x.run((tx) =>
+      finishHeldTurn(tx, x.identity, rootId, {
+        attempt: 1,
+        status: "completed",
+        outcome: "silent",
+        error: null,
+        attentionReason: null,
+        interruption: null,
+        usage: null,
+        consumedItemIds: [],
+        stillQueuedItemIds: [],
+      }),
+    );
+    if (active)
+      await f.db
+        .update(agentTurns)
+        .set({ collaborationState: "active" })
+        .where(eq(agentTurns.id, rootId));
+    await f.db
+      .update(agentRoutines)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(agentRoutines.id, ref.routineId));
+    if (hold)
+      await f.db
+        .update(agentTurns)
+        .set(
+          hold === "stop"
+            ? { interruption: "stop" }
+            : { goalToolCalls: defaultExecutionLimits.tools },
+        )
+        .where(eq(agentTurns.id, rootId));
+    const claims = await x.claim();
+    if (hold) {
+      expect(claims).toEqual([]);
+      expect(await x.itemRow(item.id)).toMatchObject({ status: "pending" });
+      return;
+    }
+    expect(claims.flatMap((claim) => claim.items.map((queued) => queued.id))).toEqual([item.id]);
+    const turn = claims[0]!.turn;
+    await x.run((tx) => startTurn(tx, x.identity, turn.id, { attempt: 1, droppedItemIds: [] }));
+    expect(await x.turnRow(turn.id)).toMatchObject({
+      status: "running",
+      goalTurnId: rootId,
+      collaborationRootTurnId: rootId,
+    });
+  });
+}
 
 test("automatic recovery of a direct turn waits during pause and resumes once", async () => {
   const x = await hostFixture(f);
