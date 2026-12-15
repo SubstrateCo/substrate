@@ -3,12 +3,6 @@ import { installerPlatforms, type InstallerPlatform } from "@substrate/contracts
 import type { BrowserPlatform } from "./platform";
 import type { ResourceStatus } from "@/lib/resource-state";
 
-export const installerPlatformNames: Record<InstallerPlatform, string> = {
-  windows: "Windows",
-  mac: "macOS (Apple Silicon)",
-  "mac-x64": "macOS (Intel)",
-};
-
 export function isMacBrowser(browser: BrowserPlatform) {
   return /Macintosh/i.test(browser.userAgent) && browser.maxTouchPoints <= 1;
 }
@@ -51,8 +45,15 @@ export function browserInstallerPlatform(
 export function chooseInstallers(
   available: Record<InstallerPlatform, boolean>,
   detected: InstallerPlatform | undefined,
+  isMac = false,
 ) {
   const published = installerPlatforms.filter((platform) => available[platform]);
+  if (isMac && !detected)
+    return {
+      primary: undefined,
+      macChoices: published.filter((platform) => platform !== "windows"),
+      others: published.filter((platform) => platform === "windows"),
+    };
   const primary = detected && available[detected] ? detected : undefined;
   return { primary, others: published.filter((platform) => platform !== primary) };
 }
@@ -61,16 +62,16 @@ export type InstallMode =
   | { kind: "loading" }
   | { kind: "error" }
   | { kind: "download"; platform: InstallerPlatform }
-  | { kind: "choose" }
+  | { kind: "choose"; platforms: InstallerPlatform[] }
   | { kind: "browser" };
 
 export function installMode(
   release: ResourceStatus,
   primary: InstallerPlatform | undefined,
-  unknownMac = false,
+  macChoices: InstallerPlatform[] = [],
 ): InstallMode {
   if (release === "loading") return { kind: "loading" };
   if (release === "error" || release === "unavailable") return { kind: "error" };
-  if (unknownMac) return { kind: "choose" };
+  if (macChoices.length) return { kind: "choose", platforms: macChoices };
   return primary ? { kind: "download", platform: primary } : { kind: "browser" };
 }

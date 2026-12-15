@@ -35,7 +35,7 @@ if ((updateConfig.channel ?? "latest") !== channel)
 let checked = 0;
 for await (const path of new Bun.Glob("**/*").scan({ cwd: app, absolute: true, onlyFiles: true })) {
   if (!execFileSync("file", ["-b", path], { encoding: "utf8" }).includes("Mach-O")) continue;
-  execFileSync("lipo", ["-verify_arch", nativeArch, path], { stdio: "inherit" });
+  execFileSync("lipo", [path, "-verify_arch", nativeArch], { stdio: "inherit" });
   checked++;
 }
 if (!checked) throw new Error("No native binaries were checked.");

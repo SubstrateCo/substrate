@@ -1,8 +1,9 @@
+import { installerPlatformNames } from "@substrate/contracts/desktop/links";
+
 import {
   browserInstallerArchitecture,
   browserInstallerPlatform,
   chooseInstallers,
-  installerPlatformNames,
   installMode,
 } from "./installer";
 import { describe, expect, test } from "bun:test";
@@ -140,10 +141,19 @@ describe("installMode", () => {
     expect(installMode("ready", "mac-x64")).toEqual({ kind: "download", platform: "mac-x64" });
   });
   test("an unknown Mac offers a choice instead of guessing a CPU or claiming macOS is unsupported", () => {
-    expect(installMode("ready", undefined, true)).toEqual({ kind: "choose" });
-    expect(installMode("stale", undefined, true)).toEqual({ kind: "choose" });
-    expect(installMode("loading", undefined, true)).toEqual({ kind: "loading" });
-    expect(installMode("error", undefined, true)).toEqual({ kind: "error" });
+    const { primary, macChoices, others } = chooseInstallers(
+      { windows: true, mac: true, "mac-x64": true },
+      undefined,
+      true,
+    );
+    expect(others).toEqual(["windows"]);
+    expect(installMode("ready", primary, macChoices)).toEqual({
+      kind: "choose",
+      platforms: ["mac", "mac-x64"],
+    });
+    expect(installMode("stale", primary, ["mac"])).toEqual({ kind: "choose", platforms: ["mac"] });
+    expect(installMode("loading", primary, macChoices)).toEqual({ kind: "loading" });
+    expect(installMode("error", primary, macChoices)).toEqual({ kind: "error" });
   });
   test("a checked release without the viewer's installer makes the browser primary", () => {
     expect(installMode("ready", undefined)).toEqual({ kind: "browser" });

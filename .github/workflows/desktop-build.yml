@@ -62,7 +62,8 @@ jobs:
       - name: Typecheck the desktop app
         run: bun run typecheck --filter=@substrate/desktop
       - name: Test the desktop app
-        run: bun run test:desktop
+        # Starting Electron and SQLite workers can exceed Bun's 5s default on Intel runners.
+        run: bun run test:desktop ${{ matrix.platform == 'macos-x64' && '-- -- --timeout 20000' || '' }}
       - name: Test release and download selection
         run: bun run test:desktop-release
       - name: Build the app

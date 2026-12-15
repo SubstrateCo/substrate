@@ -2,6 +2,7 @@ import {
   desktopLink,
   desktopPath,
   type InstallerPlatform,
+  installerPlatformNames,
 } from "@substrate/contracts/desktop/links";
 
 import { useQuery } from "@tanstack/react-query";
@@ -19,7 +20,6 @@ import {
   browserInstallerPlatform,
   chooseInstallers,
   type InstallMode,
-  installerPlatformNames,
   installMode,
   isMacBrowser,
 } from "@/lib/browser/installer";
@@ -59,27 +59,23 @@ export function DesktopInstall({
       "mac-x64": release.data?.macX64Available ?? false,
     },
     platform,
+    isMacBrowser(navigator),
   );
   const mode: InstallMode = mobile
     ? { kind: "browser" }
-    : installMode(
-        resourceState(release).status,
-        installers.primary,
-        isMacBrowser(navigator) &&
-          !platform &&
-          installers.others.some((other) => other === "mac" || other === "mac-x64"),
-      );
+    : installMode(resourceState(release).status, installers.primary, installers.macChoices);
   const others = mobile ? [] : installers.others;
   const onRetry = () => void release.refetch();
   const loading = mode.kind === "loading";
   const phone = useMediaQuery("(max-width: 767px)") || mobile;
-  const { title, description } = phone
-    ? {
-        title: "Continue in your browser",
-        description:
-          "Use Substrate on this device. The desktop app is also available for your computer.",
-      }
-    : installCopy(platform, mode);
+  const { title, description } =
+    phone && mode.kind !== "choose"
+      ? {
+          title: "Continue in your browser",
+          description:
+            "Use Substrate on this device. The desktop app is also available for your computer.",
+        }
+      : installCopy(platform, mode);
 
   const summary = <p className="text-sm text-muted-foreground">{description}</p>;
 
@@ -116,7 +112,7 @@ export function DesktopInstall({
             <Link {...browserLink}>Continue in browser</Link>
           </Button>
         )}
-        {(!phone || mode.kind === "download") && (
+        {(!phone || mode.kind === "download" || mode.kind === "choose") && (
           <InstallPrimaryAction mode={mode} browserLink={browserLink} secondary={phone} />
         )}
         {!mobile && (
@@ -183,15 +179,22 @@ function InstallPrimaryAction({
   browserLink: LinkProps;
   secondary?: boolean;
 }) {
-  if (mode.kind === "download")
-    return (
-      <Button asChild size="lg" variant={secondary ? "outline" : "default"}>
-        <a href={downloadHref(mode.platform)} rel="noreferrer">
+  if (mode.kind === "download" || mode.kind === "choose") {
+    const platforms = mode.kind === "download" ? [mode.platform] : mode.platforms;
+    return platforms.map((platform) => (
+      <Button
+        key={platform}
+        asChild
+        size="lg"
+        variant={secondary || mode.kind === "choose" ? "outline" : "default"}
+      >
+        <a href={downloadHref(platform)} rel="noreferrer">
           <Download aria-hidden="true" />
-          Download for {installerPlatformNames[mode.platform]}
+          Download for {installerPlatformNames[platform]}
         </a>
       </Button>
-    );
+    ));
+  }
   if (mode.kind === "browser")
     return (
       <Button asChild size="lg">
@@ -216,12 +219,7 @@ function InstallSecondaryLinks({
   return (
     <div className="flex flex-wrap justify-center gap-x-4">
       {others.map((other) => (
-        <Button
-          key={other}
-          asChild
-          size={mode.kind === "choose" && other !== "windows" ? "lg" : "sm"}
-          variant={mode.kind === "choose" && other !== "windows" ? "outline" : "link"}
-        >
+        <Button key={other} asChild size="sm" variant="link">
           <a href={downloadHref(other)} rel="noreferrer">
             Download for {installerPlatformNames[other]}
           </a>
