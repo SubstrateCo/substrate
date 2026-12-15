@@ -147,16 +147,19 @@ type OpenSegment = { open: Segment | null };
 function reviewEntries(events: (TurnEventView & { cursor: string })[]) {
   // A call's detailed title and its end can come after a later event, such as its own output.
   const calls = new Map<string, ToolCall>();
+  const consumed = new Set<string>();
   const callKey = (event: TurnEventView) =>
     `${event.turnId}:${event.attempt}:${event.itemId ?? `#${event.seq}`}`;
   for (const event of events) {
+    if (event.kind === "input_consumed")
+      consumed.add(`${event.turnId}:${event.attempt}:${event.data.inputId}`);
     const call = calls.get(callKey(event));
     if (event.kind === "tool_started")
       calls.set(callKey(event), { title: event.data.title, failed: false });
     else if (event.kind === "tool_updated" && call) call.title = event.data.title;
     else if (event.kind === "tool_completed" && call) call.failed = event.data.status === "failed";
   }
-  const entries: { key: string; lines: string[]; cursor: string }[] = [];
+  const entries: { key: string; lines: string[]; cursor: string; consumedInput?: string }[] = [];
   const segment: OpenSegment = { open: null };
   const close = () => {
     const { open } = segment;
@@ -175,7 +178,14 @@ function reviewEntries(events: (TurnEventView & { cursor: string })[]) {
     const line = evidence(event);
     if (line !== null) {
       close();
-      entries.push({ key, lines: [line], cursor: event.cursor });
+      const entry = { key, lines: [line], cursor: event.cursor };
+      if (
+        event.kind === "input_submitted" &&
+        event.data.text &&
+        consumed.has(`${key}:${event.data.inputId}`)
+      )
+        entries.push({ ...entry, consumedInput: event.data.text });
+      else entries.push(entry);
       continue;
     }
     const open = (segment.open ??= {
@@ -241,8 +251,11 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
       if (blocks.length && chars + size > reflectionTranscriptChars) break;
       blocks.push(block);
       shown.add(key);
-      for (const [id, sources] of ownerInputSources(run.envelope, run.turnId, session === "dm"))
-        ownerInputs.set(id, sources);
+      for (const envelope of [first && run.envelope, entry.consumedInput]) {
+        if (!envelope) continue;
+        for (const [id, sources] of ownerInputSources(envelope, run.turnId, session === "dm"))
+          ownerInputs.set(id, sources);
+      }
       turns.set(`turn:${run.turnId}`, [
         {
           memoryId: null,

@@ -41,6 +41,28 @@ test("reflection retains owner corrections submitted during an active turn in or
     expect(input).toContain("ORIGINAL_FORMAT");
     expect(input).toContain("Actually use CORRECTED_FORMAT for reports.");
     expect(input.indexOf("ORIGINAL_FORMAT")).toBeLessThan(input.indexOf("CORRECTED_FORMAT"));
+    const review = keeper(f);
+    const result = await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: review.session.id,
+      turn: { turnId: review.turn.id, attempt: review.turn.attempt },
+      tool: "update_memory",
+      input: {
+        operations: [
+          {
+            op: "add",
+            scope: { kind: "profile" },
+            text: "Use CORRECTED_FORMAT for reports.",
+            sources: [{ kind: "input", id: correction.item.id }],
+          },
+        ],
+      },
+    });
+    expect(result.success).toBe(true);
+    expect((await f.runtime.memoryList(agentId))[0]?.sources).toContainEqual(
+      expect.objectContaining({ inputId: correction.item.id, private: true }),
+    );
   } finally {
     await f.close();
   }
@@ -79,6 +101,82 @@ test("steering recalls current memory but persists only the original source inpu
     expect(text).toContain("What is the Acme status?");
     expect(text).not.toContain("INJECTED_RECALLED_MEMORY");
     expect(text).toContain("not proof of consumption");
+    const review = keeper(f);
+    const result = await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: review.session.id,
+      turn: { turnId: review.turn.id, attempt: review.turn.attempt },
+      tool: "update_memory",
+      input: {
+        operations: [
+          {
+            op: "add",
+            scope: { kind: "profile" },
+            text: "Report on Acme.",
+            sources: [{ kind: "input", id: next.item.id }],
+          },
+        ],
+      },
+    });
+    expect(result).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+  } finally {
+    await f.close();
+  }
+});
+
+test("shared live input recalls matching public notes without private notes", async () => {
+  const f = await runtimeFixture({ capabilities: { steer: true } });
+  try {
+    await f.runtime.start();
+    const conversationId = crypto.randomUUID();
+    const threadId = crypto.randomUUID();
+    for (const privateNote of [true, false]) {
+      await f.store.memories.apply(
+        organizationId,
+        agentId,
+        [
+          {
+            op: "add",
+            scope: { kind: "notes" },
+            text: privateNote ? "Acme secret" : "Acme public",
+          },
+        ],
+        { turnId: null, conversationId: null, threadId: null, private: privateNote },
+        f.now(),
+      );
+    }
+    await f.advance(1);
+    await f.message({ conversationId, threadId });
+    const next = f.ownerItem({ conversationId, threadId, body: "What about Acme?" });
+    f.control.waiting.push(next.item);
+    await f.hint();
+    const command = f.commands.find((cmd) => cmd.type === "steer" && cmd.inputId === next.item.id);
+    expect(command?.type === "steer" && command.text).toContain("Acme public");
+    expect(command?.type === "steer" && command.text).not.toContain("Acme secret");
+  } finally {
+    await f.close();
+  }
+});
+
+test("a transcript failure before steering reports the input undelivered", async () => {
+  const f = await runtimeFixture({ capabilities: { steer: true } });
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    const append = f.store.events.append;
+    f.store.events.append = async (...args) => {
+      if (args[2].some((event) => event.kind === "input_submitted"))
+        throw new Error("Write failed");
+      return append(...args);
+    };
+    const next = f.ownerItem({ dmReplyTo: first, body: "Correct the report." });
+    f.control.waiting.push(next.item);
+    await f.hint();
+    expect(f.commands.some((command) => command.type === "steer")).toBe(false);
+    expect(f.hostCalls("receipt").at(-1)?.body).toMatchObject({
+      receipt: { kind: "item", id: next.item.id, result: "undelivered" },
+    });
   } finally {
     await f.close();
   }

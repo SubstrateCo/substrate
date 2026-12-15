@@ -79,7 +79,8 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
     const relevance = memoryRelevance(available, query);
     const changed = new Set([...delta.entries.map((entry) => entry.id), ...delta.removedIds]);
     for (const entry of available) {
-      if (entry.scope.kind !== "notes" || changed.has(entry.id) || !relevance.get(entry.id)) continue;
+      if (entry.scope.kind !== "notes" || changed.has(entry.id) || !relevance.get(entry.id))
+        continue;
       recalled.add(entry.id);
       delta.entries.push(entry);
     }

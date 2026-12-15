@@ -42,13 +42,20 @@ export function createSteering(
     text: string,
     reviewText: string,
   ) {
-    if (!context.transportAvailable() || state.stopping || state.released) {
+    const canSend = () => context.transportAvailable() && running(state);
+    if (!canSend()) {
       yield* reportSteer(state, itemId, "undelivered");
       return false;
     }
-    yield* executor.append(state, [
-      { kind: "input_submitted", data: { inputId: itemId, text: reviewText } },
-    ]);
+    const recorded = yield* Effect.result(
+      executor.append(state, [
+        { kind: "input_submitted", data: { inputId: itemId, text: reviewText } },
+      ]),
+    );
+    if (Result.isFailure(recorded) || !canSend()) {
+      yield* reportSteer(state, itemId, "undelivered");
+      return false;
+    }
     const sent = yield* Effect.result(
       runtimeCall(() =>
         context.harness.execute({
@@ -108,7 +115,14 @@ export function createSteering(
     }
     const messages = new Map(sources.success.messages.map((message) => [message.id, message]));
     const hidden = new Set(inaccessibleItems(items, sources.success).map((item) => item.id));
-    const native = yield* runtimeCall(() => context.store.nativeSessions.get(org, state.sessionId));
+    const session = yield* Effect.result(
+      runtimeCall(() => context.store.nativeSessions.get(org, state.sessionId)),
+    );
+    if (Result.isFailure(session)) {
+      for (const item of items) yield* reportSteer(state, item.id, "undelivered");
+      return;
+    }
+    const native = session.success;
     try {
       new MemoryBudget(native?.prefix ?? "");
     } catch (error) {
@@ -124,7 +138,6 @@ export function createSteering(
       }
       const budget = new MemoryBudget(native?.prefix ?? "");
       const excludePrivate = excludePrivateMemory(state.session);
-      const scopedMemory = yield* scopedSnapshot(context, state.userAgentId, budget, excludePrivate);
       const rendered = hidden.has(item.id)
         ? []
         : envelopeItems(item, { sessionKind: state.session.kind, messages });
@@ -132,21 +145,36 @@ export function createSteering(
         yield* reportSteer(state, item.id, "inaccessible");
         continue;
       }
-      const recalled = yield* Effect.result(
-        native && !state.isolated && state.session.kind !== "memory"
-          ? prepareMemoryChanges(context, native, undefined, budget, memoryQuery(rendered), excludePrivate)
-          : Effect.succeed(null),
+      const prepared = yield* Effect.result(
+        Effect.gen(function* () {
+          if (state.session.kind === "memory") return { memory: null, enriched: rendered };
+          const memory =
+            native && !state.isolated
+              ? yield* prepareMemoryChanges(
+                  context,
+                  native,
+                  undefined,
+                  budget,
+                  memoryQuery(rendered),
+                  excludePrivate,
+                )
+              : null;
+          const scopedMemory = yield* scopedSnapshot(
+            context,
+            state.userAgentId,
+            budget,
+            excludePrivate,
+          );
+          const enriched = yield* Effect.forEach(rendered, (entry) => scopedMemory(item, entry));
+          return { memory, enriched };
+        }),
       );
-      if (Result.isFailure(recalled)) {
+      if (Result.isFailure(prepared)) {
         context.log("Could not prepare memory for the live input.");
         yield* reportSteer(state, item.id, "undelivered");
         continue;
       }
-      const memory = recalled.success;
-      const enriched =
-        state.session.kind === "memory"
-          ? rendered
-          : yield* Effect.forEach(rendered, (entry) => scopedMemory(item, entry));
+      const { memory, enriched } = prepared.success;
       const input = {
         time: new Date(context.now()).toISOString(),
         local: localTime(context.now()),

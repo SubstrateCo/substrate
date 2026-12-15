@@ -181,7 +181,10 @@ test.each(["replace", "remove"] as const)(
         turn: { turnId: keeper.turn.id, attempt: 1 },
         tool: "update_memory" as const,
       };
-      const sources = [{ kind: "input", id: first.item.id }, { kind: "memory", id }];
+      const sources = [
+        { kind: "input", id: first.item.id },
+        { kind: "memory", id },
+      ];
       const result = await f.runtime.handleLocalTool({
         ...request,
         input: {
@@ -198,9 +201,14 @@ test.each(["replace", "remove"] as const)(
       });
       expect(result).toMatchObject({
         success: false,
-        error: { code: "INVALID_INPUT", message: expect.stringContaining("changed since this review") },
+        error: {
+          code: "INVALID_INPUT",
+          message: expect.stringContaining("changed since this review"),
+        },
       });
-      expect(await f.runtime.memoryList(agentId)).toMatchObject([{ id, text: "Owner correction." }]);
+      expect(await f.runtime.memoryList(agentId)).toMatchObject([
+        { id, text: "Owner correction." },
+      ]);
       const empty = await f.runtime.handleLocalTool({ ...request, input: { operations: [] } });
       expect(empty).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
       await f.emit(keeper.turn.id, { type: "turn.completed", result: { status: "completed" } });
