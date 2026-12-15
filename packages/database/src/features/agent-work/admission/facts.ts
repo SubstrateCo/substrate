@@ -73,7 +73,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
   const mentioned = mentionedAgents(message.body);
   const now = author.kind === "agent" ? new Date(yield* Clock.currentTimeMillis) : null;
   const origin =
-    author.kind === "agent" && mentioned.size > 0
+    author.kind === "agent" && mentioned.size > 0 && !trigger.resolvedPeer
       ? yield* step(() =>
           delegationOrigin(
             db,
@@ -87,8 +87,9 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
         )
       : (trigger.resolvedPeer ?? null);
   const delegation = origin?.approvedOnly ? null : origin;
-  if (author.kind === "agent" && !passive && !delegation) return [];
-  const peerSender = origin && !origin.held ? origin.ownerUserId : null;
+  const hasRoute = passive || delegation || trigger.addressing;
+  if (author.kind === "agent" && !hasRoute) return [];
+  const owner = author.kind === "human" ? author.userId : delegation?.ownerUserId;
   const rows = yield* step(() =>
     db
       .select({
@@ -96,7 +97,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
         organizationId: actors.organizationId,
         userAgentId: userAgents.id,
         ownerUserId: userAgents.userId,
-        proactiveEnabled: userAgents.proactiveEnabled,
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
@@ -143,19 +143,18 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
           rows.map((row) => row.userAgentId),
         )
       : new Map<string, ThreadTurnFacts>();
-  return rows.map(({ proactiveEnabled, ...agent }) => ({
+  return rows.map((agent) => ({
     type: "message",
     trigger,
     facts: {
       agent,
       delegation,
-      peerMention:
-        peerSender !== null &&
-        peerSender !== agent.ownerUserId &&
-        proactiveEnabled &&
-        mentioned.has(agent.actorId),
       mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
-      addressing: trigger.addressing,
+      // A mixed mention can delegate locally while Jev considers other owners.
+      addressing:
+        owner === agent.ownerUserId && mentioned.has(agent.actorId)
+          ? undefined
+          : trigger.addressing,
       disabled: [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },

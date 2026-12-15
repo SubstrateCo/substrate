@@ -41,6 +41,8 @@ test("an owner mention follows its root once and teammate replies queue work in 
   expect(follow!.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
   expect(await x.items()).toEqual([]);
   const reply = await x.post({ userId: "bob" }, "Can you explain the result?", root.id);
+  expect(await x.items()).toEqual([]);
+  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: follow!.id, messageIds: [reply.id] }),
   ]);
@@ -53,6 +55,7 @@ test("deleting an automatically followed thread drops its queued work even when 
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
   const [follow] = await x.follows();
   await x.post({ userId: "bob" }, "Please check", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
 
   await f.messaging("alice").deleteMessage(root.id);
@@ -108,6 +111,7 @@ test("human thread replies renew an active follow, but pauses and expired follow
     .set({ expiresAt: soon })
     .where(eq(agentSubscriptions.id, follow!.id));
   await x.post({ userId: "bob" }, "More evidence", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.reload(follow!)).expiresAt!.getTime()).toBeGreaterThan(soon.getTime());
   await x.run((db) => updateSubscription(db, follow!, { paused: true }, "owner"));
   const paused = await x.reload(follow!);
@@ -146,7 +150,7 @@ test("automatic follows have a bounded budget independent of manual subscription
         new Date(Date.now() + index * 1000),
       ),
     );
-    if (index === 0) await x.post({ userId: "bob" }, "Evidence in the oldest thread", root.id);
+    if (index === 0) await x.post({ userId: "alice" }, "Evidence in the oldest thread", root.id);
   }
   const anotherManual = await x.subscribe({
     scope: "record",
@@ -170,6 +174,7 @@ test("expiry cleanup is batched and drops pending events without deleting manual
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
   const [follow] = await x.follows();
   const reply = await x.post({ userId: "bob" }, "Evidence", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   const manual = await x.subscribeTo();
   await f.db
     .update(agentSubscriptions)
@@ -202,6 +207,7 @@ test("an expired active follow hears no new replies and queued events cannot sta
   );
   const [follow] = await x.follows();
   await x.post({ userId: "bob" }, "Early evidence", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   await f.db
     .update(agentSubscriptions)
     .set({ expiresAt: new Date(0) })
@@ -216,7 +222,7 @@ test("cleanup leaves a live subscription turn alone until it ends", async () => 
   const x = await fixture();
   const root = await x.post({ userId: "bob" }, "Investigation");
   const follow = await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
-  await x.post({ userId: "bob" }, "Evidence", root.id);
+  await x.post({ userId: "alice" }, "Evidence", root.id);
   const [turn] = await x.claim({}, new Date(Date.now() + 70_000));
   await f.db
     .update(agentSubscriptions)
@@ -353,6 +359,7 @@ test("automatic following alone does not start a model-driven weekly subscriptio
   const x = await fixture();
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
   await x.post({ userId: "bob" }, "Evidence", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   expect(await x.run((db) => fireDueReviews(db))).toBe(0);
   expect(
     await f.db
@@ -367,7 +374,7 @@ test("cleanup deletes only its batch and cancels queued events in a constant sta
   for (let index = 0; index < 3; index++) {
     const root = await x.post({ userId: "bob" }, `Investigation ${index}`);
     await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
-    await x.post({ userId: "bob" }, "Evidence", root.id);
+    await x.post({ userId: "alice" }, "Evidence", root.id);
   }
   await f.db.update(agentSubscriptions).set({ expiresAt: new Date(0) });
   const measured = await measureDatabaseWork(() => deleteExpiredThreadFollows(f.db, new Date(), 2));

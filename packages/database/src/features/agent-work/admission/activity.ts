@@ -1,7 +1,8 @@
+import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { messagingParticipants } from "../../messaging/schema";
+import { messagingMessages, messagingParticipants } from "../../messaging/schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
@@ -160,12 +161,19 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
   );
   // Claim already drops expired or missing subscriptions. Let those reach its cleanup.
   const peerFollowRevoked = sql`(
-    ${agentWorkItems.agentHops} > 0 and ${agentSubscriptions.automaticSlot} is not null
-    and (not ${userAgents.proactiveEnabled} or not exists (
+    ${agentSubscriptions.automaticSlot} is not null
+    and (not exists (
       select 1 from ${messagingParticipants} p
       where p.conversation_id=${agentSubscriptions.scopeConversationId}
         and p.actor_entity_id=${agentSubscriptions.agentActorEntityId} and p.left_at is null
-    ))
+    ) or (not ${userAgents.proactiveEnabled} and (
+      ${agentWorkItems.agentHops} > 0 or exists (
+        select 1 from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'messageIds') ids
+        join ${messagingMessages} m on m.id=ids.value::uuid
+        join ${actors} author on author.entity_id=m.author_actor_entity_id
+        where author.user_id is distinct from ${agentWorkItems.ownerUserId}
+      )
+    )))
   )`;
   const watch = and(
     notExists(

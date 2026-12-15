@@ -470,6 +470,58 @@ test("a sole agent receives one owner follow-up without a session or explicit me
   expect(await ownerMessages(shared.id)).toEqual([]);
 });
 
+test("a mixed mention routes directly to the owner's agent and waits for Jev across owners", async () => {
+  const x = await agentWorkFixture(f);
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Council" });
+  const other = await ownedAgent(f, "bob", "Security");
+  await x.alice.addAgent(channel.id, x.agent.agentId);
+  await x.bob.addAgent(channel.id, other.agentId);
+  const message = await x.alice.sendMessage(
+    channel.id,
+    `@[agent:${x.agent.actorId}] @[agent:${other.actorId}] Review this`,
+  );
+  expect(await messageWakes(message.id)).toMatchObject([
+    { source: "owner_message", userAgentId: x.agent.agentId },
+  ]);
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([other.actorId]);
+  await decision!.complete(0);
+  expect(await messageWakes(message.id)).toContainEqual(
+    expect.objectContaining({ source: "subscription_event", userAgentId: other.agentId }),
+  );
+});
+
+test("a colleague's request needs proactive assistance at selection and delivery", async () => {
+  const x = await hostFixture(f);
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Council" });
+  await x.alice.addAgent(channel.id, x.agent.agentId);
+  const first = await x.bob.sendMessage(channel.id, "We need research on this market.");
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.packet?.relationships).toEqual(["colleague"]);
+  await decision!.complete(0);
+  expect(await messageWakes(first.id)).toMatchObject([{ source: "subscription_event" }]);
+  const second = await x.bob.sendMessage(
+    channel.id,
+    `@[agent:${x.agent.actorId}] Find examples`,
+    first.id,
+  );
+  const pending = await claimThreadReply(f.db);
+  await f.db
+    .update(userAgents)
+    .set({ proactiveEnabled: false })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await pending!.complete(0);
+  expect(await messageWakes(second.id)).toEqual([]);
+  expect(await x.claim()).toEqual([]);
+  const third = await x.bob.sendMessage(
+    channel.id,
+    `@[agent:${x.agent.actorId}] Check this`,
+    first.id,
+  );
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  expect(await messageWakes(third.id)).toEqual([]);
+});
+
 test("another person's mention or follow-up is never an owner message, even in a joined thread", async () => {
   const x = await agentWorkFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "Council" });
@@ -477,7 +529,9 @@ test("another person's mention or follow-up is never an owner message, even in a
   const root = await x.alice.sendMessage(channel.id, `@[agent:${x.agent.actorId}] Research`);
   expect(await messageWakes(root.id)).toHaveLength(1);
   const mention = await x.bob.sendMessage(channel.id, `@[agent:${x.agent.actorId}] Hi`);
+  await (await claimThreadReply(f.db))!.complete("none");
   const followUp = await x.bob.sendMessage(channel.id, "And investors?", root.id);
+  await (await claimThreadReply(f.db))!.complete(null);
   expect(await messageWakes(mention.id)).toEqual([]);
-  expect(await ownerMessages(followUp.id)).toEqual([]);
+  expect(await messageWakes(followUp.id)).toEqual([]);
 });

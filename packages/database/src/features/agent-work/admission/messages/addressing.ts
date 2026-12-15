@@ -9,9 +9,7 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../../../messaging/schema";
-import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentRequests } from "../../requests/requests.schema";
-import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { step } from "../../workflow";
 import type { MessageTrigger } from "../admission";
@@ -84,6 +82,7 @@ function threadAgents(
   return db
     .select({
       actorId: actors.entityId,
+      userAgentId: userAgents.id,
       ownerUserId: userAgents.userId,
       ownerName: user.name,
       homeDeviceId: userAgents.homeDeviceId,
@@ -101,6 +100,7 @@ function threadAgents(
     .where(
       and(
         liveAgentMember(message.conversationId),
+        visibleConversations(db, { organizationId, userId: userAgents.userId }),
         match,
         eq(actors.organizationId, organizationId),
         eq(userAgents.enabled, true),
@@ -118,15 +118,39 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
 ) {
   const { message, author, organizationId, conversationKind } = trigger;
   if (conversationKind !== "channel" && conversationKind !== "group") return;
-  if (message.replyToMessageId) return;
-  if (mentionedAgents(message.body).size > 0) return;
+  const mentions = mentionedAgents(message.body);
+  let target: SQL | undefined;
+  if (mentions.size) target = inArray(actors.entityId, [...mentions]);
+  else if (message.replyToMessageId)
+    target = inArray(
+      actors.entityId,
+      db
+        .select({ id: messagingMessages.authorActorEntityId })
+        .from(messagingMessages)
+        .where(
+          and(
+            eq(messagingMessages.id, message.replyToMessageId),
+            eq(messagingMessages.conversationId, message.conversationId),
+            isNull(messagingMessages.deletedAt),
+          ),
+        ),
+    );
+  const colleague = (owner: string) =>
+    and(
+      ne(userAgents.userId, owner),
+      eq(userAgents.proactiveEnabled, true),
+      sql`${userAgents.homeDeviceId} is not null`,
+      target,
+    );
   const text = addressedText(message.body).slice(0, 1024);
-  if (author.kind === "human" && message.threadId && acknowledgment(text))
+  if (!text) return;
+  const ordinaryReply = message.threadId && !target;
+  if (author.kind === "human" && ordinaryReply && acknowledgment(text))
     return { kind: "ambient" as const, agents: [] };
   const personMention = mentionsPerson(message.body);
   if (author.kind === "agent") {
-    const { threadId } = message;
-    if (!threadId || !message.originTurnId || !text) return;
+    const threadId = message.threadId ?? message.id;
+    if (!message.originTurnId) return;
     const now = new Date(yield* Clock.currentTimeMillis);
     const origin = yield* step(() =>
       delegationOrigin(
@@ -140,8 +164,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
       ),
     );
     if (!origin) return;
-    // A first handoff needs a mention. Only infer follow-ups between speakers
-    // who have already worked on this collaboration in this thread.
+    // Same-owner inference is limited to an established collaboration.
     const speakers = db
       .select({ id: agentTurns.agentActorEntityId })
       .from(messagingMessages)
@@ -157,26 +180,6 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
               (select created_at, id from ${messagingMessages} where id=${message.id})`,
         ),
       );
-    // Only the peer whose actual subscription input started this exchange can
-    // receive a callback. Require a live follow in the reverse direction too.
-    const callback =
-      !origin.held &&
-      sql`exists (
-      select 1 from ${agentWorkItems} w
-      join ${agentSubscriptions} incoming on incoming.id=(w.source_ref->>'subscriptionId')::uuid
-      join lateral jsonb_array_elements_text(w.source_ref->'messageIds') source on true
-      join ${messagingMessages} m on m.id=source.value::uuid
-      join ${agentSubscriptions} reverse_follow on reverse_follow.agent_actor_entity_id=${actors.entityId}
-      where w.turn_id=${message.originTurnId} and w.source='subscription_event' and w.agent_hops>0
-        and w.agent_actor_entity_id=${author.actorEntityId} and w.status in ('submitted','consumed')
-        and incoming.automatic_slot is not null and incoming.scope_thread_id=${threadId}
-        and incoming.status='active' and incoming.expires_at>now()
-        and incoming.revision=(w.source_ref->>'revision')::integer
-        and m.author_actor_entity_id=${actors.entityId} and m.conversation_id=${message.conversationId}
-        and m.thread_id=${threadId} and m.deleted_at is null and m.edited_at is null
-        and reverse_follow.automatic_slot is not null and reverse_follow.scope_thread_id=${threadId}
-        and reverse_follow.status='active' and reverse_follow.expires_at>now()
-    )`;
     const agents = yield* step(() =>
       threadAgents(
         db,
@@ -185,7 +188,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
         and(
           ne(actors.entityId, author.actorEntityId),
           or(
-            !origin.approvedOnly
+            !target && !origin.approvedOnly
               ? and(
                   eq(userAgents.userId, origin.ownerUserId),
                   inArray(actors.entityId, speakers),
@@ -196,7 +199,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
                     : undefined,
                 )
               : undefined,
-            callback ? and(ne(userAgents.userId, origin.ownerUserId), callback) : sql`false`,
+            !origin.held ? colleague(origin.ownerUserId) : sql`false`,
           ),
           sql`exists (select 1 from ${messagingParticipants} sender
           where sender.conversation_id=${message.conversationId}
@@ -210,7 +213,19 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
       !agents.some((agent) => agent.proactiveEnabled && agent.homeDeviceId)
     )
       return;
-    return { kind: "decide" as const, agents, shared: false, origin };
+    return {
+      kind: "decide" as const,
+      agents,
+      shared: agents.some((agent) => agent.ownerUserId !== origin.ownerUserId),
+      origin,
+    };
+  }
+  if (target) {
+    const agents = yield* step(() =>
+      threadAgents(db, trigger, author.userId, colleague(author.userId)).limit(maxCandidates + 1),
+    );
+    if (!agents.length || agents.length > maxCandidates) return;
+    return { kind: "decide" as const, agents, shared: true };
   }
   // Count all authors before eligibility checks. A departed participant must never
   // turn a shared conversation into a direct instruction to the last agent left.
@@ -273,6 +288,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
       trigger,
       author.userId,
       or(
+        colleague(author.userId),
         inArray(actors.entityId, [...ids, ...assigned]),
         sql`strpos(lower(${text}), lower(${userAgents.name})) > 0`,
       ),
@@ -281,6 +297,7 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
   const includeAssignment = ids.length > 0 || intent === "supplement" || assigned.length > 1;
   const eligible = members.filter(
     (agent) =>
+      agent.ownerUserId !== author.userId ||
       ids.includes(agent.actorId) ||
       (includeAssignment && assigned.includes(agent.actorId)) ||
       namesAgent(text, agent.name),
@@ -291,7 +308,8 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
     : [];
   const named = eligible.filter((agent) => namesAgent(text, agent.name));
   const uniqueAlias = !shared && !named.length && aliases.length === 1 ? aliases[0] : undefined;
-  if (!personMention && uniqueAlias?.proactiveEnabled && uniqueAlias.homeDeviceId)
+  const ownAlias = uniqueAlias?.ownerUserId === author.userId ? uniqueAlias : undefined;
+  if (!personMention && ownAlias?.proactiveEnabled && ownAlias.homeDeviceId)
     return { kind: "direct" as const, agents: aliases, inferred: true, shared };
   const focus = eligible.find((agent) => agent.actorId === assigned[0]);
   const available = assigned.length === 1 && focus?.proactiveEnabled && focus.homeDeviceId;
@@ -302,8 +320,12 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
   if (!personMention && available && useFocus)
     return { kind: "direct" as const, agents: [focus], inferred: true, continuation: true, shared };
   if (!eligible.length && !ids.length) return;
+  const own = eligible.filter((agent) => agent.ownerUserId === author.userId);
   const soleParticipant =
-    ids.length === 1 && eligible.length === 1 && !authors.some((row) => row.owner && !row.present);
+    ids.length === 1 &&
+    own.length === 1 &&
+    ![...named, ...aliases].some((agent) => agent.ownerUserId !== author.userId) &&
+    !authors.some((row) => row.owner && !row.present);
   const decide = personMention || shared || !soleParticipant;
   const unavailable =
     decide && !eligible.some((agent) => agent.proactiveEnabled && agent.homeDeviceId);
@@ -313,6 +335,6 @@ export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
     kind: decide ? ("decide" as const) : ("direct" as const),
     shared,
     assigned,
-    agents: eligible,
+    agents: decide ? eligible : own,
   };
 });

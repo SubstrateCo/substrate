@@ -65,7 +65,7 @@ const dropQueued = Effect.fn("dropQueued")(function* (
 });
 
 /**
- * Called only for an admitted owner mention in a channel or group, in the message transaction.
+ * Called for an admitted owner mention or a revalidated proactive selection.
  * Slots and target uniqueness arbitrate concurrent mentions without locks or an unbounded history.
  */
 export function ensureThreadFollow(...args: Parameters<typeof ensureThreadFollowEffect>) {

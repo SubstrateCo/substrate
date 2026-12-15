@@ -3,6 +3,7 @@ import { agentSubscriptions, agentWorkItems, messagingMessages } from "../../../
 import { conversationSubscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { rejection } from "../../../../testing/rejection";
+import { claimThreadReply } from "../../admission/messages/decision";
 import { routeMessage } from "../../admission/messages/router";
 import { updateSubscription } from "../subscriptions";
 import { expect, test } from "bun:test";
@@ -19,6 +20,7 @@ test("a standing channel instruction handles a reply once despite an automatic f
     instructions: "Report task counts.",
   });
   const reply = await x.post({ userId: "bob" }, "How many are ready?", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: channel.id, messageIds: [reply.id] }),
   ]);
@@ -34,6 +36,7 @@ test("an automatic thread follow handles a teammate reply once despite a separat
     .where(eq(agentSubscriptions.scopeThreadId, root.id));
   const channel = await x.subscribeTo();
   const reply = await x.post({ userId: "bob" }, "How many are ready to close?", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: follow!.id, messageIds: [reply.id] }),
   ]);
@@ -46,8 +49,10 @@ test("an automatic thread follow handles a teammate reply once despite a separat
   await x.run((db) =>
     routeMessage(db, { userId: "bob", organizationId: f.orgA }, stored!, "channel", true),
   );
+  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.reload(channel)).eventsMatched).toBe(0);
   await x.post({ userId: "bob" }, "New update", root.id);
+  await (await claimThreadReply(f.db))!.complete("none");
   expect((await x.reload(channel)).eventsMatched).toBe(1);
 });
 

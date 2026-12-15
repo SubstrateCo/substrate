@@ -122,6 +122,9 @@ test("other people's and other agents' thread messages join the live thread turn
   expect(x.claimed.session.key).toBe(sessionKeys.thread(x.root.id));
   const first = await x.bob.sendMessage(x.channel.id, "I have numbers", x.root.id);
   const second = await x.bob.sendMessage(x.channel.id, "And a chart", x.root.id);
+  const context = await claimThreadReply(f.db);
+  expect(context?.sourceIds).toEqual([first.id, second.id]);
+  await context!.complete("none");
   const [batch, ...rest] = await x.passive();
   expect(rest).toEqual([]);
   expect(batch).toMatchObject({
@@ -182,6 +185,9 @@ test("concurrent replies to a live turn retain every message exactly once", asyn
   const replies = await Promise.all(
     ["Two", "Three", "Four"].map((body) => x.bob.sendMessage(x.channel.id, body, x.root.id)),
   );
+  const decisions = [];
+  for (let i = 0; i <= replies.length; i++) decisions.push((await claimThreadReply(f.db))!);
+  await Promise.all(decisions.map((decision) => decision.complete("none")));
   const ids = (await x.passive()).flatMap(({ sourceRef }) =>
     sourceRef.source === "thread_context" ? sourceRef.messageIds : [],
   );
@@ -192,6 +198,8 @@ test("replaying a merged reply after debounce adds no passive context or follow-
   const x = await liveThreadTurn();
   await x.bob.sendMessage(x.channel.id, "First", x.root.id);
   const reply = await x.bob.sendMessage(x.channel.id, "Second", x.root.id);
+  await (await claimThreadReply(f.db))!.complete("none");
+  await (await claimThreadReply(f.db))!.complete("none");
   const [batch] = await x.passive();
   expect(batch!.sourceRef).toMatchObject({ messageIds: expect.arrayContaining([reply.id]) });
   await f.db
@@ -206,6 +214,7 @@ test("replaying a merged reply after debounce adds no passive context or follow-
     routeMessage(db, { userId: "bob", organizationId: f.orgA }, stored!, "channel", true),
   );
   expect(hints).toEqual([]);
+  await (await claimThreadReply(f.db))!.complete("none");
   expect(await x.passive()).toHaveLength(1);
   expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([]);
 });

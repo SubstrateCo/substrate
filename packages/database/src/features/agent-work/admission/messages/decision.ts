@@ -5,7 +5,7 @@ import type { Database, DatabaseExecutor } from "../../../../core/executor";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import { runWorkflow, step } from "../../workflow";
 import { admitEffect, lockedWorkspaces, type MessageTrigger } from "../admission";
-import { addressedText, namesAgent, threadAddressEffect } from "./addressing";
+import { addressedText, mentionedAgents, namesAgent, threadAddressEffect } from "./addressing";
 import { bareAgentMention, fragment } from "./focus";
 import { admitConversationMessages } from "./router";
 import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -137,9 +137,16 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     message: { ...message, body: reply },
   });
   if (address?.kind !== "decide") return unresolved;
+  const mentions = mentionedAgents(reply);
   const named = address.agents.flatMap((agent, index) =>
-    namesAgent(reply.slice(0, 1024), agent.name) ? [index] : [],
+    mentions.has(agent.actorId) || namesAgent(reply.slice(0, 1024), agent.name) ? [index] : [],
   );
+  const labelMentions = (text: string) =>
+    text.replace(/@\[agent:([^\]]+)\]/g, (_, actorId: string) => {
+      const target = address.agents.findIndex((agent) => agent.actorId === actorId);
+      return target < 0 ? "@other" : `@agent_${target}`;
+    });
+  const labeled = labelMentions(reply);
   const packet: AddressPacket = {
     ...(row.agent && { senderKind: "agent" as const }),
     agents: address.agents.map((agent) => agent.name),
@@ -162,14 +169,11 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
         );
         const role = item.authorActorEntityId === message.authorActorEntityId ? "sender" : "other";
         const speaker = index >= 0 ? index : role;
-        const body = item.body.replace(/@\[agent:([^\]]+)\]/g, (_, actorId: string) => {
-          const target = address.agents.findIndex((agent) => agent.actorId === actorId);
-          return target < 0 ? "@other" : `@agent_${target}`;
-        });
+        const body = labelMentions(item.body);
         const text = body.length > 512 ? `${body.slice(0, 255)}…${body.slice(-256)}` : body;
         return { speaker, text };
       }),
-    reply: reply.length > 1024 ? `${reply.slice(0, 511)}…${reply.slice(-512)}` : reply,
+    reply: labeled.length > 1024 ? `${labeled.slice(0, 511)}…${labeled.slice(-512)}` : labeled,
   };
   if (named.length > 1 && named.length <= 4) packet.named = named;
   return {
@@ -299,16 +303,12 @@ const completeReply = Effect.fn("completeReply")(function* (
   const ambient = selected === "none";
   if (
     ambient ||
-    (targets.length &&
-      (!peer || continuation || targets.every((agent) => agent.ownerUserId === owner)) &&
-      targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
+    (targets.length && targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
   ) {
     const own = targets.filter((agent) => agent.ownerUserId === owner);
-    const others = new Set(
-      targets.filter((agent) => agent.ownerUserId !== owner).map((agent) => agent.actorId),
-    );
+    const others = targets.filter((agent) => agent.ownerUserId !== owner);
     const inputs = messages.flatMap((message, index) => {
-      if (ambient) return [{ ...trigger, message }];
+      if (ambient) return mentionedAgents(message.body).size ? [] : [{ ...trigger, message }];
       return own.map((agent, recipient) => ({
         ...trigger,
         message,
@@ -321,7 +321,7 @@ const completeReply = Effect.fn("completeReply")(function* (
     });
     const { hints, suppressFollows: addressedAgents } = yield* admitEffect(tx, inputs, finished);
     const observe = peer || ambient;
-    if (observe || others.size) {
+    if (observe || others.length) {
       const writer = {
         actorEntityId: trigger.message.authorActorEntityId,
         kind: trigger.author.kind,
@@ -332,14 +332,20 @@ const completeReply = Effect.fn("completeReply")(function* (
           messages,
           writer,
           addressedAgents,
-          others.size
+          others.length
             ? {
                 kind: "direct",
-                actors: others,
+                actors: new Set(others.map((agent) => agent.actorId)),
                 continuation,
-                peerMentions: peer ? others : undefined,
+                invited: others.map((agent) => ({
+                  organizationId: trigger.organizationId,
+                  ownerUserId: agent.ownerUserId,
+                  userAgentId: agent.userAgentId,
+                  agentActorEntityId: agent.actorId,
+                })),
               }
-            : { kind: peer ? "observe" : "ambient" },
+            : { kind: peer && !mentionedAgents(trigger.message.body).size ? "observe" : "ambient" },
+          owner,
         )),
       );
     }
