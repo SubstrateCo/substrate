@@ -90,6 +90,7 @@ export default defineRailway(() => {
         "https://github.com/SubstrateCo/substrate/releases/latest/download/Substrate-Setup.exe",
       SUBSTRATE_MAC_DOWNLOAD_URL:
         "https://github.com/SubstrateCo/substrate/releases/latest/download/Substrate-mac-arm64.dmg",
+      SUBSTRATE_MAC_X64_DOWNLOAD_URL: preserve(),
     },
   });
 
