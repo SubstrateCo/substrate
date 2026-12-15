@@ -40,6 +40,13 @@ describe("installer choice", () => {
     });
   });
 
+  test("keeps Intel primary when it is the only Mac download", () => {
+    expect(chooseInstallers({ windows: true, mac: false, "mac-x64": true }, "mac")).toEqual({
+      primary: ["mac-x64"],
+      others: ["windows"],
+    });
+  });
+
   test("does not offer another OS's installer first when the browser's OS has none", () => {
     expect(chooseInstallers({ ...both, mac: false }, "mac")).toEqual({
       primary: [],

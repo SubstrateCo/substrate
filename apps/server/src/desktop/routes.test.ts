@@ -92,6 +92,22 @@ describe("desktop releases", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  test("does not redirect Intel Macs to the published Apple Silicon installer", async () => {
+    const app = createDesktopRoutes(
+      createDesktopService({
+        desktopScheme: "substrate",
+        webURL: "https://app.example.test",
+        macDownloadURL: "https://downloads.example.test/Substrate-mac-arm64.dmg",
+      }),
+    );
+    expect(await (await app.request("/release")).json()).toMatchObject({
+      data: { macAvailable: true, macX64Available: false },
+    });
+    const response = await app.request("/download?platform=mac-x64");
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
   test("does not advertise or redirect to an unpublished installer", async () => {
     const app = createDesktopRoutes(
       createDesktopService({

@@ -133,7 +133,9 @@ function installCopy(platform: InstallerPlatform | undefined, mode: InstallMode)
     return {
       title,
       description:
-        "Check Apple menu → About This Mac for an Apple chip or Intel processor, then choose the matching download.",
+        mode.platforms.length > 1
+          ? "Check Apple menu → About This Mac for an Apple chip or Intel processor, then choose the matching download."
+          : `Only ${installerPlatformNames[mode.platforms[0]]} is available. Check Apple menu → About This Mac before downloading.`,
     };
   if (mode.kind === "download")
     return {
@@ -142,7 +144,7 @@ function installCopy(platform: InstallerPlatform | undefined, mode: InstallMode)
     };
   if (mode.kind === "browser")
     return {
-      title: `The ${platform ? installerPlatformNames[platform] : "desktop"} app is coming soon`,
+      title: "The desktop app isn’t available for this device yet",
       description: "Keep working in your browser for now. If you already have the app, open it.",
     };
   return { title, description: "Install Substrate, then sign in with the same account." };
