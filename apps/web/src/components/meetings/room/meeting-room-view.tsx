@@ -4,6 +4,7 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
 import type { MeetingActiveConnectionState } from "@/components/meetings/media/types";
+import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -143,6 +144,7 @@ export function MeetingRoomView({
   notice,
   onStageVisibleChange,
   retryMedia = false,
+  accessibility,
   ...stage
 }: ComponentProps<typeof MeetingStage> & {
   title: string;
@@ -157,6 +159,7 @@ export function MeetingRoomView({
   notice?: ReactNode;
   onStageVisibleChange?: (visible: boolean) => void;
   retryMedia?: boolean;
+  accessibility: MeetingSessionAccessibility;
 }) {
   const { participants } = stage;
   const [panel, setPanel] = useState<"chat" | "people" | null>(() =>
@@ -168,7 +171,7 @@ export function MeetingRoomView({
   }, [desktop, onStageVisibleChange, panel]);
   return (
     <section
-      aria-label={`Meeting in ${title}`}
+      {...accessibility}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface"
     >
       <PageHeader
