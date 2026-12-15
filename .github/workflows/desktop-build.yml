@@ -19,8 +19,15 @@ jobs:
         include:
           - platform: windows-x64
             os: windows-latest
+            arch: x64
           - platform: macos-arm64
             os: macos-15
+            arch: arm64
+            channel: latest
+          - platform: macos-x64
+            os: macos-15-intel
+            arch: x64
+            channel: latest-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -35,6 +42,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      - name: Require native dependencies to match the package architecture
+        run: bun -e 'if (process.arch !== "${{ matrix.arch }}") throw new Error("Wrong runner architecture");'
       - name: Cache Electron packaging tools
         uses: actions/cache@v6
         with:
@@ -46,12 +55,12 @@ jobs:
             electron-v1-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       - name: Typecheck the desktop app
-        run: bun run --filter @substrate/desktop typecheck
+        run: bun run typecheck --filter=@substrate/desktop
       - name: Test the desktop app
-        working-directory: apps/desktop
-        run: bun run test
+        run: bun run test:desktop
+      - name: Test release and download selection
+        run: bun run test:desktop-release
       - name: Build the app
-        working-directory: apps/desktop
         env:
           # Test installers only. Do not change the environment used by unit tests.
           SUBSTRATE_API_URL: https://api.example.invalid
@@ -67,7 +76,11 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: apps/desktop
         # Apple silicon needs an ad-hoc signature even without a release certificate.
-        run: bunx electron-builder --mac --arm64 --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false -c.compression=store
+        # Keep the arm64 feed compatible with installed apps; x64 has its own baked-in channel.
+        run: bunx electron-builder --mac --${{ matrix.arch }} --publish never -c.publish.channel=${{ matrix.channel }} -c.mac.identity=- -c.mac.hardenedRuntime=false -c.compression=store
+      - name: Verify macOS artifacts and native architecture
+        if: runner.os == 'macOS'
+        run: bun run check:desktop-artifacts ${{ matrix.arch }}
       - name: Upload test installers (not for production)
         uses: actions/upload-artifact@v7
         with:
@@ -79,3 +92,4 @@ jobs:
             apps/desktop/release/*.exe
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
+            apps/desktop/release/latest*.yml

@@ -3,7 +3,8 @@ import type { DesktopScheme } from "./identity.ts";
 import { z } from "zod";
 
 export const desktopOrigin = "https://desktop.substrate.local";
-export const installerPlatforms = ["windows", "mac"] as const;
+// Keep "mac" as the existing Apple Silicon link for installed clients and bookmarks.
+export const installerPlatforms = ["windows", "mac", "mac-x64"] as const;
 export type InstallerPlatform = (typeof installerPlatforms)[number];
 export const desktopInstallationHeader = "x-substrate-installation";
 /** A workspace window opens the meeting route in its own window under this target name. */

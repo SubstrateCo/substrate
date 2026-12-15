@@ -44,6 +44,8 @@
     "test:tear:drafts": "tear test apps/web/src/components/messaging/composer/draft-store.tear.ts",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
     "test:desktop": "turbo run test --filter=@substrate/desktop",
+    "test:desktop-release": "bun run test:railway && bun test apps/desktop/scripts/packaging/release.test.ts apps/web/src/lib/browser/installer.test.ts apps/server/src/desktop/routes.test.ts",
+    "check:desktop-artifacts": "bun apps/desktop/scripts/packaging/check-artifacts.ts",
     "test:tear:file": "tear test",
     "test:tear:reads": "tear test apps/web/src/queries/context/notifications/read-toggle.tear.ts apps/web/src/queries/messaging/unread/unread-patch.tear.ts",
     "test:tear:attention": "tear test packages/database/src/features/agent-work/host/lifecycle/recovery.tear.ts --runs 30 && tear test packages/database/src/features/agent-work/routines/schedule.tear.ts --runs 30 && tear test packages/database/src/features/agent-work/requests/approval.tear.ts --runs 30",

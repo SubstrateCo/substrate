@@ -7,17 +7,21 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
+import { useEffect, useState } from "react";
+
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { safeRedirect } from "@/lib/auth/navigation";
 import {
+  browserInstallerArchitecture,
   browserInstallerPlatform,
   chooseInstallers,
   type InstallMode,
   installerPlatformNames,
   installMode,
+  isMacBrowser,
 } from "@/lib/browser/installer";
 import { isMobileBrowser } from "@/lib/browser/platform";
 import { desktop } from "@/lib/desktop/identity";
@@ -43,17 +47,28 @@ export function DesktopInstall({
     retryOnMount: false,
   });
   const path = desktopPath.safeParse(safeRedirect(destination));
-  const platform = browserInstallerPlatform(navigator);
+  const [architecture, setArchitecture] = useState<"x64" | "arm64">();
+  useEffect(() => {
+    void browserInstallerArchitecture(navigator).then(setArchitecture);
+  }, []);
+  const platform = browserInstallerPlatform(navigator, architecture);
   const installers = chooseInstallers(
     {
       windows: release.data?.windowsAvailable ?? false,
       mac: release.data?.macAvailable ?? false,
+      "mac-x64": release.data?.macX64Available ?? false,
     },
     platform,
   );
   const mode: InstallMode = mobile
     ? { kind: "browser" }
-    : installMode(resourceState(release).status, installers.primary);
+    : installMode(
+        resourceState(release).status,
+        installers.primary,
+        isMacBrowser(navigator) &&
+          !platform &&
+          installers.others.some((other) => other === "mac" || other === "mac-x64"),
+      );
   const others = mobile ? [] : installers.others;
   const onRetry = () => void release.refetch();
   const loading = mode.kind === "loading";
@@ -128,11 +143,11 @@ export function DesktopInstall({
 
 function installCopy(platform: InstallerPlatform | undefined, mode: InstallMode) {
   const title = "Get the desktop app";
-  if (mode.kind === "download" && mode.platform === "mac")
+  if (mode.kind === "choose")
     return {
-      title,
+      title: "Choose your Mac download",
       description:
-        "Install Substrate for macOS on Apple silicon, then sign in with the same account.",
+        "In Apple menu → About This Mac, check Chip (Apple Silicon) or Processor (Intel), then choose below.",
     };
   if (mode.kind === "download")
     return {
@@ -197,11 +212,16 @@ function InstallSecondaryLinks({
   browserLink: LinkProps;
   hideBrowser: boolean;
 }) {
-  const browser = mode.kind === "download" || mode.kind === "error";
+  const browser = mode.kind === "download" || mode.kind === "error" || mode.kind === "choose";
   return (
     <div className="flex flex-wrap justify-center gap-x-4">
       {others.map((other) => (
-        <Button key={other} asChild size="sm" variant="link">
+        <Button
+          key={other}
+          asChild
+          size={mode.kind === "choose" && other !== "windows" ? "lg" : "sm"}
+          variant={mode.kind === "choose" && other !== "windows" ? "outline" : "link"}
+        >
           <a href={downloadHref(other)} rel="noreferrer">
             Download for {installerPlatformNames[other]}
           </a>

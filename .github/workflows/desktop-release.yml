@@ -1,5 +1,5 @@
-# Builds the desktop app for Windows (NSIS, x64) and macOS (arm64) and publishes the installers
-# and update feeds (latest.yml, latest-mac.yml) to this repository. Installed apps
+# Builds the desktop app for Windows (NSIS, x64) and macOS (arm64 and x64) and publishes the installers
+# and update feeds (latest.yml, latest-mac.yml, latest-x64-mac.yml) to this repository. Installed apps
 # read updates anonymously from that repository with electron-updater.
 #
 # Public HTTPS origins built into the app are set in the workflow env below.
@@ -121,9 +121,10 @@ jobs:
       - name: Typecheck the desktop app
         run: bun run --filter @substrate/desktop typecheck
       - name: Test the desktop app
-        working-directory: apps/desktop
         # Tests use the local development origins, so drop the release origins from the env.
-        run: env -u SUBSTRATE_API_URL -u SUBSTRATE_WEB_URL -u S3_ENDPOINT bun run test
+        run: env -u SUBSTRATE_API_URL -u SUBSTRATE_WEB_URL -u S3_ENDPOINT bun run test:desktop
+      - name: Test release and download selection
+        run: bun run test:desktop-release
 
   prepare:
     name: Create draft release
@@ -140,7 +141,7 @@ jobs:
         with:
           client-id: ${{ env.DESKTOP_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.DESKTOP_RELEASE_APP_PRIVATE_KEY }}
-      # Both package jobs upload to this one draft. electron-builder reuses a draft with the
+      # All package jobs upload to this one draft. electron-builder reuses a draft with the
       # same tag, but two jobs that start together could each create their own.
       - name: Create or reuse the draft
         env:
@@ -153,7 +154,7 @@ jobs:
           if [ -z "$release" ]; then
             gh api -X POST "repos/$repo/releases" \
               -f tag_name="$tag" -f name="Substrate $VERSION" -F draft=true \
-              -f body="Substrate $VERSION for Windows and macOS (Apple silicon).
+              -f body="Substrate $VERSION for Windows and macOS (Apple Silicon and Intel).
 
           Built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA." > /dev/null
             echo "Created draft release $tag in $repo."
@@ -172,10 +173,17 @@ jobs:
       matrix:
         include:
           # Each job packages on its own OS and CPU, so Electron and any staged native files match.
-          - platform: windows
+          - platform: windows-x64
             os: windows-latest
-          - platform: macos
+            arch: x64
+          - platform: macos-arm64
             os: macos-15
+            arch: arm64
+            channel: latest
+          - platform: macos-x64
+            os: macos-15-intel
+            arch: x64
+            channel: latest-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -190,6 +198,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Require native dependencies to match the package architecture
+        run: bun -e 'if (process.arch !== "${{ matrix.arch }}") throw new Error("Wrong runner architecture");'
       - name: Cache Electron packaging tools
         uses: actions/cache@v6
         with:
@@ -209,7 +219,6 @@ jobs:
             }
           '
       - name: Build the app
-        working-directory: apps/desktop
         run: bun run build
 
       - name: Create release upload token
@@ -220,7 +229,7 @@ jobs:
           private-key: ${{ secrets.DESKTOP_RELEASE_APP_PRIVATE_KEY }}
 
       - name: Package and upload (Windows)
-        if: matrix.platform == 'windows'
+        if: runner.os == 'Windows'
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -233,11 +242,11 @@ jobs:
             unset CSC_LINK CSC_KEY_PASSWORD
             echo "::warning::WINDOWS_CSC_LINK is not set. The Windows installer is unsigned."
           fi
-          bunx electron-builder --win nsis --publish always \
+          bunx electron-builder --win nsis --x64 --publish always \
             -c.publish.owner="$SUBSTRATE_RELEASES_OWNER" -c.publish.repo="$SUBSTRATE_RELEASES_REPO"
 
       - name: Package and upload (macOS)
-        if: matrix.platform == 'macos'
+        if: runner.os == 'macOS'
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -254,8 +263,14 @@ jobs:
               exit 1
             fi
           done
-          bunx electron-builder --mac --publish always -c.forceCodeSigning=true \
+          # Separate update feeds avoid concurrent uploads overwriting another architecture.
+          # app-update.yml embeds the channel, so no runtime updater changes are needed.
+          bunx electron-builder --mac --${{ matrix.arch }} --publish always -c.forceCodeSigning=true \
+            -c.publish.channel=${{ matrix.channel }} \
             -c.publish.owner="$SUBSTRATE_RELEASES_OWNER" -c.publish.repo="$SUBSTRATE_RELEASES_REPO"
+      - name: Verify macOS artifacts and native architecture
+        if: runner.os == 'macOS'
+        run: bun run check:desktop-artifacts ${{ matrix.arch }}
 
   publish:
     name: Merge, tag, and publish release
@@ -271,7 +286,7 @@ jobs:
         with:
           client-id: ${{ env.DESKTOP_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.DESKTOP_RELEASE_APP_PRIVATE_KEY }}
-      # Installed apps see a release only after it is published, so publish only when both
+      # Installed apps see a release only after it is published, so publish only when all
       # platforms uploaded their installers and update feeds.
       - name: Check draft assets
         id: draft
@@ -287,7 +302,7 @@ jobs:
             exit 1
           fi
           assets=$(gh api --paginate "repos/$repo/releases/$release/assets?per_page=100" --jq '.[].name')
-          for name in latest.yml latest-mac.yml Substrate-Setup.exe Substrate-mac-arm64.dmg Substrate-mac-arm64.zip; do
+          for name in latest.yml latest-mac.yml latest-x64-mac.yml Substrate-Setup.exe Substrate-mac-arm64.dmg Substrate-mac-arm64.zip Substrate-mac-x64.dmg Substrate-mac-x64.zip; do
             if ! grep -qxF "$name" <<< "$assets"; then
               echo "::error::Release $tag is missing $name."
               exit 1
@@ -315,7 +330,7 @@ jobs:
           tag="v$VERSION"
           repo="$SUBSTRATE_RELEASES_OWNER/$SUBSTRATE_RELEASES_REPO"
           gh api -X PATCH "repos/$repo/releases/$RELEASE_ID" \
-            -f body="Substrate $VERSION for Windows and macOS (Apple silicon).
+            -f body="Substrate $VERSION for Windows and macOS (Apple Silicon and Intel).
 
           Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$tag
           Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA" \

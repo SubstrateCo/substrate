@@ -92,6 +92,7 @@ const variables = z
     POSTHOG_API_KEY: z.string().trim().min(1),
     SUBSTRATE_WINDOWS_DOWNLOAD_URL: httpsURL,
     SUBSTRATE_MAC_DOWNLOAD_URL: httpsURL,
+    SUBSTRATE_MAC_X64_DOWNLOAD_URL: httpsURL.optional(),
     GOOGLE_CLIENT_ID: nonblank,
     CLOUDFLARE_SFU_APP_ID: nonblank,
     CLOUDFLARE_SFU_APP_SECRET: nonblank,
@@ -263,6 +264,7 @@ const variables = z
       skillCatalogURL: env.SKILLS_CATALOG_URL,
       windowsDownloadURL: env.SUBSTRATE_WINDOWS_DOWNLOAD_URL,
       macDownloadURL: env.SUBSTRATE_MAC_DOWNLOAD_URL,
+      macX64DownloadURL: env.SUBSTRATE_MAC_X64_DOWNLOAD_URL,
       push: {
         publicKey: env.VAPID_PUBLIC_KEY,
         privateKey: env.VAPID_PRIVATE_KEY,

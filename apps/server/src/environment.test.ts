@@ -90,6 +90,7 @@ describe("server environment", () => {
     expect(config.calendarProviders.microsoft).toBeUndefined();
     expect(config.windowsDownloadURL).toBe(production.SUBSTRATE_WINDOWS_DOWNLOAD_URL);
     expect(config.macDownloadURL).toBe(production.SUBSTRATE_MAC_DOWNLOAD_URL);
+    expect(config.macX64DownloadURL).toBeUndefined();
     expect(config.valkeyURL).toBe(production.VALKEY_URL);
     expect(config.port).toBe(8080);
   });
@@ -404,6 +405,7 @@ describe("server environment", () => {
   test.each([
     ["SUBSTRATE_WINDOWS_DOWNLOAD_URL", "windowsDownloadURL"],
     ["SUBSTRATE_MAC_DOWNLOAD_URL", "macDownloadURL"],
+    ["SUBSTRATE_MAC_X64_DOWNLOAD_URL", "macX64DownloadURL"],
   ] as const)("the %s installer link must be HTTPS without credentials", (key, field) => {
     expect(parse({ [key]: "https://downloads.example.test/Substrate" })[field]).toBe(
       "https://downloads.example.test/Substrate",

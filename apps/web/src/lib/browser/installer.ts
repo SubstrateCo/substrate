@@ -5,16 +5,46 @@ import type { ResourceStatus } from "@/lib/resource-state";
 
 export const installerPlatformNames: Record<InstallerPlatform, string> = {
   windows: "Windows",
-  mac: "macOS",
+  mac: "macOS (Apple Silicon)",
+  "mac-x64": "macOS (Intel)",
 };
 
-/**
- * The desktop OS of the browser, from the user agent string. Every major browser keeps the OS
- * token there. iPadOS reports itself as a Mac, so a touch screen rules a Mac out.
- */
-export function browserInstallerPlatform(browser: BrowserPlatform): InstallerPlatform | undefined {
+export function isMacBrowser(browser: BrowserPlatform) {
+  return /Macintosh/i.test(browser.userAgent) && browser.maxTouchPoints <= 1;
+}
+
+type InstallerArchitecture = "x64" | "arm64";
+type InstallerBrowser = BrowserPlatform & {
+  userAgentData?: {
+    getHighEntropyValues: (hints: string[]) => Promise<{ architecture?: string; bitness?: string }>;
+  };
+};
+
+/** MacIntel and "Intel Mac OS X" also occur on Apple Silicon. Only use explicit CPU hints. */
+export async function browserInstallerArchitecture(
+  browser: InstallerBrowser,
+): Promise<InstallerArchitecture | undefined> {
+  if (!isMacBrowser(browser)) return undefined;
+  try {
+    const hints = await browser.userAgentData?.getHighEntropyValues(["architecture", "bitness"]);
+    if (hints?.bitness !== "64") return undefined;
+    if (hints.architecture === "arm") return "arm64";
+    if (hints.architecture === "x86") return "x64";
+  } catch {
+    // Safari, Firefox and browsers denying client hints must keep the manual choices.
+  }
+  return undefined;
+}
+
+export function browserInstallerPlatform(
+  browser: BrowserPlatform,
+  architecture?: InstallerArchitecture,
+): InstallerPlatform | undefined {
   if (/Windows NT/i.test(browser.userAgent)) return "windows";
-  if (/Macintosh/i.test(browser.userAgent) && browser.maxTouchPoints <= 1) return "mac";
+  if (isMacBrowser(browser)) {
+    if (architecture === "arm64") return "mac";
+    if (architecture === "x64") return "mac-x64";
+  }
   return undefined;
 }
 
@@ -31,13 +61,16 @@ export type InstallMode =
   | { kind: "loading" }
   | { kind: "error" }
   | { kind: "download"; platform: InstallerPlatform }
+  | { kind: "choose" }
   | { kind: "browser" };
 
 export function installMode(
   release: ResourceStatus,
   primary: InstallerPlatform | undefined,
+  unknownMac = false,
 ): InstallMode {
   if (release === "loading") return { kind: "loading" };
   if (release === "error" || release === "unavailable") return { kind: "error" };
+  if (unknownMac) return { kind: "choose" };
   return primary ? { kind: "download", platform: primary } : { kind: "browser" };
 }

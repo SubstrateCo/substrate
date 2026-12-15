@@ -194,6 +194,7 @@ const program = runServer(
           webURL: environment.webURL,
           windowsDownloadURL: environment.windowsDownloadURL,
           macDownloadURL: environment.macDownloadURL,
+          macX64DownloadURL: environment.macX64DownloadURL,
         },
         calendar: {
           providers: calendarProviders,
