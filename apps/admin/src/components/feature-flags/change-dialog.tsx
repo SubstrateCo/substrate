@@ -7,9 +7,9 @@ import { useState } from "react";
 import { writeFlag, type Definition } from "@/api/feature-flags";
 import { useOperator } from "@/components/auth/operator-context";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { flagQueries } from "@/queries/operator/flags";
 
@@ -140,16 +140,26 @@ export function ChangeDialog({
         )}
         {(defining || edit.action === "override") && (
           <Field>
-            <FieldLabel htmlFor="flag-value">{defining ? "Default" : "Override"}</FieldLabel>
-            <NativeSelect id="flag-value" value={value} onChange={(e) => setValue(e.target.value)}>
-              {edit.action === "override" && (
-                <NativeSelectOption value="null">
-                  Inherit ({edit.inherited ? "on" : "off"})
-                </NativeSelectOption>
-              )}
-              <NativeSelectOption value="true">Enabled</NativeSelectOption>
-              <NativeSelectOption value="false">Disabled</NativeSelectOption>
-            </NativeSelect>
+            <span id="flag-value">{defining ? "Default" : "Override"}</span>
+            <div role="group" aria-labelledby="flag-value" className="flex flex-wrap gap-2">
+              {[
+                ...(edit.action === "override"
+                  ? [["null", `Inherit (${edit.inherited ? "on" : "off"})`] as const]
+                  : []),
+                ["true", "Enabled"] as const,
+                ["false", "Disabled"] as const,
+              ].map(([option, label]) => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant={value === option ? "default" : "outline"}
+                  aria-pressed={value === option}
+                  onClick={() => setValue(option)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
             {edit.action === "override" && edit.enabled !== null && (
               <FieldDescription>Choose Inherit to remove this override.</FieldDescription>
             )}

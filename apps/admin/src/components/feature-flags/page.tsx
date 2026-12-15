@@ -7,13 +7,11 @@ import { ChangeDialog, type Edit } from "./change-dialog";
 import type { Definition, Detail } from "@/api/feature-flags";
 import { useOperator } from "@/components/auth/operator-context";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { BackLink, PageHeader } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout/page-body";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { formatDateTime } from "@/lib/format/date";
 import { useFlags, useFlagDetail, useOrganizationFlags } from "@/queries/operator/flags";
 
@@ -29,20 +27,20 @@ export function FeatureFlagsPage({
   const [edit, setEdit] = useState<Edit | null>(null);
   const selected = flags.data?.find((row) => row.key === flag);
   return (
-    <PageBody width="reading">
+    <PageBody>
       {flag ? (
-        <BackLink>
+        <Button variant="link" size="sm" asChild>
           <Link to="/feature-flags" search={{ organizationId }}>
             Feature flags
           </Link>
-        </BackLink>
+        </Button>
       ) : (
         organizationId && (
-          <BackLink>
+          <Button variant="link" size="sm" asChild>
             <Link to="/organizations/$organizationId" params={{ organizationId }}>
               Organization
             </Link>
-          </BackLink>
+          </Button>
         )
       )}
       <FormMessage error={flags.error} />
@@ -109,22 +107,25 @@ function Catalog({
         }
         actions={!organizationId && <Button onClick={create}>Create flag</Button>}
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Input
           aria-label="Search flags"
           placeholder="Search by name or key"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <NativeSelect
-          aria-label="Status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <NativeSelectOption value="all">All flags</NativeSelectOption>
-          <NativeSelectOption value="active">Active</NativeSelectOption>
-          <NativeSelectOption value="archived">Archived</NativeSelectOption>
-        </NativeSelect>
+        {Object.entries({ all: "All flags", active: "Active", archived: "Archived" }).map(
+          ([value, label]) => (
+            <Button
+              key={value}
+              variant={status === value ? "default" : "outline"}
+              aria-pressed={status === value}
+              onClick={() => setStatus(value)}
+            >
+              {label}
+            </Button>
+          ),
+        )}
       </div>
       <FormMessage error={workspace.error} />
       {filtered.length === 0 && (
@@ -235,9 +236,7 @@ function FlagDetails({
             edit={edit}
           />
           <section>
-            <Heading level={2} variant="section">
-              Recent activity
-            </Heading>
+            <Heading level={2}>Recent activity</Heading>
             <ul className="divide-y text-sm">
               {detail.data.history
                 .filter(
@@ -255,13 +254,8 @@ function FlagDetails({
                         {row.organizationId} {row.targetUserId}
                       </p>
                     )}
-                    <Collapsible>
-                      <CollapsibleTrigger>Change details</CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <p>Before: {describeValue(row.before)}</p>
-                        <p>After: {describeValue(row.after)}</p>
-                      </CollapsibleContent>
-                    </Collapsible>
+                    <p>Before: {describeValue(row.before)}</p>
+                    <p>After: {describeValue(row.after)}</p>
                   </li>
                 ))}
             </ul>

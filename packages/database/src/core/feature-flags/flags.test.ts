@@ -66,6 +66,17 @@ test("bad membership and duplicate keys roll back without audit writes; leaving 
   expect((await flagDetail(f.db, key)).users).toEqual([]);
 });
 
+test("stale edits cannot change the saved rollout while a flag is archived", async () => {
+  await write(create);
+  await write({ action: "archive" });
+  const edit = write({ ...create, action: "update", defaultEnabled: true });
+  expect(await rejection(edit)).toBeInstanceOf(ConflictError);
+  expect(await rejection(override(null, true))).toBeInstanceOf(ConflictError);
+  expect((await flagDetail(f.db, key)).history).toHaveLength(2);
+  await write({ action: "restore" });
+  expect(await read()).toEqual({ [key]: false });
+});
+
 test("archive overrides all assignments, restore preserves them, delete clears them", async () => {
   await write(create);
   await override(null, true);

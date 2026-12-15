@@ -49,7 +49,7 @@ test("Inherit clears an explicit member denial without changing the organization
       </OperatorContext.Provider>
     </QueryClientProvider>,
   );
-  fireEvent.change(view.getByLabelText("Override"), { target: { value: "null" } });
+  fireEvent.click(view.getByRole("button", { name: "Inherit (on)" }));
   fireEvent.change(view.getByLabelText("Reason for change"), {
     target: { value: "Pilot complete" },
   });

@@ -66,10 +66,9 @@ async function apply(db: DatabaseExecutor, key: string, change: FlagChange) {
   const where = eq(featureFlags.key, key);
   const [before] = await db.select().from(featureFlags).where(where);
   if (change.action !== "create" && !before) throw new ValidationError("Unknown feature flag.");
-  if (change.action === "override") {
-    if (before?.archivedAt) throw new ConflictError("Restore this flag first.");
-    return writeOverride(db, key, change);
-  }
+  if (before?.archivedAt && (change.action === "update" || change.action === "override"))
+    throw new ConflictError("Restore this flag first.");
+  if (change.action === "override") return writeOverride(db, key, change);
   let after;
   if (change.action === "create" || change.action === "update") {
     const { name, description, defaultEnabled } = change;
