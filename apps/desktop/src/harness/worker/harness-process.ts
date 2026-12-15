@@ -103,6 +103,8 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       "Path",
       "PATHEXT",
       "SHELL",
+      // The Codex Windows installer checks OS instead of detecting the platform.
+      "OS",
       "SystemRoot",
       "WINDIR",
       "TEMP",
