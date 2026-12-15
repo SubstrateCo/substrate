@@ -24,6 +24,7 @@ import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
 import type { RateLimiter } from "../shared/rate-limit/types";
 import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
+import { createFreemailPolicy } from "./freemail/policy";
 import {
   calendarSocialProviders,
   checkGoogleGrantForStorage,
@@ -61,6 +62,7 @@ const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calenda
 const passwordChangeResult = z.object({ user: z.object({ id: z.string(), email: z.string() }) });
 
 export function createAuth(deps: {
+  blockedEmailDomains: string[];
   analytics: Pick<Analytics, "identifyUser" | "identifyOrganization">;
   db: Database;
   mail: MailService;
@@ -72,6 +74,8 @@ export function createAuth(deps: {
   rateLimiter: RateLimiter;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
+  const emailPolicy = createFreemailPolicy();
+  emailPolicy.replace(deps.blockedEmailDomains);
   const recordOperatorMfa = createOperatorMfaRecorder((token) => verifyOperatorMfa(db, token));
   const {
     publishSessionChange,
@@ -178,6 +182,7 @@ export function createAuth(deps: {
             await initializeNotificationPreviews(deps.db, user.id);
           },
           before: async (user) => {
+            emailPolicy.check(user.email);
             return { data: protectUserPicture(normalizeUserName(user), true) };
           },
         },

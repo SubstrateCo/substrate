@@ -4,7 +4,9 @@ import { eq } from "drizzle-orm";
 
 const id = "asteroid";
 
-export async function readFreemailList(db: DatabaseExecutor) {
+export async function readFreemailList(
+  db: DatabaseExecutor,
+): Promise<typeof freemailList.$inferSelect | undefined> {
   const [row] = await db.select().from(freemailList).where(eq(freemailList.id, id));
   return row;
 }
