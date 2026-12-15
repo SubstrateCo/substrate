@@ -48,6 +48,7 @@ export function WorkspaceTools({
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SearchKind>("all");
   const [lastSearch, setLastSearch] = useState("");
+  const [selectedId, setSelectedId] = useState("");
   const [handledRequest, setHandledRequest] = useState(openRequest);
   if (openRequest !== handledRequest) {
     setHandledRequest(openRequest);
@@ -97,7 +98,12 @@ export function WorkspaceTools({
         }}
       >
         <DialogTitle className="sr-only">Search workspace</DialogTitle>
-        <Command shouldFilter={false} label="Search workspace" className="max-md:h-128">
+        <Command
+          shouldFilter={false}
+          label="Search workspace"
+          onValueChange={setSelectedId}
+          className="max-md:h-128"
+        >
           <div className="flex shrink-0 items-center gap-1 border-b p-3 [&>[data-slot=command-input-wrapper]]:flex-1">
             <CommandInput
               ref={input}
@@ -175,6 +181,7 @@ export function WorkspaceTools({
                 kind={kind}
                 onKindChange={setKind}
                 query={query}
+                selectedId={selectedId}
                 onClose={() => setOpen(false)}
               />
             </Suspense>

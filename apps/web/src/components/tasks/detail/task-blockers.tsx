@@ -27,7 +27,7 @@ export function TaskBlockers({
           <li key={id} className="min-w-0 text-sm wrap-anywhere">
             {other ? (
               <IntentLink
-                intent={{ organizationId, kind: "task", id: other.entityId }}
+                intent={{ organizationId, kind: "record", id: other.entityId }}
                 {...recordLink(organizationId, {
                   entityType: "task",
                   entityId: other.entityId,

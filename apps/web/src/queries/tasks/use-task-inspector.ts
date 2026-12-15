@@ -1,4 +1,10 @@
-import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { taskInspectorOptions } from "./options";
@@ -11,8 +17,17 @@ export function useTaskInspector(
   taskEntityId: string,
 ) {
   const client = useQueryClient();
+  return useQuery(taskInspectorQueryOptions(client, organizationId, projectEntityId, taskEntityId));
+}
+
+export function taskInspectorQueryOptions(
+  client: QueryClient,
+  organizationId: string,
+  projectEntityId: string,
+  taskEntityId: string,
+) {
   const projectKey = queryKeys.project(organizationId, projectEntityId);
-  return useQuery({
+  return queryOptions({
     ...taskInspectorOptions(organizationId, projectEntityId, taskEntityId),
     initialData: () => {
       const state = client.getQueryState<ProjectData>(projectKey);

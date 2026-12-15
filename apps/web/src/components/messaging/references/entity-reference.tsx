@@ -1,15 +1,15 @@
 import type { ReferenceKind } from "@substrate/contracts/messaging/references";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { Link } from "@tanstack/react-router";
-
 import { entityKinds } from "@/components/context/entity-kinds";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IntentLink } from "@/components/layout/intent-link";
 import { PersonCardTarget } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Spinner } from "@/components/ui/spinner";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
+import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { AtSign, LockKeyhole } from "lucide-react";
 
@@ -18,6 +18,7 @@ export type WorkspaceReference = {
   kind: ReferenceKind;
   label: string;
   link?: RecordLink;
+  intent?: NavigationIntent;
   status?: { value: TaskStatus; label: string };
 };
 
@@ -65,13 +66,14 @@ function ResolvedReference({ reference }: { reference: WorkspaceReference }) {
   if (link)
     return (
       <ActionTooltip label={tooltip}>
-        <Link
+        <IntentLink
           {...link}
+          intent={reference.intent}
           data-slot="entity-reference"
           className={`${referenceClass} hover:bg-row-selected focus-visible:outline-2 focus-visible:outline-ring`}
         >
           {content}
-        </Link>
+        </IntentLink>
       </ActionTooltip>
     );
   if ((reference.kind === "person" || reference.kind === "agent") && hasPersonCard)

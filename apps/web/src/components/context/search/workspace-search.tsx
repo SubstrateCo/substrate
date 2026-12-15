@@ -60,6 +60,7 @@ export function WorkspaceSearch({
   onKindChange: setKind,
   query,
   onClose,
+  selectedId,
 }: {
   organizationId: string;
   userId: string;
@@ -67,6 +68,7 @@ export function WorkspaceSearch({
   onKindChange: (kind: SearchKind) => void;
   query: string;
   onClose: () => void;
+  selectedId?: string;
 }) {
   const apps = useOrganizationApps();
   const kinds: SearchKind[] = apps.enabled("tasks")
@@ -192,6 +194,7 @@ export function WorkspaceSearch({
             <SearchResult
               key={item.id}
               item={item}
+              selected={item.id === selectedId}
               query={trimmed}
               joining={join.isPending && join.variables === item.id}
               onJoin={() =>

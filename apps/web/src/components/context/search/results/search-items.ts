@@ -1,15 +1,23 @@
 import { contextTargetTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
+import type { ChannelMembership } from "@substrate/contracts/messaging/input";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { actorIdentity, type ActorIdentity } from "@/lib/actors/identity";
-import { messageLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
+import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
+import {
+  messageLink,
+  recordIntent,
+  recordLink,
+  type RecordLink,
+} from "@/lib/navigation/record-links";
 
 type SearchHit = {
   id: string;
   kind: ContextSearchKind;
   conversationId?: string | null;
   location?: string | null;
+  membership?: ChannelMembership;
 };
 
 /** Links each search result to the page that opens it, and drops records whose app is off. */
@@ -17,17 +25,18 @@ export function searchResultItems<T extends SearchHit>(
   hits: T[],
   organizationId: string,
   apps: { entityEnabled: (type: EntityType) => boolean },
-): (T & { link: RecordLink })[] {
+): (T & { link: RecordLink; intent?: NavigationIntent })[] {
   return hits.flatMap((item) => {
     const entityType = contextTargetTypes.find((type) => type === item.kind);
     if (entityType) {
       if (!apps.entityEnabled(entityType)) return [];
-      const link = recordLink(organizationId, {
+      const target = {
         entityType,
         entityId: item.id,
         location: item.location,
-      });
-      return [{ ...item, link }];
+      };
+      const link = recordLink(organizationId, target);
+      return [{ ...item, link, intent: recordIntent(organizationId, target) }];
     }
     if (!item.conversationId) return [];
     const link = messageLink(
@@ -35,7 +44,12 @@ export function searchResultItems<T extends SearchHit>(
       item.conversationId,
       item.kind === "message" ? item.id : undefined,
     );
-    return [{ ...item, link }];
+    // A readable search excerpt is not membership or permission to fetch a channel's history.
+    const intent: NavigationIntent | undefined =
+      item.kind === "channel" && item.membership === "joined"
+        ? { organizationId, kind: "conversation", id: item.conversationId }
+        : undefined;
+    return [{ ...item, link, intent }];
   });
 }
 

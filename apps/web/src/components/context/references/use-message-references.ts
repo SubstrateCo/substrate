@@ -4,7 +4,7 @@ import type { MessagePageContext } from "@/api/context/links";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { messageLink, recordLink } from "@/lib/navigation/record-links";
+import { messageLink, recordIntent, recordLink } from "@/lib/navigation/record-links";
 
 export type MessageContextState = {
   data?: MessagePageContext;
@@ -65,6 +65,7 @@ export function messageReferences(
             ? { value: link.status, label: link.statusName }
             : undefined,
         link: recordLink(organizationId, link),
+        intent: recordIntent(organizationId, link),
       })),
     ...(context.data?.people ?? []).map((person) => ({
       id: person.id,

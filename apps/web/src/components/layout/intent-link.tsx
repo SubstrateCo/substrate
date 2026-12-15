@@ -1,19 +1,30 @@
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
 
-import { useNavigationPrefetch, type NavigationIntent } from "./use-navigation-prefetch";
+import { useNavigationPrefetch } from "./use-navigation-prefetch";
+import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 
 /** Explicit, access-resolved targets share one speculative data budget. */
-export function IntentLink({
+type IntentLinkProps = Omit<LinkComponentProps, "preload" | "preloadDelay"> & {
+  intent?: NavigationIntent;
+  /** A command-menu selection can express intent while focus stays in its input. */
+  active?: boolean;
+};
+
+export function IntentLink({ intent, active, ...props }: IntentLinkProps) {
+  if (!intent) return <Link {...props} preload={false} />;
+  return <PrefetchedLink {...props} intent={intent} active={active} />;
+}
+
+function PrefetchedLink({
   intent,
+  active,
   onMouseEnter,
   onMouseLeave,
   onFocus,
   onBlur,
   onClick,
   ...props
-}: Omit<LinkComponentProps, "preload" | "preloadDelay"> & {
-  intent: NavigationIntent;
-}) {
+}: IntentLinkProps & { intent: NavigationIntent }) {
   const prefetch = useNavigationPrefetch(
     intent.organizationId,
     intent.kind,
@@ -21,6 +32,7 @@ export function IntentLink({
     (intent.enabled ?? true) &&
       (!props.target || props.target === "_self") &&
       (props.download === undefined || props.download === false),
+    active,
   );
   return (
     <Link
