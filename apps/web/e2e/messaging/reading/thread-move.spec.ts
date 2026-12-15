@@ -8,7 +8,10 @@ for (const target of ["root", "reply"] as const)
   }) => {
     test.setTimeout(30_000);
     const source = await conversation(actors.sender, [actors.member.email]);
-    const destination = await conversation(actors.sender, [actors.member.email]);
+    const destination = await post<{ id: string }>(actors.sender, "messaging/conversations", {
+      kind: "dm",
+      emails: [actors.member.email],
+    });
     await post(actors.sender, "messaging/messages", {
       conversationId: source.id,
       body: "Message staying in the source",

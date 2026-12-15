@@ -13,51 +13,6 @@ export interface ExternalSubstitution {
   replace: string;
 }
 
-/** An interactive turn, for an assistant: the server's item rule (requireOwnerItem), in words. */
-const ownerItem = "for an open inbox item from your owner, passed as itemId";
-
-/**
- * What runs only in an interactive turn runs only for the owner's open item. A post to another
- * place has no such rule for an assistant: a subscription item has no place of its own.
- */
-const interactiveTurnsOnly: readonly ExternalSubstitution[] = [
-  {
-    source: "substrate-crm",
-    find: " These run only in interactive turns.",
-    replace: ` These run only ${ownerItem}.`,
-  },
-  {
-    source: "substrate-records",
-    find: "- Grant only the access your owner requested.",
-    replace: `- Sharing runs at once, but only ${ownerItem}. Grant only the access your owner requested.`,
-  },
-  {
-    source: "substrate-messaging",
-    find: "- It runs at once, only in an interactive turn.",
-    replace: `- It runs at once, only ${ownerItem}.`,
-  },
-  {
-    source: "substrate-messaging",
-    find: "Uploads and attachment sharing require an interactive turn.",
-    replace: `Attachment sharing runs only ${ownerItem}.`,
-  },
-  {
-    source: "substrate-search",
-    find: "and only in an interactive turn.",
-    replace: `and only ${ownerItem}.`,
-  },
-  {
-    source: "substrate-tasks",
-    find: "It runs only in interactive turns.",
-    replace: `It runs only ${ownerItem}.`,
-  },
-  {
-    source: "substrate-tables",
-    find: "Sharing and deletion require owner approval.",
-    replace: `Sharing runs at once, only ${ownerItem}. Deletion waits for owner approval.`,
-  },
-];
-
 /** A background turn, for an assistant, is a subscription item. It has no routines. */
 const backgroundTurns: readonly ExternalSubstitution[] = [
   {
@@ -67,9 +22,19 @@ const backgroundTurns: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-records",
-    find: "## Background turns\n\nRecommend changes outside the saved instructions instead of making them. Omit ask and topLevel. Unless your owner specified otherwise, confirm a request or follow-up from a watched conversation once in its triggering thread using reply.to with conversationId and root threadId. Send background reports to the saved destination without reply.to.",
+    find: "## Background turns\n\nStay within the owner's request or saved instructions. Use the same permitted tools and action approvals as interactive work, including asking a needed question or attaching requested files. Unless your owner specified otherwise, confirm a request or follow-up from a watched conversation once in its triggering thread using reply.to with conversationId and root threadId. By default, send background reports to the saved destination without reply.to; use another accessible destination when requested.",
     replace:
-      "## Subscription items\n\nRecommend changes outside the subscription's instructions instead of making them. Unless your owner specified otherwise, answer a request or follow-up once in its triggering thread using reply.to with conversationId and root threadId. Pass itemId and expectedRevision to handle the item.",
+      "## Subscription items\n\nStay within the owner's request or saved instructions. The same permissions and approvals apply, including asking a needed question or attaching requested files. Unless your owner specified otherwise, answer a request or follow-up once in its triggering thread using reply.to with conversationId and root threadId. Pass itemId and expectedRevision to handle the item.",
+  },
+  {
+    source: "substrate-messaging",
+    find: "Uploads and attachment sharing work in interactive and background turns.",
+    replace: "Uploads and attachment sharing also work for subscription items.",
+  },
+  {
+    source: "substrate-messaging",
+    find: "Do not send a second confirmation to the saved destination.",
+    replace: "Do not send a second confirmation elsewhere.",
   },
 ];
 
@@ -130,8 +95,29 @@ const localFiles: readonly ExternalSubstitution[] = [
   },
 ];
 
-/** get_me is denied: get_overview gives the owner's actor. */
+/** Assistants use get_overview for identity and have no desktop to pass to a new agent. */
 const deniedTools: readonly ExternalSubstitution[] = [
+  {
+    source: "substrate-agents",
+    find: " create a persistent specialist,",
+    replace: "",
+  },
+  {
+    source: "substrate-agents",
+    find: "For a new ongoing role, call create_agent with name, instructions and a fresh requestId. Describe the responsibilities, expected results and boundaries. Avoid duplicating an existing role. The new agent uses your desktop and runtime with the default model. It starts with no memory or scheduled work. Creating it does not delegate a task.",
+    replace:
+      "Ask your owner to create new agents in Substrate. A new agent inherits a desktop and runtime, which you do not have.",
+  },
+  {
+    source: "substrate-agents",
+    find: "Creation goes to the owner in Needs you in either work mode. Authorized edits apply directly. While approval is pending, don't ask again, retry, or claim success. After a stale proposal, read the current state before proposing a fresh change.",
+    replace: "Authorized edits apply directly. Change standing instructions only on your owner's request.",
+  },
+  {
+    source: "substrate-tasks",
+    find: "Assigning a peer starts bounded work in the existing collaboration chain; assigning yourself cannot restart it.",
+    replace: "Assigning yourself does not wake you.",
+  },
   {
     source: "substrate-messaging",
     find: "or the owner in `get_me`.",
@@ -155,7 +141,7 @@ const items: readonly ExternalSubstitution[] = [
     source: "substrate-records",
     find: "- A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.\n",
     replace:
-      "- A deletion always waits for your owner's approval. Pass the inbox item you work on as itemId to execute, so your owner sees the request in its thread. The call returns status approval_pending, and the decision arrives as an approval_result inbox item. Do not retry it or work around it.\n",
+      "- A deletion always waits for your owner's approval. If working on an inbox item, pass itemId to execute so your owner sees the request in its thread. The call returns status approval_pending, and the decision arrives as an approval_result inbox item. Do not retry it or work around it.\n",
   },
   {
     source: "substrate-messaging",
@@ -170,7 +156,7 @@ const items: readonly ExternalSubstitution[] = [
   },
   { source: "substrate-messaging", find: "the turn's thread", replace: "the item's thread" },
   ...["substrate-records", "substrate-contacts", "substrate-crm"].map(
-    (source): ExternalSubstitution => ({ source, find: "in this turn", replace: "in this item" }),
+    (source): ExternalSubstitution => ({ source, find: " in this turn", replace: "" }),
   ),
   {
     source: "substrate-tasks",
@@ -201,7 +187,6 @@ const items: readonly ExternalSubstitution[] = [
 ];
 
 export const externalSubstitutions: readonly ExternalSubstitution[] = [
-  ...interactiveTurnsOnly,
   ...backgroundTurns,
   ...localFiles,
   ...deniedTools,

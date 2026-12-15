@@ -42,6 +42,7 @@ import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { prepareReflection } from "./memory/reflection.ts";
+import { memoryQuery } from "./memory/relevance.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { runtimeCall, type RuntimeTask, type RuntimeWork, RuntimeWorkError } from "./work.ts";
@@ -338,10 +339,10 @@ export function createTurnExecutor(
       enabledApps: enabledApps && agentApps(enabledApps, agent),
       profileEntries: (yield* profileAndNotes).filter((entry) => entry.scope.kind === "profile"),
     });
-    if (isolated) return { value, policyVersion: POLICY_VERSION, workspace: null };
     const workspace = native.prefix
       ? native.workspace
       : yield* runtimeCall(() => context.store.workspaces.get(org, native.userAgentId));
+    if (isolated) return { value, policyVersion: POLICY_VERSION, workspace };
     yield* runtimeCall(() =>
       context.store.nativeSessions.setPrefix(
         org,
@@ -571,6 +572,7 @@ export function createTurnExecutor(
           { ...native, prefix: managed.value, memoryCursor },
           profileAndNotes,
           budget,
+          memoryQuery(loaded.items),
           excludePrivate,
         );
         const scopedMemory = yield* scopedSnapshot(
@@ -662,21 +664,14 @@ export function createTurnExecutor(
       requireResume: !isolated && requireResume,
       prefix: managed.value,
       mcpServers:
-        isolated || session.kind === "memory"
+        session.kind === "memory" || turn.handoff
           ? []
           : yield* runtimeCall(() =>
               context.store.mcpConnections.forAgent(org, session.userAgentId),
             ),
     };
-    if (!isolated) {
-      if (managed.workspace) open.workspace = managed.workspace;
-      if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
-    } else if (ownerRecovery) {
-      const workspace = native.prefix
-        ? native.workspace
-        : yield* runtimeCall(() => context.store.workspaces.get(org, session.userAgentId));
-      if (workspace) open.workspace = workspace;
-    }
+    if (main && !turn.handoff && managed.workspace) open.workspace = managed.workspace;
+    if (!isolated && native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     if (!context.transportAvailable()) return;
     const connection = yield* Effect.result(
       Effect.gen(function* () {
@@ -772,6 +767,7 @@ export function createTurnExecutor(
       reflection: loaded.reflection
         ? {
             through: loaded.reflection.through,
+            entries: loaded.reflection.entries,
             sources: loaded.reflection.sources,
             private: loaded.reflection.private,
             committed: false,

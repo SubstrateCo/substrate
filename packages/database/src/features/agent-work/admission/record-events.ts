@@ -102,6 +102,7 @@ const admitResponsibleChangesEffect = Effect.fn("admitResponsibleChangesEffect")
       organizationId,
       entity: { id: event.entityId, type: event.entityType },
       activityId: event.id,
+      originTurnId: ctx.scope.turnId,
       changedBy: event.changedByUserId
         ? { kind: "human", userId: event.changedByUserId }
         : { kind: "agent", actorEntityId },

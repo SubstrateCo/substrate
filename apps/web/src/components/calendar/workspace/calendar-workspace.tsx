@@ -295,8 +295,14 @@ function CalendarEvents({
   const today = startOfDay(new Date(now));
   const showsToday = days.some((day) => day.getTime() === today.getTime());
   const keep = showsToday ? today : undefined;
-  const eventLink = (event: CalendarEventSummary) =>
-    linkOptions({
+  const eventLink = (event: CalendarEventSummary) => ({
+    intent: {
+      organizationId,
+      kind: "calendar_event" as const,
+      id: event.entityId,
+      enabled: event.entityId !== eventId,
+    },
+    ...linkOptions({
       to: "/calendar",
       search: (previous) => ({
         ...previous,
@@ -307,7 +313,8 @@ function CalendarEvents({
         eventId: event.entityId,
       }),
       resetScroll: false,
-    });
+    }),
+  });
   const titleDate = view === "week" ? days[3]! : anchor;
   const unit = period === "agenda" ? "two weeks" : period;
   const health = calendarHealth(settings.data, accessRequired);

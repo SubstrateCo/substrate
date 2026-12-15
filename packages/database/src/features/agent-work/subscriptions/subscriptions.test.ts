@@ -16,11 +16,85 @@ import {
   createSubscription,
   updateSubscription,
   type NewSubscription,
+  type SubscriptionChanges,
 } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("an agent can narrow and widen a standing watch's filters without changing its authority", async () => {
+  const x = await subscriptionFixture(f);
+  const watch = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Report changes to launch work.",
+    standing: true,
+    groups: ["content", "progress"],
+  });
+  const narrowed = await x.run((db) =>
+    updateSubscription(db, watch, { groups: ["content"], changedFields: ["title"] }, "agent"),
+  );
+  expect(narrowed).toMatchObject({
+    groups: ["content"],
+    changedFields: ["title"],
+    standing: true,
+    instructions: watch.instructions,
+    scopeEntityId: watch.scopeEntityId,
+    destinationConversationId: watch.destinationConversationId,
+    revision: watch.revision + 1,
+  });
+  const widened = await x.run((db) =>
+    updateSubscription(
+      db,
+      narrowed,
+      { groups: ["progress", "content"], changedFields: [] },
+      "agent",
+    ),
+  );
+  expect(widened).toMatchObject({
+    groups: ["progress", "content"],
+    changedFields: [],
+    standing: true,
+    revision: narrowed.revision + 1,
+  });
+  const paused = await x.run((db) => updateSubscription(db, widened, { paused: true }, "owner"));
+  const edited = await x.run((db) =>
+    updateSubscription(db, paused, { groups: ["progress"] }, "agent"),
+  );
+  expect(edited).toMatchObject({
+    groups: ["progress"],
+    status: "paused",
+    pauseReason: "owner",
+  });
+  expect(
+    await rejection(x.run((db) => updateSubscription(db, edited, { paused: false }, "agent"))),
+  ).toBeInstanceOf(ValidationError);
+  expect(await x.reload(watch)).toMatchObject({ status: "paused", pauseReason: "owner" });
+});
+
+test("standing instructions, destination and target identity remain owner-controlled", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "bob" }, "Review");
+  const watch = await x.subscribeTo(x.channel.id, { threadId: root.id, standing: true });
+  for (const changes of [
+    { instructions: "Replace the instruction." },
+    { standing: false },
+    { destination: null },
+    { threadId: null },
+  ] satisfies SubscriptionChanges[]) {
+    const error = await rejection(x.run((db) => updateSubscription(db, watch, changes, "agent")));
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.message).toContain("standing instruction");
+  }
+  expect(await x.reload(watch)).toMatchObject({
+    standing: true,
+    instructions: watch.instructions,
+    scopeThreadId: root.id,
+    destinationConversationId: watch.destinationConversationId,
+    revision: watch.revision,
+  });
+});
 
 test("only the owner can authorize a thread wait or extend it to every new message", async () => {
   const x = await conversationSubscriptionFixture(f);
@@ -53,7 +127,6 @@ test("a status condition matches only transitions to its target and revising it 
     taskStatus: "completed",
     instructions: "Summarize the outcome.",
     standing: true,
-    allowReport: true,
   } satisfies NewSubscription;
   expect(
     await rejection(x.subscribe({ ...condition, recordId: x.project.entityId })),
@@ -70,7 +143,6 @@ test("a status condition matches only transitions to its target and revising it 
   expect(revised).toMatchObject({
     taskStatus: "in_review",
     revision: watch.revision + 1,
-    allowReport: false,
   });
   expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
   await x.alice.tasks.update(x.task.entityId, { status: "in_review" });

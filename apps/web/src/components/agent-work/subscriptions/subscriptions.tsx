@@ -10,6 +10,7 @@ import { SourceWarnings } from "../source-warning";
 import { WorkRowLoading } from "../work-ui";
 import { SubscriptionEditor } from "./subscription-editor";
 import { SubscriptionRow } from "./subscription-row";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -69,6 +70,7 @@ export function Subscriptions({
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
   const actions = useSubscriptionActions(userId, organizationId);
+  const askAgent = useAgentAction();
   const toggles = useSubscriptionActions(userId, organizationId);
   const region = useRef<HTMLDivElement>(null);
   const editor = useStateDialog<string>(region);
@@ -100,6 +102,19 @@ export function Subscriptions({
     if (Object.keys(changes).length === 0) return close();
     actions.update.mutate({ subscriptionId: editing.id, changes }, { onSuccess: onSaved("saved") });
   };
+  const openEditor = (id: string) => {
+    if (kind === "external") return editor.open(id);
+    const subscription = subscriptions.data?.find((row) => row.id === id);
+    askAgent(
+      {
+        ownAgentId: agentId,
+        body: subscription
+          ? `Update your subscription to ${JSON.stringify(nameOf(subscription))} (subscription ID: ${subscription.id}). Keep other settings unchanged. Changes: `
+          : "Watch these records or conversations for me: \nTell me only when: \nReport here: ",
+      },
+      () => editor.open(id),
+    );
+  };
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
       <SourceWarnings agentId={agentId}>
@@ -118,7 +133,7 @@ export function Subscriptions({
                 </Link>
               </Button>
             ) : (
-              <Button type="button" size="sm" onClick={() => editor.open("new")}>
+              <Button type="button" size="sm" onClick={() => openEditor("new")}>
                 <Plus aria-hidden="true" />
                 New subscription
               </Button>
@@ -175,7 +190,7 @@ export function Subscriptions({
                           selected={!!selectedId}
                           agentName={name}
                           organizationId={organizationId}
-                          onEdit={(subscriptionId) => editor.open(subscriptionId)}
+                          onEdit={openEditor}
                           memory={
                             kind === "harness" && (
                               <AgentMemory

@@ -1,6 +1,8 @@
 import type { DatabaseExecutor } from "../../../core/executor";
+import { agentWorkItems } from "../queue/work-items.schema";
+import { agentTurns } from "../turns/turns.schema";
 import { agentRoutines } from "./routines.schema";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 
 type Limits = { expiresAt: Date | null; maxRuns: number | null; runsStarted: number };
 
@@ -17,45 +19,35 @@ export function limitedNextFire(next: Date | null, routine: Limits, now: Date) {
 }
 
 export function runnableRoutine(now: Date) {
-  return and(eq(agentRoutines.enabled, true), validRoutine(now));
-}
-
-export function validRoutine(now: Date) {
   return and(
+    eq(agentRoutines.enabled, true),
     sql`${agentRoutines.approvedRevision} = ${agentRoutines.revision}`,
     or(isNull(agentRoutines.expiresAt), gt(agentRoutines.expiresAt, now)),
-    or(isNull(agentRoutines.maxRuns), lt(agentRoutines.runsStarted, agentRoutines.maxRuns)),
+    sql`(${agentRoutines.maxRuns} is null or ${agentRoutines.runsStarted} + (
+      select count(*) from ${agentWorkItems} pending
+      left join ${agentTurns} started on started.id=pending.turn_id
+      where pending.user_agent_id=${agentRoutines.userAgentId}
+        and pending.source='routine' and pending.source_ref->>'routineId'=${agentRoutines.id}::text
+        and pending.status in ('pending','confirmed_unconsumed','submitted')
+        and (pending.turn_id is null or
+          (started.started_at is null and started.attempt=1 and started.recoveries=0))
+    ) < ${agentRoutines.maxRuns})`,
   );
 }
 
-export async function reserveRoutineRun(
+/** Start accounting cannot revoke a prompt that has already been admitted. */
+export async function recordRoutineStart(
   db: DatabaseExecutor,
   routineId: string,
   userAgentId: string,
-  revision: number,
-  scheduledAt: string,
   now: Date,
 ) {
-  const current = and(
-    eq(agentRoutines.id, routineId),
-    eq(agentRoutines.userAgentId, userAgentId),
-    eq(agentRoutines.revision, revision),
-    or(isNull(agentRoutines.lastFiredAt), eq(agentRoutines.lastFiredAt, new Date(scheduledAt))),
-    or(isNull(agentRoutines.nextFireAt), gt(agentRoutines.nextFireAt, now)),
-    validRoutine(now),
-  );
-  const [row] = await db
+  await db
     .update(agentRoutines)
     .set({
       runsStarted: sql`${agentRoutines.runsStarted} + 1`,
       nextFireAt: sql`CASE WHEN ${agentRoutines.maxRuns} IS NOT NULL AND ${agentRoutines.runsStarted} + 1 >= ${agentRoutines.maxRuns} THEN NULL ELSE ${agentRoutines.nextFireAt} END`,
       updatedAt: now,
     })
-    .where(and(current, eq(agentRoutines.enabled, true)))
-    .returning({ id: agentRoutines.id });
-  if (row) return "reserved";
-  // Pause can commit after the host read its inputs. A still-current tick
-  // belongs back in the queue, even if resume has already raced this read.
-  const [held] = await db.select({ id: agentRoutines.id }).from(agentRoutines).where(current);
-  return held ? "defer" : "expired";
+    .where(and(eq(agentRoutines.id, routineId), eq(agentRoutines.userAgentId, userAgentId)));
 }

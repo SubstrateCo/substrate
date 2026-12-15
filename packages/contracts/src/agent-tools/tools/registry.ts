@@ -89,9 +89,7 @@ const platformSchedules =
  * instead. Local tools need the home device and are denied by their scope.
  */
 export const externalDeniedTools = {
-  list_agents: "Private agent instructions are available only to the owner's harness agents.",
   create_agent: "Agent creation inherits a home desktop and runtime. An assistant has neither.",
-  update_agent: "Agent settings proposals require an interactive harness session.",
   upload_file:
     "Reads a file from the agent's local folder. An assistant has no folder: it uploads with create_upload and complete_upload.",
   download_file:
@@ -116,25 +114,18 @@ const externalUnavailable: ReadonlySet<string> = new Set([
 /**
  * One execution policy for every transport. Interfaces deny calls that agents must propose.
  * External assistants have an agent's access: a call that needs approval waits for the owner as an
- * external request. A liveTurnOnly tool runs for an agent only in an interactive turn, and for an
- * assistant only for an open inbox item that its owner's own action created; the external executor
- * checks that item (requireOwnerItem), as decideToolCall checks the turn.
+ * external request. An inbox item identifies the work, not the assistant's permissions.
  */
 export function toolCallPolicy(
   name: McpToolName,
   caller: "agent" | "interface" | "external",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
-  if (caller === "external") {
-    if (tool.scope !== "server" || externalUnavailable.has(name)) return "deny";
-    return tool.approval === "owner" ? "approval" : "allow";
-  }
-  if (
-    caller === "interface" &&
-    (tool.scope !== "server" || tool.agentOnly || tool.ownWork || tool.liveTurnOnly)
-  )
+  if (caller === "external" && (tool.scope !== "server" || externalUnavailable.has(name)))
     return "deny";
-  if (!tool.ownWork && tool.approval === "owner") return caller === "agent" ? "approval" : "deny";
+  if (caller === "interface" && (tool.scope !== "server" || tool.agentOnly || tool.ownWork))
+    return "deny";
+  if (!tool.ownWork && tool.approval === "owner") return caller === "interface" ? "deny" : "approval";
   return "allow";
 }
 

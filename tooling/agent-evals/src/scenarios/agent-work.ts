@@ -697,7 +697,6 @@ export const agentWorkScenarios: Scenario[] = [
         conversationId: world.conversations.sales!,
         threadId: root.id,
         standing: true,
-        allowReport: true,
         instructions:
           "When Tom answers with the version and what happens when he quits, tell us what that rules out. Only report in the watched thread.",
       });

@@ -121,12 +121,6 @@ export function publishingTools(
 
   return {
     async reply(input: McpInput<"reply">): Promise<McpOutput<"reply">> {
-      if (input.ask && turn.kind === "unattended")
-        throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
-      if (input.attachments?.length && turn.kind === "unattended")
-        throw new ValidationError(
-          "Background work cannot share attachments. Reply without attachments.",
-        );
       if (!input.body.trim() && !input.attachments?.length)
         throw new ValidationError("Set body or include at least one attachment.");
       const starts = input.to || input.topLevel ? null : await threadStart();

@@ -106,7 +106,7 @@ export function createServices(deps: {
   const quotas = createQuotaStore();
   return {
     operator: createOperatorService(deps),
-    attention: createAttentionService(),
+    attention: createAttentionService(deps),
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
     tables: createTablesService(deps),

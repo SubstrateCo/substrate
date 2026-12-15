@@ -125,6 +125,7 @@ export type RecordTrigger = {
   entity: { id: string; type: EntityType };
   activityId: string;
   changedBy: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
+  originTurnId?: string;
   /** The agent the record now names as responsible. */
   responsible: AdmissionAgent;
 };
@@ -228,7 +229,11 @@ export type AdmissionInput = { locked?: boolean } & (
       type: "record";
       trigger: RecordTrigger;
       /** The agent now responsible for the record, and its DM with its owner. */
-      facts: { agent: AdmissionAgent; place: TurnPlace | null };
+      facts: {
+        agent: AdmissionAgent;
+        place: TurnPlace | null;
+        delegation?: MessageFacts["delegation"];
+      };
     }
 );
 
@@ -372,8 +377,8 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
 }
 
 /**
- * Only the owner wakes their agent: a person makes it responsible for a record, and that person
- * is its owner. The work runs in the owner's DM with the agent.
+ * Owner assignments and live same-owner delegation start work. Agent assignments remain in the
+ * shared collaboration chain; the assignee reports in its owner's DM.
  */
 function decideRecord(
   trigger: RecordTrigger,
@@ -382,7 +387,12 @@ function decideRecord(
   const { changedBy, entity } = trigger;
   // Work assigned while a harness agent is off waits until it can claim a turn.
   const owner = decideOwnerWork({ type: "record", changedBy }, { ...facts.agent, active: true });
-  if (owner.type === "deny") return owner;
+  const delegated =
+    owner.type === "deny" &&
+    owner.reason === "agent_author" &&
+    entity.type === "task" &&
+    facts.delegation?.ownerUserId === facts.agent.ownerUserId;
+  if (owner.type === "deny" && !delegated) return owner;
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
   const record: RecordType = recordTypes[entity.type];
   const role = record.responsible?.label.toLowerCase() ?? "responsible actor";
@@ -400,7 +410,7 @@ function decideRecord(
           }
         : { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
     dedupeKey: wakeDedupeKeys.recordEvent(entity.id, trigger.activityId),
-    body: `Your owner made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
+    body: `${delegated ? "An agent of your owner" : "Your owner"} made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
   };
 }
 
@@ -535,7 +545,7 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
           scheduledAt,
         },
         session: {
-          key: sessionKeys.routine(routine.id),
+          key: sessionKeys.routine(routine.id, routine.revision),
           kind: "routine",
           destination: routine.destination,
         },
@@ -682,13 +692,11 @@ const inputsFor = Effect.fn("inputsFor")(function* (
   }
 });
 
-const supersedeOlderTicks = Effect.fn("supersedeOlderTicks")(function* (
+const supersedeWeeklyReviews = Effect.fn("supersedeWeeklyReviews")(function* (
   db: DatabaseExecutor,
   item: ItemRow,
 ) {
-  const weekly =
-    item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "weekly";
-  if (item.source !== "routine" && !weekly) return;
+  if (item.sourceRef.source !== "subscription_review" || item.sourceRef.reason !== "weekly") return;
   const older = yield* step(() =>
     db
       .select({ id: agentWorkItems.id })
@@ -697,7 +705,7 @@ const supersedeOlderTicks = Effect.fn("supersedeOlderTicks")(function* (
         and(
           eq(agentWorkItems.sessionId, item.sessionId),
           eq(agentWorkItems.source, item.source),
-          weekly ? sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'` : undefined,
+          sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
           eq(agentWorkItems.status, "pending"),
           ne(agentWorkItems.id, item.id),
         ),
@@ -752,6 +760,7 @@ function continuationThread(trigger: AdmissionTrigger) {
 }
 
 function parentOf(trigger: AdmissionTrigger) {
+  if (trigger.type === "record") return trigger.originTurnId;
   if (trigger.type === "request") return trigger.request.turnId ?? undefined;
   if (trigger.type === "subscription") return trigger.originTurnId;
   if (trigger.type === "host" && trigger.source === "recovery") return trigger.turn.id;
@@ -789,6 +798,8 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
       if (input.type === "message" && decision.source === "agent_message" && input.facts.delegation)
         yield* step(() => openCollaboration(db, input.facts.delegation!));
+      if (input.type === "record" && input.facts.delegation)
+        yield* step(() => openCollaboration(db, input.facts.delegation!));
       const item = yield* enqueueEffect(
         db,
         {
@@ -823,7 +834,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
           trigger.message.threadId ?? trigger.message.id,
           now,
         );
-      yield* supersedeOlderTicks(db, item);
+      yield* supersedeWeeklyReviews(db, item);
       items.push(item);
     }
   return {

@@ -1,6 +1,6 @@
 {
   "name": "@substrate/desktop",
-  "version": "0.1.75",
+  "version": "0.1.77",
   "private": true,
   "description": "The connected Substrate desktop workspace",
   "author": "Substrate",
@@ -99,18 +99,8 @@
       },
       "artifactName": "${productName}-mac-${arch}.${ext}",
       "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "arm64"
-          ]
-        }
+        "dmg",
+        "zip"
       ]
     },
     "dmg": {

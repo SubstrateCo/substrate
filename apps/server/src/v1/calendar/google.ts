@@ -100,7 +100,7 @@ export const googleEvent = z.object({
   organizer: person.optional(),
   attendees: z.array(attendee).optional(),
 });
-export type GoogleEvent = z.output<typeof googleEvent>;
+type GoogleEvent = z.output<typeof googleEvent>;
 
 const eventPage = z.object({
   items: z.array(z.unknown()).default([]),

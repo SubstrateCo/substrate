@@ -40,7 +40,7 @@ interface AgentRequestViewBase {
   userAgentId: string;
   /** provider: the external agent's provider, shown beside its name; null for a harness agent. */
   agent: AgentStatusView["agent"] & { avatar: AgentAvatarCode; provider: ExternalProvider | null };
-  /** The turn that asked. Null for an external agent's request, which comes from an inbox item. */
+  /** The turn that asked. Null for an external agent's request. */
   turnId: string | null;
   kind: AgentRequestKind;
   mode: AgentRequestMode;

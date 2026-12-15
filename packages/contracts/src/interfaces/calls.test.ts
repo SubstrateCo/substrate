@@ -38,7 +38,6 @@ test("interface tools cannot need an agent turn, owner approval or agent publish
     expect(mcpTools[name].scope).toBe("server");
     expect(tool.approval).toBeUndefined();
     expect(tool.agentOnly).toBeUndefined();
-    expect(tool.liveTurnOnly).toBeUndefined();
     expect(tool.ownWork).toBeUndefined();
     expect(tool.publishes ?? []).toEqual([]);
   }
@@ -60,15 +59,19 @@ test("workspace reads and ordinary writes work without interface opt-in", () => 
 });
 
 test("an approval-required tool is proposed by agents and denied to interfaces", () => {
-  for (const tool of ["delete_records", "delete_table_rows", "move_messages"] as const) {
+  for (const tool of ["delete_records", "delete_table_rows", "create_agent"] as const) {
     expect(toolCallPolicy(tool, "agent")).toBe("approval");
     expect(toolCallPolicy(tool, "interface")).toBe("deny");
   }
 });
 
-test("access changes run at once for an agent in a live turn and are denied to interfaces", () => {
-  expect(toolCallPolicy("share_record", "agent")).toBe("allow");
-  expect(toolCallPolicy("share_record", "interface")).toBe("deny");
+test("access and file sharing need agent execution and remain denied to interfaces", () => {
+  for (const name of ["share_record", "attach_file", "upload_file", "create_channel"] as const) {
+    expect(mcpTools[name].agentOnly).toBe(true);
+    expect(toolCallPolicy(name, "agent")).toBe("allow");
+    expect(toolCallPolicy(name, "interface")).toBe("deny");
+    expect(isInterfaceTool(name)).toBe(false);
+  }
 });
 
 test("agent-only and device tools never become interface tools, even when read-only", () => {

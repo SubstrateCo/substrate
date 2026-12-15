@@ -1,5 +1,3 @@
-import { Link } from "@tanstack/react-router";
-
 import type { ReactNode } from "react";
 
 import { relationCaption } from "./relation-label";
@@ -7,10 +5,11 @@ import type { getRelatedContext } from "@/api/context/links";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowActions } from "@/components/layout/actions/row-actions";
+import { IntentLink } from "@/components/layout/intent-link";
 import { recordRows } from "@/components/layout/record-section";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { recordLink } from "@/lib/navigation/record-links";
+import { recordIntent, recordLink } from "@/lib/navigation/record-links";
 
 export type RecordRelation = NonNullable<
   Awaited<ReturnType<typeof getRelatedContext>>["links"]
@@ -44,12 +43,13 @@ export function RelatedRecords({
               <ItemContent className="min-w-0">
                 <div className="flex min-w-0 items-baseline gap-2">
                   <ItemTitle className="min-w-0">
-                    <Link
+                    <IntentLink
+                      intent={recordIntent(organizationId, record)}
                       {...recordLink(organizationId, record)}
                       className="min-w-0 truncate underline-offset-4 hover:underline"
                     >
                       {record.title}
-                    </Link>
+                    </IntentLink>
                     {record.archived && <Tag>Archived</Tag>}
                   </ItemTitle>
                   {caption && (

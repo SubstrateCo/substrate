@@ -16,6 +16,7 @@ import type { RecordCollectionFilters } from "./record-collection-search";
 import { CrmExport } from "./record-export";
 import { RecordList, type CrmListRow } from "./record-list";
 import type { getBoardDeals } from "@/api/crm/requests";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
@@ -87,6 +88,7 @@ export function RecordCollection({
   const pages = useCursorPages<string>();
   const navigate = useNavigate();
   const mutation = useRecordMutation(organizationId, kind);
+  const askAgent = useAgentAction();
   const showPipeline = !!renderPipeline && kind === "deals" && view === "pipeline" && !archived;
   const query = useQuery({
     ...collectionOptions(
@@ -128,6 +130,19 @@ export function RecordCollection({
       })
     : [];
   const startCreating = () => {
+    if (kind === "deals") {
+      askAgent(
+        {
+          app: "crm",
+          body: "Create a sales deal for me. Company or contact, amount, currency, stage and expected close date: ",
+        },
+        () => {
+          mutation.reset();
+          setCreating(true);
+        },
+      );
+      return;
+    }
     mutation.reset();
     setCreating(true);
   };

@@ -118,7 +118,7 @@ test("the owner sees, pauses and deletes an assistant's subscriptions as an agen
     }),
   );
   expect(resume).toBeInstanceOf(ValidationError);
-  expect(resume.message).toContain("Only your owner can change this protected subscription");
+  expect(resume.message).toContain("Only your owner can resume it");
   await x.alice.tasks.update(x.task.entityId, { title: "While paused" });
   expect(await x.items()).toEqual([]);
   await owner.deleteSubscription(subscription.subscriptionId);

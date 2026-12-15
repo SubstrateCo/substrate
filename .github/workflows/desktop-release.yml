@@ -1,5 +1,5 @@
-# Builds the desktop app for Windows (NSIS, x64) and macOS (arm64) and publishes the installers
-# and update feeds (latest.yml, latest-mac.yml) to this repository. Installed apps
+# Builds the desktop app for Windows (NSIS, x64) and macOS (arm64 and x64) and publishes the installers
+# and update feeds (latest.yml, latest-mac.yml, latest-x64-mac.yml) to this repository. Installed apps
 # read updates anonymously from that repository with electron-updater.
 #
 # Public HTTPS origins built into the app are set in the workflow env below.
@@ -140,7 +140,7 @@ jobs:
         with:
           client-id: ${{ env.DESKTOP_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.DESKTOP_RELEASE_APP_PRIVATE_KEY }}
-      # Both package jobs upload to this one draft. electron-builder reuses a draft with the
+      # All package jobs upload to this one draft. electron-builder reuses a draft with the
       # same tag, but two jobs that start together could each create their own.
       - name: Create or reuse the draft
         env:
@@ -153,7 +153,7 @@ jobs:
           if [ -z "$release" ]; then
             gh api -X POST "repos/$repo/releases" \
               -f tag_name="$tag" -f name="Substrate $VERSION" -F draft=true \
-              -f body="Substrate $VERSION for Windows and macOS (Apple silicon).
+              -f body="Substrate $VERSION for Windows and macOS (Apple silicon and Intel).
 
           Built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA." > /dev/null
             echo "Created draft release $tag in $repo."
@@ -174,8 +174,12 @@ jobs:
           # Each job packages on its own OS and CPU, so Electron and any staged native files match.
           - platform: windows
             os: windows-latest
-          - platform: macos
+          - platform: macos-arm64
             os: macos-15
+            channel: latest
+          - platform: macos-x64
+            os: macos-15-intel
+            channel: latest-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -237,7 +241,7 @@ jobs:
             -c.publish.owner="$SUBSTRATE_RELEASES_OWNER" -c.publish.repo="$SUBSTRATE_RELEASES_REPO"
 
       - name: Package and upload (macOS)
-        if: matrix.platform == 'macos'
+        if: runner.os == 'macOS'
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -255,6 +259,7 @@ jobs:
             fi
           done
           bunx electron-builder --mac --publish always -c.forceCodeSigning=true \
+            -c.publish.channel=${{ matrix.channel }} \
             -c.publish.owner="$SUBSTRATE_RELEASES_OWNER" -c.publish.repo="$SUBSTRATE_RELEASES_REPO"
 
   publish:
@@ -271,7 +276,7 @@ jobs:
         with:
           client-id: ${{ env.DESKTOP_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.DESKTOP_RELEASE_APP_PRIVATE_KEY }}
-      # Installed apps see a release only after it is published, so publish only when both
+      # Installed apps see a release only after it is published, so publish only when all
       # platforms uploaded their installers and update feeds.
       - name: Check draft assets
         id: draft
@@ -287,7 +292,7 @@ jobs:
             exit 1
           fi
           assets=$(gh api --paginate "repos/$repo/releases/$release/assets?per_page=100" --jq '.[].name')
-          for name in latest.yml latest-mac.yml Substrate-Setup.exe Substrate-mac-arm64.dmg Substrate-mac-arm64.zip; do
+          for name in latest.yml latest-mac.yml latest-x64-mac.yml Substrate-Setup.exe Substrate-mac-arm64.dmg Substrate-mac-arm64.zip Substrate-mac-x64.dmg Substrate-mac-x64.zip; do
             if ! grep -qxF "$name" <<< "$assets"; then
               echo "::error::Release $tag is missing $name."
               exit 1
@@ -315,7 +320,7 @@ jobs:
           tag="v$VERSION"
           repo="$SUBSTRATE_RELEASES_OWNER/$SUBSTRATE_RELEASES_REPO"
           gh api -X PATCH "repos/$repo/releases/$RELEASE_ID" \
-            -f body="Substrate $VERSION for Windows and macOS (Apple silicon).
+            -f body="Substrate $VERSION for Windows and macOS (Apple silicon and Intel).
 
           Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$tag
           Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA" \

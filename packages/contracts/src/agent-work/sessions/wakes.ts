@@ -26,7 +26,8 @@ export const sessionKeys = {
   dm: (rootMessageOrConversationId: string) => `dm:${rootMessageOrConversationId}`,
   thread: (rootMessageId: string) => `thread:${rootMessageId}`,
   task: (taskId: string) => `task:${taskId}`,
-  routine: (routineId: string) => `routine:${routineId}`,
+  routine: (routineId: string, revision?: number) =>
+    `routine:${routineId}${revision === undefined ? "" : `:${revision}`}`,
   subscription: (subscriptionId: string) => `subscription:${subscriptionId}`,
   memory: (userAgentId: string) => `memory:${userAgentId}`,
 } satisfies Record<AgentSessionKind, (id: string) => string>;
@@ -36,9 +37,16 @@ const sessionKeyPattern = /^(dm|thread|routine|subscription|memory|task):(.+)$/;
 /** The session kind and record ID in a session key, or null when it is not one. */
 export function parseSessionKey(key: string): { kind: AgentSessionKind; id: string } | null {
   const match = sessionKeyPattern.exec(key);
-  if (!match || !id.safeParse(match[2]).success) return null;
+  if (!match) return null;
+  const [recordId, ...suffix] = match[2]!.split(":");
+  if (!id.safeParse(recordId).success) return null;
+  if (
+    suffix.length &&
+    (match[1] !== "routine" || suffix.length !== 1 || !/^[1-9][0-9]*$/.test(suffix[0]!))
+  )
+    return null;
   // SAFETY: the pattern only matches the session kinds listed in agentSessionKinds.
-  return { kind: match[1] as AgentSessionKind, id: match[2]! };
+  return { kind: match[1] as AgentSessionKind, id: recordId! };
 }
 
 export const sessionKey = z

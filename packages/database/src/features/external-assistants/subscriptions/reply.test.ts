@@ -1,7 +1,7 @@
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
 import { ConflictError, ValidationError } from "../../../errors";
-import { messagingMessages } from "../../../schema";
+import { agentRequests, messagingMessages } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { asAssistant, inboxOf, joinConversation } from "../inbox/test-support";
@@ -80,6 +80,25 @@ test("a reply with the current revision posts once and handles the item; a repla
   // Later events start a new item; the assistant's own reply was none of them.
   await f.messaging("bob").sendMessage(x.channel.id, "Next");
   expect((await x.items()).map((item) => item.state)).toEqual(["handled", "unhandled"]);
+});
+
+test("a question about a subscription keeps the item as its source and the reply as its anchor", async () => {
+  const x = await channelItem();
+  const posted = await asAssistant(f, x.assistant).reply({
+    itemId: x.item.id,
+    expectedRevision: x.item.revision,
+    to: { conversationId: x.channel.id, threadId: x.root.id },
+    body: "One question.",
+    ask: { question: "Update the launch plan?" },
+  });
+  expect(posted.handledItemId).toBe(x.item.id);
+  const [request] = await f.db.select().from(agentRequests);
+  expect(request).toMatchObject({
+    id: posted.questionId,
+    sourceItemId: x.item.id,
+    anchorMessageId: posted.messageId,
+    ownerUserId: "alice",
+  });
 });
 
 test("a mention item takes a reply without expectedRevision, and checks one when given", async () => {

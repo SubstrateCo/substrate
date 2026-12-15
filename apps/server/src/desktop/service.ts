@@ -3,6 +3,7 @@ import {
   desktopLink,
   type desktopPath,
   type InstallerPlatform,
+  installerPlatformNames,
 } from "@substrate/contracts/desktop/links";
 import { publicFailure, success } from "@substrate/contracts/result";
 
@@ -15,9 +16,8 @@ export interface DesktopConfig {
   webURL: string;
   windowsDownloadURL?: string;
   macDownloadURL?: string;
+  macX64DownloadURL?: string;
 }
-
-const platformNames: Record<InstallerPlatform, string> = { windows: "Windows", mac: "macOS" };
 
 export function openDesktop(path: DesktopPath, options: { scheme: DesktopScheme; webURL: string }) {
   const downloadURL = new URL("/download", options.webURL);
@@ -33,12 +33,14 @@ export function createDesktopService(config: DesktopConfig) {
   const installers: Record<InstallerPlatform, string | undefined> = {
     windows: config.windowsDownloadURL,
     mac: config.macDownloadURL,
+    "mac-x64": config.macX64DownloadURL,
   };
   return {
     release() {
       return success({
         windowsAvailable: Boolean(installers.windows),
         macAvailable: Boolean(installers.mac),
+        macX64Available: Boolean(installers["mac-x64"]),
       });
     },
     downloadURL(platform: InstallerPlatform) {
@@ -46,7 +48,7 @@ export function createDesktopService(config: DesktopConfig) {
       if (!url)
         return publicFailure(
           "NOT_FOUND",
-          `The ${platformNames[platform]} installer is not available yet.`,
+          `The ${installerPlatformNames[platform]} installer is not available yet.`,
         );
       return success(url);
     },

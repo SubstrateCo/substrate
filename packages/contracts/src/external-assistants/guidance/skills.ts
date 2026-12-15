@@ -22,13 +22,11 @@ const rulesSkill: ExternalSkill = {
 export function externalSkills(enabledApps: readonly AppId[]): ExternalSkill[] {
   return [
     rulesSkill,
-    ...enabledStartupSkills(enabledApps)
-      .filter((skill) => skill.id !== "substrate-agents")
-      .map((skill) => ({
-        name: skill.name,
-        description: adaptForExternal(skill.name, skill.description),
-        content: adaptForExternal(skill.name, skill.content),
-      })),
+    ...enabledStartupSkills(enabledApps).map((skill) => ({
+      name: skill.name,
+      description: adaptForExternal(skill.name, skill.description),
+      content: adaptForExternal(skill.name, skill.content),
+    })),
   ];
 }
 

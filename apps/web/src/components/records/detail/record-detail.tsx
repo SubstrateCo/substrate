@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useRef, type ReactNode } from "react";
 
 import { interactionScope, type useRecordDetail } from "./use-record-detail";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
@@ -29,6 +30,7 @@ import { RecordResponsible } from "@/components/records/management/record-respon
 import { singularLabels } from "@/components/records/record-kinds";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { recordPrompt } from "@/lib/agents/action-prompt";
 import { directoryLink } from "@/lib/navigation/record-links";
 import { Archive, RotateCcw } from "lucide-react";
 
@@ -67,6 +69,7 @@ export function RecordDetail({
 }: DetailProps) {
   const { organizationId } = useWorkspaceScope();
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  const askAgent = useAgentAction();
   const { canArchive, canEdit } = capabilities;
   const entityType = singularLabels[kind];
   const management = useRecordManagement({
@@ -90,7 +93,24 @@ export function RecordDetail({
       <RecordDetailLayout
         panel={entityType}
         tools={{
-          edit: canArchive ? { onEdit: () => open("edit"), disabled: !canEdit } : undefined,
+          edit: canArchive
+            ? {
+                onEdit: () =>
+                  kind === "deals"
+                    ? askAgent(
+                        recordPrompt(
+                          "deal",
+                          entityId,
+                          name,
+                          (token) => `Update ${token}. Changes: `,
+                          "crm",
+                        ),
+                        () => open("edit"),
+                      )
+                    : open("edit"),
+                disabled: !canEdit,
+              }
+            : undefined,
           menu: (
             <RecordActionsMenu
               triggerRef={menuTrigger}
@@ -124,7 +144,9 @@ export function RecordDetail({
         }
       >
         {children}
-        {followUps.enabled && <FollowUps entityId={entityId} canCreate={canEdit} />}
+        {followUps.enabled && (
+          <FollowUps entityId={entityId} name={name} kind={entityType} canCreate={canEdit} />
+        )}
         {kind !== "contacts" && (
           <InteractionRollup entityId={entityId} initialMode={interactionScope} />
         )}

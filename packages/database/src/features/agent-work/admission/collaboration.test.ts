@@ -11,7 +11,6 @@ import {
   notifications,
   userAgents,
 } from "../../../schema";
-import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { executeUserAgentTool } from "../../../testing/agent-work/tool-execution";
@@ -119,7 +118,7 @@ test("a same-owner handoff and callback wake exactly their targets without anoth
   expect((await x.turnRow(x.turnId)).collaborationSteps).toBe(1);
   const peerTurn = await x.turnRow(claim!.turn.id);
   expect(peerTurn.goalTurnId).toBeNull();
-  await x.run((tx) => chargeTool(tx, peerTurn.sessionId, false, false, x.turnId));
+  await x.run((tx) => chargeTool(tx, peerTurn.sessionId, false, x.turnId));
   expect((await x.turnRow(peerTurn.id)).goalToolCalls).toBe(1);
   expect((await x.turnRow(x.turnId)).goalToolCalls).toBe(1);
   await x.send(x.peer.actorId, claim!.turn.id, `@[agent:${x.agent.actorId}] Review complete`);
@@ -283,7 +282,7 @@ test("peer tools respect the root agent's current limit and roll back rejected c
       .update(userAgents)
       .set({ executionLimits: { ...defaultExecutionLimits, tools } })
       .where(eq(userAgents.id, x.agent.agentId));
-  const charge = () => x.run((tx) => chargeTool(tx, peer.sessionId, false, false, x.turnId));
+  const charge = () => x.run((tx) => chargeTool(tx, peer.sessionId, false, x.turnId));
   await setTools(1);
   await charge();
   expect(await rejection(charge())).toBeInstanceOf(ConflictError);
@@ -375,11 +374,8 @@ test("a cross-owner mention and callback use each recipient's own thread follow 
     { requestId: crypto.randomUUID(), body: `@[agent:${x.agent.actorId}] Here are my findings` },
     { turnId: id, attempt: 1 },
   );
-  if (!("pending" in result)) throw new Error("Expected Chief's owner to review the reply");
+  expect(result).toHaveProperty("output");
   await x.finish(id, x.device);
-  expect(await x.claim()).toEqual([]);
-  const work = await ownerAgentWork(f.db, x.device);
-  await work.approveProposal(result.pending.requestId);
   const [answer] = await f.db
     .select()
     .from(messagingMessages)

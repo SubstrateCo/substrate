@@ -3,7 +3,7 @@ import { z } from "zod";
 
 /*
  * An external agent's questions and proposals are agent requests (`agent_requests`), whose origin
- * is an inbox item instead of a turn. Their result reaches the agent as an inbox item.
+ * can be an inbox item instead of a turn. Their result reaches the agent as an inbox item.
  */
 
 const day = 86_400_000;
@@ -17,7 +17,7 @@ export const externalRequestLimits = {
 
 /** What a tool call that waits for the owner returns to an external assistant. */
 export const approvalPendingMessage =
-  "Your owner must approve this. It shows in the thread of the item you named with itemId. Do not retry it or work around it: reply to the item that it waits for your owner's approval, and end the item. The result arrives as an approval_result inbox item.";
+  "Your owner must approve this. Do not retry it or work around it. If you are handling an inbox item, reply that the call waits for approval and end the item. The result arrives as an approval_result inbox item.";
 
 /**
  * The assistants' execute: the shared one, with the inbox item the call works on. A call that
@@ -28,7 +28,7 @@ export const externalExecuteInput = executeInput.extend({
     .uuid()
     .optional()
     .describe(
-      "The inbox item you work on. Pass it with every write: a call that waits for your owner's approval shows in that item's thread, and a call that runs only for your owner's own request needs an open item from your owner.",
+      "The inbox item you work on, if any. Pass it for a call that waits for approval so the request appears in the item's thread.",
     ),
 });
 
@@ -40,10 +40,8 @@ const agentApprovalSentence =
  * agents' sentence about turns is replaced by what an assistant gets back.
  */
 export function externalApprovalDescription(description: string) {
-  const adapted = description
-    .replace(agentApprovalSentence, "")
-    .replace(" APPROVAL_PENDING means nothing was removed; wait for the owner's decision.", "");
-  return `${adapted} It waits for your owner: pass the inbox item you work on as itemId to execute, so the request shows in that item's thread. The call returns status approval_pending, your owner approves or declines exactly this call in Substrate, and the result arrives as an inbox item. Do not retry it.`;
+  const adapted = description.replace(agentApprovalSentence, "");
+  return `${adapted} If you are working on an inbox item, pass itemId to execute so the request shows in that item's thread. The call returns status approval_pending, your owner approves or declines exactly this call in Substrate, and the result arrives as an inbox item. Do not retry it.`;
 }
 
 /**

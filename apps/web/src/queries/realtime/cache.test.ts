@@ -409,6 +409,12 @@ test("workspace profile changes refresh actor names across domains and the sessi
   ]);
 });
 
+test("a flag override refreshes only the affected workspace's flag snapshot", () => {
+  expect(
+    realtimeQueryTargets({ ...change("organization"), scope: "feature-flags" }, "user"),
+  ).toEqual([{ queryKey: queryKeys.featureFlags("org") }]);
+});
+
 test("an invitation change refreshes only the invitation lists, not the workspace", () => {
   expect(realtimeQueryTargets({ ...change("organization"), scope: "invitations" }, "user")).toEqual(
     [{ queryKey: queryKeys.userInvitations }, { queryKey: queryKeys.invitations("org") }],
@@ -429,6 +435,7 @@ test("organization hints retain role refresh because organization deletion has n
     { queryKey: queryKeys.organizationDetail("org") },
     { queryKey: queryKeys.organizationApps("org") },
     { queryKey: queryKeys.invitations("org") },
+    ...queryKeys.searches("org").map((queryKey) => ({ queryKey, refetchType: "none" as const })),
   ]);
 });
 

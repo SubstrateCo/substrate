@@ -24,7 +24,7 @@ export const discoveryTools = {
     ...executeTool,
     input: externalExecuteInput,
     description:
-      "Run one operation by exact name and input object. Load its schema with search first. This is a typed call, not JavaScript. The operation's access, approval and retry rules apply. Pass itemId, the inbox item you work on: a call that waits for your owner's approval shows in that item's thread, and a call that runs only for your owner's own request needs an open item from your owner.",
+      "Run one operation by exact name and input object. Load its schema with search first. This is a typed call, not JavaScript. The operation's access, approval and retry rules apply. If you are working on an inbox item, pass itemId so any approval request appears in that item's thread.",
     output: z.record(z.string(), z.json()),
   },
 } satisfies Record<string, ToolDefinition>;

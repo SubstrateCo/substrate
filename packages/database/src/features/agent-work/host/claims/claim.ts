@@ -27,8 +27,6 @@ import {
 import { folderKey, setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { validRoutine } from "../../routines/limits";
-import { agentRoutines } from "../../routines/routines.schema";
 import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
 import { agentTurns } from "../../turns/turns.schema";
@@ -397,18 +395,8 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     let batch = group.items.slice(0, limit);
     if (rotation) batch = [rotation];
     else if (requested.length) batch = requested.slice(0, limit);
-    else if (batch[0]?.source === "routine") {
-      // A deferred claim may return to the queue after the scheduler has
-      // superseded pending ticks. Never join that stale tick to the new run.
-      const ticks = group.items.filter((item) => item.source === "routine");
-      const latest = ticks.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
-      yield* setItemStatusEffect(
-        db,
-        ticks.filter((item) => item.id !== latest.id).map((item) => item.id),
-        "supersede",
-      );
-      batch = [latest];
-    } else if (
+    else if (
+      batch[0]?.source === "routine" ||
       batch[0]?.source === "subscription_review" ||
       (thread?.source === "subscription_event" && thread.thread)
     )
@@ -421,40 +409,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       !rotation &&
       batch.some((item) => triggerRegistry[item.source].turnMode === "interactive");
     const recovery = batch.find((item) => item.sourceRef.source === "recovery");
-    const routineItem = batch.find((item) => item.sourceRef.source === "routine");
-    const ref = routineItem?.sourceRef;
-    const [runnable] =
-      ref?.source === "routine"
-        ? yield* step(() =>
-            db
-              .select({ enabled: agentRoutines.enabled })
-              .from(agentRoutines)
-              .where(
-                and(
-                  eq(agentRoutines.id, ref.routineId),
-                  eq(agentRoutines.userAgentId, group.session.userAgentId),
-                  eq(agentRoutines.revision, ref.revision),
-                  validRoutine(now),
-                ),
-              ),
-          )
-        : [];
-    if (runnable && !runnable.enabled) continue;
-    if (ref?.source === "routine" && !runnable) {
-      yield* setItemStatusEffect(
-        db,
-        batch.filter((item) => item.source === "routine").map((item) => item.id),
-        "drop",
-        { reason: "routine_ended" },
-      );
-      effectsFor(db).hint({
-        audience: realtimeKeys.user(identity.userId),
-        domain: "agent-work",
-        scope: "host",
-        workOrganizationId: identity.organizationId,
-      });
-      continue;
-    }
     const automatic = !batch.some(requestedInput);
     if (automatic) {
       automaticAllowed ??= yield* automaticStartAllowedEffect(db, identity.deviceId, now);

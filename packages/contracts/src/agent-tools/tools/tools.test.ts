@@ -97,7 +97,7 @@ test("only keeper sessions can update memory", () => {
  * reason.
  */
 const externalTable = {
-  approval: ["delete_records", "delete_table_rows", "move_messages", "remove_message_attachments"],
+  approval: ["delete_records", "delete_table_rows"],
   derived: ["list_subscriptions", "reply", "subscribe", "unsubscribe", "update_subscription"],
   denied: [
     "cancel_wake",
@@ -106,11 +106,9 @@ const externalTable = {
     "delete_routine",
     "download_file",
     "get_me",
-    "list_agents",
     "list_my_work",
     "list_routines",
     "list_wakes",
-    "update_agent",
     "update_routine",
     "upload_file",
     "wake_me",
@@ -144,8 +142,13 @@ test("every server tool has one decided external policy", () => {
     expect(toolCallPolicy(name, "external")).toBe("deny");
 });
 
-test("an assistant gets the tools an interactive turn adds, and waits for the owner as agents do", () => {
+test("assistants use agent permissions for every shared operation", () => {
   for (const tool of [
+    "list_agents",
+    "update_agent",
+    "request_access",
+    "move_messages",
+    "remove_message_attachments",
     "create_channel",
     "share_record",
     "attach_file",
@@ -154,14 +157,20 @@ test("an assistant gets the tools an interactive turn adds, and waits for the ow
     "list_notifications",
   ] as const)
     expect(toolCallPolicy(tool, "external")).toBe("allow");
-  const waiting = allTools.filter((name) => toolCallPolicy(name, "external") === "approval");
-  for (const tool of waiting) expect(toolCallPolicy(tool, "agent")).toBe("approval");
+  for (const name of allTools) {
+    const policy = toolCallPolicy(name, "external");
+    if (policy !== "deny") expect(toolCallPolicy(name, "agent")).toBe(policy);
+  }
 });
 
 test("external server tools follow the policy and leave out tools of disabled apps", () => {
   const withTasks = externalServerTools(["tasks"]);
   expect(withTasks).toContain("create_task");
   expect(withTasks).toContain("search");
+  expect(withTasks).toContain("request_access");
+  expect(withTasks).toContain("list_agents");
+  expect(withTasks).toContain("update_agent");
+  expect(withTasks).not.toContain("create_agent");
   expect(withTasks).toContain("delete_records");
   expect(withTasks.filter((name) => toolCallPolicy(name, "external") === "deny")).toEqual([]);
   expect(externalServerTools([])).not.toContain("create_task");
@@ -238,6 +247,8 @@ test("every write with a requestId names what a replay or proposal must check", 
     "unsubscribe",
     "reply",
     "upload_file",
+    // Access requests check the request receipt, not readability of the requested record.
+    "request_access",
   ];
   const unchecked = Object.entries(mcpTools)
     .filter(([name, tool]: [string, ToolDefinition]) => {

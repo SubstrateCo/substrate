@@ -138,11 +138,12 @@ test.each(["/api/v1"])(
       "",
       "?apiProtocol=",
       "?apiProtocol=0",
-      "?apiProtocol=2",
-      "?apiProtocol=01",
-      "?apiProtocol=1.0",
+      "?apiProtocol=1",
+      `?apiProtocol=${apiProtocol + 1}`,
+      `?apiProtocol=0${apiProtocol}`,
+      `?apiProtocol=${apiProtocol}.0`,
       "?apiProtocol=invalid",
-      "?apiProtocol=1&apiProtocol=1",
+      `?apiProtocol=${apiProtocol}&apiProtocol=${apiProtocol}`,
     ]) {
       const response = await fetch(new URL(`${prefix}/realtime${query}`, f.server.url), {
         headers: { Upgrade: "websocket", Origin: trustedOrigin, Cookie: "session=test" },

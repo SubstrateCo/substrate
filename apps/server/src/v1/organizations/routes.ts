@@ -16,6 +16,9 @@ export function createOrganizationRoutes(service: OrganizationService, scopes: S
     async (c) => respond(c, await service.settingsAccess(c.var.scope)),
   );
   const workspace = new Hono<ScopeEnv>()
+    .get("/feature-flags", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
+      respond(c, await service.featureFlags(c.var.scope)),
+    )
     .get("/resources", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.resources(c.var.scope)),
     )

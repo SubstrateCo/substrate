@@ -27,7 +27,7 @@ export const agentTools = {
   create_agent: {
     title: "Create agent",
     description:
-      "Propose a persistent agent for your owner, with your home desktop and runtime and its default model. Give it a name and standing instructions. Interactive turns only. Wait for owner approval; creation does not start work.",
+      "Propose a persistent agent for your owner, with your home desktop and runtime and its default model. Give it a name and standing instructions. Wait for owner approval; creation does not start work.",
     agentOnly: true,
     approval: "owner",
     readOnly: false,
@@ -38,9 +38,8 @@ export const agentTools = {
   update_agent: {
     title: "Update agent",
     description:
-      "Propose changing your own or another of your owner's agents by id from list_agents (not actorId). Only supplied fields change. Instructions replace the full text: read first and preserve unrelated rules. Interactive turns only. Wait for owner approval.",
+      "Apply authorized changes to your own or another of your owner's agents by id from list_agents (not actorId). Only supplied fields change. Instructions replace the full text: read first and preserve unrelated rules.",
     agentOnly: true,
-    approval: "owner",
     readOnly: false,
     idempotent: true,
     destructive: true,

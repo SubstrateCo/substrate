@@ -4,8 +4,9 @@ import { measureDatabaseWork } from "../../../measurement";
 import { agentRoutines, agentSessions, userAgents } from "../../../schema";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
-import { createRoutine, type NewRoutine } from "./routines";
-import { fireDueRoutines, fireRoutines } from "./scheduler";
+import { recoverHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
+import { createRoutine, updateRoutine, type NewRoutine } from "./routines";
+import { fireDueRoutines, fireRoutines, nextRoutineFireAt } from "./scheduler";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -60,7 +61,7 @@ test("a due routine queues one item in its own session and moves to its next loc
     .from(agentSessions)
     .where(eq(agentSessions.id, item!.sessionId));
   expect(session).toMatchObject({
-    key: sessionKeys.routine(x.routine.id),
+    key: sessionKeys.routine(x.routine.id, x.routine.revision),
     destinationConversationId: x.dm.id,
   });
   expect(await x.row()).toMatchObject({
@@ -79,7 +80,7 @@ test("an idle scheduler tick is one read, and a due tick still fires", async () 
   expect(await x.items()).toHaveLength(1);
 });
 
-test("missed ticks collapse into the latest, which supersedes the tick no turn took", async () => {
+test("missed ticks collapse into the latest without replacing an admitted prompt", async () => {
   const x = await scheduled();
   await x.fire(at("2026-03-07T21:00:05Z"));
   expect(await x.fire(at("2026-03-09T22:00:00Z"))).toBe(1);
@@ -89,7 +90,7 @@ test("missed ticks collapse into the latest, which supersedes the tick no turn t
       item.sourceRef.source === "routine" && item.sourceRef.scheduledAt,
     ]),
   ).toEqual([
-    ["superseded", "2026-03-07T21:00:00.000Z"],
+    ["pending", "2026-03-07T21:00:00.000Z"],
     ["pending", "2026-03-09T20:00:00.000Z"],
   ]);
   expect((await x.row()).nextFireAt).toEqual(at("2026-03-10T20:00:00Z"));
@@ -97,6 +98,10 @@ test("missed ticks collapse into the latest, which supersedes the tick no turn t
 
 test("unapproved, paused, and disabled agents' routines do not fire", async () => {
   const unapproved = await scheduled({}, "agent");
+  await f.db
+    .update(agentRoutines)
+    .set({ approvedRevision: null })
+    .where(eq(agentRoutines.id, unapproved.routine.id));
   expect(await unapproved.fire(at("2026-03-07T21:00:05Z"))).toBe(0);
   await f.db
     .update(agentRoutines)
@@ -113,4 +118,51 @@ test("unapproved, paused, and disabled agents' routines do not fire", async () =
     .where(eq(userAgents.id, unapproved.agent.agentId));
   expect(await unapproved.fire(at("2026-03-07T21:00:05Z"))).toBe(0);
   expect(await unapproved.items()).toEqual([]);
+});
+
+test("run limits count outstanding inbox prompts across instruction revisions", async () => {
+  const x = await scheduled({ maxRuns: 2 });
+  expect(await x.fire(at("2026-03-07T21:00:05Z"))).toBe(1);
+  await x.run(async (tx) =>
+    updateRoutine(
+      tx,
+      await x.row(),
+      { prompt: "A new instruction." },
+      "owner",
+      at("2026-03-08T12:00:00Z"),
+    ),
+  );
+  expect(await x.fire(at("2026-03-08T20:00:05Z"))).toBe(1);
+  await x.run(async (tx) =>
+    updateRoutine(
+      tx,
+      await x.row(),
+      { prompt: "Another instruction." },
+      "owner",
+      at("2026-03-09T12:00:00Z"),
+    ),
+  );
+  expect(await x.fire(at("2026-03-09T20:00:05Z"))).toBe(0);
+  expect((await x.items()).map((item) => [item.body, item.status])).toEqual([
+    ["Summarize the day.", "pending"],
+    ["A new instruction.", "pending"],
+  ]);
+  expect((await x.row()).runsStarted).toBe(0);
+  expect(await nextRoutineFireAt(f.db, at("2026-03-09T20:00:05Z"))).toBeNull();
+});
+
+test("a retry does not reserve the routine allowance a second time", async () => {
+  const x = await scheduled({ maxRuns: 2 });
+  const first = at("2026-03-07T21:00:05Z");
+  await x.fire(first);
+  const [claim] = await x.claim({}, first);
+  await x.run((tx) =>
+    startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }, first),
+  );
+  await x.run((tx) =>
+    recoverHeldTurn(tx, x.identity, claim!.turn.id, { attempt: 1, unfinishedTool: false }, first),
+  );
+  expect((await x.row()).runsStarted).toBe(1);
+  expect(await x.fire(at("2026-03-08T20:00:05Z"))).toBe(1);
+  expect(await x.fire(at("2026-03-09T20:00:05Z"))).toBe(0);
 });

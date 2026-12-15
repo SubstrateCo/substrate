@@ -5,7 +5,7 @@ import type {
 
 import { Link } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   updateNoticeContent,
@@ -23,6 +23,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -161,24 +162,32 @@ export function DesktopUpdateSettings() {
 }
 
 /** Also available before sign-in and while ordinary application work is blocked. */
-export function DesktopUpdateRecovery() {
+export function DesktopUpdateRecovery({ children }: { children: ReactNode }) {
   const bridge = updatesBridge();
   const status = useDesktopUpdates(bridge);
-  if (!bridge || !status) return <p role="status">Reading update status…</p>;
-  if (status.install === "unavailable")
-    return (
-      <p className="text-sm text-muted-foreground">
-        Automatic updates are unavailable for this installation. Install a current Substrate
-        release, then reopen the app.
-      </p>
-    );
+  let description = "Reading update status…";
+  if (bridge && status) {
+    description = updateDescription(status) ?? "Check for a current Substrate release.";
+    if (status.install === "unavailable")
+      description =
+        "Automatic updates aren’t available. Install the latest Substrate release, then reopen the app.";
+    else if (status.state.status === "ready")
+      description = `Version ${status.state.version} is ready to install.`;
+  }
   return (
-    <div className="space-y-4">
-      <p role="status" className="text-sm text-muted-foreground">
-        {updateDescription(status) ?? "Check for a current Substrate release."}
-      </p>
-      <UpdateControl bridge={bridge} status={status} />
-    </div>
+    <>
+      <DialogBody>
+        <p role="status" className="text-sm text-muted-foreground">
+          {description}
+        </p>
+      </DialogBody>
+      <DialogFooter>
+        {children}
+        {bridge && status && status.install !== "unavailable" && (
+          <UpdateControl bridge={bridge} status={status} />
+        )}
+      </DialogFooter>
+    </>
   );
 }
 

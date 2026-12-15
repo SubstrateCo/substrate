@@ -131,7 +131,6 @@ export async function subscriptionViews(
       expiresAt: iso(row.expiresAt),
       instructions: row.instructions,
       standing: row.standing,
-      allowReport: row.allowReport,
       destination: row.destinationConversationId
         ? { conversationId: row.destinationConversationId, threadId: row.destinationThreadId }
         : null,
@@ -230,7 +229,6 @@ export async function ownerCreateSubscription(
       taskStatus: input.taskStatus,
       instructions: input.instructions,
       standing: input.standing,
-      allowReport: input.allowReport,
     },
     "owner",
   );
@@ -254,7 +252,6 @@ export async function ownerUpdateSubscription(
       taskStatus: changes.taskStatus,
       instructions: changes.instructions,
       standing: changes.standing,
-      allowReport: changes.allowReport,
       paused: changes.paused,
       threadId: changes.threadId,
     } satisfies SubscriptionChanges,

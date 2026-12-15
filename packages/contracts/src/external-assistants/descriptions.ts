@@ -11,19 +11,11 @@ export function adaptText(text: string, changes: readonly TextChange[]): string 
 }
 
 /**
- * The item rule in words: what an interactive turn is for an agent. The server checks it
- * (requireOwnerItem).
- */
-export const ownerItemRule =
-  "only for your owner's own request: pass itemId, the open inbox item from your owner that asks for it, such as their mention or direct message. A subscription item does not count";
-
-/**
  * Changes from an agent's server tool description to the assistants': inbox items for turns, and
  * the assistants' file tools for the agent's local folder.
  */
 export const externalDescriptionChanges: readonly TextChange[] = [
-  [" Interactive turns only.", ` It runs ${ownerItemRule}.`],
-  ["your owner's request in this turn", "your owner's request in this item"],
+  ["your owner's request in this turn", "your owner's request"],
   ["use download_file and your own tools for them", "use get_file_url for the original"],
   ["Upload first with upload_file", "Upload first with create_upload and complete_upload"],
   ["or upload_file result", "or complete_upload result"],

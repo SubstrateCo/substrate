@@ -191,7 +191,7 @@ test("no external text teaches a tool that external callers cannot call", () => 
   // The assistant's platform schedules its work, and it has no local folder.
   expect(deniedTools).toContain("create_routine");
   expect(deniedTools).toContain("upload_file");
-  // Tools that an interactive turn adds are open for an owner item; derived tools are direct.
+  // Shared tools use agent permissions; derived tools are direct.
   expect(deniedTools).not.toContain("share_record");
   expect(deniedTools).not.toContain("subscribe");
   const texts = {
@@ -207,17 +207,14 @@ test("no external text teaches a tool that external callers cannot call", () => 
   expect(found).toEqual([]);
 });
 
+// substrate-rules holds the policy.
+const teaching = (pattern: RegExp) =>
+  externalSkills(allApps).flatMap(({ name, content }) => (pattern.test(content) ? [name] : []));
+
 test("deletions are taught as waiting for the owner, and questions as reply with ask", () => {
-  // substrate-rules holds the policy.
-  const texts = externalSkills(allApps).map((skill) => [skill.name, skill.content] as const);
-  const teaching = (pattern: RegExp) =>
-    texts.flatMap(([source, text]) => (pattern.test(text) ? [source] : []));
   expect(teaching(/approval_result inbox item/)).toEqual(["substrate-rules", "substrate-records"]);
   // The request shows in the item's thread only when the call names the item.
-  expect(teaching(/itemId to execute|execute \{ name, input, itemId \}/)).toEqual([
-    "substrate-rules",
-    "substrate-records",
-  ]);
+  expect(teaching(/itemId to execute/)).toEqual(["substrate-rules", "substrate-records"]);
   expect(teaching(/`ask` on `reply`|reply with ask/)).toEqual([
     "substrate-rules",
     "substrate-messaging",
@@ -225,20 +222,20 @@ test("deletions are taught as waiting for the owner, and questions as reply with
   expect(teaching(/are not offered to you|Ask your owner to delete/)).toEqual([]);
 });
 
-test("what an agent does only in an interactive turn is taught with the owner's item", () => {
-  const texts = externalSkills(allApps).map((skill) => [skill.name, skill.content] as const);
-  const teaching = (pattern: RegExp) =>
-    texts.flatMap(([source, text]) => (pattern.test(text) ? [source] : [])).toSorted();
-  expect(teaching(/only for an open inbox item from your owner, passed as itemId/)).toEqual([
-    "substrate-crm",
-    "substrate-messaging",
+test("agents can be found and edited without advertising desktop-only creation", () => {
+  expect(externalSkillNames([])).toContain("substrate-agents");
+  expect(teaching(/\blist_agents\b/)).toEqual(["substrate-agents", "substrate-tasks"]);
+  expect(teaching(/\bupdate_agent\b/)).toEqual(["substrate-agents"]);
+  expect(teaching(/\bcreate_agent\b/)).toEqual([]);
+});
+
+test("subscription work uses the same permissions and can ask questions and share files", () => {
+  expect(teaching(/\brequest_access\b/)).toEqual(["substrate-rules"]);
+  expect(teaching(/with or without an item/)).toEqual(["substrate-rules"]);
+  expect(teaching(/asking a needed question or attaching requested files/)).toEqual([
     "substrate-records",
-    "substrate-search",
-    "substrate-tables",
-    "substrate-tasks",
   ]);
-  // The opened tools keep the agents' own text.
-  expect(teaching(/You cannot (create channels|settle threads|edit a message)/)).toEqual([]);
+  expect(teaching(/open inbox item from your owner|subscription item does not count/i)).toEqual([]);
 });
 
 test("every substitution still finds its text in the source", () => {

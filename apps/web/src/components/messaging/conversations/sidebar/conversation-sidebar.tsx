@@ -2,7 +2,7 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link, type LinkProps } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 
 import { memo, type KeyboardEvent, type ReactNode } from "react";
 
@@ -24,13 +24,13 @@ import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { RowActions } from "@/components/layout/actions/row-actions";
+import { IntentLink } from "@/components/layout/intent-link";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
 import { rowTitleVariants } from "@/components/layout/row-state";
-import { useNavigationPrefetch } from "@/components/layout/use-navigation-prefetch";
 import { SidebarCalls, SidebarCallPreview } from "@/components/meetings/conversation/sidebar-calls";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { useActorPresence } from "@/components/presence/use-presence";
@@ -506,12 +506,6 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   const sectionId = filed ? (conversation.sidebarSectionId ?? null) : null;
   const drag = useConversationDrag(conversation.id, sectionId, sectionLabel);
   const { organizationId } = useWorkspaceScope();
-  const prefetch = useNavigationPrefetch(
-    organizationId,
-    "conversation",
-    conversation.id,
-    !selected && conversation.joined && !drag.isDragging,
-  );
   return (
     <ConversationRowActions
       conversation={conversation}
@@ -531,10 +525,15 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
             size={mobile ? "selection" : "default"}
             className="w-full justify-start max-md:min-w-0 max-md:flex-1"
           >
-            <Link
+            <IntentLink
               {...conversationLink(conversation.id)}
               {...drag.listeners}
-              {...prefetch}
+              intent={{
+                organizationId,
+                kind: "conversation",
+                id: conversation.id,
+                enabled: !selected && conversation.joined && !drag.isDragging,
+              }}
               draggable={false}
               data-conversation-item=""
               aria-current={selected ? "page" : undefined}
@@ -544,17 +543,14 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
                 event.preventDefault();
                 event.stopPropagation();
               }}
-              onClick={() => {
-                prefetch.onClick();
-                onSelect(conversation.id);
-              }}
+              onClick={() => onSelect(conversation.id)}
             >
               <ConversationItemContent
                 conversation={conversation}
                 viewerId={viewerId}
                 mobile={mobile}
               />
-            </Link>
+            </IntentLink>
           </Button>
           <RowActions
             label="Conversation actions"

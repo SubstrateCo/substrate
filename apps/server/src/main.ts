@@ -4,6 +4,7 @@ import {
   finishOutbox,
   fireReviews,
   pruneRecords,
+  readFreemailList,
   recordOutbox,
   resolveMessageAnalytics,
 } from "@substrate/database/trusted";
@@ -161,6 +162,7 @@ const program = runServer(
         Effect.provideService(Scope.Scope, lifecycle.workers),
       );
       const auth = createAuth({
+        blockedEmailDomains: (yield* Effect.promise(() => readFreemailList(db)))?.domains ?? [],
         rateLimiter,
         analytics,
         db,
@@ -213,6 +215,7 @@ const program = runServer(
           webURL: environment.webURL,
           windowsDownloadURL: environment.windowsDownloadURL,
           macDownloadURL: environment.macDownloadURL,
+          macX64DownloadURL: environment.macX64DownloadURL,
         },
         calendar: {
           providers: calendarProviders,

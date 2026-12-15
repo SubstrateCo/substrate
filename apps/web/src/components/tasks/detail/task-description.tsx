@@ -9,7 +9,7 @@ export function TaskDescription({
   description,
   onEdit,
 }: {
-  description?: string | null;
+  description?: string;
   onEdit?: () => void;
 }) {
   const expanded = usePreference(preferences.taskDescriptionExpanded);

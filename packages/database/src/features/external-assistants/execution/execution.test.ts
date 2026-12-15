@@ -20,6 +20,7 @@ import {
   tasks,
   userAgents,
 } from "../../../schema";
+import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { externalInboxItems } from "../inbox/inbox.schema";
@@ -94,6 +95,29 @@ test("a server write runs as the assistant's actor with its owner's access, once
   ).toEqual([{ actor: assistant.actorId, operation: "create_task" }]);
 });
 
+test("update_agent edits only the owner's harness agents in this workspace", async () => {
+  const assistant = await externalAssistant(f);
+  const writer = await ownedAgent(f, "alice", "Writer");
+  const otherOwner = await ownedAgent(f, "bob", "Editor");
+  const elsewhere = await ownedAgent(f, "alice", "Elsewhere", f.orgB);
+  const input = {
+    requestId: crypto.randomUUID(),
+    agentId: writer.agentId,
+    instructions: "Cite sources.",
+  };
+  for (const agentId of [assistant.id, otherOwner.agentId, elsewhere.agentId]) {
+    const denied = { ...input, requestId: crypto.randomUUID(), agentId };
+    expect(await rejection(call(assistant, "update_agent", denied))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+  }
+  const updated = await call(assistant, "update_agent", input);
+  expect(updated).toMatchObject({ id: writer.agentId, name: "Writer" });
+  expect(await call(assistant, "update_agent", input)).toEqual(updated);
+  const [saved] = await f.db.select().from(userAgents).where(eq(userAgents.id, writer.agentId));
+  expect(saved?.instructions).toBe(input.instructions);
+});
+
 test("a retried reply returns the stored message and posts nothing new", async () => {
   const assistant = await externalAssistant(f);
   const dm = await assistantDm(f, assistant);
@@ -141,6 +165,7 @@ test("the first answered item tells the owner's clients once, so the setup check
 test("tools the external policy denies are refused with their reason, before they write", async () => {
   const assistant = await externalAssistant(f);
   const denied = {
+    create_agent: "home desktop and runtime",
     create_routine: "The assistant's own platform schedules its work",
     wake_me: "The assistant's own platform schedules its work",
     upload_file: "create_upload",

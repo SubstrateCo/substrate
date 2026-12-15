@@ -95,14 +95,14 @@ async function itemPlace(db: DatabaseExecutor, assistant: Assistant, itemId: str
 
 /**
  * One question for the owner under the assistant's reply, which the owner answers in the thread
- * or in Needs you: an agent's question, whose origin is the item it answers. 1 insert.
+ * or in Needs you. Keep the source item when the reply names one. 1 insert.
  */
 export async function askOwner(
   ctx: RepositoryContext,
   assistant: Assistant,
   ask: z.output<typeof agentAsk>,
   place: Place & { conversationId: string; anchorMessageId: string },
-  itemId: string,
+  itemId: string | null,
 ) {
   const id = await createAsyncRequest(ctx.db, {
     ...requester(assistant),

@@ -21,7 +21,7 @@ test("a runtime compatibility block preserves an unsent draft until explicit rec
   );
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(
-    page.getByRole("button", { name: "Copy message drafts", exact: true }),
+    page.getByRole("heading", { name: "Update Substrate to continue", exact: true }),
   ).toBeVisible();
   expect(await draft!.evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
   protocol = apiProtocol;

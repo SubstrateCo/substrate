@@ -1,4 +1,5 @@
 import "@/components/test-support";
+import { apiProtocol, compatibilityPolicy } from "@substrate/contracts/compatibility";
 import { Textarea } from "@/components/ui/textarea";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
@@ -10,7 +11,7 @@ afterEach(cleanup);
 
 test("an unresolved startup check does not show a recovery dialog", async () => {
   const controller = createCompatibilityController(
-    Object.assign(async () => Response.json({ supportedProtocols: [1] }), {
+    Object.assign(async () => Response.json(compatibilityPolicy), {
       preconnect: globalThis.fetch.preconnect,
     }),
   );
@@ -27,7 +28,7 @@ test("an unresolved startup check does not show a recovery dialog", async () => 
 
 test("runtime recovery makes the workspace inert without replacing a composer or losing its draft", async () => {
   const controller = createCompatibilityController(
-    Object.assign(async () => Response.json({ supportedProtocols: [1] }), {
+    Object.assign(async () => Response.json(compatibilityPolicy), {
       preconnect: globalThis.fetch.preconnect,
     }),
   );
@@ -38,7 +39,7 @@ test("runtime recovery makes the workspace inert without replacing a composer or
     </CompatibilityGate>,
   );
   const composer = view.getByRole("textbox", { name: "Message draft" });
-  await act(async () => controller.block({ supportedProtocols: [2] }));
+  await act(async () => controller.block({ supportedProtocols: [apiProtocol + 1] }));
   expect(composer.closest("[inert]")).not.toBeNull();
   expect(composer.isConnected).toBe(true);
   expect(composer).toHaveProperty("value", "Unsent work");
@@ -52,7 +53,7 @@ test("runtime recovery makes the workspace inert without replacing a composer or
 
 test("missing desktop safety bridges block interaction even when the server is compatible", async () => {
   const controller = createCompatibilityController(
-    Object.assign(async () => Response.json({ supportedProtocols: [1] }), {
+    Object.assign(async () => Response.json(compatibilityPolicy), {
       preconnect: globalThis.fetch.preconnect,
     }),
   );

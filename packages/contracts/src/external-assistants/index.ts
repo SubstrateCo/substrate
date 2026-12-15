@@ -41,7 +41,6 @@ export {
   inboxReasons,
   inboxSourceRef,
   inboxStates,
-  ownerInboxReasons,
   type InboxItem,
   type InboxItemInput,
   type InboxReason,
@@ -96,4 +95,4 @@ export {
   externalRequestLimits,
   type ApprovalPendingResult,
 } from "./requests.ts";
-export { externalServerTool, externalToolSchemas, ownerItemRule } from "./descriptions.ts";
+export { externalServerTool, externalToolSchemas } from "./descriptions.ts";

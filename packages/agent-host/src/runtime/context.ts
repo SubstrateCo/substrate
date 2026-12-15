@@ -1,5 +1,6 @@
 import type {
   AgentRequestKind,
+  MemoryEntry,
   MemorySource,
   TurnInterruption,
   TurnSourceMessage,
@@ -93,6 +94,7 @@ export interface LiveTurn {
   nudged: boolean;
   reflection: {
     through: string;
+    entries: MemoryEntry[];
     committed: boolean;
     sources: Map<string, MemorySource[]>;
     private: boolean;

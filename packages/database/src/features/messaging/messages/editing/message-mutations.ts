@@ -19,9 +19,9 @@ import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
 import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
 import { trackMessages } from "../analytics";
+import { moveMessages } from "./message-moves";
 import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
 import { setMessageSettled } from "./message-settlement";
-import { transferThreads } from "./thread-transfers";
 import { and, eq, isNull } from "drizzle-orm";
 
 const mentionedPeople = (body: string) =>
@@ -173,14 +173,18 @@ export function messageMutationOperations(
     });
   }
   /**
-   * Any person who can post in both channels may move a top-level message and all its replies to
-   * another channel. Agents use move_messages.
+   * People move a message and its replies inside the workspace. Agents use move_messages.
    */
-  async function moveThread(messageId: string, conversationId: string) {
+  async function moveThread(messageId: string, conversationId: string, threadId?: string) {
     if (scope.actorEntityId) throw new AccessDeniedError();
     return db.transaction(async (tx) => {
       const { context } = await authenticate(tx);
-      return transferThreads(context, scope, { messageIds: [messageId], conversationId });
+      return moveMessages(context, scope, {
+        messageIds: [messageId],
+        conversationId,
+        threadId,
+        to: threadId ? "thread" : "top_level",
+      });
     });
   }
   return {

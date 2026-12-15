@@ -6,7 +6,7 @@ import { parseInput } from "../../../core/contacts/inputs";
 import { RepositoryContext } from "../../../core/repository-context";
 import { ConflictError, ValidationError } from "../../../errors";
 import { crmStages, crmDeals } from "../schema";
-import { requireHumanCrmAdmin } from "./settings";
+import { requireCrmAdmin } from "./settings";
 import { crmSettings } from "./settings.schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
@@ -50,7 +50,7 @@ export function crmPipelineRepository(context: RepositoryContext) {
       const ids = stages.flatMap((stage) => (stage.id ? [stage.id] : []));
       if (new Set(ids).size !== ids.length) throw new ValidationError("Stage IDs must be unique.");
       return context.transaction(async (ctx) => {
-        await requireHumanCrmAdmin(ctx);
+        await requireCrmAdmin(ctx);
         if (!(await claimPipeline(ctx)))
           throw new ConflictError("The pipeline changed. Reload and try again.");
         const existing = await ctx.db

@@ -12,6 +12,7 @@ export function testAuth(db: Database) {
   const publish: CommittedPublisher = async (committed) => committed.result;
   const noMail = () => Effect.die(new Error("Unexpected email"));
   return createAuth({
+    blockedEmailDomains: [],
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     rateLimiter: allowRateLimiter,
     organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },

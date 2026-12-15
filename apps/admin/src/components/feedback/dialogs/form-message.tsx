@@ -1,27 +1,19 @@
 import { actionErrorMessage } from "../action-error-message";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 
 export function FormMessage({
   error,
-  message,
   errorDescription,
 }: {
   error?: Error | string | null;
-  message?: string;
   errorDescription?: string;
 }) {
-  if (!error && !message) return null;
-  const Icon = error ? CircleAlert : CircleCheck;
-  const content =
-    error instanceof Error ? actionErrorMessage(error, errorDescription) : error || message;
+  if (!error) return null;
+  const content = error instanceof Error ? actionErrorMessage(error, errorDescription) : error;
   return (
-    <Alert
-      variant={error ? "destructive" : "success"}
-      presentation="inline"
-      role={error ? "alert" : "status"}
-    >
-      <Icon className={error ? "text-destructive" : "text-success"} />
+    <Alert variant="destructive" presentation="inline" role="alert">
+      <CircleAlert className="text-destructive" />
       <AlertDescription className="min-w-0 wrap-break-word">{content}</AlertDescription>
     </Alert>
   );

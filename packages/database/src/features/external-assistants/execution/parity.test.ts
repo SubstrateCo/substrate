@@ -1,10 +1,8 @@
 import type { McpOutput } from "@substrate/contracts/agent-tools/tools";
-import type { ApprovalPendingResult } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
-import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { externalInboxItems, messagingMessages } from "../../../schema";
-import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import { accessRequests, externalInboxItems, messagingMessages } from "../../../schema";
 import { detail } from "../../../testing/agent-work/mcp";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -14,7 +12,6 @@ import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
-const owner = () => ({ userId: "alice", organizationId: f.orgA });
 
 type Assistant = Awaited<ReturnType<typeof externalAssistant>>;
 
@@ -22,12 +19,11 @@ async function call<T>(
   assistant: Assistant,
   name: string,
   input: ExternalToolArguments,
-  itemId?: string,
 ) {
   const { result } = await executeExternalTool(
     f.db,
     assistant.identity,
-    { name, input, itemId },
+    { name, input },
     { serverUrl: "https://api.example.test" },
   );
   // SAFETY: each test names the tool whose output it reads.
@@ -60,24 +56,48 @@ async function subscriptionItem(assistant: Assistant) {
 
 const requestId = () => crypto.randomUUID();
 
-test("share_record runs only for the owner's open item, as an agent's runs only in an interactive turn", async () => {
-  const { assistant, itemId } = await ownerItem();
+test("request_access requests the human owner's grant and checks both kinds of replay", async () => {
+  const assistant = await externalAssistant(f);
+  await f.verifyEmails();
+  const bob = await f.forSession("bob");
+  const { result: project } = await bob.projects.create({ name: "Private launch" });
+  const input = {
+    requestId: requestId(),
+    recordId: project.entityId,
+    level: "view",
+    reason: "Review the launch.",
+  };
+  const request = () => call<McpOutput<"request_access">>(assistant, "request_access", input);
+  const pending = await request();
+  expect(pending).toEqual({ status: "pending", accessRequestId: expect.any(String) });
+  expect(await request()).toEqual(pending);
+  expect(await f.db.select().from(accessRequests)).toMatchObject([
+    { id: pending.accessRequestId, requesterActorEntityId: f.alice },
+  ]);
+  expect(await bob.feed.list()).toHaveLength(1);
+  await bob.accessRequests.decide(pending.accessRequestId!, "approve");
+  const granted = { ...input, requestId: requestId() };
+  expect(await call(assistant, "request_access", granted)).toEqual({
+    status: "already_granted",
+    accessRequestId: null,
+  });
+  await bob.projects.revoke(project.entityId, f.alice);
+  expect(await rejection(call(assistant, "request_access", granted))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await f.db.delete(accessRequests).where(eq(accessRequests.id, pending.accessRequestId!));
+  expect(await rejection(request())).toBeInstanceOf(AccessDeniedError);
+});
+
+test("share_record runs with the owner's access without an inbox item", async () => {
+  const assistant = await externalAssistant(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
-  const share = (item?: string) =>
-    call<McpOutput<"share_record">>(
-      assistant,
-      "share_record",
-      { requestId: requestId(), recordId: project.entityId, actorId: f.bob, level: "view" },
-      item,
-    );
-  const other = await externalAssistant(f, "alice", "Dots");
-  await f.messaging("alice").sendMessage((await assistantDm(f, other)).id, "Not for Muse");
-  const othersItem = (await inboxOf(f, other.id))[0]!.id;
-  for (const item of [undefined, await subscriptionItem(assistant), othersItem]) {
-    const error = await rejection(share(item));
-    expect(error).toBeInstanceOf(ValidationError);
-    expect(error.message).toContain("Pass itemId");
-  }
+  const input = {
+    requestId: requestId(),
+    recordId: project.entityId,
+    actorId: f.bob,
+    level: "view",
+  };
   const members = async () =>
     detail(
       "project",
@@ -85,47 +105,37 @@ test("share_record runs only for the owner's open item, as an agent's runs only 
     ).members.map((row) => row.actor.id);
   expect(await members()).not.toContain(f.bob);
 
-  // Claimed as in progress, the item is still open.
-  await call(assistant, "acknowledge_item", { itemId, state: "in_progress", expectedRevision: 1 });
-  expect(await share(itemId)).toEqual({
+  expect(await call(assistant, "share_record", input)).toEqual({
     recordId: project.entityId,
     actorId: f.bob,
     level: "view",
   });
   expect(await members()).toContain(f.bob);
 
-  // A handled item is no longer the owner's live request: it cannot be replayed to share more.
-  await call(assistant, "acknowledge_item", { itemId, state: "handled", expectedRevision: 2 });
-  expect(await rejection(share(itemId))).toBeInstanceOf(ValidationError);
+  const other = await f.forActor(f.bob).projects.create({ name: "Private" });
+  expect(
+    await rejection(
+      call(assistant, "share_record", {
+        ...input,
+        requestId: requestId(),
+        recordId: other.entityId,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("reply for a subscription item posts with to, but cannot ask or share files, as a background turn", async () => {
+test("reply for a subscription item posts to the specified thread and handles the item", async () => {
   const assistant = await externalAssistant(f);
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "news" });
   const root = await f.messaging("alice").sendMessage(channel.id, "Weekly digest");
   const itemId = await subscriptionItem(assistant);
-  const reply = (extra: ExternalToolArguments) =>
-    call<ExternalToolOutput<"reply">>(assistant, "reply", {
-      requestId: requestId(),
-      itemId,
-      expectedRevision: 1,
-      to: { conversationId: channel.id, threadId: root.id },
-      body: "Two records changed.",
-      ...extra,
-    });
-  const refused: [ExternalToolArguments, string][] = [
-    [{ ask: { question: "Shall I fix them?" } }, "reply with ask"],
-    [
-      { attachments: [{ type: "uploaded_file", fileId: crypto.randomUUID() }] },
-      "reply with attachments",
-    ],
-  ];
-  for (const [extra, operation] of refused) {
-    const error = await rejection(reply(extra));
-    expect(error).toBeInstanceOf(ValidationError);
-    expect(error.message).toStartWith(`${operation} runs only for your owner's own request.`);
-  }
-  const posted = await reply({});
+  const posted = await call<ExternalToolOutput<"reply">>(assistant, "reply", {
+    requestId: requestId(),
+    itemId,
+    expectedRevision: 1,
+    to: { conversationId: channel.id, threadId: root.id },
+    body: "Two records changed.",
+  });
   expect(posted).toMatchObject({
     conversationId: channel.id,
     threadId: root.id,
@@ -138,16 +148,11 @@ test("reply for a subscription item posts with to, but cannot ask or share files
   expect(authored).toEqual([{ id: posted.messageId }]);
 });
 
-test("create_channel and attach_file take the owner's item; without it they write nothing", async () => {
-  const { assistant, itemId } = await ownerItem();
+test("create_channel and attach_file check membership and file access without an item", async () => {
+  const assistant = await externalAssistant(f);
   const input = { requestId: requestId(), name: "launch-room", memberActorIds: [f.bob] };
-  expect(await rejection(call(assistant, "create_channel", input))).toBeInstanceOf(ValidationError);
-  const channel = await call<McpOutput<"create_channel">>(
-    assistant,
-    "create_channel",
-    input,
-    itemId,
-  );
+  const channel = await call<McpOutput<"create_channel">>(assistant, "create_channel", input);
+  expect(await call(assistant, "create_channel", input)).toEqual(channel);
   expect(channel).toMatchObject({ name: "launch-room", private: false });
   expect(channel.members.map((person) => person.id).toSorted()).toEqual(
     [f.alice, f.bob].toSorted(),
@@ -160,12 +165,8 @@ test("create_channel and attach_file take the owner's item; without it they writ
   const attach = { requestId: requestId(), recordId: task.entityId };
   const file = { type: "uploaded_file", fileId: crypto.randomUUID() };
   expect(await rejection(call(assistant, "attach_file", { ...attach, file }))).toBeInstanceOf(
-    ValidationError,
+    AccessDeniedError,
   );
-  // With the item, the call reaches the agents' handler, which checks the file itself.
-  expect(
-    await rejection(call(assistant, "attach_file", { ...attach, file }, itemId)),
-  ).toBeInstanceOf(AccessDeniedError);
 });
 
 test("settle_thread settles as the assistant, and edit_message edits only its own message", async () => {
@@ -225,37 +226,20 @@ test("list_notifications reads the owner's feed, as for an agent", async () => {
   );
 });
 
-test("move_messages waits for the owner: approval runs it once, a decline runs nothing", async () => {
-  const { assistant, itemId } = await ownerItem();
+test("move_messages runs immediately without a proposal or inbox item", async () => {
+  const assistant = await externalAssistant(f);
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "ops" });
   await joinConversation(f, channel.id, assistant);
   const root = await alice.sendMessage(channel.id, "Incident");
   const first = await alice.sendMessage(channel.id, "Detail one");
-  const second = await alice.sendMessage(channel.id, "Detail two");
-  const threadOf = async (id: string) =>
-    (
-      await f.db
-        .select({ threadId: messagingMessages.threadId })
-        .from(messagingMessages)
-        .where(eq(messagingMessages.id, id))
-    )[0]!.threadId;
-  const propose = (messageId: string) =>
-    call<ApprovalPendingResult>(
-      assistant,
-      "move_messages",
-      { requestId: requestId(), messageIds: [messageId], to: "thread", threadId: root.id },
-      itemId,
-    );
-  const approved = await propose(first.id);
-  expect(approved.status).toBe("approval_pending");
-  expect(await threadOf(first.id)).toBeNull();
-  const work = await ownerAgentWork(f.db, owner());
-  expect((await work.approveProposal(approved.requestId)).result.status).toBe("executed");
-  expect(await threadOf(first.id)).toBe(root.id);
-  expect(await rejection(work.approveProposal(approved.requestId))).toBeInstanceOf(ConflictError);
-
-  const declined = await propose(second.id);
-  await work.declineProposal(declined.requestId);
-  expect(await threadOf(second.id)).toBeNull();
+  const input = { requestId: requestId(), messageIds: [first.id], to: "thread", threadId: root.id };
+  const moved = await call<McpOutput<"move_messages">>(assistant, "move_messages", input);
+  expect(moved).toMatchObject({ threadId: root.id, messageIds: [first.id] });
+  expect(await call(assistant, "move_messages", input)).toEqual(moved);
+  const [row] = await f.db
+    .select({ threadId: messagingMessages.threadId })
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, first.id));
+  expect(row!.threadId).toBe(root.id);
 });

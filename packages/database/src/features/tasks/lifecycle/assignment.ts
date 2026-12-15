@@ -39,7 +39,7 @@ export async function requireAssignee(
           ? undefined
           : or(
               eq(actors.type, "human"),
-              sql`${permissionActorEntityId({ organizationId: ctx.scope.organizationId, actorEntityId: actors.entityId })} = ${ctx.scope.actorEntityId}::uuid`,
+              sql`${permissionActorEntityId({ organizationId: ctx.scope.organizationId, actorEntityId: actors.entityId })} = ${permissionActorEntityId(ctx.scope)}`,
             ),
         activeActorCondition(),
         isNull(entities.deletedAt),

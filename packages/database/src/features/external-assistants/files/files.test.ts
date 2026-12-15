@@ -85,10 +85,9 @@ async function uploaded(assistant: Assistant) {
   return { upload, file };
 }
 
-test("an assistant uploads a file and sends it with a reply that its readers can open", async () => {
+test("an assistant can send a readable upload to an explicit destination without an inbox item", async () => {
   const assistant = await externalAssistant(f);
   const dm = await assistantDm(f, assistant);
-  await f.messaging("alice").sendMessage(dm.id, "Send me the notes");
   const { upload, file } = await uploaded(assistant);
   expect(upload).toMatchObject({
     uploadUrl: expect.stringMatching(/^https:\/\/storage\.test\/upload\//),
@@ -111,11 +110,13 @@ test("an assistant uploads a file and sends it with a reply that its readers can
   expect((await storageUsage(f.db, f.orgA))?.usedBytes).toBe(file.size);
   const input = {
     requestId: crypto.randomUUID(),
-    itemId: await dmItem(assistant),
+    to: { conversationId: dm.id },
+    topLevel: true,
     body: "",
     attachments: [file.file],
   };
   const posted = await call<ExternalToolOutput<"reply">>(assistant, "reply", input);
+  expect(posted.handledItemId).toBeNull();
   expect(posted.attachments).toEqual([
     expect.objectContaining({ file: expect.objectContaining({ messageId: posted.messageId }) }),
   ]);

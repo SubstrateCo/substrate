@@ -26,31 +26,45 @@ describe("browser installer platform", () => {
 });
 
 describe("installer choice", () => {
-  const both = { windows: true, mac: true };
+  const both = { windows: true, mac: true, "mac-x64": false };
 
   test("offers the browser's OS first and the rest second", () => {
-    expect(chooseInstallers(both, "mac")).toEqual({ primary: "mac", others: ["windows"] });
-    expect(chooseInstallers(both, "windows")).toEqual({ primary: "windows", others: ["mac"] });
+    expect(chooseInstallers(both, "mac")).toEqual({ primary: ["mac"], others: ["windows"] });
+    expect(chooseInstallers(both, "windows")).toEqual({ primary: ["windows"], others: ["mac"] });
+  });
+
+  test("offers both published Mac builds without guessing the CPU", () => {
+    expect(chooseInstallers({ ...both, "mac-x64": true }, "mac")).toEqual({
+      primary: ["mac", "mac-x64"],
+      others: ["windows"],
+    });
+  });
+
+  test("keeps Intel primary when it is the only Mac download", () => {
+    expect(chooseInstallers({ windows: true, mac: false, "mac-x64": true }, "mac")).toEqual({
+      primary: ["mac-x64"],
+      others: ["windows"],
+    });
   });
 
   test("does not offer another OS's installer first when the browser's OS has none", () => {
-    expect(chooseInstallers({ windows: true, mac: false }, "mac")).toEqual({
-      primary: undefined,
+    expect(chooseInstallers({ ...both, mac: false }, "mac")).toEqual({
+      primary: [],
       others: ["windows"],
     });
   });
 
   test("keeps other OS downloads secondary when the viewer's platform is unsupported", () => {
     expect(chooseInstallers(both, undefined)).toEqual({
-      primary: undefined,
+      primary: [],
       others: ["windows", "mac"],
     });
-    expect(chooseInstallers({ windows: false, mac: true }, undefined)).toEqual({
-      primary: undefined,
+    expect(chooseInstallers({ ...both, windows: false }, undefined)).toEqual({
+      primary: [],
       others: ["mac"],
     });
-    expect(chooseInstallers({ windows: false, mac: false }, undefined)).toEqual({
-      primary: undefined,
+    expect(chooseInstallers({ ...both, windows: false, mac: false }, undefined)).toEqual({
+      primary: [],
       others: [],
     });
   });
@@ -58,15 +72,15 @@ describe("installer choice", () => {
 
 describe("installMode", () => {
   test("the viewer's installer is primary, and stays primary after a failed refresh", () => {
-    expect(installMode("ready", "mac")).toEqual({ kind: "download", platform: "mac" });
-    expect(installMode("stale", "mac")).toEqual({ kind: "download", platform: "mac" });
+    expect(installMode("ready", ["mac"])).toEqual({ kind: "download", platforms: ["mac"] });
+    expect(installMode("stale", ["mac"])).toEqual({ kind: "download", platforms: ["mac"] });
   });
   test("a checked release without the viewer's installer makes the browser primary", () => {
-    expect(installMode("ready", undefined)).toEqual({ kind: "browser" });
-    expect(installMode("stale", undefined)).toEqual({ kind: "browser" });
+    expect(installMode("ready", [])).toEqual({ kind: "browser" });
+    expect(installMode("stale", [])).toEqual({ kind: "browser" });
   });
   test("a failed first check offers neither the installer nor the browser as primary", () => {
-    expect(installMode("error", undefined)).toEqual({ kind: "error" });
-    expect(installMode("loading", undefined)).toEqual({ kind: "loading" });
+    expect(installMode("error", [])).toEqual({ kind: "error" });
+    expect(installMode("loading", [])).toEqual({ kind: "loading" });
   });
 });

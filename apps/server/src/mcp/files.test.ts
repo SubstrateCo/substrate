@@ -3,7 +3,6 @@ import type { ExternalToolOutput } from "@substrate/contracts/external-assistant
 import {
   assistantDm,
   externalAssistant,
-  inboxOf,
 } from "../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import { storedFiles } from "../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
@@ -55,9 +54,6 @@ const declared = { fileName: "table.csv", contentType: "text/csv", byteSize: byt
 test("an assistant PUTs to its signed URL, completes the upload, sends it and gets it back", async () => {
   const { storage, assistant, call } = await fixture();
   const dm = await assistantDm(f, assistant);
-  await f.messaging("alice").sendMessage(dm.id, "Table please");
-  // Sharing files needs the owner's item, as an agent's needs an interactive turn.
-  const [item] = await inboxOf(f, assistant.id);
   const upload = await call<ExternalToolOutput<"create_upload">>("create_upload", {
     requestId: crypto.randomUUID(),
     ...declared,
@@ -72,7 +68,8 @@ test("an assistant PUTs to its signed URL, completes the upload, sends it and ge
   expect(storage.objects.get(stored!.objectKey)).toEqual(bytes);
   const posted = await call<ExternalToolOutput<"reply">>("reply", {
     requestId: crypto.randomUUID(),
-    itemId: item!.id,
+    to: { conversationId: dm.id },
+    topLevel: true,
     body: "Here it is",
     attachments: [file.file],
   });

@@ -26,7 +26,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Assignment
 
-- Only humans can be assigned. Do not assign a task to yourself or another agent.
+- Assign people or your owner's agents when authorized. For an agent, use actorId from list_agents, not its definition ID. Assigning a peer starts bounded work in the existing collaboration chain; assigning yourself cannot restart it.
 - For your owner ("mine", "on my plate", "I will take it"), set \`assigneeActorId: "owner"\`. No lookup is needed.
 - For anyone else:
   1. Call \`list_assignees\` with the project ID and part of the name.
@@ -54,7 +54,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
 - For a bug report or work already discussed in a channel, also set \`useSourceThreadAsDiscussion: true\`. The task's main discussion is then that channel thread; a source reply selects its root. Choose this on create only: it cannot be changed or removed later. Do not use it for a private chat or a record discussion. Without this flag, the source stays context and the task has its own discussion.
 - The source message's files, such as a screenshot in a bug report, then show on the task in \`sourceAttachments\` for readers who can open the message. Check them with \`read_file\` to describe the problem; do not ask for the file again.
-- \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task. It runs only in interactive turns.
+- \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
 - Customer follow-up: use \`sourceRecordId\` (contact, company, deal or interaction), never just text or \`sourceMessageId\`. If logging the call or updating the deal is pending, create the task next turn from the receipt.
 - Set \`parentTaskId\` and use its project. Create siblings sequentially: each creation can change the parent.
 - Search once for duplicates with \`type: "task"\` and a distinctive word. Match the actual deliverable: a draft and a revised copy are separate work. Report exact matches without editing them. Skip the search for a new project or subtasks of a task you read.
@@ -114,7 +114,7 @@ export const tasksGuide: AppGuide = {
   rules: [
     'Assign humans only. Use "owner" directly. Search named tasks by title. Verification alone never authorizes edits; report discrepancies.',
     "One to-do: use the closest existing project. Different deliverable or revision means a new task, even for the same customer.",
-    "For repeated checks on a single fix, propose a private record watch with stopOnCompletion: true unless reopening matters.",
+    "For requested checks on a single fix, create a record watch with stopOnCompletion: true unless reopening matters. Use the requested accessible destination.",
     "Channel mentions: use typed task/project search, list_projects and project-scoped list_assignees. Only shared results are available. Use an explicit task reference directly for a discussion note, citing the source thread.",
   ],
   inputs: [

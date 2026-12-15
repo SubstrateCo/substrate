@@ -4,10 +4,15 @@ import type { TableColumn, TablesWrite } from "@substrate/contracts/tables/input
 import type { ReactNode } from "react";
 
 import type { TableDetail } from "./types";
+import type { ActionPrompt } from "@/lib/agents/action-prompt";
 import { expect, mock, test } from "bun:test";
 
 const { act, fireEvent, render } = await import("@testing-library/react");
 const { Button } = await import("@/components/ui/button");
+// These tests cover the manual fallback when an agent prompt cannot be opened.
+await mock.module("@/components/agents/prompts/use-agent-action", () => ({
+  useAgentAction: () => (_prompt: ActionPrompt, fallback: () => void) => fallback(),
+}));
 
 await mock.module("@/components/feedback/dialogs/form-dialog", () => ({
   FormDialog: ({

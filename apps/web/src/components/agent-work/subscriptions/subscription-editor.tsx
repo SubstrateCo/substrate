@@ -271,20 +271,6 @@ export function SubscriptionEditor({
         />
         {fieldError("instructions")}
       </Field>
-      {draft.standing && (
-        <Field orientation="horizontal">
-          <FieldContent>
-            <FieldLabel htmlFor={fieldId("allowReport")}>
-              Allow one report to the selected destination per batch
-            </FieldLabel>
-          </FieldContent>
-          <Switch
-            id={fieldId("allowReport")}
-            checked={draft.allowReport ?? false}
-            onCheckedChange={(value) => form.setFieldValue("allowReport", value)}
-          />
-        </Field>
-      )}
       {draft.standing === undefined ? (
         <SourceWarning source="follow" />
       ) : (

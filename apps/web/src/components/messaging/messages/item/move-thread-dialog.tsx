@@ -11,10 +11,10 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { conversationTextLabel } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
 import { useMoveThread } from "@/queries/messaging/messages/mutations";
-import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { conversationsQueryOptions, messagesQueryOptions } from "@/queries/messaging/options";
 import { toast } from "sonner";
 
-/** Moves a top-level message and all its replies to another channel of the workspace. */
+/** Move a message or whole thread without copying its content. */
 export function MoveThreadDialog({
   message,
   onClose,
@@ -27,68 +27,101 @@ export function MoveThreadDialog({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const fieldId = useId();
+  const threadFieldId = useId();
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const move = useMoveThread(organizationId, message.conversationId, message.id);
   const [destinationId, setDestinationId] = useState<string>();
-  // The server refuses shared channels, so they are not offered.
-  const channels = (conversations.data ?? []).filter(
-    (conversation) =>
-      conversation.kind === "channel" &&
-      !conversation.partner &&
-      conversation.canPost &&
-      conversation.id !== message.conversationId,
+  const [threadId, setThreadId] = useState<string>();
+  // Partner conversations cannot be either end of a transfer.
+  const destinations = (conversations.data ?? []).filter(
+    (conversation) => !conversation.partner && conversation.canPost,
   );
-  const destination = channels.find((channel) => channel.id === destinationId);
-  let placeholder = "Choose a channel";
-  if (conversations.isPending) placeholder = "Loading channels…";
-  else if (conversations.error) placeholder = "Couldn’t load channels";
-  else if (!channels.length) placeholder = "No other channel";
+  const destination = destinations.find((conversation) => conversation.id === destinationId);
+  const messages = useQuery(messagesQueryOptions(organizationId, destination?.id));
+  const threads = (messages.data ?? []).filter((root) => root.id !== message.id && !root.deletedAt);
+  const selectedThread = threads.find((root) => root.id === threadId);
+  const unchanged =
+    destination?.id === message.conversationId && (threadId ?? null) === (message.threadId ?? null);
+  let placeholder = "Choose a conversation";
+  if (conversations.isPending) placeholder = "Loading conversations…";
+  else if (conversations.error) placeholder = "Couldn’t load conversations";
+  else if (!destinations.length) placeholder = "No conversation available";
+  let threadDescription =
+    "Choose the top level or a recent thread. Threads anchoring agent work or a fixed task discussion can move whole, but cannot merge.";
+  if (messages.isPending) threadDescription = "Loading recent threads…";
+  else if (messages.error)
+    threadDescription = "Threads could not be loaded. You can still move to the top level.";
   return (
     <FormDialog
-      title="Move thread to another channel"
-      description="The message and all its replies move together. They keep their authors, times, reactions, and files."
-      saveLabel="Move thread"
+      title={message.threadId ? "Move message" : "Move thread"}
+      description="A root message takes all its replies. Messages keep their authors, times, reactions, and files."
+      saveLabel="Move"
       pending={move.isPending}
-      disabled={!destination}
+      disabled={!destination || unchanged || (!!threadId && !selectedThread)}
       error={move.error}
       errorDescription="The thread couldn’t be moved. Try again."
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
       onSubmit={() => {
-        if (!destination) return;
-        move.mutate(destination.id, {
-          onSuccess: () => {
-            toast.success(`Thread moved to ${conversationTextLabel(destination)}`, {
-              action: {
-                label: "Open",
-                onClick: () =>
-                  void navigate(messageLink(organizationId, destination.id, message.id)),
-              },
-            });
-            onClose();
+        if (!destination || (threadId && !selectedThread)) return;
+        move.mutate(
+          { conversationId: destination.id, threadId },
+          {
+            onSuccess: () => {
+              toast.success(`Moved to ${conversationTextLabel(destination)}`, {
+                action: {
+                  label: "Open",
+                  onClick: () =>
+                    void navigate(
+                      messageLink(organizationId, destination.id, message.id, undefined, "auto"),
+                    ),
+                },
+              });
+              onClose();
+            },
           },
-        });
+        );
       }}
     >
       <Field>
-        <FieldLabel htmlFor={fieldId}>Channel</FieldLabel>
+        <FieldLabel htmlFor={fieldId}>Conversation</FieldLabel>
         <OptionSelect
           value={destinationId}
-          onChange={setDestinationId}
-          disabled={!channels.length}
-          options={channels.map((channel) => ({
-            value: channel.id,
-            label: conversationTextLabel(channel),
+          onChange={(id) => {
+            setDestinationId(id);
+            setThreadId(undefined);
+          }}
+          disabled={!destinations.length}
+          options={destinations.map((conversation) => ({
+            value: conversation.id,
+            label: conversationTextLabel(conversation),
           }))}
           trigger={{ id: fieldId, className: "w-full" }}
           placeholder={placeholder}
         />
         <FieldDescription>
-          Everyone who can read the new channel can read the thread. People who are not members
-          there keep their messages but lose access to them. Channels shared with other
-          organizations are not listed.
+          Everyone who can open the destination can read the moved messages. Moving does not add
+          members. Partner-shared conversations are not listed.
         </FieldDescription>
       </Field>
+      {destination && (
+        <Field>
+          <FieldLabel htmlFor={threadFieldId}>Place</FieldLabel>
+          <OptionSelect
+            value={threadId ?? "top_level"}
+            onChange={(id) => setThreadId(id === "top_level" ? undefined : id)}
+            options={[
+              { value: "top_level", label: "Top level" },
+              ...threads.map((root) => ({
+                value: root.id,
+                label: `${root.authorName}: ${root.body.slice(0, 100) || "Message with attachments"}`,
+              })),
+            ]}
+            trigger={{ id: threadFieldId, className: "w-full" }}
+          />
+          <FieldDescription>{threadDescription}</FieldDescription>
+        </Field>
+      )}
     </FormDialog>
   );
 }

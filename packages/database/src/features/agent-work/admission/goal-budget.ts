@@ -9,7 +9,6 @@ import type { ItemRow } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
-import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { failWork, runWorkflow, step } from "../workflow";
@@ -201,7 +200,6 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   db: DatabaseExecutor,
   sessionId: string,
   proposal: boolean,
-  report: boolean,
   collaborationRootId?: string,
 ) {
   const [spent] = yield* step(() =>
@@ -223,13 +221,9 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
           proposal
             ? permitted(sql`(${agentTurns.goalProposals} < ${limit("proposals")} or (
             ${agentTurns.goalProposals} < ${limit("reviewedProposals")}
-            and ${agentTurns.kind}='interactive'
-            and exists (select 1 from ${agentSessions} s join ${agentTurns} active on active.session_id=s.id
-              where s.id=${sessionId} and s.kind='dm' and s.id=${agentTurns.sessionId}
-              and active.kind='interactive' and active.status in ('running','waiting'))
             and ${agentTurns.goalProposals} < ${limit("proposals")} + (
               select count(*) from ${agentRequests} r join ${agentTurns} t on t.id=r.turn_id
-              where t.session_id=${sessionId} and coalesce(t.goal_turn_id,t.id)=${agentTurns.id}
+               where coalesce(t.goal_turn_id,t.id)=${agentTurns.id}
               and r.kind='proposal' and r.outcome->>'status'='executed'
             )
           ))`)
@@ -242,52 +236,6 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
     return yield* failWork(new ValidationError("This goal has reached its automatic work limit."));
   if (collaborationRootId)
     yield* step(() => chargeCollaborationTool(db, collaborationRootId, sessionId));
-  if (!report) return;
-  const [reserved] = yield* step(() =>
-    db
-      .update(agentTurns)
-      .set({ reportSent: true })
-      .from(agentSessions)
-      .where(
-        and(
-          eq(agentSessions.id, sessionId),
-          eq(agentTurns.sessionId, agentSessions.id),
-          eq(agentTurns.reportSent, false),
-          sql`${agentTurns.id} = (
-          with recursive lineage(id) as (
-            select active.id from ${agentTurns} active where active.session_id=${sessionId}
-              and active.status in ('running','waiting')
-            union
-            select coalesce(i.source_ref->>'setInTurnId', i.source_ref->>'turnId', i.goal_turn_id::text)::uuid
-            from lineage l join ${agentWorkItems} i on i.turn_id=l.id
-            where i.session_id=${sessionId} and i.source in ('self_wake','recovery','answer','approval_result')
-              and i.status in ('submitted','consumed')
-          )
-          select (array_agg(run.id))[1] from lineage l join ${agentTurns} run on run.id=l.id
-          where run.session_id=${sessionId} and run.report_sent is not null
-          having count(*) = 1
-        )`,
-          sql`exists (
-      select 1 from (
-        select 'routine:' || id as key,user_agent_id,revision,destination_conversation_id,destination_thread_id
-        from ${agentRoutines} where enabled and revision=approved_revision and allow_report and (expires_at is null or expires_at>now())
-          and (last_fired_at is null or last_fired_at <= ${agentTurns.createdAt})
-          and (next_fire_at is null or next_fire_at > now())
-        union all
-        select 'subscription:' || id,user_agent_id,revision,destination_conversation_id,destination_thread_id
-        from ${agentSubscriptions} where status='active' and standing and allow_report and (expires_at is null or expires_at>now())
-      ) source where source.key=agent_sessions.key and source.user_agent_id=agent_sessions.user_agent_id
-      and source.revision=agent_sessions.source_revision and source.destination_conversation_id=agent_sessions.destination_conversation_id
-      and source.destination_thread_id is not distinct from agent_sessions.destination_thread_id
-    )`,
-        ),
-      )
-      .returning({ id: agentTurns.id }),
-  );
-  if (!reserved)
-    return yield* failWork(
-      new ValidationError("No unused report permission for this destination and revision."),
-    );
 });
 
 export function chargeTool(...args: Parameters<typeof chargeToolEffect>) {

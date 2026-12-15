@@ -490,7 +490,11 @@ function followTargets(
  * cleanup views; otherwise every conversation list.
  */
 function membershipTargets(organizationId: string, conversationId?: string): QueryTarget[] {
-  if (!conversationId) return [{ queryKey: queryKeys.conversations(organizationId) }];
+  if (!conversationId)
+    return [
+      { queryKey: queryKeys.conversations(organizationId) },
+      ...searchTargets(organizationId),
+    ];
   return [
     { queryKey: queryKeys.conversationList(organizationId), exact: true },
     { queryKey: queryKeys.conversationList(organizationId, conversationId) },

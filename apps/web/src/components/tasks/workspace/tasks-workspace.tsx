@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -10,7 +10,9 @@ import { ProjectIcon } from "../projects/project-icon";
 import { ProjectPane } from "../projects/project-pane";
 import type { Project, ProjectTab } from "../types";
 import { ProjectSidebar } from "./project-sidebar";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
+import { IntentLink } from "@/components/layout/intent-link";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
@@ -82,9 +84,12 @@ export function TasksWorkspace({
   const [creating, setCreating] = useState(false);
   const createProjectButton = useRef<HTMLButtonElement>(null);
   const focusReturn = useFocusReturn(createProjectButton);
+  const askAgent = useAgentAction();
   const openCreate = () => {
-    focusReturn.remember();
-    setCreating(true);
+    askAgent({ app: "tasks", body: "Create a project for me. Name and goals: " }, () => {
+      focusReturn.remember();
+      setCreating(true);
+    });
   };
   const projectList = resource.data ?? [];
   const onRetry = () => void projects.refetch();
@@ -123,7 +128,15 @@ export function TasksWorkspace({
                   {projectList.map((project) => (
                     <li key={project.entityId}>
                       <Item asChild>
-                        <Link {...workLink(organizationId, project.entityId)}>
+                        <IntentLink
+                          {...workLink(organizationId, project.entityId)}
+                          intent={{
+                            organizationId,
+                            kind: "project",
+                            id: project.entityId,
+                            enabled: !!project.level,
+                          }}
+                        >
                           <ItemMedia variant="icon">
                             <ProjectIcon image={project.image} />
                           </ItemMedia>
@@ -136,7 +149,7 @@ export function TasksWorkspace({
                               className="size-4 text-muted-foreground"
                             />
                           </ItemActions>
-                        </Link>
+                        </IntentLink>
                       </Item>
                     </li>
                   ))}

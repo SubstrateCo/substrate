@@ -15,7 +15,7 @@ import { agentRequestKinds, agentRequestStatuses } from "../agent-work/requests/
 import { appIds } from "../apps/index.ts";
 import { entityTypes } from "../records/registry.ts";
 import { signalUrlStatuses } from "./configuration.ts";
-import { adaptText, ownerItemRule, type TextChange } from "./descriptions.ts";
+import { adaptText, type TextChange } from "./descriptions.ts";
 import { externalFileTools } from "./file-tools.ts";
 import { inboxItem } from "./inbox.ts";
 import { externalProviders } from "./providers.ts";
@@ -30,10 +30,6 @@ export const replyDescriptionChanges: readonly TextChange[] = [
   [
     "Omit to and topLevel for ordinary answers, assignments and background reports.",
     "Give itemId to answer an inbox item: without to, the reply goes in the item's thread, and the item becomes handled. An item without a thread, such as a subscription item, requires a destination in to.",
-  ],
-  [
-    "Attach files only in interactive turns on explicit request for this audience:",
-    `Attach files on explicit request for this audience and ${ownerItemRule}:`,
   ],
   ["then stop.", "then end the item. The answer arrives as an answer inbox item."],
 ];
@@ -184,7 +180,7 @@ export const externalStaticTools = {
         adaptText(agentReply.input.shape.topLevel.description ?? "", replyTopLevelChanges),
       ),
       attachments: agentReply.input.shape.attachments.describe(
-        `Files to post with the reply: locators from complete_upload or from readable attachments. Every reader of the destination can open them, even people who cannot open the source. Send only the files your owner asked to share there, and ${ownerItemRule}. body may be empty when you attach files.`,
+        "Files to post with the reply: locators from complete_upload or from readable attachments. Every reader of the destination can open them, even people who cannot open the source. Send only the files your owner asked to share there. body may be empty when you attach files.",
       ),
       ask: agentReply.input.shape.ask.describe(
         "One question for your owner, shown under the reply, with options when the choices are known. Ask only what the workspace cannot settle. The answer arrives later as an inbox item with reason answer.",

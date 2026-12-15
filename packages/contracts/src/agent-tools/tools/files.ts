@@ -89,12 +89,11 @@ export const fileTools = {
   remove_message_attachments: {
     title: "Remove message attachments",
     description:
-      "Detach selected attachments from messages, only after owner approval. Copy each messageId, attachmentId and filename from read_thread, read_conversation or list_files; filenames alone never select a target. Your owner must be the message author or own the agent that posted it, and still be able to post there. The approval shows the exact selection and count. Removes only these references: message text, replies, other attachments, saved Files records and shared bytes stay. Unreferenced bytes are reclaimed later by storage cleanup, not by this call. The batch is atomic: any access or validation failure removes nothing. Missing attachments on authorized messages return missing_or_removed. Returns per-target results and remaining attachments for verification. Uses requestId for safe retries. APPROVAL_PENDING means nothing was removed; wait for the owner's decision.",
+      "Detach authorized, selected attachments from messages. Copy each messageId, attachmentId and filename from read_thread, read_conversation or list_files; filenames alone never select a target. Your owner must be the message author or own the agent that posted it, and still be able to post there. Removes only these references: message text, replies, other attachments, saved Files records and shared bytes stay. Unreferenced bytes are reclaimed later by storage cleanup, not by this call. The batch is atomic: any access or validation failure removes nothing. Missing attachments on authorized messages return missing_or_removed. Returns per-target results and remaining attachments for verification. Uses requestId for safe retries.",
     targets: [{ field: "attachments[].messageId", access: "message" }],
     readOnly: false,
     idempotent: true,
     destructive: true,
-    approval: "owner",
     input: z
       .object({
         requestId,
@@ -137,9 +136,8 @@ export const fileTools = {
   upload_file: {
     title: "Upload file",
     description:
-      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message. Interactive turns only.",
+      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message.",
     agentOnly: true,
-    liveTurnOnly: true,
     readOnly: false,
     idempotent: true,
     input: uploadFileBytesInput,
@@ -198,10 +196,10 @@ export const fileTools = {
       { field: "file.recordId", access: "view", type: [...attachmentTypes, "file"] },
     ],
     title: "Attach file",
-    description: `Attach an uploaded file or a readable message or record attachment to a record. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Interactive turns only. Repeating the call changes nothing.`,
+    description: `Attach an uploaded file or a readable message or record attachment to a record. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Repeating the call changes nothing.`,
     readOnly: false,
     idempotent: true,
-    liveTurnOnly: true,
+    agentOnly: true,
     input: z
       .object({
         requestId,

@@ -4,6 +4,7 @@ import type { ProposalAction } from "@substrate/contracts/agent-work";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
+import { accessRequestRepository } from "../access-requests/repository";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { libraryRepository } from "../files/library/library";
@@ -40,9 +41,9 @@ export type ToolHandlers = {
   [K in ServerToolName]: (input: McpInput<K>) => Promise<ToolPayload>;
 };
 
-/** External assistants have no turn. Only a checked owner item permits live-only calls. */
+/** External assistants run with their owner's access and no turn. */
 export type ToolRun =
-  | { kind: "external"; userAgentId: string; ownerItemId?: string }
+  | { kind: "external"; userAgentId: string }
   | { kind: "turn"; turn: ServerTurn }
   | {
       kind: "proposal";
@@ -53,7 +54,8 @@ export type ToolRun =
     }
   | { kind: "interface" };
 
-export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
+const needsLiveTurn =
+  "This tool needs an agent execution context. It cannot run from a proposal or interface.";
 
 export function serverToolHandlers(
   ctx: RepositoryContext,
@@ -113,6 +115,7 @@ export function serverToolHandlers(
     };
   }
   return {
+    request_access: (input) => accessRequestRepository(ctx).request(input),
     remove_message_attachments: async (value) => {
       const result = await removeMessageAttachments(ctx, identity, value.attachments);
       const ids = [...new Set(value.attachments.map((item) => item.messageId))];
@@ -177,8 +180,7 @@ export function serverToolHandlers(
     list_tasks: (value) => queries.listTasks(value),
     list_conversations: (value) => messaging.listConversations(value),
     create_channel: (value) => {
-      if (run.kind !== "turn" && !(run.kind === "external" && run.ownerItemId))
-        throw new ValidationError(needsLiveTurn);
+      if (run.kind !== "turn" && run.kind !== "external") throw new ValidationError(needsLiveTurn);
       return createChannel(ctx, identity, value);
     },
     update_channel: (value) => renameChannel(ctx, identity, value),

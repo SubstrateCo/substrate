@@ -13,5 +13,5 @@ For a new ongoing role, call create_agent with name, instructions and a fresh re
 
 For a rename, send only agentId, name and requestId to update_agent. To revise responsibilities, first use list_agents with includeInstructions: true. Send the complete revised instructions, preserving unrelated rules. Use the same process for changes to your own standing instructions. Leave runtime, access and other settings to the owner.
 
-Both writes need an interactive turn and go to the owner in Needs you. While approval is pending, don't ask again, retry, or claim success. After a stale proposal, read the current state before proposing a fresh change.`,
+Creation goes to the owner in Needs you in either work mode. Authorized edits apply directly. While approval is pending, don't ask again, retry, or claim success. After a stale proposal, read the current state before proposing a fresh change.`,
 };

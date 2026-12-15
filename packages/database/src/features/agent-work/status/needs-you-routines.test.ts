@@ -5,7 +5,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { createRoutine, updateRoutine } from "../routines/routines";
 import { queryNeedsYou } from "./needs-you";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -34,6 +34,10 @@ test("Needs you includes only the owner's current, unapproved, unended routines 
   const exhausted = await create("Exhausted");
   await f.db
     .update(agentRoutines)
+    .set({ approvedRevision: null })
+    .where(inArray(agentRoutines.id, [pending.id, expired.id, exhausted.id]));
+  await f.db
+    .update(agentRoutines)
     .set({ expiresAt: new Date(Date.now() - 1000) })
     .where(eq(agentRoutines.id, expired.id));
   await f.db
@@ -56,11 +60,7 @@ test("Needs you includes only the owner's current, unapproved, unended routines 
   await owner.approveRoutine(pending.id, 1);
   expect((await queryNeedsYou(f.db, x.owner)).routines).toEqual([]);
   await x.run((db) => updateRoutine(db, pending, { prompt: "Review the launch." }, "agent"));
-  expect((await queryNeedsYou(f.db, x.owner)).routines?.[0]?.routine).toMatchObject({
-    id: pending.id,
-    revision: 2,
-    prompt: "Review the launch.",
-  });
+  expect((await queryNeedsYou(f.db, x.owner)).routines).toEqual([]);
   await f.db
     .update(userAgents)
     .set({ deletedAt: new Date() })

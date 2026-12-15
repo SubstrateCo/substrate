@@ -11,12 +11,6 @@ export async function requireCrmAdmin(context: RepositoryContext) {
   await context.requireOrganizationAdmin();
 }
 
-/** Requires the scope's own actor to be a human admin; an owner's agent is refused. */
-export async function requireHumanCrmAdmin(context: RepositoryContext) {
-  await requireAppEnabled(context, "crm");
-  await context.requireOrganizationAdmin({ human: true });
-}
-
 const publicSettings = {
   organizationId: crmSettings.organizationId,
   defaultCurrency: crmSettings.defaultCurrency,

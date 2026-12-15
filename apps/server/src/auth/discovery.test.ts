@@ -16,6 +16,7 @@ const unexpected = async () => {
 const db = {} as Database;
 const publish = async <T>(committed: { result: T }) => committed.result;
 const auth = createAuth({
+  blockedEmailDomains: [],
   analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
   rateLimiter: allowRateLimiter,
   organizationPurge: { purge: unexpected },

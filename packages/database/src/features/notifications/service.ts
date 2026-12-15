@@ -19,6 +19,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
+import { accessRequests } from "../access-requests/schema";
 import { entityActivity } from "../activity/schema";
 import { messageExcerpts } from "../context/message-references/message-excerpt";
 import { crmDeals } from "../crm/schema";
@@ -110,7 +111,12 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           actorAvatar: joinedActorAvatar(actor),
           actorProvider: joinedActorProvider(actor),
           activityAction: entityActivity.action,
-          accessLevel: sql<string | null>`${entityActivity.changes}->'after'->>'level'`,
+          accessLevel: sql<string | null>`coalesce(${entityActivity.changes}->'after'->>'level',
+            CASE WHEN ${notifications.kind} = 'access_requested' THEN ${accessRequests.level}::text
+              ELSE (SELECT g.level::text FROM entity_grants g
+                WHERE g.organization_id = ${accessRequests.organizationId}
+                  AND g.entity_id = ${accessRequests.resourceEntityId}
+                  AND g.actor_entity_id = ${accessRequests.requesterActorEntityId}) END)`,
           recordState: sql<
             TaskStatus | DealOutcome | null
           >`CASE WHEN ${notifications.kind} = 'update' THEN coalesce(
@@ -170,10 +176,24 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           ),
         )
         .leftJoin(
+          accessRequests,
+          and(
+            inArray(notifications.kind, ["access_requested", "access_denied", "access_granted"]),
+            eq(accessRequests.organizationId, notifications.organizationId),
+            eq(accessRequests.resourceEntityId, notifications.entityId),
+            or(
+              sql`${accessRequests.id}::text = ${notifications.eventKey}`,
+              sql`${accessRequests.id}::text || ':decision' = ${notifications.eventKey}`,
+            ),
+          ),
+        )
+        .leftJoin(
           actor,
           eq(
             actor.entityId,
-            sql`coalesce(${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId})`,
+            sql`coalesce(${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId},
+              CASE WHEN ${notifications.kind} = 'access_requested'
+                THEN ${accessRequests.requesterActorEntityId} ELSE ${accessRequests.decidedByActorEntityId} END)`,
           ),
         )
         .$dynamic();

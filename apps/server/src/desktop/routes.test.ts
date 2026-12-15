@@ -54,12 +54,13 @@ describe("desktop releases", () => {
         webURL: "https://app.example.test",
         windowsDownloadURL: "https://downloads.example.test/Substrate.exe",
         macDownloadURL: "https://downloads.example.test/Substrate-mac-arm64.dmg",
+        macX64DownloadURL: "https://downloads.example.test/Substrate-mac-x64.dmg",
       }),
     );
     const release = await app.request("/release");
     expect(await release.json()).toEqual({
       success: true,
-      data: { windowsAvailable: true, macAvailable: true },
+      data: { windowsAvailable: true, macAvailable: true, macX64Available: true },
     });
     const download = await app.request("/download?redirect=https://evil.example");
     expect(download.status).toBe(303);
@@ -70,6 +71,11 @@ describe("desktop releases", () => {
     expect(mac.status).toBe(303);
     expect(mac.headers.get("location")).toBe(
       "https://downloads.example.test/Substrate-mac-arm64.dmg",
+    );
+    const intel = await app.request("/download?platform=mac-x64");
+    expect(intel.status).toBe(303);
+    expect(intel.headers.get("location")).toBe(
+      "https://downloads.example.test/Substrate-mac-x64.dmg",
     );
   });
 
@@ -86,6 +92,22 @@ describe("desktop releases", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  test("does not redirect Intel Macs to the published Apple Silicon installer", async () => {
+    const app = createDesktopRoutes(
+      createDesktopService({
+        desktopScheme: "substrate",
+        webURL: "https://app.example.test",
+        macDownloadURL: "https://downloads.example.test/Substrate-mac-arm64.dmg",
+      }),
+    );
+    expect(await (await app.request("/release")).json()).toMatchObject({
+      data: { macAvailable: true, macX64Available: false },
+    });
+    const response = await app.request("/download?platform=mac-x64");
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
   test("does not advertise or redirect to an unpublished installer", async () => {
     const app = createDesktopRoutes(
       createDesktopService({
@@ -96,7 +118,7 @@ describe("desktop releases", () => {
     );
     expect(await (await app.request("/release")).json()).toEqual({
       success: true,
-      data: { windowsAvailable: true, macAvailable: false },
+      data: { windowsAvailable: true, macAvailable: false, macX64Available: false },
     });
     const response = await app.request("/download?platform=mac");
     expect(response.status).toBe(404);

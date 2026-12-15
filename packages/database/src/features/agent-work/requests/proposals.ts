@@ -77,7 +77,7 @@ function proposableTool(tool: string): ServerToolName | null {
   const name = parsed.data;
   if (privateProposals.has(name)) return name;
   const definition: ToolDefinition = mcpTools[name];
-  return !definition.readOnly && !definition.liveTurnOnly && !definition.ownWork ? name : null;
+  return !definition.readOnly && !definition.ownWork ? name : null;
 }
 
 export function proposalInput(input: McpInput<ServerToolName>): ActionInput {

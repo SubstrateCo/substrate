@@ -241,17 +241,17 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
   expect(errorText(denied)).toContain(
     "create_routine is not available to external assistants. The assistant's own platform schedules its work",
   );
-  // Sharing needs the owner's item, as an agent's needs an interactive turn.
+  // Sharing uses workspace access even without an inbox item.
   const sharing = await callTool(app, key, "execute", {
     name: "share_record",
     input: {
       requestId: crypto.randomUUID(),
       recordId: project.entityId,
-      actorId: crypto.randomUUID(),
+      actorId: f.bob,
       level: "view",
     },
   });
-  expect(errorText(sharing)).toContain("share_record runs only for your owner's own request");
+  expect(sharing.structuredContent).toMatchObject({ actorId: f.bob, level: "view" });
   // A deletion waits for the owner: a normal result with its status, not an error.
   const task = z.object({ id: z.string() }).parse(created.structuredContent);
   const pending = await callTool(app, key, "execute", {
@@ -276,6 +276,8 @@ test("a tool of a disabled app reports the app before any input check", async ()
 
 test("search returns an operation's schema by name and never offers a denied tool", async () => {
   const { app, key } = await connected();
+  const access = await callTool(app, key, "search", { name: "request_access" });
+  expect(access.structuredContent).toMatchObject({ tool: { name: "request_access" } });
   const exact = await callTool(app, key, "search", { name: "create_task" });
   expect(exact.structuredContent).toMatchObject({
     tool: {

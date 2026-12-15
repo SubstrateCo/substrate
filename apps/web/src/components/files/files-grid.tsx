@@ -1,7 +1,5 @@
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
-import { Link } from "@tanstack/react-router";
-
 import { createElement, type ComponentProps, type ReactNode } from "react";
 
 import { fileIcon, fileLink, fileSize, hasThumbnail } from "./file-presentation";
@@ -11,11 +9,13 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { BoardCard, boardCardTarget } from "@/components/layout/board";
+import { IntentLink } from "@/components/layout/intent-link";
 import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
 import { Timestamp } from "@/components/time/timestamp";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
+import { recordIntent } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 
 const grid = "grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5";
@@ -119,9 +119,13 @@ function FileTile({
       </div>
       <div className="flex min-w-0 items-center gap-2">
         {icon("size-4 shrink-0 text-muted-foreground")}
-        <Link {...fileLink(organizationId, item)} className={cn(boardCardTarget, "truncate")}>
+        <IntentLink
+          {...fileLink(organizationId, item)}
+          intent={recordIntent(organizationId, item)}
+          className={cn(boardCardTarget, "truncate")}
+        >
           {item.name}
-        </Link>
+        </IntentLink>
       </div>
       <p className="text-xs text-muted-foreground">
         {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}

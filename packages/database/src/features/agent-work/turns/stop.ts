@@ -212,7 +212,7 @@ const endDeletedAgentWorkWorkflow = Effect.fn("endDeletedAgentWork")(function* (
   yield* step(() =>
     db
       .update(agentRoutines)
-      .set({ enabled: false, updatedAt: now })
+      .set({ enabled: false, pauseReason: "owner", pausedAt: now, updatedAt: now })
       .where(eq(agentRoutines.userAgentId, userAgentId)),
   );
   yield* step(() => deleteAgentSubscriptions(db, userAgentId));

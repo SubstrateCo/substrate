@@ -62,6 +62,7 @@ function fixture() {
   };
   const fetched: string[] = [];
   const auth = createAuth({
+    blockedEmailDomains: [],
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     rateLimiter: allowRateLimiter,
     organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },

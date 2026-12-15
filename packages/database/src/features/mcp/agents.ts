@@ -86,6 +86,14 @@ export async function reviewAgentChange(
     ...action.input,
     requestId: crypto.randomUUID(),
   });
+  return reviewUpdate(ctx, identity, input);
+}
+
+async function reviewUpdate(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  input: McpInput<"update_agent">,
+): Promise<Review> {
   const [before] = await ctx.db
     .select({ name: userAgents.name, instructions: userAgents.instructions })
     .from(userAgents)
@@ -174,10 +182,12 @@ export function mcpAgentTools(ctx: RepositoryContext, identity: SessionIdentity,
       );
       return result(agent.id);
     },
-    async update_agent({ agentId, name, instructions }: McpInput<"update_agent">) {
-      if (run.kind !== "proposal" || run.agentReview?.kind !== "update")
-        throw new AccessDeniedError();
-      const before = run.agentReview;
+    async update_agent(input: McpInput<"update_agent">) {
+      if (run.kind === "interface") throw new AccessDeniedError();
+      const { agentId, name, instructions } = input;
+      const before =
+        run.kind === "proposal" ? run.agentReview : await reviewUpdate(ctx, identity, input);
+      if (before?.kind !== "update") throw new AccessDeniedError();
       const [updated] = await ctx.db
         .update(userAgents)
         .set({ name, instructions })

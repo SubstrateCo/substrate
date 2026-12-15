@@ -34,6 +34,10 @@ import {
   MeetingCallStatus,
 } from "@/components/meetings/ringing/meeting-outgoing-calls";
 import {
+  meetingSessionDescription,
+  type MeetingSessionState,
+} from "@/components/meetings/room/meeting-accessibility";
+import {
   MeetingRoomView,
   type MeetingControlsProps,
 } from "@/components/meetings/room/meeting-room-view";
@@ -528,8 +532,20 @@ export function MeetingSession({
           presentActorIds: call?.participants.map((participant) => participant.actorId) ?? [],
         }
       : undefined;
+  let sessionState: MeetingSessionState = actions.join.isPending ? "joining" : "preview";
+  if (joined) sessionState = "joined";
+  if (ended) sessionState = removed ? "removed" : (endReason ?? "ended");
+  const accessibility = {
+    id: callId ? `meeting-session-${callId}` : "meeting-session-preview",
+    "aria-label": `Meeting in ${title}`,
+    "aria-description": meetingSessionDescription(
+      sessionState,
+      media.connection === "idle" ? "connecting" : connection,
+    ),
+  };
   let surface = (
     <MeetingPrejoin
+      accessibility={accessibility}
       preview={
         media.local.camera.track && <MeetingVideo track={media.local.camera.track} local mirrored />
       }
@@ -561,6 +577,7 @@ export function MeetingSession({
   if (ended)
     surface = (
       <MeetingEnded
+        accessibility={accessibility}
         removed={removed}
         idle={endReason === "idle"}
         timedOut={endReason === "timed-out"}
@@ -571,6 +588,7 @@ export function MeetingSession({
   else if (joined)
     surface = (
       <MeetingRoomView
+        accessibility={accessibility}
         title={title}
         timer={
           call && (

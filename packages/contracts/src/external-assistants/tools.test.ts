@@ -9,11 +9,8 @@ import { optionalAppIds } from "../apps/index.ts";
 import {
   externalDescriptionChanges,
   externalServerTool,
-  externalToolDescription,
   externalToolSchemas,
-  ownerItemRule,
 } from "./descriptions.ts";
-import { ownerInboxReasons } from "./inbox.ts";
 import { externalToolsFor, replyDescriptionChanges, replyTopLevelChanges } from "./tools.ts";
 import { expect, test } from "bun:test";
 import { z } from "zod";
@@ -105,13 +102,13 @@ test("the tools an assistant can call speak of items, and no text or schema name
       text.includes("APPROVAL_PENDING")
         ? [`${name}: turn`]
         : []),
+      ...(text.includes("open inbox item from your owner") ? [`${name}: owner item`] : []),
       ...denied
         .filter((other) => new RegExp(`\\b${other}\\b`).test(text))
         .map((other) => `${name}: ${other}`),
     ];
   });
   expect(found).toEqual([]);
-  expect(externalToolDescription(mcpTools.share_record)).toContain(ownerItemRule);
   // Only descriptions change: the fields stay the registry's.
   const published = externalToolSchemas(mcpTools.attach_file).input;
   expect(Object.keys(published.properties ?? {}).toSorted()).toEqual(
@@ -120,14 +117,15 @@ test("the tools an assistant can call speak of items, and no text or schema name
   expect(JSON.stringify(published)).toContain("complete_upload result");
 });
 
-test("an owner item is an item whose agent trigger starts an interactive turn", () => {
-  expect(ownerInboxReasons.toSorted()).toEqual([
-    "answer",
-    "approval_result",
-    "direct_message",
-    "mention",
-    "record_responsible",
-  ]);
+test("reply can ask a question and attach a file at an explicit destination without an item", () => {
+  const reply = {
+    requestId: crypto.randomUUID(),
+    body: "Here is the draft.",
+    to: { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() },
+    ask: { question: "Which version should I send?" },
+    attachments: [{ type: "uploaded_file", fileId: crypto.randomUUID() }],
+  };
+  expect(tools.reply.input.parse(reply)).toMatchObject(reply);
 });
 
 test("tool descriptions name no optional app", () => {

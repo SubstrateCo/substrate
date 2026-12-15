@@ -3,11 +3,6 @@ import { installerPlatforms, type InstallerPlatform } from "@substrate/contracts
 import type { BrowserPlatform } from "./platform";
 import type { ResourceStatus } from "@/lib/resource-state";
 
-export const installerPlatformNames: Record<InstallerPlatform, string> = {
-  windows: "Windows",
-  mac: "macOS",
-};
-
 /**
  * The desktop OS of the browser, from the user agent string. Every major browser keeps the OS
  * token there. iPadOS reports itself as a Mac, so a touch screen rules a Mac out.
@@ -23,21 +18,20 @@ export function chooseInstallers(
   detected: InstallerPlatform | undefined,
 ) {
   const published = installerPlatforms.filter((platform) => available[platform]);
-  const primary = detected && available[detected] ? detected : undefined;
-  return { primary, others: published.filter((platform) => platform !== primary) };
+  const primary = published.filter(
+    (platform) => platform === detected || (detected === "mac" && platform === "mac-x64"),
+  );
+  return { primary, others: published.filter((platform) => !primary.includes(platform)) };
 }
 
 export type InstallMode =
   | { kind: "loading" }
   | { kind: "error" }
-  | { kind: "download"; platform: InstallerPlatform }
+  | { kind: "download"; platforms: InstallerPlatform[] }
   | { kind: "browser" };
 
-export function installMode(
-  release: ResourceStatus,
-  primary: InstallerPlatform | undefined,
-): InstallMode {
+export function installMode(release: ResourceStatus, primary: InstallerPlatform[]): InstallMode {
   if (release === "loading") return { kind: "loading" };
   if (release === "error" || release === "unavailable") return { kind: "error" };
-  return primary ? { kind: "download", platform: primary } : { kind: "browser" };
+  return primary.length ? { kind: "download", platforms: primary } : { kind: "browser" };
 }

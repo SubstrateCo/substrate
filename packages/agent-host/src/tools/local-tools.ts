@@ -1,5 +1,6 @@
 import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import type { MemoryScope } from "@substrate/contracts/agent-work";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
 import { excludePrivateMemory } from "../runtime/memory/memory.ts";
@@ -58,35 +59,11 @@ export function createLocalTools(
     const live = liveTurn(request);
     const keeper = live.session.kind === "memory";
     const restricted = live.kind === "unattended" || live.isolated;
-    const recoverySearch =
-      live.ownerRecovery === true &&
-      live.kind === "interactive" &&
-      request.tool === "search_memory";
-    const restrictedMemory = restricted && !keeper && !recoverySearch;
-    if (restrictedMemory && request.tool === "search_memory")
-      throw new ToolError(
-        "FORBIDDEN",
-        "Memory search is not available in unattended or isolated turns. Use only the context supplied to this turn.",
-      );
-    if (restrictedMemory && !(live.handoff && request.tool === "save_handoff")) {
-      const note = request.tool === "remember" && mcpTools.remember.input.parse(request.input);
-      const scoped =
-        note &&
-        live.items?.some(
-          ({ sourceRef }) =>
-            (note.scope.kind === "subscription" &&
-              sourceRef.source === "subscription_event" &&
-              sourceRef.subscriptionId === note.scope.id) ||
-            (note.scope.kind === "routine" &&
-              sourceRef.source === "routine" &&
-              sourceRef.routineId === note.scope.id),
-        );
-      if (!scoped)
-        throw new ToolError(
-          "FORBIDDEN",
-          "This turn can save notes only for its own routine or subscription.",
-        );
-    }
+    const restrictedMemory = restricted && !keeper;
+    if (live.handoff && request.tool !== "save_handoff")
+      throw new ToolError("FORBIDDEN", "A handoff saves notes only with save_handoff.");
+    if (restrictedMemory && request.tool === "save_handoff" && !live.handoff)
+      throw new ToolError("FORBIDDEN", "This turn is not a handoff.");
     const origin = {
       turnId: live.turnId,
       conversationId: live.conversationId,
@@ -96,24 +73,21 @@ export function createLocalTools(
     if (request.tool !== "save_handoff") {
       if (keeper !== (request.tool === "update_memory"))
         throw new ToolError("FORBIDDEN", "This memory tool is not available in this folder.");
-      const entries = restrictedMemory
-        ? []
-        : yield* runtimeCall(() =>
-            context.store.memories.list(
-              context.organizationId,
-              live.userAgentId,
-              undefined,
-              context.now(),
-            ),
-          );
+      const stored = yield* runtimeCall(() =>
+        context.store.memories.list(
+          context.organizationId,
+          live.userAgentId,
+          undefined,
+          context.now(),
+        ),
+      );
+      const entries =
+        excludePrivateMemory(live.session) || (restrictedMemory && !live.ownerRecovery)
+          ? stored.filter((entry) => !entry.originPrivate)
+          : stored;
       liveTurn(request);
       if (request.tool === "search_memory")
-        return searchMemory(
-          excludePrivateMemory(live.session)
-            ? entries.filter((entry) => !entry.originPrivate)
-            : entries,
-          mcpTools.search_memory.input.parse(request.input),
-        );
+        return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));
       const sources =
         live.reflection?.sources ?? new Map([...memorySources(entries), ...live.ownerInputSources]);
       if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
@@ -149,11 +123,26 @@ export function createLocalTools(
           if (named?.length) resolved.sources = named;
           return resolved;
         });
-      const check = (scope: { kind: string } | undefined) => {
-        if (scope?.kind === "profile" && !keeper && live.kind !== "interactive")
+      const check = (scope: MemoryScope | undefined) => {
+        if (!restrictedMemory || scope?.kind === "profile") return;
+        const ownSession =
+          (scope?.kind === "subscription" || scope?.kind === "routine") &&
+          live.session.key === `${scope.kind}:${scope.id}`;
+        const scoped =
+          ownSession ||
+          live.items?.some(
+            ({ sourceRef }) =>
+              (scope?.kind === "subscription" &&
+                sourceRef.source === "subscription_event" &&
+                sourceRef.subscriptionId === scope.id) ||
+              (scope?.kind === "routine" &&
+                sourceRef.source === "routine" &&
+                sourceRef.routineId === scope.id),
+          );
+        if (!scoped)
           throw new ToolError(
             "FORBIDDEN",
-            "Profile memory can change only in an interactive turn or a memory review. Use notes for working state.",
+            "This turn can maintain notes only for its own routine or subscription.",
           );
       };
       const apply = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
@@ -164,6 +153,7 @@ export function createLocalTools(
             withSources(operations),
             origin,
             context.now(),
+            live.reflection?.entries,
           ),
         ).pipe(
           Effect.tap(() =>
@@ -184,12 +174,19 @@ export function createLocalTools(
       if (request.tool === "remember") {
         const input = mcpTools.remember.input.parse(request.input);
         check(input.scope);
+        if (input.replaces) {
+          const replaced = entries.find((entry) => entry.id === input.replaces);
+          if (!replaced) throw new ToolError("FORBIDDEN", "This memory is not available here.");
+          check(replaced.scope);
+        }
         const result = yield* apply([{ op: "add", ...input }]);
         return { id: result.createdIds[0]! };
       }
       if (request.tool === "forget") {
         const input = mcpTools.forget.input.parse(request.input);
-        check(entries.find((entry) => entry.id === input.id)?.scope);
+        const entry = entries.find((entry) => entry.id === input.id);
+        if (!entry) throw new ToolError("FORBIDDEN", "This memory is not available here.");
+        check(entry.scope);
         yield* apply([{ op: "remove", ...input }]);
         return { forgotten: true };
       }

@@ -363,22 +363,21 @@ test("removing the assistant cancels its pending question and proposal, as remov
   expect(await x.results()).toEqual([]);
 });
 
-test("a question round trip: asked under the reply, listed for the owner, answered into the inbox", async () => {
+test("a question without an item is anchored to the reply and only the owner can answer it", async () => {
   const assistant = await externalAssistant(f);
-  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "plan" });
-  await joinConversation(f, channel.id, assistant);
-  const root = await f
+  const channel = await f
     .messaging("alice")
-    .sendMessage(channel.id, `@[agent:${assistant.actorId}] plan the launch`);
+    .createConversation({ kind: "channel", name: "plan", emails: ["bob@example.com"] });
+  await joinConversation(f, channel.id, assistant);
+  const root = await f.messaging("bob").sendMessage(channel.id, "Launch planning");
   const asked = await callAs<ExternalToolOutput<"reply">>(f, assistant, "reply", {
     requestId: crypto.randomUUID(),
-    // Asking needs the owner's item, as it needs an interactive turn for an agent.
-    itemId: await ownerItemOf(assistant.id),
     to: { conversationId: channel.id, threadId: root.id },
     body: "Which week?",
     ask: { question: "Which week?", options: [{ label: "Next" }, { label: "Later" }] },
   });
   expect(asked.questionId).toEqual(expect.any(String));
+  expect(asked.handledItemId).toBeNull();
   const work = await ownerAgentWork(f.db, owner());
   const [view] = (await work.listNeedsYou()).requests;
   expect(view).toMatchObject({
@@ -403,10 +402,12 @@ test("a question round trip: asked under the reply, listed for the owner, answer
   });
   expect(await work.listConversationRequests(channel.id)).toEqual([view!]);
 
-  await work.respondToRequest(asked.questionId!, {
-    type: "questions",
-    answers: { answer: ["Next"] },
-  });
+  const answer = { type: "questions" as const, answers: { answer: ["Next"] } };
+  const bob = await ownerAgentWork(f.db, { userId: "bob", organizationId: f.orgA });
+  expect(await rejection(bob.respondToRequest(asked.questionId!, answer))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await work.respondToRequest(asked.questionId!, answer);
   const [item] = await f.db
     .select()
     .from(externalInboxItems)
@@ -472,5 +473,5 @@ test("search and execute offer the calls that wait for the owner, worded for an 
   expect(deletion.description).toContain("returns status approval_pending");
   expect(deletion.description).not.toContain("APPROVAL_PENDING");
   const move = externalToolCatalog([...coreAppIds]).server.get("move_messages")!;
-  expect(move.description).toContain("returns status approval_pending");
+  expect(move.description).not.toContain("approval_pending");
 });

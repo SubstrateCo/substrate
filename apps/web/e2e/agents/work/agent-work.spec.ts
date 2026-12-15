@@ -199,7 +199,7 @@ test("the owner answers an agent's question from another window; members see onl
   await expect(memberPane.getByText(/Your answer:/)).toHaveCount(0);
 });
 
-test("the owner approves an agent's deletion batch and its routine from the Agents app", async ({
+test("the Agents app requires approval for batch deletion but schedules authorized routines immediately", async ({
   actors,
   client,
 }) => {
@@ -252,7 +252,7 @@ test("the owner approves an agent's deletion batch and its routine from the Agen
     await expect.poll(taskIds).not.toContain(second.id);
   });
 
-  await test.step("an agent's routine is approved in its tab and its work is reviewed", async () => {
+  await test.step("an agent's routine runs on schedule without a second approval", async () => {
     user = await client(owner);
     const agent = await createAgent(owner);
     const dm = await post<{ id: string }>(owner, "messaging/conversations", {
@@ -278,13 +278,10 @@ test("the owner approves an agent's deletion batch and its routine from the Agen
     await user.page.getByRole("tab", { name: "Routines", exact: true }).click();
     const routines = user.page.getByRole("list", { name: "Routines", exact: true });
     await expect(
-      routines.getByText("Approval required before this routine can run", { exact: true }),
-    ).toBeVisible();
-    await routines.getByRole("button", { name: `Approve ${name}`, exact: true }).click();
-    await expect(
-      routines.getByText("Approval required before this routine can run", { exact: true }),
-    ).toHaveCount(0);
-    await expect(user.page.getByText(`${name} approved.`)).toBeVisible();
+      routines.getByRole("switch", { name: `Run ${name} on schedule`, exact: true }),
+    ).toBeChecked();
+    await expect(routines.getByText(/^Next run /)).toBeVisible();
+    await expect(user.page.locator("[data-workspace-attention-dock]")).toHaveCount(0);
 
     await user.page.getByRole("tab", { name: "Work", exact: true }).click();
     const work = user.page.getByRole("list", { name: "Work history", exact: true });
