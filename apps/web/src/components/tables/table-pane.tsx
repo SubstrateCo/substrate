@@ -20,6 +20,7 @@ import { rowCountCaption, tableRowLimit } from "./row-count";
 import type { DataRow, TableDetail } from "./types";
 import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
 import { mutateTables } from "@/api/tables/requests";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -43,6 +44,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { recordPrompt } from "@/lib/agents/action-prompt";
 import { invalidateRowWrite, type RowsWritten } from "@/queries/tables/invalidation";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
 import { invalidateTableViews } from "@/queries/targets";
@@ -83,6 +85,7 @@ export function TablePane({
   pageSize?: number;
 }) {
   const { table, actors } = detail;
+  const askAgent = useAgentAction();
   const editable = table.level === "edit" || table.level === "owner";
   const client = useQueryClient();
   const pages = useCursorPages<string>();
@@ -205,6 +208,30 @@ export function TablePane({
   const canDelete = table.level === "owner" && !!onDeleted;
   const renamable = editable ? view : undefined;
   const openDialog = (next: PaneDialog) => {
+    if (next.kind === "column" || next.kind === "saveView" || next.kind === "renameView") {
+      let body = "Save a new view in";
+      if (next.kind === "column") {
+        body = next.column
+          ? `Update column ${JSON.stringify(next.column.name)} (ID: ${next.column.id}) in`
+          : "Add a column to";
+      } else if (next.kind === "renameView") {
+        body = `Rename saved view ${JSON.stringify(next.view.name)} (ID: ${next.view.id}) in`;
+      } else if (view) {
+        body = `Update saved view ${JSON.stringify(view.name)} (ID: ${view.id}) in`;
+      }
+      askAgent(
+        recordPrompt("table", table.entityId, table.name, (token) =>
+          next.kind === "saveView"
+            ? `${body} ${token} using these exact filters, sort and visible column IDs: ${JSON.stringify({ filters: input.filters, sort, visibleColumnIds: visible })}. View name: ${view ? JSON.stringify(view.name) : ""}`
+            : `${body} ${token}. ${next.kind === "renameView" ? "New view name" : "Column name and changes"}: `,
+        ),
+        () => {
+          mutation.reset();
+          dialog.open(next);
+        },
+      );
+      return;
+    }
     mutation.reset();
     dialog.open(next);
   };

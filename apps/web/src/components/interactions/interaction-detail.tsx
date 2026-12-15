@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { interactionOrigins, interactionTypes, participantNames } from "./interaction-types";
+import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
@@ -16,6 +17,7 @@ import {
   InteractionChangeDialog,
   type InteractionChange,
 } from "@/components/interactions/editor/interaction-dialogs";
+import { editInteractionPrompt } from "@/components/interactions/editor/interaction-prompt";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Property } from "@/components/layout/record-section";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
@@ -65,6 +67,7 @@ export function InteractionDetail({
     apps.enabled("calendar"),
   );
   const change = useStateDialog<InteractionChange>();
+  const askAgent = useAgentAction();
   const title = sheet?.label ?? "Interaction";
   if (!data && state.error)
     return (
@@ -86,8 +89,11 @@ export function InteractionDetail({
     );
   const { interaction } = data;
   const { canEdit } = entityCapabilities({ level: data.level, archived: false });
-  const open = (action: InteractionChange["action"]) =>
-    change.open({ ...interaction, entityId, action });
+  const open = (action: InteractionChange["action"]) => {
+    const fallback = () => change.open({ ...interaction, entityId, action });
+    if (action === "edit") askAgent(editInteractionPrompt({ ...interaction, entityId }), fallback);
+    else fallback();
+  };
   const kind = interactionTypes[interaction.kind].label;
   return (
     <InteractionFrame>
@@ -156,7 +162,14 @@ export function InteractionDetail({
           </RecordProperties>
         }
       >
-        {followUps.enabled && <FollowUps entityId={entityId} canCreate={canEdit} />}
+        {followUps.enabled && (
+          <FollowUps
+            entityId={entityId}
+            name={interaction.summary}
+            kind="contact_interaction"
+            canCreate={canEdit}
+          />
+        )}
         <RecordAttachments entityType="contact_interaction" entityId={entityId} canEdit={canEdit} />
         <RecordDiscussion entityId={entityId} />
         <WorkDiscussions

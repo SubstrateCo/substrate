@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   ComposerDraftReferences,
+  ComposerDraftFocus,
+  ComposerDraftRestoration,
   ComposerDrafts,
   ComposerSendRequests,
   ComposerDraftPersistence,
@@ -37,6 +39,8 @@ export function ComposerDraftProvider({
     ),
   );
   const { drafts, references, requests } = saved;
+  const [focus] = useState(() => new Map<string, number>());
+  const restoration = useRef(Promise.resolve());
   const mounted = useRef(true);
   useEffect(() => registerDraftSource(saved), [saved]);
   useEffect(() => {
@@ -54,32 +58,32 @@ export function ComposerDraftProvider({
     // conversation must be checked against the current authenticated server session.
     function recover(org: string) {
       const checks = new Map<string, Promise<boolean>>();
-      void saved
-        .restore((key) => {
-          if (!key.startsWith(`${org}:`)) return Promise.resolve(false);
-          const conversationId = key.split(":")[1]!;
-          let check = checks.get(conversationId);
-          if (!check) {
-            check = listConversations({
-              data: { organizationId: org, conversationId },
-              signal: controller.signal,
-            })
-              .then((rows) => rows.some((row) => row.id === conversationId))
-              .catch((error) => {
-                if (isAccessFailure(error)) return false;
-                throw error;
-              });
-            checks.set(conversationId, check);
-          }
-          return check;
-        }, controller.signal)
-        .catch(() => {
-          if (!controller.signal.aborted)
-            window.addEventListener("online", () => recover(org), {
-              once: true,
-              signal: controller.signal,
+      const attempt = saved.restore((key) => {
+        if (!key.startsWith(`${org}:`)) return Promise.resolve(false);
+        const conversationId = key.split(":")[1]!;
+        let check = checks.get(conversationId);
+        if (!check) {
+          check = listConversations({
+            data: { organizationId: org, conversationId },
+            signal: controller.signal,
+          })
+            .then((rows) => rows.some((row) => row.id === conversationId))
+            .catch((error) => {
+              if (isAccessFailure(error)) return false;
+              throw error;
             });
-        });
+          checks.set(conversationId, check);
+        }
+        return check;
+      }, controller.signal);
+      restoration.current = attempt;
+      void attempt.catch(() => {
+        if (!controller.signal.aborted)
+          window.addEventListener("online", () => recover(org), {
+            once: true,
+            signal: controller.signal,
+          });
+      });
     }
     recover(organizationId);
     return () => controller.abort();
@@ -91,11 +95,17 @@ export function ComposerDraftProvider({
   return (
     <ComposerDrafts value={drafts}>
       <ComposerDraftReferences value={references}>
-        <ComposerSendRequests value={requests}>
-          <ComposerDraftPersistence value={(key) => saved.prepareSend(key, () => mounted.current)}>
-            {children}
-          </ComposerDraftPersistence>
-        </ComposerSendRequests>
+        <ComposerDraftFocus value={focus}>
+          <ComposerDraftRestoration value={() => restoration.current}>
+            <ComposerSendRequests value={requests}>
+              <ComposerDraftPersistence
+                value={(key) => saved.prepareSend(key, () => mounted.current)}
+              >
+                {children}
+              </ComposerDraftPersistence>
+            </ComposerSendRequests>
+          </ComposerDraftRestoration>
+        </ComposerDraftFocus>
       </ComposerDraftReferences>
     </ComposerDrafts>
   );

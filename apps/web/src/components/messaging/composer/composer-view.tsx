@@ -18,7 +18,11 @@ import {
   ReferencePickerLink,
   type ReferencePickerHandle,
 } from "../references/reference-picker-context";
-import { ComposerDrafts, ComposerDraftReferences } from "./composer-draft-context";
+import {
+  ComposerDrafts,
+  ComposerDraftReferences,
+  ComposerDraftFocus,
+} from "./composer-draft-context";
 import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
@@ -75,6 +79,7 @@ export function Composer({
   const drafts = useContext(ComposerDrafts);
   const dockObstacle = useWorkspaceDockObstacle();
   const draftReferences = useContext(ComposerDraftReferences);
+  const draftFocus = useContext(ComposerDraftFocus);
   if (!drafts || !draftReferences) throw new Error("Composer requires ComposerDraftProvider");
   const draft = useSyncExternalStore(
     (listener) => drafts.subscribe(draftKey, listener),
@@ -87,6 +92,17 @@ export function Composer({
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const composing = useRef(false);
+  useEffect(() => {
+    const caret = draftFocus?.get(draftKey);
+    if (caret === undefined) return;
+    // Tiptap attaches its view after the composer mounts. Focus the attached editor,
+    // and keep the request if this intermediate composer unmounts during navigation.
+    const frame = requestAnimationFrame(() => {
+      editor.current?.focusAt(Math.min(caret, draft.length));
+      draftFocus?.delete(draftKey);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [draft, draftFocus, draftKey]);
   const finishingInput = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(
     () => () => {
