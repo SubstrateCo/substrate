@@ -18,8 +18,8 @@ export function actorAuthorKind(ownerUserId: string, actor: ActorColumns = actor
     else 'member' end`;
 }
 
-export function actorDisplayName(actor: ActorColumns = actors) {
-  return sql<string>`(CASE WHEN ${actor.type} = 'agent'
-    THEN coalesce((SELECT dn_agent.name FROM ${userAgents} dn_agent WHERE dn_agent.id = ${actor.userAgentId}), 'Agent')
-    ELSE (SELECT dn_user.name FROM ${user} dn_user WHERE dn_user.id = ${actor.userId}) END)`;
+export function actorDisplayName() {
+  return sql<string>`(CASE WHEN ${actors.type} = 'agent'
+    THEN coalesce((SELECT dn_agent.name FROM ${userAgents} dn_agent WHERE dn_agent.id = ${actors.userAgentId}), 'Agent')
+    ELSE (SELECT dn_user.name FROM ${user} dn_user WHERE dn_user.id = ${actors.userId}) END)`;
 }
