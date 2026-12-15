@@ -14,8 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandInput } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
-// The results load when search first opens, not with the workspace shell.
-import { LazyWorkspaceSearch } from "@/components/workspace/lazy-surfaces";
+import { LazyWorkspaceSearch, loadWorkspaceSearch } from "@/components/workspace/lazy-surfaces";
 import { History, X } from "lucide-react";
 
 export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
@@ -47,16 +46,24 @@ export function WorkspaceTools({
   const open = panel.locationKey === locationKey && panel.open;
   if (panel.locationKey !== locationKey) setPanel({ locationKey, open: false });
   const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<SearchKind>("all");
   const [lastSearch, setLastSearch] = useState("");
   const [handledRequest, setHandledRequest] = useState(openRequest);
   if (openRequest !== handledRequest) {
     setHandledRequest(openRequest);
     setPanel({ locationKey, open: true });
     setQuery("");
+    setKind(request?.kind ?? "all");
   }
   const input = useRef<HTMLInputElement>(null);
   const closeAfterNavigation = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeAfterNavigation.current), []);
+  useEffect(() => {
+    const idle = window.requestIdleCallback(() => {
+      void loadWorkspaceSearch().catch(() => {});
+    });
+    return () => window.cancelIdleCallback(idle);
+  }, []);
   function setOpen(value: boolean) {
     setPanel({ locationKey, open: value });
   }
@@ -165,7 +172,8 @@ export function WorkspaceTools({
                 key={request?.id ?? 0}
                 organizationId={organizationId}
                 userId={userId}
-                initialKind={request?.kind}
+                kind={kind}
+                onKindChange={setKind}
                 query={query}
                 onClose={() => setOpen(false)}
               />
