@@ -51,6 +51,7 @@
     "./attention": "./src/attention.ts",
     "./billing": "./src/billing/billing.ts",
     "./operator": "./src/operator.ts",
+    "./feature-flags": "./src/feature-flags.ts",
     "./agent-work/control": "./src/agent-work/control/index.ts",
     "./agent-work/desktop": "./src/agent-work/desktop.ts",
     "./agent-work/ipc": "./src/agent-work/ipc.ts",

@@ -13,6 +13,13 @@ export {
   clearOperatorMfa,
 } from "./core/authentication/operator";
 export { changeOperatorBilling, readOperatorBillingAudit } from "./core/billing/operator";
+export {
+  listFlags,
+  flagMembers,
+  flagDetail,
+  organizationFlagValues,
+} from "./core/feature-flags/reads";
+export { changeFlag } from "./core/feature-flags/write";
 export { resolveMessageAnalytics } from "./features/messaging/messages/analytics-read";
 export { saveFreemailList, readFreemailList } from "./core/authentication/freemail";
 export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";
