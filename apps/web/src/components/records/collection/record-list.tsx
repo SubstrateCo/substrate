@@ -1,8 +1,7 @@
-import { Link } from "@tanstack/react-router";
-
 import { useMemo } from "react";
 
 import { singularLabels, type CrmKind } from "../record-kinds";
+import { IntentLink } from "@/components/layout/intent-link";
 import {
   AppTable,
   createAppColumnHelper,
@@ -28,14 +27,15 @@ function recordColumns(kind: CrmKind, organizationId: string) {
     column.accessor("name", {
       header: "Name",
       cell: ({ row }) => (
-        <Link
+        <IntentLink
+          intent={{ organizationId, kind: singularLabels[kind], id: row.original.entityId }}
           {...directoryLink(organizationId, kind, row.original.entityId)}
           resetScroll={false}
           className={tableLink}
           title={row.original.name}
         >
           {row.original.name}
-        </Link>
+        </IntentLink>
       ),
     }),
     column.accessor((row) => row.description ?? "", {
@@ -100,13 +100,14 @@ export function RecordList({
         const { description: detail, amount } = row;
         return (
           <div className="min-w-0 space-y-1">
-            <Link
+            <IntentLink
+              intent={{ organizationId, kind: singularLabels[kind], id: row.entityId }}
               {...directoryLink(organizationId, kind, row.entityId)}
               resetScroll={false}
               className="block font-medium wrap-anywhere underline-offset-4 hover:underline"
             >
               {row.name}
-            </Link>
+            </IntentLink>
             {(detail || amount) && (
               <p className="flex justify-between gap-3 text-sm text-muted-foreground">
                 <span className="min-w-0 wrap-anywhere">{detail}</span>

@@ -89,7 +89,10 @@ export function createIntentPrefetch(client: QueryClient) {
 
     return {
       enter() {
-        if (!committed && timer === undefined && !release) timer = setTimeout(start, dwellMs);
+        if (timer === undefined && !release) {
+          committed = false;
+          timer = setTimeout(start, dwellMs);
+        }
       },
       leave: stop,
       /** A click transfers ownership to navigation, including before its observer mounts. */
