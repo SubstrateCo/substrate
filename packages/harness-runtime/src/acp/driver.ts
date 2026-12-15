@@ -159,6 +159,7 @@ export interface AcpDriverConnection {
     replayFrom?: "start",
   ): DriverCall<AcpSessionOpened>;
   closeSession(sessionId: string, signal: AbortSignal): DriverCall<void>;
+  setSessionTitle(sessionId: string, title: string, signal: AbortSignal): DriverCall<void>;
   deleteSession(sessionId: string, signal: AbortSignal): DriverCall<void>;
   sessionOptions(cwd: string, signal: AbortSignal): DriverCall<AcpConfigOption[]>;
   setConfigOption(

@@ -19,7 +19,7 @@ import { prefixFilePath } from "../agent-folder/prefix-files.ts";
 import { HarnessError } from "../errors.ts";
 import type { McpLease, McpLeaseOptions } from "../mcp/mcp.ts";
 import type { SessionServers } from "../mcp/session-servers.ts";
-import { NativeLifecycleError } from "../native.ts";
+import { nativeCall, NativeLifecycleError } from "../native.ts";
 import {
   resolveAgentDirectory,
   resolveKeeperDirectory,
@@ -28,6 +28,8 @@ import {
 import { harnessDefinitions, type connectHarness, type HarnessDefinition } from "../registry.ts";
 import type { EmitHostEvent, HostClock, LiveSession, SessionLifecycle } from "./types.ts";
 import { Cause, Effect, Result, Scope } from "effect";
+import { readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 interface OpenSessionOptions {
   accountDirectory: string;
@@ -56,7 +58,12 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   const keeper = folderKind(command.folder) === "keeper";
   const folder = keeper
     ? yield* resolveKeeperDirectory(options.accountDirectory, command.organizationId, agent.id)
-    : yield* resolveAgentDirectory(options.accountDirectory, command.organizationId, agent.id);
+    : yield* resolveAgentDirectory(
+        options.accountDirectory,
+        command.organizationId,
+        agent.id,
+        agent.directoryName,
+      );
   const definition: HarnessDefinition = harnessDefinitions[agent.harness];
   const path = command.workspace;
   const workspace = path
@@ -72,7 +79,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   );
   const prefix =
     workspace && !definition.managedEnvironment
-      ? `${command.prefix}\n${agent.instructions}`
+      ? `${command.prefix}\n${yield* nativeCall(() => readFile(join(folder, "AGENTS.md"), "utf8"))}`
       : command.prefix;
   const tools = agent.tools?.[folderKind(command.folder)];
   const lease = tools
@@ -113,6 +120,8 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
           options.authChanged(agent.harness);
       },
       model: keeper ? (agent.memoryModel ?? agent.model) : agent.model,
+      sessionTitle:
+        !keeper && basename(dirname(folder)) === "_agents" ? agent.sessionTitle : undefined,
       directory: workspace ?? folder,
       managedDirectory: workspace && folder,
       lease,

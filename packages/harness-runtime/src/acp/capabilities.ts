@@ -34,6 +34,8 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
     sessionOptions: session.options != null,
     // SDK dist/v1/unstable/schema/types.gen.d.ts:1737, SessionCapabilities.status.
     sessionStatus: session.status != null,
+    // SDK dist/v1/schema/types.gen.d.ts:1566-1574: sessionCapabilities.title enables set_title.
+    sessionTitle: session.title != null,
     additionalDirectories: session.additionalDirectories != null,
     systemPrompt: {
       append: session.systemPrompt != null,
@@ -82,6 +84,8 @@ export function peerCapabilitiesV2(initialized: InitializeResponseV2): AcpPeerCa
     sessionOptions: session?.options != null,
     // SDK dist/v2/unstable/schema/types.gen.d.ts:1990, SessionCapabilities.status.
     sessionStatus: session?.status != null,
+    // SDK dist/v2/schema/types.gen.d.ts:1792-1800: session.title enables set_title.
+    sessionTitle: session?.title != null,
     additionalDirectories: session?.additionalDirectories != null,
     systemPrompt: {
       append: session?.systemPrompt != null,

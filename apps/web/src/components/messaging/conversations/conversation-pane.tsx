@@ -386,9 +386,7 @@ export function ConversationPane({
         olderPage={history.hasPrevious}
         sending={history.sending}
         canPost={conversation.canPost}
-        canMoveThreads={
-          conversation.kind === "channel" && !conversation.partner && conversation.canPost
-        }
+        canMoveThreads={!conversation.partner && conversation.canPost}
         older={history.older}
         newer={history.newer}
         footer={<JumpToLatest {...history} />}

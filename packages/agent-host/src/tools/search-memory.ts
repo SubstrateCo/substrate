@@ -15,13 +15,13 @@ export function searchMemory(entries: MemoryEntry[], input: SearchMemoryInput) {
   const cursor = input.cursor
     ? cursorSchema.parse(JSON.parse(Buffer.from(input.cursor, "base64url").toString()))
     : null;
-  const query = input.query?.toLocaleLowerCase();
+  const terms = input.query?.trim().toLocaleLowerCase().split(/\s+/) ?? [];
   const matching = entries
     .filter(
       (entry) =>
         (!input.id || entry.id === input.id) &&
         (!input.scope || memoryScopeKey(entry.scope) === memoryScopeKey(input.scope)) &&
-        (!query || entry.text.toLocaleLowerCase().includes(query)) &&
+        terms.every((term) => entry.text.toLocaleLowerCase().includes(term)) &&
         (!cursor || entry.id >= cursor.id),
     )
     .sort((a, b) => {

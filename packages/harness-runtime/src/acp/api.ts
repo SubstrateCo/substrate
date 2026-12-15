@@ -32,6 +32,7 @@ export interface AcpPeerCapabilities {
   sessionOptions: boolean;
   /** session/status (draft): a side-effect-free residency and activity snapshot. */
   sessionStatus: boolean;
+  sessionTitle: boolean;
   additionalDirectories: boolean;
   systemPrompt: { append: boolean; override: boolean };
   mcp: { http: boolean; sse: boolean; stdio: boolean; acp: boolean };

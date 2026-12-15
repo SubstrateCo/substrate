@@ -37,7 +37,6 @@ test("an owner mention follows its root once and teammate replies queue work in 
     scopeThreadId: root.id,
     destinationConversationId: x.channel.id,
     destinationThreadId: root.id,
-    includeAgents: false,
   });
   expect(follow!.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
   expect(await x.items()).toEqual([]);

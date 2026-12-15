@@ -93,6 +93,7 @@ export interface FakeAgentScript {
   commands?: string[];
   configOptions?: SessionConfigOption[];
   ignoreConfigChanges?: boolean;
+  rejectTitle?: boolean;
   turns?: Record<string, FakeStep[]>;
   defaultTurn?: FakeStep[];
   stopReason?: StopReason;
@@ -398,6 +399,11 @@ function fakeAgentApp(
     .onRequest("session/options", ({ params }) => {
       log("session/options", params);
       return { configOptions };
+    })
+    .onRequest("session/set_title", ({ params }) => {
+      log("session/set_title", params);
+      if (script.rejectTitle) throw new Error("Title unavailable");
+      return { title: params.title };
     })
     .onRequest("session/close", ({ params }) => {
       log("session/close", params);

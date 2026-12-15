@@ -10,7 +10,7 @@ const sourceReasons: Record<InboxSource, string> = {
   epoch: "Context handoff",
   reflect: "Memory review",
   thread_context: "Passive thread update",
-  record_event: "Owner assigned responsibility",
+  record_event: "Assigned responsibility",
   self_wake: "Agent scheduled a follow-up",
   subscription_event: "Subscribed activity",
   subscription_review: "Subscription review",

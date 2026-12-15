@@ -11,7 +11,7 @@ async function androidKeyboard(page: Page) {
   return session;
 }
 
-test("Send posts the composing word once and the next word starts a fresh draft", async ({
+test("Send ends composition and the next word starts a fresh draft", async ({
   account,
   client,
 }) => {
@@ -32,9 +32,72 @@ test("Send posts the composing word once and the next word starts a fresh draft"
   await page.getByRole("button", { name: "Send", exact: true }).tap();
   await expect(page.getByRole("article").filter({ hasText: "Meet tomorrow" })).toHaveCount(1);
   await expect(editor).toBeEmpty();
-  await expect(editor).toBeFocused();
+  await expect(editor).not.toBeFocused();
+  await editor.tap();
   await keyboard.send("Input.insertText", { text: "Next" });
   await expect(editor).toHaveText("Next");
+});
+
+test("stopping dictation after Send does not restore the sent composition", async ({
+  account,
+  client,
+}) => {
+  const channel = await conversation(account);
+  const user = await client(account);
+  const { page } = user;
+  const keyboard = await androidKeyboard(page);
+  await visit(user, channel.id);
+  const editor = page.getByRole("textbox", { name: /^Message / });
+  const text = "This message was dictated";
+  await editor.tap();
+  await keyboard.send("Input.imeSetComposition", {
+    text,
+    selectionStart: text.length,
+    selectionEnd: text.length,
+  });
+  await expect(editor).toHaveText(text);
+  await page.getByRole("button", { name: "Send", exact: true }).tap();
+  await expect(page.getByRole("article").filter({ hasText: text })).toHaveCount(1);
+  await expect(editor).toBeEmpty();
+
+  // Model the keyboard committing its last transcript when dictation stops.
+  await keyboard.send("Input.insertText", { text });
+  await expect(editor).toBeEmpty();
+});
+
+test("Send includes the final dictation text committed when the phone editor loses focus", async ({
+  account,
+  client,
+}) => {
+  const channel = await conversation(account);
+  const user = await client(account);
+  const { page } = user;
+  await visit(user, channel.id);
+  const editor = page.getByRole("textbox", { name: /^Message / });
+  await editor.fill("Meet");
+  await editor.evaluate((element) => {
+    element.addEventListener(
+      "blur",
+      () => {
+        setTimeout(() => {
+          element.querySelector("p")!.textContent = "Meet tomorrow.";
+          element.dispatchEvent(
+            new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+          );
+        }, 0);
+      },
+      { once: true },
+    );
+  });
+  await page.getByRole("button", { name: "Send", exact: true }).tap();
+  await expect(page.getByRole("article").filter({ hasText: "Meet tomorrow." })).toHaveCount(1);
+  await expect(editor).toBeEmpty();
+  const response = await account.request.get("/api/v1/messaging/messages", {
+    params: { organizationId: account.organizationId, conversationId: channel.id },
+  });
+  expect(response.ok()).toBe(true);
+  const { data } = await response.json();
+  expect(data.map((message: { body: string }) => message.body)).toEqual(["Meet tomorrow."]);
 });
 
 test("editing a corrected word does not blur or delete an extra character during Android backspace", async ({
@@ -150,10 +213,7 @@ test("replacing a previewed photo keeps the caption and sends only the replaceme
   await expect(member.page.getByRole("button", { name: "Preview draft.png" })).toHaveCount(0);
 });
 
-test("Return inserts a new line and tapping Send posts once without blurring the phone editor", async ({
-  account,
-  client,
-}) => {
+test("Return inserts a new line and tapping Send posts once", async ({ account, client }) => {
   const channel = await conversation(account);
   const user = await client(account);
   const { page } = user;
@@ -169,7 +229,6 @@ test("Return inserts a new line and tapping Send posts once without blurring the
   await editor.pressSequentially("second line");
   await page.getByRole("button", { name: "Send", exact: true }).tap();
   await expect(editor).toBeEmpty();
-  await expect(editor).toBeFocused();
 
   const response = await account.request.get("/api/v1/messaging/messages", {
     params: { organizationId: account.organizationId, conversationId: channel.id },

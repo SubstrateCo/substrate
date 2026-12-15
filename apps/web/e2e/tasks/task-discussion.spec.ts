@@ -154,13 +154,10 @@ test("task discussion mentions notify people and backlink referenced tasks throu
   const editor = sender.page.getByRole("textbox", { name: /^Message / });
   await expect(editor).toBeVisible();
   const conversationId = new URL(sender.page.url()).searchParams.get("conversationId")!;
-  await editor.fill("@");
-  await sender.page.getByRole("tab", { name: "People", exact: true }).click();
-  await editor.fill(`@${actors.member.name.split(" ")[0]}`);
+  await editor.fill(`@user:${actors.member.name.split(" ")[0]}`);
   await sender.page.getByRole("option", { name: actors.member.name, exact: true }).click();
   await editor.pressSequentially(" please check ");
-  await editor.pressSequentially("@");
-  await sender.page.getByRole("tab", { name: "Tasks", exact: true }).click();
+  await editor.pressSequentially("@task:");
   await editor.pressSequentially("Release");
   await sender.page
     .getByRole("option", { name: new RegExp(`Release notes ${created.entityId}`) })

@@ -1,7 +1,7 @@
 import { projectCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link, type LinkProps } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 
 import { useState, type Ref } from "react";
 
@@ -13,13 +13,13 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
+import { IntentLink } from "@/components/layout/intent-link";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
-import { useNavigationPrefetch } from "@/components/layout/use-navigation-prefetch";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -283,26 +283,22 @@ function ProjectNavigationItem({
   className: string;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const prefetch = useNavigationPrefetch(
-    organizationId,
-    "project",
-    project.entityId,
-    !selected && !!project.level,
-  );
   return (
     <Button asChild variant="sidebar" className={cn(className, fill && "flex-1 shrink")}>
-      <Link
+      <IntentLink
         {...link}
-        {...prefetch}
-        aria-current={selected ? "page" : undefined}
-        onClick={() => {
-          prefetch.onClick();
-          onClick();
+        intent={{
+          organizationId,
+          kind: "project",
+          id: project.entityId,
+          enabled: !selected && !!project.level,
         }}
+        aria-current={selected ? "page" : undefined}
+        onClick={onClick}
       >
         <ProjectIcon image={project.image} />
         <span className="truncate">{project.name}</span>
-      </Link>
+      </IntentLink>
     </Button>
   );
 }

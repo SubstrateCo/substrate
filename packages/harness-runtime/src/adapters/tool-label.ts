@@ -74,7 +74,7 @@ export const toolInput = z
   })
   .catch({});
 
-export type ToolInput = z.output<typeof toolInput>;
+type ToolInput = z.output<typeof toolInput>;
 type TextField = Exclude<keyof ToolInput, "code">;
 
 function text(input: ToolInput, ...keys: TextField[]) {

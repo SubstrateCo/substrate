@@ -45,7 +45,7 @@ export const prunePrefixFiles = Effect.fnUntraced(function* (
   return removed;
 });
 
-/** Every agent and keeper folder of the account: `orgs/<org>/<agent>`, `orgs/<org>/_memory/<agent>`. */
+/** Legacy agent folders, named folders under `_agents`, and keeper folders under `_memory`. */
 export const agentFolders = Effect.fnUntraced(function* (accountDirectory: string) {
   const folders: string[] = [];
   const organizations = join(accountDirectory, "orgs");
@@ -54,7 +54,8 @@ export const agentFolders = Effect.fnUntraced(function* (accountDirectory: strin
     const root = join(organizations, organization.name);
     for (const agent of yield* nativeCall(() => entriesOf(root))) {
       if (!agent.isDirectory()) continue;
-      if (agent.name !== "_memory") folders.push(join(root, agent.name));
+      if (agent.name !== "_memory" && agent.name !== "_agents")
+        folders.push(join(root, agent.name));
       else
         for (const keeper of yield* nativeCall(() => entriesOf(join(root, agent.name))))
           if (keeper.isDirectory()) folders.push(join(root, agent.name, keeper.name));

@@ -24,10 +24,6 @@ export interface ToolDefinition {
    */
   approval?: "owner";
   /**
-   * The write runs only in a live interactive turn. Background turns cannot make it.
-   */
-  liveTurnOnly?: true;
-  /**
    * The write changes only the agent's own work, such as its wakes. It never waits for
    * approval, also in background turns.
    */

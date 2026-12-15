@@ -67,6 +67,49 @@ const submission = z.object({
   requestId: z.uuid(),
 });
 
+test("a suggested recent channel never sends automatically and cannot override a chosen destination", async ({
+  account,
+  client,
+}) => {
+  const suggested = await conversation(account);
+  const chosen = await conversation(account);
+  await post(account, "messaging/messages", {
+    conversationId: suggested.id,
+    body: "Previous message",
+  });
+  const { page } = await client(account);
+  const body = `Explicit destination ${crypto.randomUUID()}`;
+  const draftId = await stageShare(page, body);
+  const sends: z.infer<typeof submission>[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/v1/messaging/messages"
+    )
+      sends.push(submission.parse(request.postDataJSON()));
+  });
+  await page.goto(`/share/${draftId}`);
+  await expect(page.getByLabel("Conversation", { exact: true })).toContainText(suggested.name);
+  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeEnabled();
+  expect(sends).toHaveLength(0);
+  await page.getByLabel("Conversation", { exact: true }).click();
+  await page.getByRole("option", { name: chosen.name, exact: true }).click();
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Message sent", exact: true })).toBeVisible();
+  expect(sends).toEqual([
+    {
+      organizationId: account.organizationId,
+      conversationId: chosen.id,
+      body,
+      requestId: draftId,
+    },
+  ]);
+  expect(await sharedMessages(page, account.organizationId, chosen.id)).toContainEqual({ body });
+  expect(await sharedMessages(page, account.organizationId, suggested.id)).not.toContainEqual({
+    body,
+  });
+});
+
 test("switching workspace preserves an incoming share but clears its old conversation", async ({
   account,
   client,

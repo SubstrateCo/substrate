@@ -28,6 +28,7 @@ import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { useAccessRequestDecision } from "@/queries/attention/access-requests";
 import { attentionOptions, focusOptions } from "@/queries/attention/options";
 import {
   notificationGroupsOptions,
@@ -94,6 +95,7 @@ export function NotificationList() {
   const live = useRealtimeLive(organizationId);
   const needsYou = useQuery(needsYouOptions(userId, organizationId, live));
   const focus = useQuery(focusOptions(userId, organizationId, live));
+  const accessDecision = useAccessRequestDecision(userId, organizationId);
   const attention = useQuery(attentionOptions(userId, organizationId, live));
   // Only the day is shown, so the clock moves at midnight (hourly as a backstop), not each minute.
   const now = new Date(useChangeClock().now);
@@ -122,6 +124,10 @@ export function NotificationList() {
     }));
   const items = present(groups);
   const focusItems: FocusItem[] = [
+    ...(focusState.data?.accessRequests ?? []).map((request) => ({
+      kind: "access" as const,
+      request,
+    })),
     ...entries.map((entry) => ({ kind: "decision" as const, entry })),
     ...(focusState.data?.routines ?? []).map((routine) => ({ kind: "routine" as const, routine })),
     ...(focusState.data?.work ?? []).map((work) => ({ kind: "work" as const, work })),
@@ -199,6 +205,7 @@ export function NotificationList() {
         messages={present(focusGroups)}
         work={focusState.data?.work ?? []}
         invitations={focusState.data?.invitations ?? []}
+        accessRequests={focusState.data?.accessRequests ?? []}
         today={today}
         selectedId={selectedId}
         onSelect={(item) => setSelectedId(focusItemId(item))}
@@ -316,6 +323,22 @@ export function NotificationList() {
                     )
                   }
                   onBack={back}
+                  decidingAccess={accessDecision.isPending}
+                  onAccessDecision={(accessRequestId, decision) =>
+                    accessDecision.mutate(
+                      { accessRequestId, decision },
+                      {
+                        onSuccess: () =>
+                          setSelectedId((current) =>
+                            current === `access:${accessRequestId}` ? undefined : current,
+                          ),
+                        onError: (error) =>
+                          toast.error(
+                            actionErrorMessage(error, "Couldn’t decide this access request."),
+                          ),
+                      },
+                    )
+                  }
                 />
               )
             }

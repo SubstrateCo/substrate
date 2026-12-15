@@ -103,6 +103,15 @@ export function Composer({
     });
     return () => cancelAnimationFrame(frame);
   }, [draft, draftFocus, draftKey]);
+  const finishingInput = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(finishingInput.current);
+      finishingInput.current = undefined;
+    },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Switching drafts must cancel a deferred send.
+    [draftKey],
+  );
   useLayoutEffect(() => {
     if (!selection.current) return;
     editor.current?.focusRange(selection.current.start, selection.current.end);
@@ -123,11 +132,33 @@ export function Composer({
     draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
   const submit = () => {
-    if (!canSend || pending || (composing.current && !phone)) return;
-    const sent = drafts.capture(draftKey);
-    onSend(draft.trim(), () => {
-      if (drafts.clear(draftKey, sent) && !phone) requestFocus({ caret: 0 });
-    });
+    const blocked = !canSend || pending || finishingInput.current !== undefined;
+    if (blocked || (composing.current && !phone)) return;
+    const send = () => {
+      finishingInput.current = undefined;
+      const sent = drafts.capture(draftKey);
+      const body = sent.text?.trim() ?? "";
+      if (
+        (!body && !hasAttachments) ||
+        body === edit?.original ||
+        (sent.text?.length ?? 0) > messageMaxLength
+      )
+        return;
+      // A blurred editor can still receive an IME commit through its retained selection.
+      const selection = window.getSelection();
+      if (phone && selection?.anchorNode && anchor.current?.contains(selection.anchorNode))
+        selection.removeAllRanges();
+      onSend(body, () => {
+        if (drafts.clear(draftKey, sent) && !phone) requestFocus({ caret: 0 });
+      });
+    };
+    const active = document.activeElement;
+    if (phone && active instanceof HTMLElement && anchor.current?.contains(active)) {
+      // Keyboard dictation has no stop API. End input and let its final commit reach the draft
+      // before capturing it. Keeping focus can restore the sent transcript when dictation stops.
+      active.blur();
+      finishingInput.current = setTimeout(send, 0);
+    } else send();
   };
   const insert = (prefix: string, suffix = "") => {
     const { start, end } = editor.current?.getSelection() ?? {
@@ -222,7 +253,7 @@ export function Composer({
                     label={label}
                     value={draft}
                     references={resolvedReferences}
-                    // Keep the mobile keyboard open and allow the next draft while sending.
+                    // Allow the next draft while sending.
                     // Edits stay locked until the saved message is applied.
                     disabled={pending && !!edit}
                     onPasteFiles={pending ? undefined : onPasteFiles}
@@ -244,7 +275,10 @@ export function Composer({
                       if (event.isComposing || composing.current) return;
                       const modified = event.altKey || event.ctrlKey || event.metaKey;
                       if (pickerOpen && !modified) {
-                        if (event.key === "Tab") {
+                        if (
+                          event.key === "Tab" &&
+                          (activeReference.trigger === "#" || !event.shiftKey)
+                        ) {
                           event.preventDefault();
                           picker.current?.cycle(event.shiftKey ? -1 : 1);
                           return;
@@ -399,7 +433,7 @@ export function Composer({
                             event.preventDefault();
                         }}
                         onMouseDown={(event) => {
-                          // Keep the keyboard open without cancelling WebKit's touch-generated click.
+                          // Let submit end phone input without cancelling WebKit's touch-generated click.
                           if (phone && anchor.current?.contains(document.activeElement))
                             event.preventDefault();
                         }}

@@ -41,6 +41,7 @@ interface OpenSessionOptions {
   resumeId?: string;
   replayFrom?: "start";
   model?: string;
+  title?: string;
 }
 
 /** One native session and its negotiated connection. SDK payloads stay in the drivers. */
@@ -161,7 +162,7 @@ export class AcpClient {
 
   openSession(options: OpenSessionOptions) {
     return Effect.gen({ self: this }, function* () {
-      const { setup, resumeId, model } = options;
+      const { setup, resumeId, model, title } = options;
       const connection = this.connection;
       if (options.replayFrom && (!resumeId || connection.protocolVersion !== 2))
         return yield* Effect.fail(
@@ -200,6 +201,19 @@ export class AcpClient {
       }
       this.id = opened.sessionId;
       this.opening = undefined;
+      if (!resumeId && title && connection.capabilities.sessionTitle) {
+        yield* setupCall((signal) =>
+          connection.setSessionTitle(opened.sessionId, title, signal),
+        ).pipe(
+          Effect.catch(() => {
+            this.live?.log("acp.session.title.unavailable", {
+              level: "warn",
+              nativeSessionId: opened.sessionId,
+            });
+            return Effect.void;
+          }),
+        );
+      }
       if (!this.configOptions.length) this.configOptions = opened.configOptions;
       if (model) {
         if (!setup.configOptions && this.currentModel !== model) {

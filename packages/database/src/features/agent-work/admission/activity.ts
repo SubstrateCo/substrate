@@ -5,7 +5,6 @@ import { messagingParticipants } from "../../messaging/schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step } from "../workflow";
@@ -73,17 +72,12 @@ export function discardInferredReplies(db: DatabaseExecutor, agentId: string) {
   );
 }
 
-/** Timers and recoveries must not outlive the source that authorized the session. */
+/** Subscriptions retain their live-source policy; routines only deliver prompts. */
 export function liveParent(sessionId: SQLWrapper) {
   return sql<boolean>`exists (
     select 1 from ${agentSessions} parent
     where parent.id = ${sessionId} and parent.status <> 'closed' and not (
-      (parent.kind = 'routine' and not exists (
-        select 1 from ${agentRoutines} r where 'routine:' || r.id = parent.key
-        and r.user_agent_id = parent.user_agent_id and r.enabled and r.revision = r.approved_revision
-        and r.revision = parent.source_revision
-        and (r.expires_at is null or r.expires_at > now())
-      )) or (parent.kind = 'subscription' and not exists (
+      (parent.kind = 'subscription' and not exists (
         select 1 from ${agentSubscriptions} w where 'subscription:' || w.id = parent.key
         and w.user_agent_id = parent.user_agent_id and w.status = 'active'
         and w.revision = parent.source_revision
@@ -118,10 +112,6 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
       -- Recovery clears the new attempt's clock, but the prior attempt ran.
       or (t.started_at is null and t.recoveries=0)
       or exists (
-        select 1 from ${agentWorkItems} tick where tick.turn_id=t.id and tick.source='routine'
-          and (tick.source_ref->>'revision')::integer is distinct from s.source_revision
-      )
-      or exists (
         select 1 from ${agentWorkItems} input
         where input.turn_id=t.id and input.status in ('submitted','consumed','uncertain')
           and input.source='subscription_event' and not exists (
@@ -135,15 +125,15 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
   )`;
 }
 
-/** Peer activity may carry a goal from another agent. Evaluate the original
- * source under that agent's policy, not the receiving agent's policy. */
+/** Peer work keeps the original goal's controls, not its trigger's lifecycle. */
 export function upstreamHeld(source: typeof agentWorkItems | typeof agentTurns) {
   return sql<boolean>`exists (
     select 1 from ${agentTurns} root join ${userAgents} origin on origin.id=root.user_agent_id
+    join ${agentSessions} parent on parent.id=root.session_id
     where root.id=${source.goalTurnId} and root.organization_id=${source.organizationId}
       and root.session_id<>${source.sessionId} and (
         not origin.enabled or root.status in ('stopping','cancelled') or root.interruption='stop'
-        or not (${liveParent(sql`root.session_id`)})
+        or parent.status='closed'
         or not (${currentTaskScope(sql`root.session_id`)})
       )
   )`;
@@ -220,10 +210,6 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
     when ${upkeep} then null
     when ${agentWorkItems.goalTurnId} is not null and ${upstreamHeld(agentWorkItems)} then 'source_held'
     when ${agentWorkItems.source} <> 'routine' and ${exhausted(agentWorkItems.sessionId, agentWorkItems.goalTurnId)} then 'budget_held'
-    when ${agentWorkItems.source} = 'routine' and exists (
-      select 1 from ${agentRoutines} r where r.id=(${agentWorkItems.sourceRef}->>'routineId')::uuid
-      and r.user_agent_id=${agentWorkItems.userAgentId} and not r.enabled
-    ) then 'source_held'
     when ${agentWorkItems.source} = 'subscription_event' and not (${watch}) then 'source_held'
     when ${agentWorkItems.source} in ('self_wake','recovery','epoch') and (
       not (${liveParent(agentWorkItems.sessionId)}) or

@@ -34,6 +34,10 @@ import {
   MeetingCallStatus,
 } from "@/components/meetings/ringing/meeting-outgoing-calls";
 import {
+  meetingSessionDescription,
+  type MeetingSessionState,
+} from "@/components/meetings/room/meeting-accessibility";
+import {
   MeetingRoomView,
   type MeetingControlsProps,
 } from "@/components/meetings/room/meeting-room-view";
@@ -244,15 +248,11 @@ export function MeetingSession({
   const call = view?.call;
   const participantIds = call?.participants.map((participant) => participant.id).join(",") ?? "";
   const activeScreenParticipantIds =
-    call?.tracks
-      .filter(
-        (track) =>
-          track.kind === "screen" &&
-          call.participants.find((item) => item.id === track.participantId)?.sources.screen,
-      )
-      .map((track) => track.participantId)
+    call?.participants
+      .filter((participant) => participant.sources.screen)
+      .map((participant) => participant.id)
       .join(",") ?? "";
-  const localSharing = Boolean(media.local.screen.track);
+  const [visibleScreenParticipantIds, setVisibleScreenParticipantIds] = useState<string[]>();
   const receiverDemand = useMemo(
     () =>
       meetingReceiverDemand(
@@ -261,7 +261,7 @@ export function MeetingSession({
         Object.keys(cameraQualities),
         stageVisible && windowVisible,
         {
-          localSharing,
+          visibleScreenParticipantIds,
           cameraQualities,
           activeScreenParticipantIds: activeScreenParticipantIds.split(",").filter(Boolean),
         },
@@ -269,7 +269,7 @@ export function MeetingSession({
     [
       activeScreenParticipantIds,
       cameraQualities,
-      localSharing,
+      visibleScreenParticipantIds,
       participantId,
       participantIds,
       stageVisible,
@@ -453,23 +453,28 @@ export function MeetingSession({
     };
   });
   const canModerate = participants.some((participant) => participant.local && participant.host);
-  const remoteScreen = media.remote.find(
-    (entry) => entry.publication.source === "screen" && entry.publication.enabled !== false,
-  );
-  let screenShare;
-  if (media.local.screen.track)
-    screenShare = {
-      name: "You",
-      content: <MeetingVideo track={media.local.screen.track} local contain />,
-    };
-  else if (remoteScreen)
-    screenShare = {
-      name:
-        participants.find(
-          (participant) => participant.id === remoteScreen.publication.participantId,
-        )?.name ?? "A participant",
-      content: <MeetingVideo track={remoteScreen.track} contain />,
-    };
+  const screenShares = participants.flatMap((participant) => {
+    const track = participant.local
+      ? media.local.screen.track
+      : media.remote.find(
+          (entry) =>
+            entry.publication.participantId === participant.id &&
+            entry.publication.source === "screen" &&
+            entry.publication.enabled !== false,
+        )?.track;
+    if (
+      participant.local ? !track : !activeScreenParticipantIds.split(",").includes(participant.id)
+    )
+      return [];
+    return [
+      {
+        id: participant.id,
+        name: participant.name,
+        local: participant.local,
+        content: track ? <MeetingVideo track={track} local={participant.local} contain /> : null,
+      },
+    ];
+  });
   const audio = useMemo(
     () =>
       media.remote
@@ -527,8 +532,20 @@ export function MeetingSession({
           presentActorIds: call?.participants.map((participant) => participant.actorId) ?? [],
         }
       : undefined;
+  let sessionState: MeetingSessionState = actions.join.isPending ? "joining" : "preview";
+  if (joined) sessionState = "joined";
+  if (ended) sessionState = removed ? "removed" : (endReason ?? "ended");
+  const accessibility = {
+    id: callId ? `meeting-session-${callId}` : "meeting-session-preview",
+    "aria-label": `Meeting in ${title}`,
+    "aria-description": meetingSessionDescription(
+      sessionState,
+      media.connection === "idle" ? "connecting" : connection,
+    ),
+  };
   let surface = (
     <MeetingPrejoin
+      accessibility={accessibility}
       preview={
         media.local.camera.track && <MeetingVideo track={media.local.camera.track} local mirrored />
       }
@@ -560,6 +577,7 @@ export function MeetingSession({
   if (ended)
     surface = (
       <MeetingEnded
+        accessibility={accessibility}
         removed={removed}
         idle={endReason === "idle"}
         timedOut={endReason === "timed-out"}
@@ -570,6 +588,7 @@ export function MeetingSession({
   else if (joined)
     surface = (
       <MeetingRoomView
+        accessibility={accessibility}
         title={title}
         timer={
           call && (
@@ -587,7 +606,8 @@ export function MeetingSession({
         participants={participants}
         onVisibleParticipantsChange={setCameraQualities}
         onStageVisibleChange={setStageVisible}
-        screenShare={screenShare}
+        screenShares={screenShares}
+        onVisibleSharesChange={setVisibleScreenParticipantIds}
         notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
         connection={connection}
         retryMedia={Boolean(media.receptionErrors?.length)}

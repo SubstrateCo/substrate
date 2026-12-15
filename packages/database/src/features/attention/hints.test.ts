@@ -39,6 +39,17 @@ async function bobsTask() {
 
 /** Each source of Focus rows, by `focusSources`; the type makes a new source need a scenario. */
 const scenarios: Record<FocusSource, Scenario> = {
+  "access-request": async () => {
+    const alice = await f.forSession("alice");
+    const bob = await f.forSession("bob");
+    const { result: project } = await alice.projects.create({ name: "Restricted" });
+    const { hints } = await bob.accessRequests.request({
+      recordId: project.entityId,
+      level: "view",
+      reason: "Review the launch.",
+    });
+    return { hints, userId: "alice", organizationId: f.orgA };
+  },
   "direct-notification": async () => {
     const task = await bobsTask();
     const { hints } = await commit(f.db, (tx) =>

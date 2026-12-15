@@ -82,6 +82,26 @@ export const deletableTypes = recordTypesWith("delete", true);
 export const shareableTypes = recordTypesWith("share", true);
 
 export const recordTools = {
+  request_access: {
+    title: "Request access for your owner",
+    description:
+      "Ask a resource's owners to give your human owner access in this workspace. Agents inherit their owner's access. Supply a known record ID, the needed level (view by default), and a short reason. For a child record, this requests access to its sharing container. Owners approve or deny in Inbox Focus; your owner receives the result in Inbox Updates. No access is granted by this call. One pending request per person and container; repeating it does not send another notification. Works for shareable records, not conversations or personal integrations. Do not guess IDs or poll for approval.",
+    readOnly: false,
+    idempotent: true,
+    agentOnly: true,
+    // Requests must work without read access. The result contains no private record metadata.
+    targets: [],
+    input: z.strictObject({
+      requestId,
+      recordId: id,
+      level: level.default("view"),
+      reason: z.string().trim().min(1).max(2000),
+    }),
+    output: z.object({
+      accessRequestId: id.nullable(),
+      status: z.enum(["pending", "already_granted"]),
+    }),
+  },
   get_record: {
     title: "Read a record",
     description:
@@ -197,10 +217,10 @@ export const recordTools = {
   share_record: {
     targets: [{ field: "recordId", access: "owner", type: shareableTypes, replay: false }],
     title: "Share a record or remove access",
-    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access. Interactive turns only.`,
+    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
     readOnly: false,
     idempotent: true,
-    liveTurnOnly: true,
+    agentOnly: true,
     input: z.strictObject({
       requestId,
       recordId: id,

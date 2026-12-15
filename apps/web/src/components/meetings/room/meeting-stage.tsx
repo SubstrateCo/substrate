@@ -2,6 +2,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { cameraQuality } from "../media/demand";
 import type { CameraQuality } from "../media/types";
+import { meetingParticipantAccessibility } from "./meeting-accessibility";
+import { MeetingScreenShares, type MeetingScreenShareView } from "./meeting-screen-shares";
 import { stageLimit, updateStageRoster, type StageRoster } from "./stage-roster";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -49,10 +51,6 @@ const tilePill =
 /** Shows its content over the video while the pointer or keyboard focus is in the `group/tile`. */
 const tileHoverAction =
   "opacity-0 transition-opacity duration-150 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100";
-
-function participantDescription(participant: MeetingParticipantView) {
-  return `${participant.name}${participant.local ? ", you" : ""}${participant.speaking ? ", speaking" : ""}`;
-}
 
 /** The participant's name, always shown over the bottom of their video, with an action on hover or focus. */
 function MeetingParticipantLabel({
@@ -148,7 +146,7 @@ function MeetingParticipantTile({
   return (
     <div
       role="group"
-      aria-label={participantDescription(participant)}
+      {...meetingParticipantAccessibility(participant, "tile")}
       className={cn(
         "group/tile relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-lg border",
         participant.speaking && "border-primary ring-1 ring-primary",
@@ -168,14 +166,17 @@ function MeetingParticipantTile({
 
 export function MeetingStage({
   participants: allParticipants,
-  screenShare,
+  screenShares,
+  onVisibleSharesChange,
   onVisibleParticipantsChange,
 }: {
   participants: MeetingParticipantView[];
-  screenShare?: { name: string; content: ReactNode };
+  screenShares?: MeetingScreenShareView[];
+  onVisibleSharesChange?: (ids: string[] | undefined) => void;
   onVisibleParticipantsChange?: (qualities: Record<string, CameraQuality>) => void;
 }) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const screenShare = Boolean(screenShares?.length);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0, gap: 0 });
   const limit = stageLimit(bounds.width, Boolean(screenShare));
@@ -287,25 +288,18 @@ export function MeetingStage({
             <div
               data-meeting-participant={screenShare ? undefined : focused?.id}
               role={focused && !screenShare ? "group" : undefined}
-              aria-label={focused && !screenShare ? participantDescription(focused) : undefined}
+              {...(focused && !screenShare ? meetingParticipantAccessibility(focused, "tile") : {})}
               className={cn(
-                "group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border",
+                "group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+                !screenShare && "rounded-lg border",
                 !screenShare && focused?.speaking && "border-primary ring-1 ring-primary",
               )}
             >
               {screenShare ? (
-                <>
-                  <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex">
-                    <p className={tilePill}>
-                      {screenShare.name === "You"
-                        ? "You are sharing"
-                        : `${screenShare.name} is sharing`}
-                    </p>
-                  </div>
-                  <div className="min-h-0 flex-1 overflow-hidden bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-contain">
-                    {screenShare.content}
-                  </div>
-                </>
+                <MeetingScreenShares
+                  shares={screenShares!}
+                  onVisibleSharesChange={onVisibleSharesChange}
+                />
               ) : (
                 focused && (
                   <>
@@ -325,6 +319,7 @@ export function MeetingStage({
             </div>
             {filmstrip.length > 0 && (
               <div
+                role="group"
                 aria-label="Meeting participants"
                 className="flex h-(--meeting-filmstrip-height) min-h-0 shrink-0 gap-2 overflow-x-auto overflow-y-hidden pb-1"
                 style={
@@ -356,6 +351,7 @@ export function MeetingStage({
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
             <div
+              role="group"
               aria-label="Meeting participants"
               className="grid h-(--meeting-grid-height) w-(--meeting-grid-width) shrink-0 auto-rows-fr grid-cols-(--meeting-grid-columns) gap-3"
               style={

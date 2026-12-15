@@ -9,6 +9,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -56,7 +57,7 @@ export function DraftUpdateConsent() {
 function CopyMessageDrafts() {
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       onClick={() => {
         const text = messageDraftText();
         if (!text) {
@@ -91,20 +92,17 @@ export function CompatibilityGate({
     desktopUnavailable || state.status === "incompatible" || state.status === "unavailable";
   const incompatible = state.status === "incompatible";
   let title = "Couldn’t connect to Substrate";
-  let description =
-    "We need to check the server before opening your workspace. A connection failure does not mean the app is outdated.";
+  let description = "Check your connection and try again. Your workspace will stay open.";
   if (incompatible) title = "Update Substrate to continue";
-  if (incompatible)
-    description = "This app version cannot safely use the server. Your drafts are still open.";
+  if (incompatible) description = "Install the latest version to keep using your workspace.";
   if (desktopUnavailable) {
     title = "Desktop safety checks are unavailable";
     description =
-      "Restart or update the desktop app before opening your workspace. Compatibility and draft protection must be available.";
+      "Restart or update the desktop app before opening your workspace.";
   }
   let updateDescription = "Load the current app version to continue.";
   if (update === "unavailable")
-    updateDescription =
-      "No newer app loaded. Keep your drafts and try again when a new release is available.";
+    updateDescription = "No newer app loaded. Try again when a new release is available.";
   else if (update === "ready") updateDescription = "A new app version is ready.";
   usePersistentToast(
     "browser-update",
@@ -123,6 +121,22 @@ export function CompatibilityGate({
     ) : null,
     () => {},
   );
+  const recoveryActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      {!desktopUnavailable && (
+        <Button
+          variant="ghost"
+          disabled={checking}
+          onClick={() => {
+            setChecking(true);
+            void controller.check(true).finally(() => setChecking(false));
+          }}
+        >
+          {checking ? "Checking…" : "Check again"}
+        </Button>
+      )}
+    </div>
+  );
   return (
     <div className="relative h-full">
       <div inert={blocked} aria-hidden={blocked || undefined} className="h-full">
@@ -139,17 +153,21 @@ export function CompatibilityGate({
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription>{description}</DialogDescription>
             </DialogHeader>
-            <DialogBody>
-              {incompatible && !desktopUnavailable && (
-                <>
-                  <CopyMessageDrafts />
-                  {isDesktop() ? (
-                    <DesktopUpdateRecovery />
-                  ) : (
-                    <div className="space-y-4">
-                      <p role="status" className="text-sm text-muted-foreground">
-                        {updateDescription}
-                      </p>
+            {incompatible && !desktopUnavailable && isDesktop() ? (
+              <DesktopUpdateRecovery>{recoveryActions}</DesktopUpdateRecovery>
+            ) : (
+              <>
+                {incompatible && !desktopUnavailable && (
+                  <DialogBody>
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {updateDescription}
+                    </p>
+                  </DialogBody>
+                )}
+                {!desktopUnavailable && (
+                  <DialogFooter>
+                    {recoveryActions}
+                    {incompatible && (
                       <Button
                         disabled={update === "updating"}
                         onClick={() =>
@@ -160,23 +178,11 @@ export function CompatibilityGate({
                       >
                         {update === "updating" ? "Updating…" : "Update and reload"}
                       </Button>
-                    </div>
-                  )}
-                </>
-              )}
-              {!desktopUnavailable && (
-                <Button
-                  variant="outline"
-                  disabled={checking}
-                  onClick={() => {
-                    setChecking(true);
-                    void controller.check(true).finally(() => setChecking(false));
-                  }}
-                >
-                  {checking ? "Checking…" : "Check again"}
-                </Button>
-              )}
-            </DialogBody>
+                    )}
+                  </DialogFooter>
+                )}
+              </>
+            )}
           </DialogContent>
         </Dialog>
       )}

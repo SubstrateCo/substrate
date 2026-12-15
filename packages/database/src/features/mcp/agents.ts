@@ -174,9 +174,19 @@ export function mcpAgentTools(ctx: RepositoryContext, identity: SessionIdentity,
       return result(agent.id);
     },
     async update_agent({ agentId, name, instructions }: McpInput<"update_agent">) {
-      if (run.kind !== "proposal" || run.agentReview?.kind !== "update")
-        throw new AccessDeniedError();
-      const before = run.agentReview;
+      if (run.kind === "interface") throw new AccessDeniedError();
+      const before =
+        run.kind === "turn"
+          ? await reviewAgentChange(ctx, identity, run.turn.userAgentId, {
+              tool: "update_agent",
+              input: {
+                agentId,
+                ...(name !== undefined && { name }),
+                ...(instructions !== undefined && { instructions }),
+              },
+            })
+          : run.agentReview;
+      if (before?.kind !== "update") throw new AccessDeniedError();
       const [updated] = await ctx.db
         .update(userAgents)
         .set({ name, instructions })

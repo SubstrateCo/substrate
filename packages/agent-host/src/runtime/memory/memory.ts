@@ -6,6 +6,7 @@ import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
 import { runtimeCall, runRuntime, type RuntimeTask, RuntimeWorkError } from "../work.ts";
 import type { MemoryBudget } from "./budget.ts";
+import { memoryRelevance } from "./relevance.ts";
 import { Effect } from "effect";
 
 export type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
@@ -26,9 +27,16 @@ export function memoryChanges(
   /** The live profile and notes entries, when the caller already read them. */
   profileAndNotes?: () => Promise<MemoryEntry[]>,
   budget?: MemoryBudget,
+  query = "",
 ) {
   return runRuntime(
-    prepareMemoryChanges(context, native, profileAndNotes && runtimeCall(profileAndNotes), budget),
+    prepareMemoryChanges(
+      context,
+      native,
+      profileAndNotes && runtimeCall(profileAndNotes),
+      budget,
+      query,
+    ),
   );
 }
 
@@ -37,6 +45,7 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
   native: MemorySession,
   profileAndNotes?: RuntimeTask<MemoryEntry[]>,
   budget?: MemoryBudget,
+  query = "",
   excludePrivate = false,
 ) {
   const org = context.organizationId;
@@ -61,6 +70,21 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
             now,
           ),
         );
+  const recalled = new Set<string>();
+  if (cursor !== null && query.trim()) {
+    const available = yield* (
+      profileAndNotes ??
+      runtimeCall(() => context.store.memories.list(org, native.userAgentId, scopes, now))
+    );
+    const relevance = memoryRelevance(available, query);
+    const changed = new Set([...delta.entries.map((entry) => entry.id), ...delta.removedIds]);
+    for (const entry of available) {
+      if (entry.scope.kind !== "notes" || changed.has(entry.id) || !relevance.get(entry.id))
+        continue;
+      recalled.add(entry.id);
+      delta.entries.push(entry);
+    }
+  }
   return yield* Effect.try({
     try: () =>
       selectMemory(
@@ -72,6 +96,8 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
             : delta.entries,
         },
         budget,
+        query,
+        recalled,
       ),
     catch: (cause) => new RuntimeWorkError({ cause }),
   });
@@ -81,6 +107,8 @@ function selectMemory(
   native: MemorySession,
   delta: { entries: MemoryEntry[]; removedIds: string[] },
   budget?: MemoryBudget,
+  query = "",
+  recalled = new Set<string>(),
 ) {
   let entries =
     native.memoryCursor === null && native.prefix?.includes("## What you remember")
@@ -91,26 +119,43 @@ function selectMemory(
       ? delta.entries.filter((entry) => entry.scope.kind === "profile" && !entries.includes(entry))
       : [];
   if (budget) {
+    const relevance = memoryRelevance(entries, query);
     const required = entries.filter((entry) => entry.scope.kind === "profile");
     const notes = entries
       .filter((entry) => entry.scope.kind === "notes")
-      .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+      .sort(
+        (a, b) =>
+          Number(recalled.has(a.id)) - Number(recalled.has(b.id)) ||
+          (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) ||
+          b.updatedAt - a.updatedAt ||
+          a.id.localeCompare(b.id),
+      );
     entries = required;
-    if (!budget.fits(renderMemoryChanges(entries, rules, delta.removedIds) ?? ""))
-      budget.require(renderMemoryChanges(entries, rules, delta.removedIds) ?? "");
+    if (!budget.fits(renderMemoryChanges(entries, rules, delta.removedIds, recalled) ?? ""))
+      budget.require(renderMemoryChanges(entries, rules, delta.removedIds, recalled) ?? "");
     for (const note of notes) {
-      const after = renderMemoryChanges([...entries, note], rules, delta.removedIds) ?? "";
+      const after =
+        renderMemoryChanges([...entries, note], rules, delta.removedIds, recalled) ?? "";
       // Check the complete candidate, so headings and expiry/ID metadata count too.
       if (budget.fits(after)) entries.push(note);
       else budget.omit();
     }
-    budget.require(renderMemoryChanges(entries, rules, delta.removedIds) ?? "");
+    budget.require(renderMemoryChanges(entries, rules, delta.removedIds, recalled) ?? "");
   }
-  return renderMemoryChanges(entries, rules, delta.removedIds);
+  return renderMemoryChanges(entries, rules, delta.removedIds, recalled);
 }
 
-function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], removedIds: string[]) {
-  const lines = [...entries.map(memoryLine), ...removedIds.map((id) => `- [${id}]`)];
+function renderMemoryChanges(
+  entries: MemoryEntry[],
+  rules: MemoryEntry[],
+  removedIds: string[],
+  recalled: Set<string>,
+) {
+  const relevant = entries.filter((entry) => recalled.has(entry.id));
+  const lines = [
+    ...entries.flatMap((entry) => (recalled.has(entry.id) ? [] : [memoryLine(entry)])),
+    ...removedIds.map((id) => `- [${id}]`),
+  ];
   // The first turn of a session restates the owner's rules in the turn itself. The prefix holds
   // them too, but a harness that checks whether an action was asked for reads the conversation:
   // without this, it refuses work that only a remembered rule asks for.
@@ -121,6 +166,7 @@ function renderMemoryChanges(entries: MemoryEntry[], rules: MemoryEntry[], remov
         ]
       : []),
     ...(lines.length ? [`Memory changed:\n${lines.join("\n")}`] : []),
+    ...(relevant.length ? [`Relevant memory:\n${relevant.map(memoryLine).join("\n")}`] : []),
   ];
   return blocks.length ? blocks.join("\n") : null;
 }
@@ -172,6 +218,13 @@ export const scopedSnapshot = Effect.fnUntraced(function* (
         keys.flatMap((id) => {
           const matching = entries.filter(
             (entry) => entry.scope.kind === kind && entry.scope.id === id,
+          );
+          const relevance = memoryRelevance(matching, item.body);
+          matching.sort(
+            (a, b) =>
+              (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) ||
+              b.updatedAt - a.updatedAt ||
+              a.id.localeCompare(b.id),
           );
           if (!budget) return [scopedMemoryBlock(kind, id, matching)];
           if (!matching.length) {

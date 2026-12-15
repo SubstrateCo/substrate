@@ -1,4 +1,5 @@
 import { registerDevice } from "../../../core/devices/repository";
+import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
 import { agentRequests, messagingMessages, userAgents } from "../../../schema";
@@ -108,25 +109,23 @@ test("a reply without attachments reads no attachments", async () => {
   expect(measured.statements).toBeLessThanOrEqual(14);
 });
 
-test("a background reply stays private unless the saved report authorizes publication", async () => {
+test("a background reply can use an accessible requested destination or its saved destination", async () => {
   const { alice, dm, call } = await mcpFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
   const root = await alice.sendMessage(channel.id, "Reports");
   const question = await alice.sendMessage(dm.id, "Please help");
   const background = { ...threadTurn(dm.id, question.id), kind: "unattended" as const };
-  const posted = await rejection(
-    call(
-      "reply",
-      {
-        requestId: crypto.randomUUID(),
-        body: "Elsewhere",
-        to: { conversationId: channel.id, threadId: root.id },
-      },
-      background,
-    ),
+  const posted = await call(
+    "reply",
+    {
+      requestId: crypto.randomUUID(),
+      body: "Elsewhere",
+      to: { conversationId: channel.id, threadId: root.id },
+    },
+    background,
   );
-  expect(posted).toBeInstanceOf(ValidationError);
-  expect((await messagesIn(channel.id)).map((row) => row.id)).toEqual([root.id]);
+  expect(posted).toMatchObject({ conversationId: channel.id, threadId: root.id });
+  expect((await messagesIn(channel.id)).map((row) => row.id)).toEqual([root.id, posted.messageId]);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
 
   const inPlace = await call("reply", { requestId: crypto.randomUUID(), body: "Done" }, background);
@@ -134,7 +133,6 @@ test("a background reply stays private unless the saved report authorizes public
 
   const routine = {
     ...routineTurn({ conversationId: channel.id, threadId: root.id }),
-    approvedReport: true,
   };
   const sent = await call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
   expect(sent).toMatchObject({ conversationId: channel.id, threadId: root.id });
@@ -224,19 +222,54 @@ for (const expand of [false, true])
     expect(replies.map((row) => row.body)).toEqual(expand ? [] : ["Reproduced"]);
   });
 
-test("background turns cannot ask: reply.ask is rejected before anything posts", async () => {
+test("a background turn can post an owner question", async () => {
   const { dm, call } = await mcpFixture(f);
-  expect(
-    await rejection(
-      call(
-        "reply",
-        { requestId: crypto.randomUUID(), body: "Should I?", ask: { question: "Should I?" } },
-        dmTurn(dm.id, "unattended"),
-      ),
-    ),
-  ).toBeInstanceOf(ValidationError);
-  expect(await messagesIn(dm.id)).toEqual([]);
-  expect(await f.db.select().from(agentRequests)).toEqual([]);
+  const turn = dmTurn(dm.id, "unattended");
+  const input = {
+    requestId: crypto.randomUUID(),
+    body: "Should I?",
+    ask: { question: "Should I?" },
+  };
+  const sent = await call("reply", input, turn);
+  expect(await call("reply", input, turn)).toEqual(sent);
+  expect(await message(sent.messageId)).toMatchObject({ body: "Should I?", conversationId: dm.id });
+  expect(await f.db.select().from(agentRequests)).toMatchObject([
+    { id: sent.questionId, kind: "question", status: "pending" },
+  ]);
+  expect(await messagesIn(dm.id)).toHaveLength(1);
+});
+
+test("a background reply can share a readable attachment", async () => {
+  const { dm, alice, call } = await mcpFixture(f);
+  const fileId = crypto.randomUUID();
+  await f.db.insert(storedFiles).values({
+    id: fileId,
+    organizationId: f.orgA,
+    uploadedBy: "alice",
+    purpose: "file",
+    filename: "findings.txt",
+    contentType: "text/plain",
+    size: 6,
+    objectKey: crypto.randomUUID(),
+    sha256: "a".repeat(64),
+  });
+  const source = await alice.sendMessage(dm.id, "Share these findings.", undefined, undefined, [
+    fileId,
+  ]);
+  const attachment = source.attachments[0]!;
+  const turn = dmTurn(dm.id, "unattended");
+  const input = {
+    requestId: crypto.randomUUID(),
+    body: "Findings attached.",
+    attachments: [
+      { type: "message_attachment", messageId: source.id, attachmentId: attachment.id },
+    ],
+  };
+  const sent = await call("reply", input, turn);
+  expect(await call("reply", input, turn)).toEqual(sent);
+  expect(sent.attachments).toMatchObject([{ filename: "findings.txt" }]);
+  expect(await message(sent.messageId)).toMatchObject({ conversationId: dm.id });
+  expect(await messagesIn(dm.id)).toHaveLength(2);
 });
 
 test("only a turn leased by the agent's home desktop, called from that desktop, runs any tool", async () => {

@@ -5,7 +5,6 @@ import { dmTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations } from "../../messaging/schema";
-import { needsLiveTurn } from "../handlers";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -89,15 +88,13 @@ test("a member that is not a person of the workspace is refused and nothing is c
   expect((await x.alice.listConversations()).map((row) => row.name)).not.toContain("Nobody");
 });
 
-test("a background turn cannot create a channel", async () => {
+test("a background turn can create a channel with its owner as the member", async () => {
   const x = await mcpFixture(f);
-  const error = await rejection(
-    x.call(
-      "create_channel",
-      { requestId: crypto.randomUUID(), name: "Nightly" },
-      { ...routineTurn({ conversationId: x.dm.id, threadId: null }), approvedReport: true },
-    ),
+  const created = await x.call(
+    "create_channel",
+    { requestId: crypto.randomUUID(), name: "Nightly" },
+    routineTurn({ conversationId: x.dm.id, threadId: null }),
   );
-  expect(error.message).toBe(needsLiveTurn);
-  expect((await x.alice.listConversations()).map((row) => row.name)).not.toContain("Nightly");
+  expect(created.members.map((member) => member.id)).toEqual([f.alice]);
+  expect((await x.alice.listConversations()).map((row) => row.name)).toContain("Nightly");
 });

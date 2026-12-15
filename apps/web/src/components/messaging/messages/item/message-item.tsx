@@ -96,7 +96,7 @@ export function MessageItem({
   unreadReplies?: number;
   context: MessageContextState;
   canPost?: boolean;
-  /** The conversation is a channel whose threads can move to another channel. */
+  /** The conversation supports internal message moves. */
   canMoveThread?: boolean;
   readOnly?: boolean;
 }) {

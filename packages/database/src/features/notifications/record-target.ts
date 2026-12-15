@@ -7,7 +7,7 @@ import { notifications } from "./schema";
 import { and, eq, exists, inArray, or, type SQLWrapper } from "drizzle-orm";
 
 /** Feed reads and attention counts must agree on which record types can be presented. */
-export function visibleRecordTarget(ctx: RepositoryContext, entityId: SQLWrapper) {
+function visibleRecordTarget(ctx: RepositoryContext, entityId: SQLWrapper) {
   return and(
     ctx.readable(entityId),
     exists(

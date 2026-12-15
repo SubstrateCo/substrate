@@ -1,10 +1,9 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
-import { Link } from "@tanstack/react-router";
-
 import type { CalendarGridProps } from "./calendar-week";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { IntentLink } from "@/components/layout/intent-link";
 import { rowTitleVariants } from "@/components/layout/row-state";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Heading } from "@/components/ui/heading";
@@ -98,7 +97,7 @@ export function EventRow({
   if (compact)
     return (
       <li>
-        <Link
+        <IntentLink
           {...eventLink(event)}
           aria-current={selected ? "true" : undefined}
           aria-label={`${title}, ${time}`}
@@ -115,7 +114,7 @@ export function EventRow({
           <span className="hidden shrink-0 text-muted-foreground tabular-nums @min-[72rem]:block">
             {time}
           </span>
-        </Link>
+        </IntentLink>
       </li>
     );
   let state: "read" | "closed" | "canceled" = "read";
@@ -124,7 +123,7 @@ export function EventRow({
   return (
     <li>
       <Item asChild>
-        <Link
+        <IntentLink
           {...eventLink(event)}
           aria-current={selected ? "true" : undefined}
           className={cn(
@@ -175,7 +174,7 @@ export function EventRow({
               )}
             </span>
           </ItemContent>
-        </Link>
+        </IntentLink>
       </Item>
     </li>
   );

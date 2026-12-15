@@ -11,16 +11,16 @@ import {
   saveNativeSkill,
   scanNativeSkills,
 } from "../agent-folder/native-config.ts";
+import { syncClaudeSkills } from "../agent-folder/shared-layout.ts";
 import * as skillPackages from "../agent-folder/skill-packages.ts";
 import { skillUpdateDue } from "../agent-folder/skill-updates.ts";
 import { HarnessError } from "../errors.ts";
 import { nativeCall, runLifecycle, type NativeLifecycleError } from "../native.ts";
-import { safeId, managedPath } from "../paths.ts";
+import { safeId, resolveAgentDirectory } from "../paths.ts";
 import type { HostSessions } from "./sessions.ts";
 import type { HostClock } from "./types.ts";
 import { Effect } from "effect";
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
 
 interface HostFileOptions {
   accountDirectory: string;
@@ -54,11 +54,14 @@ export function createHostFiles(options: HostFileOptions) {
     safeId(scope.organizationId);
     safeId(scope.agentId);
     const configuration = configurations.get(scope.organizationId);
-    if (!configuration?.agents.some((agent) => agent.id === scope.agentId))
+    const agent = configuration?.agents.find((agent) => agent.id === scope.agentId);
+    if (!agent)
       throw new HarnessError("agent-not-found", "Agent is not configured in this organization.");
-    const path = yield* managedPath(
+    const path = yield* resolveAgentDirectory(
       accountDirectory,
-      join("orgs", scope.organizationId, scope.agentId),
+      scope.organizationId,
+      scope.agentId,
+      agent.directoryName,
       create,
     );
     if ((yield* nativeCall(() => realpath(path))) !== path)
@@ -81,7 +84,11 @@ export function createHostFiles(options: HostFileOptions) {
     scope: HarnessLocalScope,
     action: (root: string) => Effect.Effect<void, HarnessError | NativeLifecycleError>,
   ) {
-    return sessions.changeFiles(scope, packageDirectory(scope), action);
+    return sessions.changeFiles(scope, packageDirectory(scope), (root) =>
+      action(root).pipe(
+        Effect.andThen(scope.harness === "claude" ? syncClaudeSkills(root) : Effect.void),
+      ),
+    );
   }
 
   const methods: FileMethods = {
@@ -163,6 +170,7 @@ export function createHostFiles(options: HostFileOptions) {
               "Catalog skills cannot be edited. Create a custom skill instead.",
             );
           yield* saveNativeSkill(root, input.harness, input.skill);
+          if (input.harness === "claude") yield* syncClaudeSkills(root);
         }),
       );
     },
@@ -177,6 +185,7 @@ export function createHostFiles(options: HostFileOptions) {
           )
             throw new HarnessError("invalid-skill", "Remove catalog skills through the catalog.");
           yield* deleteNativeSkill(root, input.harness, input.id);
+          if (input.harness === "claude") yield* syncClaudeSkills(root);
         }),
       );
     },

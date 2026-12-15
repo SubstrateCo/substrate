@@ -147,6 +147,8 @@ export function alertText(row: NoticeRow, preview: NotificationPreview) {
     access_granted: "A resource was shared with you",
     access_changed: "Your resource access changed",
     access_removed: "Your resource access was removed",
+    access_requested: "Someone requested access to a resource",
+    access_denied: "Your access request was denied",
   };
   return { title: titles[row.kind], body: full ? compact(row.excerpt ?? "", 180) : "" };
 }

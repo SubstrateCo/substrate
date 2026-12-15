@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import { CalendarColorDot } from "../calendar-color";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -7,6 +6,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { IntentLink } from "@/components/layout/intent-link";
 import { recordRows } from "@/components/layout/record-section";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import {
@@ -62,7 +62,8 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
             {rows.map((meeting) => (
               <li key={meeting.entityId}>
                 <Item asChild size="xs">
-                  <Link
+                  <IntentLink
+                    intent={{ organizationId, kind: "calendar_event", id: meeting.entityId }}
                     {...calendarLink(organizationId, meeting.entityId, eventDate(meeting))}
                     className="flex-nowrap"
                   >
@@ -83,7 +84,7 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
                         <Tag>Upcoming</Tag>
                       )}
                     </ItemActions>
-                  </Link>
+                  </IntentLink>
                 </Item>
               </li>
             ))}

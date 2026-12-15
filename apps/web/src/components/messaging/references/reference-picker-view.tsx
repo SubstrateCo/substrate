@@ -8,7 +8,15 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
-import { useContext, useEffect, useId, useImperativeHandle, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { ErrorState } from "../../feedback/states/error-state";
 import type { WorkspaceReference } from "./entity-reference";
@@ -16,6 +24,7 @@ import { ReferencePickerLink } from "./reference-picker-context";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { FilterBar, type FilterField } from "@/components/filters";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Button } from "@/components/ui/button";
@@ -27,6 +36,7 @@ import { actorIdentity } from "@/lib/actors/identity";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
 import { cn } from "cn";
+import { ListFilter } from "lucide-react";
 
 const tabLabels = {
   all: "All",
@@ -36,7 +46,7 @@ const tabLabels = {
   thread: "Threads",
 };
 
-/** A tab's label: a record type's plural, or the name of a non-record tab. */
+/** A kind's label: a record type's plural, or a non-record label. */
 function kindLabel(tab: ReferenceTab) {
   return isReferenceEntityKind(tab) ? recordTypes[tab].plural : tabLabels[tab];
 }
@@ -110,6 +120,28 @@ export function ReferencePickerView({
   onInsert: (token: string, reference: WorkspaceReference) => void;
 }) {
   const [activeId, setActiveId] = useState<string>();
+  const filterControl = useRef<HTMLDivElement>(null);
+  const conversationKinds = kinds.every((type) => type === "channel" || type === "thread");
+  const filterFields: FilterField<"type">[] = [
+    {
+      id: "type",
+      label: "Type",
+      kind: "option",
+      icon: ListFilter,
+      options: kinds.flatMap((type) => {
+        if (type === "all") return [];
+        const Icon = entityKinds[type].icon;
+        return [
+          {
+            value: type,
+            label: kindLabel(type),
+            detail: `@${type === "person" ? "user" : type}:`,
+            icon: <Icon aria-hidden="true" />,
+          },
+        ];
+      }),
+    },
+  ];
   const link = useContext(ReferencePickerLink);
   const ownListId = useId();
   const listId = link?.listId ?? ownListId;
@@ -160,7 +192,11 @@ export function ReferencePickerView({
       return !!selected || loading;
     },
     cycle: (delta) => {
-      const index = kinds.indexOf(kind);
+      if (!conversationKinds) {
+        filterControl.current?.querySelector<HTMLButtonElement>("button")?.focus();
+        return;
+      }
+      const index = kinds.findIndex((type) => type === kind);
       changeKind(kinds[(index + delta + kinds.length) % kinds.length]!);
     },
   }));
@@ -179,111 +215,131 @@ export function ReferencePickerView({
       onSelect={() => insert(item)}
     />
   );
-  return (
-    <Tabs
-      value={kind}
-      onValueChange={(value) => {
-        const next = kinds.find((kind) => kind === value);
-        if (next) changeKind(next);
-      }}
-      asChild
-    >
-      <section
-        aria-label="Insert workspace reference"
-        className="flex max-h-96 min-h-0 flex-col gap-2 overflow-hidden p-2"
+  const resultList = (
+    <div className="min-h-8 flex-1 overflow-y-auto">
+      <ReferenceSearchNotice phase={phase} onRetry={onRetry} />
+      <div
+        id={listId}
+        role="listbox"
+        aria-label="References"
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || !["ArrowDown", "ArrowUp"].includes(event.key))
+            return;
+          event.preventDefault();
+          const next = move(event.key === "ArrowDown" ? 1 : -1);
+          if (next) document.getElementById(optionId(next))?.focus();
+        }}
       >
+        {groups
+          ? groups.map(([group, items]) => (
+              <div key={group} role="group" aria-labelledby={`${listId}-${group}-heading`}>
+                <div
+                  id={`${listId}-${group}-heading`}
+                  aria-hidden="true"
+                  className="flex items-baseline justify-between gap-2 px-2 pt-2 pb-1 text-xs text-muted-foreground"
+                >
+                  <span className="font-medium">{kindLabel(group)}</span>
+                  {groupLimit !== undefined && items.length >= groupLimit && (
+                    <span>Top matches</span>
+                  )}
+                </div>
+                {items.map(renderOption)}
+              </div>
+            ))
+          : available.map(renderOption)}
+      </div>
+    </div>
+  );
+  const content = (
+    <section
+      aria-label="Insert workspace reference"
+      className="flex max-h-96 min-h-0 flex-col gap-2 overflow-hidden p-2"
+    >
+      {conversationKinds ? (
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto">
           <TabsList aria-label="Reference type">
             {kinds.map((type) => (
-              <TabsTrigger
-                key={type}
-                value={type}
-                focusStyle={type === "channel" || type === "thread" ? "none" : "ring"}
-              >
+              <TabsTrigger key={type} value={type} focusStyle="none">
                 {kindLabel(type)}
               </TabsTrigger>
             ))}
           </TabsList>
         </div>
-        {query && (
-          <p className="shrink-0 truncate px-2 text-xs text-muted-foreground" title={query}>
-            Results for “{query}”
+      ) : (
+        <>
+          <div
+            ref={filterControl}
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-2"
+          >
+            <span className="text-xs font-medium text-muted-foreground">References</span>
+            <FilterBar
+              aria-label="Reference type"
+              fields={filterFields}
+              value={kind === "all" ? {} : { type: { operator: "is", values: [kind] } }}
+              clearable={false}
+              onValueChange={(value) => {
+                const next = kinds.find((type) => type === value.type?.values[0]) ?? "all";
+                changeKind(next);
+              }}
+            />
+          </div>
+          <p className="shrink-0 px-2 text-xs text-muted-foreground">
+            Search by name, or narrow with{" "}
+            <span className="font-medium">{kinds.includes("task") ? "@task:" : "@user:"}</span>
           </p>
+        </>
+      )}
+      {query && (
+        <p className="shrink-0 truncate px-2 text-xs text-muted-foreground" title={query}>
+          Results for “{query}”
+        </p>
+      )}
+      {conversationKinds ? (
+        <TabsContent value={kind} asChild>
+          {resultList}
+        </TabsContent>
+      ) : (
+        resultList
+      )}
+      <Separator className="max-md:hidden" />
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground max-md:hidden">
+        <span className="flex items-center gap-1">
+          <KbdGroup>
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+          </KbdGroup>
+          Navigate
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>Enter</Kbd>
+          Insert
+        </span>
+        {kinds.length > 1 && (
+          <span className="flex items-center gap-1">
+            <Kbd>Tab</Kbd>
+            Filter
+          </span>
         )}
-        {kinds.map((type) => (
-          <TabsContent key={type} value={type} forceMount hidden={type !== kind} asChild>
-            <div className="min-h-8 flex-1 overflow-y-auto">
-              {type === kind && (
-                <>
-                  <ReferenceSearchNotice phase={phase} onRetry={onRetry} />
-                  <div
-                    id={listId}
-                    role="listbox"
-                    aria-label="References"
-                    onKeyDown={(event) => {
-                      if (
-                        event.nativeEvent.isComposing ||
-                        !["ArrowDown", "ArrowUp"].includes(event.key)
-                      )
-                        return;
-                      event.preventDefault();
-                      const next = move(event.key === "ArrowDown" ? 1 : -1);
-                      if (next) document.getElementById(optionId(next))?.focus();
-                    }}
-                  >
-                    {groups
-                      ? groups.map(([group, items]) => (
-                          <div
-                            key={group}
-                            role="group"
-                            aria-labelledby={`${listId}-${group}-heading`}
-                          >
-                            <div
-                              id={`${listId}-${group}-heading`}
-                              aria-hidden="true"
-                              className="flex items-baseline justify-between gap-2 px-2 pt-2 pb-1 text-xs text-muted-foreground"
-                            >
-                              <span className="font-medium">{kindLabel(group)}</span>
-                              {groupLimit !== undefined && items.length >= groupLimit && (
-                                <span>Top matches</span>
-                              )}
-                            </div>
-                            {items.map(renderOption)}
-                          </div>
-                        ))
-                      : available.map(renderOption)}
-                  </div>
-                </>
-              )}
-            </div>
-          </TabsContent>
-        ))}
-        <Separator className="max-md:hidden" />
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground max-md:hidden">
-          <span className="flex items-center gap-1">
-            <KbdGroup>
-              <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd>
-            </KbdGroup>
-            Navigate
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>Enter</Kbd>
-            Insert
-          </span>
-          {kinds.length > 1 && (
-            <span className="flex items-center gap-1">
-              <Kbd>Tab</Kbd>
-              Filter
-            </span>
-          )}
-          <span className="flex items-center gap-1">
-            <Kbd>Esc</Kbd>
-            Close
-          </span>
-        </div>
-      </section>
+        <span className="flex items-center gap-1">
+          <Kbd>Esc</Kbd>
+          Close
+        </span>
+      </div>
+    </section>
+  );
+  return conversationKinds ? (
+    <Tabs
+      value={kind}
+      onValueChange={(value) => {
+        const next = kinds.find((type) => type === value);
+        if (next) changeKind(next);
+      }}
+      asChild
+    >
+      {content}
     </Tabs>
+  ) : (
+    content
   );
 }
 

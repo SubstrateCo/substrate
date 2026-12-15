@@ -5,10 +5,17 @@ import { entityTypes } from "@substrate/contracts/records";
 import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
 import { organizationBilling } from "../core/billing/schema";
+import {
+  featureFlags,
+  organizationFlags,
+  memberFlags,
+  flagAudit,
+} from "../core/feature-flags/schema";
 import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
 import { fileUploads, organizationStorage, storedFiles } from "../core/storage/schema";
+import { accessRequests } from "../features/access-requests/schema";
 import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { createMeetingRepository } from "../features/meetings/repository";
@@ -81,7 +88,14 @@ async function fillRecordDetails(
   const [cell] = await db.execute<{ table: string; row: string; column: string }>(sql`
     SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
-    WHERE r.organization_id = ${org} LIMIT 1`);
+     WHERE r.organization_id = ${org} LIMIT 1`);
+  await db.insert(accessRequests).values({
+    organizationId: org,
+    resourceEntityId: project,
+    requesterActorEntityId: f.bob,
+    level: "view",
+    reason: "Review this project.",
+  });
   const turn = await insertTurn(db, x.agent, dmTurn(x.hostedByA));
   await db
     .update(agentTurns)
@@ -205,6 +219,23 @@ async function fillBilling(f: Fixture) {
     { organizationId: f.orgA, usedBytes: 10 },
     { organizationId: f.orgB, usedBytes: 20 },
   ]);
+  const flagKey = "purge.test";
+  await f.db.insert(featureFlags).values({ key: flagKey, name: "Purge", description: "" });
+  for (const [organizationId, userId] of [
+    [f.orgA, "alice"],
+    [f.orgB, "outsider"],
+  ] as const) {
+    await f.db.insert(organizationFlags).values({ flagKey, organizationId, enabled: true });
+    await f.db.insert(memberFlags).values({ flagKey, organizationId, userId, enabled: false });
+    await f.db.insert(flagAudit).values({
+      flagKey,
+      organizationId,
+      targetUserId: userId,
+      operatorEmail: "op@example.com",
+      action: "override",
+      reason: "Test",
+    });
+  }
   const facts = {
     complimentary: false,
     complimentaryUntil: null,

@@ -168,7 +168,7 @@ export async function notify(
                 ? and(
                     inArray(actors.entityId, actorIds),
                     or(
-                      sql`(${kind}) = 'access_removed'`,
+                      sql`(${kind}) IN ('access_removed', 'access_denied')`,
                       readableCondition(
                         {
                           organizationId: ctx.scope.organizationId,

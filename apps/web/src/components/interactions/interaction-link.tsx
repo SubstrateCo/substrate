@@ -4,6 +4,7 @@ import { Fragment, type ComponentProps, type ReactNode } from "react";
 
 import { participantNames } from "./interaction-types";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { IntentLink } from "@/components/layout/intent-link";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { UserRound } from "lucide-react";
@@ -15,8 +16,10 @@ export function RecordOverlayLink({
 }: {
   entityId: string;
 } & ComponentProps<"a">) {
+  const { organizationId } = useWorkspaceScope();
   return (
-    <Link
+    <IntentLink
+      intent={{ organizationId, kind: "record", id: entityId }}
       to="."
       search={(previous) => ({
         ...previous,
@@ -43,7 +46,8 @@ export function InteractionRecordLink({
 }: InteractionsLinkProps & { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   return (
-    <Link
+    <IntentLink
+      intent={{ organizationId, kind: "contact_interaction", id: entityId }}
       from="/interactions/"
       to="/interactions"
       search={(previous) => ({ ...previous, workspaceId: organizationId, recordId: entityId })}

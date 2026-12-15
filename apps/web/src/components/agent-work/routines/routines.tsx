@@ -447,7 +447,6 @@ export function Routines({
       cron: editing.cron,
       timezone: editing.timezone,
       enabled: editing.enabled,
-      allowReport: editing.allowReport,
       expiresAt: editing.expiresAt,
       maxRuns: editing.maxRuns,
     };

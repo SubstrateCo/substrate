@@ -4,6 +4,7 @@ import { AccessDeniedError } from "../../errors";
 import { enabledApps } from "../apps/access";
 import { appRepository } from "../apps/repository";
 import { user } from "../authentication/schema";
+import { readFlags } from "../feature-flags/reads";
 import type { RepositoryContext } from "../repository-context";
 import type { SessionIdentity } from "../session/identity";
 import { invitation, member, organization } from "./schema";
@@ -11,6 +12,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 
 export function organizationRepository(context: RepositoryContext, identity: SessionIdentity) {
   return {
+    featureFlags: () => readFlags(context.db, identity),
     apps: async (): Promise<AppSettings> => ({
       organizationId: identity.organizationId,
       enabledApps: await enabledApps(context),

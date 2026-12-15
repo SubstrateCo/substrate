@@ -50,17 +50,20 @@ export type Notification = {
 export type FocusWork = Focus["work"][number];
 export type FocusRoutine = Focus["routines"][number];
 export type FocusInvitation = Focus["invitations"][number];
+export type FocusAccessRequest = Focus["accessRequests"][number];
 /** A Focus row with a detail pane. Messages for you open their source instead. */
 export type FocusItem =
   | { kind: "decision"; entry: AttentionEntry }
   | { kind: "routine"; routine: FocusRoutine }
   | { kind: "work"; work: FocusWork }
+  | { kind: "access"; request: FocusAccessRequest }
   | { kind: "invitation"; invitation: FocusInvitation };
 
 export function focusItemId(item: FocusItem) {
   if (item.kind === "decision") return item.entry.id;
   if (item.kind === "routine") return `routine:${item.routine.id}`;
   if (item.kind === "work") return `entity:${item.work.entityId}`;
+  if (item.kind === "access") return `access:${item.request.id}`;
   return `${item.invitation.kind}:${item.invitation.id}`;
 }
 
@@ -134,6 +137,8 @@ export function updateSummary(
         access_granted: "shared",
         access_changed: "changed your access to",
         access_removed: "removed your access to",
+        access_requested: "requested access to",
+        access_denied: "denied your access request for",
       }[item.kind],
       place: true,
       suffix: item.kind === "access_granted" ? "with you" : undefined,

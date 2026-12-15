@@ -1,9 +1,10 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
-import { Link, type LinkProps } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
 
+import { IntentLink } from "@/components/layout/intent-link";
 import { useNow } from "@/hooks/timing/use-now";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { eventsByDay, eventEnded, eventTitle } from "@/lib/calendar/events/days";
@@ -21,6 +22,7 @@ import {
   formatWeekdayShort,
   isSameDay,
 } from "@/lib/format/date";
+import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 import { cn } from "cn";
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -35,7 +37,7 @@ export type CalendarGridProps = {
   events: readonly CalendarEventSummary[];
   now: number;
   selectedEventId?: string;
-  eventLink: (event: CalendarEventSummary) => LinkProps;
+  eventLink: (event: CalendarEventSummary) => LinkProps & { intent?: NavigationIntent };
 };
 
 export function CalendarWeek({
@@ -85,7 +87,7 @@ export function CalendarWeek({
     const selected = event.entityId === selectedEventId;
     const oneLine = height !== undefined && height < oneLineBlockMinutes;
     return (
-      <Link
+      <IntentLink
         {...eventLink(event)}
         aria-current={selected ? "true" : undefined}
         aria-label={time ? `${title}, ${time}` : undefined}
@@ -124,7 +126,7 @@ export function CalendarWeek({
         ) : (
           title
         )}
-      </Link>
+      </IntentLink>
     );
   }
   return (

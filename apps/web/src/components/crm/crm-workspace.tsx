@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 
 import { memo } from "react";
 
@@ -7,6 +7,7 @@ import { CrmSettings } from "./settings/crm-settings";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Board, BoardCard, BoardColumn, boardCardTarget } from "@/components/layout/board";
+import { IntentLink } from "@/components/layout/intent-link";
 import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import {
@@ -140,13 +141,14 @@ const DealCard = memo(function DealCard({
 }) {
   return (
     <BoardCard>
-      <Link
+      <IntentLink
+        intent={{ organizationId, kind: "deal", id: deal.entityId }}
         {...crmLink(organizationId, "deals", deal.entityId)}
         resetScroll={false}
         className={cn(boardCardTarget, "block wrap-anywhere")}
       >
         {deal.title}
-      </Link>
+      </IntentLink>
       <span className="text-xs text-muted-foreground tabular-nums">
         {dealAmount(deal.amount, deal.currency)}
       </span>

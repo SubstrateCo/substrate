@@ -1,5 +1,13 @@
 import { utcTimestamp } from "./timestamps.ts";
+import { organizationId } from "./workspace.ts";
 import { z } from "zod";
+
+export const accessRequestDecision = z.strictObject({
+  organizationId,
+  accessRequestId: z.uuid(),
+  decision: z.enum(["approve", "deny"]),
+});
+export type AccessDecision = z.output<typeof accessRequestDecision>["decision"];
 
 export const attentionSummary = z.strictObject({
   count: z.number().int().nonnegative(),

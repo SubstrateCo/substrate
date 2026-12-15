@@ -5,7 +5,7 @@ import { realtimeHealth, type RealtimeHealthStore } from "./health";
 
 const defaultStaleTime = 30_000;
 
-/** Context reads that record, task and messaging hints name; labels and search are left out. */
+/** Context reads that record, task and messaging hints name; labels and scoped pickers are left out. */
 const hintedContext: ReadonlySet<unknown> = new Set([
   "notifications",
   "related",
@@ -13,6 +13,7 @@ const hintedContext: ReadonlySet<unknown> = new Set([
   "discussion",
   "message-pages",
   "target",
+  "search-pages",
 ]);
 
 /**
@@ -20,7 +21,7 @@ const hintedContext: ReadonlySet<unknown> = new Set([
  * policy maps them. Families without a hint, or with doubtful coverage, are left out: agent work
  * and attention, which derive state on read; meetings, presence, link metadata, calendars (state
  * that follows the clock, and provider syncs), CRM timelines (interaction writes hint contacts, not
- * the deals and companies that list them), search and record labels; user, harness and desktop
+ * the deals and companies that list them), scoped search and record labels; user, harness and desktop
  * keys.
  */
 function hintCovered(queryKey: QueryKey, organizationId: string) {
@@ -54,7 +55,11 @@ function historyPages(queryKey: QueryKey) {
   const [, , family, part] = queryKey;
   if (family === "messaging") return part === "messages" || part === "links";
   return (
-    family === "context" && (part === "message-pages" || part === "discussion" || part === "target")
+    family === "context" &&
+    (part === "message-pages" ||
+      part === "discussion" ||
+      part === "target" ||
+      part === "search-pages")
   );
 }
 

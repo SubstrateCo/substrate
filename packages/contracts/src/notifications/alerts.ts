@@ -11,6 +11,8 @@ export const accessNotificationKinds = [
   "access_granted",
   "access_changed",
   "access_removed",
+  "access_requested",
+  "access_denied",
 ] as const;
 export type AccessNotificationKind = (typeof accessNotificationKinds)[number];
 export const notificationKinds = [

@@ -4,6 +4,7 @@ import {
   createScopedMemory,
   handoffInstruction,
   memoryChanges,
+  memoryQuery,
   ownerInputSources,
   reflectInput,
   MemoryBudget,
@@ -638,6 +639,7 @@ export async function runScenario(
       const review = reflection
         ? {
             through: reflection.through,
+            entries: reflection.entries,
             sources: reflection.sources,
             private: reflection.private,
             committed: false,
@@ -668,6 +670,7 @@ export async function runScenario(
             { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
             undefined,
             budget,
+            memoryQuery(loaded.items),
           );
       if (!keeper) {
         const scopedMemory = createScopedMemory({ organizationId, now, store }, agent.id, budget);
@@ -1179,7 +1182,6 @@ export async function runScenario(
           cron: "* * * * *",
           timezone: "UTC",
           enabled: true,
-          allowReport: true,
           destination: { conversationId: dm.id, threadId: null },
         });
         await db

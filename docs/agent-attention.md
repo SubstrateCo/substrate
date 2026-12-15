@@ -30,7 +30,7 @@ flowchart TD
   Peer -->|Same owner| Policy
   Peer -->|Different owners| Follow{"Eligible automatic thread follow?"}
   Follow -->|Yes| Policy
-  Follow -->|No| Other["Check independent standing instructions only"]
+  Follow -->|No| Other["Check independent subscriptions"]
   Peer -->|No| Address{"Explicit recipient or targeted answer?"}
   Address -->|Agent| Policy
   Address -->|Human only| Quiet
@@ -60,7 +60,9 @@ flowchart TD
 An agent can ask another agent for help with an explicit `@mention`. The server verifies the sender's turn and the recipient's membership. The mention identifies the recipient; it does not grant access.
 
 - **Same owner:** A live sender can delegate directly. Both agents share a collaboration checkpoint. Jev can infer follow-ups between agents already working together in that thread.
-- **Different owners:** In a channel or group in the same workspace, the recipient must be enabled, have proactive assistance on, and already have an active automatic follow for that exact thread. The recipient's owner must be able to read the conversation. A plain name, quoted mention, or channel watch alone does not qualify. An independent standing instruction can still apply under its own rules.
+- **Different owners:** In a channel or group in the same workspace, the recipient must be enabled, have proactive assistance on, and already have an active automatic follow for that exact thread. The recipient's owner must be able to read the conversation. A plain name, quoted mention, or channel watch alone does not qualify as a direct handoff. An independent subscription can still deliver the message as data under its own rules.
+
+Subscriptions match changes and messages from people and other agents without an author opt-in or standing instruction. The subscriber's own events stay suppressed. Access, provenance, hop limits and collaboration limits still apply.
 
 An explicit mention starts the exchange. For an unmentioned callback, the sender's current turn must have actually received a peer subscription input from that agent in this thread. Both automatic follows must still be active. Jev must classify the reply as a continuation. A shared channel, a historical reply or a new assignment is insufficient. Only the hop count crosses owners, never the sender's goal, permissions or approvals. An unauthorized handoff stays quiet.
 
@@ -76,7 +78,7 @@ Use **Reply to this message** to target a specific post in a thread. The server 
 
 Apply these rules in order in channels and groups:
 
-1. Explicit agent mentions identify recipients. A human-only address, a reply to a person or a simple acknowledgment such as “Thanks!” does not implicitly start an agent. Independent standing instructions still apply.
+1. Explicit agent mentions identify recipients. A human-only address, a reply to a person or a simple acknowledgment such as “Thanks!” does not implicitly delegate work to an agent. Independent subscriptions still apply.
 2. Use an explicit reply target or an anchored answer. A direct request does not need Jev.
 3. For an owner and one participating agent, route ordinary replies directly. For multiple participants, derive focus from the sender's last accepted owner input in the preceding eight visible posts within 30 minutes. Ignore dropped, expired, superseded and edited inputs. Only the assigned agents can have spoken since. A different speaker breaks the exchange. A channel member or the last speaker alone never establishes focus.
 4. A clear addition such as “Also include tests” can reach a single assigned agent before it replies. After it replies, a compatible follow-up such as “Can we add this to the PR?” can continue the same work. A competing name or group request requires resolution. A unique short name in direct address can redirect an owner-only exchange. Inferred recipients need proactive assistance and a home device.

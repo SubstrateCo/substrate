@@ -56,8 +56,9 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
       { queryKey: queryKeys.notificationGroupLists(organizationId) },
       { queryKey: queryKeys.notificationEvents(organizationId) },
       { queryKey: queryKeys.responsible(organizationId) },
-      ...searchTargets(organizationId),
     );
   }
+  if (record.aspects.includes("detail") || record.aspects.includes("count"))
+    targets.push(...searchTargets(organizationId));
   return targets;
 }

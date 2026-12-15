@@ -182,7 +182,7 @@ test("people outside a private destination stay authors there but cannot read it
     ).toEqual([{ actorEntityId: f.alice, conversationId: destination.id }]);
 });
 
-test("a thread moves only between unshared channels of the workspace that the mover can post in", async () => {
+test("a transfer needs access at both ends and refuses partner conversations", async () => {
   const { source, destination, root, reply } = await channels();
   const group = await chat("alice").createConversation({
     kind: "group",
@@ -198,9 +198,8 @@ test("a thread moves only between unshared channels of the workspace that the mo
     expect(error).toBeInstanceOf(ValidationError);
     expect(error.message).toContain(text);
   };
-  await refused(chat("alice").moveThread(reply.id, destination.id), "Only top-level messages");
-  await refused(chat("alice").moveThread(root.id, source.id), "already in that channel");
-  await refused(chat("alice").moveThread(root.id, group.id), "only from one channel to another");
+  await refused(chat("alice").moveThread(root.id, source.id), "already at the top level");
+  await refused(chat("alice").moveThread(root.id, group.id), "shared");
   await refused(chat("alice").moveThread(root.id, shared.id), "#partners is shared");
   const partnerThread = await chat("alice").sendMessage(shared.id, "Partner question");
   await refused(chat("alice").moveThread(partnerThread.id, destination.id), "#partners is shared");

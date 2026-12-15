@@ -46,6 +46,12 @@ export const queryKeys = {
   managedResources: workspaceKey("managed-resources"),
   tables: workspaceKey("tables"),
   interfaces: workspaceKey("interfaces"),
+  featureFlags: (organizationId: string, userId?: string) =>
+    [
+      ...queryKeys.organization(organizationId),
+      "feature-flags",
+      ...(userId ? [userId] : []),
+    ] as const,
   organizationApps: (organizationId: string, userId?: string) =>
     [...queryKeys.organization(organizationId), "apps", ...(userId ? [userId] : [])] as const,
   messageUnread: workspaceKey("messaging", "unread"),

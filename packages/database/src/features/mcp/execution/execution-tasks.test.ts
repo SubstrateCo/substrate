@@ -329,19 +329,12 @@ test("get_record returns the parent and counts only live subtasks", async () => 
   });
 });
 
-test("assignees exclude agents while list_tasks can still find existing agent assignments", async () => {
+test("the people picker stays human-only while tasks can be assigned directly to the owner's agents", async () => {
   const { actor, call, createTask, project } = await fixture();
   expect(
     (await call("list_assignees", { projectId: project.entityId, query: "resea" })).items,
   ).toEqual([]);
-  expect(
-    await rejection(createTask({ title: "Denied", assigneeActorId: actor.entityId })),
-  ).toBeInstanceOf(AccessDeniedError);
-  const mine = await createTask({ title: "Mine" });
-  await f.db
-    .update(entities)
-    .set({ responsibleActorEntityId: actor.entityId })
-    .where(eq(entities.entityId, mine.id));
+  const mine = await createTask({ title: "Mine", assigneeActorId: actor.entityId });
   await createTask({ title: "Unassigned" });
   expect(
     (await call("list_tasks", { projectId: project.entityId, assigneeActorId: "me" })).items.map(

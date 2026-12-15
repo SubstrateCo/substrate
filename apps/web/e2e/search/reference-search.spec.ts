@@ -1,7 +1,7 @@
 import { conversation, conversationButton, test, visit } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("the reference picker filters with Tab, searches full names, steps aside for prose, and does not reuse the previous conversation's audience", async ({
+test("reference narrowing preserves full-name insertion and never reuses the previous conversation's audience", async ({
   actors,
   client,
 }) => {
@@ -13,17 +13,21 @@ test("the reference picker filters with Tab, searches full names, steps aside fo
   const { page } = sender;
   await visit(sender, channel.id);
   const editor = page.getByRole("textbox", { name: /^Message / });
-  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  const picker = page.getByRole("region", { name: "Insert workspace reference" });
+  const filterPeople = async () => {
+    await picker.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.getByRole("option", { name: "Type", exact: true }).click();
+    await page.getByRole("option", { name: /People.*@user:/ }).click();
+  };
   const member = page.getByRole("option", { name: actors.member.name, exact: true });
 
-  await test.step("the reference picker filters with Tab, searches full names, and steps aside for prose", async () => {
+  await test.step("explicit narrowing keeps the draft and full-name insertion intact", async () => {
     await editor.pressSequentially("Ping @");
-    await expect(tab("All")).toHaveAttribute("aria-selected", "true");
     await editor.press("Tab");
-    await expect(tab("People")).toHaveAttribute("aria-selected", "true");
-    await editor.press("Shift+Tab");
-    await expect(tab("All")).toHaveAttribute("aria-selected", "true");
-    await expect(editor).toBeFocused();
+    await expect(picker.getByRole("button", { name: "Filter", exact: true })).toBeFocused();
+    await filterPeople();
+    await expect(editor).toHaveText("Ping @");
+    await editor.focus();
     await editor.pressSequentially(actors.member.name);
     await expect(member).toHaveAttribute("aria-selected", "true");
     await editor.press("Enter");
@@ -38,14 +42,14 @@ test("the reference picker filters with Tab, searches full names, steps aside fo
   await test.step("switching conversations does not reuse the previous reference audience", async () => {
     const memberQuery = actors.member.name.split(" ")[1];
     await editor.fill("@");
-    await page.getByRole("tab", { name: "People", exact: true }).click();
+    await filterPeople();
     await editor.fill(`@${memberQuery}`);
     await expect(member).toBeVisible();
     await conversationButton(page, second.name).click();
     await expect(editor).toBeEmpty();
     await expect(member).toHaveCount(0);
     await editor.fill("@");
-    await page.getByRole("tab", { name: "People", exact: true }).click();
+    await filterPeople();
     const searched = page.waitForResponse((response) => {
       if (new URL(response.url()).pathname !== "/api/v1/context/search") return false;
       const input = response.request().postDataJSON();

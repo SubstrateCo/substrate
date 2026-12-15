@@ -43,13 +43,19 @@ test("only day-old prefix files that no open session uses are deleted", async ()
 });
 
 test("agent and keeper folders are found under every organization", async () => {
-  for (const path of ["orgs/a/agent-1", "orgs/a/_memory/agent-1", "orgs/b/agent-2"])
+  for (const path of [
+    "orgs/a/agent-1",
+    "orgs/a/_memory/agent-1",
+    "orgs/b/agent-2",
+    "orgs/a/_agents/acme--helper",
+  ])
     await mkdir(join(root, path), { recursive: true });
   expect((await runLifecycle(agentFolders(root))).sort()).toEqual(
     [
       join(root, "orgs", "a", "agent-1"),
       join(root, "orgs", "a", "_memory", "agent-1"),
       join(root, "orgs", "b", "agent-2"),
+      join(root, "orgs", "a", "_agents", "acme--helper"),
     ].sort(),
   );
 });

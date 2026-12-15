@@ -1,4 +1,6 @@
 import "@/components/test-support";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
 import type { ReactNode } from "react";
 
 import { render, within } from "@testing-library/react";
@@ -47,7 +49,12 @@ await mock.module("@tanstack/react-router", () => ({
 const { CrmWorkspace } = await import("./crm-workspace");
 
 test("the deals pipeline classifies 100 deals once and keeps stage and card order", () => {
-  const view = render(<CrmWorkspace filters={{}} />);
+  const client = new QueryClient();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CrmWorkspace filters={{}} />
+    </QueryClientProvider>,
+  );
   try {
     for (let i = 0; i < 5; i++) {
       const list = view.getByRole("list", { name: `Stage ${i} deals` });
@@ -61,5 +68,6 @@ test("the deals pipeline classifies 100 deals once and keeps stage and card orde
     expect(reads).toBeLessThanOrEqual(deals.length);
   } finally {
     view.unmount();
+    client.clear();
   }
 });

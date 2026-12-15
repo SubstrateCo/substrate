@@ -47,6 +47,7 @@ export interface AdapterContext {
   /** Explicit history resynchronization for a resumed session. */
   replayFrom?: "start";
   model?: HarnessAgent["model"];
+  sessionTitle?: string;
   directory: string;
   /**
    * The session's own folder, with its instructions file and skills, when the session works in
@@ -68,7 +69,7 @@ export interface AdapterContext {
   emit(event: HarnessEventBody, scope?: EventScope): void;
 }
 
-/** Per-turn options. unattended turns use the no-ask profile: every native prompt is denied. */
+/** Per-turn options. Native prompts are routed through the host for each live turn. */
 export interface TurnOptions {
   mode: TurnKind;
 }

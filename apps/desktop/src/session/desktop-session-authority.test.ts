@@ -4,6 +4,39 @@ import { rejects } from "node:assert/strict";
 
 afterEach(() => jest.useRealTimers());
 
+test("workspace names are shared until invalidation and do not survive an account change", async () => {
+  let calls = 0;
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (url) => {
+      expect(new URL(url).pathname).toBe("/api/auth/organization/list");
+      calls++;
+      return Response.json([{ id: "org", name: calls === 1 ? "Acme" : "Renamed" }]);
+    },
+  });
+  const first = authority.organizationNames();
+  expect(authority.organizationNames()).toBe(first);
+  expect(await first).toEqual([{ id: "org", name: "Acme" }]);
+  authority.invalidateCatalog();
+  expect(await authority.organizationNames()).toEqual([{ id: "org", name: "Renamed" }]);
+  authority.invalidate();
+  await authority.organizationNames();
+  expect(calls).toBe(3);
+});
+
+test("a denied workspace-name read invalidates authority and can be retried", async () => {
+  let denied = true;
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async () =>
+      denied ? new Response(null, { status: 403 }) : Response.json([{ id: "org", name: "Acme" }]),
+  });
+  await rejects(authority.organizationNames(), HarnessAccessDenied);
+  expect(authority.generation).toBe(1);
+  denied = false;
+  expect(await authority.organizationNames()).toEqual([{ id: "org", name: "Acme" }]);
+});
+
 test("a session change releases pending reads even when the transport ignores abort", async () => {
   const blocked = Promise.withResolvers<Response>();
   const signals: AbortSignal[] = [];
@@ -15,14 +48,17 @@ test("a session change releases pending reads even when the transport ignores ab
     },
   });
   const results: string[] = [];
-  const reads = [authority.verify(), authority.catalog(), authority.appSettings("org")].map(
-    (read) => read.catch((error: Error) => results.push(error.message)),
-  );
+  const reads = [
+    authority.verify(),
+    authority.catalog(),
+    authority.appSettings("org"),
+    authority.organizationNames(),
+  ].map((read) => read.catch((error: Error) => results.push(error.message)));
   authority.invalidate();
   try {
     await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(results).toEqual(Array(3).fill("Session changed."));
-    expect(signals.filter((signal) => signal.aborted)).toHaveLength(3);
+    expect(results).toEqual(Array(4).fill("Session changed."));
+    expect(signals.filter((signal) => signal.aborted)).toHaveLength(4);
   } finally {
     blocked.resolve(new Response(null, { status: 403 }));
     await Promise.all(reads);

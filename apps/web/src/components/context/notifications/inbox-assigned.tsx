@@ -15,6 +15,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { IntentLink } from "@/components/layout/intent-link";
 import { dealAmount } from "@/components/records/record-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";
@@ -153,7 +154,11 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
   return (
     <li className="min-w-0">
       <Item size="xs" asChild className="flex-nowrap">
-        <Link {...link} data-inbox-row>
+        <IntentLink
+          {...link}
+          intent={{ organizationId, kind: "record", id: item.record.entityId }}
+          data-inbox-row
+        >
           <ItemMedia>
             {task ? (
               <TaskStatusIcon status={item.record.status} />
@@ -187,7 +192,7 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
               className="text-xs"
             />
           </span>
-        </Link>
+        </IntentLink>
       </Item>
     </li>
   );

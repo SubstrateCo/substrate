@@ -1,5 +1,34 @@
+import { success } from "@substrate/contracts/result";
+
 import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
+
+test("access decisions validate input, derive the reviewer from the session, and reject untrusted origins", async () => {
+  const deps = appFixture();
+  const decisions: unknown[] = [];
+  deps.services.attention.decideAccess = async (scope, input) => {
+    decisions.push({ userId: scope.userId, input });
+    return success({ status: "approved" as const });
+  };
+  const app = createClientApp(deps);
+  const input = {
+    organizationId: "org",
+    accessRequestId: crypto.randomUUID(),
+    decision: "approve",
+  };
+  const send = (data: Record<string, string>, origin = "http://localhost:3000") =>
+    app.request("/api/v1/attention/access-requests/decide", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify(data),
+    });
+  expect((await send({ ...input, decision: "grant" })).status).toBe(400);
+  expect((await send({ ...input, actorEntityId: crypto.randomUUID() })).status).toBe(400);
+  expect((await send(input, "https://untrusted.example")).status).toBe(403);
+  expect(decisions).toEqual([]);
+  expect(await (await send(input)).json()).toEqual({ success: true, data: { status: "approved" } });
+  expect(decisions).toEqual([{ userId: scopeFixture().userId, input }]);
+});
 
 test("attention uses the verified account without requiring an active workspace", async () => {
   const deps = appFixture();
@@ -38,7 +67,7 @@ test("attention uses the verified account without requiring an active workspace"
 test("focus lists the requested workspace and needs one", async () => {
   const deps = appFixture();
   const sessions: unknown[] = [];
-  const focus = { updates: [], work: [], routines: [], invitations: [] };
+  const focus = { updates: [], work: [], routines: [], invitations: [], accessRequests: [] };
   const scope = scopeFixture();
   deps.scopes = createTestScopes({
     repositories: {

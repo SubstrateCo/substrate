@@ -46,8 +46,6 @@ export const agentTurns = pgTable(
     collaborationLimit: integer("collaboration_limit").notNull().default(10),
     collaborationDeliveries: integer("collaboration_deliveries").notNull().default(0),
     collaborationRevision: integer("collaboration_revision").notNull().default(0),
-    // Only the run or batch that opened the allowance has a non-null value.
-    reportSent: boolean("report_sent"),
     goalStarts: integer("goal_starts").notNull().default(0),
     goalToolCalls: integer("goal_tool_calls").notNull().default(0),
     goalProposals: integer("goal_proposals").notNull().default(0),

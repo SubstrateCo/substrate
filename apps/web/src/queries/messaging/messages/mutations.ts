@@ -109,17 +109,17 @@ export function useMessageMutations(
   };
 }
 
-/** Moves a top-level message and its replies to another channel. */
+/** Moves a message and its replies to an internal conversation or thread. */
 export function useMoveThread(organizationId: string, conversationId: string, messageId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (destinationId: string) =>
-      moveThread({ data: { organizationId, messageId, conversationId: destinationId } }),
-    onSuccess: (_moved, destinationId) =>
+    mutationFn: (destination: { conversationId: string; threadId?: string }) =>
+      moveThread({ data: { organizationId, messageId, ...destination } }),
+    onSuccess: (_moved, destination) =>
       invalidateTargets(client, [
         // Both timelines change, and the destination may gain former members.
         ...domainTargets("messaging", organizationId, conversationId),
-        ...domainTargets("messaging", organizationId, destinationId),
+        ...domainTargets("messaging", organizationId, destination.conversationId),
         { queryKey: queryKeys.messageLocation(organizationId, messageId) },
       ]),
   });

@@ -79,7 +79,11 @@ export function createMessagingService({
     moveThread(this: void, scope: WorkspaceScope, input: z.output<typeof moveThreadInput>) {
       return serviceResult(async () =>
         publish(
-          await scope.repositories.messaging.moveThread(input.messageId, input.conversationId),
+          await scope.repositories.messaging.moveThread(
+            input.messageId,
+            input.conversationId,
+            input.threadId,
+          ),
         ),
       );
     },
