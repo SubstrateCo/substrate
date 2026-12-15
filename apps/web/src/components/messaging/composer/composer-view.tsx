@@ -259,7 +259,10 @@ export function Composer({
                       if (event.isComposing || composing.current) return;
                       const modified = event.altKey || event.ctrlKey || event.metaKey;
                       if (pickerOpen && !modified) {
-                        if (event.key === "Tab") {
+                        if (
+                          event.key === "Tab" &&
+                          (activeReference.trigger === "#" || !event.shiftKey)
+                        ) {
                           event.preventDefault();
                           picker.current?.cycle(event.shiftKey ? -1 : 1);
                           return;

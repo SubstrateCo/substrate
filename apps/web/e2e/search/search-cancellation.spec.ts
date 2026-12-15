@@ -74,10 +74,7 @@ test("workspace search and reference search abort obsolete work, and workspace s
     await page.keyboard.press("Escape");
     const editor = page.getByRole("textbox", { name: /^Message / });
     await editor.fill("@user:");
-    await expect(page.getByRole("tab", { name: "People", exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    await expect(page.getByRole("button", { name: "Type: People", exact: true })).toBeVisible();
     await page.clock.runFor(250);
     const held = await holdSearch(page, "Obsolete");
     await editor.fill("@user:Obsolete");
