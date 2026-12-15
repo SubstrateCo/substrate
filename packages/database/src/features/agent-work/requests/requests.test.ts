@@ -4,6 +4,7 @@ import { RepositoryContext, type PermissionLevel } from "../../../core/repositor
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import {
   agentRequests,
+  agentRoutines,
   agentSessions,
   agentTurns,
   agentTurnSourceMessages,
@@ -11,13 +12,14 @@ import {
   messagingConversations,
   messagingMessages,
   tasks,
+  userAgents,
 } from "../../../schema";
 import {
   agentWorkFixture,
   deviceAgentWork,
   ownerAgentWork,
 } from "../../../testing/agent-work/agent-work";
-import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
+import { dmTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
@@ -26,6 +28,61 @@ import { expect, spyOn, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+
+for (const change of ["pause", "expire", "revise", "delete", "stop", "disable"] as const) {
+  test(`routine approval uses work controls, not schedule state: ${change}`, async () => {
+    const x = await agentWorkFixture(f);
+    const project = await f.forActor(f.alice).projects.create({ name: "Work" });
+    const task = await f.forActor(f.alice).tasks.create({
+      projectEntityId: project.entityId,
+      title: "Draft",
+    });
+    const spec = routineTurn({ conversationId: x.dm.id, threadId: null });
+    const proposal = await x.propose(
+      "update_task",
+      { requestId: crypto.randomUUID(), taskId: task.entityId, changes: { status: "completed" } },
+      spec,
+    );
+    const changes = {
+      pause: { enabled: false },
+      expire: { expiresAt: new Date(0) },
+      revise: { revision: 2, approvedRevision: 2 },
+    };
+    if (change === "stop") {
+      const context = await x.turn(spec);
+      await f.db
+        .update(agentTurns)
+        .set({ interruption: "stop" })
+        .where(eq(agentTurns.id, context.turnId));
+    } else if (change === "disable")
+      await f.db
+        .update(userAgents)
+        .set({ enabled: false })
+        .where(eq(userAgents.id, x.agent.agentId));
+    else if (change === "delete")
+      await f.db.delete(agentRoutines).where(eq(agentRoutines.userAgentId, x.agent.agentId));
+    else
+      await f.db
+        .update(agentRoutines)
+        .set(changes[change])
+        .where(eq(agentRoutines.userAgentId, x.agent.agentId));
+    const work = await ownerAgentWork(f.db, x.owner);
+    if (change === "stop" || change === "disable") {
+      expect((await work.approveProposal(proposal)).result.status).toBe("failed");
+      expect(
+        (await f.db.select().from(tasks).where(eq(tasks.entityId, task.entityId)))[0]!.status,
+      ).toBe("not_started");
+      expect(await wakesFor(proposal)).toEqual([]);
+      return;
+    }
+    expect((await work.approveProposal(proposal)).result.status).toBe("executed");
+    expect(
+      (await f.db.select().from(tasks).where(eq(tasks.entityId, task.entityId)))[0]!.status,
+    ).toBe("completed");
+    expect(await wakesFor(proposal)).toHaveLength(1);
+    expect(await rejection(work.approveProposal(proposal))).toBeInstanceOf(ConflictError);
+  });
+}
 
 test("equivalent proposals reuse a pending decision and respect a decline until the target changes", async () => {
   const { dm, owner, propose } = await agentWorkFixture(f);

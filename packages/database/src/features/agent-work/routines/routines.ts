@@ -1,6 +1,5 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
-  sessionKeys,
   type AgentRoutineView,
   type RoutineChanges,
   type RoutineApprovalState,
@@ -14,11 +13,8 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
-import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { requirePlace } from "../place";
-import { itemsInSession } from "../queue/items";
 import type { AgentOwner } from "../queue/sessions";
-import { agentSessions } from "../queue/sessions.schema";
 import { limitedNextFire } from "./limits";
 import { agentRoutines } from "./routines.schema";
 import { nextOccurrence, validCron } from "./schedule";
@@ -269,35 +265,11 @@ export async function updateRoutine(
     )
     .returning();
   if (!row) throw new ConflictError("The routine changed. Try again.");
-  if (revised)
-    await invalidateUnstarted(
-      db,
-      itemsInSession(db, { userAgentId: row.userAgentId, key: sessionKeys.routine(row.id) }),
-      "routine_changed",
-    );
-  await db
-    .update(agentSessions)
-    .set({
-      destinationConversationId: row.destinationConversationId,
-      destinationThreadId: row.destinationThreadId,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(agentSessions.userAgentId, row.userAgentId),
-        eq(agentSessions.key, sessionKeys.routine(row.id)),
-      ),
-    );
   changed(db, row);
   return row;
 }
 
 export async function deleteRoutine(db: DatabaseExecutor, routine: RoutineRow) {
-  await invalidateUnstarted(
-    db,
-    itemsInSession(db, { userAgentId: routine.userAgentId, key: sessionKeys.routine(routine.id) }),
-    "routine_deleted",
-  );
   await db.delete(agentRoutines).where(eq(agentRoutines.id, routine.id));
   changed(db, routine);
 }

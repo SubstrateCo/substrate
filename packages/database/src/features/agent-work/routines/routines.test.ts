@@ -98,7 +98,7 @@ for (const edited of [false, true]) {
     expect(posts.map((row) => row.conversationId)).toEqual([x.dm.id, x.dm.id]);
     expect(posts.map((row) => row.threadId)).toEqual([null, posts[0]!.id]);
     await x.repository.updateRoutine(result.id, { prompt: "Check only the queue." });
-    expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(AccessDeniedError);
+    expect((await send(crypto.randomUUID())).result).toHaveProperty("output");
   });
 }
 
@@ -148,7 +148,10 @@ for (const sent of [true, false])
     if (sent) await send(original);
     const next = (await x.row(result.id)).nextFireAt!;
     const at = new Date(+next + 120_000);
-    const session = await x.session({ kind: "routine", key: sessionKeys.routine(result.id) });
+    const session = await x.session({
+      kind: "routine",
+      key: sessionKeys.routine(result.id, result.revision),
+    });
     await x.run((tx) =>
       setWake(
         tx,
@@ -235,7 +238,7 @@ test("a routine checks its schedule and destination, and is its owner's only", a
   expect(await rejection(bob.deleteRoutine(created.id))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("a new destination invalidates the old run, and deletion drops the next queued run", async () => {
+test("routine edits and deletion preserve queued prompts and their destinations", async () => {
   const x = await routines();
   const { result: routine } = await x.repository.createRoutine(x.agent.agentId, daily);
   await x.run((tx) => fireDueRoutines(tx, new Date(Date.parse(routine.nextFireAt!) + 1000)));
@@ -243,20 +246,23 @@ test("a new destination invalidates the old run, and deletion drops the next que
   const { result: updated } = await x.repository.updateRoutine(routine.id, {
     destination: { conversationId: channel.id, threadId: null },
   });
-  const [session] = await f.db
+  const sessions = await f.db
     .select()
     .from(agentSessions)
-    .where(eq(agentSessions.key, sessionKeys.routine(routine.id)));
-  expect(session).toMatchObject({
-    destinationConversationId: channel.id,
-    destinationThreadId: null,
+    .where(eq(agentSessions.userAgentId, x.agent.agentId));
+  const original = (await x.items())[0]!;
+  expect(sessions.find((session) => session.id === original.sessionId)).toMatchObject({
+    destinationConversationId: x.dm.id,
   });
-  expect((await x.items()).map((item) => item.reason)).toEqual(["routine_changed"]);
   await x.run((tx) => fireDueRoutines(tx, new Date(Date.parse(updated.nextFireAt!) + 1000)));
   await x.repository.deleteRoutine(routine.id);
-  expect((await x.items()).map((item) => [item.source, item.status, item.reason])).toEqual([
-    ["routine", "dropped", "routine_changed"],
-    ["routine", "dropped", "routine_deleted"],
+  const claims = await x.claim({}, new Date(Date.parse(updated.nextFireAt!) + 1000));
+  expect(claims.map((claim) => claim.session.destination?.conversationId)).toEqual(
+    expect.arrayContaining([x.dm.id, channel.id]),
+  );
+  expect(claims.flatMap((claim) => claim.items.map((item) => item.status))).toEqual([
+    "submitted",
+    "submitted",
   ]);
   expect(await x.repository.listRoutines(x.agent.agentId)).toEqual([]);
 });
@@ -292,19 +298,17 @@ test("an expired routine never catches up, including at its exact cutoff", async
   expect(await x.run((tx) => fireDueRoutines(tx, new Date("2026-12-03T10:00:00Z")))).toBe(0);
 });
 
-test("pausing a routine holds its due occurrence until the owner resumes it", async () => {
+test("pausing a routine stops future prompts, not one already queued", async () => {
   const x = await routines();
   const { result } = await x.repository.createRoutine(x.agent.agentId, daily);
   const due = new Date(Date.parse(result.nextFireAt!) + 1000);
   await x.run((tx) => fireDueRoutines(tx, due));
   await x.repository.updateRoutine(result.id, { enabled: false });
-  expect(await x.claim({}, due)).toEqual([]);
-  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
-  await x.repository.updateRoutine(result.id, { enabled: true });
   expect(await x.claim({}, due)).toHaveLength(1);
+  expect(await x.run((tx) => fireDueRoutines(tx, new Date(+due + 86_400_000)))).toBe(0);
 });
 
-test("a pause committed between start eligibility and reservation preserves the due run", async () => {
+test("pausing the schedule during start does not revoke the admitted prompt", async () => {
   const x = await routines();
   const { result } = await x.repository.createRoutine(x.agent.agentId, daily);
   const due = new Date(result.nextFireAt!);
@@ -331,12 +335,9 @@ test("a pause committed between start eligibility and reservation preserves the 
     await Promise.race([reserving.promise, pending]);
   });
   await pending;
-  expect((await x.itemRow(claim!.items[0]!.id)).status).toBe("pending");
-  expect((await x.row(result.id)).runsStarted).toBe(0);
-  await x.repository.updateRoutine(result.id, { enabled: true });
-  expect((await x.claim({}, due)).flatMap((turn) => turn.items.map((item) => item.id))).toEqual([
-    claim!.items[0]!.id,
-  ]);
+  expect((await x.itemRow(claim!.items[0]!.id)).status).toBe("submitted");
+  expect((await x.row(result.id)).runsStarted).toBe(1);
+  expect((await x.turnRow(claim!.turn.id)).status).toBe("running");
 });
 
 test("a pause based on a pre-start read cannot reschedule an exhausted routine", async () => {
@@ -357,7 +358,7 @@ test("a pause based on a pre-start read cannot reschedule an exhausted routine",
   });
 });
 
-test("a queued routine cannot start at its deadline", async () => {
+test("routine expiry stops new prompts but preserves one already queued", async () => {
   const x = await routines();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 120_000).toISOString();
@@ -377,9 +378,10 @@ test("a queued routine cannot start at its deadline", async () => {
   );
   await x.run((tx) => fireDueRoutines(tx, new Date(now.getTime() + 60_000)));
   expect((await x.items()).filter((item) => item.source === "routine")).toHaveLength(1);
-  expect(await x.claim({}, new Date(expiresAt))).toEqual([]);
+  expect(await x.run((tx) => fireDueRoutines(tx, new Date(expiresAt)))).toBe(0);
+  expect(await x.claim({}, new Date(expiresAt))).toHaveLength(1);
   expect((await x.items()).map((item) => [item.status, item.reason])).toEqual([
-    ["dropped", "routine_ended"],
+    ["submitted", null],
   ]);
 });
 
@@ -451,7 +453,7 @@ test("routine limits reject past deadlines and invalid run counts", async () => 
   }
 });
 
-test("a routine claimed before its deadline cannot start after it", async () => {
+test("an admitted routine prompt can start after its schedule expires", async () => {
   const x = await routines();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 120_000);
@@ -476,12 +478,12 @@ test("a routine claimed before its deadline cannot start after it", async () => 
     await x.run((tx) =>
       startTurn(tx, x.identity, claimed!.turn.id, { attempt: 1, droppedItemIds: [] }, expiresAt),
     ),
-  ).toEqual({ status: "cancelled" });
-  expect((await x.row(routine.id)).runsStarted).toBe(0);
-  expect((await x.items()).map((item) => item.reason)).toEqual(["routine_ended"]);
+  ).toEqual({ status: "running" });
+  expect((await x.row(routine.id)).runsStarted).toBe(1);
+  expect((await x.items()).map((item) => item.reason)).toEqual([null]);
 });
 
-test("a newer tick supersedes an unstarted claim without spending a run or device allowance", async () => {
+test("run limits include admitted prompts before they start, without revoking a claim", async () => {
   const x = await routines();
   const { result } = await x.repository.createRoutine(x.agent.agentId, {
     ...daily,
@@ -492,16 +494,12 @@ test("a newer tick supersedes an unstarted claim without spending a run or devic
   const second = new Date(+first + 60_000);
   await x.run((tx) => fireDueRoutines(tx, first));
   const [old] = await x.claim({}, first);
-  await x.run((tx) => fireDueRoutines(tx, second));
+  expect(await x.run((tx) => fireDueRoutines(tx, second))).toBe(0);
   const start = (id: string) =>
     x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }, second));
-  expect((await start(old!.turn.id)).status).toBe("cancelled");
-  expect((await x.row(result.id)).runsStarted).toBe(0);
-  const [current] = await x.claim({}, second);
-  expect(current!.items.map((item) => item.sourceRef)).toMatchObject([
-    { source: "routine", scheduledAt: second.toISOString() },
-  ]);
-  expect((await start(current!.turn.id)).status).toBe("running");
+  expect((await start(old!.turn.id)).status).toBe("running");
+  expect((await x.row(result.id)).runsStarted).toBe(1);
+  expect(await x.claim({}, second)).toEqual([]);
   const [device] = await f.db
     .select()
     .from(desktopDevices)
@@ -509,7 +507,7 @@ test("a newer tick supersedes an unstarted claim without spending a run or devic
   expect(device!.automaticFullAt).toEqual(new Date(+second + refillMs));
 });
 
-test("resume drops an older claim returned to the queue after a newer tick arrived", async () => {
+test("device resume preserves admitted prompts in inbox order", async () => {
   const x = await routines();
   const { result } = await x.repository.createRoutine(x.agent.agentId, {
     ...daily,
@@ -533,9 +531,10 @@ test("resume drops an older claim returned to the queue after a newer tick arriv
   await pause(false);
   const [current] = await x.claim({}, second);
   expect(current!.items.map((item) => item.sourceRef)).toMatchObject([
-    { source: "routine", scheduledAt: second.toISOString() },
+    { source: "routine", scheduledAt: first.toISOString() },
   ]);
-  expect((await x.itemRow(old!.items[0]!.id)).status).toBe("superseded");
+  expect((await x.itemRow(old!.items[0]!.id)).status).toBe("submitted");
+  expect((await x.items()).filter((item) => item.status === "pending")).toHaveLength(1);
 });
 
 test("concurrent start requests count the routine run once", async () => {

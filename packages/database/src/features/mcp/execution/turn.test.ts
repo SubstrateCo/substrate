@@ -80,7 +80,7 @@ test("a stopping turn or an expired lease cannot publish even with the current a
   ).toEqual([]);
 });
 
-test("disabling the originating routine blocks further calls on a running peer turn", async () => {
+test("disabling the originating routine does not block a running peer turn", async () => {
   const x = await mcpFixture(f);
   const origin = await ownedAgent(f, "alice", "Scheduler");
   const channel = await x.alice.createConversation({ kind: "channel", name: "reports" });
@@ -99,8 +99,40 @@ test("disabling the originating routine blocks further calls on a running peer t
     .update(agentRoutines)
     .set({ enabled: false })
     .where(eq(agentRoutines.userAgentId, origin.agentId));
-  expect(await rejection(reply())).toBeInstanceOf(AccessDeniedError);
+  expect((await reply()).conversationId).toBe(x.dm.id);
 });
+
+for (const change of ["pause", "expire", "revise", "delete"] as const) {
+  test(`running routine tools do not depend on the schedule: ${change}`, async () => {
+    const x = await mcpFixture(f);
+    const spec = routineTurn({ conversationId: x.dm.id, threadId: null });
+    const context = await x.turn(spec);
+    const changes = {
+      pause: { enabled: false },
+      expire: { expiresAt: new Date(0) },
+      revise: { revision: 2, approvedRevision: 2 },
+    };
+    if (change === "delete")
+      await f.db.delete(agentRoutines).where(eq(agentRoutines.userAgentId, x.agent.agentId));
+    else
+      await f.db
+        .update(agentRoutines)
+        .set(changes[change])
+        .where(eq(agentRoutines.userAgentId, x.agent.agentId));
+    expect((await x.call("list_projects", {}, spec)).items).toEqual([]);
+    expect(
+      (await x.call("reply", { requestId: crypto.randomUUID(), body: "Still working" }, spec))
+        .conversationId,
+    ).toBe(x.dm.id);
+    await f.db
+      .update(agentTurns)
+      .set({ interruption: "stop" })
+      .where(eq(agentTurns.id, context.turnId));
+    expect(
+      await rejection(x.call("reply", { requestId: crypto.randomUUID(), body: "Stopped" }, spec)),
+    ).toBeInstanceOf(AccessDeniedError);
+  });
+}
 
 test("every call, read or write, needs a live server turn of the agent", async () => {
   const x = await mcpFixture(f);

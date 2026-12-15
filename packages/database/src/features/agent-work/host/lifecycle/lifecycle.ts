@@ -25,7 +25,7 @@ import { hintQueuedSources } from "../../presence/queued-presence";
 import { setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { reserveRoutineRun } from "../../routines/limits";
+import { recordRoutineStart } from "../../routines/limits";
 import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
@@ -54,13 +54,6 @@ class UnreservedCollaboration extends Schema.TaggedError<
   UnreservedCollaboration,
   { readonly brand: unique symbol }
 >()("UnreservedCollaboration", {}) {}
-class UnreservedTick extends Schema.TaggedError<
-  UnreservedTick,
-  { readonly brand: unique symbol }
->()("UnreservedTick", {
-  itemId: Schema.String,
-  reason: Schema.Literals(["defer", "expired"]),
-}) {}
 
 // Roll back the device reservation and turn transition together on either conflict.
 // Handle only these two outcomes; a database failure must abort the outer transaction.
@@ -70,7 +63,7 @@ function reserveStart(
   turn: TurnRow,
   now: Date,
   run: (tx: DatabaseExecutor) => Promise<TurnRow["status"] | null>,
-  tick?: Pick<typeof agentWorkItems.$inferSelect, "id" | "sourceRef">,
+  tick?: Pick<typeof agentWorkItems.$inferSelect, "sourceRef">,
   automatic = true,
 ) {
   return Effect.tryPromise({
@@ -82,24 +75,13 @@ function reserveStart(
         if (!status) throw new ConcurrentStart();
         if (!(await chargeCollaborationStart(tx, turn))) throw new UnreservedCollaboration();
         const ref = tick?.sourceRef;
-        if (tick && ref?.source === "routine") {
-          const reserved = await reserveRoutineRun(
-            tx,
-            ref.routineId,
-            turn.userAgentId,
-            ref.revision,
-            ref.scheduledAt,
-            now,
-          );
-          if (reserved !== "reserved")
-            throw new UnreservedTick({ itemId: tick.id, reason: reserved });
+        if (ref?.source === "routine") {
+          await recordRoutineStart(tx, ref.routineId, turn.userAgentId, now);
         }
         return { kind: "started", status } as const;
       }),
     catch: (cause) =>
-      cause instanceof ConcurrentStart ||
-      cause instanceof UnreservedTick ||
-      cause instanceof UnreservedCollaboration
+      cause instanceof ConcurrentStart || cause instanceof UnreservedCollaboration
         ? cause
         : new WorkFailure({ cause }),
   }).pipe(
@@ -107,7 +89,6 @@ function reserveStart(
     Effect.catchTags({
       ConcurrentStart: () => Effect.succeed({ kind: "lost" } as const),
       UnreservedCollaboration: () => Effect.succeed({ kind: "defer" } as const),
-      UnreservedTick: ({ itemId, reason }) => Effect.succeed({ kind: reason, itemId } as const),
     }),
   );
 }
@@ -310,17 +291,6 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
         case "started":
           status = reservation.status;
           scheduledRun = !!tick;
-          break;
-        case "expired":
-          status = yield* step(() =>
-            fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease }),
-          );
-          if (status) {
-            yield* setItemStatusEffect(db, [reservation.itemId], "drop", {
-              reason: "routine_ended",
-            });
-            yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
-          }
           break;
       }
     } else status = yield* step(() => run(db));

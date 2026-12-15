@@ -35,12 +35,14 @@ const routineInput = {
   timezone: routineFields.timezone.describe(
     "An IANA time zone, such as Europe/Berlin. Use the turn's timezone unless your owner names another.",
   ),
-  enabled: routineFields.enabled.describe("False pauses the routine without deleting it."),
+  enabled: routineFields.enabled.describe(
+    "False pauses future prompt delivery without cancelling queued or running work.",
+  ),
   expiresAt: routineFields.expiresAt.describe(
-    "Exclusive deadline as an ISO timestamp with offset, or null for no deadline. No new run starts at or after this instant. For a duration, such as \"for the next two days\", add the duration to the turn's time exactly, and leave maxRuns out. Through a date or month means midnight of the following day or month in the routine's timezone.",
+    "Exclusive deadline as an ISO timestamp with offset, or null for no deadline. No new prompt is queued at or after this instant; admitted work can finish. For a duration, such as \"for the next two days\", add the duration to the turn's time exactly, and leave maxRuns out. Through a date or month means midnight of the following day or month in the routine's timezone.",
   ),
   maxRuns: routineFields.maxRuns.describe(
-    "Maximum total runs started, or null for unlimited. Set it only when your owner names a number of runs, not for a duration. Failed runs count; retries of the same turn do not. Pausing and edits never reset the count. With expiresAt, the first limit reached ends the routine.",
+    "Maximum total runs started, or null for unlimited. Queued prompts reserve the remaining runs. Set it only when your owner names a number of runs, not for a duration. Failed runs count; retries of the same turn do not. Pausing and edits never reset the count. Limits stop future prompt delivery, not admitted work.",
   ),
   destination: place,
 };
@@ -272,7 +274,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update routine",
     description:
-      "Apply authorized changes from the next run without reapproval. Set expiresAt or maxRuns to null to remove that limit; omitted limits stay unchanged. Run counts never reset. Use enabled to pause or resume. Resume an owner pause only on a new owner request; you may resume your own pauses.",
+      "Apply authorized changes to future prompt deliveries without reapproval. Queued and running work keeps its original prompt and destination. Set expiresAt or maxRuns to null to remove that limit; omitted limits stay unchanged. Run counts never reset. Use enabled to pause or resume. Resume an owner pause only on a new owner request; you may resume your own pauses.",
     readOnly: false,
     destructive: true,
     input: z
@@ -291,7 +293,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Delete routine",
     description:
-      "Delete one of your routines. Its future runs stop and a queued run is dropped. Work it already did stays.",
+      "Delete one of your routines to stop future prompt deliveries. Queued and running work continues under its normal work controls.",
     readOnly: false,
     destructive: true,
     input: z.object({ routineId: id }).strict(),

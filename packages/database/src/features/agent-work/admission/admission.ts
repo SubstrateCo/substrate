@@ -563,7 +563,7 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
           scheduledAt,
         },
         session: {
-          key: sessionKeys.routine(routine.id),
+          key: sessionKeys.routine(routine.id, routine.revision),
           kind: "routine",
           destination: routine.destination,
         },
@@ -710,13 +710,11 @@ const inputsFor = Effect.fn("inputsFor")(function* (
   }
 });
 
-const supersedeOlderTicks = Effect.fn("supersedeOlderTicks")(function* (
+const supersedeWeeklyReviews = Effect.fn("supersedeWeeklyReviews")(function* (
   db: DatabaseExecutor,
   item: ItemRow,
 ) {
-  const weekly =
-    item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "weekly";
-  if (item.source !== "routine" && !weekly) return;
+  if (item.sourceRef.source !== "subscription_review" || item.sourceRef.reason !== "weekly") return;
   const older = yield* step(() =>
     db
       .select({ id: agentWorkItems.id })
@@ -725,7 +723,7 @@ const supersedeOlderTicks = Effect.fn("supersedeOlderTicks")(function* (
         and(
           eq(agentWorkItems.sessionId, item.sessionId),
           eq(agentWorkItems.source, item.source),
-          weekly ? sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'` : undefined,
+          sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
           eq(agentWorkItems.status, "pending"),
           ne(agentWorkItems.id, item.id),
         ),
@@ -854,7 +852,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
           trigger.message.threadId ?? trigger.message.id,
           now,
         );
-      yield* supersedeOlderTicks(db, item);
+      yield* supersedeWeeklyReviews(db, item);
       items.push(item);
     }
   return {
