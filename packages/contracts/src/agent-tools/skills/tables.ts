@@ -4,20 +4,18 @@ export const tablesGuide: AppGuide = {
   app: "tables",
   title: "Tables",
   purpose:
-    'Tables that your owner defines: trackers and spreadsheets with typed columns, saved views and human assignments. "Make a table", "start a tracker" and "a spreadsheet of" are about tables. One thing to do or remember is not: a to-do list is not a table.',
+    "Persistent trackers and spreadsheets with typed columns, views and assignments. Not a single to-do.",
   rules: [
-    'Create a table only when your owner asks for a table, tracker or spreadsheet to be made, or gives you many rows of structured data to keep. "Give me a list" or "show it as a table" asks for the format of your reply: answer there and create nothing.',
-    "A row's title is its primary column cell and may be blank. Never identify a row for mutation by its title alone; use its ID.",
-    "Read column definitions before writing cells. A percentage is a fraction (0.25 means 25%). Currency is a number format with an explicit currency code.",
-    "Patch only the cells the owner asked to change. An omitted cell stays unchanged; clear explicitly removes it. Assignments neither share records nor notify actors.",
-    "Stale row or schema versions reject the whole batch. Read current values, compare the owner's intent, and do not blindly retry an overwrite.",
-    "A record column holds references to other workspace records. Write IDs of records you can open, found with search; a reference neither shares the record nor notifies anyone.",
-    "Only humans can be assigned. If several people match the requested name, do not guess an assignee. Use an unambiguous identity from context or ask the owner which one they mean.",
+    "Create only on request or for many rows to keep. 'Show as a table' means reply only.",
+    "Existing tables: read columns first. Use row IDs. Store 25% as 0.25; currency needs a code.",
+    "Populate a new table with its returned ID, submitted column IDs and expectedSchemaVersion 1.",
+    "Patch only requested cells. For >100 changes, keep remaining row IDs and submit batches sequentially. Reread on conflict.",
+    "Reference readable record IDs. Assign humans only; clarify ambiguous names. Neither shares nor notifies.",
   ],
   inputs: [
-    "list_tables takes { query? }; returns tables with entityId and schemaVersion, and their columns when at most 5 match.",
-    "get_record takes { recordId }; for a table, detail returns table columns, formats, primaryColumnId, schemaVersion, views and available actors.",
-    "query_table_rows takes { tableId, filters?, sort?, columnIds?, cursor?, limit? }; returns rows with entityId and version. Filters are ANDed; one per field. Actor and multi-select filters use any_of/none_of.",
+    "list_tables { query? } → entityId, schemaVersion, columns if ≤5 matches",
+    "get_record { recordId } → detail with schema, views, actors",
+    "query_table_rows { tableId, filters?, sort?, columnIds?, cursor?, limit? } → entityId, version",
     "mutate_table_rows takes { requestId, tableId, expectedSchemaVersion, mutations: [{ action: 'create', values: { [columnId]: value } } | { action: 'update', rowId, expectedVersion, set?, clear? }] }. Actor and record values are arrays of IDs.",
   ],
   skill: {
@@ -35,9 +33,9 @@ Each row's title is its primary column cell (primaryColumnId: a text, number, ur
 
 Queries filter, sort and paginate on the server. Filters are ANDed, one per column. Use eq/neq for scalar values, gt/gte/lt/lte for numbers and dates, contains for text, any_of/none_of for option lists, actors and records, and is_empty/is_not_empty for unset cells. Record columns do not sort. Numeric zero and boolean false are not empty. Actor and single-select columns sort by visible names. Follow nextCursor without changing the query. Cursors do not provide a snapshot while other writers change rows.
 
-Writes follow the substrate-records skill for requestId and approval. Read schemaVersion and row version from results. Send only changed cells in set; remove cells with clear. A stale version fails the entire batch. Read the current row and compare before trying another edit. Do not discard someone else's edits.
+Prepare data before schema changes. Keep column and option UUIDs. Use mutate_table_rows directly: new schema version 1, update_table increments by one. Keep row versions for updates. Send only changed cells in set; remove with clear. A stale version rejects the batch. Reread and reconcile before retrying.
 
-update_table patches metadata. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Add a new typed column instead of a destructive conversion. Row deletion uses delete_table_rows and waits for server-managed owner approval. share_record with the table ID changes direct human grants on the table and all rows; agents use their owner's access. Sharing runs at once, only in an interactive turn, when your owner asks for it. To delete a whole table, use delete_records with recordType table and its ID: the table goes with all its rows for good, it needs owner access, and it waits for your owner's approval. Do not empty a table row by row to delete it.
+update_table patches metadata. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Add a new typed column instead of a destructive conversion. Use delete_table_rows for rows. To delete the entire table and its rows permanently, use delete_records with recordType table and its ID. Sharing a table with share_record includes all rows and uses the owner's requested access. Deletion requires owner approval.
 
 Use list_activity with the table ID to inspect who changed values; each change names its row in relatedEntityId and the cell values it changed, before and after. get_record on a row returns linked messages and contextual records in detail.linked; use list_related to page through all context, and sourceMessageId when creating a row from a message. Assignment does not grant access, send a notification, or start an agent turn.`,
   },

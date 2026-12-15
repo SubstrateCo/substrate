@@ -19,7 +19,7 @@ const removedRoutes = [
   ["GET", "/context/notifications/page"],
 ] as const;
 
-describe.each(["/api/v1", "/api/mobile"])("%s removed endpoints", (prefix) => {
+describe.each(["/api/v1"])("%s removed endpoints", (prefix) => {
   test.each(removedRoutes)("%s %s is no longer exposed", async (method, path) => {
     const init: RequestInit = {
       method,

@@ -7,7 +7,6 @@ import { useRouter } from "@tanstack/react-router";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { PendingButton } from "../../feedback/actions/pending-button";
 import { TaskLabelPicker } from "../labels/task-label-picker";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
@@ -15,11 +14,13 @@ import { TaskDiscussionPicker } from "./task-discussion-picker";
 import { changedTaskFields } from "./task-patch";
 import { AttachFilesButton, AttachmentDraftList } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { DateField } from "@/components/forms/date-field";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
+import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { ActorSelect } from "@/components/people/actor-select";
 import { Button } from "@/components/ui/button";
@@ -264,6 +265,7 @@ export function TaskEditForm({
   onDone: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const sheet = usePageSheet();
   const { organizationId, save, mutate } = useTaskSave(onDone);
   const pending = save.isPending;
   const error = save.error;
@@ -293,7 +295,7 @@ export function TaskEditForm({
       });
     },
     onDirtyChange,
-    onEscape: onDone,
+    onEscape: sheet ? undefined : onDone,
   });
   return (
     <form

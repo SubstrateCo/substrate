@@ -29,7 +29,7 @@ const sent = (
 ): MessageTrigger => ({ type: "message", organizationId: "o1", author, message, conversationKind });
 
 const thread = sessionKeys.thread("m1");
-const dm = sessionKeys.dm("c1");
+const dm = sessionKeys.dm("m1");
 
 const admitted = (
   key: string,
@@ -44,10 +44,11 @@ const admitted = (
     threadId: "m1",
     reason,
   },
-  session:
-    key === dm
-      ? { key, kind: "dm", origin: { conversationId: "c1", threadId: null } }
-      : { key, kind: "thread", origin: { conversationId: "c1", threadId: "m1" } },
+  session: {
+    key,
+    kind: key === dm ? "dm" : "thread",
+    origin: { conversationId: "c1", threadId: "m1" },
+  },
   dedupeKey: wakeDedupeKeys.message("m2"),
   body: null,
 });
@@ -80,7 +81,7 @@ const messageCases: [string, MessageTrigger, Partial<MessageFacts>, AdmissionDec
   ["a mention wins over a DM", sent(owner, "dm"), { mentioned: true }, admitted(dm)],
   ["an owner's DM admits work", sent(owner, "dm"), {}, admitted(dm, "direct_message")],
   [
-    "an owner's agent DM uses one DM session, including replies",
+    "an owner's agent DM reply uses the root's private session",
     sent(owner, "agent_dm"),
     {},
     admitted(dm, "direct_message"),

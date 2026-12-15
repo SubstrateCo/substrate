@@ -1,7 +1,6 @@
 import type { TurnEventView } from "@substrate/contracts/agent-work";
 
 import { groupTranscriptEntries, transcriptBody, transcriptEntries } from "./transcript";
-import { usageLabel } from "./usage";
 import { describe, expect, test } from "bun:test";
 
 let seq = 0;
@@ -211,19 +210,6 @@ describe("transcript entries", () => {
       ["output"],
       ["error"],
     ]);
-  });
-});
-
-describe("usage", () => {
-  test("missing usage is unavailable, never zero", () => {
-    expect(usageLabel(null)).toBe("Unavailable");
-    expect(usageLabel({})).toBe("Unavailable");
-  });
-
-  test("reported counts and context share show as reported", () => {
-    expect(
-      usageLabel({ inputTokens: 12_345, outputTokens: 980, contextUsed: 45, contextWindow: 100 }),
-    ).toBe("12k in · 980 out · 45% of context");
   });
 });
 

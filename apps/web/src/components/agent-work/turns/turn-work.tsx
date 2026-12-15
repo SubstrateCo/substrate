@@ -5,10 +5,10 @@ import type {
 } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { NeedsAttention } from "../attention/needs-attention";
-import type { TurnVisibilityChange } from "../conversation/turn-visibility";
+import { DecisionActions } from "../attention/decision-actions";
+import { useLocalTranscript } from "../transcript/use-local-transcript";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -16,14 +16,11 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
   itemStatus,
-  stoppedNeedsYouLabel,
   turnLabel,
   turnTone,
   type ItemContext,
@@ -31,14 +28,13 @@ import {
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, CircleAlert, Clock, FileText, Square, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Clock, FileText, Square, X } from "lucide-react";
 import { toast } from "sonner";
 
 type TurnProps = {
   turn: AgentWorkTurnView;
   openRequest?: AgentRequestView;
   onTranscript: (turnId: string) => void;
-  onVisibilityChange?: TurnVisibilityChange;
 };
 
 function ToneIcon({ tone }: { tone: WorkTone }) {
@@ -51,19 +47,27 @@ function ToneIcon({ tone }: { tone: WorkTone }) {
   return null;
 }
 
-export function TurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }: TurnProps) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useVisibilityReport(ref, turn.id, onVisibilityChange);
+export function TurnStatus({ turn, openRequest, onTranscript }: TurnProps) {
   const scope = useWorkspaceScope();
   const now = useNow(liveTurnStatuses.includes(turn.status));
   const tone = turnTone(turn, openRequest);
   const label = turnLabel(turn, now, openRequest);
+  const prefix = "Worked for ";
   return (
-    <span ref={ref} data-turn-status={turn.id} className="flex min-w-0 flex-1">
-      <span className="flex max-w-full min-w-0 flex-1 items-center gap-1">
-        <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
+    <span data-turn-status={turn.id} className="flex min-w-0 flex-1">
+      <span className="flex max-w-full min-w-0 flex-1 items-center gap-1 max-md:pointer-coarse:justify-end max-md:pointer-coarse:gap-0">
+        <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground max-md:pointer-coarse:gap-1 max-md:pointer-coarse:px-0">
           <ToneIcon tone={tone} />
-          <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
+          <span className={cn("truncate tabular-nums", toneText[tone])}>
+            {label.startsWith(prefix) ? (
+              <>
+                <span className="max-md:pointer-coarse:sr-only">{prefix}</span>
+                {label.slice(prefix.length)}
+              </>
+            ) : (
+              label
+            )}
+          </span>
         </span>
         <TurnActions {...scope} turn={turn} onTranscript={onTranscript} size="icon-xs" />
       </span>
@@ -83,17 +87,19 @@ export function TurnActions({
   size: "icon-xs" | "icon-sm";
 }) {
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
+  const local = useLocalTranscript(userId, organizationId, turn);
   return (
     <>
-      <IconAction
-        label="Open transcript"
-        size={size}
-        // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Stop action's touch target without enlarging desktop bylines.
-        className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-        onClick={() => onTranscript(turn.id)}
-      >
-        <FileText aria-hidden="true" />
-      </IconAction>
+      {local && (
+        <IconAction
+          label="Open transcript"
+          size={size}
+          touchTarget="coarse-square"
+          onClick={() => onTranscript(turn.id)}
+        >
+          <FileText aria-hidden="true" />
+        </IconAction>
+      )}
       {(onStop || stopping) && (
         <ActionTooltip label="Stop run">
           <PendingButton
@@ -101,7 +107,8 @@ export function TurnActions({
             size={size}
             variant="destructive-ghost"
             // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and provide a full touch target without enlarging desktop bylines.
-            className="data-[size^=icon]:text-destructive [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+            className="data-[size^=icon]:text-destructive"
+            touchTarget="coarse-square"
             aria-label="Stop run"
             pending={stopping}
             onClick={onStop}
@@ -111,28 +118,6 @@ export function TurnActions({
         </ActionTooltip>
       )}
     </>
-  );
-}
-
-/** Only work that needs an owner decision stays in the message log. */
-export function TurnWork({
-  turn,
-  agentName,
-  uncertainItemIds,
-}: {
-  turn: AgentWorkTurnView;
-  agentName: string;
-  uncertainItemIds?: readonly string[];
-}) {
-  if (turn.status !== "needs_attention") return null;
-  return (
-    <div className="pr-4 pl-16">
-      <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
-        <MessageCardBody>
-          <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
-        </MessageCardBody>
-      </MessageCard>
-    </div>
   );
 }
 
@@ -165,6 +150,7 @@ export function InboxReceiptView({
         <Button
           type="button"
           size="xs"
+          touchTarget="coarse-square"
           variant="link"
           disabled={sending}
           onClick={() => setConfirming(true)}
@@ -173,10 +159,11 @@ export function InboxReceiptView({
         </Button>
       )}
       {uncertain && (
-        <>
+        <DecisionActions>
           <Button
             type="button"
             size="xs"
+            touchTarget="coarse-square"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onResend}
@@ -186,13 +173,14 @@ export function InboxReceiptView({
           <Button
             type="button"
             size="xs"
+            touchTarget="coarse-square"
             variant="link"
             disabled={resolving}
             onClick={uncertain.onDiscard}
           >
             Discard
           </Button>
-        </>
+        </DecisionActions>
       )}
       {confirming && onSendNow && (
         <ConfirmDialog

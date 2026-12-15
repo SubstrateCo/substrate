@@ -1,8 +1,10 @@
 import {
   infiniteQueryOptions,
+  matchQuery,
   useMutation,
   useQueryClient,
   type QueryClient,
+  type Query,
 } from "@tanstack/react-query";
 
 import { startHistoryPatch } from "./history-patches";
@@ -43,9 +45,9 @@ export function reactionMutationOptions(
       const pages = targets.filter(
         (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
       );
+      const matched = reactionPages(client, pages);
       const written =
-        canPatchReactions(client, pages) &&
-        writeToggledReactions(client, messageId, pages, reactions);
+        settled(matched) && writeToggledReactions(client, messageId, matched, reactions);
       return invalidateTargets(
         client,
         written ? targets.filter((target) => !pages.includes(target)) : targets,
@@ -66,9 +68,18 @@ export function useToggleReaction(
 
 /** Whether every history page a reaction target matches is loaded and settled, so a patch can update it. */
 export function canPatchReactions(client: QueryClient, pages: QueryTarget[]) {
-  const matched = pages.flatMap((target) =>
-    client.getQueryCache().findAll(queryTargetFilter(target)),
-  );
+  return settled(reactionPages(client, pages));
+}
+
+function reactionPages(client: QueryClient, pages: QueryTarget[]) {
+  if (!pages.length) return [];
+  const filters = pages.map((target) => queryTargetFilter(target));
+  return client.getQueryCache().findAll({
+    predicate: (query) => filters.some((filter) => matchQuery(filter, query)),
+  });
+}
+
+function settled(matched: Query[]) {
   return (
     matched.length > 0 &&
     matched.every(
@@ -101,20 +112,13 @@ export async function patchMessageReactions(
     shouldApply = () => true,
   }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
-  const active = pages.some((target) =>
-    client
-      .getQueryCache()
-      .findAll(queryTargetFilter(target))
-      .some((query) => query.isActive()),
-  );
-  if (!active) return false;
+  const matched = reactionPages(client, pages);
+  if (!matched.some((query) => query.isActive())) return false;
   const reads = reactionReads.get(client) ?? new Map<string, number>();
   reactionReads.set(client, reads);
   const read = ++reactionRead;
   reads.set(messageId, read);
-  const finish = startHistoryPatch(
-    pages.flatMap((target) => client.getQueryCache().findAll(queryTargetFilter(target))),
-  );
+  const finish = startHistoryPatch(matched);
   try {
     let reactions: Message["reactions"];
     try {
@@ -129,7 +133,8 @@ export async function patchMessageReactions(
     }
     if (reads.get(messageId) !== read) return true;
     reads.delete(messageId);
-    writeReactions(client, messageId, pages, reactions);
+    // Pages may have changed while the summary was loading.
+    writeReactions(client, messageId, reactionPages(client, pages), reactions);
     return true;
   } finally {
     finish();
@@ -139,11 +144,11 @@ export async function patchMessageReactions(
 function writeReactions(
   client: QueryClient,
   messageId: string,
-  pages: QueryTarget[],
+  pages: Query[],
   reactions: Message["reactions"],
 ) {
-  for (const target of pages)
-    for (const query of client.getQueryCache().findAll(queryTargetFilter(target)))
+  for (const query of pages)
+    if (client.getQueryCache().get(query.queryHash) === query)
       client.setQueryData<Message[]>(query.queryKey, (rows) =>
         rows?.map((row) => (row.id === messageId ? { ...row, reactions } : row)),
       );
@@ -157,7 +162,7 @@ function writeReactions(
 function writeToggledReactions(
   client: QueryClient,
   messageId: string,
-  pages: QueryTarget[],
+  pages: Query[],
   reactions: Message["reactions"],
 ) {
   if (reactionReads.get(client)?.has(messageId)) return false;

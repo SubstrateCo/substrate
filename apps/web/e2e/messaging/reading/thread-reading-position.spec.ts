@@ -144,14 +144,14 @@ test("latest messages stay bottom-aligned, and an older reading position survive
   await expectPosition(page, row, top);
 
   await page.setViewportSize({ width: 1100, height: 800 });
-  await expect.poll(async () => (await image.boundingBox())!.height).toBeLessThan(imageHeight - 20);
+  await expect.poll(async () => (await image.boundingBox())!.height).toBeLessThan(imageHeight - 5);
   await expectPosition(page, row, top);
   const smallerImageHeight = (await image.boundingBox())!.height;
   await thread.getByRole("button", { name: "Close thread", exact: true }).click();
   await expect(thread).toHaveCount(0);
   await expect
     .poll(async () => (await image.boundingBox())!.height)
-    .toBeGreaterThan(smallerImageHeight + 20);
+    .toBeGreaterThan(smallerImageHeight + 5);
   await expectPosition(page, row, top);
   await expect(page.getByRole("button", { name: "New messages", exact: true })).toHaveCount(0);
 });

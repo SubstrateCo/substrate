@@ -84,6 +84,7 @@ export {
   type PushDelivery,
 } from "./features/notifications/push/push";
 export { queueAgentPushes } from "./features/notifications/push/agent-pushes";
+export { initializeNotificationPreviews } from "./features/notifications/preferences/preferences";
 export {
   createPushDeliveryRepository,
   PushPersistenceError,
@@ -109,7 +110,6 @@ export {
   meetingTurnCleanupWork,
   finishMeetingTurnCleanup,
 } from "./features/meetings/repository";
-export { liveMeetingOf, usersInCall } from "./features/meetings/presence";
 export { endMeetingUsageSessions } from "./features/meetings/usage";
 export {
   endOrganizationMeetings,

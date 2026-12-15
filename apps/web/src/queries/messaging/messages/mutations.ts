@@ -24,6 +24,21 @@ export const messageChangeKey = (
   messageId: string,
 ) => [...queryKeys.messages(organizationId, conversationId), change, messageId] as const;
 
+function cachedMessage(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+  messageId: string,
+) {
+  const pages = client.getQueryCache().findAll({
+    queryKey: queryKeys.conversationMessages(organizationId, conversationId),
+  });
+  for (const page of pages) {
+    const message = messageHistoryCache.read(page)?.find((row) => row.id === messageId);
+    if (message) return message;
+  }
+}
+
 export async function invalidateChangedMessage(
   client: QueryClient,
   organizationId: string,
@@ -33,11 +48,7 @@ export async function invalidateChangedMessage(
   { loadUnread = unreadCounts }: { loadUnread?: typeof unreadCounts } = {},
 ) {
   const message = messageId
-    ? client
-        .getQueryCache()
-        .findAll({ queryKey: queryKeys.conversationMessages(organizationId, conversationId) })
-        .flatMap((query) => messageHistoryCache.read(query) ?? [])
-        .find((row) => row.id === messageId)
+    ? cachedMessage(client, organizationId, conversationId, messageId)
     : undefined;
   const targets = domainTargets(
     "messaging",
@@ -63,16 +74,7 @@ export async function invalidateChangedMessage(
     recounted,
     invalidateTargets(client, [
       ...(recount ? targets.filter((target) => hashKey(target.queryKey) !== unread) : targets),
-      ...client
-        .getQueryCache()
-        .findAll({
-          queryKey: queryKeys.recordLabels(organizationId),
-          predicate: (query) => {
-            const ids = query.queryKey[queryKeys.recordLabels(organizationId).length];
-            return !messageId || !Array.isArray(ids) || ids.includes(messageId);
-          },
-        })
-        .map(({ queryKey }) => ({ queryKey, exact: true })),
+      { queryKey: queryKeys.recordLabels(organizationId), withLabel: messageId },
     ]),
   ]);
 }
@@ -107,17 +109,17 @@ export function useMessageMutations(
   };
 }
 
-/** Moves a top-level message and its replies to another channel. */
+/** Moves a message and its replies to an internal conversation or thread. */
 export function useMoveThread(organizationId: string, conversationId: string, messageId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (destinationId: string) =>
-      moveThread({ data: { organizationId, messageId, conversationId: destinationId } }),
-    onSuccess: (_moved, destinationId) =>
+    mutationFn: (destination: { conversationId: string; threadId?: string }) =>
+      moveThread({ data: { organizationId, messageId, ...destination } }),
+    onSuccess: (_moved, destination) =>
       invalidateTargets(client, [
         // Both timelines change, and the destination may gain former members.
         ...domainTargets("messaging", organizationId, conversationId),
-        ...domainTargets("messaging", organizationId, destinationId),
+        ...domainTargets("messaging", organizationId, destination.conversationId),
         { queryKey: queryKeys.messageLocation(organizationId, messageId) },
       ]),
   });

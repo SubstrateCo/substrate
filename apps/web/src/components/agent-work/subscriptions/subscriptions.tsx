@@ -9,6 +9,7 @@ import { SourceWarnings } from "../source-warning";
 import { WorkRowLoading } from "../work-ui";
 import { SubscriptionEditor } from "./subscription-editor";
 import { SubscriptionRow } from "./subscription-row";
+import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -53,10 +54,12 @@ export function Subscriptions({
   agentId,
   name,
   selectedId,
+  homeDevice,
 }: {
   agentId: string;
   name: string;
   selectedId?: string;
+  homeDevice: { name: string; current: boolean } | null;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
@@ -101,7 +104,7 @@ export function Subscriptions({
           actions={
             selectedId ? (
               <Button asChild size="sm" variant="ghost">
-                <Link {...agentLink(organizationId, agentId, { settings: "subscriptions" })}>
+                <Link {...agentLink(organizationId, agentId, { view: "subscriptions" })}>
                   All subscriptions
                 </Link>
               </Button>
@@ -164,6 +167,13 @@ export function Subscriptions({
                           agentName={name}
                           organizationId={organizationId}
                           onEdit={(subscriptionId) => editor.open(subscriptionId)}
+                          memory={
+                            <AgentMemory
+                              agentId={agentId}
+                              homeDevice={homeDevice}
+                              scope={{ kind: "subscription", id: subscription.id }}
+                            />
+                          }
                           onDelete={(row) => deletion.open(row)}
                           togglingId={
                             toggles.update.isPending
@@ -214,7 +224,7 @@ export function Subscriptions({
       {deleting && (
         <ConfirmDialog
           title={`Delete the subscription to ${nameOf(deleting)}?`}
-          description={`${name} stops hearing about these changes. Work it already did stays in its work and your conversations. You can’t undo this.`}
+          description={`${name} stops hearing about these changes. This subscription’s memory is removed when its home desktop next syncs. Work it already did stays in its work and your conversations. You can’t undo this.`}
           confirmLabel="Delete subscription"
           destructive
           pending={actions.remove.isPending}

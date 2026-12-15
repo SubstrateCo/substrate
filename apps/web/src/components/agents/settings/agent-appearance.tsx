@@ -54,12 +54,10 @@ function ChoiceGrid<T extends string>({
 }) {
   return (
     <FieldSet disabled={disabled}>
-      <FieldLegend variant="label">{legend}</FieldLegend>
+      <FieldLegend>{legend}</FieldLegend>
       <ToggleGroup
         type="single"
         variant="tile"
-        size="tile"
-        spacing={2}
         // A wide page shows each choice in one row; a phone wraps them into a grid.
         className="grid grid-cols-6 @2xl/content:flex @2xl/content:flex-wrap"
         value={value ?? ""}

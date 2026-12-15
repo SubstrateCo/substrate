@@ -3,6 +3,7 @@ import {
   archiveChannelInput,
   conversationInput,
   messageListInput,
+  threadPreviewInput,
   messageInput,
   reactionInput,
   reactionListInput,
@@ -62,6 +63,12 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
       v("query", conversationTargetInput),
       scopes.workspace("query"),
       async (c) => respond(c, await services.listMessagePreview(c.var.scope, c.req.valid("query"))),
+    )
+    .get(
+      "/messages/thread-preview",
+      v("query", threadPreviewInput),
+      scopes.workspace("query"),
+      async (c) => respond(c, await services.listThreadPreview(c.var.scope, c.req.valid("query"))),
     )
     .get("/host/messages", v("query", messageListInput), scopes.member("query"), async (c) =>
       respond(c, await services.listMessageTimes(c.var.scope, c.req.valid("query"))),

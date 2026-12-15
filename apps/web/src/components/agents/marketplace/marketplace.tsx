@@ -4,7 +4,7 @@ import {
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { MarketplaceInstallDialog } from "./install-dialog";
@@ -22,6 +22,7 @@ import {
   PageToolbar,
   PageToolbarActions,
 } from "@/components/layout/page-layout";
+import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { harnessBridge } from "@/lib/desktop/bridges";
 import { ArrowLeft, Search } from "lucide-react";
 
 export function AgentMarketplace({
@@ -50,6 +52,13 @@ export function AgentMarketplace({
   const region = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<MarketplaceTemplate>(region);
   const selected = marketplaceTemplates.find((entry) => entry.id === selectedId);
+  const listPosition = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const scroller = region.current?.closest<HTMLElement>('[data-slot="page-body"]');
+    if (!scroller || listPosition.current === undefined) return;
+    scroller.scrollTop = selected ? 0 : listPosition.current;
+    region.current?.focus({ preventScroll: true });
+  }, [selected]);
   const shown = marketplaceTemplates.filter(
     (entry) =>
       (category === "All" || entry.category === category) &&
@@ -79,6 +88,7 @@ export function AgentMarketplace({
           <div className="w-full sm:w-80">
             <Input
               type="search"
+              enterKeyHint="search"
               aria-label="Search marketplace"
               placeholder="Search agents or skills"
               value={query}
@@ -103,7 +113,11 @@ export function AgentMarketplace({
               <MarketplaceTile
                 key={entry.id}
                 template={entry}
-                onSelect={() => setSelectedId(entry.id)}
+                onSelect={() => {
+                  listPosition.current =
+                    region.current?.closest('[data-slot="page-body"]')?.scrollTop;
+                  setSelectedId(entry.id);
+                }}
               />
             ))}
           </div>
@@ -135,12 +149,13 @@ export function AgentMarketplace({
       >
         {selected && (
           <div>
-            <Button variant="link" size="sm" onClick={() => setSelectedId(undefined)}>
+            <Button variant="link" size="selection" onClick={() => setSelectedId(undefined)}>
               <ArrowLeft aria-hidden /> Back to marketplace
             </Button>
           </div>
         )}
         <PageHeader
+          leading={!selected ? <MobileBackButton label="Back to agents" /> : undefined}
           title={selected?.name ?? "Marketplace"}
           description={
             selected?.summary ??
@@ -148,13 +163,19 @@ export function AgentMarketplace({
           }
           icon={selected && <AgentAvatarView avatar={selected.avatar} size="xl" animated={false} />}
           actions={
-            selected && (
+            selected &&
+            harnessBridge() && (
               <Button size="sm" onClick={() => dialog.open(selected)}>
                 Add agent
               </Button>
             )
           }
         />
+        {selected && !harnessBridge() && (
+          <p className="text-sm text-muted-foreground">
+            To add {selected.name}, open Agents → Marketplace in the Substrate desktop app.
+          </p>
+        )}
         {content}
         {dialog.value && (
           <MarketplaceInstallDialog
@@ -189,7 +210,7 @@ function MarketplaceDetail({
       </div>
       <Tabs defaultValue="overview">
         <div className="border-b">
-          <TabsList variant="line" aria-label="Agent details">
+          <TabsList variant="line" aria-label="Agent details" className="max-md:h-11">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="included">Included</TabsTrigger>
             <TabsTrigger value="capabilities">Capabilities</TabsTrigger>

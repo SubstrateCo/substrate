@@ -44,10 +44,8 @@ export interface Frame {
   matrix: Matrix;
   light: { x: number; y: number };
   spec: { x: number; y: number };
-  bounce: { x: number; y: number };
   shadow: { cx: number; cy: number; rx: number; ry: number; opacity: number };
   eyes: [EyeFrame, EyeFrame];
-  cheeks: { x: number; y: number; rx: number; ry: number; opacity: number }[];
   particles: ParticleFrame[];
 }
 
@@ -77,29 +75,8 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-function rotate(x: number, y: number, angle: number) {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
+function rotate(x: number, y: number, c: number, s: number) {
   return { x: fmt(x * c - y * s), y: fmt(x * s + y * c) };
-}
-
-interface SurfacePoint {
-  x: number;
-  y: number;
-  z: number;
-  fx: number;
-  fy: number;
-}
-
-function project(lon: number, lat: number, ax: number, ay: number): SurfacePoint {
-  const cosLat = Math.cos(lat);
-  return {
-    x: ax * Math.sin(lon) * cosLat,
-    y: ay * Math.sin(lat),
-    z: Math.cos(lon) * cosLat,
-    fx: Math.max(0, Math.cos(lon)) ** 0.8,
-    fy: Math.max(0, Math.cos(lat)),
-  };
 }
 
 const NO_GLINT = { x: 0, y: 0, r: 0, opacity: 0 };
@@ -331,20 +308,23 @@ export function buildFrame(input: FrameInput): Frame {
   const lat0 = Math.asin(clamp(geometry.eyeY / geometry.extentY, -0.9, 0.9));
   const lonShift = pose.gazeX * 0.34 + pose.yaw;
   const latShift = pose.gazeY * 0.3 + pose.pitch;
+  const cosLat = Math.cos(lat0 + latShift);
+  const eyeY = ay * Math.sin(lat0 + latShift) - input.eyeLift;
 
   const eye = (side: -1 | 1): EyeFrame => {
-    const p = project(side * lon0 + lonShift, lat0 + latShift, ax, ay);
+    const lon = side * lon0 + lonShift;
+    const cosLon = Math.cos(lon);
     const scale =
       pose.eyeScale *
       faceScale *
       (side < 0 ? pose.eyeScaleL * dims.scaleL : pose.eyeScaleR * dims.scaleR);
     const open = Math.max(0, pose.eyeOpen) * (side < 0 ? input.openL : input.openR);
-    const w = dims.w * R * scale * p.fx;
-    const fullH = dims.h * R * scale * p.fy;
+    const w = dims.w * R * scale * Math.max(0, cosLon) ** 0.8;
+    const fullH = dims.h * R * scale * Math.max(0, cosLat);
     const drawing: EyeDraw = {
       kind: input.eyeKind,
-      cx: p.x,
-      cy: p.y - input.eyeLift,
+      cx: ax * Math.sin(lon) * cosLat,
+      cy: eyeY,
       w,
       h: Math.max(fullH * open, 1.1 * faceScale),
       fullH,
@@ -370,21 +350,12 @@ export function buildFrame(input: FrameInput): Frame {
     const drawn = drawEye(drawing);
     return {
       ...drawn,
-      opacity: fmt(smoothstep(0.05, 0.3, p.z) * input.eyeVisibility),
+      opacity: fmt(smoothstep(0.05, 0.3, cosLon * cosLat) * input.eyeVisibility),
     };
   };
 
-  const cheek = (side: -1 | 1) => {
-    const p = project(side * (lon0 + 0.24) + lonShift, lat0 + 0.38 + latShift, ax, ay);
-    return {
-      x: fmt(p.x),
-      y: fmt(p.y),
-      rx: fmt(R * 0.15 * p.fx),
-      ry: fmt(R * 0.09 * p.fy),
-      opacity: fmt(clamp(pose.blush, 0, 1) * smoothstep(0.05, 0.3, p.z)),
-    };
-  };
-
+  const cosRoll = Math.cos(-roll);
+  const sinRoll = Math.sin(-roll);
   const lift = Math.max(0, pose.hop);
   const shadowScale = 1 - Math.min(0.6, lift / 40);
   const R2 = geometry.extentX * R;
@@ -398,9 +369,8 @@ export function buildFrame(input: FrameInput): Frame {
     ),
     transform,
     matrix,
-    light: rotate(-0.34 * R2, -0.46 * R, -roll),
-    spec: rotate(-0.32 * R2, -0.6 * geometry.extentY * R, -roll),
-    bounce: rotate(0, bottom * 0.9, -roll),
+    light: rotate(-0.34 * R2, -0.46 * R, cosRoll, sinRoll),
+    spec: rotate(-0.32 * R2, -0.6 * geometry.extentY * R, cosRoll, sinRoll),
     shadow: {
       cx: fmt(pose.x * 0.9),
       cy: fmt(baseY + bottom + 3),
@@ -409,7 +379,6 @@ export function buildFrame(input: FrameInput): Frame {
       opacity: input.world === "space" ? 0 : fmt(0.9 * shadowScale ** 2),
     },
     eyes: [eye(-1), eye(1)],
-    cheeks: [cheek(-1), cheek(1)],
     particles: particleFrames(input.particles, input.t, input.particleAge, pose.x, centerY),
   };
 }

@@ -48,6 +48,18 @@ test("hidden calendar changes schedule no timers and resume at the next event en
   expect(result.current.now).toBe(start + 4000);
 });
 
+test("a paused countdown catches up when it rejoins a running clock", () => {
+  vi.useFakeTimers();
+  const { result, rerender } = renderHook((active: boolean) => [useNow(true), useNow(active)], {
+    initialProps: false,
+  });
+  const initial = Date.now();
+  advance(3000);
+  expect(result.current).toEqual([initial + 3000, initial]);
+  rerender(true);
+  expect(result.current).toEqual([initial + 3000, initial + 3000]);
+});
+
 test("50 countdowns share one timer, pause in the tray and catch up together on restore", () => {
   vi.useFakeTimers();
   const baseline = vi.getTimerCount();

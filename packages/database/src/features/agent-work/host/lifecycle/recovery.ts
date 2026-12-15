@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/agent-work";
 import { interruptionNote, type RecoveryDecision } from "@substrate/contracts/agent-work/control";
 
+import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { ConflictError } from "../../../../errors";
 import { chargeUsageEffect } from "../../admission/goal-budget";
@@ -34,6 +35,7 @@ export const requeueTurnEffect = Effect.fn("AgentWork.requeueTurn")(function* (
   turn: TurnRow,
   availableAt: Date,
   now: Date,
+  reason: "host_retry" | "start_policy" | "lease_lost" | "invalidated" = "invalidated",
 ) {
   const cancelled = yield* step(() =>
     db
@@ -67,6 +69,20 @@ export const requeueTurnEffect = Effect.fn("AgentWork.requeueTurn")(function* (
       ),
   );
   yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
+  effectsFor(db).track({
+    event: "agent_start_deferred",
+    id: turn.id,
+    userId: turn.ownerUserId,
+    organizationId: turn.organizationId,
+    timestamp: now,
+    properties: {
+      agent_id: turn.userAgentId,
+      session_id: turn.sessionId,
+      turn_id: turn.id,
+      delay_ms: Math.max(0, availableAt.getTime() - now.getTime()),
+      reason,
+    },
+  });
   return true;
 });
 
@@ -99,7 +115,7 @@ export const endLostTurnEffect = Effect.fn("AgentWork.endLostTurn")(function* (
     return { action: "interrupted" };
   }
   if (neverStarted(turn)) {
-    yield* requeueTurnEffect(db, turn, now, now);
+    yield* requeueTurnEffect(db, turn, now, now, "lease_lost");
     return { action: "requeued" };
   }
   const stopped = turn.status === "stopping" && turn.interruption === "stop";
@@ -136,7 +152,7 @@ export const recoverTurnEffect = Effect.fn("AgentWork.recoverTurn")(function* (
       : { action: "interrupted" };
   }
   if (neverStarted(turn)) {
-    yield* requeueTurnEffect(db, turn, now, now);
+    yield* requeueTurnEffect(db, turn, now, now, "lease_lost");
     return { action: "requeued" };
   }
   if (turn.status === "stopping" || turn.handoff) {

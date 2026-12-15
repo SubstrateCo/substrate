@@ -16,6 +16,16 @@ export interface TriggerDefinition {
 }
 
 export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
+  agent_message: {
+    origin: "server",
+    principal: "agent",
+    lane: "background",
+    turnMode: "interactive",
+    steerable: false,
+    canStartTurn: true,
+    recheck: "owner_source",
+    envelope: "message",
+  },
   reflect: {
     origin: "host",
     principal: "system",

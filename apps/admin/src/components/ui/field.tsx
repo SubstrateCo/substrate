@@ -1,71 +1,18 @@
 import { useMemo } from "react";
 
 import { Label } from "@/components/ui/label";
-import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
-function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
-  return (
-    <fieldset
-      data-slot="field-set"
-      className={cn(
-        "flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-function FieldLegend({
-  className,
-  variant,
-  ...props
-}: React.ComponentProps<"legend"> & { variant: "label" }) {
-  return (
-    <legend
-      data-slot="field-legend"
-      data-variant={variant}
-      className={cn("mb-1.5 font-medium data-[variant=label]:text-sm", className)}
-      {...props}
-    />
-  );
-}
-
-const fieldVariants = cva("group/field flex w-full gap-2", {
-  variants: {
-    orientation: {
-      vertical: "flex-col *:w-full [&>.sr-only]:w-auto",
-      horizontal:
-        "flex-row items-center has-[>[data-slot=field-content]]:items-start *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
-    },
-  },
-  defaultVariants: {
-    orientation: "vertical",
-  },
-});
-
-function Field({
-  className,
-  orientation = "vertical",
-  ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+function Field({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       role="group"
       data-slot="field"
-      data-orientation={orientation}
-      className={cn(fieldVariants({ orientation }), className)}
-      {...props}
-    />
-  );
-}
-
-function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-content"
-      className={cn("group/field-content flex flex-1 flex-col gap-0.5 leading-snug", className)}
+      data-orientation="vertical"
+      className={cn(
+        "group/field flex w-full flex-col gap-2 *:w-full [&>.sr-only]:w-auto",
+        className,
+      )}
       {...props}
     />
   );
@@ -148,4 +95,4 @@ function FieldError({
   );
 }
 
-export { Field, FieldLabel, FieldLegend, FieldDescription, FieldError, FieldSet, FieldContent };
+export { Field, FieldLabel, FieldDescription, FieldError };

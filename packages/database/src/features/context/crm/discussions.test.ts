@@ -1,6 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { AccessDeniedError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import { entityGrants, member } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
@@ -150,7 +150,7 @@ test("company and deal discussions stay explicit and hints never cross the endpo
   await repos.crm.archive(deal.entityId, true);
   expect(await f.context().search({ query: "First", kind: "deal", editable: true })).toEqual([]);
   expect(await rejection(f.context().attach(reply.id, deal.entityId))).toBeInstanceOf(
-    AccessDeniedError,
+    ValidationError,
   );
   expect((await f.context().related(deal.entityId)).messages!.items).toHaveLength(1);
 });

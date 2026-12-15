@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PendingButton } from "../feedback/actions/pending-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PageHeader } from "@/components/layout/page-header";
 import { useMediaQuery } from "@/hooks/use-media-query";

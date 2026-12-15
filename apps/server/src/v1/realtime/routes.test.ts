@@ -110,7 +110,6 @@ test("presence socket validates untrusted payloads before the typed presence por
       receive: async () => {},
       reauthorize: async () => {},
       preferencesChanged: async () => {},
-      callsChanged: async () => {},
     },
   );
   const valid = f.connect("?organizationId=org&presence=1");
@@ -130,7 +129,7 @@ test("presence socket validates untrusted payloads before the typed presence por
   expect(messages).toBe(1);
 });
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s rejects incompatible websocket connections before reserving a slot",
   async (prefix) => {
     const f = fixture();
@@ -139,11 +138,12 @@ test.each(["/api/v1", "/api/mobile"])(
       "",
       "?apiProtocol=",
       "?apiProtocol=0",
-      "?apiProtocol=2",
-      "?apiProtocol=01",
-      "?apiProtocol=1.0",
+      "?apiProtocol=1",
+      `?apiProtocol=${apiProtocol + 1}`,
+      `?apiProtocol=0${apiProtocol}`,
+      `?apiProtocol=${apiProtocol}.0`,
       "?apiProtocol=invalid",
-      "?apiProtocol=1&apiProtocol=1",
+      `?apiProtocol=${apiProtocol}&apiProtocol=${apiProtocol}`,
     ]) {
       const response = await fetch(new URL(`${prefix}/realtime${query}`, f.server.url), {
         headers: { Upgrade: "websocket", Origin: trustedOrigin, Cookie: "session=test" },
@@ -163,7 +163,7 @@ test.each(["/api/v1", "/api/mobile"])(
   },
 );
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s Bun transport upgrades, reconnects, and filters delivery",
   async (prefix) => {
     const f = fixture();
@@ -218,7 +218,7 @@ test.each(["/api/v1", "/api/mobile"])(
   },
 );
 
-test.each(["/api/v1", "/api/mobile"])(
+test.each(["/api/v1"])(
   "%s rejects untrusted origins, unauthenticated cookies, and subscription input",
   async (prefix) => {
     const f = fixture();

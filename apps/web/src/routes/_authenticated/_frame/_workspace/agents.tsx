@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     itemId: z.uuid().optional(),
     attentionId: z
       .string()
-      .regex(/^(request|turn|item|agent):[0-9a-f-]{36}$/i)
+      .regex(/^(request|turn|item|agent|collaboration):[0-9a-f-]{36}$/i)
       .optional(),
     messageId: z.uuid().optional(),
     view: z.enum(agentViews).optional(),

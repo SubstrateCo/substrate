@@ -1,10 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
 
-import { PendingButton } from "../../feedback/actions/pending-button";
 import { EmailField, NativeField, NativeForm } from "../../forms/native-form";
 import { AuthFrame } from "../auth-frame";
 import { AuthLink } from "../auth-link";
 import { formText } from "../form-values";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";
 import { safeRedirect } from "@/lib/auth/navigation";

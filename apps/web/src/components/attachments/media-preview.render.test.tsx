@@ -42,7 +42,7 @@ test.each([
     expect(within(dialog).getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
       "/download",
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close attachment viewer" }));
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
     expect(player.isConnected).toBe(false);
     expect(pause).toHaveBeenCalledTimes(1);

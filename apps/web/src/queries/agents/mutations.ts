@@ -84,7 +84,10 @@ export function useAgentRunSettingsMutations(userId: string, agentId: string) {
       { queryKey: queryKeys.agents(userId) },
       { queryKey: queryKeys.agentWork(userId) },
     ]);
-  const home = useMutation({ mutationFn: () => setAgentHomeDevice(agentId), onSuccess });
+  const home = useMutation({
+    mutationFn: (deviceId: string) => setAgentHomeDevice(agentId, deviceId),
+    onSuccess,
+  });
   const triggers = useMutation({ mutationFn: saveAgentTriggers, onSuccess });
   return { home, triggers };
 }

@@ -47,9 +47,10 @@ test("migration preserves legacy access, deduplicates both directions, and does 
       await cp(join(migrations, `${entry.tag}.sql`), join(directory, `${entry.tag}.sql`));
     // Use the real Drizzle migrator on the previous schema, not a hand-built substitute.
     await migrate(connection.db, { migrationsFolder: directory });
-    await db
-      .insert(schema.organization)
-      .values(["a", "b", "c", "d"].map((id) => ({ id, name: id.toUpperCase(), slug: id })));
+    for (const id of ["a", "b", "c", "d"])
+      await db.$client`
+        INSERT INTO organization (id, name, slug) VALUES (${id}, ${id.toUpperCase()}, ${id})
+      `;
     const people = ["a", "b", "c", "d"].map((id) => ({
       id: `user-${id}`,
       name: id,

@@ -1,5 +1,6 @@
 import {
   agentActivityInput,
+  collaborationDecisionInput,
   approveRoutineInput,
   listSubscriptionsInput,
   ownerCreateRoutineInput,
@@ -20,6 +21,22 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
   const command = <P extends string>(path: P) =>
     [path, v("param", workParams), v("json", ownerScopeInput), scopes.workspace("json")] as const;
   return new Hono<ScopeEnv>()
+    .post(
+      "/collaborations/:id/decide",
+      v("param", workParams),
+      v("json", collaborationDecisionInput),
+      scopes.workspace("json"),
+      async (c) =>
+        respond(
+          c,
+          await work.decideCollaboration(
+            c.var.scope,
+            c.req.valid("param").id,
+            c.req.valid("json").revision,
+            c.req.valid("json").action,
+          ),
+        ),
+    )
     .get(
       "/agents/:id/activity",
       v("param", workParams),
@@ -63,6 +80,9 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     )
     .post(...command("/items/:id/send-now"), async (c) =>
       respond(c, await work.itemCommand(c.var.scope, "sendNow", c.req.valid("param").id)),
+    )
+    .post(...command("/items/:id/continue"), async (c) =>
+      respond(c, await work.itemCommand(c.var.scope, "continueItem", c.req.valid("param").id)),
     )
     .post(...command("/items/:id/resend"), async (c) =>
       respond(c, await work.itemCommand(c.var.scope, "resendItem", c.req.valid("param").id)),

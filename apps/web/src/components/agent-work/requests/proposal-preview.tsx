@@ -58,7 +58,7 @@ function RecordField({
 function PreviewFields({ children }: { children: ReactNode }) {
   return <dl className="grid gap-1.5 text-sm">{children}</dl>;
 }
-export function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
+function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
   if (record.access === "loading")
     return (
       <span role="status" aria-label="Loading">
@@ -114,8 +114,45 @@ function GenericValue({ field }: { field: ProposalField }) {
   return field.markdown ? <MessageMarkdown body={field.text} /> : field.text;
 }
 
+function AgentChange({ before, after }: { before?: string; after: string }) {
+  return (
+    <div className="grid gap-1 whitespace-pre-wrap">
+      {before !== undefined && <del className="text-muted-foreground">− {before || "(empty)"}</del>}
+      <ins className="no-underline">+ {after || "(empty)"}</ins>
+    </div>
+  );
+}
+
 export function ProposalPreview({ target }: { target: ProposalTarget }) {
   switch (target.type) {
+    case "agent": {
+      const { review, name, instructions } = target;
+      const before = review.kind === "update" ? review : undefined;
+      return (
+        <PreviewFields>
+          <Field label="Action">{before ? "Update agent" : "Create agent"}</Field>
+          <Field label="Name">
+            {name !== undefined && name !== before?.name ? (
+              <AgentChange before={before?.name} after={name} />
+            ) : (
+              before?.name
+            )}
+          </Field>
+          {instructions !== undefined && instructions !== before?.instructions && (
+            <Field label="Instructions">
+              <AgentChange before={before?.instructions} after={instructions} />
+            </Field>
+          )}
+          {review.kind === "create" && (
+            <>
+              <Field label="Desktop">{review.deviceName}</Field>
+              <Field label="Runtime">{review.harness} · Default model</Field>
+              <Field label="Proactive">Off</Field>
+            </>
+          )}
+        </PreviewFields>
+      );
+    }
     case "remove_message_attachments":
       return (
         <PreviewFields>
@@ -171,6 +208,9 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           {target.destination && (
             <RecordField label="Move to" record={target.destination} kind="conversation" />
           )}
+          <Field label="Access">
+            The destination’s readers can see the moved messages. No members are added.
+          </Field>
           <Field label="Messages">
             <div className="grid gap-1">
               {target.messages.map((message, index) => (
@@ -301,9 +341,9 @@ function replyActionLabel(target: Extract<ProposalTarget, { type: "reply" }>) {
 
 const moveActionLabels = {
   thread: "Move messages into a thread",
-  top_level: "Move messages out of their thread",
+  top_level: "Move messages to a conversation's top level",
   new_thread: "Start a new thread with these messages; the earliest one starts it",
-  channel: "Move these threads, with all their replies, to another channel",
+  channel: "Move these threads, with all their replies, to another conversation",
 };
 
 const recordLabels: Record<RecordVerbKind, string> = {

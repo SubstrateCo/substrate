@@ -26,14 +26,14 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Assignment
 
-- Only humans can be assigned. Do not assign a task to yourself or another agent.
+- Assign people or your owner's agents when authorized. For an agent, use actorId from list_agents, not its definition ID. Assigning a peer starts bounded work in the existing collaboration chain; assigning yourself cannot restart it.
 - For your owner ("mine", "on my plate", "I will take it"), set \`assigneeActorId: "owner"\`. No lookup is needed.
 - For anyone else:
   1. Call \`list_assignees\` with the project ID and part of the name.
   2. One match: use its \`id\` as \`assigneeActorId\`.
   3. Several matches: do not choose one. Ask your owner which person they mean.
   4. No match: create the task unassigned, and say so in your reply.
-- A match with \`assignable: false\` cannot open the project yet. Share the project with them first (\`share_record\` with the project ID), when your owner asked for that, then assign.
+- For a requested assignee with \`assignable: false\`, share the project first only if the owner authorized sharing. Otherwise ask; do not silently leave the task unassigned.
 
 ## Finding tasks
 
@@ -54,10 +54,10 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
 - For a bug report or work already discussed in a channel, also set \`useSourceThreadAsDiscussion: true\`. The task's main discussion is then that channel thread; a source reply selects its root. Choose this on create only: it cannot be changed or removed later. Do not use it for a private chat or a record discussion. Without this flag, the source stays context and the task has its own discussion.
 - The source message's files, such as a screenshot in a bug report, then show on the task in \`sourceAttachments\` for readers who can open the message. Check them with \`read_file\` to describe the problem; do not ask for the file again.
-- \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task. It runs only in interactive turns.
-- For a follow-up on a customer record, such as "follow up with Acme next week", set \`sourceRecordId\` to the contact, company, deal or interaction instead of \`sourceMessageId\`. The task then shows as that record's follow-up.
-- For a subtask, set \`parentTaskId\`. A subtask must be in the same project as its parent.
-- Before you create a task in an existing project, look for an existing one with the same work: one \`search\` call with \`type: "task"\` and one distinctive word covers titles and descriptions. One search is enough, also for several new tasks. If you find one, tell your owner instead of creating a duplicate. Skip this check for subtasks of a task you have read, and for tasks in a project you created in this turn.
+- \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
+- Customer follow-up: use \`sourceRecordId\` (contact, company, deal or interaction), never just text or \`sourceMessageId\`. If logging the call or updating the deal is pending, create the task next turn from the receipt.
+- Set \`parentTaskId\` and use its project. Create siblings sequentially: each creation can change the parent.
+- Search once for duplicates with \`type: "task"\` and a distinctive word. Match the actual deliverable: a draft and a revised copy are separate work. Report exact matches without editing them. Skip the search for a new project or subtasks of a task you read.
 
 ## Updating tasks
 
@@ -91,8 +91,8 @@ These follow the substrate-records skill: only when your owner asks, and deletio
 
 - \`get_record\` returns \`detail.discussion\`. When \`kind\` is \`thread\`, read \`threadId\` with \`read_thread\`. It is the original channel thread, not a separate task conversation. Channel access is still required; task access grants none. If \`unavailable\` is true, do not start a replacement discussion.
 - Otherwise \`detail.discussionConversationId\` is the task's own conversation, or null when nobody has opened it. Read it with \`read_conversation\`; use \`read_thread\` for replies. Task view access permits reading, but posting requires comment access.
-- In an interactive turn, post in it with \`reply\` using \`to.recordId\` set to the task ID. This opens the discussion when nobody has. Do not write messages through another path.
-- For a fixed channel thread, use \`reply { to: { recordId: taskId }, body, requestId }\` without \`topLevel\` or \`threadId\`: the server selects the original thread. Replies reach the channel thread's audience, not just project members. For a separate task discussion, access comes from the task.
+- Interactive posts use \`reply\`. For a new note in the task's own discussion use \`{ to: { recordId: taskId }, topLevel: true, body, requestId }\`. To answer an existing message use \`to.threadId\` instead of \`topLevel\`.
+- For a fixed channel discussion use \`to.recordId\` alone, without \`topLevel\` or \`threadId\`. The original channel thread and its audience apply.
 - Completing the last task whose main discussion is a thread settles that thread automatically. Settling the thread completes its linked tasks. These writes keep normal access and archive checks. Do not make a second call to sync them. Reopening either side does not change the other side, so manual overrides stay.
 
 ## Links between tasks
@@ -110,16 +110,19 @@ export const tasksGuide: AppGuide = {
   app: "tasks",
   title: "Tasks",
   purpose:
-    'Work that someone must do, usually with an owner and a date, grouped in projects. "Remind me", "do not let this slip", "put it on my list", "follow up with them" and "who is doing what" are about tasks, also when your owner calls it a note, a ticket, a to-do list or something to track.',
+    'Work in projects: reminders, tickets, follow-ups, "put it on my list", "who is doing what". A note to do something is a task.',
   rules: [
-    'Only humans can be assigned to tasks. Use "owner" for your owner without a lookup; do not assign tasks to yourself or another agent.',
+    'Assign humans only. Use "owner" directly. Search named tasks by title. Verification alone never authorizes edits; report discrepancies.',
+    "One to-do: use the closest existing project. Different deliverable or revision means a new task, even for the same customer.",
+    "For requested checks on a single fix, create a record watch with stopOnCompletion: true unless reopening matters. Use the requested accessible destination.",
+    "Channel mentions: use typed task/project search, list_projects and project-scoped list_assignees. Only shared results are available. Use an explicit task reference directly for a discussion note, citing the source thread.",
   ],
   inputs: [
     "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
     "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }",
     "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }",
-    "update_tasks { requestId, updates: [{ taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }] }",
+    "update_tasks { requestId, updates: [{ taskId, changes }] } as in update_task",
     "create_project { requestId, name, description?, taskLabels?: [{ name, color }] }",
     "update_project { requestId, projectId, changes: { name?, description?, taskLabelChanges?: { add?, update?, remove? } } }",
   ],

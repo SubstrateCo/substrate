@@ -8,6 +8,50 @@ test.use({
   reducedMotion: "no-preference",
 });
 
+test("switching apps keeps the Chat view and the place in the conversation list", async ({
+  account,
+  client,
+}) => {
+  const channels = [];
+  for (let i = 0; i < 14; i++) channels.push(await conversation(account));
+  const user = await client(account);
+  const { page } = user;
+  await visit(user);
+  const list = page.getByRole("complementary", { name: "Conversations" });
+  const scroller = list.locator('[data-slot="page-sidebar-content"]');
+  await expect(conversationButton(page, channels.at(-1)!.name)).toBeVisible();
+  await scroller.evaluate((el) => {
+    el.scrollTop = 260;
+  });
+  const top = await scroller.evaluate((el) => el.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  const nav = page.getByRole("navigation", { name: "Apps", exact: true });
+  const switchTabs = async () => {
+    await nav.getByRole("link", { name: /^Agents/ }).tap();
+    await expect(page).toHaveURL(/\/agents/);
+    await nav.getByRole("link", { name: /^Chat/ }).tap();
+    await expect(list).toBeVisible();
+  };
+  await switchTabs();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(top);
+  const visible = list.locator("[data-conversation-item]").nth(6);
+  await visible.tap();
+  const back = page.getByRole("button", { name: "Back to conversations" });
+  await expect(back).toBeVisible();
+  await nav.getByRole("link", { name: /^Agents/ }).tap();
+  await expect(page).toHaveURL(/\/agents/);
+  await nav.getByRole("link", { name: /^Chat/ }).tap();
+  await back.tap();
+  await expect(list).toBeVisible();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(top);
+  await page.getByRole("button", { name: "Recent", exact: true }).tap();
+  await switchTabs();
+  await expect(page.getByRole("button", { name: "Recent", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 test("phone thread return preserves the channel draft and does not reopen the thread on Back", async ({
   account,
   client,

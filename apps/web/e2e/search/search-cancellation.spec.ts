@@ -45,6 +45,7 @@ test("workspace search and reference search abort obsolete work, and workspace s
   const requests = searches(page);
   const held = await holdSearch(page, "Obsolete");
   const input = page.getByRole("combobox", { name: "Search workspace", exact: true });
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await input.fill("Obsolete");
   await page.clock.runFor(200);
   const request = await held.ready;
@@ -71,18 +72,19 @@ test("workspace search and reference search abort obsolete work, and workspace s
   await test.step("reference search aborts the previous audience request while typing", async () => {
     await page.unroute("**/api/v1/context/search");
     await page.keyboard.press("Escape");
-    const held = await holdSearch(page, "Obsolete");
     const editor = page.getByRole("textbox", { name: /^Message / });
+    await editor.fill("@user:");
+    await expect(page.getByRole("button", { name: "Type: People", exact: true })).toBeVisible();
+    await page.clock.runFor(250);
+    const held = await holdSearch(page, "Obsolete");
     await editor.fill("@user:Obsolete");
-    await expect(page.getByRole("tab", { name: "People", exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
     await page.clock.runFor(250);
     const request = await held.ready;
+    await page.clock.resume();
     try {
       const aborted = page.waitForEvent("requestfailed", {
-        predicate: (failed) => failed === request,
+        predicate: (failed) =>
+          failed.url() === request.url() && failed.postData() === request.postData(),
       });
       await editor.fill("@user:Replacement");
       expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");

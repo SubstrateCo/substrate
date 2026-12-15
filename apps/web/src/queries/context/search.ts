@@ -13,16 +13,18 @@ export const searchOptions = (input: SearchInput) =>
     retry: false,
   });
 
-export const searchPagesOptions = (input: SearchPagesInput) =>
-  infiniteQueryOptions({
-    queryKey: [...queryKeys.searchPages(input.organizationId), input],
+export const searchPagesOptions = (input: SearchPagesInput) => {
+  const normalized = { ...input, query: input.query.trim() };
+  return infiniteQueryOptions({
+    queryKey: [...queryKeys.searchPages(input.organizationId), normalized],
     // SAFETY: The first page has no cursor; later pages use result IDs.
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) =>
-      searchContext({ data: { ...input, after: pageParam, limit: 30 }, signal }),
+      searchContext({ data: { ...normalized, after: pageParam, limit: 30 }, signal }),
     getNextPageParam: (lastPage) => (lastPage.length === 30 ? lastPage.at(-1)?.id : undefined),
     retry: false,
   });
+};
 
 export function useJoinSearchConversation(input: SearchPagesInput) {
   const client = useQueryClient();

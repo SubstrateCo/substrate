@@ -6,7 +6,7 @@ const distanceFromBottom = (log: Locator) =>
   log.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
 
 test("switching conversations does not give the next conversation the previous one's scroll offset", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   test.setTimeout(60_000);

@@ -69,10 +69,6 @@ export const wakeHistoryEffect = Effect.fn("wakeHistoryEffect")(function* (
   return rows;
 });
 
-export function wakeHistory(...args: Parameters<typeof wakeHistoryEffect>) {
-  return runWorkflow(wakeHistoryEffect(...args));
-}
-
 /**
  * Sets a wake for the agent in the session of its live turn. A turn that a wake started sets at
  * most one more, so that wakes cannot multiply without the owner.

@@ -280,7 +280,6 @@ export function BarListView({ element }: CatalogProps<"BarList">) {
     <ul className="flex min-w-0 flex-col gap-1">
       {items.map((item, index) => (
         <li
-          // oxlint-disable-next-line react/no-array-index-key -- labels may repeat and rows have no ID
           key={index}
           className="relative flex min-w-0 items-center justify-between gap-3 px-2 py-1 text-sm"
         >

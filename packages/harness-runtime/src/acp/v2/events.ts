@@ -2,6 +2,7 @@ import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import { diagnosticLog, type AcpDiagnosticLog } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpUpdate } from "../driver.ts";
+import { promptResult } from "../events.ts";
 import {
   noticeUpdate,
   progressMaxCharacters,
@@ -69,19 +70,26 @@ export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
   if (IdleStateUpdate.isError(idle))
     return requestError(idle.error, idle.error?.message ?? "The agent turn failed.");
   // An omitted or null stop reason still means idle (types.gen.d.ts:4009-4011).
-  const result: AcpPromptResult = { stopReason: idle.stopReason ?? "unknown" };
-  const usage = idle.usage;
-  if (usage) {
-    result.usage = {
-      totalTokens: usage.totalTokens,
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
+  return promptResult({ stopReason: idle.stopReason ?? "unknown", usage: idle.usage });
+}
+
+/** Child output is progress only; never reduce it through the parent's message buffer. */
+export function childUpdateV2(update: SessionUpdate): AcpUpdate | undefined {
+  if (SessionUpdate.isToolCallUpdate(update))
+    return {
+      type: "tool",
+      toolCallId: update.toolCallId,
+      created: false,
+      kind: update.kind,
+      status: update.status === null ? "pending" : toolStatus(update.status),
     };
-    if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
-    if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
-    if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
+  if (SessionUpdate.isPlanUpdate(update)) {
+    const plan = progressPlan(update.plan);
+    return plan ? { type: "plan", plan } : undefined;
   }
-  return result;
+  if (SessionUpdate.isPlanRemoved(update))
+    return { type: "plan", plan: { id: update.planId, steps: [] } };
+  return undefined;
 }
 
 const blockText = (block: ContentBlock) => (ContentBlock.isText(block) ? block.text : "");
@@ -114,6 +122,8 @@ export class SessionUpdatesV2 {
   private readonly messages = new Map<string, string>();
   private readonly tools = new Set<string>();
   private readonly summaries = new Map<string, string>();
+  private readonly usage: Extract<AcpUpdate, { type: "usage" }> = { type: "usage" };
+  private readonly compactions = new Map<string, Extract<AcpUpdate, { type: "compaction" }>>();
 
   constructor(log?: AcpDiagnosticLog) {
     this.log = diagnosticLog(log);
@@ -185,15 +195,30 @@ export class SessionUpdatesV2 {
     }
     if (SessionUpdate.isPlanRemoved(update))
       return { type: "plan", plan: { id: update.planId, steps: [] } };
-    if (SessionUpdate.isUsageUpdate(update))
-      return { type: "usage", used: update.used, size: update.size };
-    if (SessionUpdate.isCompactionUpdate(update))
-      return {
-        type: "compaction",
-        compactionId: update.compactionId,
-        status: update.status,
-        error: update.error,
+    if (SessionUpdate.isUsageUpdate(update)) {
+      if (update.used === undefined && update.size === undefined) return undefined;
+      for (const key of ["used", "size"] as const) {
+        const value = update[key];
+        if (value === null) delete this.usage[key];
+        else if (value !== undefined) this.usage[key] = value;
+      }
+      return { ...this.usage };
+    }
+    if (SessionUpdate.isCompactionUpdate(update)) {
+      const { compactionId, status, error } = update;
+      const previous = this.compactions.get(compactionId);
+      if (previous && status === undefined && error === undefined) return undefined;
+      const next = {
+        type: "compaction" as const,
+        compactionId,
+        status: "in_progress",
+        ...previous,
       };
+      if (status !== undefined) next.status = status ?? "in_progress";
+      if (error !== undefined) next.error = error;
+      this.compactions.set(compactionId, next);
+      return next;
+    }
     if (SessionUpdate.isNotice(update)) return noticeUpdate(update);
     if (SessionUpdate.isAvailableCommandsUpdate(update))
       return { type: "commands", names: commandNamesV2(update.availableCommands) };

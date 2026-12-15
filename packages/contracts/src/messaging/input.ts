@@ -77,6 +77,7 @@ export const membersInput = workspaceInput.extend({
   emails: emails.default([]),
 });
 export const conversationTargetInput = workspaceInput.extend({ conversationId: id });
+export const threadPreviewInput = conversationTargetInput.extend({ threadId: id });
 export const archiveChannelInput = conversationTargetInput.extend({ archived: z.boolean() });
 export const addAgentInput = conversationTargetInput.extend({ agentId: id });
 export const removeAgentInput = conversationTargetInput.extend({ actorId: id });
@@ -92,8 +93,11 @@ export const editMessageInput = messageTargetInput.extend({
   body: z.string().trim().max(messagingLimits.body),
 });
 export const settleMessageInput = messageTargetInput.extend({ settled: z.boolean() });
-/** Moves a top-level message and all its replies to the top level of another channel. */
-export const moveThreadInput = messageTargetInput.extend({ conversationId: id });
+/** Moves a message (with its replies) to an internal conversation or thread. */
+export const moveThreadInput = messageTargetInput.extend({
+  conversationId: id,
+  threadId: id.optional(),
+});
 export const leaveInput = conversationTargetInput.extend({
   newOwnerUserId: z.string().min(1).max(200).optional(),
 });

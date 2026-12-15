@@ -4,6 +4,7 @@ import {
   finishOutbox,
   fireReviews,
   pruneRecords,
+  readFreemailList,
   recordOutbox,
   resolveMessageAnalytics,
 } from "@substrate/database/trusted";
@@ -131,7 +132,7 @@ const program = runServer(
           queueAgentWork: (userIds) => runSync(push.queueAgentWork(userIds)),
         },
         routines: { wake: () => runSync(routineScheduler.wake()) },
-        threadDecisions: { wake: () => runSync(threadDecisions.wake()) },
+        threadDecisions: { wake: () => runSync(threadDecisions.wake(Date.now() + 750)) },
       });
       const gateway = decisionModel(environment.decisionGateway);
       const threadDecisions = yield* createThreadDecisions({ db, model: gateway, publish }).pipe(
@@ -154,6 +155,7 @@ const program = runServer(
         Effect.provideService(Scope.Scope, lifecycle.workers),
       );
       const auth = createAuth({
+        blockedEmailDomains: (yield* Effect.promise(() => readFreemailList(db)))?.domains ?? [],
         rateLimiter,
         analytics,
         db,
@@ -233,6 +235,7 @@ const program = runServer(
       });
       const push = yield* createPush({
         db,
+        desktopActive: realtime.desktopActive,
         config: environment.push,
         webURL: environment.webURL,
       }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));

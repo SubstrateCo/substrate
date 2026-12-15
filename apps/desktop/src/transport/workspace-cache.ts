@@ -14,7 +14,7 @@ import { join } from "node:path";
 type Store = Awaited<ReturnType<typeof openWorkspaceCache>>;
 const maximumBodyBytes = 2 * 1024 * 1024;
 
-function digest(value: string | Uint8Array) {
+function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
@@ -22,39 +22,35 @@ function valid(value: { etag: string; body: string }) {
   return value.body.length <= maximumBodyBytes && value.etag === `"${digest(value.body)}"`;
 }
 
-function jsonBody(bytes: Uint8Array) {
-  try {
-    const body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    JSON.parse(body);
-    return body;
-  } catch {
-    return undefined;
-  }
-}
-
-async function readBody(response: Response) {
+async function readBody(response: Response, etag: string) {
   if (Number(response.headers.get("content-length")) > maximumBodyBytes) return;
   const reader = response.clone().body?.getReader();
   if (!reader) return;
-  const chunks: Uint8Array[] = [];
+  const hash = createHash("sha256");
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let body = "";
   let size = 0;
-  for (;;) {
-    const part = await reader.read();
-    if (part.done) break;
-    size += part.value.byteLength;
-    if (size > maximumBodyBytes) {
-      void reader.cancel().catch(() => {});
-      return;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > maximumBodyBytes) {
+        void reader.cancel().catch(() => {});
+        return;
+      }
+      hash.update(part.value);
+      body += decoder.decode(part.value, { stream: true });
     }
-    chunks.push(part.value);
+    if (etag !== `"${hash.digest("hex")}"`) return;
+    body += decoder.decode();
+    JSON.parse(body);
+    return body;
+  } catch {
+    // Do not wait for the renderer to consume the other branch of the stream.
+    void reader.cancel().catch(() => {});
+    return;
   }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 }
 
 export function createWorkspaceCacheTransport({
@@ -76,6 +72,9 @@ export function createWorkspaceCacheTransport({
   const reading = new Map<string, { count: number; denied: boolean }>();
   let generation = 0;
   let closed = false;
+  let hidden = false;
+  let slowStart = false;
+  let idle: ReturnType<typeof setTimeout> | undefined;
   let paused = false;
   let pendingWrites = 0;
   const metrics = {
@@ -91,10 +90,7 @@ export function createWorkspaceCacheTransport({
 
   function serial<T>(action: () => Promise<T>): Promise<T> {
     const result = queue.then(action);
-    queue = result.then(
-      () => {},
-      () => {},
-    );
+    queue = result.then(scheduleIdle, scheduleIdle);
     return result;
   }
 
@@ -114,10 +110,26 @@ export function createWorkspaceCacheTransport({
   }
 
   async function closeStores() {
+    clearTimeout(idle);
+    idle = undefined;
     const results = await Promise.allSettled([...stores.values()].map((value) => value.close()));
     stores.clear();
     const failure = results.find((result) => result.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
+  }
+
+  function scheduleIdle() {
+    if (!hidden || closed || slowStart) return;
+    if (reading.size || !stores.size) return;
+    clearTimeout(idle);
+    const timer = setTimeout(() => {
+      // Drain accepted writes first. A show or another access can cancel this queued close.
+      void serial(async () => {
+        if (idle === timer && !reading.size) await closeStores();
+      }).catch(() => metrics.storageErrors++);
+    }, 60_000);
+    timer.unref();
+    idle = timer;
   }
 
   // Only explicit storage actions retry after failure. Do not start a broken worker
@@ -137,6 +149,12 @@ export function createWorkspaceCacheTransport({
   }
 
   return {
+    setHidden(value: boolean) {
+      hidden = value;
+      clearTimeout(idle);
+      idle = undefined;
+      if (hidden) scheduleIdle();
+    },
     metrics: () => ({ ...metrics }),
     async fetch(
       value: string,
@@ -186,6 +204,7 @@ export function createWorkspaceCacheTransport({
             throw new TypeError("Workspace cache request invalidated.");
         };
         const started = performance.now();
+        const cold = !stores.size;
         metrics.reads++;
         const lookup = backgroundStore(async () => {
           if (!requestCurrent()) return;
@@ -199,7 +218,11 @@ export function createWorkspaceCacheTransport({
         // can always use an unconditional request instead of waiting for it.
         const outcome = await settleWithin(lookup, 250);
         const cached = outcome === "settled" ? await lookup : undefined;
-        if (outcome === "timed-out") metrics.timeouts++;
+        if (outcome === "timed-out") {
+          metrics.timeouts++;
+          // Avoid repeating a cold-start timeout and full transfer on each return from tray.
+          if (cold && requestCurrent()) slowStart = true;
+        }
         metrics.lookupMs += Math.round(performance.now() - started);
         assertCurrent(true);
         if (enabled && !paused) headers.set(workspaceCacheHeader, "1");
@@ -241,10 +264,9 @@ export function createWorkspaceCacheTransport({
             // Validate the actual UTF-8 bytes, not just the decoded JSON.
             // Reserve before cloning. Several upstream streams can be open at once.
             pendingWrites++;
-            const bytes = await readBody(response).catch(() => undefined);
+            const body = await readBody(response, etag).catch(() => undefined);
             pendingWrites--;
             assertCurrent();
-            const body = bytes && etag === `"${digest(bytes)}"` ? jsonBody(bytes) : undefined;
             if (body !== undefined) {
               const entry = { etag, body };
               // Enqueue before returning: subsequent reads observe this write, but the first
@@ -262,10 +284,12 @@ export function createWorkspaceCacheTransport({
       } finally {
         group.count--;
         if (!group.count && reading.get(resource) === group) reading.delete(resource);
+        if (hidden) scheduleIdle();
       }
     },
     async reset() {
       generation++;
+      slowStart = false;
       await serial(async () => {
         paused = false;
         try {

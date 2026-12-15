@@ -1,6 +1,7 @@
 import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 
 import { provisionVerifiedAccount } from "./auth";
+import { testClientHeaders } from "./client-ip";
 import { appOrigin } from "./environment";
 import { image } from "./files";
 import { Mailpit } from "./mailpit";
@@ -51,6 +52,7 @@ export const test = base.extend<
     /** Set with `test.use` in specs that change the owner's avatar or the shared workspace logo. */
     restoresOwnerPictures: boolean;
     actors: Actors;
+    account: Actor;
     workspace: {
       (owner: Actor): Promise<[Actor]>;
       (owner: Actor, member: Actor): Promise<[Actor, Actor]>;
@@ -69,7 +71,28 @@ export const test = base.extend<
     { scope: "worker" },
   ],
   baseURL: async ({ apiURL }, use) => use(apiURL),
-  extraHTTPHeaders: { [apiProtocolHeader]: String(apiProtocol) },
+  extraHTTPHeaders: { ...testClientHeaders(), [apiProtocolHeader]: String(apiProtocol) },
+
+  account: async ({ playwright, apiURL }, use) => {
+    const request = await playwright.request.newContext({
+      baseURL: apiURL,
+      extraHTTPHeaders: { ...testClientHeaders(), [apiProtocolHeader]: String(apiProtocol) },
+    });
+    const suffix = randomUUID();
+    const name = "Independent owner";
+    const email = `owner-${suffix}@example.test`;
+    try {
+      await provisionVerifiedAccount({ request }, new Mailpit(request), {
+        name,
+        email,
+        password: `Integration-${suffix}!`,
+      });
+      const organization = await provisionWorkspaceSession(request, name, `owner-${suffix}`);
+      await use({ request, name, email, organizationId: organization.id });
+    } finally {
+      await request.dispose();
+    }
+  },
 
   workerActors: [
     async ({ playwright, apiURL }, use) => {
@@ -77,7 +100,7 @@ export const test = base.extend<
       const account = async (name: string, ownsWorkspace: boolean): Promise<Actor> => {
         const request = await playwright.request.newContext({
           baseURL: apiURL,
-          extraHTTPHeaders: { [apiProtocolHeader]: String(apiProtocol) },
+          extraHTTPHeaders: { ...testClientHeaders(), [apiProtocolHeader]: String(apiProtocol) },
         });
         contexts.push(request);
         const suffix = randomUUID();

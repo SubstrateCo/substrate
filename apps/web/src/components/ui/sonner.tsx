@@ -1,6 +1,5 @@
 import { createPortal } from "react-dom";
 
-import { useTheme } from "@/components/theme/theme-context";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "cn";
 import {
@@ -13,11 +12,8 @@ import {
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { resolvedTheme } = useTheme();
-
   return createPortal(
     <Sonner
-      theme={resolvedTheme}
       className="toaster group"
       mobileOffset={{
         top: "max(1rem, env(safe-area-inset-top))",

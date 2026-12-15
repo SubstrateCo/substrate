@@ -13,9 +13,9 @@ import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/h
  * Whether each harness can run here. Only installed harnesses read their catalog, which starts
  * the CLI, to learn whether the account is signed in.
  */
-export function useHarnessReadiness(agentId?: string) {
+export function useHarnessReadiness(agentId?: string, local = true) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = !!harnessBridge();
+  const desktop = local && !!harnessBridge();
   const status = useQuery({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,

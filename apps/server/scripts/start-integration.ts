@@ -37,6 +37,7 @@ try {
 
 await resetDatabase(connectionString);
 
+const realtimeChannel = `${process.env.REALTIME_CHANNEL}:integration:${crypto.randomUUID()}`;
 const servers = origins.map((origin) =>
   Bun.spawn(["bun", "src/main.ts"], {
     cwd: `${import.meta.dir}/..`,
@@ -47,6 +48,8 @@ const servers = origins.map((origin) =>
       ...offlineBillingEnvironment,
       SERVER_PORT: new URL(origin).port,
       SUBSTRATE_API_URL: origin,
+      SUBSTRATE_CLIENT_IP_SOURCE: "railway",
+      REALTIME_CHANNEL: realtimeChannel,
       SKILLS_CATALOG_URL: "http://skills-catalog.invalid",
       SUBSTRATE_FETCH_LINK_TITLES: "0",
     },

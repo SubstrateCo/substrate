@@ -13,6 +13,7 @@ const verifiedSessionSchema = z.object({
   }),
 });
 const catalogSchema = z.object({ success: z.literal(true), data: agentCatalogSchema });
+const organizationNamesSchema = z.array(z.object({ id: harnessIdSchema, name: z.string().min(1) }));
 const appSettingsSchema = z.object({
   success: z.literal(true),
   data: z.object({
@@ -70,6 +71,7 @@ export class DesktopSessionAuthority {
   private verifiedAt = 0;
   private invalidated = false;
   private cachedCatalog: Promise<AgentCatalog> | undefined;
+  private cachedOrganizationNames: Promise<z.output<typeof organizationNamesSchema>> | undefined;
   private cachedApps = new Map<string, Promise<z.output<typeof appSettingsSchema>["data"]>>();
   private listeners = new Set<() => void>();
   private options: AuthorityOptions;
@@ -110,6 +112,7 @@ export class DesktopSessionAuthority {
     this.invalidated = true;
     this.verified = undefined;
     this.cachedCatalog = undefined;
+    this.cachedOrganizationNames = undefined;
     this.cachedApps.clear();
     this.identity = undefined;
     Effect.runFork(Scope.close(previous, Exit.void));
@@ -118,7 +121,33 @@ export class DesktopSessionAuthority {
 
   invalidateCatalog() {
     this.cachedCatalog = undefined;
+    this.cachedOrganizationNames = undefined;
     this.cachedApps.clear();
+  }
+
+  /** Existing membership API, read in main rather than trusting renderer-provided names. */
+  organizationNames() {
+    if (this.cachedOrganizationNames) return this.cachedOrganizationNames;
+    const generation = this.generation;
+    const pending = this.read(async (signal) => {
+      const response = await this.options.fetchAPI(
+        new URL("/api/auth/organization/list", this.options.backend).href,
+        { method: "GET", redirect: "error", signal },
+      );
+      signal.throwIfAborted();
+      if (deniedStatuses.has(response.status))
+        throw new HarnessAccessDenied("Organization access ended.");
+      if (!response.ok) throw new Error("Organization names unavailable.");
+      const names = organizationNamesSchema.parse(await response.json());
+      signal.throwIfAborted();
+      return names;
+    });
+    this.cachedOrganizationNames = pending;
+    pending.catch((error: Error) => {
+      if (this.cachedOrganizationNames === pending) this.cachedOrganizationNames = undefined;
+      if (generation === this.generation && error instanceof HarnessAccessDenied) this.invalidate();
+    });
+    return pending;
   }
 
   /** The app settings of an organization the account is a member of, active or not. */

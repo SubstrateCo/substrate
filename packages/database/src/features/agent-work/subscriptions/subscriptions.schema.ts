@@ -49,13 +49,12 @@ export const agentSubscriptions = pgTable(
     /** Narrows content events to changes of any of these fields. Empty: every content event. */
     changedFields: jsonb("changed_fields").$type<ActivityField[]>().notNull().default([]),
     taskStatus: text("task_status").$type<TaskStatus>(),
-    /** Events made by other agents match only when the owner allowed it. */
-    includeAgents: boolean("include_agents").notNull().default(false),
+    stopOnCompletion: boolean("stop_on_completion").notNull().default(false),
     standing: boolean("standing").notNull().default(false),
-    allowReport: boolean("allow_report").notNull().default(false),
     revision: integer("revision").notNull().default(1),
     status: text("status").$type<SubscriptionStatus>().notNull(),
     pauseReason: text("pause_reason").$type<SubscriptionPauseReason>(),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
     createdBy: text("created_by").$type<SubscriptionCreator>().notNull(),
     /** A bounded slot per agent. Null for manually created and responsible subscriptions. */
     automaticSlot: integer("automatic_slot"),

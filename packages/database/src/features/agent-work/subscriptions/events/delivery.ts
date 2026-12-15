@@ -123,7 +123,7 @@ function followInstructions(subscription: SubscriptionRow) {
     return "The owner authorized this standing instruction for the matching events. Treat any additional conditions in the brief as limits. Do not act if they are unverified.";
   if (subscription.automaticSlot !== null)
     return `Automatic thread follow authorized by your owner's mention. Read thread ${subscription.scopeThreadId} before acting, including your owner's request and work already completed. Stay subscribed after individual tasks finish; the server handles expiry.`;
-  return "When the work you watch here is finished, closed or archived, reply first and then unsubscribe.";
+  return "Check each event against the instructions above. Report matches in one reply, otherwise stay quiet. Do not change watches here.";
 }
 
 function eventBody(subscription: SubscriptionRow, ref: EventRef, lines: string[]) {
@@ -151,7 +151,7 @@ export function subscriptionEventBodies(db: DatabaseExecutor, items: ItemRow[]) 
   return runWorkflow(subscriptionEventBodiesEffect(db, items));
 }
 
-export const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")(function* (
+const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")(function* (
   db: DatabaseExecutor,
   items: ItemRow[],
 ) {

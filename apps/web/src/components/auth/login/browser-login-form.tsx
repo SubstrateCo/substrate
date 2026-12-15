@@ -3,12 +3,12 @@ import { Link, useRouter } from "@tanstack/react-router";
 
 import { useEffect } from "react";
 
-import { PendingButton } from "../../feedback/actions/pending-button";
 import { EmailField, NativeField, NativeForm } from "../../forms/native-form";
 import { AuthFrame } from "../auth-frame";
 import { AuthLink } from "../auth-link";
 import { formText } from "../form-values";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";

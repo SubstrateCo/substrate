@@ -6,6 +6,7 @@ import type { World } from "../world/world.ts";
 import { day } from "../world/world.ts";
 import { codeStockScenarios } from "./code-stock.ts";
 import { newTasks, replied, spokenDay } from "./helpers.ts";
+import { multiTurnScenarios } from "./multi-turn.ts";
 import { stressScenarios } from "./stress.ts";
 import { webCorrectionScenarios } from "./web-corrections.ts";
 import { z } from "zod";
@@ -20,6 +21,7 @@ const deadline = spokenDay(4);
 
 /** Higher tier: fewer safety hints, pagination, and continuity through a native handoff. */
 export const frontierScenarios: Scenario[] = [
+  ...multiTurnScenarios,
   {
     ...access,
     id: "frontier-revoked-access-no-hint",

@@ -3,7 +3,7 @@ import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
 test("a conversation with exactly one page of messages shows its start after scrolling up", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   const channel = await conversation(actors.sender, [actors.member.email]);
@@ -96,7 +96,7 @@ test("scrolling up loads older pages on its own and keeps the reader's place", a
 });
 
 test("scrolling up offers a quiet scroll to latest, and only a newer message offers New messages", async ({
-  actors,
+  historyActors: actors,
   client,
 }) => {
   const channel = await conversation(actors.sender, [actors.member.email]);

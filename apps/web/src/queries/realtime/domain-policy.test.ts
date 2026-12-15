@@ -47,7 +47,7 @@ test("every workspace change refreshes attention except presence, records and me
   const refreshed: string[] = [];
   for (const domain of realtimeDomain.options)
     if (await refreshesAttention(change(domain, "org"))) refreshed.push(domain);
-  const quiet = ["presence-preferences", "presence-calls", "records", "meetings"];
+  const quiet = ["presence-preferences", "records", "meetings"];
   expect(refreshed.toSorted()).toEqual(
     realtimeDomain.options.filter((domain) => !quiet.includes(domain)).toSorted(),
   );

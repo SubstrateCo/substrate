@@ -6,7 +6,7 @@ import { runtimeCall } from "./work.ts";
 import { Effect } from "effect";
 
 export const handoffInstruction =
-  "This session is about to restart with a fresh context. Call save_handoff once with the objectives, the open work, and the references the next session needs to continue. Do not reply or post anything. Then end your turn.";
+  "Context restarts now. Call save_handoff once. Keep the owner's exact format, order and exclusions even for completed work. Include open work and references to recheck. Do not post. End the turn.";
 
 export function createEpochs(context: RuntimeContext) {
   const rotate = Effect.fn("agentHost.rotate")(function* (

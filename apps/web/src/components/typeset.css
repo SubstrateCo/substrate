@@ -443,7 +443,66 @@
 
 @layer components {
   .typeset-message {
-    --typeset-leading: 1.5;
-    --typeset-flow: 0.6em;
+    --typeset-flow: 0.75em;
+
+    article & > :where(h1, h2, h3, h4, h5, h6) {
+      & ~ :where(p, ul, ol, blockquote) {
+        margin-inline: clamp(var(--spacing), 2%, calc(4 * var(--spacing)));
+      }
+      @media (min-width: 48rem) {
+        & ~ .typeset-scroll {
+          margin-inline: clamp(var(--spacing), 2%, calc(4 * var(--spacing)));
+        }
+      }
+    }
+    & [data-slot="markdown-diagram"] {
+      min-width: min(100%, var(--container-md));
+    }
+    & :where(h1, h2, h3, h4, h5, h6, strong, b) {
+      font-weight: var(--font-weight-semibold);
+    }
+    & :where(h1, h2, h3, h4, h5, h6) {
+      text-wrap: balance;
+      letter-spacing: -0.015em;
+    }
+    & :where(h1) {
+      font-size: var(--text-xl);
+    }
+    & :where(h2) {
+      font-size: var(--text-base);
+    }
+    & :where(h3) {
+      font-size: var(--text-sm);
+    }
+    & :where(p) {
+      text-wrap: pretty;
+    }
+    & :where(thead th) {
+      font-size: var(--text-compact);
+      font-weight: var(--font-weight-medium);
+      color: var(--muted-foreground);
+      white-space: normal;
+    }
+    & :where(h1, h2, h3, h4, h5, h6):not(:first-child) {
+      margin-block-start: 1.1em;
+    }
+    & :where(h1, h2, h3, h4, h5, h6) + * {
+      margin-block-start: 0.4rem;
+    }
+    & :where(li) {
+      padding-inline-start: 0.15em;
+      margin-block-start: 0.2em;
+    }
+    & :where(blockquote) {
+      border-inline-start-color: var(--ring);
+      padding-inline-start: 0.75em;
+      color: var(--muted-foreground);
+    }
+    & :where(:not(pre) > code) {
+      font-size: 0.9em;
+      padding: 0.1em 0.35em;
+      background-color: var(--inset);
+      border: 1px solid var(--border);
+    }
   }
 }

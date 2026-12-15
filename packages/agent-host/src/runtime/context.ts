@@ -1,5 +1,6 @@
 import type {
   AgentRequestKind,
+  MemoryEntry,
   MemorySource,
   TurnInterruption,
   TurnSourceMessage,
@@ -66,6 +67,7 @@ export interface LiveTurn {
   harness: HarnessKind;
   kind: TurnKind;
   isolated: boolean;
+  ownerRecovery: boolean;
   ownerDm: boolean;
   attempt: number;
   generation: number;
@@ -86,11 +88,13 @@ export interface LiveTurn {
   conversationId: string | null;
   threadId: string | null;
   sourceMessages: TurnSourceMessage[];
+  ownerInputSources: Map<string, MemorySource[]>;
   outputs: TurnOutput[];
   answeredInPlace: boolean;
   nudged: boolean;
   reflection: {
     through: string;
+    entries: MemoryEntry[];
     committed: boolean;
     sources: Map<string, MemorySource[]>;
     private: boolean;

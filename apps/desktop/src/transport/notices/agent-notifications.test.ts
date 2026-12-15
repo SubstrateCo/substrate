@@ -102,6 +102,7 @@ test("several new items collapse into one summary that replaces open alerts", as
   ];
   await notifications.reconcile();
   expect(open().map((entry) => entry.alert.title)).toEqual(["3 agent items need you"]);
+  expect(open()[0]!.alert.body).toBe("Research has a question: Which week?");
   await open()[0]!.click();
   expect(state.opened).toEqual([{ kind: "feed", organizationId: "org-b" }]);
 });

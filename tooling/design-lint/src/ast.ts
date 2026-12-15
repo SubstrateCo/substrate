@@ -37,6 +37,28 @@ export function attributeString(element: OpeningElement, name: string) {
 
 export type StringSite = { value: string; node: AstNode };
 
+/** Split Tailwind variants without splitting colons inside arbitrary selectors or values. */
+export function utilityParts(token: string) {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < token.length; index++) {
+    const character = token[index];
+    if (character === "\\") {
+      index++;
+      continue;
+    }
+    if (character === "[" || character === "(") depth++;
+    if (character === "]" || character === ")") depth--;
+    if (character === ":" && depth === 0) {
+      parts.push(token.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(token.slice(start));
+  return parts;
+}
+
 export function possibleStrings(node: AstNode | null | undefined): StringSite[] {
   if (!node) return [];
   if (node.type === "Literal") {

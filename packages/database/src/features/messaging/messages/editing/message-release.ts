@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { effectsFor } from "../../../../core/effects";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { deleteMessageSubscriptions } from "../../../agent-work/subscriptions/subscriptions";
 import { messageEntityReferences } from "../../../context/schema";
 import { messageAttachments } from "../../../files/schema";
 import { notifications } from "../../../notifications/schema";
@@ -47,12 +48,13 @@ export async function clearMessageMentions(db: DatabaseExecutor, messageIds: str
 }
 
 /**
- * Removes what deleted messages no longer need: their attachments, reactions and notifications.
+ * Removes what deleted messages no longer need: subscriptions, attachments, reactions and notifications.
  * File cleanup then removes each file that nothing else attaches. Call it in the transaction that
  * deletes the messages.
  */
 export async function releaseDeletedMessages(db: DatabaseExecutor, messageIds: string[]) {
   if (!messageIds.length) return;
+  await deleteMessageSubscriptions(db, messageIds);
   await db.delete(messageAttachments).where(inArray(messageAttachments.messageId, messageIds));
   await db.delete(messagingReactions).where(inArray(messagingReactions.messageId, messageIds));
   const removed = await db

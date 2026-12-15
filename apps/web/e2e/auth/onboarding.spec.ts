@@ -160,11 +160,11 @@ test("retrying activation opens the organization that was already created", asyn
 });
 
 test("switching accounts keeps the intended invitation", async ({
-  actors,
+  partnerAccount,
   client,
   freshSession,
 }) => {
-  const owner = await freshSession(actors.partner);
+  const owner = await freshSession(partnerAccount);
   const email = `another-person-${crypto.randomUUID()}@example.test`;
   const { id } = await inviteMember(owner, email);
   const user = await client(owner);
@@ -236,11 +236,11 @@ test("an accepted invitation can resume when workspace activation fails", async 
 });
 
 test("browser account switching preserves the desktop authorization and invitation destination", async ({
-  actors,
+  partnerAccount,
   client,
   freshSession,
 }) => {
-  const account = await freshSession(actors.partner);
+  const account = await freshSession(partnerAccount);
   const user = await client(account);
   const destination = `/accept-sharing/${crypto.randomUUID()}`;
   const search = new URLSearchParams({

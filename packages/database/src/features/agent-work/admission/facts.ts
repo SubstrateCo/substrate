@@ -11,7 +11,7 @@ import { createMessagingService } from "../../messaging/service";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { step, type WorkFailure } from "../workflow";
 import type {
   AdmissionInput,
   MessageTrigger,
@@ -19,10 +19,11 @@ import type {
   RequestTrigger,
   ThreadTurnFacts,
 } from "./admission";
+import { delegationOrigin } from "./collaboration";
 import { mentionedAgents, type RoutedMessage } from "./messages/addressing";
 import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 
 const passiveThread = (trigger: MessageTrigger) =>
   trigger.message.threadId !== null && !isDirectConversation(trigger.conversationKind);
@@ -69,7 +70,25 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
 ): Effect.fn.Return<Extract<AdmissionInput, { type: "message" }>[], WorkFailure> {
   const { author, message } = trigger;
   const passive = passiveThread(trigger);
-  if (author.kind === "agent" && !passive) return [];
+  const mentioned = mentionedAgents(message.body);
+  const now = author.kind === "agent" ? new Date(yield* Clock.currentTimeMillis) : null;
+  const origin =
+    author.kind === "agent" && mentioned.size > 0
+      ? yield* step(() =>
+          delegationOrigin(
+            db,
+            trigger.organizationId,
+            author.actorEntityId,
+            message.originTurnId,
+            now!,
+            "publish",
+            message.requestId,
+          ),
+        )
+      : (trigger.resolvedPeer ?? null);
+  const delegation = origin?.approvedOnly ? null : origin;
+  if (author.kind === "agent" && !passive && !delegation) return [];
+  const peerSender = origin && !origin.held ? origin.ownerUserId : null;
   const rows = yield* step(() =>
     db
       .select({
@@ -77,7 +96,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
         organizationId: actors.organizationId,
         userAgentId: userAgents.id,
         ownerUserId: userAgents.userId,
-        activity: userAgents.activity,
+        proactiveEnabled: userAgents.proactiveEnabled,
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
@@ -85,6 +104,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       .where(
         and(
           liveAgentMember(message.conversationId),
+          trigger.inferred ? eq(userAgents.proactiveEnabled, true) : undefined,
           trigger.implicitActorId ? eq(actors.entityId, trigger.implicitActorId) : undefined,
           trigger.conversationKind === "discussion"
             ? exists(
@@ -104,12 +124,13 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
             : undefined,
           eq(actors.organizationId, trigger.organizationId),
           author.kind === "agent" ? ne(actors.entityId, author.actorEntityId) : undefined,
-          author.kind === "human" && !passive ? eq(userAgents.userId, author.userId) : undefined,
+          author.kind === "human" && !passive && !trigger.addressing
+            ? eq(userAgents.userId, author.userId)
+            : undefined,
         ),
       ),
   );
   if (!rows.length) return [];
-  const mentioned = mentionedAgents(message.body);
   const turns =
     passive &&
     message.threadId &&
@@ -122,32 +143,50 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
           rows.map((row) => row.userAgentId),
         )
       : new Map<string, ThreadTurnFacts>();
-  return rows.map(({ activity, ...agent }) => ({
+  return rows.map(({ proactiveEnabled, ...agent }) => ({
     type: "message",
     trigger,
     facts: {
       agent,
+      delegation,
+      peerMention:
+        peerSender !== null &&
+        peerSender !== agent.ownerUserId &&
+        proactiveEnabled &&
+        mentioned.has(agent.actorId),
       mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
       addressing: trigger.addressing,
-      disabled: activity === "request" ? ["thread_reply"] : [],
+      disabled: [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },
   }));
 });
 
-export function messageInputs(...args: Parameters<typeof messageInputsEffect>) {
-  return runWorkflow(messageInputsEffect(...args));
-}
-
-/** The responsible agent, and its owner's DM when its owner made the change. */
+/** The responsible agent and its private destination, with verified delegation when needed. */
 export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
   db: DatabaseExecutor,
   trigger: RecordTrigger,
 ): Effect.fn.Return<Extract<AdmissionInput, { type: "record" }>[], WorkFailure> {
   const { changedBy, responsible: agent } = trigger;
   const byOwner = changedBy.kind === "human" && changedBy.userId === agent.ownerUserId;
-  let conversationId = byOwner ? yield* ownerDirectMessageEffect(db, agent) : null;
-  if (byOwner && !conversationId && trigger.entity.type === "task") {
+  const now = changedBy.kind === "agent" ? new Date(yield* Clock.currentTimeMillis) : null;
+  const delegation =
+    changedBy.kind === "agent" &&
+    changedBy.actorEntityId !== agent.actorId &&
+    trigger.entity.type === "task"
+      ? yield* step(() =>
+          delegationOrigin(
+            db,
+            trigger.organizationId,
+            changedBy.actorEntityId,
+            trigger.originTurnId,
+            now!,
+          ),
+        )
+      : null;
+  const authorized = byOwner || delegation?.ownerUserId === agent.ownerUserId;
+  let conversationId = authorized ? yield* ownerDirectMessageEffect(db, agent) : null;
+  if (authorized && !conversationId && trigger.entity.type === "task") {
     const dm = yield* step(() =>
       createMessagingService(db, {
         userId: agent.ownerUserId,
@@ -157,12 +196,8 @@ export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
     conversationId = dm.id;
   }
   const place = conversationId ? { conversationId, threadId: null } : null;
-  return [{ type: "record", trigger, facts: { agent, place } }];
+  return [{ type: "record", trigger, facts: { agent, place, delegation } }];
 });
-
-export function recordInputs(...args: Parameters<typeof recordInputsEffect>) {
-  return runWorkflow(recordInputsEffect(...args));
-}
 
 /**
  * The owner's existing DM with their agent. Admission only reads it: opening a conversation is not
@@ -209,10 +244,6 @@ export const ownerDirectMessageEffect = Effect.fn("ownerDirectMessageEffect")(fu
   );
   return row?.id ?? null;
 });
-
-export function ownerDirectMessage(...args: Parameters<typeof ownerDirectMessageEffect>) {
-  return runWorkflow(ownerDirectMessageEffect(...args));
-}
 
 export function requestPlace(trigger: RequestTrigger): TurnPlace | null {
   const { request } = trigger;

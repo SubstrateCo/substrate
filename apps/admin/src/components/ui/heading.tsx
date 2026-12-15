@@ -5,10 +5,7 @@ const headingVariants = cva("", {
   variants: {
     variant: {
       page: "text-xl font-medium",
-      record: "text-lg/snug font-medium wrap-break-word",
-      section: "text-base font-medium",
       title: "text-sm font-medium",
-      label: "text-xs font-medium text-muted-foreground",
       inherit: "",
     },
   },

@@ -1,3 +1,5 @@
+import type { QuotaSnapshot, QuotaFailure } from "@substrate/contracts/harness-runtime";
+
 import type { AcpProcess } from "../acp/connection/connection.ts";
 import type { JsonValue } from "../json.ts";
 import { fakeRecorder, promptText } from "./fake-agent-record.ts";
@@ -38,7 +40,12 @@ import {
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
 
+type V1Update = SessionUpdate | { method: string; params: JsonValue };
+
 export type FakeStep =
+  | { quota: QuotaSnapshot }
+  | { v1Update: V1Update; sessionId?: string }
+  | { child: { sessionId: string; parent?: string; running: boolean } }
   | { text: string; messageId?: string }
   | {
       tool: {
@@ -55,7 +62,7 @@ export type FakeStep =
   | { usage: { used: number; size: number } }
   | { compaction: string }
   | { notice: { severity: string; title: string; description?: string } }
-  | { permission: { toolCallId: string; options?: PermissionOption[] } }
+  | { permission: { toolCallId: string; options?: PermissionOption[]; sessionId?: string } }
   | {
       elicitation: {
         message: string;
@@ -69,10 +76,13 @@ export type FakeStep =
   | { exit: number };
 
 export interface FakeAgentScript {
+  quota?: QuotaSnapshot;
+  promptQuotaFailure?: QuotaFailure;
   protocolVersions?: number[];
   rejectUnsupportedVersion?: boolean;
   agentInfo?: { name: string; version: string };
   agentCapabilities?: AgentCapabilities;
+  sessionStatus?: string;
   meta?: { steering: { supported: boolean } };
   authMethods?: AuthMethod[];
   requireAuth?: boolean;
@@ -83,10 +93,13 @@ export interface FakeAgentScript {
   commands?: string[];
   configOptions?: SessionConfigOption[];
   ignoreConfigChanges?: boolean;
+  rejectTitle?: boolean;
   turns?: Record<string, FakeStep[]>;
   defaultTurn?: FakeStep[];
   stopReason?: StopReason;
   promptUsage?: Usage;
+  /** v1 notifications emitted after the foreground prompt has returned. */
+  afterPrompt?: V1Update[];
   /** v1: answer an injected steer only after the prompt response for its turn has gone out. */
   steerReplyAfterTurn?: boolean;
   v2?: FakeV2Options;
@@ -130,7 +143,7 @@ function fakeAgentApp(
   let sessions = 0;
   let configOptions = structuredClone(script.configOptions ?? []);
   let running:
-    | { cancelled: boolean; cancel(): void; steer(): void; done: Promise<void> }
+    | { sessionId: string; cancelled: boolean; cancel(): void; steer(): void; done: Promise<void> }
     | undefined;
   const acpServers = new Map<string, Map<string, string>>();
   const caller = new McpOverAcpCaller({ clientInfo: { name: "fake-agent", version: "1.0.0" } });
@@ -144,8 +157,10 @@ function fakeAgentApp(
       ),
     );
   const { log, wait } = fakeRecorder(record, changed);
-  const send = (client: AgentContext, sessionId: string, update: SessionUpdate) =>
-    client.notify("session/update", { sessionId, update });
+  const send = (client: AgentContext, sessionId: string, update: V1Update) =>
+    "method" in update
+      ? client.notify(update.method, update.params)
+      : client.notify("session/update", { sessionId, update });
   const announceCommands = (client: AgentContext, sessionId: string) => {
     if (!script.commands) return;
     const commands = script.commands;
@@ -165,6 +180,7 @@ function fakeAgentApp(
     let steered = Promise.withResolvers<void>();
     const done = Promise.withResolvers<void>();
     const state = {
+      sessionId,
       cancelled: false,
       cancel: () => {
         state.cancelled = true;
@@ -177,7 +193,15 @@ function fakeAgentApp(
     try {
       for (const step of steps) {
         if (state.cancelled) break;
-        if ("text" in step)
+        if ("quota" in step) await client.notify("quota/status_update", step.quota);
+        else if ("v1Update" in step) await send(client, step.sessionId ?? sessionId, step.v1Update);
+        else if ("child" in step)
+          await send(client, step.child.parent ?? sessionId, {
+            sessionUpdate: "subagent_update",
+            sessionId: step.child.sessionId,
+            state: step.child.running ? { state: "running" } : { state: "idle" },
+          });
+        else if ("text" in step)
           await send(client, sessionId, {
             sessionUpdate: "agent_message_chunk",
             content: { type: "text", text: step.text },
@@ -212,7 +236,7 @@ function fakeAgentApp(
         else if ("permission" in step)
           record.permissions.push(
             await client.request("session/request_permission", {
-              sessionId,
+              sessionId: step.permission.sessionId ?? sessionId,
               toolCall: { toolCallId: step.permission.toolCallId, title: "Run tool" },
               options: step.permission.options ?? permissionOptions,
             }),
@@ -275,6 +299,10 @@ function fakeAgentApp(
   }
 
   return agent({ name: "fake-agent" })
+    .onRequest("quota/status", ({ params }) => {
+      log("quota/status", params);
+      return script.quota ?? { pools: [] };
+    })
     .onRequest("initialize", ({ params }) => {
       log("initialize", params);
       const requested = params.protocolVersion;
@@ -357,6 +385,10 @@ function fakeAgentApp(
       announceCommands(client, params.sessionId);
       return { configOptions };
     })
+    .onRequest("session/status", ({ params }) => {
+      log("session/status", params);
+      return { status: script.sessionStatus ?? "saved" };
+    })
     .onRequest("session/resume", ({ params, client }) => {
       log("session/resume", params);
       requireAuth();
@@ -367,6 +399,11 @@ function fakeAgentApp(
     .onRequest("session/options", ({ params }) => {
       log("session/options", params);
       return { configOptions };
+    })
+    .onRequest("session/set_title", ({ params }) => {
+      log("session/set_title", params);
+      if (script.rejectTitle) throw new Error("Title unavailable");
+      return { title: params.title };
     })
     .onRequest("session/close", ({ params }) => {
       log("session/close", params);
@@ -406,6 +443,13 @@ function fakeAgentApp(
           ? [{ compaction: "in_progress" }, { compaction: "completed" }]
           : (script.turns?.[text] ?? script.defaultTurn ?? [{ text: "ok" }]);
       const cancelled = await run(client, params.sessionId, steps);
+      if (script.promptQuotaFailure)
+        throw new RequestError(-32003, "Usage limit reached", script.promptQuotaFailure);
+      const followUp = script.afterPrompt;
+      if (followUp && !cancelled)
+        setImmediate(async () => {
+          for (const update of followUp) await send(client, params.sessionId, update);
+        });
       return {
         stopReason: cancelled ? "cancelled" : (script.stopReason ?? "end_turn"),
         usage: script.promptUsage ?? null,
@@ -413,7 +457,7 @@ function fakeAgentApp(
     })
     .onNotification("session/cancel", ({ params }) => {
       log("session/cancel", params);
-      running?.cancel();
+      if (params.sessionId === running?.sessionId) running.cancel();
     });
 }
 

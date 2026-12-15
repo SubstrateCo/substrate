@@ -21,7 +21,7 @@ test("compatibility bootstrap is public, plain, uncached, and readable by a trus
   expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:3000");
 });
 
-describe.each(["/api/v1", "/api/mobile"])("%s compatibility admission", (prefix) => {
+describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
   test.each([
     undefined,
     "",

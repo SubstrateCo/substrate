@@ -9,8 +9,11 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { operatorKeys } from "@/queries/operator/queries";
+import { Download } from "lucide-react";
+import QRCode from "react-qr-code";
 
 export function SecondFactor({
   enrollment = false,
@@ -27,6 +30,7 @@ export function SecondFactor({
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [backup, setBackup] = useState(false);
+  const [showSetupKey, setShowSetupKey] = useState(false);
   const [setup, setSetup] = useState<{ totpURI: string; backupCodes: string[] } | null>(null);
   const enable = useMutation({
     mutationFn: async () => {
@@ -55,8 +59,12 @@ export function SecondFactor({
   const needsSetup = enrollment && !setup;
   return (
     <AuthFrame
-      title={enrollment ? "Set up two-factor authentication" : "Verify your second factor"}
-      description="Operator access requires a verified second factor for this session."
+      title={enrollment ? "Set up your authenticator" : "Verify your second factor"}
+      description={
+        setup
+          ? "Scan the QR code with your authenticator app."
+          : "Operator access requires a verified second factor for this session."
+      }
       footer={
         <Button variant="ghost" onClick={onCancel} disabled={enable.isPending || verify.isPending}>
           {cancelLabel}
@@ -102,30 +110,72 @@ export function SecondFactor({
         >
           {setup && (
             <div className="space-y-4">
-              <Field>
-                <FieldLabel htmlFor="setup-secret">Authenticator setup key</FieldLabel>
-                <Input
-                  id="setup-secret"
-                  value={new URL(setup.totpURI).searchParams.get("secret") ?? ""}
-                  readOnly
-                  autoComplete="off"
-                />
+              <div className="flex flex-col items-center gap-2">
+                <div className="mx-auto w-fit max-w-full rounded-lg bg-white p-4">
+                  <QRCode
+                    value={setup.totpURI}
+                    size={192}
+                    className="h-auto max-w-full"
+                    title="Scan to set up your authenticator"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="link"
+                  aria-expanded={showSetupKey}
+                  aria-controls="manual-setup"
+                  onClick={() => setShowSetupKey(!showSetupKey)}
+                >
+                  {showSetupKey ? "Hide setup key" : "Can't scan? Use a setup key"}
+                </Button>
+              </div>
+              <div id="manual-setup" hidden={!showSetupKey}>
+                {showSetupKey && (
+                  <Field>
+                    <FieldLabel htmlFor="setup-secret">Authenticator setup key</FieldLabel>
+                    <Input
+                      id="setup-secret"
+                      value={new URL(setup.totpURI).searchParams.get("secret") ?? ""}
+                      readOnly
+                      autoComplete="off"
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      Add this key to your authenticator as a time-based account.
+                    </p>
+                  </Field>
+                )}
+              </div>
+              <section
+                className="space-y-3 rounded-lg border border-border bg-muted/30 p-4"
+                aria-labelledby="backup-codes-title"
+              >
+                <Heading level={2} id="backup-codes-title">
+                  Keep a way back in
+                </Heading>
                 <p className="text-sm text-muted-foreground">
-                  Add this key to your authenticator as a time-based account. Then enter its
-                  six-digit code below.
+                  Save your backup codes somewhere safe in case you lose your phone. Each code works
+                  once.
                 </p>
-              </Field>
-              <Field>
-                <FieldLabel>Backup codes</FieldLabel>
-                <p className="text-sm text-muted-foreground">
-                  Save these codes in a secure place before you continue. Each works once.
-                </p>
-                <ul className="grid grid-cols-2 gap-2 font-mono text-sm">
-                  {setup.backupCodes.map((value) => (
-                    <li key={value}>{value}</li>
-                  ))}
-                </ul>
-              </Field>
+                <Button asChild variant="outline" className="w-full">
+                  <a
+                    download="substrate-backup-codes.txt"
+                    href={`data:text/plain;charset=utf-8,${encodeURIComponent(
+                      [
+                        "Substrate backup codes",
+                        "",
+                        "Keep these codes in a safe place. Do not share them.",
+                        "Use a code to sign in if you lose access to your authenticator. Each code works once.",
+                        "",
+                        ...setup.backupCodes,
+                        "",
+                      ].join("\n"),
+                    )}`}
+                  >
+                    <Download aria-hidden="true" />
+                    Download backup codes
+                  </a>
+                </Button>
+              </section>
             </div>
           )}
           <Field>
@@ -136,6 +186,7 @@ export function SecondFactor({
               id="verification-code"
               autoComplete="one-time-code"
               inputMode={backup ? "text" : "numeric"}
+              placeholder={setup ? "Enter 6-digit code" : undefined}
               required
               data-missing-message="Enter your verification code."
               value={code}

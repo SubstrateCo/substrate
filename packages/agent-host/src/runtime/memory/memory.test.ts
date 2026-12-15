@@ -15,6 +15,35 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
+test("harness changes preserve stored memory and redeliver it in the same conversation", async () => {
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Use short answers." },
+      { op: "add", scope: { kind: "notes" }, text: "Waiting for a draft." },
+    ],
+    origin,
+    f.now(),
+  );
+  const before = await f.runtime.memoryList(agentId);
+  await f.runtime.start();
+  const threadId = crypto.randomUUID();
+  for (const harness of ["claude", "opencode", "codex", "claude"] as const) {
+    f.catalog[0]!.harness = harness;
+    await f.runtime.sync({ agentsChanged: true });
+    const message = await f.message({ threadId });
+    const opened = f.commands.findLast(
+      (command) => command.type === "open" && command.sessionId === message.sessionId,
+    );
+    expect(opened?.type === "open" && opened.prefix).toContain("Use short answers.");
+    expect(opened?.type === "open" && opened.nativeSessionId).toBeUndefined();
+    expect(f.turnCommand(message.turnId).input.text).toContain("Waiting for a draft.");
+    expect(await f.runtime.memoryList(agentId)).toEqual(before);
+    await f.completeWithReply(message.turnId);
+  }
+});
+
 test("profile prefix is stable and notes and deltas arrive once", async () => {
   await f.store.memories.apply(
     organizationId,
@@ -35,7 +64,7 @@ test("profile prefix is stable and notes and deltas arrive once", async () => {
   expect(f.turnCommand(first.turnId).input.text).toContain("(notes, expires");
   await f.completeWithReply(first.turnId);
   await f.advance(1);
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Memory changed:");
   expect(f.commands.filter((command) => command.type === "open").at(-1)).toMatchObject({
     prefix: opened?.type === "open" ? opened.prefix : "",
@@ -131,6 +160,114 @@ test("subscription reviews share one budget with standing rules and omit unrelat
   expect(text).toContain("Your notes for this subscription");
   expect(text).toContain("omitted to fit the context budget");
   expect(await f.runtime.memoryList(agentId)).toHaveLength(10);
+});
+
+test("task recall retrieves an older omitted note when the topic changes in the same session", async () => {
+  const { createdIds } = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      {
+        op: "add",
+        scope: { kind: "notes" },
+        text: `Acme renewal awaits legal approval. ${"<&".repeat(220)}`,
+      },
+    ],
+    origin,
+    f.now(),
+  );
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Keep answers short." },
+      ...Array.from({ length: 49 }, (_, index) => ({
+        op: "add" as const,
+        scope: { kind: "notes" as const },
+        text: `Launch ${index}: ${"<&".repeat(230)}`,
+      })),
+    ],
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message({ body: "Review launch readiness." });
+  expect(f.turnCommand(first.turnId).input.text).not.toContain(createdIds[0]!);
+  await f.completeWithReply(first.turnId);
+  await f.advance(1);
+  const second = await f.message({ dmReplyTo: first, body: "What about the Acme renewal?" });
+  const text = f.turnCommand(second.turnId).input.text;
+  expect(text).toContain("Relevant memory:");
+  expect(text).toContain(createdIds[0]!);
+  expect(text).toContain("Acme renewal awaits legal approval.");
+  expect(text).not.toContain("Memory changed:");
+  const opened = f.commands.find((command) => command.type === "open");
+  const prefix = opened?.type === "open" ? opened.prefix : "";
+  expect(
+    memoryTokens(prefix.slice(prefix.indexOf("## What you remember")) + text),
+  ).toBeLessThanOrEqual(4000);
+  expect(await f.runtime.memoryList(agentId)).toHaveLength(51);
+});
+
+test("task recall prioritizes older matching notes over recent unrelated notes on the first turn", async () => {
+  const { createdIds } = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      {
+        op: "add",
+        scope: { kind: "notes" },
+        text: `Investor updates use formal language. ${"<&".repeat(220)}`,
+      },
+    ],
+    origin,
+    f.now(),
+  );
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    Array.from({ length: 49 }, (_, index) => ({
+      op: "add" as const,
+      scope: { kind: "notes" as const },
+      text: `Internal launch ${index}: ${"<&".repeat(230)}`,
+    })),
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message({ body: "Draft the investor update." });
+  expect(f.turnCommand(first.turnId).input.text).toContain(createdIds[0]!);
+});
+
+test("actual note changes take precedence over unchanged recall on continuing turns", async () => {
+  const { createdIds } = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    Array.from({ length: 50 }, (_, index) => ({
+      op: "add" as const,
+      scope: { kind: "notes" as const },
+      text: `Acme renewal ${index}: ${"<&".repeat(230)}`,
+    })),
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message();
+  await f.completeWithReply(first.turnId);
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "replace", id: createdIds[0]!, text: `NEW_UNRELATED_DELTA ${"<&".repeat(230)}` }],
+    origin,
+    f.now(),
+  );
+  const second = await f.message({ dmReplyTo: first, body: "Review the Acme renewal." });
+  const text = f.turnCommand(second.turnId).input.text;
+  expect(text).toContain("NEW_UNRELATED_DELTA");
+  expect(text).toContain("Relevant memory:");
 });
 
 test("a stored profile that exceeds the rendered budget stops the turn instead of dropping owner rules", async () => {
@@ -237,7 +374,7 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
           op: "add",
           scope: { kind: "profile" },
           text: "Keep it brief.",
-          sources: [{ kind: "turn", id: first.turnId }],
+          sources: [{ kind: "input", id: first.item.id }],
         },
       ],
     },
@@ -255,8 +392,9 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
     sources: [
       {
         memoryId: null,
+        inputId: first.item.id,
         turnId: first.turnId,
-        conversationId: null,
+        conversationId: first.conversationId,
         threadId: null,
         private: true,
       },
@@ -264,7 +402,14 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
   });
 });
 
-test("unattended work can save only its own scoped note and cannot search ambient memory or prepare an unrelated handoff", async () => {
+test("unattended work searches non-private memory and saves only its own scoped notes", async () => {
+  const privateEntry = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "add", scope: { kind: "notes" }, text: "Private context." }],
+    { ...origin, private: true },
+    f.now(),
+  );
   await f.runtime.start();
   const session = f.control.session("subscription", crypto.randomUUID());
   const subscriptionId = crypto.randomUUID();
@@ -282,12 +427,15 @@ test("unattended work can save only its own scoped note and cannot search ambien
     sessionId: session.id,
     turn: { turnId: turn.turn.id, attempt: 1 },
   };
+  expect(f.turnCommand(turn.turn.id).context).toMatchObject({
+    localTools: ["search_memory", "remember", "forget"],
+  });
   const rejected = await f.runtime.handleLocalTool({
     ...request,
     tool: "remember",
     input: { scope: { kind: "profile" }, text: "No." },
   });
-  expect(rejected).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(rejected).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
   const saved = await f.runtime.handleLocalTool({
     ...request,
     tool: "remember",
@@ -301,7 +449,17 @@ test("unattended work can save only its own scoped note and cannot search ambien
   });
   expect(other).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
   const search = await f.runtime.handleLocalTool({ ...request, tool: "search_memory", input: {} });
-  expect(search).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(search).toMatchObject({
+    success: true,
+    data: { entries: [{ text: "Checked the source." }] },
+  });
+  expect(
+    await f.runtime.handleLocalTool({
+      ...request,
+      tool: "search_memory",
+      input: { id: privateEntry.createdIds[0] },
+    }),
+  ).toMatchObject({ success: true, data: { entries: [], nextCursor: null } });
   const handoff = await f.runtime.handleLocalTool({
     ...request,
     tool: "save_handoff",
@@ -325,14 +483,100 @@ test("unattended work can save only its own scoped note and cannot search ambien
     },
   });
   expect(guessed).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
-  expect(await f.store.memories.list(organizationId, agentId, undefined, f.now())).toMatchObject([
+  const entries = await f.store.memories.list(organizationId, agentId, undefined, f.now());
+  expect(entries.filter((entry) => !entry.originPrivate)).toMatchObject([
     {
       text: "Checked the source.",
       originTurnId: turn.turn.id,
       scope: { kind: "subscription", id: subscriptionId },
     },
   ]);
+  const note = entries.find((entry) => entry.text === "Checked the source.")!;
+  expect(
+    await f.runtime.handleLocalTool({ ...request, tool: "forget", input: { id: note.id } }),
+  ).toMatchObject({ success: true, data: { forgotten: true } });
+  expect((await f.runtime.memoryList(agentId)).some((entry) => entry.id === note.id)).toBe(false);
+  const otherNotes = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "add", scope: { kind: "subscription", id: crypto.randomUUID() }, text: "Other job." }],
+    origin,
+    f.now(),
+  );
+  for (const id of [otherNotes.createdIds[0]!, privateEntry.createdIds[0]!])
+    expect(
+      await f.runtime.handleLocalTool({ ...request, tool: "forget", input: { id } }),
+    ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
 });
+
+test("background profile changes use verified owner evidence, not a mode permission", async () => {
+  await f.runtime.start();
+  const sent = f.ownerItem({ body: "Always cite primary sources." });
+  const turn = f.control.queueTurn({
+    session: sent.session,
+    items: [sent.item],
+    kind: "unattended",
+  });
+  await f.runtime.sync();
+  await f.settle();
+  const request = {
+    organizationId,
+    agentId,
+    sessionId: sent.session.id,
+    turn: { turnId: turn.turn.id, attempt: 1 },
+    tool: "remember" as const,
+  };
+  const input = {
+    scope: { kind: "profile" },
+    text: "Always cite primary sources.",
+    sources: [{ kind: "input", id: crypto.randomUUID() }],
+  };
+  expect(await f.runtime.handleLocalTool({ ...request, input })).toMatchObject({ success: false });
+  expect(
+    await f.runtime.handleLocalTool({
+      ...request,
+      input: { ...input, sources: [{ kind: "input", id: sent.item.id }] },
+    }),
+  ).toMatchObject({ success: true });
+  expect(await f.runtime.memoryList(agentId)).toMatchObject([
+    { text: input.text, scope: { kind: "profile" }, originPrivate: true },
+  ]);
+});
+
+test.each(["routine", "subscription"] as const)(
+  "a %s follow-up maintains its own notes without needing the original trigger again",
+  async (kind) => {
+    const id = crypto.randomUUID();
+    const saved = await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "add", scope: { kind, id }, text: "Waiting for the check." }],
+      origin,
+      f.now(),
+    );
+    await f.runtime.start();
+    const session = f.control.session(kind, id);
+    const turn = f.control.queueTurn({
+      session,
+      items: [
+        f.control.item(session.id, { source: "self_wake", setInTurnId: crypto.randomUUID() }),
+      ],
+    });
+    await f.runtime.sync();
+    await f.settle();
+    expect(
+      await f.runtime.handleLocalTool({
+        organizationId,
+        agentId,
+        sessionId: session.id,
+        turn: { turnId: turn.turn.id, attempt: 1 },
+        tool: "forget",
+        input: { id: saved.createdIds[0] },
+      }),
+    ).toMatchObject({ success: true, data: { forgotten: true } });
+    expect(await f.runtime.memoryList(agentId)).toEqual([]);
+  },
+);
 
 test("scoped notes accompany subscription and review items", async () => {
   const subscriptionId = crypto.randomUUID();
@@ -578,7 +822,7 @@ test("an automatic retry cannot read or consume the next direct turn's memory de
     origin,
     f.now(),
   );
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(second.turnId).input.text).toContain(
     `+ [${added.createdIds[0]}] (notes, expires`,
   );
@@ -592,13 +836,13 @@ test("an automatic retry cannot read or consume the next direct turn's memory de
   );
   await f.emit(second.turnId, { type: "session.closed", reason: "worker_exited" });
   await f.tick();
-  expect(f.turnCommand(second.turnId).context).toEqual({ turnId: second.turnId, attempt: 2 });
+  expect(f.turnCommand(second.turnId).context).toMatchObject({ turnId: second.turnId, attempt: 2 });
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Changed &amp; &lt;new&gt;.");
   expect(f.turnCommand(second.turnId).input.text).not.toContain("Keep across attempts.");
   const attempts = await f.store.turnRuns.forTurn(organizationId, second.turnId);
   expect(attempts[1]?.memoryCursor).toBeNull();
   await f.completeWithReply(second.turnId);
-  const third = await f.message({ conversationId: first.conversationId });
+  const third = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(third.turnId).input.text).not.toContain("Keep across attempts.");
   expect(f.turnCommand(third.turnId).input.text).toContain("Changed &amp; &lt;new&gt;.");
 });
@@ -655,10 +899,10 @@ test("removed IDs arrive once", async () => {
     origin,
     f.now(),
   );
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(second.turnId).input.text).toContain(`- [${added.createdIds[1]}]`);
   await f.completeWithReply(second.turnId);
-  const third = await f.message({ conversationId: first.conversationId });
+  const third = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(third.turnId).input.text).not.toContain(`- [${added.createdIds[1]}]`);
 });
 
@@ -828,7 +1072,11 @@ test("direct-conversation memories carry privacy markers and each local write no
     const result = await f.runtime.handleLocalTool({
       ...request,
       tool: "remember",
-      input: { scope, text: `Private ${scope.kind}.` },
+      input: {
+        scope,
+        text: `Private ${scope.kind}.`,
+        sources: [{ kind: "input", id: first.item.id }],
+      },
     });
     expect(result.success).toBe(true);
     expect(f.changes.slice(before)).toEqual([{ userAgentId: agentId }]);
@@ -915,7 +1163,7 @@ test("direct-conversation memories carry privacy markers and each local write no
   ).toBe(true);
 });
 
-test("work that a memory review set is shown apart from what the agent only has to know", async () => {
+test("note wording cannot turn remembered data into work instructions", async () => {
   await f.store.memories.apply(
     organizationId,
     agentId,
@@ -933,11 +1181,82 @@ test("work that a memory review set is shown apart from what the agent only has 
     { organizationId, now: f.now, store: f.store },
     { userAgentId: agentId, memoryCursor: null, prefix: null },
   );
-  const [memory, work] = block!.split("\nYour memory review set this work for you.");
-  expect(memory).toBe(
-    `Memory changed:\n+ [${known!.id}] (notes, expires ${known!.expiresAt}) Owner asked about the launch on 7 Dec.`,
+  expect(block).toContain(`+ [${known!.id}] (notes, expires ${known!.expiresAt}) Owner asked`);
+  expect(block).toContain(
+    `+ [${todo!.id}] (notes, expires ${todo!.expiresAt}) To do: subscribe to the launch project.`,
   );
-  expect(work).toEndWith(`then forget its note:\n- [${todo!.id}] subscribe to the launch project.`);
+  expect(block).not.toContain("Your memory review set this work");
+  expect(block).not.toContain("do each one");
+});
+
+test("shared interactive turns exclude private memory from prefixes, deltas and exact-ID search", async () => {
+  const saved = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Confidential owner rule." },
+      { op: "add", scope: { kind: "notes" }, text: "Confidential owner note." },
+    ],
+    { ...origin, private: true },
+    f.now(),
+  );
+  await f.runtime.start();
+  const conversationId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const first = await f.message({ conversationId, threadId });
+  const opened = f.commands.find(
+    (command) => command.type === "open" && command.sessionId === first.sessionId,
+  );
+  expect(opened?.type === "open" && opened.prefix).not.toContain("Confidential owner");
+  expect(f.turnCommand(first.turnId).input.text).not.toContain("Confidential owner");
+  const result = await f.runtime.handleLocalTool({
+    organizationId,
+    agentId,
+    sessionId: first.sessionId,
+    turn: { turnId: first.turnId, attempt: 1 },
+    tool: "search_memory",
+    input: { id: saved.createdIds[1]! },
+  });
+  expect(result).toMatchObject({ success: true, data: { entries: [], nextCursor: null } });
+  await f.completeWithReply(first.turnId);
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "replace", id: saved.createdIds[1]!, text: "Confidential owner correction." }],
+    origin,
+    f.now(),
+  );
+  const second = await f.message({ conversationId, threadId });
+  expect(f.turnCommand(second.turnId).input.text).not.toContain("Confidential owner");
+});
+
+test("a shared turn never resumes native context from before private-memory filtering", async () => {
+  await f.runtime.start();
+  const conversationId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const first = await f.message({ conversationId, threadId });
+  await f.completeWithReply(first.turnId);
+  const previous = await f.store.nativeSessions.get(organizationId, first.sessionId);
+  await f.store.nativeSessions.setPrefix(
+    organizationId,
+    first.sessionId,
+    {
+      prefix: `${previous!.prefix}\nPreviously injected private context.`,
+      policyVersion: 52,
+      workspace: previous!.workspace,
+    },
+    f.now(),
+  );
+  await f.advance(1);
+  const second = await f.message({ conversationId, threadId });
+  const opened = f.commands
+    .filter((command) => command.type === "open" && command.sessionId === first.sessionId)
+    .at(-1);
+  expect(opened).toMatchObject({ type: "open", epoch: previous!.epoch + 1 });
+  expect(opened?.type === "open" && opened.nativeSessionId).toBeUndefined();
+  expect(opened?.type === "open" && opened.prefix).not.toContain("Previously injected private");
+  expect(f.turnCommand(second.turnId).input.text).not.toContain("Previously injected private");
 });
 
 test("the first turn of a session restates the owner's rules, and later turns do not", async () => {

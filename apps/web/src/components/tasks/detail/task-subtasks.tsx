@@ -5,11 +5,12 @@ import { useState } from "react";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { Task } from "../types";
 import { Tag } from "@/components/feedback/badges/tag";
+import { ItemButton } from "@/components/layout/item-button";
 import { recordRows } from "@/components/layout/record-section";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
+import { ItemContent, ItemMedia } from "@/components/ui/item";
 import { isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
 import { ChevronDown, ListTodo } from "lucide-react";
 
@@ -67,32 +68,26 @@ function SubtaskRows({
     <ul className={recordRows}>
       {tasks.map((task) => (
         <li key={task.entityId}>
-          <Item asChild size="xs">
-            <button
-              type="button"
-              className="text-left hover:bg-row-hover"
-              onClick={() => onSelect(task.entityId)}
-            >
-              <span className="sr-only">{taskStatusLabels[task.status]}: </span>
-              <ItemMedia>
-                <TaskStatusIcon status={task.status} />
-              </ItemMedia>
-              <ItemContent className="min-w-0">
-                <span className="flex min-w-0 items-start gap-2">
-                  <span
-                    className={
-                      isClosedTask(task) || isArchivedTask(task)
-                        ? "wrap-anywhere text-muted-foreground"
-                        : "wrap-anywhere"
-                    }
-                  >
-                    {task.title}
-                  </span>
-                  {isArchivedTask(task) && <Tag className="shrink-0">Archived</Tag>}
+          <ItemButton size="xs" onClick={() => onSelect(task.entityId)}>
+            <span className="sr-only">{taskStatusLabels[task.status]}: </span>
+            <ItemMedia>
+              <TaskStatusIcon status={task.status} />
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+              <span className="flex min-w-0 items-start gap-2">
+                <span
+                  className={
+                    isClosedTask(task) || isArchivedTask(task)
+                      ? "wrap-anywhere text-muted-foreground"
+                      : "wrap-anywhere"
+                  }
+                >
+                  {task.title}
                 </span>
-              </ItemContent>
-            </button>
-          </Item>
+                {isArchivedTask(task) && <Tag className="shrink-0">Archived</Tag>}
+              </span>
+            </ItemContent>
+          </ItemButton>
         </li>
       ))}
     </ul>

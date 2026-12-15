@@ -27,6 +27,7 @@ import { ownerSession } from "./core/session/owner";
 import { workspaceContext, type ResolvedWorkspace } from "./core/session/workspace";
 import { createWorkspaceCache } from "./core/session/workspace-cache";
 import { AccessDeniedError } from "./errors";
+import { accessRequestRepository } from "./features/access-requests/repository";
 import { activityPage, listActivity } from "./features/activity/activity";
 import { createDeviceWorkRepository } from "./features/agent-work/device/device-repository";
 import { renewLeases } from "./features/agent-work/host/leases/lease";
@@ -62,6 +63,7 @@ import {
   createSharingService,
   createSharingRepository,
 } from "./features/messaging/sharing/service";
+import { changeResourceAccess } from "./features/notifications/access-changes";
 import {
   accountNotificationRepository,
   notificationPreferencesRepository,
@@ -134,11 +136,14 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
       (db: DatabaseExecutor) => accountNotificationRepository(db, owner.userId),
       ["get"],
     ),
-    push: domain((db) => pushSubscriptionRepository(db, owner.userId), []),
+    push: domain(
+      (db: DatabaseExecutor) => pushSubscriptionRepository(db, owner.userId),
+      ["visible"],
+    ),
     agents: domain(
       (db: DatabaseExecutor) =>
         createAgentRepository(db, owner.userId, owner.installationId, owner.organizationId),
-      ["list"],
+      ["list", "listDevices"],
     ),
     devices: domain(devices, []),
     sharing: domain(sharing, ["invitation"]),
@@ -173,7 +178,7 @@ export class ActorRepositories {
     this.contactInteractions = contextContactInteractionRepository(this.repositoryContext);
     this.entities = entityRepository(this.repositoryContext);
     this.links = linkRepository(this.repositoryContext);
-    this.permissions = permissionRepository(this.repositoryContext);
+    this.permissions = permissionRepository(this.repositoryContext, changeResourceAccess);
     this.projects = projectRepository(this.repositoryContext);
     this.tasks = taskRepository(this.repositoryContext);
     this.crm = crmRepository(this.repositoryContext);
@@ -205,6 +210,7 @@ class WorkspaceRepositories extends ActorRepositories {
   readonly sharing;
   readonly feed;
   readonly focus;
+  readonly accessRequests;
   readonly notificationPreferences;
   readonly files;
   readonly agentWork;
@@ -232,6 +238,7 @@ class WorkspaceRepositories extends ActorRepositories {
     this.sharing = createSharingRepository(context.db, identity, resolved);
     this.feed = createFeedRepository(context, identity);
     this.focus = createFocusRepository(context, identity, resolved.admin);
+    this.accessRequests = accessRequestRepository(context);
     this.notificationPreferences = notificationPreferencesRepository(context, identity);
     this.files = createAttachmentRepository(context);
     this.agentWork = createAgentWorkReadRepository(context, identity);
@@ -390,6 +397,7 @@ function standalone(
       "listManagedMembers",
       "listMessages",
       "listMessagePreview",
+      "listThreadPreview",
       "sentMessageRow",
       "listMessageTimes",
       "messageSummary",
@@ -413,6 +421,7 @@ function standalone(
     sharing: domain("sharing", ["list", "listConversations"]),
     feed: domain("feed", ["list", "groups", "groupEvents", "hasUnread"]),
     focus: domain("focus", ["list"]),
+    accessRequests: domain("accessRequests", ["list"]),
     activity: domain("activity", ["list"]),
     notificationPreferences: domain("notificationPreferences", ["workspace", "conversation"]),
     files: domain("files", ["list", "listTaskSource", "content", "messageContent"]),

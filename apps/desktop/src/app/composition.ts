@@ -57,7 +57,7 @@ export function composeDesktop(options: {
     channel: string,
     value: AgentWorkChange | RealtimeUpdate | HarnessChange | HarnessSkillsChange,
   ): void;
-  showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => () => void;
+  showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => (() => void) | undefined;
   openNotification?: (target: NoticeTarget) => void;
   screenNotifications?: Pick<ScreenNotifications, "center" | "store" | "deactivate">;
   openExternal?: (url: string) => void;
@@ -128,7 +128,7 @@ export function composeDesktop(options: {
   const alerts = {
     readPreferences: () => alertPreferences.read(),
     sessionKey: () => options.getCookie(),
-    show: options.showNotification ?? (() => () => {}),
+    show: options.showNotification ?? (() => undefined),
     open: options.openNotification ?? (() => {}),
   };
   const notifications = createMessageNotifications({

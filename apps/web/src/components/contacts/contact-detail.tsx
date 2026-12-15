@@ -13,8 +13,6 @@ import { useState } from "react";
 
 import type { getContact } from "@/api/contacts/requests";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
-import { CrmDetail } from "@/components/crm/crm-detail";
-import { useCrmDetail } from "@/components/crm/use-crm-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -27,6 +25,8 @@ import { InteractionHistory } from "@/components/interactions/timeline/interacti
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Property, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
+import { RecordDetail } from "@/components/records/detail/record-detail";
+import { useRecordDetail } from "@/components/records/detail/use-record-detail";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
@@ -48,7 +48,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     ...interactionsOptions(organizationId, entityId),
     retryOnMount: false,
   });
-  const { data, fallback, detail } = useCrmDetail(
+  const { data, fallback, detail } = useRecordDetail(
     "contacts",
     organizationId,
     entityId,
@@ -66,7 +66,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
   return (
     <>
-      <CrmDetail
+      <RecordDetail
         {...detail}
         draft={() => profile}
         discussionActions={canChange && <PublishInteraction contact={contact} />}
@@ -133,7 +133,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           onCreate={canChange ? () => open("interaction") : undefined}
         />
         <ContactMeetings contactEntityId={entityId} />
-      </CrmDetail>
+      </RecordDetail>
       {dialog === "interaction" && <NewInteraction contact={contact} onClose={close} />}
       {dialog === "affiliation" && <AffiliationEditor contactEntityId={entityId} onClose={close} />}
     </>

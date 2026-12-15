@@ -1,6 +1,5 @@
 import { contextEntityTypes } from "@substrate/contracts/context/input";
 
-import { requireUnarchived, requireUnarchivedId } from "../../../core/entities/archive";
 import { linkRepository } from "../../../core/links/repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
@@ -10,9 +9,6 @@ import { contextTargetsOf } from "../target-page";
 async function sourceAccess(ctx: RepositoryContext, entityId: string) {
   const access = await ctx.requireAccess(entityId, "edit", { type: contextEntityTypes });
   if (!(await contextTargetsOf(ctx, [entityId])).has(entityId)) throw new AccessDeniedError();
-  if (access.entity.accessEntityId !== entityId)
-    await requireUnarchivedId(ctx, access.entity.accessEntityId);
-  else requireUnarchived(access.entity);
   return access;
 }
 

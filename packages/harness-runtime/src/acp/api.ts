@@ -3,6 +3,7 @@ import type {
   HarnessAuthMethod,
   HarnessErrorCode,
   HarnessKind,
+  HarnessSessionStatus,
 } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext } from "../adapters/types.ts";
@@ -29,6 +30,9 @@ export interface AcpPeerCapabilities {
   delete: boolean;
   /** session/options (draft): config options without a session. */
   sessionOptions: boolean;
+  /** session/status (draft): a side-effect-free residency and activity snapshot. */
+  sessionStatus: boolean;
+  sessionTitle: boolean;
   additionalDirectories: boolean;
   systemPrompt: { append: boolean; override: boolean };
   mcp: { http: boolean; sse: boolean; stdio: boolean; acp: boolean };
@@ -36,6 +40,7 @@ export interface AcpPeerCapabilities {
   steering: "extension" | "native" | "none";
   logout: boolean;
   authStatus: boolean;
+  quota?: boolean;
 }
 
 export interface AcpAuthMethod extends HarnessAuthMethod {
@@ -97,6 +102,8 @@ export interface AcpPeer {
   probeConfigOptions(cwd: string, signal: AbortSignal): Lifecycle<AcpConfigOption[]>;
   /** auth/status. Needs capabilities.authStatus. */
   authStatus(signal: AbortSignal): Lifecycle<AcpAuthStatus>;
+  /** session/status. Needs capabilities.sessionStatus; does not attach to the session. */
+  sessionStatus(sessionId: string, signal: AbortSignal): Lifecycle<HarnessSessionStatus>;
   authenticate(methodId: string, signal: AbortSignal): Lifecycle<void>;
   logout(signal: AbortSignal): Lifecycle<void>;
   close(): Effect.Effect<void>;
@@ -110,6 +117,8 @@ export interface AcpConnectOptions {
   prefixChannel: AcpPrefixChannel;
   prefix: string;
   resumeId?: string;
+  /** Explicit ACP v2 history resynchronization; ordinary resumes do not replay. */
+  replayFrom?: "start";
   launchEnvironment?: Record<string, string>;
   context: AdapterContext;
 }

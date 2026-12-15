@@ -9,10 +9,8 @@ function renderer(work: Record<string, Partial<MessageWork>>, pending: string[] 
     forMessages: () => next,
     work: (message) => `work ${message.id}`,
     status: (messageId) => `${view(messageId).status.length} turns`,
-    badge: () => null,
     pendingKey: pending.join("\n"),
     view,
-    notice: () => null,
   };
   return next;
 }

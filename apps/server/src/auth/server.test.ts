@@ -30,6 +30,7 @@ async function fixture(
   const unexpectedMail = () =>
     Effect.fail(new MailDeliveryError({ cause: new Error("Hook tests must not send mail.") }));
   const auth = createAuth({
+    blockedEmailDomains: ["mailinator.com", "gmail.tmpeml.com"],
     rateLimiter,
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db,
@@ -66,6 +67,44 @@ async function fixture(
     handler: auth.handler,
   };
 }
+
+test("new accounts reject blocked email domains but allow mainstream and work email", async () => {
+  const { options } = await fixture();
+  const before = options.databaseHooks.user.create.before;
+  const user = {
+    id: "new-user",
+    name: "Alice",
+    email: "alice@mailinator.com",
+    emailVerified: false,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  for (const email of [
+    "alice@mailinator.com",
+    "Alice@MAIL.Mailinator.Com",
+    "alice@gmail.tmpeml.com",
+  ]) {
+    expect(before({ ...user, email })).rejects.toMatchObject({
+      status: "FORBIDDEN",
+      body: { code: "EMAIL_DOMAIN_NOT_ALLOWED" },
+    });
+  }
+  for (const email of ["alice@gmail.com", "alice@yahoo.com", "alice@company.test"]) {
+    expect(await before({ ...user, email })).toMatchObject({ data: { email } });
+  }
+});
+
+test("the signup blocklist does not reject profile updates for existing users", async () => {
+  const { options } = await fixture();
+  expect(
+    await options.databaseHooks.user.update.before({
+      name: "Alice",
+      email: "alice@mailinator.com",
+    }),
+  ).toMatchObject({
+    data: { name: "Alice", email: "alice@mailinator.com" },
+  });
+});
 
 test("auth admission failure returns native 503 without touching the database", async () => {
   const { handler } = await fixture(

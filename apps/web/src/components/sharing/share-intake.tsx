@@ -63,8 +63,8 @@ function IncomingShare({
   return (
     <AuthFrame
       title={receipt ? "Message sent" : "Share to Substrate"}
-      description={`Signed in as ${email}`}
       actions={<SignOutButton />}
+      footer={<span className="min-w-0 wrap-anywhere">Signed in as {email}</span>}
     >
       {receipt ? (
         <ContentNotice

@@ -8,14 +8,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { getDeal } from "@/api/crm/requests";
-import { CrmDetail } from "@/components/crm/crm-detail";
-import { useCrmDetail, useRollupReady } from "@/components/crm/use-crm-detail";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
+import { RecordDetail } from "@/components/records/detail/record-detail";
+import { useRecordDetail, useRollupReady } from "@/components/records/detail/use-record-detail";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { dealAmount, outcomeLabel, outcomeOptions } from "@/components/records/record-kinds";
 import { Timestamp } from "@/components/time/timestamp";
@@ -56,7 +56,7 @@ export function DealDetail({ entityId }: { entityId: string }) {
   const ready = useRollupReady(organizationId, entityId);
   const { pipeline, options: stages } = useActiveStages(organizationId, true);
   const mutation = useRecordMutation(organizationId, "deals");
-  const { data, fallback, detail } = useCrmDetail(
+  const { data, fallback, detail } = useRecordDetail(
     "deals",
     organizationId,
     entityId,
@@ -76,7 +76,7 @@ export function DealDetail({ entityId }: { entityId: string }) {
   const contacts = [...participants].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   return (
     <>
-      <CrmDetail
+      <RecordDetail
         {...detail}
         draft={() => ({
           ...deal,

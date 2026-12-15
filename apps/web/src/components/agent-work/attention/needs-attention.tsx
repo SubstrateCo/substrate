@@ -1,6 +1,8 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
+import { QuotaLimit } from "../quota/quota-limit";
 import { TechnicalDetails } from "../work-ui";
+import { DecisionActions } from "./decision-actions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -38,7 +40,11 @@ export function NeedsAttention({
   agentName,
   uncertainItemIds = [],
 }: {
-  turn: Pick<AgentWorkTurnView, "id" | "attentionReason"> & { error?: string | null };
+  turn: Pick<AgentWorkTurnView, "id" | "attentionReason"> & {
+    userAgentId?: string;
+    quotaFailure?: AgentWorkTurnView["quotaFailure"];
+    error?: string | null;
+  };
   agentName: string;
   uncertainItemIds?: readonly string[];
 }) {
@@ -50,33 +56,45 @@ export function NeedsAttention({
     : undefined;
   const uncertain = turn.attentionReason === "uncertain_input" && uncertainItemIds.length > 0;
   const error = turn.error ?? null;
+  const quota = turn.quotaFailure;
   return (
     <>
-      <p>{attentionReasonText(turn.attentionReason, agentName)}</p>
+      {quota && turn.userAgentId && <QuotaLimit agentId={turn.userAgentId} failure={quota} />}
+      <p className="text-sm wrap-anywhere">
+        {quota
+          ? `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`
+          : attentionReasonText(turn.attentionReason, agentName)}
+      </p>
       {error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
-      {failure && (
-        <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
-          <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-          {failure}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {(uncertain ? uncertainActions : stoppedActions).map(({ action, label, variant }) => (
-          <PendingButton
-            key={action}
-            type="button"
-            size="sm"
-            variant={variant}
-            disabled={!!pending}
-            pending={pending === action}
-            onClick={() =>
-              attempt.mutate({ kind: action, ids: uncertain ? uncertainItemIds : [turn.id] })
-            }
-          >
-            {label}
-          </PendingButton>
-        ))}
-      </div>
+      <DecisionActions>
+        {failure && (
+          <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+            <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+            {failure}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {(uncertain
+            ? uncertainActions
+            : stoppedActions.filter((entry) => !quota || entry.action !== "startFresh")
+          ).map(({ action, label, variant }) => (
+            <PendingButton
+              key={action}
+              type="button"
+              size="sm"
+              touchTarget="coarse"
+              variant={variant}
+              disabled={!!pending}
+              pending={pending === action}
+              onClick={() =>
+                attempt.mutate({ kind: action, ids: uncertain ? uncertainItemIds : [turn.id] })
+              }
+            >
+              {label}
+            </PendingButton>
+          ))}
+        </div>
+      </DecisionActions>
     </>
   );
 }

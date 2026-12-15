@@ -10,13 +10,14 @@ import { compOrganization, uncompOrganization } from "@/api/operator";
 import { useOperator } from "@/components/auth/operator-context";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { PageHeader, BackLink } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout/page-body";
 import { BillingHistory } from "@/components/organizations/billing-history";
 import { BillingSummary } from "@/components/organizations/billing-summary";
 import { ComplimentaryDialog } from "@/components/organizations/complimentary-dialog";
 import { Button } from "@/components/ui/button";
 import { operatorKeys, organizationQuery } from "@/queries/operator/queries";
+import { ArrowLeft } from "lucide-react";
 
 export function OrganizationDetails({ organizationId }: { organizationId: string }) {
   const operator = useOperator();
@@ -64,10 +65,13 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
   if (detail.isPending) return <ContentNotice title="Loading organization" />;
   const { organization, billing, history } = detail.data;
   return (
-    <PageBody width="reading">
-      <BackLink>
-        <Link to="/">Organizations</Link>
-      </BackLink>
+    <PageBody>
+      <Button variant="link" size="sm" className="-ml-1.5" asChild>
+        <Link to="/">
+          <ArrowLeft aria-hidden="true" data-icon="inline-start" />
+          Organizations
+        </Link>
+      </Button>
       <PageHeader
         title={organization.name}
         description={

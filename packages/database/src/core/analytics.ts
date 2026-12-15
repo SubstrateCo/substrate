@@ -48,8 +48,8 @@ export interface TurnAnalyticsProperties extends AgentProperties {
   attempt: number;
   turn_kind: TurnKind;
   is_handoff: boolean;
-  /** Agent configuration when the event was recorded, not resolved runtime defaults. */
   harness: HarnessKind;
+  /** Native session model when reported, otherwise unknown. */
   model: string | null;
 }
 
@@ -63,9 +63,12 @@ export interface AnalyticsEventProperties {
   agent_deleted: AgentProperties;
   agent_gateway_decision: {
     source_message_id: string;
-    disposition: "stale" | "quiet" | "admitted" | "needs_mention";
+    source_message_ids: string[];
+    candidate_actor_ids: string[];
+    selected_actor_ids: string[];
+    disposition: "stale" | "quiet" | "admitted";
     model: string;
-    decision: "selected" | "none" | "uncertain" | "unavailable" | "timeout";
+    decision: "selected" | "multiple" | "none" | "uncertain" | "unavailable" | "timeout";
     duration_ms: number;
     input_tokens: number | null;
     output_tokens: number | null;
@@ -78,7 +81,23 @@ export interface AnalyticsEventProperties {
     device_id: string | null;
     interruption: TurnInterruption | null;
   };
+  agent_subscription_suppressed: AgentProperties & {
+    subscription_id: string;
+    source_message_id: string;
+    reason: "overlapping_watch";
+    overlap_reason: "standing_instruction" | "narrower_watch" | "duplicate_operation";
+    winning_subscription_id: string;
+  };
+  agent_start_deferred: AgentProperties & {
+    session_id: string;
+    turn_id: string;
+    delay_ms: number;
+    reason: "host_retry" | "start_policy" | "lease_lost" | "invalidated";
+  };
   agent_work_admitted: AgentProperties & {
+    route: string;
+    scheduled_delay_ms: number;
+    subscription_id: string | null;
     session_id: string;
     work_item_id: string;
     trigger_type: InboxSource;
@@ -114,7 +133,7 @@ export interface AnalyticsEventProperties {
     cached_input_tokens: number | null;
     cached_write_tokens: number | null;
     reasoning_tokens: number | null;
-    usage_source: "harness";
+    usage_source: HarnessKind;
     usage_complete: boolean;
   };
 }

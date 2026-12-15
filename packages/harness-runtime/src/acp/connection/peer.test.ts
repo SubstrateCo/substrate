@@ -91,18 +91,81 @@ test("the peer reports the agent's advertised capabilities and sign-in methods",
     close: true,
     delete: false,
     sessionOptions: false,
+    sessionStatus: false,
+    sessionTitle: false,
     additionalDirectories: true,
     systemPrompt: { append: true, override: true },
     mcp: { http: true, sse: false, stdio: true, acp: false },
     steering: "extension",
     logout: true,
     authStatus: false,
+    quota: false,
   });
   expect(peer.authMethods).toEqual([
     { id: "login", name: "Log in", type: "terminal", args: ["--login"] },
     { id: "key", name: "API key", type: "agent" },
   ]);
   await runLifecycle(peer.close());
+});
+
+test.each([1, 2])("v%i does not probe session status without a capability", async (version) => {
+  const { peer, methods } = await open({ protocolVersions: [version] });
+  try {
+    await rejects(runLifecycle(peer.sessionStatus("existing", AbortSignal.timeout(5000))), {
+      code: "unsupported-capability",
+    });
+    expect(methods()).toEqual(["initialize"]);
+  } finally {
+    await runLifecycle(peer.close());
+  }
+});
+
+test("v1 reports residency without inventing an idle state", async () => {
+  const { peer, methods } = await open({
+    agentCapabilities: { sessionCapabilities: { status: {} } },
+    sessionStatus: "open",
+  });
+  try {
+    expect(await runLifecycle(peer.sessionStatus("existing", AbortSignal.timeout(5000)))).toEqual({
+      status: "open",
+    });
+    expect(methods()).toEqual(["initialize", "session/status"]);
+  } finally {
+    await runLifecycle(peer.close());
+  }
+});
+
+test("v2 status retains live background IDs but drops raw metadata and usage", async () => {
+  const background = [
+    { type: "tool_call" as const, toolCallId: "call" },
+    { type: "terminal" as const, terminalId: "term" },
+    { type: "subagent" as const, sessionId: "child" },
+  ];
+  const { peer, methods } = await open({
+    protocolVersions: [2],
+    v2: {
+      capabilities: { session: { status: {} } },
+      sessionStatus: {
+        status: "open",
+        state: {
+          state: "idle",
+          stopReason: "end_turn",
+          background,
+          usage: { totalTokens: 15, inputTokens: 10, outputTokens: 5 },
+          _meta: { private: true },
+        },
+      },
+    },
+  });
+  try {
+    expect(await runLifecycle(peer.sessionStatus("existing", AbortSignal.timeout(5000)))).toEqual({
+      status: "open",
+      state: { state: "idle", stopReason: "end_turn", background },
+    });
+    expect(methods()).toEqual(["initialize", "session/status"]);
+  } finally {
+    await runLifecycle(peer.close());
+  }
 });
 
 test("probeConfigOptions asks session/options when advertised", async () => {

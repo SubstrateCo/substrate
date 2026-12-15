@@ -7,6 +7,7 @@ import { ConversationAgentWork } from "@/components/agent-work/conversation/conv
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { meetingParticipantAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-stage";
 import { ThreadPane } from "@/components/messaging/threads/thread-pane";
 import { PersonAvatar } from "@/components/people/person-avatar";
@@ -47,7 +48,7 @@ export function MeetingParticipants({
         <ul aria-label="Participants">
           {participants.map((participant) => (
             <Item key={participant.id} asChild size="xs">
-              <li>
+              <li {...meetingParticipantAccessibility(participant, "list")}>
                 <ItemMedia>
                   <PersonAvatar name={participant.name} image={participant.image} size="md" />
                 </ItemMedia>

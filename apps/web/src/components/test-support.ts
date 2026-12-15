@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { act, createElement, type ReactNode } from "react";
 
 /**
  * Render-budget tests: a DOM (happy-dom) and the React Compiler, for `*.render.test.tsx` only.
@@ -16,7 +16,11 @@ import { transform } from "oxc-transform-react";
 GlobalRegistrator.register({ url: "http://localhost:3000/" });
 // React reads this flag to allow act() outside a test renderer.
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-afterAll(() => GlobalRegistrator.unregister());
+afterAll(async () => {
+  const { cleanup } = await import("@testing-library/react/pure");
+  await act(async () => cleanup());
+  await GlobalRegistrator.unregister();
+});
 
 const appSource = /[\\/]apps[\\/]web[\\/]src[\\/](?!.*\.test\.tsx?$).*\.tsx?$/;
 

@@ -12,6 +12,33 @@
       "outputLogs": "errors-only",
       "outputs": []
     },
+    "@substrate/design-lint#test": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/oxlint.config.ts",
+        "$TURBO_ROOT$/apps/web/DESIGN.md",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/admin/src/**",
+        "$TURBO_ROOT$/apps/web/vite.config.ts",
+        "$TURBO_ROOT$/apps/server/src/shared/html-page.ts",
+        "$TURBO_ROOT$/apps/server/src/mail/transactional-email.tsx",
+        "$TURBO_ROOT$/apps/desktop/assets/icon.svg",
+        "$TURBO_ROOT$/packages/contracts/package.json",
+        "$TURBO_ROOT$/packages/database/package.json"
+      ],
+      "outputLogs": "errors-only",
+      "env": [
+        "TEST_DATABASE_URL",
+        "TEST_DATABASE_SHARDS",
+        "DATABASE_URL",
+        "TEST_VALKEY_URL",
+        "VALKEY_URL",
+        "REALTIME_CHANNEL"
+      ],
+      "outputs": []
+    },
     "@substrate/web#build": {
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -40,11 +67,6 @@
       "outputLogs": "errors-only",
       "outputs": []
     },
-    "capture": {
-      "cache": false,
-      "env": ["EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_WEB_URL", "MOBILE_PREVIEW_URL", "MOBILE_API_URL"],
-      "outputs": ["test-results/**", "playwright-report/**"]
-    },
     "transit": {
       "dependsOn": ["^transit"]
     },
@@ -62,17 +84,27 @@
       ],
       "outputs": []
     },
-    "test:e2e": {
-      "dependsOn": ["transit"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json"],
-      "env": [
-        "CI",
-        "E2E_RECORD_VIDEO",
-        "E2E_CAPTURE_SCREENSHOTS",
-        "E2E_SCREENSHOTS_DIR",
-        "LAYOUT_SHIFT_AUDIT_PHASE",
-        "VITE_*"
+    "e2e-transit": {
+      "dependsOn": ["^e2e-transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!**/*.test.tsx", "!integration/**/*.spec.ts"]
+    },
+    "e2e-shared": {
+      "dependsOn": ["^e2e-transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!e2e/**/*.spec.ts",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/.env",
+        "$TURBO_ROOT$/.env.local",
+        "$TURBO_ROOT$/.env.e2e",
+        "$TURBO_ROOT$/.env.e2e.local"
       ],
+      "env": ["CI", "E2E_RECORD_VIDEO", "E2E_CAPTURE_SCREENSHOTS", "E2E_SCREENSHOTS_DIR", "VITE_*"]
+    },
+    "test:e2e": {
+      "dependsOn": ["e2e-shared"],
+      "inputs": ["e2e/**/*.spec.ts"],
+      "env": ["CI", "E2E_RECORD_VIDEO", "E2E_CAPTURE_SCREENSHOTS", "E2E_SCREENSHOTS_DIR", "VITE_*"],
       "passThroughEnv": [
         "PLAYWRIGHT_*",
         "E2E_DATABASE_URL",

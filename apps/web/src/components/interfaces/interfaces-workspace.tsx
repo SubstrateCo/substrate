@@ -93,6 +93,7 @@ export function InterfacesWorkspace({
           </div>
         ) : (
           <PageHeader
+            mobileSearch
             title="Interfaces"
             description="Explore your dashboards, forms, and custom views."
           />
@@ -245,6 +246,7 @@ function InterfacePane({
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-6" aria-label={detail.name}>
       <PageHeader
+        mobileSearch
         title={detail.name}
         description={detail.description || undefined}
         actions={

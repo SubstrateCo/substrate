@@ -57,6 +57,9 @@ export async function enablePush(userId: string, publicKey: string) {
 
 export async function disablePush() {
   if (compatibilityBlocked()) return;
+  const worker = await registration();
+  for (const notification of (await worker?.getNotifications().catch(() => [])) ?? [])
+    notification.close();
   localStorage.removeItem(ownerKey);
   localStorage.removeItem(savedKey);
   const subscription = await (await pushManager())?.getSubscription();

@@ -60,6 +60,13 @@ export function nativeSessionRepository(run: RunTransaction) {
           .insert(nativeSessions)
           .values({ organizationId, ...input, createdAt: now, updatedAt: now })
           .onConflictDoNothing();
+        const row = await requireSession(tx, organizationId, input.sessionId);
+        if (row.harness === input.harness) return row;
+        await rotate(tx, row, now);
+        await tx
+          .update(nativeSessions)
+          .set({ harness: input.harness })
+          .where(scoped(organizationId, input.sessionId));
         return requireSession(tx, organizationId, input.sessionId);
       }),
     /**

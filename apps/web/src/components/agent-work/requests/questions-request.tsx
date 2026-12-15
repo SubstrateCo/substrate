@@ -1,12 +1,15 @@
 import type { AgentRequestPayload, AgentRequestResponse } from "@substrate/contracts/agent-work";
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { DecisionActions } from "../attention/decision-actions";
+import { DecisionActionTarget } from "../attention/decision-actions-context";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
+import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -54,7 +57,8 @@ export function QuestionsRequest({
   const [step, setStep] = useState(0);
   const [drafts, setDrafts] = useState<Partial<Record<string, QuestionDraft>>>({});
   const id = useId();
-  const promptRef = useRef<HTMLParagraphElement>(null);
+  const promptRef = useRef<HTMLElement>(null);
+  const actionTarget = useContext(DecisionActionTarget);
   const focusAfterRender = useFocusAfterRender();
   const question = payload.questions[step]!;
   const last = step === payload.questions.length - 1;
@@ -90,7 +94,7 @@ export function QuestionsRequest({
     const optionId = `${id}-${step}-${index}`;
     return (
       <FieldLabel key={option.label} htmlFor={optionId}>
-        <Field orientation="horizontal">
+        <Field orientation="horizontal" className="[@media(pointer:coarse)]:min-h-11">
           {question.multiSelect ? (
             <Checkbox
               id={optionId}
@@ -121,6 +125,15 @@ export function QuestionsRequest({
       </FieldLabel>
     );
   });
+  const promptProps = {
+    ref: (element: HTMLElement | null) => {
+      promptRef.current = element;
+    },
+    id: `${id}-question`,
+    tabIndex: -1,
+    className:
+      "rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+  };
   return (
     <div className="group/question grid min-w-0 grid-cols-1 gap-3" onKeyDown={onKeyDown}>
       <div className="grid min-w-0 grid-cols-1 gap-1">
@@ -138,14 +151,15 @@ export function QuestionsRequest({
             </span>
           )}
         </div>
-        <p
-          ref={promptRef}
-          id={`${id}-question`}
-          tabIndex={-1}
-          className="rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          {question.question}
-        </p>
+        <div {...promptProps}>
+          {actionTarget ? (
+            <Heading level={3} variant="record">
+              {question.question}
+            </Heading>
+          ) : (
+            <p>{question.question}</p>
+          )}
+        </div>
       </div>
       {question.multiSelect ? (
         <div
@@ -183,37 +197,41 @@ export function QuestionsRequest({
           }}
         />
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {step > 0 && (
-          <Button
+      <DecisionActions>
+        <div className="flex flex-wrap items-center gap-2">
+          {step > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              touchTarget="coarse"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => goTo(step - 1)}
+            >
+              Back
+            </Button>
+          )}
+          <PendingButton
             type="button"
             size="sm"
-            variant="ghost"
-            disabled={pending}
-            onClick={() => goTo(step - 1)}
+            touchTarget="coarse"
+            variant={skipping ? "outline" : "default"}
+            disabled={!ready}
+            pending={pending}
+            onClick={next}
           >
-            Back
-          </Button>
-        )}
-        <PendingButton
-          type="button"
-          size="sm"
-          variant={skipping ? "outline" : "default"}
-          disabled={!ready}
-          pending={pending}
-          onClick={next}
-        >
-          {nextButtonLabel(last, skipping)}
-        </PendingButton>
-        {shortcuts > 1 && (
-          <span
-            aria-hidden="true"
-            className="ml-auto hidden text-xs text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none sm:inline"
-          >
-            Press 1–{shortcuts} to choose
-          </span>
-        )}
-      </div>
+            {nextButtonLabel(last, skipping)}
+          </PendingButton>
+          {shortcuts > 1 && (
+            <span
+              aria-hidden="true"
+              className="ml-auto hidden text-xs text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/question:opacity-100 motion-reduce:transition-none sm:inline"
+            >
+              Press 1–{shortcuts} to choose
+            </span>
+          )}
+        </div>
+      </DecisionActions>
     </div>
   );
 }

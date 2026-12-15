@@ -9,7 +9,7 @@ export type WorkspaceActivityRun = {
   id: string;
   label: string;
   location: ReactNode;
-  activity: ReactNode;
+  timer: ReactNode;
   actions: ReactNode;
 };
 
@@ -53,7 +53,7 @@ export function WorkspaceAgentActivity({
               className="flex min-w-0 items-center gap-2 border-b border-border px-1 py-1 last:border-b-0"
             >
               <div className="min-w-0 flex-1">{run.location}</div>
-              <div className="min-w-0 flex-1">{run.activity}</div>
+              <div className="shrink-0">{run.timer}</div>
               <div className="shrink-0">{run.actions}</div>
             </li>
           ))}

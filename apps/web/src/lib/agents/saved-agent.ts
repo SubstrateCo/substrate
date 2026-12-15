@@ -2,7 +2,9 @@ import type { AgentConfiguration, SaveAgentInput } from "@substrate/contracts/ag
 
 export function savedAgentInput(
   agent: AgentConfiguration,
-  changes: Partial<Pick<SaveAgentInput, "enabled" | "disabledApps" | "substrateGuide">>,
+  changes: Partial<
+    Pick<SaveAgentInput, "enabled" | "isDefault" | "disabledApps" | "substrateGuide">
+  >,
 ): SaveAgentInput {
   return {
     id: agent.id,
@@ -10,6 +12,7 @@ export function savedAgentInput(
     instructions: agent.instructions,
     harness: agent.harness,
     model: agent.model,
+    maxConcurrentTurns: agent.maxConcurrentTurns,
     enabled: agent.enabled,
     disabledApps: agent.disabledApps,
     substrateGuide: agent.substrateGuide,

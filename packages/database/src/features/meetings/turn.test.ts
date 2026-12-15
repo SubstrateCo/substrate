@@ -53,7 +53,7 @@ test("relay cleanup selects only ended credentials in scope and clears only the 
   expect(await meetingTurnCleanupWork(f.db)).toEqual([]);
   await alice.meetings.leave(input);
   expect(await meetingTurnCleanupWork(f.db, { endpointId: crypto.randomUUID() })).toEqual([]);
-  expect(await meetingTurnCleanupWork(f.db, crypto.randomUUID())).toEqual([]);
+  expect(await meetingTurnCleanupWork(f.db, { callId: crypto.randomUUID() })).toEqual([]);
   expect(await meetingTurnCleanupWork(f.db, { callId: input.callId }, 1)).toEqual([
     { endpointId: input.participantId, username: "old-username" },
   ]);

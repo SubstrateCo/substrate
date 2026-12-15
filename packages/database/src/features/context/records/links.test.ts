@@ -1,3 +1,5 @@
+import { setArchived } from "../../../core/entities/archive";
+import { RepositoryContext } from "../../../core/repository-context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
@@ -7,6 +9,31 @@ const links = async (userId: string, entityId: string) => {
   await f.verifyEmails();
   return (await f.context(userId).related(entityId, { group: "links" })).links!.items;
 };
+
+for (const archived of ["task", "project"] as const) {
+  test(`all related-link paths reject an archived ${archived} at either end`, async () => {
+    await f.verifyEmails();
+    const a = f.forActor(f.alice);
+    const project = await a.projects.create({ name: "Project" });
+    const task = await a.tasks.create({ projectEntityId: project.entityId, title: "Task" });
+    const other = await a.contacts.createContact({ displayName: "Contact" });
+    const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+    const id = archived === "task" ? task.entityId : project.entityId;
+    await setArchived(ctx, await ctx.requireAccess(id, "edit"), true);
+    for (const [entityId, otherEntityId] of [
+      [task.entityId, other.entityId],
+      [other.entityId, task.entityId],
+    ] as const) {
+      expect(await rejection(a.links.create({ entityId, otherEntityId }))).toMatchObject({
+        name: "ValidationError",
+      });
+      expect(
+        await rejection(f.context().changeRecordLink(entityId, otherEntityId, false)),
+      ).toMatchObject({ name: "ValidationError" });
+    }
+    expect(await links("alice", task.entityId)).toEqual([]);
+  });
+}
 
 test("context links check both ends, navigate in both directions, and never grant access", async () => {
   await f.verifyEmails();

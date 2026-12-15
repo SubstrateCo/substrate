@@ -21,3 +21,11 @@ test("pasted files keep their own names", () => {
 test("a paste with text pastes the text, even when the app also offers an image", () => {
   expect(pastedFiles({ files: [png("image.png")], text: "Quarterly numbers" })).toEqual([]);
 });
+
+test("keyboard file items attach once, even when also exposed in the file list", () => {
+  const image = png("keyboard.png");
+  const items = [{ getAsFile: () => null }, { getAsFile: () => image }];
+  expect(pastedFiles({ files: [], items, text: "" })).toEqual([image]);
+  expect(pastedFiles({ files: [image], items, text: "" })).toEqual([image]);
+  expect(pastedFiles({ files: [], items, text: "Selected text" })).toEqual([]);
+});

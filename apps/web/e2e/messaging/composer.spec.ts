@@ -53,9 +53,7 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
   await test.step("channel and thread drafts stay isolated and restore reference labels", async () => {
     await conversationButton(page, first.name).click();
     await expect(editor).toBeEmpty();
-    await editor.fill("@");
-    await page.getByRole("tab", { name: "People", exact: true }).click();
-    await editor.fill(`@${actors.sender.name.split(" ")[0]}`);
+    await editor.fill(`@user:${actors.sender.name.split(" ")[0]}`);
     await page.getByRole("option", { name: actors.sender.name, exact: true }).click();
     await expect(editor).toContainText(actors.sender.name);
     await expect(editor).toBeFocused();
@@ -107,7 +105,7 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
       await editor.fill(sent);
       await editor.press("Enter");
       await started;
-      await expect(editor).toHaveAttribute("contenteditable", "false");
+      await expect(editor).toHaveAttribute("contenteditable", "true");
       await conversationButton(page, other.name).click();
       await expect(editor).toBeEmpty();
       await editor.fill("other destination");
@@ -162,9 +160,7 @@ test("IME composition waits to send, and pasted text joins the line at the caret
   await test.step("pasted text joins the line at the caret and keeps its own line breaks", async () => {
     await conversationButton(page, pasted.name).click();
     await expect(editor).toBeEmpty();
-    await editor.fill("@");
-    await page.getByRole("tab", { name: "People", exact: true }).click();
-    await editor.fill(`@${actors.sender.name.split(" ")[0]}`);
+    await editor.fill(`@user:${actors.sender.name.split(" ")[0]}`);
     await page.getByRole("option", { name: actors.sender.name, exact: true }).click();
     await editor.pressSequentially("before ");
     await editor.evaluate((element) => {

@@ -18,7 +18,7 @@ const row = (index: number) => ({
   title: "New message",
   actorName: "Maya",
   excerpt: "Ready",
-  source: { name: "Launch" },
+  source: { name: "Launch", kind: "channel" },
 });
 
 test("reads only unread notifications, a page at a time, up to 100", async () => {
@@ -38,7 +38,7 @@ test("reads only unread notifications, a page at a time, up to 100", async () =>
     "org",
   );
   expect(rows).toHaveLength(100);
-  expect(rows[0]).toMatchObject({ id: row(0).id, sourceName: "Launch" });
+  expect(rows[0]).toMatchObject({ id: row(0).id, sourceName: "Launch", sourceKind: "channel" });
   expect(requests.map((params) => Object.fromEntries(params))).toEqual([
     { organizationId: "org", filter: "unread", limit: "20" },
     ...[19, 39, 59, 79].map((index) => ({

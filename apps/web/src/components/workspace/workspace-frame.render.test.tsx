@@ -4,6 +4,7 @@ import { ApiError } from "@substrate/contracts/http-result";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { act, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
@@ -61,7 +62,11 @@ await mock.module("@/components/context/search/workspace-search-request", () => 
   useWorkspaceSearch: () => ({ openSearch: () => {} }),
 }));
 await mock.module("@/components/agent-work/workspace-activity", () => ({
-  WorkspaceActivity: () => null,
+  WorkspaceActivity: ({ desktopTarget }: { desktopTarget?: HTMLElement | null }) =>
+    desktopTarget ? createPortal(<span>Running agent</span>, desktopTarget) : null,
+}));
+await mock.module("@/components/agent-work/attention/workspace-attention-dock", () => ({
+  WorkspaceAttentionDock: () => null,
 }));
 await mock.module("@/components/billing/workspace-billing-setup", () => ({
   WorkspaceBillingSetup: () => null,
@@ -94,7 +99,10 @@ await mock.module("@/components/workspace/apps/organization-apps-context", () =>
   useOrganizationApps: () => ({ enabled: () => false }),
 }));
 await mock.module("@/hooks/use-media-query", () => ({ useMediaQuery: () => true }));
-await mock.module("@/lib/desktop/bridges", () => ({ attentionBridge: () => undefined }));
+await mock.module("@/lib/desktop/bridges", () => ({
+  attentionBridge: () => undefined,
+  windowBridge: () => undefined,
+}));
 await mock.module("@/lib/push/app-badge", () => ({ applyAppBadge: async () => {} }));
 await mock.module("@/queries/agent-work/bridge/sync", () => ({
   useAgentWorkBridgeSync: () => {},
@@ -145,6 +153,21 @@ test("workspace tools and activity have distinct sibling identities", () => {
     view.unmount();
     client.clear();
     errors.mockRestore();
+  }
+});
+
+test("browser agent activity is hosted outside the app rail and content shell", () => {
+  const { client, view } = setup();
+  try {
+    const activity = view.getByRole("banner", { name: "Agent activity" });
+    expect(activity.contains(view.getByText("Running agent"))).toBe(true);
+    expect(activity.closest("[data-workspace-shell]")).toBeNull();
+    expect(activity.parentElement?.contains(view.getByRole("navigation", { name: "Apps" }))).toBe(
+      true,
+    );
+  } finally {
+    view.unmount();
+    client.clear();
   }
 });
 

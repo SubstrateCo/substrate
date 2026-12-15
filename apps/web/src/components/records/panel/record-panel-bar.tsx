@@ -150,7 +150,7 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
       <PopoverContent align="end" className="w-64">
         <div className="grid gap-4">
           <FieldSet>
-            <FieldLegend variant="label">Show on every {panelNouns[type]}</FieldLegend>
+            <FieldLegend>Show on every {panelNouns[type]}</FieldLegend>
             <div className="grid gap-2">
               {panelSections[type].map((section) => (
                 <Field key={section.id} orientation="horizontal">

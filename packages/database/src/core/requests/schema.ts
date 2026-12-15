@@ -3,6 +3,7 @@ import type { JsonValue } from "@substrate/contracts/json";
 import { actors } from "../actors/schema";
 import { entities } from "../entities/schema";
 import { organization } from "../organizations/schema";
+import { sql } from "drizzle-orm";
 import {
   foreignKey,
   index,
@@ -12,6 +13,7 @@ import {
   text,
   timestamp,
   uuid,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -39,6 +41,9 @@ export const idempotentRequests = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.organizationId, t.actorEntityId, t.operation, t.requestId] }),
+    uniqueIndex("idempotent_publication_message_unique")
+      .on(t.organizationId, t.operation, t.requestId)
+      .where(sql`${t.operation} = 'publish_contact_interaction'`),
     foreignKey({
       name: "idempotent_request_actor_fk",
       columns: [t.organizationId, t.actorEntityId],

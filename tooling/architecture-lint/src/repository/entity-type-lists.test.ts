@@ -16,7 +16,6 @@ const allowed = {
     "Role mailbox names, not entity types.",
   "packages/database/src/features/context/access.ts": "Task and project per-type context code.",
   "packages/database/src/features/crm/follow-ups.ts": "CRM follow-up sources; CRM per-type code.",
-  "apps/mobile/src/features/records/requests.ts": "Mobile record screens, which skip tables.",
   "apps/web/src/components/context/search/workspace-search.tsx":
     "Workspace search tabs mix tasks and projects with messages.",
   "apps/web/src/lib/agent-work/requests/proposal-target.ts":

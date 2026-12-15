@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { HeaderActivity, type HeaderAgentActivity } from "./conversation/header-activity";
 import { ActivityTurnTranscript } from "./transcript/turn-transcript";
@@ -17,38 +18,19 @@ import { Button } from "@/components/ui/button";
 import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
-import { agentStatus, turnLabel } from "@/lib/agent-work/status";
+import { agentStatus } from "@/lib/agent-work/status";
 import { formatDuration } from "@/lib/agent-work/time";
 import { workspaceTurnLocation } from "@/lib/agent-work/workspace-location";
-import { windowBridge } from "@/lib/desktop/bridges";
 import { agentActivityOptions, agentStatusOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import {
-  ArrowRight,
-  Hash,
-  ListTodo,
-  LockKeyhole,
-  MessageCircle,
-  MessagesSquare,
-} from "lucide-react";
+import { Hash, ListTodo, LockKeyhole, MessageCircle, MessagesSquare } from "lucide-react";
 
-function WorkspaceTurnLabel({ turn }: { turn: AgentWorkTurnView }) {
+function WorkspaceTurnTimer({ turn }: { turn: AgentWorkTurnView }) {
   const now = useNow(true);
-  const status = turnLabel(turn, now);
-  const activity = turn.status === "running" && turn.activity ? turn.activity : null;
   const elapsed = formatDuration(now - Date.parse(turn.startedAt ?? turn.createdAt));
-  return (
-    <span
-      className="flex min-w-0 items-center gap-1 text-xs"
-      aria-label={activity ? `${status}: ${activity}` : status}
-      title={activity ? `${status}: ${activity}` : status}
-    >
-      <span className="truncate text-primary">{activity ?? status}</span>
-      {activity && <span className="shrink-0 text-muted-foreground tabular-nums">· {elapsed}</span>}
-    </span>
-  );
+  return <span className="text-xs text-muted-foreground tabular-nums">{elapsed}</span>;
 }
 
 function ActiveAgentRow({
@@ -122,10 +104,6 @@ function ActiveAgentRow({
                     className="flex min-w-0 items-center gap-1 text-sm font-medium hover:underline"
                   >
                     {content}
-                    <ArrowRight
-                      aria-hidden="true"
-                      className="ml-auto size-3 shrink-0 text-muted-foreground"
-                    />
                   </Link>
                 ) : (
                   <span
@@ -135,7 +113,7 @@ function ActiveAgentRow({
                     {content}
                   </span>
                 ),
-                activity: <WorkspaceTurnLabel turn={turn} />,
+                timer: <WorkspaceTurnTimer turn={turn} />,
                 actions: (
                   <div
                     role="group"
@@ -159,11 +137,17 @@ function ActiveAgentRow({
 }
 
 export function WorkspaceActivity({
+  mobileTarget,
+  desktopTarget,
+  compact,
   userId,
   organizationId,
   presence,
   owner,
 }: {
+  mobileTarget?: HTMLElement | null;
+  desktopTarget?: HTMLElement | null;
+  compact: boolean;
   userId: string;
   organizationId: string;
   presence: readonly HeaderAgentActivity[];
@@ -204,18 +188,24 @@ export function WorkspaceActivity({
     });
   const ownIds = new Set(agents.map((agent) => agent.id));
   const activeAgents = [...agents, ...presence.filter((agent) => !ownIds.has(agent.id))];
+  const desktopActivity = (
+    <div
+      data-workspace-status-bar
+      className="flex min-w-0 shrink-0 items-center justify-center bg-rail text-rail-foreground"
+    >
+      <HeaderActivity agents={activeAgents} surface="rail" />
+    </div>
+  );
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
-      {activeAgents.length > 0 && (
-        <DesktopTitleBarContent>
-          <div
-            data-workspace-status-bar
-            className="flex min-w-0 shrink-0 items-center justify-center"
-          >
-            <HeaderActivity agents={activeAgents} surface={windowBridge() ? "rail" : "surface"} />
-          </div>
-        </DesktopTitleBarContent>
-      )}
+      {mobileTarget &&
+        createPortal(<HeaderActivity agents={activeAgents} compact={compact} />, mobileTarget)}
+      {mobileTarget === undefined &&
+        (desktopTarget === undefined ? (
+          <DesktopTitleBarContent>{desktopActivity}</DesktopTitleBarContent>
+        ) : (
+          desktopTarget && createPortal(desktopActivity, desktopTarget)
+        ))}
       {transcript && (
         <PageSheet
           open

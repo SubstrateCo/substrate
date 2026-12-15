@@ -7,6 +7,7 @@ const paths = new Map<string, CacheDomain>([
   ["/api/v1/messaging/conversations", "messaging"],
   ["/api/v1/messaging/messages", "messaging"],
   ["/api/v1/messaging/messages/preview", "messaging"],
+  ["/api/v1/messaging/messages/thread-preview", "messaging"],
   ["/api/v1/tasks/projects", "projects"],
   ["/api/v1/tasks/project", "projects"],
   ["/api/v1/tasks/task", "projects"],

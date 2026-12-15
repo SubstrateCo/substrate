@@ -12,6 +12,21 @@ afterEach(() => vi.useRealTimers());
 
 const toggled = { active: true, reactions: [{ emoji: "👍", count: 1, reacted: true }] };
 
+test("a settled toggle locates history once and checks the remaining targets once", async () => {
+  const client = new QueryClient();
+  const key = queryKeys.messages("org", "conversation");
+  client.setQueryData(key, [{ id: "root", reactions: [] }]);
+  const scans = vi.spyOn(client.getQueryCache(), "getAll");
+  try {
+    await reactionMutationOptions(client, "org", "conversation", "root").onSuccess(toggled);
+    expect(client.getQueryData(key)).toEqual([{ id: "root", reactions: toggled.reactions }]);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
+  } finally {
+    scans.mockRestore();
+    client.clear();
+  }
+});
+
 for (const messageId of ["root", "reply"]) {
   test(`an own reaction on ${messageId} writes the returned reactions into the pages showing it`, async () => {
     const client = new QueryClient();

@@ -95,11 +95,11 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
     },
     x.turn,
   );
-  const proposalId = await x.pending("remove_message_attachments", x.input, x.turn);
-  expect(await x.pending("remove_message_attachments", x.input, x.turn)).toBe(proposalId);
+  const result = await x.call("remove_message_attachments", x.input, x.turn);
+  expect(await x.call("remove_message_attachments", x.input, x.turn)).toEqual(result);
   expect(
     await rejection(
-      x.pending(
+      x.call(
         "remove_message_attachments",
         {
           ...x.input,
@@ -111,14 +111,10 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
   ).toBeInstanceOf(ConflictError);
   expect(
     (await x.call("read_thread", { messageId: x.root.id }, x.turn)).root.attachments,
-  ).toHaveLength(3);
-  const outcome = (await x.work.approveProposal(proposalId)).result.outcome;
-  expect(outcome).toMatchObject({
-    status: "executed",
-    result: {
-      results: x.input.attachments.map((item) => ({ ...item, status: "removed" })),
-      messages: [{ messageId: x.root.id, attachments: [{ filename: "final.mp4" }] }],
-    },
+  ).toHaveLength(1);
+  expect(result).toMatchObject({
+    results: x.input.attachments.map((item) => ({ ...item, status: "removed" })),
+    messages: [{ messageId: x.root.id, attachments: [{ filename: "final.mp4" }] }],
   });
   const thread = await x.call("read_thread", { messageId: x.root.id }, x.turn);
   expect(thread.root.body).toBe(x.root.body);
@@ -153,17 +149,8 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
   expect(
     (await x.call("read_thread", { messageId: shared.messageId }, x.turn)).root.attachments,
   ).toHaveLength(1);
-  expect(await x.pending("remove_message_attachments", x.input, x.turn)).toBe(proposalId);
-  expect(await rejection(x.work.approveProposal(proposalId))).toBeInstanceOf(ConflictError);
-  const [audit] = await f.db.select().from(agentRequests).where(eq(agentRequests.id, proposalId));
-  expect(audit).toMatchObject({
-    status: "executed",
-    proposedAction: {
-      tool: "remove_message_attachments",
-      input: { attachments: x.input.attachments },
-    },
-    outcome,
-  });
+  expect(await x.call("remove_message_attachments", x.input, x.turn)).toEqual(result);
+  expect(await f.db.select().from(agentRequests)).toHaveLength(0);
   const storage = createStorageRepository(f.db, attachmentReferences);
   await storage.pruneUnusedFiles(new Date(Date.now() + 1000));
   expect((await f.db.select().from(storedFiles)).map((row) => row.id).sort()).toEqual(
@@ -171,11 +158,10 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
   );
 });
 
-test("declined approval removes nothing and a requestId retry does not create another proposal", async () => {
+test("declined stored approval removes nothing and cannot later execute", async () => {
   const x = await fixture();
-  const proposalId = await x.pending("remove_message_attachments", x.input, x.turn);
+  const proposalId = await x.propose("remove_message_attachments", x.input, x.turn);
   await x.work.declineProposal(proposalId);
-  expect(await x.pending("remove_message_attachments", x.input, x.turn)).toBe(proposalId);
   expect(
     (await x.call("read_thread", { messageId: x.root.id }, x.turn)).root.attachments,
   ).toHaveLength(3);
@@ -193,7 +179,7 @@ test("read access does not allow removal from another person's message, even in 
   ).toHaveLength(1);
   expect(
     await rejection(
-      x.pending(
+      x.call(
         "remove_message_attachments",
         {
           requestId: crypto.randomUUID(),
@@ -229,7 +215,7 @@ test("foreign and private messages cannot be targeted, and access is checked aga
   for (const message of [foreign, hidden]) {
     expect(
       await rejection(
-        x.pending(
+        x.call(
           "remove_message_attachments",
           {
             requestId: crypto.randomUUID(),
@@ -242,7 +228,7 @@ test("foreign and private messages cannot be targeted, and access is checked aga
       ),
     ).toBeInstanceOf(AccessDeniedError);
   }
-  const proposalId = await x.pending("remove_message_attachments", x.input, x.turn);
+  const proposalId = await x.propose("remove_message_attachments", x.input, x.turn);
   await x.alice.leaveConversation(x.channel.id, "bob");
   expect((await x.work.approveProposal(proposalId)).result.outcome.status).toBe("failed");
   expect(
@@ -258,26 +244,19 @@ test("missing attachments have explicit per-target results without blocking the 
     filename: "already-gone.mp4",
   };
   const input = { requestId: crypto.randomUUID(), attachments: [x.input.attachments[0]!, absent] };
-  const proposalId = await x.pending("remove_message_attachments", input, x.turn);
-  expect((await x.work.approveProposal(proposalId)).result.outcome).toMatchObject({
-    status: "executed",
-    result: {
-      results: [
-        { ...input.attachments[0], status: "removed" },
-        { ...absent, status: "missing_or_removed" },
-      ],
-    },
+  expect(await x.call("remove_message_attachments", input, x.turn)).toMatchObject({
+    results: [
+      { ...input.attachments[0], status: "removed" },
+      { ...absent, status: "missing_or_removed" },
+    ],
   });
-  const again = await x.pending(
+  const again = await x.call(
     "remove_message_attachments",
     { ...input, requestId: crypto.randomUUID() },
     x.turn,
   );
-  expect((await x.work.approveProposal(again)).result.outcome).toMatchObject({
-    status: "executed",
-    result: {
-      results: input.attachments.map((item) => ({ ...item, status: "missing_or_removed" })),
-    },
+  expect(again).toMatchObject({
+    results: input.attachments.map((item) => ({ ...item, status: "missing_or_removed" })),
   });
 });
 
@@ -285,7 +264,7 @@ test("approval labels must match the selected attachment, and a moved target fai
   const x = await fixture();
   expect(
     await rejection(
-      x.pending(
+      x.call(
         "remove_message_attachments",
         {
           ...x.input,
@@ -295,7 +274,7 @@ test("approval labels must match the selected attachment, and a moved target fai
       ),
     ),
   ).toBeInstanceOf(ValidationError);
-  const proposalId = await x.pending("remove_message_attachments", x.input, x.turn);
+  const proposalId = await x.propose("remove_message_attachments", x.input, x.turn);
   const other = await x.alice.createConversation({ kind: "channel", name: "Moved" });
   await x.alice.moveThread(x.root.id, other.id);
   expect((await x.work.approveProposal(proposalId)).result.outcome.status).toBe("failed");
@@ -324,7 +303,7 @@ test("the owner can approve detaching an agent-authored attachment without delet
   );
   const file = sent.attachments[0]!;
   if (file.file.type !== "message_attachment") throw new Error("Expected a message attachment");
-  const proposalId = await x.pending(
+  await x.call(
     "remove_message_attachments",
     {
       requestId: crypto.randomUUID(),
@@ -338,7 +317,6 @@ test("the owner can approve detaching an agent-authored attachment without delet
     },
     x.turn,
   );
-  expect((await x.work.approveProposal(proposalId)).result.outcome.status).toBe("executed");
   expect((await x.call("read_thread", { messageId: sent.messageId }, x.turn)).root).toMatchObject({
     body: "Generated draft",
     attachments: [],
@@ -362,7 +340,7 @@ test("a readable record discussion still needs comment access at proposal and ap
       { messageId: message.id, attachmentId: message.attachments[0]!.id, filename: file.filename },
     ],
   };
-  const proposalId = await x.pending("remove_message_attachments", input, x.turn);
+  const proposalId = await x.propose("remove_message_attachments", input, x.turn);
   await f.db
     .update(entityGrants)
     .set({ level: "view" })
@@ -373,7 +351,7 @@ test("a readable record discussion still needs comment access at proposal and ap
   expect((await x.work.approveProposal(proposalId)).result.outcome.status).toBe("failed");
   expect(
     await rejection(
-      x.pending("remove_message_attachments", { ...input, requestId: crypto.randomUUID() }, x.turn),
+      x.call("remove_message_attachments", { ...input, requestId: crypto.randomUUID() }, x.turn),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
@@ -405,7 +383,7 @@ test("an owner's readable attachment in a partner organization's channel cannot 
   ).toHaveLength(1);
   expect(
     await rejection(
-      x.pending(
+      x.call(
         "remove_message_attachments",
         {
           requestId: crypto.randomUUID(),

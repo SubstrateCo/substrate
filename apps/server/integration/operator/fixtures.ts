@@ -1,6 +1,7 @@
 import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 
 import { provisionVerifiedAccount } from "../test-support/auth";
+import { testClientHeaders } from "../test-support/client-ip";
 import { appOrigin } from "../test-support/environment";
 import { test as base } from "../test-support/fixtures";
 import { Mailpit } from "../test-support/mailpit";
@@ -78,7 +79,7 @@ export const test = base.extend<{
     const create = async (mfa = true): Promise<Operator> => {
       const request = await playwright.request.newContext({
         baseURL: apiURL,
-        extraHTTPHeaders: { [apiProtocolHeader]: String(apiProtocol) },
+        extraHTTPHeaders: { ...testClientHeaders(), [apiProtocolHeader]: String(apiProtocol) },
       });
       contexts.push(request);
       const suffix = randomUUID();

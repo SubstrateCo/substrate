@@ -7,6 +7,7 @@ import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../../testing/messaging";
 import { rejection } from "../../../../testing/rejection";
+import { notifications } from "../../../notifications/schema";
 import { messagingParticipants } from "../../schema";
 import { createMessagingService } from "../../service";
 import { setMessageSettled } from "./message-settlement";
@@ -64,6 +65,30 @@ test("any member who can post settles a root, replies keep it settled, and reope
     settledAt: null,
     settledByName: null,
   });
+});
+
+test("settled threads suppress replies and mentions until reopened", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const bob = f.messaging("bob");
+  const channel = await alice.createConversation({
+    kind: "channel",
+    name: "quiet",
+    emails: ["bob@example.com"],
+  });
+  const root = await alice.sendMessage(channel.id, "Done");
+  await alice.settleMessage(root.id);
+  const reply = await bob.sendMessage(channel.id, "Thanks", root.id);
+  await bob.sendMessage(channel.id, `Thanks @[person:${f.alice}]`, root.id);
+  await bob.editMessage(reply.id, `Thanks @[person:${f.alice}]`);
+  await alice.editMessage(root.id, `Done @[person:${f.bob}]`);
+  expect(await f.db.select().from(notifications)).toEqual([]);
+
+  await alice.reopenMessage(root.id);
+  const reopened = await bob.sendMessage(channel.id, "One more thing", root.id);
+  expect(await f.db.select().from(notifications)).toMatchObject([
+    { messageId: reopened.id, recipientActorEntityId: f.alice, kind: "reply" },
+  ]);
 });
 
 test("settling a settled root keeps the first settler", async () => {

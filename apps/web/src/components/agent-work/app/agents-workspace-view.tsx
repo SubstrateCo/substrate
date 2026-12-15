@@ -1,4 +1,5 @@
 import { needsYouCount } from "@substrate/contracts/agent-work";
+import { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -12,10 +13,13 @@ import { AgentConversationLinks, AgentMessages } from "./agent-page/agent-messag
 import { AgentPage } from "./agent-page/agent-page-view";
 import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
+import { Routines } from "@/components/agent-work/routines/routines";
+import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
+import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -27,6 +31,7 @@ import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageContent,
+  PageBody,
   PageLayout,
   PageSidebar,
   PageSidebarContent,
@@ -47,7 +52,7 @@ import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import { Bot, Hand, Plus, Repeat, Store, Unlink } from "lucide-react";
+import { Bot, ChevronRight, Hand, Plus, Repeat, Store, Unlink } from "lucide-react";
 
 type AgentsSearch = {
   agentId?: string;
@@ -125,6 +130,9 @@ export function AgentsWorkspace({
   const agents = catalogState.data?.agents ?? [];
   const retryCatalog = () => void catalog.refetch();
   const selected = agents.find((agent) => agent.id === agentId);
+  const runSettings = catalogState.data?.runSettings.find((item) => item.agentId === agentId);
+  const homeDevice = runSettings?.homeDevice ?? null;
+  const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const needingAgents = useNeedsYouAgents(needsYou.data, statuses);
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -164,7 +172,7 @@ export function AgentsWorkspace({
         agents={agents}
         onOpenAgent={(id) => go({ agentId: id, settings: "skills" })}
         onUseRoutineDraft={(id, draft) =>
-          go({ agentId: id, settings: "routines", routineDraft: draft })
+          go({ agentId: id, view: "routines", routineDraft: draft })
         }
       />
     );
@@ -175,7 +183,7 @@ export function AgentsWorkspace({
         catalog={catalogState}
         onRetryCatalog={retryCatalog}
         onSelect={(id, target) => go({ agentId: id, view: "work", ...target })}
-        onManage={(id) => go({ agentId: id, settings: "routines" })}
+        onManage={(id) => go({ agentId: id, view: "routines" })}
       />
     );
   else if (!agentId)
@@ -197,6 +205,7 @@ export function AgentsWorkspace({
         agentId={selected.id}
         name={selected.name}
         avatar={selected.avatar}
+        enabled={selected.enabled}
         status={status(selected.id)}
         view={view}
         settingsOpen={!!settings}
@@ -237,15 +246,52 @@ export function AgentsWorkspace({
             }}
             onTranscript={(id) => setTranscript({ agentId: selected.id, turnId: id })}
             onMessage={() => changeView("messages")}
+            notes={
+              <AgentMemory
+                agentId={selected.id}
+                homeDevice={homeDevice}
+                scope={{ kind: "notes" }}
+              />
+            }
           />
+        }
+        routines={
+          <PageBody width={routineId ? "reading" : "full"}>
+            <Routines
+              agentId={selected.id}
+              name={selected.name}
+              templates={draft && [draft]}
+              selectedId={routineId}
+              selectedRevision={routineRevision}
+              homeDevice={homeDevice}
+              onShowAllRoutines={() => go({ agentId: selected.id, view: "routines" })}
+            />
+          </PageBody>
+        }
+        subscriptions={
+          <PageBody width="reading">
+            <Subscriptions
+              agentId={selected.id}
+              name={selected.name}
+              selectedId={subscriptionId}
+              homeDevice={homeDevice}
+            />
+          </PageBody>
+        }
+        profile={
+          <PageBody width="reading">
+            <AgentMemory
+              agentId={selected.id}
+              homeDevice={homeDevice}
+              scope={{ kind: "profile" }}
+            />
+          </PageBody>
         }
         settings={
           settings && (
             <AgentSettings
               agent={selected}
-              runSettings={catalogState.data?.runSettings.find(
-                (item) => item.agentId === selected.id,
-              )}
+              runSettings={runSettings}
               page={settings}
               pageLink={(page) =>
                 agentLink(organizationId, selected.id, {
@@ -254,20 +300,6 @@ export function AgentsWorkspace({
                   turnId,
                   itemId,
                   settings: page,
-                })
-              }
-              routineId={routineId}
-              subscriptionId={subscriptionId}
-              routineRevision={routineRevision}
-              routineDraft={routineDraft}
-              onShowAllRoutines={() =>
-                void navigate({
-                  to: "/agents",
-                  search: (previous) => ({
-                    ...previous,
-                    routineId: undefined,
-                    routineRevision: undefined,
-                  }),
                 })
               }
               onDeleted={onDeleted}
@@ -306,12 +338,14 @@ export function AgentsWorkspace({
         {...agentLink(organizationId, undefined, { section })}
         activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
       >
-        <Icon aria-hidden="true" />
+        <span className="max-md:grid max-md:size-9 max-md:place-items-center max-md:rounded-lg max-md:bg-muted md:contents">
+          <Icon aria-hidden="true" className="size-4 max-md:size-5" />
+        </span>
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         {section === "needs-you" && pendingCount > 0 && (
           <span
             className={cn(
-              "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums",
+              "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums max-md:px-2 max-md:py-1",
               toneFill.warning,
             )}
           >
@@ -319,6 +353,7 @@ export function AgentsWorkspace({
             {pendingCount}
           </span>
         )}
+        {!desktop && <ChevronRight aria-hidden="true" className="text-muted-foreground" />}
       </Link>
     </Button>
   );
@@ -327,6 +362,7 @@ export function AgentsWorkspace({
     <>
       <PageLayout
         id="agents"
+        mobileNavigation
         aria-label="Agents"
         mobileView={
           agentId || routinesSelected || needsYouSelected || marketplaceSelected
@@ -335,8 +371,9 @@ export function AgentsWorkspace({
         }
         onMobileBack={() => go({})}
       >
-        <PageSidebar aria-label="Agents">
+        <PageSidebar aria-label="Agents" mobileSurface="surface">
           <PageSidebarHeader
+            mobileSearch
             title="Agents"
             actions={
               <IconAction label="New agent" ref={newAgentButton} onClick={() => setCreating(true)}>
@@ -355,7 +392,7 @@ export function AgentsWorkspace({
                   !marketplaceSelected &&
                   (desktop || needsYouSelected),
               )}
-              {desktop && routines}
+              {routines}
               {sectionLink("marketplace", "Marketplace", Store, marketplaceSelected)}
             </nav>
             <section
@@ -385,8 +422,21 @@ export function AgentsWorkspace({
                   </div>
                 }
                 empty={
-                  <div className="px-2">
-                    <ContentNotice variant="inline" title="No agents yet" />
+                  <div className="px-2 max-md:py-6">
+                    <ContentNotice
+                      variant={desktop ? "inline" : "compact"}
+                      icon={Bot}
+                      title="No agents yet"
+                      description="Create an agent here, then connect it to a desktop to start working."
+                      action={
+                        !desktop && (
+                          <Button size="selection" onClick={() => setCreating(true)}>
+                            <Plus aria-hidden="true" />
+                            Create agent
+                          </Button>
+                        )
+                      }
+                    />
                   </div>
                 }
               >
@@ -404,17 +454,24 @@ export function AgentsWorkspace({
                         className="w-full justify-start"
                       >
                         <Link {...agentLink(organizationId, agent.id)}>
-                          <span className="relative grid size-6 shrink-0 place-items-center">
-                            <AgentAvatarView avatar={agent.avatar} />
+                          <span className="relative grid size-9 shrink-0 place-items-center md:size-6">
+                            <AgentAvatarView avatar={agent.avatar} size={desktop ? "sm" : "lg"} />
                             {indicator && (
                               <WorkIndicator
                                 tone={indicator.tone}
-                                label={indicator.label}
+                                label={desktop ? indicator.label : undefined}
                                 compact
                               />
                             )}
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-left">{agent.name}</span>
+                          <span className="min-w-0 flex-1 text-left">
+                            <span className="block truncate">{agent.name}</span>
+                            {!desktop && indicator && (
+                              <span className="block truncate text-xs font-normal text-muted-foreground">
+                                {indicator.label}
+                              </span>
+                            )}
+                          </span>
                         </Link>
                       </Button>
                     );
@@ -422,7 +479,6 @@ export function AgentsWorkspace({
                 }
               </ListBody>
             </section>
-            {!desktop && routines}
           </PageSidebarContent>
         </PageSidebar>
         <PageContent>{content}</PageContent>

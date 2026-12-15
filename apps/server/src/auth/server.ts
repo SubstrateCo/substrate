@@ -8,7 +8,11 @@ import {
 import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
-import { ensureHumanActor, ensureOrganizationBilling } from "@substrate/database/trusted";
+import {
+  ensureHumanActor,
+  ensureOrganizationBilling,
+  initializeNotificationPreviews,
+} from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
 import { clearOperatorMfa, verifyOperatorMfa } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
@@ -20,6 +24,7 @@ import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
 import type { RateLimiter } from "../shared/rate-limit/types";
 import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
+import { createFreemailPolicy } from "./freemail/policy";
 import {
   calendarSocialProviders,
   checkGoogleGrantForStorage,
@@ -46,7 +51,6 @@ import type { createAuthPublisher } from "./realtime/publisher";
 import { normalizeUserName } from "./user-name";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { electron } from "@better-auth/electron";
-import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { admin, organization, twoFactor } from "better-auth/plugins";
@@ -58,6 +62,7 @@ const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calenda
 const passwordChangeResult = z.object({ user: z.object({ id: z.string(), email: z.string() }) });
 
 export function createAuth(deps: {
+  blockedEmailDomains: string[];
   analytics: Pick<Analytics, "identifyUser" | "identifyOrganization">;
   db: Database;
   mail: MailService;
@@ -69,6 +74,8 @@ export function createAuth(deps: {
   rateLimiter: RateLimiter;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
+  const emailPolicy = createFreemailPolicy();
+  emailPolicy.replace(deps.blockedEmailDomains);
   const recordOperatorMfa = createOperatorMfaRecorder((token) => verifyOperatorMfa(db, token));
   const {
     publishSessionChange,
@@ -172,8 +179,10 @@ export function createAuth(deps: {
         create: {
           after: async (user) => {
             deps.analytics.identifyUser(user);
+            await initializeNotificationPreviews(deps.db, user.id);
           },
           before: async (user) => {
+            emailPolicy.check(user.email);
             return { data: protectUserPicture(normalizeUserName(user), true) };
           },
         },
@@ -290,12 +299,6 @@ export function createAuth(deps: {
       }),
       twoFactor({ issuer: "Substrate" }),
       electron(),
-      {
-        ...expo({ disableOriginOverride: true }),
-        // The default initializer trusts every Expo Go origin in development.
-        // Installed mobile clients use our one explicit scheme in every environment.
-        init: undefined,
-      },
       organization({
         ac,
         roles,

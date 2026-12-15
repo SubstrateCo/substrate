@@ -3,12 +3,14 @@ import type { HostItem, HostReconcileResult } from "@substrate/contracts/agent-w
 import { harnessCodesWithClassification } from "@substrate/contracts/harness-runtime";
 
 import type { SteerReport } from "../ports.ts";
+import { ownerInputSources } from "../tools/memory-sources.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { classifyFailure } from "./failures.ts";
 import type { InputReceipts } from "./input-receipts.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
-import { scopedSnapshot } from "./memory/memory.ts";
+import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
+import { memoryQuery } from "./memory/relevance.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import type { TurnExecutor } from "./turn-executor.ts";
 import { runtimeCall } from "./work.ts";
@@ -38,8 +40,19 @@ export function createSteering(
     state: LiveTurn,
     itemId: string,
     text: string,
+    reviewText: string,
   ) {
-    if (!context.transportAvailable() || state.stopping || state.released) {
+    const canSend = () => context.transportAvailable() && running(state);
+    if (!canSend()) {
+      yield* reportSteer(state, itemId, "undelivered");
+      return false;
+    }
+    const recorded = yield* Effect.result(
+      executor.append(state, [
+        { kind: "input_submitted", data: { inputId: itemId, text: reviewText } },
+      ]),
+    );
+    if (Result.isFailure(recorded) || !canSend()) {
       yield* reportSteer(state, itemId, "undelivered");
       return false;
     }
@@ -52,6 +65,7 @@ export function createSteering(
           turnId: state.turnId,
           inputId: itemId,
           text,
+          submissionId: `${state.turnId}:${state.attempt}:${itemId}`,
         }),
       ),
     );
@@ -65,7 +79,6 @@ export function createSteering(
       );
       return false;
     }
-    yield* executor.append(state, [{ kind: "input_submitted", data: { inputId: itemId } }]);
     yield* reportSteer(state, itemId, "delivered");
     return true;
   });
@@ -75,7 +88,7 @@ export function createSteering(
     state: LiveTurn,
     messages: AgentSourceMessage[],
   ) {
-    if (state.isolated || state.session.kind !== "thread") return;
+    if (state.isolated || !state.session.origin?.threadId) return;
     for (const message of messages)
       yield* runtimeCall(() =>
         context.store.nativeSessions.advanceThreadCursor(
@@ -102,7 +115,14 @@ export function createSteering(
     }
     const messages = new Map(sources.success.messages.map((message) => [message.id, message]));
     const hidden = new Set(inaccessibleItems(items, sources.success).map((item) => item.id));
-    const native = yield* runtimeCall(() => context.store.nativeSessions.get(org, state.sessionId));
+    const session = yield* Effect.result(
+      runtimeCall(() => context.store.nativeSessions.get(org, state.sessionId)),
+    );
+    if (Result.isFailure(session)) {
+      for (const item of items) yield* reportSteer(state, item.id, "undelivered");
+      return;
+    }
+    const native = session.success;
     try {
       new MemoryBudget(native?.prefix ?? "");
     } catch (error) {
@@ -117,12 +137,7 @@ export function createSteering(
         continue;
       }
       const budget = new MemoryBudget(native?.prefix ?? "");
-      const scopedMemory = yield* scopedSnapshot(
-        context,
-        state.userAgentId,
-        budget,
-        state.isolated && !!state.session.destination,
-      );
+      const excludePrivate = excludePrivateMemory(state.session);
       const rendered = hidden.has(item.id)
         ? []
         : envelopeItems(item, { sessionKind: state.session.kind, messages });
@@ -130,21 +145,57 @@ export function createSteering(
         yield* reportSteer(state, item.id, "inaccessible");
         continue;
       }
-      const enriched =
-        state.session.kind === "memory"
-          ? rendered
-          : yield* Effect.forEach(rendered, (entry) => scopedMemory(item, entry));
-      const text = renderEnvelope({
+      const prepared = yield* Effect.result(
+        Effect.gen(function* () {
+          if (state.session.kind === "memory") return { memory: null, enriched: rendered };
+          const memory =
+            native && !state.isolated
+              ? yield* prepareMemoryChanges(
+                  context,
+                  native,
+                  undefined,
+                  budget,
+                  memoryQuery(rendered),
+                  excludePrivate,
+                )
+              : null;
+          const scopedMemory = yield* scopedSnapshot(
+            context,
+            state.userAgentId,
+            budget,
+            excludePrivate,
+          );
+          const enriched = yield* Effect.forEach(rendered, (entry) => scopedMemory(item, entry));
+          return { memory, enriched };
+        }),
+      );
+      if (Result.isFailure(prepared)) {
+        context.log("Could not prepare memory for the live input.");
+        yield* reportSteer(state, item.id, "undelivered");
+        continue;
+      }
+      const { memory, enriched } = prepared.success;
+      const input = {
         time: new Date(context.now()).toISOString(),
         local: localTime(context.now()),
         session: state.session.kind,
         kind: state.kind,
         attempt: state.attempt,
-        changes: budget.notice() ? [budget.notice()] : [],
-        items: enriched,
         resume: null,
+      };
+      const text = renderEnvelope({
+        ...input,
+        changes: [memory, budget.notice()].filter((value): value is string => !!value),
+        items: enriched,
       });
-      if (yield* steerInput(state, item.id, text))
+      const reviewText = renderEnvelope({ ...input, changes: [], items: rendered });
+      if (yield* steerInput(state, item.id, text, reviewText)) {
+        for (const [key, sources] of ownerInputSources(
+          reviewText,
+          state.turnId,
+          state.session.kind === "dm",
+        ))
+          state.ownerInputSources.set(key, sources);
         yield* sawThreadMessages(
           state,
           rendered.flatMap((entry) => {
@@ -152,6 +203,7 @@ export function createSteering(
             return message ? [message] : [];
           }),
         );
+      }
     }
   });
 

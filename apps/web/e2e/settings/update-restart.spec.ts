@@ -1,6 +1,7 @@
+import { compatibilityPolicy } from "@substrate/contracts/compatibility";
 import type { DesktopUpdateStatus } from "@substrate/contracts/desktop/updates-ipc";
 
-import { test, visit } from "../test-support/fixtures";
+import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
 test("restart feedback blocks repeat actions during shutdown and recovers from failure", async ({
@@ -8,7 +9,15 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
   client,
 }) => {
   const user = await client(account);
-  await user.page.addInitScript(() => {
+  await user.page.addInitScript((policy) => {
+    Object.defineProperty(window, "requestAuth", { value: async () => {} });
+    Object.defineProperty(window, "substrateCompatibility", {
+      value: {
+        onChange: () => () => {},
+        get: async () => ({ status: "compatible", policy }),
+        check: async () => ({ status: "compatible", policy }),
+      },
+    });
     let status: DesktopUpdateStatus = {
       appVersion: "0.1.0",
       install: "automatic",
@@ -58,8 +67,9 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
         },
       },
     });
-  });
-  await visit(user, undefined, "/settings/user");
+  }, compatibilityPolicy);
+  await user.page.goto(`/settings/user?workspaceId=${account.organizationId}`);
+  await expect(user.page.getByLabel("Full name", { exact: true })).toBeVisible();
   await user.page.getByLabel("Full name", { exact: true }).fill("Unsaved name");
   await user.page.getByRole("button", { name: "Restart to update", exact: true }).click();
   const discard = user.page.getByRole("dialog", { name: "Discard unsaved drafts?" });
@@ -69,7 +79,7 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
   await expect(user.page.locator("html")).not.toHaveAttribute("data-update-installs");
   await expect(user.page.getByLabel("Full name", { exact: true })).toHaveValue("Unsaved name");
   await user.page.getByRole("button", { name: "Discard", exact: true }).click();
-  await visit(user, undefined, "/settings/user/preferences");
+  await user.page.goto(`/settings/user/preferences?workspaceId=${account.organizationId}`);
   const updates = user.page.getByRole("region", { name: "Updates", exact: true });
   await updates.getByRole("button", { name: "Restart to update" }).click();
   const dialog = user.page.getByRole("dialog", { name: "Restarting to update" });

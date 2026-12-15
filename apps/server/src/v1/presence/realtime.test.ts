@@ -13,7 +13,7 @@ import { createPresenceRealtime } from "./realtime";
 import { presenceCheckMs } from "./store/lease-script";
 import type { PresenceInterests } from "./subscription";
 import { presenceFixture } from "./test-support";
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Effect, Exit, Scope } from "effect";
 
@@ -403,7 +403,7 @@ test("presence watches send only the states the client lacks, all of them on ref
   expect(s.events).toHaveLength(count);
 });
 
-test("a call reaches watchers even when the state stays the same, and a person hidden from them shows in none", async () => {
+test("watching someone in a live channel call reveals only their availability", async () => {
   const s = await fixture();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
@@ -412,93 +412,12 @@ test("a call reaches watchers even when the state stays the same, and a person h
     emails: ["bob@example.com"],
   });
   const bob = await f.forSession("bob");
-  const joined = (await bob.meetings.join(channel.id)).result;
-  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider, f.bob] });
+  await bob.meetings.join(channel.id);
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob] });
   const watched = s.events.at(-1);
   if (watched?.type !== "presence") throw new Error("Expected a presence event");
-  expect(watched.calls).toEqual([f.bob]);
-  await bob.meetings.leave({
-    organizationId: f.orgA,
-    conversationId: channel.id,
-    callId: joined.snapshot.call!.id,
-    participantId: joined.participantId,
-  });
-  await s.manager.callsChanged("bob");
-  expect(s.events.at(-1)).toEqual({
-    version: 1,
-    type: "presence",
-    organizationId: f.orgA,
-    entries: [[f.bob, "active"]],
-  });
-  const count = s.events.length;
-  await s.manager.callsChanged("bob");
-  expect(s.events).toHaveLength(count);
-  await writePresencePreferences(
-    f.db,
-    { userId: "bob", organizationId: f.orgA },
-    { sharing: false },
-  );
-  await s.manager.receive({ type: "preferences", userId: "bob", organizationId: f.orgA });
-  expect(s.events.at(-1)).toMatchObject({ entries: [[f.bob, "offline"]] });
-  const hidden = s.events.length;
-  await bob.meetings.join(channel.id);
-  await s.manager.callsChanged("bob");
-  expect(s.events).toHaveLength(hidden);
-});
-
-test("a call change reads nothing on a node where nobody watches the person", async () => {
-  const s = await fixture();
-  const { db, queries } = recordQueries();
-  const manager = createPresenceRealtime(db, s.store);
-  await manager.callsChanged("bob");
-  expect(queries).toHaveLength(0);
-});
-
-test("a late call-status read cannot restore a call that a newer watch snapshot saw end", async () => {
-  const s = await fixture();
-  const channel = await f.messaging("alice").createConversation({
-    kind: "channel",
-    name: "Calls",
-    private: true,
-    emails: ["bob@example.com"],
-  });
-  const bob = await f.forSession("bob");
-  const joined = (await bob.meetings.join(channel.id)).result;
-  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob] });
-  const old = Promise.withResolvers<Set<string>>();
-  const read = spyOn(presenceQueries, "usersInCall").mockImplementation(() => old.promise);
-  const now = Date.now();
-  let pending: Promise<void> | undefined;
-  try {
-    pending = s.manager.callsChanged("bob");
-    await bob.meetings.leave({
-      organizationId: f.orgA,
-      conversationId: channel.id,
-      callId: joined.snapshot.call!.id,
-      participantId: joined.participantId,
-    });
-    setSystemTime(new Date(now + 1_000));
-    await s.manager.message("alice", {
-      type: "presence.watch",
-      actorIds: [f.bob],
-      refresh: true,
-    });
-    expect(s.events.at(-1)).toEqual({
-      version: 1,
-      type: "presence",
-      organizationId: f.orgA,
-      entries: [[f.bob, "active"]],
-    });
-    const count = s.events.length;
-    old.resolve(new Set(["bob"]));
-    await pending;
-    expect(s.events).toHaveLength(count);
-  } finally {
-    old.resolve(new Set(["bob"]));
-    await pending;
-    read.mockRestore();
-    setSystemTime();
-  }
+  expect(watched.entries).toEqual([[f.bob, "active"]]);
+  expect(watched).not.toHaveProperty("calls");
 });
 
 test("presence revocation clears cached partner state without requiring an actor transition", async () => {

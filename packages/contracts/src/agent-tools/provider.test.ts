@@ -50,7 +50,7 @@ test("the server explains discovery briefly, and tools keep their catalog hints"
   expect(tools.server.instructions).toContain("not native tool names");
   expect(tools.server.instructions).toContain("execute {name: 'search', input}");
   expect(tools.server.instructions).toContain("skills");
-  expect(tools.server.instructions.length).toBeLessThan(1024);
+  expect(tools.server.instructions.length).toBeLessThan(350);
   expect(tools.describe("list_crm_records")).toMatchObject({ readOnly: true, idempotent: true });
   expect(tools.describe("create_crm_deal")).toMatchObject({ readOnly: false, idempotent: true });
   expect(tools.describe("update_task")).toMatchObject({ readOnly: false, destructive: true });
@@ -93,6 +93,13 @@ test("object outputs and record variants publish schemas, except reshaped file o
     stageId: { type: "string", format: "uuid" },
   });
   expect(tools.pagingFields).toEqual(["nextCursor"]);
+});
+
+test("reply explains private routing and attachment visibility in 650 characters", () => {
+  const description = agentToolProvider().describe("reply")!.description;
+  expect(description).toContain("Omit to and topLevel");
+  expect(description).toContain("all readers can open");
+  expect(description.length).toBeLessThanOrEqual(650);
 });
 
 test("conflict guidance distinguishes stale records from request ID reuse", () => {
@@ -142,7 +149,11 @@ test("server tools reach the workspace API and local tools the desktop, with the
     data: { items: [], nextCursor: null },
   });
   const input = { archived: "active", limit: 25 };
-  expect(await tools.call({ ...scope, tool: "list_projects", input })).toEqual({
+  const binding = tools.bind({ ...turn, localTools: ["remember"] }, turn.turnId);
+  expect(tools.available?.("search_memory", binding)).toBe(false);
+  expect(tools.available?.("remember", binding)).toBe(true);
+  expect(tools.available?.("list_projects", binding)).toBe(true);
+  expect(await tools.call({ ...scope, binding, tool: "list_projects", input })).toEqual({
     success: true,
     data: { items: [], nextCursor: null },
   });
@@ -287,7 +298,8 @@ test("an upload that fails for another reason is not reported as bad input", asy
 
 test("error hints tell the agent when to stop instead of retrying", () => {
   const { tools } = provider();
-  expect(tools.errorHint("FORBIDDEN")).toContain("start a new run");
+  expect(tools.errorHint("UNAUTHENTICATED")).toContain("sign in");
+  expect(tools.errorHint("FORBIDDEN")).not.toMatch(/sign in|start a new run/i);
   expect(tools.errorHint("APP_DISABLED")).toContain("Do not retry");
   expect(tools.errorHint("APPROVAL_PENDING")).toContain("Do not retry or work around it");
   expect(tools.errorHint("NO_TURN")).toContain("only while a turn is running");

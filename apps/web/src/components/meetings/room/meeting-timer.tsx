@@ -75,10 +75,10 @@ export function MeetingTimer({
             </TooltipTrigger>
             <TooltipContent>Add time</TooltipContent>
           </Tooltip>
-          {/* oxlint-disable shadcn/no-restyle -- Match this timer's menu to its trigger; all three fixed duration labels fit without wrapping. */}
           <DropdownMenuContent
             align="end"
             aria-label="Add time"
+            // oxlint-disable-next-line shadcn/no-restyle -- Match this timer's menu to its trigger; all three fixed duration labels fit without wrapping.
             className="w-(--radix-dropdown-menu-trigger-width) min-w-0"
           >
             <DropdownMenuLabel>Add time</DropdownMenuLabel>
@@ -88,7 +88,6 @@ export function MeetingTimer({
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
-          {/* oxlint-enable shadcn/no-restyle */}
         </DropdownMenu>
       )}
       {remaining !== undefined && !onAddTime && (

@@ -8,7 +8,9 @@ type Subscription = PushDelivery["subscriptions"][number];
 
 interface Dependencies {
   claim(): Effect.Effect<ClaimedPush[], PushPersistenceError>;
-  load(claimed: ClaimedPush): Effect.Effect<PushDelivery | null, PushPersistenceError>;
+  load(
+    claimed: ClaimedPush,
+  ): Effect.Effect<PushDelivery | { deferredUntil: number } | null, PushPersistenceError>;
   send(
     subscription: Subscription,
     delivery: PushDelivery,
@@ -39,9 +41,10 @@ export function createPushWorker(dependencies: Dependencies): Effect.Effect<Batc
     dependencies.reportFailure("Web Push is unavailable; pending alerts will be retried."),
   );
   const deliver = Effect.fn("Push.deliver")(function* (claimed: ClaimedPush) {
-    const retry = yield* Effect.gen(function* () {
+    const result = yield* Effect.gen(function* () {
       const delivery = yield* dependencies.load(claimed);
-      if (!delivery) return false;
+      if (!delivery) return { retry: false };
+      if ("deferredUntil" in delivery) return delivery;
       const outcomes = yield* Effect.forEach(
         delivery.subscriptions,
         (subscription) =>
@@ -56,13 +59,14 @@ export function createPushWorker(dependencies: Dependencies): Effect.Effect<Batc
         (subscription) => dependencies.forget(subscription.endpoint),
         { concurrency: "unbounded", discard: true },
       );
-      return outcomes.includes("retry");
-    }).pipe(Effect.catchTag("PushPersistenceError", () => Effect.succeed(true)));
-    if (retry)
+      return { retry: outcomes.includes("retry") };
+    }).pipe(Effect.catchTag("PushPersistenceError", () => Effect.succeed({ retry: true })));
+    if ("deferredUntil" in result) return result.deferredUntil;
+    if (result.retry)
       yield* Effect.sync(() =>
         dependencies.reportFailure("A Web Push delivery failed; it will be retried."),
       );
-    return yield* dependencies.finish(claimed, retry);
+    return yield* dependencies.finish(claimed, result.retry);
   });
 
   return Effect.gen(function* () {

@@ -18,14 +18,25 @@ import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
-import { discardObservations } from "../agent-work/admission/activity";
+import { discardInferredReplies, discardObservations } from "../agent-work/admission/activity";
 import { endMovedLeasesEffect } from "../agent-work/host/leases/lease";
+import { refreshLimitWarnings } from "../agent-work/owner/execution-limits";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { failWork, runWorkflow, step } from "../agent-work/workflow";
+import { endAgentParticipations } from "../messaging/conversations/agent-memberships";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
-import { and, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, getTableColumns, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
+
+export function agentSaveError(error: Error): never {
+  mapPostgresError(error, {
+    uniqueConstraint: {
+      user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
+      user_agents_default_unique: "Your default agent changed. Try again.",
+    },
+  });
+}
 
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
@@ -36,9 +47,11 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
     instructions: row.instructions,
     harness: row.harness,
     enabled: row.enabled,
+    isDefault: row.isDefault,
     disabledApps: row.disabledApps,
     substrateGuide: row.substrateGuide,
     maxConcurrentTurns: row.maxConcurrentTurns,
+    executionLimits: row.executionLimits,
   };
   if (row.model !== null) result.model = row.model;
   if (row.memoryModel !== null) result.memoryModel = row.memoryModel;
@@ -81,8 +94,23 @@ export function createAgentRepository(
   async function currentDevice() {
     return installationId ? findDevice(db, userId, installationId) : null;
   }
+  async function targetDevice(deviceId?: string) {
+    if (!deviceId) return currentDevice();
+    const [device] = await db
+      .select({ id: desktopDevices.id })
+      .from(desktopDevices)
+      .where(and(eq(desktopDevices.userId, userId), eq(desktopDevices.id, deviceId)));
+    if (!device) throw new AccessDeniedError();
+    return device;
+  }
   const ownAgent = (id: string) =>
     and(eq(userAgents.id, id), eq(userAgents.userId, userId), isNull(userAgents.deletedAt));
+  async function clearDefault(tx: DatabaseExecutor) {
+    await tx
+      .update(userAgents)
+      .set({ isDefault: false })
+      .where(and(eq(userAgents.userId, userId), eq(userAgents.isDefault, true)));
+  }
   const updateOwnAgent = Effect.fn("updateOwnAgent")(function* (
     id: string,
     values: Partial<typeof userAgents.$inferInsert>,
@@ -94,8 +122,8 @@ export function createAgentRepository(
     yield* step(() => changed(db, false));
     return null;
   });
-  const setHomeDevice = Effect.fn("setHomeDevice")(function* (id: string) {
-    const device = yield* step(currentDevice);
+  const setHomeDevice = Effect.fn("setHomeDevice")(function* (id: string, deviceId?: string) {
+    const device = yield* step(() => targetDevice(deviceId));
     if (!device)
       return yield* failWork(
         new ValidationError("Open Substrate on the desktop that should run it."),
@@ -105,12 +133,9 @@ export function createAgentRepository(
     return null;
   });
   const saveTriggers = Effect.fn("saveTriggers")(function* (input: SaveAgentTriggersInput) {
-    if ("autonomy" in input)
-      return yield* updateOwnAgent(input.agentId, { autonomy: input.autonomy });
-    if ("activity" in input) {
-      yield* updateOwnAgent(input.agentId, { activity: input.activity });
-      if (input.activity !== "proactive")
-        yield* step(() => discardObservations(db, ownAgent(input.agentId)));
+    if ("proactiveEnabled" in input) {
+      yield* updateOwnAgent(input.agentId, { proactiveEnabled: input.proactiveEnabled });
+      if (!input.proactiveEnabled) yield* step(() => discardInferredReplies(db, input.agentId));
       return null;
     }
     const [device] = yield* step(() =>
@@ -145,11 +170,13 @@ export function createAgentRepository(
   /** The agent and its actor are created together, so every agent has its actor. */
   async function createAgent(
     values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
+    deviceId?: string,
   ) {
     const organization = await memberOrganization();
-    const homeDeviceId = (await currentDevice())?.id ?? null;
+    const homeDeviceId = (await targetDevice(deviceId))?.id ?? null;
     const id = newId();
     return db.transaction(async (tx) => {
+      if (values.isDefault) await clearDefault(tx);
       const rows = await tx
         .insert(userAgents)
         .values({
@@ -166,6 +193,25 @@ export function createAgentRepository(
     });
   }
   return {
+    async listDevices() {
+      const rows = await db
+        .select({
+          id: desktopDevices.id,
+          name: desktopDevices.name,
+          platform: desktopDevices.platform,
+          lastSeenAt: desktopDevices.lastSeenAt,
+          online: deviceOnline,
+          backgroundPaused: desktopDevices.backgroundPaused,
+          installationId: desktopDevices.installationId,
+        })
+        .from(desktopDevices)
+        .where(eq(desktopDevices.userId, userId))
+        .orderBy(desc(desktopDevices.lastSeenAt), desktopDevices.id);
+      return rows.map(({ installationId: key, ...device }) => ({
+        ...device,
+        current: key === installationId,
+      }));
+    },
     async list(options: ListAgentsInput = {}): Promise<AgentCatalog> {
       const organization = options.allOrganizations
         ? undefined
@@ -195,13 +241,17 @@ export function createAgentRepository(
         runSettings: rows.map(({ agent, device }) => ({
           agentId: agent.id,
           homeDevice: device?.id ? { ...device, current: device.id === current?.id } : null,
-          activity: agent.activity,
-          autonomy: agent.autonomy,
+          proactiveEnabled: agent.proactiveEnabled,
         })),
       };
     },
-    async saveAgent(input: SaveAgentValues): Promise<AgentConfiguration> {
+    async saveAgent(
+      input: SaveAgentValues,
+      creation?: { proactiveEnabled: boolean },
+    ): Promise<AgentConfiguration> {
       const { id } = input;
+      if (id && input.homeDeviceId)
+        throw new ValidationError("Change the desktop in Running settings.");
       const values = {
         name: input.name.trim(),
         instructions: input.instructions,
@@ -209,7 +259,9 @@ export function createAgentRepository(
         model: input.model ?? null,
         memoryModel: input.memoryModel ?? null,
         maxConcurrentTurns: input.maxConcurrentTurns,
+        executionLimits: input.executionLimits,
         enabled: input.enabled,
+        isDefault: input.isDefault,
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,
       };
@@ -220,29 +272,43 @@ export function createAgentRepository(
       let enabledChanged = false;
       try {
         if (id) {
-          const [updated] = await db
-            .update(userAgents)
-            .set(values)
-            .where(ownAgent(id))
-            .returning({
-              ...getTableColumns(userAgents),
-              previousName: sql<string>`old.name`,
-              previousEnabled: sql<boolean>`old.enabled`,
-            });
+          const [updated] = await db.transaction(async (tx) => {
+            if (input.isDefault) await clearDefault(tx);
+            const updated = await tx
+              .update(userAgents)
+              .set(values)
+              .where(ownAgent(id))
+              .returning({
+                ...getTableColumns(userAgents),
+                previousName: sql<string>`old.name`,
+                previousEnabled: sql<boolean>`old.enabled`,
+                limitsChanged: sql<boolean>`old.execution_limits is distinct from new.execution_limits`,
+              });
+            if (!updated.length) throw new AccessDeniedError();
+            return updated;
+          });
           if (updated) {
-            const { previousName, previousEnabled, ...current } = updated;
+            const { previousName, previousEnabled, limitsChanged, ...current } = updated;
+            if (limitsChanged) {
+              effectsFor(db).hint({
+                audience: realtimeKeys.user(userId),
+                domain: "agent-work",
+                workOrganizationId: current.organizationId,
+              });
+              await refreshLimitWarnings(db, current.id);
+            }
             shown = previousName !== current.name || previousEnabled !== current.enabled;
             enabledChanged = previousEnabled !== current.enabled;
             row = current;
           }
-        } else [row] = await createAgent(values);
+        } else
+          [row] = await createAgent(
+            { ...values, proactiveEnabled: creation?.proactiveEnabled },
+            input.homeDeviceId,
+          );
       } catch (error) {
         if (!(error instanceof Error)) throw error;
-        mapPostgresError(error, {
-          uniqueConstraint: {
-            user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
-          },
-        });
+        agentSaveError(error);
       }
       if (!row) throw new AccessDeniedError();
       const analytics = {
@@ -270,11 +336,11 @@ export function createAgentRepository(
       return configuration(row);
     },
     /**
-     * Moves the agent to the calling desktop. Its folder on the old device is not copied, and
-     * its live turns there end now, so that their work resumes here.
+     * Moves the agent to the selected desktop. Its folder stays on the old device and
+     * its live turns there end now.
      */
-    setHomeDevice(id: string): Promise<null> {
-      return runWorkflow(setHomeDevice(id));
+    setHomeDevice(id: string, deviceId?: string): Promise<null> {
+      return runWorkflow(setHomeDevice(id, deviceId));
     },
     saveTriggers(input: SaveAgentTriggersInput): Promise<null> {
       return runWorkflow(saveTriggers(input));
@@ -293,7 +359,7 @@ export function createAgentRepository(
       return db.transaction(async (tx) => {
         const [row] = await tx
           .update(userAgents)
-          .set({ deletedAt: new Date(), enabled: false })
+          .set({ deletedAt: new Date(), enabled: false, isDefault: false })
           .where(ownAgent(id))
           .returning({ id: userAgents.id, organizationId: userAgents.organizationId });
         if (!row) throw new AccessDeniedError();
@@ -307,6 +373,7 @@ export function createAgentRepository(
         });
         await endDeletedAgentWork(tx, id);
         await deleteAgentDirectMessages(tx, userId, id);
+        await endAgentParticipations(tx, id);
         await changed(tx);
         return null;
       });

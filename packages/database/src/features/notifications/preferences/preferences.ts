@@ -144,6 +144,14 @@ async function readWorkspacePreferences(
 const changed = (db: DatabaseExecutor, userId: string) =>
   effectsFor(db).hint({ audience: realtimeKeys.user(userId), domain: "notification-preferences" });
 
+/** Only signups start with full previews. Missing settings on existing accounts stay private. */
+export async function initializeNotificationPreviews(db: DatabaseExecutor, userId: string) {
+  await db
+    .insert(notificationPreferences)
+    .values({ userId, preview: "full" })
+    .onConflictDoNothing();
+}
+
 /** Settings that apply in every workspace of the account. */
 export function accountNotificationRepository(db: DatabaseExecutor, userId: string) {
   return {

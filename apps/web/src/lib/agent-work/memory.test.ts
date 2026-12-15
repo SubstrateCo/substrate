@@ -1,8 +1,6 @@
 import { memoryLimits, type MemoryEntry, type MemoryScope } from "@substrate/contracts/agent-work";
 
-import { groupMemories, memoryEditError, memoryTextLimit } from "./memory";
-import { hiddenSubscriptionRecord } from "./subscriptions/subscriptions";
-import { subscription } from "./test-support";
+import { memoryInScope, memoryEditError, memoryTextLimit } from "./memory";
 import { expect, test } from "bun:test";
 
 const entry = (id: string, scope: MemoryScope, text = "Keep replies short."): MemoryEntry => ({
@@ -19,7 +17,7 @@ const entry = (id: string, scope: MemoryScope, text = "Keep replies short."): Me
   updatedAt: 1,
 });
 
-test("groups profile and notes first, then separate subscription and routine scopes", () => {
+test("each agent tab shows only its own memory scope, including the exact routine or subscription", () => {
   const entries = [
     entry("r", { kind: "routine", id: "r1" }),
     entry("s", { kind: "subscription", id: "s1" }),
@@ -29,51 +27,14 @@ test("groups profile and notes first, then separate subscription and routine sco
     entry("p2", { kind: "profile" }),
     entry("r2", { kind: "routine", id: "gone" }),
   ];
-  expect(
-    groupMemories(entries, [subscription({ id: "s1" })], [{ id: "r1", name: "Weekly review" }]).map(
-      (group) => [group.title, group.entries.map((item) => item.id)],
-    ),
-  ).toEqual([
-    ["Profile", ["p", "p2"]],
-    ["Notes", ["n"]],
-    ["Subscription: Launch plan", ["s"]],
-    ["Subscription", ["s2"]],
-    ["Routine: Weekly review", ["r"]],
-    ["Routine", ["r2"]],
-  ]);
-  expect(groupMemories([], [], [])).toEqual([]);
-});
-
-test("memory titles read each subscription and routine ID at most once", () => {
-  let reads = 0;
-  const ids = Array.from({ length: 100 }, (_, i) => String(i));
-  const records = ids.map((id) => ({
-    ...subscription({ id }),
-    name: `Review ${id}`,
-    get id() {
-      reads++;
-      return id;
-    },
-  }));
-  const entries = ids.flatMap((id) => [
-    entry(`s${id}`, { kind: "subscription", id }),
-    entry(`r${id}`, { kind: "routine", id }),
-  ]);
-  const groups = groupMemories(entries, records, records);
-  expect(groups.map((group) => group.title)).toEqual([
-    ...ids.map(() => "Subscription: Launch plan"),
-    ...ids.map((id) => `Routine: Review ${id}`),
-  ]);
-  expect(reads).toBeLessThanOrEqual(records.length * 2);
-});
-
-test("subscription labels preserve the HTTP view's access redaction", () => {
-  const groups = groupMemories(
-    [entry("s", { kind: "subscription", id: "s1" })],
-    [subscription({ id: "s1", scopeRecord: { id: "hidden", entityType: "task", title: null } })],
-    [],
-  );
-  expect(groups[0]?.title).toBe(`Subscription: ${hiddenSubscriptionRecord}`);
+  const ids = (scope: MemoryScope) => memoryInScope(entries, scope).map((item) => item.id);
+  expect(ids({ kind: "profile" })).toEqual(["p", "p2"]);
+  expect(ids({ kind: "notes" })).toEqual(["n"]);
+  expect(ids({ kind: "routine", id: "r1" })).toEqual(["r"]);
+  expect(ids({ kind: "subscription", id: "s1" })).toEqual(["s"]);
+  expect(ids({ kind: "routine", id: "gone" })).toEqual(["r2"]);
+  expect(ids({ kind: "subscription", id: "gone" })).toEqual(["s2"]);
+  expect(ids({ kind: "routine", id: "missing" })).toEqual([]);
 });
 
 test("edits require text and use the shared per-entry caps", () => {

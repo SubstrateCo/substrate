@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { DecisionActions } from "../attention/decision-actions";
 import { ProposalPreview } from "./proposal-preview";
 import { QuestionsRequest } from "./questions-request";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -138,10 +139,12 @@ function Deadline({ deadline }: { deadline: number }) {
 function RequestError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
-      <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-      {message}
-    </p>
+    <DecisionActions>
+      <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+        <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+        {message}
+      </p>
+    </DecisionActions>
   );
 }
 
@@ -165,7 +168,7 @@ function ApprovalRequest({
     : payload.options.slice(2);
   const sendingMore = more.find((option) => option.id === pendingOptionId);
   return (
-    <div className="grid gap-2.5">
+    <div className="grid min-w-0 gap-2.5">
       {payload.detail && (
         <CodeBlock size="sm">
           <CodeBlockContent wrap className="max-h-48">
@@ -173,44 +176,49 @@ function ApprovalRequest({
           </CodeBlockContent>
         </CodeBlock>
       )}
-      <div className="flex flex-wrap gap-2">
-        {primary.map((option) => (
-          <PendingButton
-            key={option.id}
-            type="button"
-            size="sm"
-            variant={option.style === "approve" ? "default" : "outline"}
-            disabled={pending}
-            pending={option.id === pendingOptionId}
-            onClick={() => onRespond(option.id)}
-          >
-            {option.label}
-          </PendingButton>
-        ))}
-        {more.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <PendingButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={pending}
-                pending={!!sendingMore}
-              >
-                More
-                <ChevronDown aria-hidden="true" data-icon="inline-end" />
-              </PendingButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {more.map((option) => (
-                <DropdownMenuItem key={option.id} onSelect={() => onRespond(option.id)}>
-                  {option.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
+      <DecisionActions>
+        <div className="flex flex-wrap gap-2">
+          {primary.map((option) => (
+            <PendingButton
+              key={option.id}
+              type="button"
+              size="sm-wrap"
+              className="max-w-full"
+              touchTarget="coarse"
+              variant={option.style === "approve" ? "default" : "outline"}
+              disabled={pending}
+              pending={option.id === pendingOptionId}
+              onClick={() => onRespond(option.id)}
+            >
+              {option.label}
+            </PendingButton>
+          ))}
+          {more.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <PendingButton
+                  type="button"
+                  size="sm"
+                  touchTarget="coarse"
+                  variant="ghost"
+                  disabled={pending}
+                  pending={!!sendingMore}
+                >
+                  More
+                  <ChevronDown aria-hidden="true" data-icon="inline-end" />
+                </PendingButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {more.map((option) => (
+                  <DropdownMenuItem key={option.id} onSelect={() => onRespond(option.id)}>
+                    {option.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </DecisionActions>
     </div>
   );
 }
@@ -268,7 +276,7 @@ export function RequestCard({
         )}
         {context && target && !proposalTargetHidden(target) && !proposalTargetLoading(target) && (
           <div className="grid gap-1 text-xs text-muted-foreground">
-            <p>
+            <p className="wrap-anywhere">
               Why now: {context.whyNow}
               {request.place.access === "visible" && ` · ${request.place.conversationName}`}
             </p>
@@ -292,39 +300,43 @@ export function RequestCard({
           </p>
         )}
         <RequestError message={error} />
-        <div className="flex flex-wrap gap-2">
-          <PendingButton
-            type="button"
-            size="sm"
-            disabled={
-              busy ||
-              !request.proposal ||
-              !target ||
-              proposalTargetLoading(target) ||
-              proposalTargetHidden(target)
-            }
-            pending={pending?.kind === "approve"}
-            onClick={() =>
-              attempt.mutate({
-                kind: "approve",
-                requestId,
-                action: request.proposal?.action ?? null,
-              })
-            }
-          >
-            {target?.type === "delete_records" ? "Delete all" : "Approve"}
-          </PendingButton>
-          <PendingButton
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            pending={pending?.kind === "decline"}
-            onClick={() => attempt.mutate({ kind: "decline", requestId })}
-          >
-            Decline
-          </PendingButton>
-        </div>
+        <DecisionActions>
+          <div className="flex flex-wrap gap-2">
+            <PendingButton
+              type="button"
+              size="sm"
+              touchTarget="coarse"
+              disabled={
+                busy ||
+                !request.proposal ||
+                !target ||
+                proposalTargetLoading(target) ||
+                proposalTargetHidden(target)
+              }
+              pending={pending?.kind === "approve"}
+              onClick={() =>
+                attempt.mutate({
+                  kind: "approve",
+                  requestId,
+                  action: request.proposal?.action ?? null,
+                })
+              }
+            >
+              {target?.type === "delete_records" ? "Delete all" : "Approve"}
+            </PendingButton>
+            <PendingButton
+              type="button"
+              size="sm"
+              touchTarget="coarse"
+              variant="outline"
+              disabled={busy}
+              pending={pending?.kind === "decline"}
+              onClick={() => attempt.mutate({ kind: "decline", requestId })}
+            >
+              Decline
+            </PendingButton>
+          </div>
+        </DecisionActions>
       </>
     );
   } else {

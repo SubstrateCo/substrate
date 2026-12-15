@@ -3,25 +3,33 @@ import { proposalActionHash, type ProposalAction } from "@substrate/contracts/ag
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { recordTypes } from "@substrate/contracts/records";
 
+import { actors } from "../../../core/actors/schema";
+import { user } from "../../../core/authentication/schema";
+import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { storedFiles } from "../../../core/storage/schema";
+import { AccessDeniedError } from "../../../errors";
 import { createAsyncRequestEffect } from "../../agent-work/requests/async-requests";
 import { checkProposalAccess } from "../../agent-work/requests/proposals";
-import { runWorkflow, step } from "../../agent-work/workflow";
+import { failWork, runWorkflow, step } from "../../agent-work/workflow";
+import { reviewAgentChange } from "../agents";
 import { turnPlace, type ServerTurn } from "./turn";
+import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 
 /** What a tool call that waits for the owner returns to the agent. */
 export const approvalPendingMessage =
-  "This call waits for your owner's approval. Do not retry it or work around it. Your owner approves or declines exactly this call, and the result arrives as a new item in a later turn.";
+  "Waiting for owner approval of this exact call. Do not retry or bypass it. Defer any action using a record this call changes until its result arrives next turn, or the proposal will be stale.";
 
 export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; userAgentId: string },
   turn: ServerTurn,
-  action: { tool: ServerToolName; input: ProposalAction["input"] },
+  call: { tool: ServerToolName; input: ProposalAction["input"] },
 ) {
+  const action: ProposalAction & { tool: ServerToolName } = { ...call };
   const targetBasis = yield* checkProposalAccess(
     ctx,
     identity,
@@ -31,6 +39,82 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
   );
   if (turn.sourceRevision != null) targetBasis.sourceRevision = turn.sourceRevision;
   let summary: string = mcpTools[action.tool].title;
+  if (action.tool === "create_agent" || action.tool === "update_agent") {
+    const review = yield* step(() => reviewAgentChange(ctx, identity, agent.userAgentId, action));
+    action.agentReview = review;
+    const name =
+      review.kind === "create"
+        ? mcpTools.create_agent.input.shape.name.parse(action.input.name)
+        : review.name;
+    summary = `${summary}: ${name}`;
+  }
+  if (action.tool === "share_record") {
+    const { recordId, actorId, level } = mcpTools.share_record.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    const [details] = yield* step(() =>
+      ctx.db
+        .select({ title: entities.title, name: user.name, email: user.email })
+        .from(entities)
+        .innerJoin(actors, eq(actors.organizationId, entities.organizationId))
+        .innerJoin(user, eq(user.id, actors.userId))
+        .where(
+          and(
+            eq(entities.organizationId, identity.organizationId),
+            eq(entities.entityId, recordId),
+            eq(actors.entityId, actorId),
+          ),
+        ),
+    );
+    if (!details) return yield* failWork(new AccessDeniedError());
+    summary = `Give ${JSON.stringify(details.name)} (${details.email}) ${level} access to ${JSON.stringify(details.title || recordId)}`;
+  }
+  if (action.tool === "subscribe") {
+    const watch = mcpTools.subscribe.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    const target = watch.recordId ?? watch.conversationId ?? watch.recordTypes?.join(", ");
+    const duration = watch.stopOnCompletion
+      ? " until the completion report (no reopening alerts)"
+      : "";
+    summary =
+      `Watch ${watch.scope} ${target}${duration} and report privately: ${watch.instructions}`.slice(
+        0,
+        2000,
+      );
+  }
+  if (action.tool === "update_subscription" || action.tool === "unsubscribe") {
+    summary = `${summary}: ${JSON.stringify(action.input)}`.slice(0, 2000);
+  }
+  if (action.tool === "attach_file") {
+    const { recordId, file } = mcpTools.attach_file.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
+    const [details] = yield* step(() =>
+      ctx.db
+        .select({ filename: storedFiles.filename, title: entities.title })
+        .from(storedFiles)
+        .innerJoin(
+          entities,
+          and(
+            eq(entities.entityId, recordId),
+            eq(entities.organizationId, storedFiles.organizationId),
+          ),
+        )
+        .where(
+          and(
+            eq(storedFiles.id, file.fileId),
+            eq(storedFiles.organizationId, identity.organizationId),
+          ),
+        ),
+    );
+    if (!details) return yield* failWork(new AccessDeniedError());
+    summary = `Attach ${JSON.stringify(details.filename)} to ${JSON.stringify(details.title || recordId)} and share with all record readers`;
+  }
   if (action.tool === "delete_records") {
     const { recordType, recordIds } = mcpTools.delete_records.input.parse({
       ...action.input,
@@ -58,7 +142,8 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
     place: {
       conversationId: place?.conversationId ?? null,
       threadId: place?.threadId ?? null,
-      anchorMessageId: null,
+      // DM sessions span threads. Route the decision back to the proposing turn's root.
+      anchorMessageId: turn.sessionKind === "dm" ? (place?.threadId ?? null) : null,
     },
     request: {
       kind: "proposal",

@@ -1,7 +1,6 @@
-import { Link } from "@tanstack/react-router";
-
 import type { ComponentProps } from "react";
 
+import { IntentLink } from "@/components/layout/intent-link";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 
@@ -20,7 +19,13 @@ export function TaskOpenLink({
   const { organizationId } = useWorkspaceScope();
   return (
     <Pressable {...props} asChild>
-      <Link
+      <IntentLink
+        intent={{
+          organizationId,
+          kind: "task",
+          id: task.entityId,
+          enabled: !dragging,
+        }}
         to="/tasks"
         search={(previous) => ({
           ...previous,
@@ -30,8 +35,6 @@ export function TaskOpenLink({
           tab: previous.tab === "archived" ? previous.tab : undefined,
         })}
         resetScroll={false}
-        preload={dragging ? false : "intent"}
-        preloadDelay={150}
         draggable={false}
         onClick={(event) => {
           const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
@@ -39,7 +42,7 @@ export function TaskOpenLink({
         }}
       >
         {children}
-      </Link>
+      </IntentLink>
     </Pressable>
   );
 }

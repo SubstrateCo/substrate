@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 
 import { FieldEditor } from "./editors/field-editor";
+import { FilterControlShell } from "./filter-control-shell";
 import {
   clauseLabel,
   fieldOperators,
@@ -42,11 +43,7 @@ export function FilterPill({
   const summary = summarizeClause(field, clause);
   const withOperator = showsOperator(field, clause);
   return (
-    <div
-      role="group"
-      aria-label={clauseLabel(field, clause)}
-      className="flex h-7 max-w-full min-w-0 items-stretch overflow-hidden rounded-md border border-control-border bg-card text-xs"
-    >
+    <FilterControlShell role="group" aria-label={clauseLabel(field, clause)} className="min-w-0">
       <span className="flex shrink-0 items-center gap-1 px-2 font-medium">
         <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
         {field.label}
@@ -146,6 +143,6 @@ export function FilterPill({
           </span>
         </>
       )}
-    </div>
+    </FilterControlShell>
   );
 }

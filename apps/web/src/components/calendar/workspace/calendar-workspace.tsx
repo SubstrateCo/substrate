@@ -19,6 +19,8 @@ import {
 import { CalendarMonth } from "./calendar-month";
 import type { CalendarSection } from "./calendar-sections";
 import { CalendarWeek } from "./calendar-week";
+import { ComingUp } from "./coming-up";
+import { ScheduleStrip } from "./schedule-strip";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -26,8 +28,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { OptionSelect } from "@/components/forms/option-select";
-import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
+import { MobileSectionActions, MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageContent,
@@ -39,7 +40,9 @@ import {
 } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -56,12 +59,12 @@ import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { groupCalendarsByAccount, type CalendarGroup } from "@/lib/calendar/groups";
 import { calendarHealth, type CalendarHealth } from "@/lib/calendar/health";
 import { preferences } from "@/lib/device-preferences";
-import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
+import { formatDateOnly, formatDateRange, formatMonthYear, isSameDay } from "@/lib/format/date";
 import { calendarSettingsLink } from "@/lib/navigation/record-links";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
 import {
   CalendarDays,
-  ChevronDown,
+  ListFilter,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -75,9 +78,10 @@ const sections = [
 ] as const;
 
 const viewOptions = [
-  { value: "agenda", label: "Agenda" },
+  { value: "day", label: "Day" },
   { value: "week", label: "Week" },
   { value: "month", label: "Month" },
+  { value: "agenda", label: "Agenda" },
 ] as const;
 
 function calendarFilterFields(
@@ -160,12 +164,18 @@ function CalendarHealthChip({ health, mobile }: { health: CalendarHealth; mobile
 function CalendarFrame({
   section,
   calendars,
+  upcoming,
+  picker,
+  mobileTitle,
   children,
   aside,
 }: {
   section: CalendarSection;
   /** The calendar list to filter by, in the calendar section. */
   calendars?: ComponentProps<typeof CalendarFilter>;
+  upcoming?: ReactNode;
+  picker?: ReactNode;
+  mobileTitle?: string;
   children: ReactNode;
   aside?: ReactNode;
 }) {
@@ -186,7 +196,7 @@ function CalendarFrame({
         mobileNavigation={
           <MobileSectionNav
             label="Calendar sections"
-            current={sections.find((item) => item.value === section)!.label}
+            current={mobileTitle ?? sections.find((item) => item.value === section)!.label}
             items={items.map(({ icon: Icon, ...item }) => ({
               ...item,
               icon: <Icon aria-hidden="true" />,
@@ -195,9 +205,8 @@ function CalendarFrame({
               showsCalendars && (
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" size="selection">
-                      Calendars
-                      <ChevronDown aria-hidden="true" />
+                    <Button variant="ghost" size="icon-touch" aria-label="Calendar sources">
+                      <ListFilter aria-hidden />
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent align="end" aria-label="Calendars">
@@ -212,7 +221,9 @@ function CalendarFrame({
         <PageSidebarHeader title="Calendar" />
         <PageSidebarContent>
           <SidebarNav label="Calendar sections" items={items} />
+          {picker}
           {showsCalendars && filter}
+          {upcoming}
         </PageSidebarContent>
       </PageSidebar>
       <PageContent className="@container">{children}</PageContent>
@@ -237,7 +248,7 @@ function CalendarEvents({
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
   const mobile = useMediaQuery("(max-width: 767px)");
-  const view = requestedView ?? preferences.calendarView.read();
+  const view = requestedView ?? preferences.calendarView.read() ?? (mobile ? "agenda" : "week");
   const hidden: ReadonlySet<string> = new Set(hiddenIds);
   const search = (next: { view?: CalendarViewMode; date?: string; hidden?: string[] }) =>
     void navigate({
@@ -248,11 +259,20 @@ function CalendarEvents({
     });
   const setHidden = (next: ReadonlySet<string>) =>
     search({ hidden: next.size ? [...next] : undefined });
+  function changeView(next: CalendarViewMode) {
+    preferences.calendarView.write(next);
+    search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
+  }
   // The grid changes at an event's end and at midnight; the week's now line has its own clock.
   const { now, changesAt } = useChangeClock();
   const anchor = viewAnchor(date, new Date(now));
   const days = visibleDays(view, anchor);
-  const range = eventRange(days);
+  const strip =
+    mobile && (view === "agenda" || view === "day") ? visibleDays("week", anchor) : undefined;
+  const range = eventRange(strip ? [strip[0]!, view === "day" ? strip[6]! : days.at(-1)!] : days);
+  const pick = (day: Date) => search({ date: formatDateOnly(day) });
+  const period = strip && view === "agenda" ? "week" : view;
+  const step = (direction: 1 | -1) => search({ date: shiftAnchor(period, anchor, direction) });
   const settings = useQuery(calendarSettingsOptions(organizationId));
   const events = useQuery({
     ...calendarEventsOptions(organizationId, range),
@@ -274,8 +294,15 @@ function CalendarEvents({
   useEffect(() => changesAt(ends), [changesAt, ends]);
   const today = startOfDay(new Date(now));
   const showsToday = days.some((day) => day.getTime() === today.getTime());
-  const eventLink = (event: CalendarEventSummary) =>
-    linkOptions({
+  const keep = showsToday ? today : undefined;
+  const eventLink = (event: CalendarEventSummary) => ({
+    intent: {
+      organizationId,
+      kind: "calendar_event" as const,
+      id: event.entityId,
+      enabled: event.entityId !== eventId,
+    },
+    ...linkOptions({
       to: "/calendar",
       search: (previous) => ({
         ...previous,
@@ -286,15 +313,18 @@ function CalendarEvents({
         eventId: event.entityId,
       }),
       resetScroll: false,
-    });
+    }),
+  });
   const titleDate = view === "week" ? days[3]! : anchor;
-  const unit = view === "agenda" ? "two weeks" : view;
+  const unit = period === "agenda" ? "two weeks" : period;
   const health = calendarHealth(settings.data, accessRequired);
   const noCalendars = !!settings.data && calendarGroups.length === 0;
   let title = "Calendar";
   if (!noCalendars)
     title =
-      view !== "agenda" ? formatMonthYear(titleDate) : formatDateRange(days[0]!, days.at(-1)!, now);
+      view !== "agenda" || mobile
+        ? formatMonthYear(titleDate)
+        : formatDateRange(days[0]!, days.at(-1)!, now);
   const grid = { days, events: visible, now, selectedEventId: eventId, eventLink };
   let body: ReactNode;
   if ((settings.error && !settings.data) || (events.error && !accessRequired))
@@ -327,17 +357,84 @@ function CalendarEvents({
         }
       />
     );
-  else if (view === "week") body = <CalendarWeek {...grid} />;
-  else if (view === "month") body = <CalendarMonth {...grid} mobile={mobile} />;
+  else if (view === "week" || view === "day") body = <CalendarWeek {...grid} anchor={anchor} />;
+  else if (view === "month")
+    body = (
+      <CalendarMonth
+        {...grid}
+        mobile={mobile}
+        anchor={anchor}
+        pick={mobile ? pick : (day) => search({ view: "day", date: formatDateOnly(day) })}
+      />
+    );
   else
     body = (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <CalendarAgenda {...grid} keep={showsToday ? today : undefined} />
+      <div key={anchor.getTime()} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <CalendarAgenda {...grid} keep={mobile ? anchor : keep} />
       </div>
     );
+  const arrows = (
+    <div role="group" aria-label="Change period" className="flex gap-0.5">
+      {steps.map(({ label, direction, icon: Icon }) => (
+        <IconAction
+          key={label}
+          label={`${label} ${unit}`}
+          size={mobile ? "icon-touch" : "icon-sm"}
+          onClick={() => step(direction)}
+        >
+          <Icon />
+        </IconAction>
+      ))}
+    </div>
+  );
+  const tabs = (
+    <TabsList variant="line" aria-label="Calendar view" className="max-md:flex-1">
+      {viewOptions.map(({ value, label }) => (
+        <TabsTrigger key={value} value={value}>
+          {label}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  );
+  const todayButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={isSameDay(anchor, today)}
+      onClick={() => search({ date: undefined })}
+    >
+      Today
+    </Button>
+  );
   return (
     <CalendarFrame
       section="calendar"
+      mobileTitle={calendarGroups.length ? title : undefined}
+      picker={
+        !mobile &&
+        calendarGroups.length > 0 && (
+          <Calendar
+            key={formatDateOnly(anchor)}
+            mode="single"
+            required
+            defaultMonth={anchor}
+            selected={anchor}
+            onSelect={pick}
+            className="mx-auto"
+            labels={{
+              labelNext: () => "Browse next month",
+              labelPrevious: () => "Browse previous month",
+            }}
+          />
+        )
+      }
+      upcoming={
+        !mobile &&
+        showsToday &&
+        !events.isPlaceholderData &&
+        events.isSuccess &&
+        calendarGroups.length > 0 && <ComingUp {...grid} />
+      }
       calendars={{
         groups: calendarGroups,
         hidden,
@@ -356,73 +453,71 @@ function CalendarEvents({
         />
       }
     >
-      <PageHeader
-        variant="pane"
-        title={<span className="my-2 block">{title}</span>}
-        className="h-auto min-h-12 flex-wrap [&>div:last-child]:max-w-full [&>div:last-child]:shrink"
-        actions={
-          (health || !noCalendars) && (
-            <div className="my-2 flex max-w-full flex-wrap items-center gap-2">
-              {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
-              {health && <CalendarHealthChip health={health} mobile={mobile} />}
-              {/* A phone shows Today only when it can move, so the range and its controls share a row. */}
-              {!noCalendars && !(mobile && showsToday) && (
-                <Button
-                  variant="outline"
-                  size={mobile ? "selection" : "sm"}
-                  disabled={showsToday}
-                  onClick={() => search({ date: undefined })}
-                >
-                  Today
-                </Button>
-              )}
-              {!noCalendars && (
-                <>
-                  <div role="group" aria-label="Change period" className="flex gap-0.5">
-                    {steps.map(({ label, direction, icon: Icon }) => (
-                      <IconAction
-                        key={label}
-                        label={`${label} ${unit}`}
-                        size={mobile ? "selection" : "icon-sm"}
-                        className="min-w-11 md:min-w-0"
-                        onClick={() => search({ date: shiftAnchor(view, anchor, direction) })}
-                      >
-                        <Icon />
-                      </IconAction>
-                    ))}
+      <Tabs
+        value={view}
+        onValueChange={(value) => {
+          const option = viewOptions.find((item) => item.value === value);
+          if (option) changeView(option.value);
+        }}
+        className="min-h-0 flex-1"
+      >
+        {mobile ? (
+          <>
+            {health && <CalendarHealthChip health={health} mobile />}
+            {calendarGroups.length > 0 && (
+              <>
+                <MobileSectionActions>{arrows}</MobileSectionActions>
+                <div className="flex shrink-0 items-center gap-2 border-b px-2">
+                  {tabs}
+                  {!isSameDay(anchor, today) && todayButton}
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <div className="shrink-0 border-b px-5 py-2">
+            <PageHeader
+              title={title}
+              className="items-center"
+              actions={
+                (health || !noCalendars) && (
+                  <div className="flex max-w-full flex-wrap items-center gap-2">
+                    {calendarGroups.length > 0 && (
+                      <FilterBar
+                        aria-label="Calendar filters"
+                        fields={calendarFilterFields(calendarGroups)}
+                        value={hiddenCalendarsValue(hidden, calendarGroups)}
+                        onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
+                      />
+                    )}
+                    {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
+                    {health && <CalendarHealthChip health={health} mobile={mobile} />}
+                    {!noCalendars && (
+                      <>
+                        {todayButton}
+                        {arrows}
+                        {tabs}
+                      </>
+                    )}
                   </div>
-                  <OptionSelect
-                    value={view}
-                    options={viewOptions}
-                    onChange={(next) => {
-                      preferences.calendarView.write(next);
-                      search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
-                    }}
-                    trigger={{
-                      size: "sm",
-                      className: "min-h-11 md:min-h-0",
-                      "aria-label": "Calendar view",
-                    }}
-                  />
-                </>
-              )}
-            </div>
-          )
-        }
-      />
-      {calendarGroups.length > 0 && (
-        <div className="hidden md:contents">
-          <div className="shrink-0 border-b px-4 py-2">
-            <FilterBar
-              aria-label="Calendar filters"
-              fields={calendarFilterFields(calendarGroups)}
-              value={hiddenCalendarsValue(hidden, calendarGroups)}
-              onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
+                )
+              }
             />
           </div>
-        </div>
-      )}
-      {body}
+        )}
+        <TabsContent value={view} className="flex min-h-0 flex-col">
+          {strip && calendarGroups.length > 0 && (
+            <ScheduleStrip
+              {...grid}
+              days={strip}
+              anchor={anchor}
+              pick={pick}
+              shift={(direction) => search({ date: shiftAnchor("week", anchor, direction) })}
+            />
+          )}
+          {body}
+        </TabsContent>
+      </Tabs>
     </CalendarFrame>
   );
 }

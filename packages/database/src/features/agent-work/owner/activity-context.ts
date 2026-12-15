@@ -13,7 +13,7 @@ import { entityReaders } from "../../../core/permissions/visibility";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { entityActivity } from "../../activity/schema";
 import { messagingMessages } from "../../messaging/schema";
-import { deviceTurnCap } from "../host/claims/claim";
+import { backgroundSlot, requestedInput } from "../host/claims/claim";
 import type { TurnRow } from "../host/held-turn";
 import { ownerBatchWindowMs, type ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
@@ -161,7 +161,11 @@ export async function sourceFacts(
   };
   function canRead({ sourceRef: ref }: SourceItem) {
     if (ref.source === "record_event") return titles.has(ref.entityId);
-    if (ref.source === "owner_message" || ref.source === "thread_context")
+    if (
+      ref.source === "owner_message" ||
+      ref.source === "agent_message" ||
+      ref.source === "thread_context"
+    )
       return conversations.has(ref.conversationId);
     return (
       ref.source !== "subscription_event" ||
@@ -223,8 +227,8 @@ export function queueBlocker({
   items,
   live,
   attention,
-  occupied,
-  agentAtCapacity,
+  agentSlots,
+  agentLimit,
   now,
 }: {
   enabled: boolean;
@@ -233,8 +237,8 @@ export function queueBlocker({
   items: (ItemRow & { attentionHold?: AgentQueueWaitReason | null })[];
   live: TurnRow | undefined;
   attention: TurnRow | undefined;
-  occupied: number;
-  agentAtCapacity: boolean;
+  agentSlots: number[];
+  agentLimit: number | null;
   now: Date;
 }): { waitReason: AgentQueueWaitReason; blockingTurnId: string | null } {
   const blocked = (waitReason: AgentQueueWaitReason, turn?: TurnRow) => ({
@@ -254,7 +258,9 @@ export function queueBlocker({
     return blocked("scheduled");
   if (attention) return blocked("needs_attention", attention);
   if (live) return blocked("earlier_work", live);
-  if (agentAtCapacity || occupied >= deviceTurnCap) return blocked("capacity");
+  const [slot] = agentSlots;
+  if (slot === undefined || (!items.some(requestedInput) && !backgroundSlot(slot, agentLimit)))
+    return blocked("capacity");
   return blocked("pickup");
 }
 
@@ -277,7 +283,9 @@ export async function activitySubjects(
   const messageIds = [
     ...visible.matchedMessages(shown).map((row) => row.messageId),
     ...shown.flatMap((item) =>
-      item.sourceRef.source === "owner_message" ? [item.sourceRef.messageId] : [],
+      item.sourceRef.source === "owner_message" || item.sourceRef.source === "agent_message"
+        ? [item.sourceRef.messageId]
+        : [],
     ),
     ...turns.flatMap((turn) => {
       const session = sessions.get(turn.sessionId);
@@ -340,7 +348,7 @@ export async function activitySubjects(
       continue;
     }
     const message =
-      ref.source === "owner_message"
+      ref.source === "owner_message" || ref.source === "agent_message"
         ? messages.find(
             (entry) =>
               entry.id === ref.messageId &&

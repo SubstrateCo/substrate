@@ -1,5 +1,15 @@
 import type { KnipConfig } from "knip";
 
+function productionSources(pattern: string): string[] {
+  return [
+    `${pattern}!`,
+    "!src/**/*.{test,spec,tear,stories}.{js,ts,tsx}!",
+    "!src/**/*.test-helper.{js,ts,tsx}!",
+    "!src/**/{__tests__,__fixtures__,__mocks__,testing,test-support}/**!",
+    "!src/**/*test-support*.{ts,tsx}!",
+  ];
+}
+
 export default {
   workspaces: {
     ".": {
@@ -11,12 +21,18 @@ export default {
     "apps/desktop": {
       // Bun's custom bundlers and Electron load these outside the import graph.
       entry: [
-        "src/preload.ts",
-        "src/overlay-preload.ts",
-        "src/meeting-preload.ts",
-        "src/harness/worker/harness-worker.ts",
+        "src/**/*.tear.ts",
+        "src/main.ts!",
+        "src/preload.ts!",
+        "src/overlay-preload.ts!",
+        "src/meeting-preload.ts!",
+        "src/media-preload.ts!",
+        "src/cache/workspace-cache-worker.ts!",
+        "src/harness/worker/harness-worker.ts!",
+        "scripts/build.ts!",
+        "scripts/packaging/after-pack.mjs!",
       ],
-      project: ["src/**/*.{js,ts}", "scripts/**/*.{js,ts}"],
+      project: [...productionSources("src/**/*.{js,ts}"), "scripts/**/*.{js,ts}"],
       ignoreDependencies: ["sdk"],
     },
     "apps/server": {
@@ -29,7 +45,7 @@ export default {
         "playwright.work-budget.config.ts",
       ],
       project: [
-        "src/**/*.{ts,tsx}",
+        ...productionSources("src/**/*.{ts,tsx}"),
         "scripts/**/*.ts",
         "integration/**/*.ts",
         "sandbox/**/*.ts",
@@ -38,51 +54,48 @@ export default {
       bun: true,
     },
     "apps/web": {
-      // Vite, TanStack Router, and Playwright discover renderer and test entries.
-      entry: ["e2e/test-support/screenshots.ts"],
-      project: ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.ts"],
+      // Bun discovery misses src in `bun test --parallel src scripts`.
+      entry: [
+        "{src,scripts}/**/*.test.{ts,tsx}",
+        "src/**/*.tear.ts",
+        "e2e/test-support/screenshots.ts",
+      ],
+      project: [
+        ...productionSources("src/**/*.{ts,tsx,css}"),
+        "e2e/**/*.ts",
+        "scripts/**/*.ts",
+        "*.config.ts",
+      ],
     },
     "apps/admin": {
-      project: ["src/**/*.{ts,tsx,css}", "*.config.ts"],
-      // Keep the copied shadcn catalog available as the operator UI grows.
-      ignore: ["src/components/ui/**"],
-    },
-    "apps/mobile": {
-      // Metro picks `.web` files over their native siblings when it bundles for web.
-      // NativeWind's Metro wrapper reads tailwind.config from the working directory, so knip
-      // cannot load metro.config.js as a plugin; it reads its imports as an entry instead.
-      entry: ["src/**/*.web.{ts,tsx}", "metro.config.js"],
-      project: ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.{js,ts}", "*.css"],
-      metro: false,
-      // Vendored React Native Reusables components retain their upstream exports.
-      ignore: ["src/components/ui/**"],
-      ignoreDependencies: [
-        // babel.config.js resolves NativeWind's Babel plugins from this app at runtime.
-        "react-native-css-interop",
-        "@babel/plugin-transform-react-jsx",
-        // Knip's Expo plugin assumes OTA updates; this app does not use them.
-        "expo-updates",
-      ],
+      project: [...productionSources("src/**/*.{ts,tsx,css}"), "*.config.ts"],
     },
     // Package entry points come from each package.json exports map.
     "packages/agent-avatars": {
-      project: ["src/**/*.{ts,tsx}", "playground/**/*.{ts,tsx}"],
+      entry: ["src/**/*.tear.ts"],
+      project: [
+        ...productionSources("src/**/*.{ts,tsx}"),
+        "!src/motion/characters/contract.ts!",
+        "playground/**/*.{ts,tsx}",
+      ],
+      vite: { config: ["playground/vite.config.ts"] },
     },
     "packages/agent-host": {
       entry: [],
-      project: ["src/**/*.ts"],
+      project: productionSources("src/**/*.ts"),
     },
     "packages/client-storage": {
-      entry: [],
-      project: ["src/**/*.ts", "*.config.ts"],
+      entry: ["src/**/*.tear.ts"],
+      project: [...productionSources("src/**/*.ts"), "*.config.ts"],
+      drizzle: { config: ["drizzle.config.ts", "workspace-cache.drizzle.config.ts"] },
     },
     "packages/contracts": {
       entry: [],
-      project: ["src/**/*.{js,ts}"],
+      project: productionSources("src/**/*.{js,ts}"),
     },
     "packages/database": {
-      entry: ["src/**/*.test.ts"],
-      project: ["src/**/*.ts", "*.config.ts"],
+      entry: ["src/**/*.{test,tear}.ts", "src/migrate.ts!"],
+      project: [...productionSources("src/**/*.ts"), "*.config.ts"],
       bun: true,
     },
     "tooling/architecture-lint": {
@@ -95,11 +108,17 @@ export default {
     },
     "packages/harness-runtime": {
       entry: [],
-      project: ["src/**/*.ts"],
+      project: productionSources("src/**/*.ts"),
       ignoreDependencies: [
         "@agentclientprotocol/claude-agent-acp",
         "@agentclientprotocol/codex-acp",
       ],
+    },
+    "packages/realtime-client": {
+      project: productionSources("src/**/*.ts"),
+    },
+    "packages/design-tokens": {
+      project: productionSources("src/**/*.ts"),
     },
   },
 } satisfies KnipConfig;

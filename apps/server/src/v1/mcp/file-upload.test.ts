@@ -84,26 +84,16 @@ function data(result: Awaited<ReturnType<Awaited<ReturnType<typeof fixture>>["ca
   return result.data;
 }
 
-test("an owner instruction can edit a routine but the revised schedule still waits for approval", async () => {
+test("authorized routine creation and edits return runnable revisions without reapproval", async () => {
   const { call, instruct } = await fixture();
   const input = { name: "Digest", prompt: "Summarize.", cron: "0 9 * * 1-5", timezone: "UTC" };
-  expect(await call("create_routine", input)).toMatchObject({
-    success: false,
-    error: { code: "INVALID_INPUT" },
-  });
-  const created = mcpTools.create_routine.output.parse(
-    data(await instruct("create_routine", input)),
-  );
-  expect(created.approval).toMatchObject({ status: "pending", revision: 1 });
+  const created = mcpTools.create_routine.output.parse(data(await call("create_routine", input)));
+  expect(created.approval).toMatchObject({ status: "approved", revision: 1 });
   const edit = { routineId: created.routineId, changes: { cron: "0 10 * * 1-5" } };
-  expect(await call("update_routine", edit)).toMatchObject({
-    success: false,
-    error: { code: "INVALID_INPUT" },
-  });
   expect(data(await instruct("update_routine", edit))).toMatchObject({
-    approved: false,
+    approved: true,
     cron: edit.changes.cron,
-    approval: { status: "pending", revision: 2 },
+    approval: { status: "approved", revision: 2 },
   });
 });
 
@@ -195,13 +185,7 @@ test("an unpublished upload can go directly to a record and not to another agent
     ),
   );
   const input = { requestId: crypto.randomUUID(), recordId: task.id, file: uploaded.file };
-  expect(await owner.call("attach_file", input)).toMatchObject({
-    success: false,
-    error: { code: "INVALID_INPUT" },
-  });
-  const attached = mcpTools.attach_file.output.parse(
-    data(await owner.instruct("attach_file", input)),
-  );
+  const attached = mcpTools.attach_file.output.parse(data(await owner.call("attach_file", input)));
   expect(attached.changed).toBe(true);
   expect(data(await owner.instruct("attach_file", input))).toEqual(attached);
   expect(
@@ -216,20 +200,19 @@ test("an unpublished upload can go directly to a record and not to another agent
   ).toMatchObject({ changed: false, file: attached.file });
 });
 
-test("upload authorization and invalid bytes fail before storage; background turns cannot share files", async () => {
+test("invalid uploads fail before storage while background turns can upload and share files", async () => {
   const { call, storage, current, turn, to } = await fixture();
   expect(
     await call("upload_file", uploadInput(), { ...current, attempt: current.attempt + 1 }),
   ).toMatchObject({ success: false });
-  const background = await turn({ ...routineTurn(to), approvedReport: true });
-  expect(await call("upload_file", uploadInput(), background)).toMatchObject({ success: false });
   expect(await call("upload_file", { ...uploadInput(), data: "Zh==" })).toMatchObject({
     success: false,
   });
   expect(storage.objects.size).toBe(0);
   expect(await f.db.select().from(storedFiles)).toEqual([]);
+  const background = await turn(routineTurn(to));
   const uploaded = mcpTools.upload_file.output.parse(
-    data(await call("upload_file", uploadInput())),
+    data(await call("upload_file", uploadInput(), background)),
   );
   expect(
     await call(
@@ -242,8 +225,9 @@ test("upload authorization and invalid bytes fail before storage; background tur
       },
       background,
     ),
-  ).toMatchObject({ success: false });
-  expect((await f.db.select().from(storedFiles))[0]?.publishedAt).toBeNull();
+  ).toMatchObject({ success: true });
+  expect(storage.objects.size).toBe(1);
+  expect((await f.db.select().from(storedFiles))[0]?.publishedAt).not.toBeNull();
 });
 
 test("a turn cancelled during storage I/O cannot commit an upload", async () => {

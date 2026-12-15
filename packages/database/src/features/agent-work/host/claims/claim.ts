@@ -27,8 +27,6 @@ import {
 import { folderKey, setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { validRoutine } from "../../routines/limits";
-import { agentRoutines } from "../../routines/routines.schema";
 import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
 import { agentTurns } from "../../turns/turns.schema";
@@ -41,9 +39,8 @@ import { availableSlots } from "./execution-slots";
 import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
-export const deviceTurnCap = 3;
-export function backgroundSlot(slot: number, cap = deviceTurnCap) {
-  return cap === 1 || slot < cap - 1;
+export function backgroundSlot(slot: number, limit: number | null) {
+  return limit === null || slot < (limit >= 3 ? limit - 1 : limit);
 }
 const turnBatchLimit = 20;
 
@@ -56,7 +53,6 @@ export function requestedInput({ sourceRef: ref }: Pick<ItemRow, "sourceRef">) {
 
 export interface ClaimOptions {
   busySessionIds?: string[];
-  deviceCap?: number;
   batchLimit?: number;
 }
 
@@ -193,6 +189,30 @@ const deferSubscriptionItems = Effect.fn("deferSubscriptionItems")(function* (
   );
 });
 
+// Called in the same transaction as the first successful assigned → running transition.
+export const chargeSubscriptionStart = Effect.fn("chargeSubscriptionStart")(function* (
+  db: DatabaseExecutor,
+  turn: { userAgentId: string; sessionId: string },
+  subscriptionId: string,
+  now: Date,
+) {
+  const [subscription] = yield* step(() =>
+    db
+      .update(agentSubscriptions)
+      .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
+      .where(
+        and(
+          eq(agentSubscriptions.id, subscriptionId),
+          eq(agentSubscriptions.userAgentId, turn.userAgentId),
+        ),
+      )
+      .returning(),
+  );
+  const earliestStart =
+    subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
+  if (earliestStart) yield* deferSubscriptionItems(db, turn.sessionId, earliestStart);
+});
+
 const adoptHomeless = Effect.fn("adoptHomeless")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
@@ -233,11 +253,10 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   options: ClaimOptions = {},
   now = new Date(),
 ) {
-  const cap = options.deviceCap ?? deviceTurnCap;
   const limit = options.batchLimit ?? turnBatchLimit;
   yield* sweepExpiredLeasesEffect(db, now, { ownerUserId: identity.userId });
   yield* adoptHomeless(db, identity, now);
-  // The unique slot indexes arbitrate concurrent claims.
+  // The unique agent slot index arbitrates concurrent claims.
   const live = yield* step(() =>
     db
       .select({
@@ -246,7 +265,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         organizationId: agentTurns.organizationId,
         userAgentId: agentTurns.userAgentId,
         executionSlot: agentTurns.executionSlot,
-        deviceSlot: agentTurns.deviceSlot,
       })
       .from(agentTurns)
       .where(
@@ -254,7 +272,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       ),
   );
   const claimed: string[] = [];
-  let subscriptionFired = false;
   const done = () => ({
     claimed,
     deviceTurns: live.flatMap((turn) =>
@@ -262,9 +279,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     ),
     ownerTurns: live,
   });
-  const driven = live.filter((turn) => turn.leaseDeviceId === identity.deviceId);
-  let free = cap - driven.length;
-  if (free <= 0) return done();
   const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
   const rows = yield* step(() =>
     itemsWithSessions(db)
@@ -311,7 +325,10 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         ),
     )).map((row) => row.sessionId),
   );
-  const groups = new Map<string, { session: SessionRow; items: ItemRow[]; agentLimit: number }>();
+  const groups = new Map<
+    string,
+    { session: SessionRow; items: ItemRow[]; agentLimit: number | null }
+  >();
   for (const row of rows) {
     if (blocked.has(row.session.id)) continue;
     const group = groups.get(row.session.id) ?? {
@@ -343,7 +360,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   );
   let automaticAllowed: boolean | undefined;
   for (const group of ranked) {
-    if (free <= 0) break;
     const folder = folderKey(group.session);
     if (busy.has(group.session.id)) continue;
     const rotation = group.items.find((item) => item.source === "epoch");
@@ -377,18 +393,8 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     let batch = group.items.slice(0, limit);
     if (rotation) batch = [rotation];
     else if (requested.length) batch = requested.slice(0, limit);
-    else if (batch[0]?.source === "routine") {
-      // A deferred claim may return to the queue after the scheduler has
-      // superseded pending ticks. Never join that stale tick to the new run.
-      const ticks = group.items.filter((item) => item.source === "routine");
-      const latest = ticks.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
-      yield* setItemStatusEffect(
-        db,
-        ticks.filter((item) => item.id !== latest.id).map((item) => item.id),
-        "supersede",
-      );
-      batch = [latest];
-    } else if (
+    else if (
+      batch[0]?.source === "routine" ||
       batch[0]?.source === "subscription_review" ||
       (thread?.source === "subscription_event" && thread.thread)
     )
@@ -401,60 +407,19 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       !rotation &&
       batch.some((item) => triggerRegistry[item.source].turnMode === "interactive");
     const recovery = batch.find((item) => item.sourceRef.source === "recovery");
-    const routineItem = batch.find((item) => item.sourceRef.source === "routine");
-    const ref = routineItem?.sourceRef;
-    const [runnable] =
-      ref?.source === "routine"
-        ? yield* step(() =>
-            db
-              .select({ enabled: agentRoutines.enabled })
-              .from(agentRoutines)
-              .where(
-                and(
-                  eq(agentRoutines.id, ref.routineId),
-                  eq(agentRoutines.userAgentId, group.session.userAgentId),
-                  eq(agentRoutines.revision, ref.revision),
-                  validRoutine(now),
-                ),
-              ),
-          )
-        : [];
-    if (runnable && !runnable.enabled) continue;
-    if (ref?.source === "routine" && !runnable) {
-      yield* setItemStatusEffect(
-        db,
-        batch.filter((item) => item.source === "routine").map((item) => item.id),
-        "drop",
-        { reason: "routine_ended" },
-      );
-      effectsFor(db).hint({
-        audience: realtimeKeys.user(identity.userId),
-        domain: "agent-work",
-        scope: "host",
-        workOrganizationId: identity.organizationId,
-      });
-      continue;
-    }
     const automatic = !batch.some(requestedInput);
     if (automatic) {
       automaticAllowed ??= yield* automaticStartAllowedEffect(db, identity.deviceId, now);
       if (!automaticAllowed) continue;
     }
-    let turn: { id: string } | undefined;
-    let slots: { executionSlot: number; deviceSlot: number } | undefined;
+    let turn: { id: string; executionSlot: number } | undefined;
     const agentSlots = availableSlots(
       live.flatMap((other) =>
         other.userAgentId === group.session.userAgentId ? [{ slot: other.executionSlot }] : [],
       ),
       group.agentLimit,
-    );
-    const deviceSlots = availableSlots(
-      live.flatMap((other) =>
-        other.leaseDeviceId === identity.deviceId ? [{ slot: other.deviceSlot }] : [],
-      ),
-      cap,
-    ).filter((slot) => !automatic || backgroundSlot(slot, cap));
-    if (!agentSlots.length || !deviceSlots.length) continue;
+    ).filter((slot) => !automatic || backgroundSlot(slot, group.agentLimit));
+    if (!agentSlots.length) continue;
     const first = batch[0]!.sourceRef;
     if (first.source === "subscription_review" && first.reason === "weekly") {
       const review = batch[0]!;
@@ -476,45 +441,44 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         );
     }
     for (const executionSlot of agentSlots) {
-      for (const deviceSlot of deviceSlots) {
-        slots = { executionSlot, deviceSlot };
-        [turn] = yield* step(() =>
-          db
-            .insert(agentTurns)
-            .values({
-              organizationId: group.session.organizationId,
-              userAgentId: group.session.userAgentId,
-              agentActorEntityId: group.session.agentActorEntityId,
-              ownerUserId: group.session.ownerUserId,
-              sessionId: group.session.id,
-              goalTurnId: batch[0]?.goalTurnId,
-              folderKey: folder,
-              executionSlot,
-              deviceSlot,
-              kind: interactive ? "interactive" : "unattended",
-              handoff: Boolean(rotation),
-              resetGeneration: group.session.resetGeneration,
-              resumesTurnId:
-                recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
-              leaseDeviceId: identity.deviceId,
-              leaseExpiresAt: leaseUntil(now),
-              createdAt: now,
-            })
-            .onConflictDoNothing()
-            .returning({ id: agentTurns.id }),
-        );
-        if (turn) break;
-      }
+      const id = Bun.randomUUIDv7();
+      [turn] = yield* step(() =>
+        db
+          .insert(agentTurns)
+          .values({
+            id,
+            organizationId: group.session.organizationId,
+            userAgentId: group.session.userAgentId,
+            agentActorEntityId: group.session.agentActorEntityId,
+            ownerUserId: group.session.ownerUserId,
+            sessionId: group.session.id,
+            goalTurnId: batch[0]?.goalTurnId,
+            collaborationRootTurnId:
+              batch[0]?.collaborationRootTurnId ?? (group.session.kind === "memory" ? null : id),
+            folderKey: folder,
+            executionSlot,
+            kind: interactive ? "interactive" : "unattended",
+            handoff: Boolean(rotation),
+            resetGeneration: group.session.resetGeneration,
+            resumesTurnId:
+              recovery?.sourceRef.source === "recovery" ? recovery.sourceRef.turnId : null,
+            leaseDeviceId: identity.deviceId,
+            leaseExpiresAt: leaseUntil(now),
+            createdAt: now,
+          })
+          .onConflictDoNothing()
+          .returning({ id: agentTurns.id, executionSlot: agentTurns.executionSlot }),
+      );
       if (turn) break;
     }
     busy.add(group.session.id);
-    if (!turn || !slots) continue;
+    if (!turn) continue;
     live.push({
       sessionId: group.session.id,
       leaseDeviceId: identity.deviceId,
       organizationId: group.session.organizationId,
       userAgentId: group.session.userAgentId,
-      ...slots,
+      executionSlot: turn.executionSlot,
     });
     const submitted: Parameters<typeof setItemStatusEffect>[3] = { turnId: turn.id, held: false };
     if (first.source === "subscription_event" && first.thread)
@@ -526,33 +490,13 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       submitted,
     );
     yield* step(() => setSessionStatus(db, group.session.id, "work", now));
-    const fired = batch.find((item) => item.sourceRef.source === "subscription_event")?.sourceRef;
-    if (fired?.source === "subscription_event") {
-      subscriptionFired = true;
-      const [subscription] = yield* step(() =>
-        db
-          .update(agentSubscriptions)
-          .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
-          .where(
-            and(
-              eq(agentSubscriptions.id, fired.subscriptionId),
-              eq(agentSubscriptions.userAgentId, group.session.userAgentId),
-            ),
-          )
-          .returning(),
-      );
-      const earliestStart =
-        subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
-      if (earliestStart) yield* deferSubscriptionItems(db, group.session.id, earliestStart);
-    }
-    free--;
     claimed.push(turn.id);
   }
   if (claimed.length)
     effectsFor(db).hint({
       audience: realtimeKeys.user(identity.userId),
       domain: "agent-work",
-      scope: subscriptionFired ? "host-attention" : "host",
+      scope: "host",
       workOrganizationId: identity.organizationId,
     });
   return done();

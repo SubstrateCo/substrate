@@ -92,7 +92,7 @@ test("channel messages at level all and record updates do not count", async () =
     .filter((row) => row.recipientActorEntityId === f.bob && !row.readAt)
     .map((row) => row.kind)
     .toSorted();
-  expect(kinds).toEqual(["message", "update"]);
+  expect(kinds).toEqual(["access_granted", "message", "update"]);
   expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
 });
 

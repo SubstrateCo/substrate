@@ -4,7 +4,7 @@ import { BODIES } from "../config/presets.ts";
 import { AgentAvatar } from "./agent-avatar.tsx";
 import { expect, test } from "bun:test";
 
-test("each avatar draws the outline on its body and keeps to seven SVG descendants", () => {
+test("each avatar draws the outline on its body and starts with only four SVG descendants", () => {
   for (const body of BODIES) {
     const parts: string[] = [];
     new HTMLRewriter()
@@ -18,7 +18,7 @@ test("each avatar draws the outline on its body and keeps to seven SVG descendan
       .transform(renderToStaticMarkup(<AgentAvatar body={body} />));
     expect(parts).toContain("body");
     expect(parts.filter((part) => part === "eye")).toHaveLength(2);
-    expect(parts.filter((part) => part === "particle")).toHaveLength(3);
-    expect(parts.length).toBeLessThanOrEqual(7);
+    expect(parts).not.toContain("particle");
+    expect(parts.length).toBeLessThanOrEqual(4);
   }
 });

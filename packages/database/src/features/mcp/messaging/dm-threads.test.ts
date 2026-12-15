@@ -11,9 +11,11 @@ const f = setupDatabase();
 async function dmFixture() {
   const x = await hostFixture(f);
   const host = await hostWork(f.db, x.agent.identity);
+  const pending: Awaited<ReturnType<typeof x.claim>> = [];
   /** Claims the next turn and replies in it without a target. Returns the reply's place. */
   const replyInNextTurn = async (ask = false) => {
-    const [claimed] = await x.claim();
+    if (!pending.length) pending.push(...(await x.claim()));
+    const claimed = pending.shift();
     await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
     const input: McpInput<"reply"> = { requestId: crypto.randomUUID(), body: "Answer" };
     if (ask)
@@ -52,19 +54,24 @@ test("an owner question in a DM thread is answered in that thread, follow-ups to
   expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: x.agentPost.id });
 });
 
-test("a DM turn answers under the latest owner message, never at the top level", async () => {
+test("a second DM topic cannot redirect the first topic's answer", async () => {
   const x = await dmFixture();
   const topic = await x.alice.sendMessage(x.dm.id, "Next topic");
+  expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: x.agentPost.id });
+  // oxlint-disable-next-line deslop/no-repeated-expect-call -- Each call consumes a different queued turn.
   expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: topic.id });
 
   await x.alice.sendMessage(x.dm.id, "Why?", x.agentPost.id);
   const next = await x.alice.sendMessage(x.dm.id, "Also this");
+  expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: x.agentPost.id });
+  // oxlint-disable-next-line deslop/no-repeated-expect-call -- Each call consumes a different queued turn.
   expect(await x.replyInNextTurn()).toEqual({ conversationId: x.dm.id, threadId: next.id });
 });
 
 test("an answer to an agent question keeps the reply in the question's DM thread", async () => {
   const x = await dmFixture();
   const root = await x.alice.sendMessage(x.dm.id, "Help me choose");
+  await x.replyInNextTurn();
   expect(await x.replyInNextTurn(true)).toEqual({ conversationId: x.dm.id, threadId: root.id });
   const owner = await ownerAgentWork(f.db, x.owner);
   const [question] = (await owner.listNeedsYou()).requests;

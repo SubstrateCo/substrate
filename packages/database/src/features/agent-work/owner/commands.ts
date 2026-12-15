@@ -17,15 +17,15 @@ import {
   ValidationError,
   violatedConstraint,
 } from "../../../errors";
+import { collaborationHeld } from "../admission/collaboration";
 import { homeDeviceOf } from "../device/home";
-import {
-  availableAgentSlotsEffect,
-  availableDeviceSlotsEffect,
-} from "../host/claims/execution-slots";
+import { availableAgentSlotsEffect } from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { leaseUntil } from "../host/leases/lease-time";
 import { settleUncertainTurnEffect } from "../host/lifecycle/uncertain";
 import { inStates } from "../machine-sql";
+import { hintPresence } from "../presence/presence";
+import { hintQueuedSources } from "../presence/queued-presence";
 import { claimableStatuses, setItemStatusEffect } from "../queue/items";
 import { setSessionStatus } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
@@ -35,6 +35,7 @@ import { visibleAmong } from "../status/status";
 import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
 import { failWork, runWorkflow, step, WorkFailure } from "../workflow";
+import { heldReplies } from "./execution-limits";
 import { ownedBy } from "./views";
 import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
@@ -116,6 +117,20 @@ const rerun = Effect.fn("rerun")(function* (
   now: Date,
   resetGeneration?: number,
 ) {
+  if (turn.collaborationRootTurnId) {
+    const [chain] = yield* step(() =>
+      db
+        .select({
+          held: collaborationHeld(sql`${turn.collaborationRootTurnId}::uuid`),
+        })
+        .from(agentTurns)
+        .where(eq(agentTurns.id, turn.collaborationRootTurnId!)),
+    );
+    if (!chain || chain.held)
+      return yield* failWork(
+        new ConflictError("Use the collaboration checkpoint to continue this work."),
+      );
+  }
   const [agent] = yield* step(() =>
     db
       .select({ enabled: userAgents.enabled })
@@ -143,20 +158,17 @@ const rerun = Effect.fn("rerun")(function* (
   const [executionSlot] = yield* availableAgentSlotsEffect(db, turn.userAgentId);
   if (executionSlot === undefined)
     return yield* failWork(new ConflictError("The agent is at its concurrency limit."));
-  const [deviceSlot] = yield* availableDeviceSlotsEffect(db, home);
-  if (deviceSlot === undefined)
-    return yield* failWork(new ConflictError("The desktop is at its concurrency limit."));
   const values: Partial<typeof agentTurns.$inferInsert> = {
     status: turnMachine.events.retry.to,
     interruption: null,
     executionSlot,
-    deviceSlot,
     attempt: turn.attempt + 1,
     startedAt: null,
     usage: null,
     generation: turn.generation + 1,
     attentionReason: null,
     error: null,
+    quotaFailure: null,
     finishedAt: null,
     leaseDeviceId: home,
     leaseExpiresAt: leaseUntil(now),
@@ -178,11 +190,9 @@ const rerun = Effect.fn("rerun")(function* (
     Effect.mapError((error) => {
       if (
         error.cause instanceof Error &&
-        [
-          "agent_turns_live_session_unique",
-          "agent_turns_live_agent_slot_unique",
-          "agent_turns_live_device_slot_unique",
-        ].includes(violatedConstraint(error.cause) ?? "")
+        ["agent_turns_live_session_unique", "agent_turns_live_agent_slot_unique"].includes(
+          violatedConstraint(error.cause) ?? "",
+        )
       )
         return new WorkFailure({ cause: new ConflictError(busy) });
       return error;
@@ -348,6 +358,42 @@ const sendNowEffect = Effect.fn("sendNow")(function* (
   return stopped?.id ?? null;
 });
 
+export async function continueItem(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  itemId: string,
+) {
+  const item = await ownedItem(db, identity, itemId);
+  const ref = item.sourceRef;
+  if (ref.source !== "subscription_event" || !ref.thread || !item.goalTurnId)
+    throw new ConflictError("This reply is no longer waiting for a new budget.");
+  const [session] = await db
+    .select()
+    .from(agentSessions)
+    .where(eq(agentSessions.id, item.sessionId));
+  const conversationId = session?.destinationConversationId;
+  if (!conversationId || !(await visibleAmong(db, identity, [conversationId])).size)
+    throw new AccessDeniedError();
+  const held = heldReplies(db, conversationId).as("held");
+  // Seal this exact batch. Later observations must not borrow the owner's override.
+  const [released] = await db
+    .update(agentWorkItems)
+    .set({ goalTurnId: null, sourceRef: { ...ref, thread: { ...ref.thread, sealed: true } } })
+    .where(
+      and(
+        eq(agentWorkItems.id, item.id),
+        eq(agentWorkItems.status, "pending"),
+        eq(agentWorkItems.goalTurnId, item.goalTurnId),
+        eq(agentWorkItems.sourceRef, ref),
+        inArray(agentWorkItems.id, db.select({ id: held.itemId }).from(held)),
+      ),
+    )
+    .returning({ id: agentWorkItems.id });
+  if (!released) throw new ConflictError("This reply changed. Refresh and try again.");
+  changed(db, identity);
+  hintPresence(db, [session]);
+}
+
 export function resendItem(...args: Parameters<typeof resendItemEffect>) {
   return runWorkflow(resendItemEffect(...args));
 }
@@ -384,7 +430,14 @@ const discardItemEffect = Effect.fn("discardItem")(function* (
     return yield* failWork(
       new ConflictError("This item no longer waits. Refresh to see its current work."),
     );
+  yield* step(() => hintQueuedSources(db, [item.sourceRef]));
   if (item.turnId) yield* settleUncertainTurnEffect(db, item.turnId, now);
+  if (item.goalTurnId && item.source === "subscription_event") {
+    const [session] = yield* step(() =>
+      db.select().from(agentSessions).where(eq(agentSessions.id, item.sessionId)),
+    );
+    if (session) hintPresence(db, [session]);
+  }
   changed(db, identity);
 });
 

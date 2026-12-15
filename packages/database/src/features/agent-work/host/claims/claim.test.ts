@@ -1,23 +1,30 @@
 import { inboxLaneAgingMs, sessionKeys } from "@substrate/contracts/agent-work";
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { registerDevice } from "../../../../core/devices/repository";
-import { agentTurns, userAgents, desktopDevices } from "../../../../schema";
+import {
+  agentRoutines,
+  agentTurns,
+  agentWorkItems,
+  userAgents,
+  desktopDevices,
+} from "../../../../schema";
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
-import { goalLimits } from "../../admission/goal-budget";
+import { ensureThreadFollow } from "../../subscriptions/automatic";
 import { finishHeldTurn, recoverHeldTurn, startTurn } from "../lifecycle/lifecycle";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("a timer shares the original token budget and cannot piggyback on a fresh owner request", async () => {
+test("a timer shares the original start budget and cannot piggyback on a fresh owner request", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Investigate");
+  const root = await x.alice.sendMessage(x.dm.id, "Investigate");
   const [first] = await x.claim();
   const id = first!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   await x.item(session, { source: "self_wake", setInTurnId: id });
   await x.run((tx) =>
     finishHeldTurn(tx, x.identity, id, {
@@ -27,13 +34,17 @@ test("a timer shares the original token budget and cannot piggyback on a fresh o
       error: null,
       attentionReason: null,
       interruption: null,
-      usage: { totalTokens: goalLimits.tokens },
+      usage: null,
       consumedItemIds: [],
       stillQueuedItemIds: [],
     }),
   );
+  await f.db
+    .update(agentTurns)
+    .set({ goalStarts: defaultExecutionLimits.starts })
+    .where(eq(agentTurns.id, id));
   expect(await x.claim()).toEqual([]);
-  await x.alice.sendMessage(x.dm.id, "New goal");
+  await x.alice.sendMessage(x.dm.id, "New goal", root.id);
   const fresh = await x.claim();
   expect(fresh.flatMap((turn) => turn.items.map((item) => item.source))).toEqual(["owner_message"]);
   const next = fresh[0]!.turn.id;
@@ -61,6 +72,112 @@ const routineRef = () => ({
   scheduledAt: new Date().toISOString(),
 });
 
+for (const scenario of [
+  { active: false, hold: null },
+  { active: true, hold: null },
+  { active: true, hold: "stop" },
+  { active: true, hold: "budget" },
+] as const) {
+  const { active, hold } = scenario;
+  test(`queued peer work after routine expiry: ${active ? "active" : "implicit"} collaboration, ${hold ?? "no hold"}`, async () => {
+    const x = await hostFixture(f);
+    const peer = await x.sibling("Editor");
+    const channel = await x.alice.createConversation({ kind: "channel", name: "Research" });
+    await x.alice.addAgent(channel.id, x.agent.agentId);
+    await x.alice.addAgent(channel.id, peer.agentId);
+    const message = await x.alice.sendMessage(channel.id, "Research this");
+    const ref = routineRef();
+    const routine = await x.session({
+      kind: "routine",
+      key: sessionKeys.routine(ref.routineId),
+      destination: { conversationId: channel.id, threadId: null },
+    });
+    await x.item(routine, ref);
+    const [first] = await x.claim();
+    const rootId = first!.turn.id;
+    await x.run((tx) => startTurn(tx, x.identity, rootId, { attempt: 1, droppedItemIds: [] }));
+    const watch = await x.run((tx) =>
+      ensureThreadFollow(
+        tx,
+        {
+          organizationId: f.orgA,
+          userAgentId: peer.agentId,
+          agentActorEntityId: peer.actorId,
+          ownerUserId: "alice",
+        },
+        channel.id,
+        message.id,
+      ),
+    );
+    const session = await x.session(
+      {
+        kind: "subscription",
+        key: sessionKeys.subscription(watch.id),
+        origin: { conversationId: channel.id, threadId: null },
+        destination: { conversationId: channel.id, threadId: null },
+      },
+      peer,
+    );
+    const item = await x.item(session, {
+      source: "subscription_event",
+      subscriptionId: watch.id,
+      revision: watch.revision,
+      messageIds: [message.id],
+      activityIds: [],
+      more: 0,
+    });
+    await f.db
+      .update(agentWorkItems)
+      .set({ goalTurnId: rootId, collaborationRootTurnId: rootId })
+      .where(eq(agentWorkItems.id, item.id));
+    await x.run((tx) =>
+      finishHeldTurn(tx, x.identity, rootId, {
+        attempt: 1,
+        status: "completed",
+        outcome: "silent",
+        error: null,
+        attentionReason: null,
+        interruption: null,
+        usage: null,
+        consumedItemIds: [],
+        stillQueuedItemIds: [],
+      }),
+    );
+    if (active)
+      await f.db
+        .update(agentTurns)
+        .set({ collaborationState: "active" })
+        .where(eq(agentTurns.id, rootId));
+    await f.db
+      .update(agentRoutines)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(agentRoutines.id, ref.routineId));
+    if (hold)
+      await f.db
+        .update(agentTurns)
+        .set(
+          hold === "stop"
+            ? { interruption: "stop" }
+            : { goalToolCalls: defaultExecutionLimits.tools },
+        )
+        .where(eq(agentTurns.id, rootId));
+    const claims = await x.claim();
+    if (hold) {
+      expect(claims).toEqual([]);
+      expect(await x.itemRow(item.id)).toMatchObject({ status: "pending" });
+      return;
+    }
+    expect(claims.flatMap((claim) => claim.items.map((queued) => queued.id))).toEqual([item.id]);
+    const turn = claims[0]!.turn;
+    await x.run((tx) => startTurn(tx, x.identity, turn.id, { attempt: 1, droppedItemIds: [] }));
+    expect(await x.turnRow(turn.id)).toMatchObject({
+      status: "running",
+      goalTurnId: rootId,
+      collaborationRootTurnId: rootId,
+    });
+  });
+}
+
 test("automatic recovery of a direct turn waits during pause and resumes once", async () => {
   const x = await hostFixture(f);
   await x.alice.sendMessage(x.dm.id, "Start");
@@ -85,73 +202,30 @@ test("automatic recovery of a direct turn waits during pause and resumes once", 
   expect(await x.claim()).toEqual([]);
 });
 
-test("On request + Act holds a due schedule, timer and interrupted request while new requests run", async () => {
+test("turning off proactive assistance still delivers scheduled work", async () => {
   const x = await hostFixture(f);
   await f.db
     .update(userAgents)
-    .set({ activity: "request", autonomy: "act" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   const ref = routineRef();
   const routine = await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) });
   await x.item(routine, ref);
-  await x.alice.sendMessage(x.dm.id, "Investigate");
-  const [first] = await x.claim();
-  const id = first!.turn.id;
-  const start = (attempt: number) =>
-    x.run((tx) => startTurn(tx, x.identity, id, { attempt, droppedItemIds: [] }));
-  expect((await start(1)).status).toBe("running");
-  const dm = await x.session({ kind: "dm", key: sessionKeys.dm(x.dm.id) });
-  await x.item(dm, { source: "self_wake", setInTurnId: id });
-  await x.run((tx) => recoverHeldTurn(tx, x.identity, id, { attempt: 1, unfinishedTool: false }));
-  expect((await start(2)).status).toBe("interrupted");
-  expect(await x.claim()).toEqual([]);
-  await x.alice.sendMessage(x.dm.id, "Separate question");
-  const fresh = await x.claim();
-  expect(fresh.flatMap((turn) => turn.items.map((item) => item.source))).toEqual(["owner_message"]);
-  expect(
-    (await x.items())
-      .filter((item) => item.status === "pending")
-      .map((item) => item.source)
-      .sort(),
-  ).toEqual(["recovery", "routine", "self_wake"]);
+  expect((await x.claim()).map((row) => row.session.kind)).toEqual(["routine"]);
 });
 
-test("On request permits a setup review but not its unattended retry", async () => {
+test("an automatic retry cannot take the agent slot reserved for direct requests", async () => {
   const x = await hostFixture(f);
-  await f.db
-    .update(userAgents)
-    .set({ activity: "request", autonomy: "suggest" })
-    .where(eq(userAgents.id, x.agent.agentId));
-  const dm = await x.session({
-    kind: "dm",
-    key: sessionKeys.dm(x.dm.id),
-    origin: { conversationId: x.dm.id, threadId: null },
-  });
-  await x.item(dm, { source: "subscription_review", reason: "setup", period: "setup" });
-  const [claimed] = await x.claim();
-  const id = claimed!.turn.id;
-  const start = (attempt: number) =>
-    x.run((tx) => startTurn(tx, x.identity, id, { attempt, droppedItemIds: [] }));
-  expect((await start(1)).status).toBe("running");
-  await x.run((tx) => recoverHeldTurn(tx, x.identity, id, { attempt: 1, unfinishedTool: false }));
-  expect((await start(2)).status).toBe("interrupted");
-  expect(await x.claim()).toEqual([]);
-});
-
-test("an automatic retry cannot take the device slot reserved for direct requests", async () => {
-  const x = await hostFixture(f);
-  for (const agent of [await x.sibling("B"), await x.sibling("C")]) {
-    const memory = await x.session(
-      { kind: "memory", key: sessionKeys.memory(agent.agentId) },
-      agent,
+  for (let i = 0; i < 2; i++) {
+    const ref = routineRef();
+    await x.item(
+      await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) }),
+      ref,
     );
-    await x.item(memory, { source: "reflect", through: "1" });
   }
-  const reviews = await x.claim();
-  expect(reviews).toHaveLength(2);
+  expect(await x.claim()).toHaveLength(2);
   const start = (id: string, attempt: number) =>
     x.run((tx) => startTurn(tx, x.identity, id, { attempt, droppedItemIds: [] }));
-  for (const review of reviews) expect((await start(review.turn.id, 1)).status).toBe("running");
   await x.alice.sendMessage(x.dm.id, "First");
   const [direct] = await x.claim();
   const id = direct!.turn.id;
@@ -167,7 +241,7 @@ test("an automatic retry cannot take the device slot reserved for direct request
   ).toHaveLength(1);
 });
 
-test("weekly review stays eligible at On request, setup alone can join a paused owner request", async () => {
+test("during pause, setup runs separately from a DM thread and weekly review waits", async () => {
   const x = await hostFixture(f);
   const dm = await x.session({
     kind: "dm",
@@ -176,7 +250,7 @@ test("weekly review stays eligible at On request, setup alone can join a paused 
   });
   await f.db
     .update(userAgents)
-    .set({ activity: "request", autonomy: "suggest" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
   await f.db
     .update(desktopDevices)
@@ -185,30 +259,23 @@ test("weekly review stays eligible at On request, setup alone can join a paused 
   for (const reason of ["weekly", "setup"] as const)
     await x.item(dm, { source: "subscription_review", reason, period: reason });
   await x.alice.sendMessage(x.dm.id, "Now");
-  const [claimed] = await x.claim();
-  expect(
-    claimed!.items
-      .map((item) =>
-        item.sourceRef.source === "subscription_review" ? item.sourceRef.reason : item.source,
-      )
-      .sort(),
-  ).toEqual(["owner_message", "setup"]);
+  const [claimed, setup] = await x.claim();
+  expect(claimed!.items.map((item) => item.source)).toEqual(["owner_message"]);
+  expect(setup!.session.id).toBe(dm.id);
+  expect(setup!.items.map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ reason: "setup" }),
+  ]);
   expect(
     (await x.items()).filter((item) => item.status === "pending").map((item) => item.sourceRef),
   ).toEqual([expect.objectContaining({ reason: "weekly" })]);
 });
 
-test("on request keeps upkeep autonomous, while a device pause holds even a claimed review", async () => {
+test("disabling proactive assistance keeps upkeep autonomous, while a device pause holds even a claimed review", async () => {
   const x = await hostFixture(f);
   await f.db
     .update(userAgents)
-    .set({ activity: "request", autonomy: "suggest" })
+    .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.agent.agentId));
-  const routine = await x.session({
-    kind: "routine",
-    key: sessionKeys.routine(crypto.randomUUID()),
-  });
-  await x.item(routine, routineRef());
   const memory = await x.session({ kind: "memory", key: sessionKeys.memory(x.agent.agentId) });
   await x.item(memory, { source: "reflect", through: "1" });
   const claimed = await x.claim();
@@ -234,7 +301,7 @@ test("on request keeps upkeep autonomous, while a device pause holds even a clai
 test("a claim batches the session's owner messages into one interactive turn leased by the device", async () => {
   const x = await hostFixture(f);
   const first = await x.alice.sendMessage(x.dm.id, "Summarize the week");
-  const second = await x.alice.sendMessage(x.dm.id, "Include risks");
+  const second = await x.alice.sendMessage(x.dm.id, "Include risks", first.id);
   const now = new Date();
   const [claimed, ...rest] = await x.claim({}, now);
   expect(rest).toEqual([]);
@@ -247,8 +314,8 @@ test("a claim batches the session's owner messages into one interactive turn lea
     leaseExpiresAt: new Date(now.getTime() + 3 * 60_000).toISOString(),
   });
   expect(claimed!.session).toMatchObject({
-    key: sessionKeys.dm(x.dm.id),
-    origin: { conversationId: x.dm.id, threadId: null },
+    key: sessionKeys.dm(first.id),
+    origin: { conversationId: x.dm.id, threadId: first.id },
     resetGeneration: 0,
   });
   expect(claimed!.items.map((item) => [item.sourceRef, item.status, item.body])).toEqual(
@@ -257,7 +324,7 @@ test("a claim batches the session's owner messages into one interactive turn lea
         source: "owner_message",
         messageId: message.id,
         conversationId: x.dm.id,
-        threadId: null,
+        threadId: message.threadId,
         reason: "direct_message",
       },
       "submitted",
@@ -274,12 +341,12 @@ test("independent sessions share the agent folder and run concurrently", async (
     kind: "routine",
   });
   await x.item(routine, routineRef());
-  await x.alice.sendMessage(x.dm.id, "Hello");
+  const root = await x.alice.sendMessage(x.dm.id, "Hello");
   const [first, second] = await x.claim();
-  expect(first!.session.key).toBe(sessionKeys.dm(x.dm.id));
+  expect(first!.session.key).toBe(sessionKeys.dm(root.id));
   expect(second!.session.key).toBe(routine.key);
   expect(second!.turn.folderKey).toBe(first!.turn.folderKey);
-  await x.alice.sendMessage(x.dm.id, "Same conversation waits");
+  await x.alice.sendMessage(x.dm.id, "Same thread waits", root.id);
   expect(await x.claim()).toEqual([]);
   await f.db
     .update(agentTurns)
@@ -289,7 +356,7 @@ test("independent sessions share the agent folder and run concurrently", async (
   expect((await x.claim()).map((turn) => turn.session.key)).toEqual([first!.session.key]);
 });
 
-test("background work leaves a third device slot available for a direct request", async () => {
+test("agents share a desktop but each reserves its own third slot for direct requests", async () => {
   const x = await hostFixture(f);
   const agents = [x.agent, ...(await Promise.all(["B", "C", "D"].map((name) => x.sibling(name))))];
   for (const agent of agents) {
@@ -309,11 +376,38 @@ test("background work leaves a third device slot available for a direct request"
     .update(userAgents)
     .set({ enabled: false })
     .where(eq(userAgents.id, agents[3]!.agentId));
-  expect(await x.claim()).toHaveLength(2);
+  expect(await x.claim()).toHaveLength(3);
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, agents[3]!.agentId));
-  expect(await x.claim()).toEqual([]);
+  expect(await x.claim()).toHaveLength(1);
+  for (let i = 0; i < 2; i++) {
+    const ref = routineRef();
+    await x.item(
+      await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) }),
+      ref,
+    );
+  }
+  expect(await x.claim()).toHaveLength(1);
   await x.alice.sendMessage(x.dm.id, "Direct request");
   expect((await x.claim()).map((row) => row.turn.kind)).toEqual(["interactive"]);
+});
+
+test("custom capacity reserves a direct turn and unlimited releases all waiting sessions", async () => {
+  const x = await hostFixture(f);
+  const setLimit = (maxConcurrentTurns: number | null) =>
+    f.db.update(userAgents).set({ maxConcurrentTurns }).where(eq(userAgents.id, x.agent.agentId));
+  await setLimit(5);
+  for (let i = 0; i < 8; i++) {
+    const ref = routineRef();
+    const session = await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) });
+    await x.item(session, ref);
+  }
+  expect(await x.claim()).toHaveLength(4);
+  const root = await x.alice.sendMessage(x.dm.id, "Direct request");
+  expect((await x.claim()).map(({ turn }) => turn.kind)).toEqual(["interactive"]);
+  await x.alice.sendMessage(x.dm.id, "Same session still waits", root.id);
+  await setLimit(null);
+  expect((await x.claim()).map(({ session }) => session.kind)).toEqual(Array(4).fill("routine"));
+  expect(await x.claim()).toEqual([]);
 });
 
 test("the per-agent limit bounds parallel sessions and lowering it drains current turns", async () => {
@@ -350,7 +444,9 @@ test("the per-agent limit bounds parallel sessions and lowering it drains curren
 
 test("a batch holds at most 20 items; the rest wait for the next turn", async () => {
   const x = await hostFixture(f);
-  for (let index = 0; index < 22; index++) await x.alice.sendMessage(x.dm.id, `Update ${index}`);
+  const root = await x.alice.sendMessage(x.dm.id, "Update 0");
+  for (let index = 1; index < 22; index++)
+    await x.alice.sendMessage(x.dm.id, `Update ${index}`, root.id);
   const [turn] = await x.claim();
   expect(turn!.items).toHaveLength(20);
   expect((await x.items()).filter((item) => item.status === "pending")).toHaveLength(2);
@@ -389,9 +485,9 @@ test("owner work goes first, and background work moves up a lane for every 10 mi
   const tick = await x.item(routine, routineRef(), {
     availableAt: new Date(now.getTime() - inboxLaneAgingMs),
   });
-  await x.alice.sendMessage(x.dm.id, "Hello");
+  const root = await x.alice.sendMessage(x.dm.id, "Hello");
   expect((await x.claim({}, now)).map((turn) => turn.session.key)).toEqual([
-    sessionKeys.dm(x.dm.id),
+    sessionKeys.dm(root.id),
   ]);
   await f.db.update(agentTurns).set({ status: "completed" });
   await x.alice.sendMessage(x.dm.id, "Again");
@@ -403,20 +499,20 @@ test("owner work goes first, and background work moves up a lane for every 10 mi
 
 test("a session whose turn needs the owner waits until the owner resolves it", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "First");
+  const root = await x.alice.sendMessage(x.dm.id, "First");
   const [turn] = await x.claim();
   await f.db
     .update(agentTurns)
     .set({ status: "needs_attention", leaseDeviceId: null, leaseExpiresAt: null })
     .where(eq(agentTurns.id, turn!.turn.id));
-  await x.alice.sendMessage(x.dm.id, "Second");
+  await x.alice.sendMessage(x.dm.id, "Second", root.id);
   expect(await x.claim()).toEqual([]);
 });
 
 test("a pending epoch handoff runs alone as an unattended handoff turn", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "Owner message");
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const root = await x.alice.sendMessage(x.dm.id, "Owner message");
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   const epoch = await x.item(session, { source: "epoch", fromEpoch: 0 }, { body: "Hand off" });
   const [handoff] = await x.claim();
   expect(handoff!.turn).toMatchObject({ handoff: true, kind: "unattended" });

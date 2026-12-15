@@ -7,6 +7,14 @@ const DIALOG_INSETS =
   "Dialog parts own the insets: DialogHeader px-5 pt-5 pb-4, DialogBody px-5 pb-5 gap-4, DialogFooter px-5 py-3.";
 
 const SHARED_BLOCKS = [
+  "feedback/actions/icon-action",
+  "feedback/actions/pending-button",
+  "layout/actions/row-actions",
+  "layout/item-button",
+  "layout/page-layout",
+  "layout/page-layout/page-content",
+  "layout/page-layout/page-body",
+  "layout/page-layout/collection-toolbar",
   "people/person-avatar",
   "people/actor-avatar",
   "layout/page-sheet",
@@ -29,7 +37,7 @@ export const designConfig = {
     shadcn: {
       ui: "@/components/ui",
       componentImports: SHARED_BLOCKS.map((path) => `^@/components/${escape(path)}$`),
-      note: `Design contract: ${DESIGN_DOC}. Add a variant or size in the app's src/components/ui (shadcn CLI) only when the contract calls for one.`,
+      note: `Design contract: ${DESIGN_DOC}. Prefer existing props and composition. Get approval before adding a primitive, variant, or size; follow the app's AGENTS.md.`,
     },
   },
   rules: {
@@ -39,9 +47,9 @@ export const designConfig = {
         allow: ["layout"],
         contracts: [
           {
-            pattern: "^Button$",
+            pattern: "^(Button|IconAction|PendingButton|RowAction)$",
             allow: ["layout"],
-            deny: ["h-*", "min-h-*", "max-h-*"],
+            deny: ["size-*", "h-*", "min-h-*", "max-h-*"],
             message: {
               layout:
                 '"{{className}}" sets the size of <{{component}}>. Height comes from the size prop ({{sizes}}): pane and row tools are ghost icon-sm, list rows use variant="sidebar", a value that opens a picker uses variant="property". Width (w-full) and margin are fine.',
@@ -69,7 +77,7 @@ export const designConfig = {
           {
             pattern: "^Checkbox$",
             allow: ["layout"],
-            deny: ["rounded-*", "size-*", "h-*", "w-*"],
+            deny: ["rounded-*", "size-*", "h-*", "w-*", "min-h-*", "max-h-*", "min-w-*", "max-w-*"],
             message:
               '"{{className}}" restyles <Checkbox>, which owns its square shape and 16px size; a circle reads as a radio button. For one choice among options use RadioGroup from "@/components/ui/radio-group".',
           },
@@ -83,20 +91,46 @@ export const designConfig = {
           {
             pattern: "^DropdownMenuItem$",
             allow: ["layout"],
-            deny: ["whitespace-*", "h-*", "min-h-*"],
+            deny: ["whitespace-*", "size-*", "h-*", "min-h-*", "max-h-*"],
             message:
               '"{{className}}" restyles <DropdownMenuItem>, which owns its single-line row. For delete, use variant="destructive" with an icon, as the last item below a DropdownMenuSeparator.',
           },
           {
-            pattern: "^(Input|Textarea|SelectTrigger)$",
+            pattern: "^(Input|SelectTrigger)$",
             allow: ["layout"],
-            deny: ["h-*"],
+            deny: ["size-*", "h-*", "min-h-*", "max-h-*"],
             message: {
               layout:
-                '"{{className}}" changes the height of <{{component}}>. Fields share one height so forms line up. For a compact select use SelectTrigger size="sm"; for a search field inside a picker use CommandInput from "@/components/ui/command"; add a size {{where}} only if the design calls for one.',
+                '"{{className}}" changes the height of <{{component}}>. Fields share one height so forms line up. For a compact select use SelectTrigger size="sm"; for a search field inside a picker use CommandInput from "@/components/ui/command". Prefer existing props and composition; get approval before adding a size.',
               default:
                 '"{{className}}" restyles <{{component}}>, which owns its border, radius, and focus ring. Show an error with aria-invalid on the control and FieldError under it.',
             },
+          },
+          {
+            pattern: "^Textarea$",
+            allow: ["layout"],
+            deny: ["size-*", "h-*"],
+            message:
+              '"{{className}}" restyles <Textarea>, which owns its field appearance. Multiline min-height and max-height constraints are allowed; do not override the field height or size directly.',
+          },
+          {
+            pattern: "^ItemButton$",
+            allow: ["layout", "flex-nowrap", "font-medium"],
+            message:
+              '"{{className}}" restyles <ItemButton>, which owns hover, disabled, pressed, and focus states. Use size and variant for its appearance; caller layout and font-medium are allowed.',
+          },
+          {
+            pattern: "^RowActions$",
+            allow: ["layout"],
+            deny: ["gap-*", "opacity-*"],
+            message:
+              '"{{className}}" restyles <RowActions>, which owns action spacing and reveal behavior. Use alwaysVisible for persistent actions and actionRow on the parent row.',
+          },
+          {
+            pattern: "^(PageContent|PageToolbar|PageToolbarActions|SettingsRow|CollectionToolbar)$",
+            allow: ["layout"],
+            message:
+              '"{{className}}" restyles <{{component}}>, which owns its spacing and surface. Compose its content and use its props instead of overriding its appearance.',
           },
           {
             pattern: "^Heading$",
@@ -154,7 +188,7 @@ export const designConfig = {
     "shadcn/no-raw-colors": "error",
     "shadcn/no-arbitrary-values": "error",
     "shadcn/no-inline-styles": [
-      "warn",
+      "error",
       {
         message:
           'Inline style sets {{property}}, which bypasses the theme and this lint. Use a class or a token from apps/web/src/components/styles.css. A style is right only for a value known at run time (a measured size, a drag position, a crop transform): pass it as a CSS custom property in style, such as "--crop-scale": scale, and read it from a class, such as scale-(--crop-scale).',
@@ -179,9 +213,13 @@ export const designConfig = {
       files: [`${BROWSER}/**`],
       rules: {
         "design/icon-button-name": ["error", { nameProps: { CopyButton: "label" } }],
+        "design/scoped-disable": "error",
         "design/no-adhoc-date-format": "error",
+        "design/no-adhoc-control": "error",
+        "design/no-adhoc-row-actions": "warn",
         "design/no-decorative-class": "error",
         "design/no-direct-actor-avatar": "error",
+        "design/no-descendant-restyle": "error",
         "design/no-native-date-input": "error",
         "design/no-native-element": "error",
         "design/no-raw-error-message": "warn",
@@ -195,7 +233,7 @@ export const designConfig = {
                 name: "radix-ui",
                 allowImportNames: ["Slot"],
                 message:
-                  "Use the primitive in src/components/ui that wraps this Radix part. Add one with the shadcn CLI if it is missing.",
+                  "Use an existing primitive in src/components/ui or compose existing components. If none fits this Radix part, get approval before adding a primitive and follow the app's AGENTS.md.",
               },
               {
                 name: "sonner",
@@ -252,7 +290,7 @@ export const designConfig = {
               {
                 group: ["@radix-ui/*", "@base-ui/*", "cmdk", "react-day-picker", "vaul"],
                 message:
-                  "Use the primitive in src/components/ui that wraps this library. Add one with the shadcn CLI if it is missing.",
+                  "Use an existing primitive in src/components/ui or compose existing components. If none fits this library, get approval before adding a primitive and follow the app's AGENTS.md.",
               },
             ],
           },
@@ -272,6 +310,10 @@ export const designConfig = {
       rules: { "design/no-direct-actor-avatar": "off" },
     },
     {
+      files: [`${WEB}/components/layout/item-button.tsx`],
+      rules: { "design/no-adhoc-control": "off" },
+    },
+    {
       files: [`${BROWSER}/components/table/app-table.tsx`, `${BROWSER}/components/ui/**`],
       rules: { "no-restricted-imports": "off" },
     },
@@ -279,6 +321,9 @@ export const designConfig = {
       files: [`${BROWSER}/components/ui/**`],
       rules: {
         "design/icon-button-name": "off",
+        "design/no-adhoc-control": "off",
+        "design/no-adhoc-row-actions": "off",
+        "design/no-descendant-restyle": "off",
         "design/no-native-element": "off",
         "design/no-raw-error-message": "off",
         "shadcn/no-inline-styles": "off",

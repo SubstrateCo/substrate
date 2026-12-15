@@ -13,6 +13,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
+import { effectsFor } from "../../../../core/effects";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { entityActivity } from "../../../activity/schema";
@@ -21,6 +22,7 @@ import { tasks } from "../../../tasks/tasks.schema";
 import { admitEffect, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessageEffect } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
+import { hintQueuedConversation } from "../../presence/queued-presence";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../../workflow";
@@ -29,6 +31,7 @@ import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { claimSubscriptionEvent } from "./event-receipts";
+import { resolveOverlaps } from "./overlap";
 import { and, eq, getTableName, getTableColumns, inArray, or, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
@@ -44,7 +47,7 @@ export type EventTarget = {
 export type EventWriter = { actorEntityId: string; kind: ActorType };
 
 /** A written activity event, as the activity writer returns it. */
-export type MatchedActivity = EventTarget & {
+type MatchedActivity = EventTarget & {
   id: string;
   action: ActivityAction;
   changedFields: ActivityField[];
@@ -82,13 +85,7 @@ export function subscriptionColumns(activity: typeof entityActivity) {
 
 type Subscription = Pick<
   SubscriptionRow,
-  | "scope"
-  | "scopeEntityId"
-  | "entityTypes"
-  | "agentActorEntityId"
-  | "groups"
-  | "changedFields"
-  | "includeAgents"
+  "scope" | "scopeEntityId" | "entityTypes" | "agentActorEntityId" | "groups" | "changedFields"
 >;
 
 export function subscriptionCovers(subscription: Subscription, target: EventTarget) {
@@ -106,16 +103,12 @@ export function subscriptionCovers(subscription: Subscription, target: EventTarg
   }
 }
 
-/**
- * The loop rule: an agent never hears its own changes, and hears other agents' changes only when
- * its owner included them in a standing instruction.
- */
+/** Suppress the subscriber's own changes to prevent self-triggered loops. */
 export function writerHeard(
-  subscription: Subscription & Pick<SubscriptionRow, "standing">,
+  subscription: Pick<SubscriptionRow, "agentActorEntityId">,
   writer: EventWriter,
 ) {
-  if (writer.actorEntityId === subscription.agentActorEntityId) return false;
-  return writer.kind === "human" || (subscription.includeAgents && subscription.standing);
+  return writer.actorEntityId !== subscription.agentActorEntityId;
 }
 
 /** Whether the subscription's filter takes an event of this group and these changed fields. */
@@ -153,7 +146,7 @@ function subscriptionsWithActivity(db: DatabaseExecutor) {
   return db
     .select({
       ...getTableColumns(agentSubscriptions),
-      observationSuppressed: sql<boolean>`${userAgents.activity} <> 'proactive' or coalesce(${desktopDevices.backgroundPaused}, false)`,
+      observationSuppressed: sql<boolean>`coalesce(${desktopDevices.backgroundPaused}, false)`,
     })
     .from(agentSubscriptions)
     .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
@@ -263,12 +256,6 @@ type EventOrigin = {
  * How many agent-to-agent hops an event is from a person: 0 for a person's event, and one more
  * than the turn that wrote it for an agent's. Called only for an agent's event that matched.
  */
-export function eventAgentHops(
-  ...args: Parameters<typeof eventAgentHopsEffect>
-): Promise<EventOrigin> {
-  return runWorkflow(eventAgentHopsEffect(...args));
-}
-
 export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* (
   db: DatabaseExecutor,
   writer: EventWriter,
@@ -281,7 +268,14 @@ export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* 
   const inputs = yield* step(() =>
     db
       .select({
-        hops: agentWorkItems.agentHops,
+        // A same-owner delegation or approval can outlive the subscription
+        // turn that brought this collaboration across the owner boundary.
+        hops: sql<number>`greatest(${agentWorkItems.agentHops}, (
+          select max(root_input.agent_hops) from ${agentWorkItems} root_input
+          where root_input.turn_id=${agentTurns.collaborationRootTurnId}
+            and root_input.turn_id<>${agentTurns.id}
+            and root_input.owner_user_id=${agentTurns.ownerUserId}
+        ), 0)`.mapWith(Number),
         upstream: sql<string[]>`to_jsonb(array(
         select m.author_actor_entity_id || ':' || coalesce(c.subject_entity_id, m.thread_id, m.id)
         from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'messageIds') ids
@@ -306,7 +300,7 @@ export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* 
   );
   if (!inputs.length) return { agentHops: 1 };
   return {
-    agentHops: Math.max(...inputs.map((input) => input.hops ?? 0)) + 1,
+    agentHops: Math.max(...inputs.map((input) => input.hops)) + 1,
     originTurnId: turnId,
     upstream: new Set(inputs.flatMap((input) => input.upstream)),
   };
@@ -339,6 +333,213 @@ export function admitSubscriptionMatches(
   return runWorkflow(admitSubscriptionMatchesEffect(...args));
 }
 
+type MatchOptions = {
+  peerFollows?: ReadonlySet<string>;
+  addressedAgents?: ReadonlySet<string>;
+  directActors?: ReadonlySet<string>;
+  newRequest?: boolean;
+  renewAutomatic?: boolean;
+};
+
+const loadMatchVisibility = Effect.fn("loadMatchVisibility")(function* (
+  db: DatabaseExecutor,
+  organizationId: string,
+  matches: SubscriptionMatch[],
+) {
+  const pairs = matches.flatMap(({ subscription, events }) =>
+    events.map((event) => ({ subscription, event })),
+  );
+  const readable = yield* step(() =>
+    readablePairs(
+      db,
+      organizationId,
+      pairs.flatMap(({ subscription, event }) =>
+        event.entityId === undefined
+          ? []
+          : [{ actorEntityId: subscription.agentActorEntityId, entityId: event.entityId }],
+      ),
+    ),
+  );
+  const visibleConversations = yield* step(() =>
+    visibleConversationPairs(
+      db,
+      organizationId,
+      pairs.flatMap(({ subscription, event }) =>
+        event.conversationId === undefined
+          ? []
+          : [
+              {
+                actorEntityId: subscription.agentActorEntityId,
+                ownerUserId: subscription.ownerUserId,
+                conversationId: event.conversationId,
+              },
+            ],
+      ),
+    ),
+  );
+  return { readable, visibleConversations };
+});
+
+function eligibleMatches(
+  matches: SubscriptionMatch[],
+  {
+    readable,
+    visibleConversations,
+  }: { readable: ReadonlySet<string>; visibleConversations: ReadonlySet<string> },
+  { upstream }: EventOrigin,
+  options: MatchOptions,
+) {
+  const renew: string[] = [];
+  const eligible: SubscriptionMatch[] = [];
+  for (const { subscription, events } of matches) {
+    if (
+      subscriptionConditionError(subscription) ||
+      (subscription.standing && !subscription.instructions.trim())
+    )
+      continue;
+    const actorEntityId = subscription.agentActorEntityId;
+    const visible = events.filter((event) =>
+      event.entityId === undefined
+        ? visibleConversations.has(
+            conversationPairKey({ actorEntityId, conversationId: event.conversationId }),
+          )
+        : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
+    );
+    if (!visible.length) continue;
+    if (options.renewAutomatic && subscription.automaticSlot !== null) renew.push(subscription.id);
+    if (!subscription.standing && options.addressedAgents?.has(subscription.userAgentId)) continue;
+    eligible.push({
+      subscription,
+      events: visible.filter(
+        (event) =>
+          (options.peerFollows?.has(subscription.id) ||
+            !upstream?.has(
+              `${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`,
+            )) &&
+          (!subscription.standing ||
+            subscription.scopeThreadId === null ||
+            event.threadId === subscription.scopeThreadId),
+      ),
+    });
+  }
+  return { eligible, renew };
+}
+
+const claimDeliveries = Effect.fn("claimDeliveries")(function* (
+  db: DatabaseExecutor,
+  matches: SubscriptionMatch[],
+  now: Date,
+) {
+  const deliveries: SubscriptionMatch[] = [];
+  for (const { subscription, events } of resolveOverlaps(matches)) {
+    const claimed: MatchedEvent[] = [];
+    for (const { event, decision } of events) {
+      // Claim losers too: the winning watch may be paused or removed before replay.
+      if (!(yield* step(() => claimSubscriptionEvent(db, subscription, event)))) continue;
+      if (decision.type === "deliver") {
+        claimed.push(event);
+        continue;
+      }
+      if (subscription.scope === "conversation" && event.messageId)
+        effectsFor(db).track({
+          event: "agent_subscription_suppressed",
+          id: `${subscription.id}:${event.messageId}`,
+          timestamp: now,
+          userId: subscription.ownerUserId,
+          organizationId: subscription.organizationId,
+          properties: {
+            agent_id: subscription.userAgentId,
+            subscription_id: subscription.id,
+            source_message_id: event.messageId,
+            reason: "overlapping_watch",
+            overlap_reason: decision.reason,
+            winning_subscription_id: decision.winningSubscriptionId,
+          },
+        });
+    }
+    if (claimed.length) deliveries.push({ subscription, events: claimed });
+  }
+  return deliveries;
+});
+
+type CountedTrigger = { trigger: SubscriptionTrigger; count: number };
+
+function groupDeliveries(
+  deliveries: SubscriptionMatch[],
+  { agentHops, originTurnId }: EventOrigin,
+  options: MatchOptions,
+) {
+  const triggers: CountedTrigger[] = [];
+  for (const { subscription, events: claimed } of deliveries) {
+    const groups = Map.groupBy(claimed, (event) => {
+      if (subscription.scope === "responsible" && event.entityType === "task")
+        return event.entityId;
+      if (subscription.scope === "conversation") return event.threadId ?? event.messageId;
+      return undefined;
+    });
+    for (const [threadId, events] of groups) {
+      // Only hop depth crosses the owner boundary, never another owner's goal or controls.
+      const peerFollow = options.peerFollows?.has(subscription.id);
+      const trigger: SubscriptionTrigger = {
+        type: "subscription",
+        addressed: options.directActors?.has(subscription.agentActorEntityId),
+        newRequest: peerFollow || options.newRequest,
+        observationSuppressed:
+          subscription.automaticSlot === null &&
+          subscription.scope !== "responsible" &&
+          !subscription.standing &&
+          subscription.observationSuppressed,
+        subscription: {
+          ...subscription,
+          destination: {
+            conversationId: subscription.destinationConversationId,
+            threadId: subscription.destinationThreadId,
+          },
+        },
+        activityIds: events.flatMap((event) => event.activityId ?? []),
+        messageIds: events.flatMap((event) => event.messageId ?? []),
+        agentHops,
+        originTurnId: peerFollow ? undefined : originTurnId,
+      };
+      if (threadId && subscription.scope === "responsible") trigger.responsibleTaskId = threadId;
+      else if (threadId)
+        trigger.thread = {
+          id: threadId,
+          root: events.some((event) => event.messageId === threadId),
+        };
+      triggers.push({ count: events.length, trigger });
+    }
+  }
+  return triggers;
+}
+
+const countMatches = Effect.fn("countMatches")(function* (
+  db: DatabaseExecutor,
+  triggers: CountedTrigger[],
+  admitted: ReadonlySet<string>,
+  now: Date,
+) {
+  for (const { trigger, count } of triggers) {
+    const matched = admitted.has(trigger.subscription.id);
+    yield* step(() =>
+      db
+        .update(agentSubscriptions)
+        .set(
+          matched
+            ? {
+                eventsMatched: sql`${agentSubscriptions.eventsMatched} + ${count}`,
+                lastEventAt: now,
+              }
+            : {
+                eventsSkipped: sql`${agentSubscriptions.eventsSkipped} + ${count}`,
+                lastEventAt: trigger.observationSuppressed ? now : undefined,
+              },
+        )
+        .where(eq(agentSubscriptions.id, trigger.subscription.id)),
+    );
+  }
+});
+
 export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatchesEffect")(
   function* (
     db: DatabaseExecutor,
@@ -346,144 +547,16 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     matches: SubscriptionMatch[],
     at?: Date,
     origin: EventOrigin = { agentHops: 0 },
-    options: { addressedAgents?: ReadonlySet<string>; renewAutomatic?: boolean } = {},
+    options: MatchOptions = {},
   ): Effect.fn.Return<RealtimeHint[], WorkFailure> {
+    if (origin.agentHops && !origin.originTurnId) return [];
     const now = at ?? (yield* DateTime.nowAsDate);
-    const { agentHops, originTurnId, upstream } = origin;
-    if (agentHops && !originTurnId) return [];
-    const pairs = matches.flatMap(({ subscription, events }) =>
-      events.map((event) => ({ subscription, event })),
-    );
-    const readable = yield* step(() =>
-      readablePairs(
-        db,
-        organizationId,
-        pairs.flatMap(({ subscription, event }) =>
-          event.entityId === undefined
-            ? []
-            : [{ actorEntityId: subscription.agentActorEntityId, entityId: event.entityId }],
-        ),
-      ),
-    );
-    const visibleConversations = yield* step(() =>
-      visibleConversationPairs(
-        db,
-        organizationId,
-        pairs.flatMap(({ subscription, event }) =>
-          event.conversationId === undefined
-            ? []
-            : [
-                {
-                  actorEntityId: subscription.agentActorEntityId,
-                  ownerUserId: subscription.ownerUserId,
-                  conversationId: event.conversationId,
-                },
-              ],
-        ),
-      ),
-    );
-    const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
-    const renew: string[] = [];
-    // Prefer the narrowest matching watch for the same event, instruction and audience.
-    const seen = new Set<string>();
-    const rank = ({ subscription }: SubscriptionMatch) => {
-      if (subscription.scope === "record" || subscription.scopeThreadId) return 0;
-      return subscription.scope === "type" ? 2 : 1;
-    };
-    for (const { subscription, events } of matches.toSorted(
-      (a, b) => rank(a) - rank(b) || a.subscription.id.localeCompare(b.subscription.id),
-    )) {
-      if (
-        subscriptionConditionError(subscription) ||
-        (subscription.standing && !subscription.instructions.trim())
-      )
-        continue;
-      const actorEntityId = subscription.agentActorEntityId;
-      const visible = events.filter((event) =>
-        event.entityId === undefined
-          ? visibleConversations.has(
-              conversationPairKey({ actorEntityId, conversationId: event.conversationId }),
-            )
-          : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
-      );
-      if (!visible.length) continue;
-      if (options.renewAutomatic && subscription.automaticSlot !== null)
-        renew.push(subscription.id);
-      if (!subscription.standing && options.addressedAgents?.has(subscription.userAgentId))
-        continue;
-      const groups = new Map<string, MatchedEvent[]>();
-      for (const event of visible) {
-        if (
-          upstream?.has(`${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`)
-        )
-          continue;
-        if (
-          subscription.standing &&
-          subscription.scopeThreadId !== null &&
-          event.threadId !== subscription.scopeThreadId
-        )
-          continue;
-        if (
-          !subscription.standing &&
-          subscription.scope !== "responsible" &&
-          subscription.automaticSlot === null
-        ) {
-          const operation = JSON.stringify([
-            actorEntityId,
-            event.activityId,
-            event.messageId,
-            subscription.instructions,
-            subscription.destinationConversationId,
-            subscription.destinationThreadId,
-          ]);
-          if (seen.has(operation)) {
-            // A replay may arrive after the narrower watch is paused or removed.
-            yield* step(() => claimSubscriptionEvent(db, subscription, event));
-            continue;
-          }
-          seen.add(operation);
-        }
-        if (!(yield* step(() => claimSubscriptionEvent(db, subscription, event)))) continue;
-        let key = "";
-        if (subscription.scope === "responsible" && event.entityType === "task" && event.entityId)
-          key = event.entityId;
-        if (subscription.scope === "conversation" && event.messageId)
-          key = event.threadId ?? event.messageId;
-        const group = groups.get(key) ?? [];
-        group.push(event);
-        groups.set(key, group);
-      }
-      for (const [threadId, events] of groups) {
-        const trigger: SubscriptionTrigger = {
-          type: "subscription",
-          observationSuppressed:
-            subscription.automaticSlot === null &&
-            subscription.scope !== "responsible" &&
-            !subscription.standing &&
-            subscription.observationSuppressed,
-          subscription: {
-            ...subscription,
-            destination: {
-              conversationId: subscription.destinationConversationId,
-              threadId: subscription.destinationThreadId,
-            },
-          },
-          activityIds: events.flatMap((event) => event.activityId ?? []),
-          messageIds: events.flatMap((event) => event.messageId ?? []),
-          agentHops,
-          originTurnId,
-        };
-        if (threadId && subscription.scope === "responsible") trigger.responsibleTaskId = threadId;
-        else if (threadId)
-          trigger.thread = {
-            id: threadId,
-            root: events.some((event) => event.messageId === threadId),
-          };
-        triggers.push({ count: events.length, trigger });
-      }
-    }
+    const visibility = yield* loadMatchVisibility(db, organizationId, matches);
+    const { eligible, renew } = eligibleMatches(matches, visibility, origin, options);
+    const deliveries = yield* claimDeliveries(db, eligible, now);
     yield* step(() => renewThreadFollows(db, renew, now));
-    if (!triggers.length) return [];
+    if (!deliveries.length) return [];
+    const triggers = groupDeliveries(deliveries, origin, options);
     const { items, hints } = yield* admitEffect(
       db,
       triggers.map((entry) => entry.trigger),
@@ -494,25 +567,10 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
         item.sourceRef.source === "subscription_event" ? [item.sourceRef.subscriptionId] : [],
       ),
     );
-    for (const { trigger, count } of triggers) {
-      const matched = admitted.has(trigger.subscription.id);
-      yield* step(() =>
-        db
-          .update(agentSubscriptions)
-          .set(
-            matched
-              ? {
-                  eventsMatched: sql`${agentSubscriptions.eventsMatched} + ${count}`,
-                  lastEventAt: now,
-                }
-              : {
-                  eventsSkipped: sql`${agentSubscriptions.eventsSkipped} + ${count}`,
-                  lastEventAt: trigger.observationSuppressed ? now : undefined,
-                },
-          )
-          .where(eq(agentSubscriptions.id, trigger.subscription.id)),
-      );
-    }
+    yield* countMatches(db, triggers, admitted, now);
+    for (const { subscription } of deliveries)
+      if (admitted.has(subscription.id) && subscription.scopeConversationId)
+        hintQueuedConversation(db, subscription.scopeConversationId);
     return hints;
   },
 );

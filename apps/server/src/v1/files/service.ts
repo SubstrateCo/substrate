@@ -27,10 +27,20 @@ export function createFileService(deps: FileServiceDependencies) {
   return {
     createUpload(scope: StorageScope, input: CreateUploadInput) {
       return serviceResult(async () => {
+        const { expectedScope, ...file } = input;
+        if (
+          expectedScope &&
+          (scope.userId !== expectedScope.userId ||
+            scope.organizationId !== expectedScope.organizationId)
+        )
+          throw new ServiceError(
+            "CONFLICT",
+            "Your account or workspace changed. Reload before sharing.",
+          );
         const id = newId();
         const upload = await repository.createUpload(
           scope,
-          input,
+          file,
           id,
           new Date(Date.now() + uploadTtlMs),
         );

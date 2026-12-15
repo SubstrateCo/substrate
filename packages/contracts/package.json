@@ -58,6 +58,7 @@
     "./files/input": "./src/files/input.ts",
     "./files/library": "./src/files/library.ts",
     "./files/media": "./src/files/media.ts",
+    "./files/markdown": "./src/files/markdown.ts",
     "./files/attachments": "./src/files/attachments.ts",
     "./files/pictures": "./src/files/pictures.ts",
     "./tasks": "./src/tasks/status.ts",

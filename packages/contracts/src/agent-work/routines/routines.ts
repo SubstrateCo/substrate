@@ -28,7 +28,6 @@ export const routineFields = {
   /** Null posts to the owner's direct conversation with the agent. */
   destination: z.strictObject({ conversationId: id, threadId: id.nullable() }).nullable(),
   enabled: z.boolean(),
-  allowReport: z.boolean().optional(),
   expiresAt: utcTimestamp.nullable().optional(),
   maxRuns: z.number().int().positive().max(2_147_483_647).nullable().optional(),
 };
@@ -68,8 +67,8 @@ export interface AgentRoutineView {
   /** Grows with each change to what the routine does or where it posts. */
   revision: number;
   /**
-   * The revision the owner approved, or null. The routine runs only while this equals revision:
-   * routines the agent creates or changes wait for the owner.
+   * The authorized revision, or null for a stored pending plan. Runs only while this equals revision:
+   * authorized creates and revisions set it directly.
    */
   approvedRevision: number | null;
   /** Resolved at save time; a null input becomes the owner's direct conversation. */
@@ -77,7 +76,6 @@ export interface AgentRoutineView {
   /** Missed ticks collapse to the latest one. */
   catchUp: "latest";
   enabled: boolean;
-  allowReport?: boolean;
   expiresAt: string | null;
   maxRuns: number | null;
   runsStarted: number;

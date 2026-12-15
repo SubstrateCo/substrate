@@ -1,8 +1,11 @@
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { member } from "../../../core/organizations/schema";
+import { RepositoryContext } from "../../../core/repository-context";
 import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
+import { contextInteractionActions } from "./interaction-actions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -14,6 +17,55 @@ const call = (contactEntityId: string, summary: string) => ({
   summary,
   occurredAt: new Date(),
 });
+
+for (const competingChange of ["participants", "time"] as const) {
+  test(`participant replacement conflicts with a competing ${competingChange} change`, async () => {
+    const alice = f.forActor(f.alice);
+    const contacts = await Promise.all(
+      ["Original", "First", "Second"].map((displayName) =>
+        alice.contacts.createContact({ displayName }),
+      ),
+    );
+    const interaction = await alice.contactInteractions.createInteraction(
+      call(contacts[0]!.entityId, "Original"),
+    );
+    const inserted = Promise.withResolvers<number>();
+    const release = Promise.withResolvers<void>();
+    const first = f.db.transaction(async (tx) => {
+      await contextInteractionActions(
+        new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+      ).updateInteraction(interaction.entityId, { participants: [contacts[1]!.entityId] });
+      inserted.resolve(await backendOf(tx));
+      await release.promise;
+    });
+    const pid = await inserted.promise;
+    const competing = rejection(
+      competingChange === "participants"
+        ? alice.contactInteractions.updateInteraction(interaction.entityId, {
+            participants: [contacts[2]!.entityId],
+          })
+        : alice.contactInteractions.update(interaction.entityId, {
+            occurredAt: new Date(interaction.occurredAt.getTime() + 60_000),
+          }),
+    );
+    try {
+      await untilBlockedBy(pid, competing);
+    } finally {
+      release.resolve();
+    }
+    await first;
+    expect(await competing).toMatchObject({ name: "ConflictError" });
+    expect(
+      (await alice.contactInteractions.listInteractions(contacts[1]!.entityId)).map(
+        (row) => row.entityId,
+      ),
+    ).toEqual([interaction.entityId]);
+    expect(await alice.contactInteractions.listInteractions(contacts[2]!.entityId)).toEqual([]);
+    expect((await alice.contactInteractions.get(interaction.entityId)).occurredAt).toEqual(
+      interaction.occurredAt,
+    );
+  });
+}
 
 test("interaction writes hint the root record and its participants", async () => {
   const alice = f.forActor(f.alice);

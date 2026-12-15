@@ -12,6 +12,7 @@ import {
   listMembers,
   listMessages,
   listMessagePreview,
+  listThreadPreview,
   type Message,
 } from "@/api/messaging/requests";
 import { cachedQuery, startsInAnyOrganization } from "@/queries/cached-data";
@@ -121,14 +122,16 @@ export const discussionPreviewOptions = (
               ? latest.state.data
               : undefined;
           if (threadId) {
-            const [roots, replies] = await Promise.all([
-              getMessageTargets({
-                data: { organizationId, targets: [{ conversationId, messageId: threadId }] },
+            if (!rows)
+              return listThreadPreview({
+                data: { organizationId, conversationId, threadId },
                 signal,
-              }),
-              rows ?? listMessages({ data: { organizationId, conversationId, threadId }, signal }),
-            ]);
-            return [...roots.map(({ root }) => root), ...replies.slice(-4)];
+              });
+            const roots = await getMessageTargets({
+              data: { organizationId, targets: [{ conversationId, messageId: threadId }] },
+              signal,
+            });
+            return [...roots.map(({ root }) => root), ...rows.slice(-4)];
           }
           if (rows) return rows.filter((message) => !message.threadId).slice(-5);
           return listMessagePreview({ data: { organizationId, conversationId }, signal });

@@ -7,6 +7,7 @@ import {
 import { agentTurns } from "../../../../schema";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { startTurn } from "../../host/lifecycle/lifecycle";
 import type { SubscriptionRow } from "../subscriptions";
 import { admitSubscriptionMatches } from "./match";
 import { expect, test } from "bun:test";
@@ -44,6 +45,9 @@ async function watching(scope: RecordSubscriptionScope) {
   const run = async (now: Date) => {
     const [claimed] = await x.claim({}, now);
     expect(claimed?.session.kind).toBe("subscription");
+    await x.run((db) =>
+      startTurn(db, x.identity, claimed!.turn.id, { attempt: 1, droppedItemIds: [] }, now),
+    );
     await f.db
       .update(agentTurns)
       .set({ status: "completed" })

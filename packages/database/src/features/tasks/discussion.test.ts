@@ -219,9 +219,9 @@ test("task readers may be mentioned without joining; discussion replies notify f
     level: "comment",
   });
   const sent = await f.messaging("alice").sendMessage(id, `@[person:${f.bob}] Ready`);
-  expect(await f.db.select().from(notifications)).toMatchObject([
-    { kind: "mention", messageId: sent.id },
-  ]);
+  expect(
+    await f.db.select().from(notifications).where(eq(notifications.messageId, sent.id)),
+  ).toMatchObject([{ kind: "mention", messageId: sent.id }]);
   const reply = await f.messaging("bob").sendMessage(id, "Reply", sent.id);
   expect(
     await f.db.select().from(notifications).where(eq(notifications.messageId, reply.id)),

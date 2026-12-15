@@ -1,3 +1,4 @@
+import { testClientHeaders } from "../../../server/integration/test-support/client-ip";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { test as base } from "./fixtures";
 import { protocolRequest } from "./protocol-request";
@@ -9,7 +10,7 @@ export const test = base.extend({
       await playwright.request.newContext({
         baseURL: process.env.PLAYWRIGHT_API_URL,
         storageState: workspaceIdentity.state,
-        extraHTTPHeaders: { origin: process.env.PLAYWRIGHT_BASE_URL! },
+        extraHTTPHeaders: { origin: process.env.PLAYWRIGHT_BASE_URL!, ...testClientHeaders() },
       }),
     );
     try {

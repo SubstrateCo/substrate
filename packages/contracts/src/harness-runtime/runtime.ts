@@ -3,7 +3,12 @@ import { harnessIdSchema, harnessKinds } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
+import { quotaFailureSchema, quotaSnapshotSchema } from "./quota.ts";
 import { nativeRequestKinds } from "./requests.ts";
+import {
+  harnessCancellationTargetSchema,
+  type HarnessSessionInspection,
+} from "./session-inspection.ts";
 import type { SkillPackages, SkillSourcePreview, SkillUpdateFrequency } from "./skill-packages.ts";
 import { z } from "zod";
 
@@ -33,6 +38,7 @@ const adapterCapabilitiesSchema = z.object({
 export type AdapterCapabilities = z.infer<typeof adapterCapabilitiesSchema>;
 
 const usageSchema = z.object({
+  model: z.string().min(1).max(500).optional(),
   totalTokens: z.number().optional(),
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),
@@ -111,6 +117,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     nativeSessionId: z.string().min(1).max(500).optional(),
     epoch: z.number().int().min(0),
     requireResume: z.boolean().optional(),
+    /** Explicit ACP v2 history replay. Requires nativeSessionId and never starts a new session. */
+    replayFrom: z.literal("start").optional(),
     prefix: z.string().max(100_000),
     /**
      * An absolute folder the session works in instead of its own folder. The session's folder
@@ -126,7 +134,14 @@ export const commandSchema = z.discriminatedUnion("type", [
     turnId: z.uuid(),
     generation: z.number().int().min(0),
     mode: z.enum(turnKinds),
-    input: z.strictObject({ inputIds: z.array(inputId).min(1).max(64), text }),
+    input: z.strictObject({
+      inputIds: z.array(inputId).min(1).max(64),
+      text,
+      /** Reuse only when retransmitting the same submission after an uncertain result. */
+      submissionId: z.string().min(1).max(255).optional(),
+      /** Allow a bounded wait for delegated work to resume the foreground. */
+      awaitFollowUp: z.boolean().optional(),
+    }),
     /** The host's binding for this turn's tool calls. The tool provider validates it. */
     context: z.json(),
   }),
@@ -136,6 +151,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     turnId: z.uuid(),
     inputId,
     text,
+    submissionId: z.string().min(1).max(255).optional(),
   }),
   z.strictObject({ type: z.literal("interrupt"), ...session, turnId: z.uuid() }),
   z.strictObject({
@@ -148,6 +164,13 @@ export const commandSchema = z.discriminatedUnion("type", [
       .refine((value) => value === undefined || JSON.stringify(value).length <= 100000),
   }),
   z.strictObject({ type: z.literal("compact"), ...session }),
+  z.strictObject({ type: z.literal("inspect-session"), ...session }),
+  z.strictObject({
+    type: z.literal("cancel-work"),
+    ...session,
+    turnId: z.uuid(),
+    target: harnessCancellationTargetSchema,
+  }),
   z.strictObject({ type: z.literal("close"), ...session }),
 ]);
 export type HarnessCommand = z.infer<typeof commandSchema>;
@@ -160,6 +183,8 @@ interface HarnessCommandResults {
   interrupt: InterruptReceipt;
   respond: void;
   compact: void;
+  "inspect-session": HarnessSessionInspection;
+  "cancel-work": void;
   close: void;
 }
 export type HarnessCommandResult<C extends HarnessCommand = HarnessCommand> =
@@ -172,6 +197,7 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
     result: z.object({
       status: z.enum(["completed", "interrupted", "failed"]),
       error: z.string().optional(),
+      quotaFailure: quotaFailureSchema.optional(),
       /** Why the agent ended a failed turn early, when it said so. */
       stopReason: z.enum(["refusal", "max_tokens", "max_turn_requests"]).optional(),
       consumedInputIds: z.array(z.string()).optional(),
@@ -211,6 +237,11 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("request.closed"), requestId: z.string() }),
   z.object({ type: z.literal("input.consumed"), inputId: z.string() }),
   z.object({ type: z.literal("usage.updated"), usage: usageSchema }),
+  z.object({
+    type: z.literal("quota.updated"),
+    connectionId: z.uuid(),
+    snapshot: quotaSnapshotSchema.nullable(),
+  }),
   z.object({
     type: z.literal("compaction"),
     compactionId: z.string(),

@@ -2,10 +2,10 @@ import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities"
 
 import { useQuery } from "@tanstack/react-query";
 
-import { CrmDetail } from "@/components/crm/crm-detail";
-import { useCrmDetail, useRollupReady } from "@/components/crm/use-crm-detail";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
+import { RecordDetail } from "@/components/records/detail/record-detail";
+import { useRecordDetail, useRollupReady } from "@/components/records/detail/use-record-detail";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { companyOptions } from "@/queries/contacts/options";
@@ -15,7 +15,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(companyOptions(organizationId, entityId));
   const ready = useRollupReady(organizationId, entityId);
-  const { data, fallback, detail } = useCrmDetail(
+  const { data, fallback, detail } = useRecordDetail(
     "companies",
     organizationId,
     entityId,
@@ -27,7 +27,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
   const archived = !!company.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });
   return (
-    <CrmDetail
+    <RecordDetail
       {...detail}
       draft={() => company}
       name={company.name}
@@ -64,6 +64,6 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
           );
         }}
       />
-    </CrmDetail>
+    </RecordDetail>
   );
 }

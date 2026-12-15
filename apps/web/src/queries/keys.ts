@@ -37,10 +37,10 @@ export const queryKeys = {
   presence: workspaceKey("presence"),
   presencePreferences: workspaceKey("presence", "preferences"),
   presenceSnapshot: workspaceKey("presence", "snapshot"),
-  /** The watched people who are in a call. The realtime presence subscription writes it. */
-  presenceCalls: workspaceKey("presence", "calls"),
   connections: workspaceKey("connections"),
   fileLibrary: workspaceKey("file-library"),
+  attachmentTextPreview: (organizationId: string, href: string) =>
+    [...organization(organizationId), "attachment-text-preview", href] as const,
   /** No hint covers it: other people's uploads change it. */
   fileStorage: workspaceKey("file-storage"),
   managedResources: workspaceKey("managed-resources"),
@@ -79,6 +79,7 @@ export const queryKeys = {
   mail: (userId: string, organizationId: string) =>
     [...queryKeys.user(userId), "mail", organizationId] as const,
   agents: (userId: string) => [...queryKeys.user(userId), "agents"] as const,
+  agentDevices: (userId: string) => [...queryKeys.agents(userId), "devices"] as const,
   skillCatalog: (userId: string, query: string) =>
     [...queryKeys.agents(userId), "skill-catalog", query] as const,
   skillPackages: (userId: string, organizationId: string, agentId: string, harness: string) =>

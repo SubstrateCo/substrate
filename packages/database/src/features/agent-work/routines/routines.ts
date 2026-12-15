@@ -1,6 +1,5 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
-  sessionKeys,
   type AgentRoutineView,
   type RoutineChanges,
   type RoutineApprovalState,
@@ -14,11 +13,8 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
-import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { requirePlace } from "../place";
-import { itemsInSession } from "../queue/items";
 import type { AgentOwner } from "../queue/sessions";
-import { agentSessions } from "../queue/sessions.schema";
 import { limitedNextFire } from "./limits";
 import { agentRoutines } from "./routines.schema";
 import { nextOccurrence, validCron } from "./schedule";
@@ -27,7 +23,6 @@ import { and, desc, eq, sql } from "drizzle-orm";
 export type RoutineRow = typeof agentRoutines.$inferSelect;
 
 const revisedFields = [
-  "allowReport",
   "name",
   "prompt",
   "cron",
@@ -55,7 +50,6 @@ export function routineView(row: RoutineRow): AgentRoutineView {
     },
     catchUp: "latest",
     enabled: row.enabled,
-    allowReport: row.allowReport,
     expiresAt: iso(row.expiresAt),
     maxRuns: row.maxRuns,
     runsStarted: row.runsStarted,
@@ -142,7 +136,6 @@ export interface NewRoutine {
   cron: string;
   timezone: string;
   enabled: boolean;
-  allowReport?: boolean;
   destination: TurnPlace | null;
   expiresAt?: string | null;
   maxRuns?: number | null;
@@ -190,9 +183,10 @@ export async function createRoutine(
       cron: input.cron,
       timezone: input.timezone,
       enabled: input.enabled,
-      allowReport: author === "owner" && input.allowReport === true,
+      pauseReason: input.enabled ? null : author,
+      pausedAt: input.enabled ? null : now,
       ...limits,
-      approvedRevision: author === "owner" ? 1 : null,
+      approvedRevision: 1,
       destinationConversationId: destination.conversationId,
       destinationThreadId: destination.threadId,
       nextFireAt: limitedNextFire(nextOccurrence(input.cron, input.timezone, now), limits, now),
@@ -210,12 +204,13 @@ export async function updateRoutine(
   changes: RoutineChanges,
   author: AgentWorkCaller,
   now = new Date(),
+  ownerAuthorized = false,
 ) {
   const { destination: place, expiresAt, ...rest } = changes;
-  if (author !== "owner" && changes.allowReport !== undefined)
-    throw new ValidationError("Only the owner can authorize a scheduled report.");
-  if (author === "agent" && !routine.enabled && changes.enabled)
-    throw new ValidationError("Only your owner can resume a paused routine.");
+  const ownerPause = !routine.enabled && routine.pauseReason !== "agent";
+  const agentResuming = author === "agent" && changes.enabled;
+  if (agentResuming && ownerPause && !ownerAuthorized)
+    throw new ValidationError("Resuming an owner-paused routine requires a new owner request.");
   checkLimits(
     {
       ...rest,
@@ -224,6 +219,13 @@ export async function updateRoutine(
     now,
   );
   const values: Partial<typeof agentRoutines.$inferInsert> = { ...rest };
+  if (
+    changes.enabled !== undefined &&
+    (changes.enabled !== routine.enabled || (!changes.enabled && author === "owner"))
+  ) {
+    values.pauseReason = changes.enabled ? null : author;
+    values.pausedAt = changes.enabled ? null : now;
+  }
   if (expiresAt !== undefined) values.expiresAt = expiresAt === null ? null : new Date(expiresAt);
   if (place !== undefined) {
     const owner = { organizationId: routine.organizationId, userId: routine.ownerUserId };
@@ -238,7 +240,6 @@ export async function updateRoutine(
     (expiresAt !== undefined && iso(values.expiresAt ?? null) !== iso(routine.expiresAt)) ||
     revisedFields.some((field) => values[field] !== undefined && values[field] !== routine[field]);
   const revision = revised ? routine.revision + 1 : routine.revision;
-  if (revised && changes.allowReport === undefined) values.allowReport = false;
   const limits = { ...routine, ...values };
   const next = limitedNextFire(nextOccurrence(cron, timezone, now), limits, now);
   const [row] = await db
@@ -246,7 +247,7 @@ export async function updateRoutine(
     .set({
       ...values,
       revision,
-      approvedRevision: author === "owner" && revised ? revision : routine.approvedRevision,
+      approvedRevision: revised ? revision : routine.approvedRevision,
       // A start can consume the last run without changing the instruction revision.
       nextFireAt:
         next && limits.maxRuns !== null
@@ -254,38 +255,21 @@ export async function updateRoutine(
           : next,
       updatedAt: now,
     })
-    .where(and(eq(agentRoutines.id, routine.id), eq(agentRoutines.revision, routine.revision)))
-    .returning();
-  if (!row) throw new ConflictError("The routine changed. Try again.");
-  if (revised)
-    await invalidateUnstarted(
-      db,
-      itemsInSession(db, { userAgentId: row.userAgentId, key: sessionKeys.routine(row.id) }),
-      "routine_changed",
-    );
-  await db
-    .update(agentSessions)
-    .set({
-      destinationConversationId: row.destinationConversationId,
-      destinationThreadId: row.destinationThreadId,
-      updatedAt: now,
-    })
     .where(
       and(
-        eq(agentSessions.userAgentId, row.userAgentId),
-        eq(agentSessions.key, sessionKeys.routine(row.id)),
+        eq(agentRoutines.id, routine.id),
+        eq(agentRoutines.revision, routine.revision),
+        eq(agentRoutines.enabled, routine.enabled),
+        sql`${agentRoutines.pausedAt} is not distinct from ${routine.pausedAt?.toISOString() ?? null}::timestamptz`,
       ),
-    );
+    )
+    .returning();
+  if (!row) throw new ConflictError("The routine changed. Try again.");
   changed(db, row);
   return row;
 }
 
 export async function deleteRoutine(db: DatabaseExecutor, routine: RoutineRow) {
-  await invalidateUnstarted(
-    db,
-    itemsInSession(db, { userAgentId: routine.userAgentId, key: sessionKeys.routine(routine.id) }),
-    "routine_deleted",
-  );
   await db.delete(agentRoutines).where(eq(agentRoutines.id, routine.id));
   changed(db, routine);
 }

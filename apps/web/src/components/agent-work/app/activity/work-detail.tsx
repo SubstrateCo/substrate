@@ -13,10 +13,11 @@ import { useState } from "react";
 
 import { NeedsAttention } from "../../attention/needs-attention";
 import { RequestCard } from "../../requests/request-card";
+import { useLocalTranscript } from "../../transcript/use-local-transcript";
 import { InboxReceipt } from "../../turns/turn-work";
 import { useStopTurn } from "../../turns/use-stop-turn";
 import { WorkStatusTag } from "../../work-ui";
-import { ResumeDevice, SourceControls } from "./source-controls";
+import { DisableProactiveAssistance, ResumeDevice, SourceControls } from "./source-controls";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -45,7 +46,14 @@ export function StopWorkButton({ turn }: { turn: AgentWorkTurnView }) {
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   if (!onStop && !stopping) return null;
   return (
-    <Button variant="outline" size="sm" disabled={stopping} onClick={onStop}>
+    <Button
+      variant="outline"
+      size="sm"
+      className="w-fit"
+      touchTarget="coarse"
+      disabled={stopping}
+      onClick={onStop}
+    >
       <Square aria-hidden />
       {stopping ? "Stopping…" : "Stop"}
     </Button>
@@ -68,6 +76,8 @@ export function RemoveQueuedWork({
         type="button"
         variant="destructive-ghost"
         size="sm"
+        className="w-fit"
+        touchTarget="coarse"
         disabled={remove.isPending}
         onClick={() => {
           remove.reset();
@@ -116,6 +126,7 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
         type="button"
         variant="outline"
         size="sm"
+        touchTarget="coarse"
         disabled={cancel.isPending}
         onClick={() =>
           cancel.mutate(item.id, {
@@ -171,7 +182,7 @@ function WorkSources({
     if (source.kind === "memory")
       controls = (
         <Link
-          {...agentLink(organizationId, agentId, { settings: "memory" })}
+          {...agentLink(organizationId, agentId, { view: "profile" })}
           className="text-sm text-primary hover:underline"
         >
           View memory
@@ -189,11 +200,11 @@ function WorkSources({
               key={source.messageId}
               {...messageLink(organizationId, source.conversationId, source.messageId)}
               aria-label={label}
-              className="grid w-fit gap-1 text-sm text-primary hover:underline"
+              className="grid w-fit max-w-full gap-1 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
             >
               <span className="flex items-center gap-2">
                 {label}
-                <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
               </span>
               {previews[source.messageId] && (
                 <span className="text-sm text-foreground">
@@ -243,8 +254,9 @@ export function WorkDetail({
   onSelectTurn: (id: string) => void;
   onTranscript: (id: string) => void;
 }) {
-  const { organizationId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
   const turn = entry.kind === "turn" ? entry.turn : undefined;
+  const local = useLocalTranscript(userId, organizationId, turn);
   const queue = entry.kind === "queue" ? entry.queue : undefined;
   const open = requests.filter(
     (request) => turn?.placeVisible && request.turnId === turn.id && isOpenRequest(request),
@@ -289,8 +301,7 @@ export function WorkDetail({
       ),
     ];
   const settings =
-    queue &&
-    ["no_desktop", "agent_off", "background_paused", "activity_held"].includes(queue.waitReason);
+    queue && ["no_desktop", "agent_off", "background_paused"].includes(queue.waitReason);
   let resultNote = "No published results yet";
   if (turn?.finishedAt) resultNote = "No published results";
   if (turn?.outcome === "silent") resultNote = "Checked · nothing to report";
@@ -304,10 +315,10 @@ export function WorkDetail({
             <Link
               key={output.id}
               {...link}
-              className="flex w-fit items-center gap-2 text-sm text-primary hover:underline"
+              className="flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
             >
               {label}
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
             </Link>
           ) : (
             <p key={output.id} className="text-sm">
@@ -325,20 +336,17 @@ export function WorkDetail({
       <PageSheetHeader
         title="Work details"
         actions={
-          <>
-            {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
-            {turn?.placeVisible && (
-              <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
-                <FileText aria-hidden="true" />
-              </IconAction>
-            )}
-            {turn && <StopWorkButton turn={turn} />}
-          </>
+          turn &&
+          local && (
+            <IconAction label="Transcript" onClick={() => onTranscript(turn.id)}>
+              <FileText aria-hidden="true" />
+            </IconAction>
+          )
         }
       />
       <PageSheetBody>
-        <div className="grid min-w-0 content-start gap-6">
-          <header className="grid gap-2">
+        <div className="grid min-w-0 content-start gap-6 wrap-anywhere">
+          <header className="grid min-w-0 gap-2">
             <Heading level={2} variant="record">
               {entry.subject}
             </Heading>
@@ -356,6 +364,9 @@ export function WorkDetail({
                 </span>
               )}
             </div>
+            {queue && <RemoveQueuedWork items={queue.items} onRemoved={onBack} />}
+            {turn && <StopWorkButton turn={turn} />}
+            {turn?.inferredReply && <DisableProactiveAssistance agentId={turn.userAgentId} />}
           </header>
           {turn?.placeVisible && turn.status === "needs_attention" && (
             <RecordSection title="Needs you">

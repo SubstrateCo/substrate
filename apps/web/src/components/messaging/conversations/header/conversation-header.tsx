@@ -6,6 +6,7 @@ import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
 import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
+import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -18,6 +19,7 @@ import { PeopleFilter } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
@@ -197,11 +199,7 @@ function MemberRows({
           <PeopleFilter label="Filter members" value={query} onChange={setQuery} />
         </div>
       )}
-      <ul
-        ref={listRef}
-        tabIndex={-1}
-        className={cn("p-1 outline-none [&_[data-slot=item]]:py-1.5", listClassName)}
-      >
+      <ul ref={listRef} tabIndex={-1} className={cn("p-1 outline-none", listClassName)}>
         {groups.flatMap(({ org, owners }) => [
           <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
             {org.name}
@@ -316,45 +314,50 @@ export function ConversationHeader({
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
   return (
-    <PageHeader
-      variant="pane"
-      leading={<MobileBackButton label="Back to conversations" />}
-      title={title}
-      icon={
-        visibility && visibility.kind !== "channel" && members.length > 0 ? (
-          <ConversationAvatar
-            kind={visibility.kind}
-            members={members}
-            viewerId={viewerId}
-            presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
-          />
-        ) : (
-          visibility && <ConversationKindIcon kind={visibility.kind} private={visibility.private} />
-        )
-      }
-      actions={
-        <>
-          <AgentWorkHeader threadId={null} />
-          {wide && organizations.length > 1 && (
-            <ConversationOrganizations
-              channel={channel}
-              organizations={organizations}
+    <ControlTarget asChild mode="phone-icons" compactGroups>
+      <PageHeader
+        variant="pane"
+        leading={<MobileBackButton label="Back to conversations" />}
+        title={title}
+        icon={
+          visibility && visibility.kind !== "channel" && members.length > 0 ? (
+            <ConversationAvatar
+              kind={visibility.kind}
               members={members}
+              viewerId={viewerId}
+              presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
             />
-          )}
-          {wide && (channel?.count ?? members.length) > 0 && !dm && (
-            <MembersButton
-              channel={channel}
-              members={members}
-              organizations={organizations}
-              memberRemoval={memberRemoval}
-              onInvite={onInvite}
-            />
-          )}
-          {wide && dm && addMembers}
-          {actions}
-        </>
-      }
-    />
+          ) : (
+            visibility && (
+              <ConversationKindIcon kind={visibility.kind} private={visibility.private} />
+            )
+          )
+        }
+        actions={
+          <>
+            <AgentWorkHeader threadId={null} />
+            <MobileActivityTarget header="conversation" />
+            {wide && organizations.length > 1 && (
+              <ConversationOrganizations
+                channel={channel}
+                organizations={organizations}
+                members={members}
+              />
+            )}
+            {wide && (channel?.count ?? members.length) > 0 && !dm && (
+              <MembersButton
+                channel={channel}
+                members={members}
+                organizations={organizations}
+                memberRemoval={memberRemoval}
+                onInvite={onInvite}
+              />
+            )}
+            {wide && dm && addMembers}
+            {actions}
+          </>
+        }
+      />
+    </ControlTarget>
   );
 }

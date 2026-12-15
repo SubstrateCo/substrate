@@ -122,7 +122,6 @@ test("presence is opt-in: legacy clients receive no new preference domain or pre
     receive: async () => {},
     reauthorize: async () => {},
     preferencesChanged: async () => {},
-    callsChanged: async () => {},
   };
   const legacy = await f.connect();
   const connection = await f.hub.reserve(new Headers({ cookie: legacy.cookie }), "org", true);
@@ -170,7 +169,6 @@ test("shutdown waits for disconnected viewers and active presence leases", async
     async receive() {},
     async reauthorize() {},
     async preferencesChanged() {},
-    async callsChanged() {},
   };
   const desk = await f.connect();
   const active = await f.hub.reserve(new Headers({ cookie: desk.cookie }), "org", true);

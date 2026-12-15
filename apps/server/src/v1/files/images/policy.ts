@@ -2,6 +2,7 @@ import { ServiceError } from "../../../shared/service-result";
 import { ImageDecodeError, type DecodedImage, type ImageCodec } from "./codec";
 
 const MAX_PIXELS = 16_000_000;
+const MAX_GIF_PIXELS = 64_000_000;
 const QUALITY = 85;
 const pictureTypes = new Map([
   ["jpeg", "image/jpeg"],
@@ -15,10 +16,14 @@ async function reencode(
   bytes: Uint8Array,
   maxEdge: number,
   accepts: (image: DecodedImage) => boolean,
+  maxPixels = MAX_PIXELS,
 ): Promise<Uint8Array | null> {
   try {
-    const image = await images.decode(bytes, { maxPixels: MAX_PIXELS });
-    if (!accepts(image) || image.width * image.height > MAX_PIXELS) return null;
+    const image = await images.decode(bytes, { maxPixels });
+    // Sharp stacks animation frames vertically. Bound both the canvas and the full decode.
+    const frames = image.format === "gif" ? image.pages : 1;
+    const pixels = image.width * image.height;
+    if (!accepts(image) || pixels > maxPixels || pixels > MAX_PIXELS * frames) return null;
     return await image.toWebp({ maxEdge, quality: QUALITY });
   } catch (error) {
     if (error instanceof ImageDecodeError) return null;
@@ -49,5 +54,12 @@ export function previewAttachmentImage(
   images: ImageCodec,
   bytes: Uint8Array,
 ): Promise<Uint8Array | null> {
-  return reencode(images, bytes, 1600, (image) => previewFormats.has(image.format));
+  const gif = bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
+  return reencode(
+    images,
+    bytes,
+    1600,
+    (image) => previewFormats.has(image.format),
+    gif ? MAX_GIF_PIXELS : MAX_PIXELS,
+  );
 }

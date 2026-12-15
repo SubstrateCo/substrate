@@ -176,7 +176,9 @@ test("source creation rejects task viewers and foreign or unsupported references
   expect(
     await f.db.select().from(entityActivity).where(eq(entityActivity.entityType, "task")),
   ).toEqual([]);
-  expect(await f.db.select().from(notifications)).toEqual([]);
+  expect(await f.db.select().from(notifications)).toMatchObject([
+    { kind: "access_granted", entityId: project.entityId },
+  ]);
   expect(
     await rejection(
       f.db

@@ -5,7 +5,6 @@ import contracts from "./packages/contracts/package.json" with { type: "json" };
 import database from "./packages/database/package.json" with { type: "json" };
 import { architectureConfig } from "./tooling/architecture-lint/src/config.ts";
 import { designConfig } from "./tooling/design-lint/src/config.ts";
-import { mobileConfig } from "./tooling/mobile-lint/src/config.ts";
 import { correctness } from "@effect/tsgo/oxlint-presets";
 import { configs } from "ai-deslop";
 import { defineConfig } from "oxlint";
@@ -21,7 +20,7 @@ const effectCorrectnessRules = Object.fromEntries(
 );
 
 export default defineConfig({
-  ignorePatterns: [".opencode/**", "tooling/design-lint/**", "tooling/mobile-lint/**"],
+  ignorePatterns: [".opencode/**", "tooling/design-lint/**"],
   plugins: [...(correctness.plugins ?? []), "unicorn", "typescript", "oxc", "react"],
   jsPlugins: [
     "ai-deslop",
@@ -30,9 +29,8 @@ export default defineConfig({
     "@tanstack/eslint-plugin-router",
     ...designConfig.jsPlugins,
     ...architectureConfig.jsPlugins,
-    ...mobileConfig.jsPlugins,
   ],
-  options: configs.recommended.options,
+  options: { ...configs.recommended.options, reportUnusedDisableDirectives: "error" },
   settings: designConfig.settings,
   rules: {
     ...configs.recommended.rules,
@@ -69,7 +67,7 @@ export default defineConfig({
       "error",
       {
         enumComparison: "contextual",
-        independentRoots: ["apps/web", "apps/admin", "apps/mobile", "apps/server"],
+        independentRoots: ["apps/web", "apps/admin", "apps/server"],
         schemas: { libraries: ["zod"], matchTypes: true },
         drizzle: { models: ["select", "insert"], matchTypes: true },
       },
@@ -111,11 +109,6 @@ export default defineConfig({
         "effecttsgo/promise-race-in-effect": "error",
         "effecttsgo/abort-controller-in-effect": "error",
       },
-    },
-    {
-      // Expo and Babel load these build-time configurations as CommonJS.
-      files: ["apps/mobile/metro.config.js", "apps/mobile/babel.config.js"],
-      rules: { "typescript/no-require-imports": "off" },
     },
     {
       files: ["apps/{web,admin}/**"],
@@ -219,6 +212,5 @@ export default defineConfig({
     },
     ...designConfig.overrides,
     ...architectureConfig.overrides,
-    ...mobileConfig.overrides,
   ],
 });

@@ -3,16 +3,22 @@ import {
   type AgentAttentionTurnView,
   type AgentNeedsYou,
   type AgentUncertainItemView,
+  type AgentCollaborationCheckpoint,
 } from "@substrate/contracts/agent-work";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { collaborationCheckpointCondition } from "../owner/collaboration";
+import { executionWarnings, heldReplies } from "../owner/execution-limits";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { answerableBy, requestViews } from "../requests/request-views";
 import { agentRequests } from "../requests/requests.schema";
+import { routinesAwaitingApproval } from "../routines/awaiting-approval";
+import { routineView } from "../routines/routines";
+import { agentRoutines } from "../routines/routines.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { visibleAmong, workPlace } from "./status";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -29,33 +35,58 @@ const sessionPlaceColumns = {
 };
 
 async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
-  return db
-    .select({
-      turn: {
-        id: agentTurns.id,
-        userAgentId: agentTurns.userAgentId,
-        sessionId: agentTurns.sessionId,
-        kind: agentTurns.kind,
-        attentionReason: agentTurns.attentionReason,
-        createdAt: agentTurns.createdAt,
-        finishedAt: agentTurns.finishedAt,
-      },
-      session: sessionPlaceColumns,
-      agent: { actorId: actors.entityId, name: userAgents.name },
-    })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .innerJoin(actors, eq(actors.entityId, agentTurns.agentActorEntityId))
-    .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
-    .where(
-      and(
-        eq(agentTurns.ownerUserId, identity.userId),
-        eq(agentTurns.organizationId, identity.organizationId),
-        eq(agentTurns.status, "needs_attention"),
-      ),
-    )
-    .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
-    .limit(100);
+  type Checkpoint = Pick<
+    AgentCollaborationCheckpoint,
+    "revision" | "steps" | "limit" | "pending" | "completed" | "reportedTokens" | "reason"
+  >;
+  const query = (checkpoint: boolean) =>
+    db
+      .select({
+        collaboration: checkpoint
+          ? sql<Checkpoint | null>`json_build_object(
+        'revision',${agentTurns.collaborationRevision},
+        'steps',${agentTurns.collaborationSteps}, 'limit',${agentTurns.collaborationLimit},
+        'pending',(select count(*) from ${agentWorkItems} i where i.collaboration_root_turn_id=${agentTurns.id}
+          and i.status in ('pending','confirmed_unconsumed')),
+        'completed',(select count(*) from ${agentTurns} child where child.collaboration_root_turn_id=${agentTurns.id}
+          and child.id<>${agentTurns.id} and child.status='completed'),
+        'reportedTokens',case when exists (
+          select 1 from ${agentTurns} child where
+            (child.id=${agentTurns.id} or child.collaboration_root_turn_id=${agentTurns.id})
+            and child.started_at is not null and
+            (child.status in ('running','waiting','stopping') or
+              (child.usage->>'totalTokens' is null and child.usage->>'inputTokens' is null and child.usage->>'outputTokens' is null))
+          ) then null else ${agentTurns.goalTokens} end,
+        'reason',case when ${agentTurns.collaborationSteps}>=${agentTurns.collaborationLimit}
+          then 'step_limit' else 'queue_limit' end)`
+          : sql<Checkpoint | null>`null`,
+        turn: {
+          id: agentTurns.id,
+          userAgentId: agentTurns.userAgentId,
+          sessionId: agentTurns.sessionId,
+          kind: agentTurns.kind,
+          attentionReason: agentTurns.attentionReason,
+          quotaFailure: agentTurns.quotaFailure,
+          createdAt: agentTurns.createdAt,
+          finishedAt: agentTurns.finishedAt,
+        },
+        session: sessionPlaceColumns,
+        agent: { actorId: actors.entityId, name: userAgents.name },
+      })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .innerJoin(actors, eq(actors.entityId, agentTurns.agentActorEntityId))
+      .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+      .where(
+        and(
+          eq(agentTurns.ownerUserId, identity.userId),
+          eq(agentTurns.organizationId, identity.organizationId),
+          checkpoint ? collaborationCheckpointCondition : eq(agentTurns.status, "needs_attention"),
+        ),
+      )
+      .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
+      .limit(100);
+  return query(false).unionAll(query(true));
 }
 
 async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
@@ -90,7 +121,7 @@ async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
  * The keys `needsYouItems(await queryNeedsYou(...), await statusViews(...))` counts, as
  * `(organization_id, key)` rows for
  * each of the owner's organizations, in one statement whose text does not depend on the work.
- * It reads each table once and selects only IDs: the Needs you list's joins to sessions, actors
+ * It selects only IDs: the Needs you list's joins to sessions, actors
  * and user agents always match through the provenance foreign keys, and redaction changes what a
  * row shows, not whether it is listed.
  * It repeats the rules of `queryNeedsYou` and `needsYouItems`; `needs-you.test.ts` checks that
@@ -120,12 +151,20 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
         ${position(agentWorkItems)} AS position
       FROM ${agentWorkItems}
       WHERE ${owned(agentWorkItems)} AND ${agentWorkItems.status} = 'uncertain'
+    ), collaborations AS (
+      SELECT ${agentTurns.organizationId} AS organization_id, ${agentTurns.id} AS id,
+        ${agentTurns.userAgentId} AS user_agent_id, ${position(agentTurns)} AS position
+      FROM ${agentTurns}
+      WHERE ${owned(agentTurns)} AND ${collaborationCheckpointCondition}
     ), listed AS (
       SELECT organization_id, 'request:' || id::text AS key, user_agent_id
       FROM requests WHERE position <= ${listLimit}
       UNION ALL
       SELECT organization_id, 'turn:' || id::text, user_agent_id
       FROM turns WHERE position <= ${listLimit}
+      UNION ALL
+      SELECT organization_id, 'collaboration:' || id::text, user_agent_id
+      FROM collaborations WHERE position <= ${listLimit}
       UNION ALL
       SELECT organization_id, 'item:' || id::text, user_agent_id
       FROM items WHERE position <= ${listLimit} AND NOT EXISTS (
@@ -157,20 +196,57 @@ export async function queryNeedsYou(
   identity: SessionIdentity,
 ): Promise<AgentNeedsYou> {
   const now = Date.now();
-  const [requests, turns, items] = await Promise.all([
+  const [requests, work, items, routines, limits] = await Promise.all([
     requestViews(db, identity, answerableBy("answer")),
     attentionTurns(db, identity),
     uncertainItems(db, identity),
+    routinesAwaitingApproval(db, identity.userId, [identity.organizationId], {
+      routine: agentRoutines,
+      agent: { name: userAgents.name, actorId: agentRoutines.agentActorEntityId },
+    })
+      .orderBy(desc(agentRoutines.updatedAt), desc(agentRoutines.id))
+      .limit(100),
+    heldReplies(db, undefined, identity).limit(100),
   ]);
+  const turns = work.filter((row) => !row.collaboration);
   const visible = await visibleAmong(
     db,
     identity,
-    [...turns, ...items].flatMap(({ session }) => [
-      session.originConversationId,
-      session.destinationConversationId,
-    ]),
+    [...work, ...items]
+      .flatMap(({ session }) => [session.originConversationId, session.destinationConversationId])
+      .concat(limits.map((row) => row.conversationId)),
   );
   return {
+    routines: routines.map(({ routine, agent }) => ({
+      routine: routineView(routine),
+      agent,
+      updatedAt: routine.updatedAt.toISOString(),
+    })),
+    limits: limits.map((row) => ({
+      id: row.itemId,
+      userAgentId: row.userAgentId,
+      agent: { actorId: row.agentActorId, name: row.name },
+      warning: { name: row.name, owner: executionWarnings(identity, [row])[0]!.owner },
+      place:
+        row.conversationId && visible.has(row.conversationId)
+          ? { conversationId: row.conversationId, threadId: row.threadId }
+          : null,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    collaborations: work.flatMap(({ collaboration, session, turn, agent }) =>
+      collaboration
+        ? [
+            {
+              ...collaboration,
+              id: turn.id,
+              userAgentId: turn.userAgentId,
+              agent,
+              place: workPlace(session, "interactive", visible),
+              createdAt: turn.createdAt.toISOString(),
+            },
+          ]
+        : [],
+    ),
     requests,
     turns: turns.map(({ turn, session, agent }): AgentAttentionTurnView => ({
       id: turn.id,
@@ -178,6 +254,11 @@ export async function queryNeedsYou(
       agent,
       sessionId: turn.sessionId,
       attentionReason: turn.attentionReason,
+      quotaFailure:
+        workPlace(session, turn.kind, visible) ||
+        (!session.originConversationId && !session.destinationConversationId)
+          ? turn.quotaFailure
+          : null,
       place: workPlace(session, turn.kind, visible),
       createdAt: turn.createdAt.toISOString(),
       finishedAt: iso(turn.finishedAt),
@@ -191,10 +272,13 @@ export async function queryNeedsYou(
       place: workPlace(session, "interactive", visible),
       createdAt: item.createdAt.toISOString(),
     })),
-    refreshInMs: earliestRefresh(
-      requests.map((request) =>
+    refreshInMs: earliestRefresh([
+      ...requests.map((request) =>
         request.expiresAt ? Math.max(0, Date.parse(request.expiresAt) - now) : null,
       ),
-    ),
+      ...routines.map(({ routine }) =>
+        routine.expiresAt ? Math.max(0, routine.expiresAt.getTime() - now) : null,
+      ),
+    ]),
   };
 }

@@ -1,4 +1,4 @@
-import { AccessDeniedError } from "../../../errors";
+import { AccessDeniedError, ConflictError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { entities } from "../../entities/schema";
@@ -127,9 +127,12 @@ describe("contact interactions", () => {
       repo.contactInteractions.softDelete(interaction.entityId),
       repo.contactInteractions.softDelete(interaction.entityId),
     ]);
-    expect(deletions.some((result) => result.status === "fulfilled")).toBe(true);
+    expect(deletions.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     for (const result of deletions)
-      if (result.status === "rejected") expect(result.reason).toBeInstanceOf(AccessDeniedError);
+      if (result.status === "rejected")
+        expect(
+          result.reason instanceof AccessDeniedError || result.reason instanceof ConflictError,
+        ).toBe(true);
     expect(
       await rejection(
         repo.contactInteractions.update(interaction.entityId, { summary: "After" }, checked),

@@ -53,13 +53,20 @@ test("realtime recovers messages after lost hints and disconnects", async ({ act
         };
         // Within an hour of the last full read, a return while the socket stayed live reads
         // nothing: every hint arrived (DECISIONS.md D19), so the lost one is not repaired yet.
+        const reads: string[] = [];
+        recipient.page.on("request", (request) => {
+          const url = new URL(request.url());
+          if (request.method() === "GET" && url.pathname === "/api/v1/messaging/messages")
+            reads.push(url.search);
+        });
         await away(30);
-        // A reconcile would read the messages within a second; none must come.
-        await recipient.page.waitForTimeout(1_000);
+        await recipient.page.clock.runFor(1_000);
+        expect(reads, "Returning before the hour must not start a message read").toEqual([]);
         await expect(message).toHaveCount(0);
         // Past an hour since the last full read, the return reads everything and repairs it.
         await away(31);
         await expect(message).toBeVisible();
+        expect(reads.length).toBeGreaterThan(0);
         // The socket stayed up the whole time: no reconnect, so no new ready.
         expect(recipient.events.filter((event) => event.type === "ready")).toHaveLength(
           readyBefore,

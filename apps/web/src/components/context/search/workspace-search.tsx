@@ -1,7 +1,7 @@
 import type { ContextSearchKind } from "@substrate/contracts/context/input";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useLayoutEffect, useRef, useState } from "react";
@@ -18,7 +18,6 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,6 +26,7 @@ import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { desktopPlatform } from "@/lib/desktop/bridges";
 import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
+import { useSearchLauncher } from "@/queries/context/launcher";
 import { searchPagesOptions, useJoinSearchConversation } from "@/queries/context/search";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { toast } from "sonner";
@@ -56,18 +56,27 @@ function Hint({ keys, label }: { keys: string[]; label: string }) {
 export function WorkspaceSearch({
   organizationId,
   userId,
-  initialKind = "all",
+  kind: selectedKind,
+  onKindChange: setKind,
   query,
   onClose,
+  selectedId,
 }: {
   organizationId: string;
   userId: string;
-  initialKind?: SearchKind;
+  kind: SearchKind;
+  onKindChange: (kind: SearchKind) => void;
   query: string;
   onClose: () => void;
+  selectedId?: string;
 }) {
   const apps = useOrganizationApps();
-  const targets = useDirectMessageTargets(organizationId, userId);
+  const kinds: SearchKind[] = apps.enabled("tasks")
+    ? ["all", "task", "project", "message", "channel"]
+    : ["all", "message", "channel"];
+  const kind = kinds.includes(selectedKind) ? selectedKind : "all";
+  const trimmed = query.trim();
+  const targets = useDirectMessageTargets(organizationId, userId, kind === "all" && !!trimmed);
   const directMessage = useDirectMessage(organizationId);
   const navigate = useNavigate();
   const people = personSearchMatches(query, targets.people, targets.agents);
@@ -93,23 +102,20 @@ export function WorkspaceSearch({
           : opening.emails?.[0] === match.person.email,
       )?.item.id
     : undefined;
-  const kinds: SearchKind[] = apps.enabled("tasks")
-    ? ["all", "task", "project", "message", "channel"]
-    : ["all", "message", "channel"];
-  const [selectedKind, setKind] = useState<SearchKind>(initialKind);
-  const kind = kinds.includes(selectedKind) ? selectedKind : "all";
-  const search = useSearchDebounce(query, JSON.stringify([organizationId, kind]));
-  const join = useJoinSearchConversation({ organizationId, query: search.query, kind });
-  const pages = searchPagesOptions({ organizationId, query: search.query, kind });
-  const results = useInfiniteQuery({ ...pages, enabled: apps.ready && !search.pending });
-  const items = searchResultItems(
-    search.pending ? [] : (resourceState(results).data?.pages.flat() ?? []),
-    organizationId,
-    apps,
-  );
-  const loading = search.pending || results.isPending;
-  const error = search.pending ? null : results.error;
-  const hasMore = !search.pending && results.hasNextPage;
+  const client = useQueryClient();
+  const search = useSearchDebounce(trimmed, organizationId);
+  const join = useJoinSearchConversation({ organizationId, query: trimmed, kind });
+  const pages = searchPagesOptions({ organizationId, query: trimmed, kind });
+  const cached = client.getQueryState(pages.queryKey)?.data !== undefined;
+  const pending = !!trimmed && search.pending && !cached;
+  const launcher = !trimmed && kind !== "channel";
+  const suggestions = useSearchLauncher(organizationId, kind);
+  const results = useInfiniteQuery({ ...pages, enabled: apps.ready && !launcher && !pending });
+  const hits = launcher ? suggestions : (resourceState(results).data?.pages.flat() ?? []);
+  const items = searchResultItems(pending ? [] : hits, organizationId, apps);
+  const loading = !launcher && (pending || results.isPending);
+  const error = launcher || pending ? null : results.error;
+  const hasMore = !launcher && !pending && results.hasNextPage;
   const panel = useRef<HTMLElement>(null);
   const [panelTop, setPanelTop] = useState(0);
   const isMac = desktopPlatform() === "darwin";
@@ -139,8 +145,7 @@ export function WorkspaceSearch({
     { target: container },
   );
   const onRetry = () => {
-    if (!search.pending)
-      void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch());
+    if (!pending) void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch());
   };
   const peopleResults = kind === "all" && people.length > 0 && (
     <CommandGroup heading="People">
@@ -169,14 +174,13 @@ export function WorkspaceSearch({
       ))}
     </CommandGroup>
   );
-  const trimmed = query.trim();
   const browsing = kind === "channel" && !trimmed;
   let heading = trimmed ? "Results" : "Jump to";
   if (browsing) heading = "Browse channels";
   const errorState = (
     <ErrorState variant="compact" title="Couldn’t search workspace" onRetry={onRetry} />
   );
-  let emptyTitle = trimmed ? `No results for “${trimmed}”` : "Nothing here yet";
+  let emptyTitle = trimmed ? `No results for “${trimmed}”` : "Type to search your workspace";
   if (browsing) emptyTitle = "No channels yet";
   const showGroup = items.length > 0 || (loading && !error);
   const list = (
@@ -190,6 +194,7 @@ export function WorkspaceSearch({
             <SearchResult
               key={item.id}
               item={item}
+              selected={item.id === selectedId}
               query={trimmed}
               joining={join.isPending && join.variables === item.id}
               onJoin={() =>
@@ -230,7 +235,7 @@ export function WorkspaceSearch({
             size="sm"
             pending={results.isFetchingNextPage}
             onClick={() => {
-              if (!search.pending && !results.isFetching) void results.fetchNextPage();
+              if (!results.isFetching) void results.fetchNextPage();
             }}
           >
             Show more
@@ -249,7 +254,7 @@ export function WorkspaceSearch({
     <section
       ref={panel}
       aria-label="Workspace search"
-      className="flex h-96 max-h-(--panel-max-height) min-h-0 min-w-0 flex-col overflow-hidden bg-popover"
+      className="flex h-96 min-h-0 min-w-0 flex-col overflow-hidden bg-popover max-md:flex-1 md:max-h-(--panel-max-height)"
       style={{ "--panel-max-height": `calc(100dvh - ${panelTop}px - var(--spacing) * 2)` }}
       onKeyDown={(event) => {
         if (
@@ -292,7 +297,7 @@ export function WorkspaceSearch({
           </CommandList>
         </TabsContent>
       </Tabs>
-      <footer className="flex shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
+      <footer className="hidden shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground md:flex">
         <span className="min-w-0 flex-1 truncate tabular-nums">
           {loading ? (
             "Searching…"
@@ -309,9 +314,6 @@ export function WorkspaceSearch({
           <Hint keys={[isMac ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
           <Hint keys={["Esc"]} label="Close" />
         </span>
-        <Button variant="ghost" size="selection" className="shrink-0 md:hidden" onClick={onClose}>
-          Close
-        </Button>
       </footer>
     </section>
   );

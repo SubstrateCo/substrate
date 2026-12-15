@@ -27,6 +27,7 @@ function createScriptWorker() {
 /** Runs interface scripts in a worker and reports their status. */
 export function createScriptRunner(host: ScriptHost, createWorker = createScriptWorker) {
   let worker: Worker | undefined;
+  let hidden = false;
   let status: RunStatus = { running: 0, error: null, logs: [] };
   const { subscribe, notify } = createStoreListeners();
   const runs = new Map<
@@ -51,9 +52,16 @@ export function createScriptRunner(host: ScriptHost, createWorker = createScript
     run.resolve(outcome);
   }
 
-  function stop(message: string) {
-    worker?.terminate();
+  function releaseWorker() {
+    if (!worker) return;
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
     worker = undefined;
+  }
+
+  function stop(message: string) {
+    releaseWorker();
     for (const runId of runs.keys()) finish(runId, { ok: false, message, logs: [] });
   }
 
@@ -96,10 +104,15 @@ export function createScriptRunner(host: ScriptHost, createWorker = createScript
   }
 
   return {
+    setHidden(value: boolean) {
+      hidden = value;
+      if (hidden && !runs.size) releaseWorker();
+    },
     /** Runs a script and records its outcome in the status. */
     async run(source: string, state: JsonObject, params: JsonObject = {}) {
       report({ ...status, running: status.running + 1 });
       const outcome = await execute(source, state, params);
+      if (hidden && !runs.size) releaseWorker();
       report({
         running: status.running - 1,
         error: outcome.ok ? null : outcome.message,

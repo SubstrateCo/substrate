@@ -5,11 +5,11 @@ import {
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { DesktopPicker } from "@/components/agents/device/desktop-picker";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { SegmentedControl } from "@/components/forms/segmented-control";
 import {
   SettingsCard,
   SettingsRow,
@@ -18,9 +18,8 @@ import {
 } from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
-import { homeDeviceLabel } from "@/lib/agents/triggers";
-import { isDesktop } from "@/lib/desktop/auth";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
+import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
 import {
   localAgentConfiguration,
@@ -49,11 +48,11 @@ function RunSettingsGroup({
   );
 }
 
-export function TriggersGroup({ children }: { children: ReactNode }) {
+function TriggersGroup({ children }: { children: ReactNode }) {
   return (
     <RunSettingsGroup
       title="Agent behavior"
-      description="Memory and subscription reviews run at every activity level."
+      description="Memory reviews, assignments, saved routines and subscriptions work with either setting."
     >
       {children}
     </RunSettingsGroup>
@@ -83,10 +82,13 @@ export function AgentRunSettings({
   const { home, triggers } = useAgentRunSettingsMutations(userId, settings.agentId);
   const { save } = useAgentMutations(userId);
   const pending = triggers.isPending ? triggers.variables : null;
-  const activity = pending && "activity" in pending ? pending.activity : settings.activity;
-  const autonomy = pending && "autonomy" in pending ? pending.autonomy : settings.autonomy;
+  const proactiveEnabled =
+    pending && "proactiveEnabled" in pending ? pending.proactiveEnabled : settings.proactiveEnabled;
   const saving = triggers.isPending || save.isPending;
   const homeDevice = settings.homeDevice;
+  const devices = useQuery(agentDevicesOptions(userId));
+  const [selected, setSelected] = useState<string>();
+  const target = devices.data?.find((device) => device.id === selected);
   return (
     <div className="grid min-w-0 gap-6">
       <RunSettingsGroup title="Agent">
@@ -101,27 +103,44 @@ export function AgentRunSettings({
             save.mutate(savedAgentInput(agent, { enabled }));
           }}
         />
-        <SettingsRow
-          label="Runs on"
-          description={homeDeviceLabel(homeDevice)}
-          control={
-            isDesktop() &&
-            !homeDevice?.current && (
+        <div className="grid min-w-0 gap-2 py-3">
+          <DesktopPicker
+            devices={devices}
+            value={selected ?? homeDevice?.id}
+            disabled={saving || home.isPending}
+            onChange={(id) => {
+              home.reset();
+              setSelected(id);
+            }}
+          />
+          {target && target.id !== homeDevice?.id && devices.isSuccess && (
+            <>
+              {homeDevice && (
+                <p className="text-sm text-muted-foreground">
+                  Moving stops active work on {homeDevice.name}. Local files, memory and transcripts
+                  stay there. Check the runtime and account on {target.name}.
+                </p>
+              )}
               <PendingButton
-                size="sm"
+                size="selection"
+                className="w-fit"
                 variant="outline"
                 pending={home.isPending}
+                disabled={saving}
                 onClick={() =>
-                  home.mutate(undefined, {
-                    onSuccess: () => toast.success(`${agent.name} now runs on this device.`),
+                  home.mutate(target.id, {
+                    onSuccess: () => {
+                      setSelected(undefined);
+                      toast.success(`${agent.name} assigned to ${target.name}.`);
+                    },
                   })
                 }
               >
-                Run on this device
+                {homeDevice ? "Move agent" : "Assign desktop"}
               </PendingButton>
-            )
-          }
-        />
+            </>
+          )}
+        </div>
         {homeDevice && (
           <SettingsToggle
             id="device-background-pause"
@@ -141,54 +160,17 @@ export function AgentRunSettings({
       </RunSettingsGroup>
       <FormMessage
         error={home.error}
-        errorDescription="We couldn’t move this agent to this device. Try again."
+        errorDescription="We couldn’t assign this desktop. Check your selection and try again."
       />
       <TriggersGroup>
-        <SettingsRow
-          label="Activity"
-          description={
-            {
-              request: "Only when you ask. Schedules and automatic follow-ups wait.",
-              assigned: "Also continue assigned work and run approved schedules.",
-              proactive: "Also watch for opportunities in authorized sources.",
-            }[activity]
-          }
-          control={
-            <SegmentedControl<AgentRunSettingsData["activity"]>
-              aria-label="Activity"
-              value={activity}
-              disabled={saving}
-              options={[
-                { value: "request", label: "On request" },
-                { value: "assigned", label: "Assigned work" },
-                { value: "proactive", label: "Proactive" },
-              ]}
-              onValueChange={(activity) => triggers.mutate({ agentId: agent.id, activity })}
-            />
-          }
-        />
-        <SettingsRow
-          label="Autonomy"
-          description={`${
-            {
-              suggest: "Recommend next steps using the evidence you supply.",
-              prepare:
-                "Investigate approved resources and draft privately. Ask before other shared changes or sends.",
-              act: "Make changes only for the purpose, resources and audience you allow.",
-            }[autonomy]
-          } Actions you explicitly approved, including scheduled sends, can still run at any level. Mandatory approvals still apply.`}
-          control={
-            <SegmentedControl<AgentRunSettingsData["autonomy"]>
-              aria-label="Autonomy"
-              value={autonomy}
-              disabled={saving}
-              options={[
-                { value: "suggest", label: "Suggest" },
-                { value: "prepare", label: "Prepare" },
-                { value: "act", label: "Act" },
-              ]}
-              onValueChange={(autonomy) => triggers.mutate({ agentId: agent.id, autonomy })}
-            />
+        <SettingsToggle
+          id="agent-proactive"
+          label="Proactive assistance"
+          description="Let Jev choose this agent for ambiguous thread replies and let the agent start work on its own. You can always message or mention it directly."
+          checked={proactiveEnabled}
+          disabled={saving}
+          onCheckedChange={(proactiveEnabled) =>
+            triggers.mutate({ agentId: agent.id, proactiveEnabled })
           }
         />
       </TriggersGroup>

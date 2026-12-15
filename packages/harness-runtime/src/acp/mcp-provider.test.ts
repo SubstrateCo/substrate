@@ -8,10 +8,11 @@ import type { AcpLaunch, AcpProtocolVersion } from "./api.ts";
 import type { AcpDiagnosticFields } from "./connection/diagnostics.ts";
 import { createAcpAdapter } from "./test-support.ts";
 import { v1Driver } from "./v1/driver.ts";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -44,7 +45,12 @@ beforeEach(async () => {
     return { success: true, data: { items: [], nextCursor: null } };
   });
   calls = tools.calls;
-  host = await runLifecycle(createStartupMcp(tools.provider));
+  host = await runLifecycle(
+    createStartupMcp({
+      ...tools.provider,
+      available: (name, current) => name !== "read_private" || current.attempt === 1,
+    }),
+  );
 });
 afterEach(async () => {
   await runLifecycle(host.close());
@@ -79,7 +85,6 @@ async function open(script: FakeAgentScript, lease: McpLease) {
     {
       spawn: () => (agent = startFakeAgent(script)),
       cache: new Map<string, AcpProtocolVersion>(),
-      commandsWaitMs: 0,
     },
   );
   const fake = agent!;
@@ -238,6 +243,41 @@ test("MCP-over-ACP discovery preserves preload metadata within the lease", async
   }
 });
 
+test.each([1, 2])(
+  "v%i MCP-over-ACP refreshes the catalog when a session gets a restricted turn",
+  async (version) => {
+    const lease = host.issue({
+      organizationId: "org-a",
+      agentId: "agent-a",
+      sessionId: "session-a",
+      tools: ["read_private", "list_projects"],
+      folder,
+    });
+    const f = await open(
+      {
+        protocolVersions: [version],
+        agentCapabilities: { mcpCapabilities: { acp: true } },
+        v2: { capabilities: { session: { mcp: { acp: {} } } } },
+        defaultTurn: [{ mcp: { server: testServer.name, method: "tools/list" } }],
+      },
+      lease,
+    );
+    try {
+      lease.bind(turn);
+      await f.run();
+      lease.unbind();
+      lease.bind({ ...turn, binding: { ...binding, attempt: 2 } });
+      await f.run();
+      expect(
+        f.record.mcp.map((reply) => toolList.parse(reply).result.tools.map((tool) => tool.name)),
+      ).toEqual([["read_private", "list_projects"], ["list_projects"]]);
+    } finally {
+      lease.unbind();
+      await f.adapter.disconnect();
+    }
+  },
+);
+
 test("an image result reaches an MCP-over-ACP agent as an image block", async () => {
   const file = "bug";
   const data = Buffer.from("webp bytes").toString("base64");
@@ -316,7 +356,7 @@ test("a revoked lease fails the MCP-over-ACP binding, as HTTP answers 401", asyn
   lease.bind(turn);
   lease.revoke();
   await f.run();
-  expect(f.record.mcp).toEqual([{ acpError: expect.objectContaining({ code: -33002 }) }]);
+  expect(f.record.mcp).toEqual([{ acpError: expect.objectContaining({ code: -32603 }) }]);
   expect(calls).toEqual([]);
   await f.adapter.disconnect();
 });
@@ -381,17 +421,54 @@ test("disconnect finishes while the agent holds an MCP subscription stream open"
   });
 }, 15_000);
 
+test("ACP tools need no listener and concurrent HTTP fallbacks share one", async () => {
+  const listen = spyOn(Server.prototype, "listen");
+  try {
+    const tools = testToolProvider();
+    const mixed = await runLifecycle(createStartupMcp(tools.provider));
+    const session = (sessionId: string) =>
+      mixed.issue({
+        organizationId: "org-a",
+        agentId: "agent-a",
+        sessionId,
+        tools: ["list_projects"],
+        folder,
+      });
+    try {
+      const lease = session("native");
+      lease.bind(turn);
+      const native = await open(
+        { agentCapabilities: { mcpCapabilities: { acp: true } }, defaultTurn: [listProjects] },
+        lease,
+      );
+      await native.run();
+      await native.adapter.disconnect();
+      expect(tools.calls).toHaveLength(1);
+      expect(listen).toHaveBeenCalledTimes(0);
+      const http = { agentCapabilities: { mcpCapabilities: { http: true } } };
+      const peers = await Promise.all([open(http, session("a")), open(http, session("b"))]);
+      await Promise.all(peers.map((peer) => peer.adapter.disconnect()));
+      expect(listen).toHaveBeenCalledTimes(1);
+    } finally {
+      await runLifecycle(mixed.close());
+    }
+  } finally {
+    listen.mockRestore();
+  }
+});
+
 test("without MCP-over-ACP the lease is declared over HTTP with its bearer token", async () => {
   const lease = issue();
   const f = await open({ agentCapabilities: { mcpCapabilities: { http: true } } }, lease);
+  const { url, token } = await runLifecycle(lease.http());
   expect(f.setup()).toEqual({
     cwd: folder,
     mcpServers: [
       {
         type: "http",
         name: testServer.name,
-        url: lease.url,
-        headers: [{ name: "Authorization", value: `Bearer ${lease.token}` }],
+        url,
+        headers: [{ name: "Authorization", value: `Bearer ${token}` }],
       },
     ],
   });

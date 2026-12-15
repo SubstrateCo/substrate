@@ -259,6 +259,9 @@ function main() {
       },
     });
     mainWindow = window;
+    workspaceCache?.setHidden(startHidden && !smokeTest);
+    window.on("hide", () => workspaceCache?.setHidden(true));
+    window.on("show", () => workspaceCache?.setHidden(false));
     window.on("unresponsive", () => timing("window-unresponsive", { msSinceStart: sinceStart() }));
     window.on("responsive", () => timing("window-responsive", { msSinceStart: sinceStart() }));
     window.webContents.on("render-process-gone", () => void dictation?.cancel());
@@ -513,7 +516,7 @@ function main() {
             : undefined,
           emit: (channel, value) => emitToRenderer(mainWindow, channel, value, rendererURL),
           showNotification: ({ title, body, silent, flash }, onClick) => {
-            if (!Notification.isSupported() || mainWindow?.isFocused()) return () => {};
+            if (!Notification.isSupported() || mainWindow?.isFocused()) return undefined;
             const notification = new Notification({ title, body, silent });
             notification.on("click", () => {
               void onClick().catch(() => {});

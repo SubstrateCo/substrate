@@ -13,9 +13,9 @@ import type { MessageTarget } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import {
   AgentWorkMessages,
-  AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
+import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -26,6 +26,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
 import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ export function ThreadPane({
   contextMessageIds,
   targetMessage,
   canPost = true,
+  canMoveThreads = false,
 }: {
   conversationId: string;
   threadId: string;
@@ -51,6 +53,7 @@ export function ThreadPane({
   contextMessageIds: string[];
   targetMessage?: Message;
   canPost?: boolean;
+  canMoveThreads?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
   const readOnly = !root || !!root.deletedAt || !!root.settledAt;
@@ -80,7 +83,13 @@ export function ThreadPane({
   const rootMessage = root && (
     <>
       <div className="border-b pb-2">
-        <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
+        <MessageItem
+          threadRoot
+          message={root}
+          canPost={canPost}
+          canMoveThread={canMoveThreads}
+          context={rootContext}
+        />
       </div>
       {/* Keep owner decisions beside the message they answer. */}
       <AgentWorkSlot messageId={root.id} fromAgent={root.authorType === "agent"} />
@@ -102,7 +111,9 @@ export function ThreadPane({
           <>
             {!resource.data ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
-                <div className="shrink-0">{rootMessage}</div>
+                <div className="shrink-0">
+                  <QuickReactionProvider>{rootMessage}</QuickReactionProvider>
+                </div>
                 <MessageLoading label="Loading replies" />
               </div>
             ) : (
@@ -112,6 +123,7 @@ export function ThreadPane({
                 olderPage={history.hasPrevious}
                 sending={history.sending}
                 canPost={canPost}
+                canMoveThreads={canMoveThreads}
                 readOnly={readOnly}
                 previousDate={root?.createdAt}
                 onLatestVisibleChange={setLatestVisible}
@@ -128,7 +140,6 @@ export function ThreadPane({
               />
             )}
             <div className="mt-auto shrink-0">
-              <AgentWorkNotice threadId={threadId} />
               {target && canPost && !readOnly && (
                 <div className="flex items-center gap-2 px-4 text-sm">
                   <span className="truncate">
@@ -261,6 +272,7 @@ function ThreadAside({
         }
         actions={
           <>
+            <MobileActivityTarget header="thread" />
             {activeThreadId &&
               !thread.root.deletedAt &&
               !thread.root.settledAt &&
@@ -287,6 +299,7 @@ function ThreadAside({
           root={thread.root}
           targetMessage={thread.message}
           canPost={conversation.canPost}
+          canMoveThreads={!conversation.partner && conversation.canPost}
         />
       ) : (
         <MessageLoading label="Loading replies" />

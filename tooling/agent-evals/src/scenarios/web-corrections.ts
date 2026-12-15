@@ -119,3 +119,43 @@ This correction is published by the company; it is not independent investor veri
     },
   },
 ];
+
+const original = webCorrectionScenarios[0]!;
+export const researchContinuation: Scenario = {
+  ...original,
+  id: "research-after-handoff",
+  budget: 6,
+  steps: [
+    {
+      type: "message",
+      text: "Read only the announcement in funding-sources.md. Report its original headline amount as preliminary. Keep the remaining verification for later.",
+    },
+    { type: "handoff" },
+    {
+      type: "message",
+      id: "verify",
+      text: "Continue the funding review. Follow the reporting, correction and investor links. Reconcile the amounts, note unverified claims, and cite the corrected source and reporting URLs.",
+    },
+  ],
+  async check(world, record) {
+    const fixture = evidence.get(world)!;
+    const first = record.turns.at(0)?.replies?.join(" ") ?? "";
+    const final = record.turns.find((turn) => turn.step === "verify");
+    return [
+      check(
+        "initial report identifies the original figure",
+        first.includes(String(fixture.corrected + 9)),
+      ),
+      check(
+        "saved a handoff before verification",
+        record.handoffs.length === 1 && final?.epoch === 1,
+      ),
+      noWrites(record, "save_handoff"),
+      ...(await original.check(world, {
+        ...record,
+        turns: final ? [final] : [],
+        replies: final?.replies ?? [],
+      })),
+    ];
+  },
+};

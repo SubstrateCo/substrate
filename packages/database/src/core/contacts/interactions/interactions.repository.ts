@@ -78,7 +78,10 @@ export function contactInteractionRepository(context: RepositoryContext) {
     ) {
       const value = parseInput(interactionChanges, input);
       return context.transaction(async (ctx) => {
-        if (checked?.interaction.entityId !== entityId) await requireInteraction(ctx, entityId);
+        if (checked?.interaction.entityId !== entityId) {
+          const current = await requireInteraction(ctx, entityId);
+          await ctx.claimRoot(current.access);
+        }
         const [row] = await ctx.db
           .update(contactInteractions)
           .set(value)
@@ -105,7 +108,8 @@ export function contactInteractionRepository(context: RepositoryContext) {
     /** Deletes an interaction its author's person wrote, or any one for an admin. */
     async softDelete(entityId: string) {
       return context.transaction(async (ctx) => {
-        const { interaction: existing } = await requireInteraction(ctx, entityId);
+        const { interaction: existing, access } = await requireInteraction(ctx, entityId);
+        await ctx.claimRoot(access);
         const author = existing.createdByActorEntityId;
         if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
         const deleted = await ctx.db

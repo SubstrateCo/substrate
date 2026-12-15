@@ -14,9 +14,8 @@ import { z } from "zod";
 export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 
 /** The owner's form for a new or changed subscription. */
-export type SubscriptionDraft = Pick<SubscriptionView, "instructions" | "includeAgents"> & {
+export type SubscriptionDraft = Pick<SubscriptionView, "instructions"> & {
   standing?: boolean;
-  allowReport?: boolean;
   scope: CreatedScope;
   recordId: string;
   conversationId: string;
@@ -45,9 +44,7 @@ export const blankSubscriptionDraft = (): SubscriptionDraft => ({
   changedFields: [],
   taskStatus: null,
   instructions: "",
-  includeAgents: false,
   standing: false,
-  allowReport: false,
 });
 
 export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionDraft => ({
@@ -60,12 +57,10 @@ export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionD
   changedFields: subscription.changedFields,
   taskStatus: subscription.taskStatus ?? null,
   instructions: subscription.instructions,
-  includeAgents: subscription.includeAgents,
   standing:
     subscription.scope === "responsible" || subscription.expiresAt
       ? undefined
       : (subscription.standing ?? false),
-  allowReport: subscription.allowReport,
 });
 
 /** A conversation subscription's record-event kinds are fixed. */
@@ -118,13 +113,11 @@ export function subscriptionDraftErrors(
 export function subscriptionCreateFields(draft: SubscriptionDraft) {
   const common: Pick<
     OwnerCreateSubscriptionInput,
-    "instructions" | "includeAgents" | "standing" | "allowReport" | "changedFields" | "taskStatus"
+    "instructions" | "standing" | "changedFields" | "taskStatus"
   > = {
     instructions: draft.instructions.trim(),
-    includeAgents: draft.includeAgents,
   };
   if (draft.standing) common.standing = true;
-  if (draft.standing && draft.allowReport) common.allowReport = true;
   if (draft.scope === "conversation") {
     const filter: Pick<OwnerCreateSubscriptionInput, "threadId"> = {};
     if (draft.threadId.trim()) filter.threadId = draft.threadId.trim();
@@ -165,12 +158,7 @@ export function subscriptionChanges(
   }
   if (draft.instructions.trim() !== subscription.instructions.trim())
     changes.instructions = draft.instructions.trim();
-  if (draft.includeAgents !== subscription.includeAgents)
-    changes.includeAgents = draft.includeAgents;
   if (Boolean(draft.standing) !== Boolean(subscription.standing))
     changes.standing = Boolean(draft.standing);
-  const allowReport = !!draft.standing && !!draft.allowReport;
-  if (allowReport !== !!subscription.allowReport || (allowReport && Object.keys(changes).length))
-    changes.allowReport = allowReport;
   return changes;
 }

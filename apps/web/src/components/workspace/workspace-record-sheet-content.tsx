@@ -9,6 +9,7 @@ import { DealDetail } from "@/components/crm/deals/deal-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FileDetail } from "@/components/files/file-detail";
 import { InteractionDetail } from "@/components/interactions/interaction-detail";
+import { IntentLink } from "@/components/layout/intent-link";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
 import { RowDetailsContent } from "@/components/tables/row-details";
@@ -42,7 +43,8 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
         key={record.id}
         entityId={record.id}
         renderContact={(contact) => (
-          <Link
+          <IntentLink
+            intent={{ organizationId, kind: "record", id: contact.entityId }}
             to="."
             search={(previous) => ({
               ...previous,
@@ -54,7 +56,7 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
             className="min-w-0 truncate underline-offset-4 hover:underline"
           >
             {contact.name}
-          </Link>
+          </IntentLink>
         )}
       />
     );

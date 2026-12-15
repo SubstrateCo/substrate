@@ -30,6 +30,9 @@ export const followThreadOptions = (
         threadFollowingOptions(organizationId, conversationId, threadId).queryKey,
         state,
       );
-      void invalidateTargets(client, domainTargets("messaging", organizationId, undefined, "read"));
+      void invalidateTargets(
+        client,
+        domainTargets("messaging", organizationId, conversationId, "read", { threadId }),
+      );
     },
   });

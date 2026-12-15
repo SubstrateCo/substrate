@@ -50,7 +50,7 @@ test.each([false, true])(
       epoch: 0,
       rotation: null,
     });
-    await f.message({ conversationId: sent.conversationId });
+    await f.message({ dmReplyTo: sent });
     expect(opens(f).at(-1)).toMatchObject({ epoch: 0, nativeSessionId: "native-1" });
   },
 );
@@ -266,7 +266,7 @@ test("when the worker exits after finished tools, the turn continues once as its
   ]);
   const continued = f.turns().at(-1)!;
   expect(continued).toMatchObject({ turnId: sent.turnId, generation: 2 });
-  expect(continued.context).toEqual({ turnId: sent.turnId, attempt: 2 });
+  expect(continued.context).toMatchObject({ turnId: sent.turnId, attempt: 2 });
   expect(continued.input.text).toContain(`<resume turn="${sent.turnId}" previous_attempt="1">`);
   expect(continued.input.text).toContain("Finished: search");
   expect(opens(f).at(-1)).toMatchObject({
@@ -275,6 +275,101 @@ test("when the worker exits after finished tools, the turn continues once as its
     epoch: native.epoch,
   });
   expect((await f.runtime.turnRuns(sent.turnId)).map((run) => run.attempt)).toEqual([1, 2]);
+});
+
+test("a fresh owner retry keeps the workspace and memory access but rejects the stale attempt", async () => {
+  const f = await started();
+  const workspace = await mkdtemp(join(tmpdir(), "agent-retry-"));
+  try {
+    await f.store.workspaces.set(organizationId, agentId, workspace, 0);
+    await f.store.mcpConnections.save(
+      organizationId,
+      { id: "files", name: "Files", transport: "stdio", command: "files-mcp" },
+      5,
+    );
+    await f.store.mcpConnections.setAgent(organizationId, agentId, "files", true, 7);
+    await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "add", scope: { kind: "notes" }, text: "Comparison baseline" }],
+      { turnId: null, conversationId: null, threadId: null },
+      f.now(),
+    );
+    const { turnId, sessionId } = await f.message();
+    const request = {
+      organizationId,
+      agentId,
+      sessionId,
+      tool: "search_memory" as const,
+      input: {},
+      turn: { turnId, attempt: 1 },
+    };
+    await f.emit(turnId, { type: "session.closed", reason: "worker_exited" });
+    expect(opens(f).at(-1)).toMatchObject({
+      workspace,
+      requireResume: false,
+      mcpServers: [{ id: "files", command: "files-mcp", revision: 5 }],
+    });
+    expect(opens(f).at(-1)?.nativeSessionId).toBeUndefined();
+    expect(f.turns().at(-1)?.context.localTools).toEqual(["search_memory", "remember", "forget"]);
+    expect(await f.runtime.handleLocalTool(request)).toMatchObject({
+      success: false,
+      error: { code: "FORBIDDEN" },
+    });
+    expect(
+      await f.runtime.handleLocalTool({ ...request, turn: { turnId, attempt: 2 } }),
+    ).toMatchObject({ success: true, data: { entries: [{ text: "Comparison baseline" }] } });
+    expect(
+      await f.runtime.handleLocalTool({
+        ...request,
+        turn: { turnId, attempt: 2 },
+        tool: "remember",
+        input: { scope: { kind: "profile" }, text: "Do not persist this" },
+      }),
+    ).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("mixed-source recovery can search memory without gaining private owner context", async () => {
+  const f = await started();
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "add", scope: { kind: "notes" }, text: "Private owner context" }],
+    { turnId: null, conversationId: null, threadId: null, private: true },
+    f.now(),
+  );
+  const { session, item } = f.ownerItem();
+  const event = f.control.item(
+    session.id,
+    {
+      source: "subscription_event",
+      subscriptionId: crypto.randomUUID(),
+      activityIds: [],
+      messageIds: [],
+      more: 0,
+    },
+    "Activity",
+  );
+  const { turn } = f.control.queueTurn({ session, items: [item, event] });
+  await f.hint();
+  await f.emit(turn.id, { type: "session.closed", reason: "worker_exited" });
+  expect(f.turnCommand(turn.id).context).toMatchObject({
+    attempt: 2,
+    localTools: ["search_memory", "remember", "forget"],
+  });
+  expect(
+    await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: session.id,
+      turn: { turnId: turn.id, attempt: 2 },
+      tool: "search_memory",
+      input: {},
+    }),
+  ).toMatchObject({ success: true, data: { entries: [] } });
 });
 
 test("a worker exit during a tool call reports the unfinished tool, and the turn needs the owner", async () => {
@@ -315,7 +410,7 @@ test("a worker exit during a Substrate tool call continues, and the resume note 
     unfinishedToolReplayable: true,
   });
   const continued = f.turns().at(-1)!;
-  expect(continued.context).toEqual({ turnId: sent.turnId, attempt: 2 });
+  expect(continued.context).toMatchObject({ turnId: sent.turnId, attempt: 2 });
   expect(continued.input.text).toContain(
     "Not confirmed: Create task. Check whether it took effect before you run it again.",
   );
@@ -447,13 +542,13 @@ test("a reset by the owner opens a fresh native session in a new epoch", async (
   expect(fresh).toMatchObject({ epoch: 0, requireResume: false });
   expect(fresh.nativeSessionId).toBeUndefined();
 
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   const second = f.turns().at(-1)!;
   expect(opens(f).at(-1)).toMatchObject({ epoch: 0, nativeSessionId: "native-1" });
   await f.completeWithReply(second.turnId);
 
   f.control.reset(sent.sessionId);
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   const reset = opens(f).at(-1);
   expect(reset).toMatchObject({ epoch: 1, requireResume: false });
   expect(reset?.nativeSessionId).toBeUndefined();
@@ -495,7 +590,7 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
   await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.nativeSessions()).not.toContain(sent.sessionId);
 
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   const next = f.turns().at(-1)!;
   expect(opens(f).at(-1)).toMatchObject({ epoch: 1 });
   expect(next.input.text).toContain("Objectives: Finish the report.");
@@ -508,10 +603,20 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
   const after = await mkdtemp(join(tmpdir(), "opencode", "agent-project-"));
   try {
     const f = await started();
+    await f.store.mcpConnections.save(
+      organizationId,
+      { id: "files", name: "Files", transport: "stdio", command: "files-mcp" },
+      0,
+    );
+    await f.store.mcpConnections.setAgent(organizationId, agentId, "files", true, 0);
     await f.store.workspaces.set(organizationId, agentId, before, 0);
     const sent = await f.message();
     const first = f.turns()[0]!;
-    expect(opens(f).at(-1)).toMatchObject({ epoch: 0, workspace: before });
+    expect(opens(f).at(-1)).toMatchObject({
+      epoch: 0,
+      workspace: before,
+      mcpServers: [{ id: "files" }],
+    });
     await f.completeWithReply(first.turnId);
 
     await f.store.workspaces.set(organizationId, agentId, after, 1);
@@ -530,7 +635,7 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
     expect(handoffOpen.nativeSessionId).toBeUndefined();
     await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
 
-    await f.message({ conversationId: sent.conversationId });
+    await f.message({ dmReplyTo: sent });
     expect(opens(f).at(-1)).toMatchObject({ epoch: 1, workspace: after });
   } finally {
     await rm(before, { recursive: true, force: true });
@@ -614,7 +719,7 @@ test("a reconnect sync invalidates the harness before the next turn", async () =
   await f.completeWithReply(sent.turnId);
   const before = f.synchronizations.count;
   await f.runtime.sync({ agentsChanged: true });
-  await f.message({ conversationId: sent.conversationId });
+  await f.message({ dmReplyTo: sent });
   expect(f.synchronizations.count).toBe(before + 1);
   expect(f.turns()).toHaveLength(2);
 });
@@ -671,7 +776,7 @@ test("a released native session closes before its session starts replacement wor
   const f = await started();
   const sent = await f.message();
   f.control.release(sent.turnId);
-  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Replacement" });
+  const next = f.ownerItem({ dmReplyTo: sent, body: "Replacement" });
   const queued = f.control.queueTurn({ session: next.session, items: [next.item] });
   const closing = deferred<void>();
   f.hooks.command = (command, run) =>
@@ -1064,7 +1169,7 @@ test("a steer waiting for source data cannot reach the native session after tran
   let available = true;
   const f = await started({ transportAvailable: () => available, capabilities: { steer: true } });
   const sent = await f.message();
-  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Please add this." });
+  const next = f.ownerItem({ dmReplyTo: sent, body: "Please add this." });
   f.control.waiting.push(next.item);
   const entered = deferred<void>();
   const release = deferred<void>();

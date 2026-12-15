@@ -10,6 +10,7 @@ import {
   provisionAuthRequest,
   provisionVerifiedAccount,
 } from "../../../server/integration/test-support/auth";
+import { testClientHeaders } from "../../../server/integration/test-support/client-ip";
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { protocolRequest } from "./protocol-request";
@@ -51,7 +52,7 @@ export interface Client {
     message: string,
   ) => Promise<void>;
 }
-type Actors = { sender: Actor; member: Actor; partner: Actor };
+type Actors = { sender: Actor; member: Actor };
 interface ContextPool {
   take: (
     viewport: ViewportSize | null,
@@ -66,7 +67,10 @@ export function isolateContext(page: Page) {
   changedContexts.add(page.context());
 }
 
-const trustedOrigin = () => ({ origin: process.env.PLAYWRIGHT_BASE_URL! });
+const trustedOrigin = () => ({
+  origin: process.env.PLAYWRIGHT_BASE_URL!,
+  ...testClientHeaders(),
+});
 
 export async function inviteMember(
   actor: Actor,
@@ -123,10 +127,13 @@ export const test = base.extend<
   {
     client: (actor: Actor) => Promise<Client>;
     account: Actor;
-    historyActors: Pick<Actors, "sender" | "member">;
+    historyActors: Actors;
     freshSession: (actor: Actor) => Promise<Actor>;
+    workspaceIdentity: Actor;
+    partnerAccount: Actor;
+    actors: Actors;
   },
-  { actors: Actors; contextPool: ContextPool; workspaceIdentity: Actor }
+  { contextPool: ContextPool }
 >({
   actors: [
     async ({ playwright }, use, workerInfo) => {
@@ -144,19 +151,30 @@ export const test = base.extend<
         });
       };
       try {
-        const [sender, member, partner] = await Promise.all([
-          account("sender"),
-          account("member"),
-          account("partner"),
-        ]);
+        const [sender, member] = await Promise.all([account("sender"), account("member")]);
         await activateMember(sender, member);
-        await use({ sender, member, partner });
+        await use({ sender, member });
       } finally {
         await Promise.all(requests.map((request) => request.dispose()));
       }
     },
-    { scope: "worker", timeout: 30_000 },
+    { timeout: 30_000 },
   ],
+
+  // Only cross-workspace tests need another owner, with cookies independent of `account`.
+  partnerAccount: async ({ playwright }, use, testInfo) => {
+    const request = protocolRequest(
+      await playwright.request.newContext({
+        baseURL: process.env.PLAYWRIGHT_API_URL,
+        extraHTTPHeaders: trustedOrigin(),
+      }),
+    );
+    try {
+      await use(await provisionActor(request, `E2E partner ${testInfo.parallelIndex}`));
+    } finally {
+      await request.dispose();
+    }
+  },
 
   workspaceIdentity: [
     async ({ playwright }, use, workerInfo) => {
@@ -176,7 +194,7 @@ export const test = base.extend<
         await request.dispose();
       }
     },
-    { scope: "worker", timeout: 30_000 },
+    { timeout: 30_000 },
   ],
 
   request: async ({ playwright }, use) => {
@@ -301,6 +319,16 @@ export const test = base.extend<
         }
         const page = await context.newPage();
         pages.push(page);
+        // Reused contexts must not carry saved drafts or staged shares into another test.
+        const storage = await context.newCDPSession(page);
+        try {
+          await storage.send("Storage.clearDataForOrigin", {
+            origin: process.env.PLAYWRIGHT_BASE_URL!,
+            storageTypes: "indexeddb,local_storage,cache_storage",
+          });
+        } finally {
+          await storage.detach();
+        }
         if (reducedMotion) await page.emulateMedia({ reducedMotion });
         if (record) recordings.push(page);
         await page.addInitScript(() => {

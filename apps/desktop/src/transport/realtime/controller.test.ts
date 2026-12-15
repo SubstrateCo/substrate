@@ -77,6 +77,26 @@ test("connects with the session cookie and desktop origin and decodes Buffer fra
   expect(f.sockets[0]!.terminated).toBe(true);
 });
 
+test("releasing hidden workspace watches keeps agent work and notification hints live", () => {
+  const f = fixture();
+  const organizationId = "org";
+  f.controller.connect({ organizationId });
+  const socket = f.sockets[0]!;
+  socket.emit("message", ready());
+  f.controller.watchPresence({ actorIds: [crypto.randomUUID()] });
+  f.controller.watchPresence({ actorIds: [] });
+  const hints = (["agent-work", "notifications"] as const).map<RealtimeUpdate>((domain) => ({
+    type: "change",
+    version: 1,
+    organizationId,
+    domain,
+    id: crypto.randomUUID(),
+  }));
+  for (const hint of hints) socket.emit("message", Buffer.from(JSON.stringify(hint)));
+  expect(f.updates.slice(-2)).toEqual(hints);
+  f.controller.disconnect();
+});
+
 test("a 409 handshake requests a policy check without forbidden status or socket retries", () => {
   const f = fixture();
   f.controller.connect({ organizationId: "org" });

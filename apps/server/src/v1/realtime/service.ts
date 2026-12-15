@@ -25,13 +25,7 @@ export async function dispatchRealtimeChanges(
   for (const change of changes)
     if (change.domain === "presence-preferences" && change.audience[0] === "user")
       await presence.preferencesChanged(change.audience[1]);
-    else if (change.domain === "presence-calls" && change.audience[0] === "user")
-      await presence.callsChanged(change.audience[1]);
-  await hub.publish(
-    ...changes.filter(
-      (change) => change.domain !== "presence-preferences" && change.domain !== "presence-calls",
-    ),
-  );
+  await hub.publish(...changes.filter((change) => change.domain !== "presence-preferences"));
   const authorizationChanges = changes.filter(changesPresenceVisibility);
   if (authorizationChanges.length) await presence.reauthorize(authorizationChanges);
 }
@@ -112,6 +106,7 @@ export function createRealtimeService({
   });
   return {
     hub,
+    desktopActive: (userId: string) => store.desktopActive(userId),
     presence,
     start: Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => store.close()));

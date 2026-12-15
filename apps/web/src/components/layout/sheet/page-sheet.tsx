@@ -20,6 +20,7 @@ import {
 import type { SheetState } from "@/components/layout/sheet/sheet-coordinator";
 import { useWorkspaceSheets } from "@/components/layout/sheet/workspace-sheets-context";
 import { Button } from "@/components/ui/button";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";
@@ -152,19 +153,21 @@ export function PageSheetHeader({ title, actions }: { title: ReactNode; actions?
       variant="pane"
       title={title}
       actions={
-        <div
-          role="group"
-          aria-label={`${sheet?.label ?? "Record"} actions`}
-          className="flex items-center gap-0.5 max-sm:[&_button]:size-11"
-        >
-          {actions}
-          <IconAction
-            label={`Close ${sheet?.label.toLowerCase() ?? "record"}`}
-            onClick={sheet?.onClose}
+        <ControlTarget asChild mode="small-icons">
+          <div
+            role="group"
+            aria-label={`${sheet?.label ?? "Record"} actions`}
+            className="flex items-center gap-0.5"
           >
-            <X aria-hidden />
-          </IconAction>
-        </div>
+            {actions}
+            <IconAction
+              label={`Close ${sheet?.label.toLowerCase() ?? "record"}`}
+              onClick={sheet?.onClose}
+            >
+              <X aria-hidden />
+            </IconAction>
+          </div>
+        </ControlTarget>
       }
     />
   );

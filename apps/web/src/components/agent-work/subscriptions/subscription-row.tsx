@@ -4,6 +4,8 @@ import type { EntityType } from "@substrate/contracts/records";
 
 import { Link } from "@tanstack/react-router";
 
+import type { ReactNode } from "react";
+
 import { SourceWarning } from "../source-warning";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -119,6 +121,7 @@ export function SubscriptionRow({
   onPausedChange,
   togglingId,
   selected,
+  memory,
 }: {
   subscription: SubscriptionView;
   agentName: string;
@@ -128,6 +131,7 @@ export function SubscriptionRow({
   onPausedChange: (subscription: SubscriptionView, paused: boolean) => void;
   togglingId?: string;
   selected?: boolean;
+  memory?: ReactNode;
 }) {
   const target = subscriptionTarget(subscription);
   const name = subscriptionTargetText(target);
@@ -159,7 +163,7 @@ export function SubscriptionRow({
                 </ItemTitle>
               </ItemContent>
               <ItemActions className="shrink-0">
-                <RowActions label={`Actions for ${name}`} className="opacity-100">
+                <RowActions label={`Actions for ${name}`} alwaysVisible>
                   <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
                     <Pencil />
                   </RowAction>
@@ -187,7 +191,6 @@ export function SubscriptionRow({
                 {subscription.scope === "conversation"
                   ? "New messages"
                   : describeEventGroups(subscription.groups)}
-                {subscription.includeAgents && " · Includes other agents"}
                 {subscription.expiresAt && " · Automatic thread follow"}
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -218,7 +221,7 @@ export function SubscriptionRow({
                 <CollapsibleTrigger asChild>
                   <Button type="button" variant="disclosure" size="xs" className="group/disclosure">
                     <ChevronRight className="group-data-[state=open]/disclosure:rotate-90" />
-                    Instructions & details
+                    Instructions & memory
                     <span className="sr-only"> for {name}</span>
                   </Button>
                 </CollapsibleTrigger>
@@ -255,9 +258,6 @@ export function SubscriptionRow({
                       Added <Timestamp value={subscription.createdAt} format="date" />
                     </span>
                     <span>
-                      {subscription.includeAgents ? "People and other agents" : "People only"}
-                    </span>
-                    <span>
                       {subscription.figures.eventsMatched.toLocaleString()} matched events
                     </span>
                     {subscription.figures.eventsSkipped > 0 && (
@@ -266,6 +266,7 @@ export function SubscriptionRow({
                       </span>
                     )}
                   </div>
+                  {memory}
                 </div>
               </CollapsibleContent>
             </div>

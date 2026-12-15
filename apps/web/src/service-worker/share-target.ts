@@ -5,10 +5,11 @@ export const shareTargetPath = "/share/receive";
 
 export async function receiveShare(
   request: Request,
-  capture: (body: string) => Promise<Pick<ShareDraft, "id">>,
+  capture: (body: string, files: File[]) => Promise<Pick<ShareDraft, "id">>,
 ) {
   try {
-    const draft = await capture(await readShareRequest(request));
+    const { body, files } = await readShareRequest(request);
+    const draft = await capture(body, files);
     return Response.redirect(new URL(`/share/${draft.id}`, request.url), 303);
   } catch {
     // Never include private content or exception messages in the redirect or request logs.

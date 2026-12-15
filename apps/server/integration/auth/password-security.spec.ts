@@ -1,4 +1,5 @@
 import type { TestAccount } from "../test-support/auth";
+import { testClientHeaders } from "../test-support/client-ip";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { Mailpit } from "../test-support/mailpit";
@@ -29,7 +30,10 @@ async function admitted(send: () => Promise<APIResponse>) {
 
 async function accountContexts(playwright: PlaywrightWorkerArgs["playwright"], baseURL: string) {
   const createContext = () =>
-    playwright.request.newContext({ baseURL, extraHTTPHeaders: { origin } });
+    playwright.request.newContext({
+      baseURL,
+      extraHTTPHeaders: { origin, ...testClientHeaders() },
+    });
   const [primary, other, anonymous] = await Promise.all([
     createContext(),
     createContext(),

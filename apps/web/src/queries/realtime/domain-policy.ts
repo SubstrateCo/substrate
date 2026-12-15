@@ -6,7 +6,7 @@ import { isPresencePreferencesKey, queryKeys } from "../keys";
 import { recordAspectKey, recordListKey } from "../records/keys";
 import { recordTargets } from "../records/targets";
 import { tablePeopleKey } from "../tables/options";
-import { domainTargets, type QueryTarget } from "../targets";
+import { domainTargets, searchTargets, type QueryTarget } from "../targets";
 
 export type Change = Extract<RealtimeEvent, { type: "change" }>;
 
@@ -76,6 +76,7 @@ function organizationTargets(organizationId: string | null): RealtimeQueryTarget
           { queryKey: queryKeys.organizationDetail(organizationId) },
           { queryKey: queryKeys.organizationApps(organizationId) },
           { queryKey: queryKeys.invitations(organizationId) },
+          ...searchTargets(organizationId),
         ]
       : []),
   ];
@@ -123,13 +124,6 @@ const domainPolicy = {
           }
         : batched(),
   },
-  // Server only: presence events carry calls; a client never receives this hint.
-  "presence-calls": {
-    targets: () => [],
-    attention: quiet,
-    route: false,
-    lane: batched,
-  },
   "agent-work": {
     targets: ({ organizationId, scope, workOrganizationId }, userId) => {
       // Activity includes owner-only device counts across workspaces.
@@ -176,10 +170,15 @@ const domainPolicy = {
   interfaces: {
     targets: ({ organizationId, entityId }) => {
       if (!organizationId) return [];
-      if (!entityId) return [{ queryKey: queryKeys.interfaces(organizationId) }];
+      if (!entityId)
+        return [
+          { queryKey: queryKeys.interfaces(organizationId) },
+          ...searchTargets(organizationId),
+        ];
       return [
         { queryKey: recordListKey(organizationId, "interface") },
         { queryKey: recordAspectKey(organizationId, "interface", entityId, "detail") },
+        ...searchTargets(organizationId),
       ];
     },
     attention: notActivity,

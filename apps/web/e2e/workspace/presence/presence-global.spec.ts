@@ -5,11 +5,11 @@ import { expect } from "@playwright/test";
 
 test("a partner sees global availability without access to the workspace supplying activity", async ({
   account,
-  actors,
+  partnerAccount,
   client,
   freshSession,
 }) => {
-  const channel = await conversation(account, [actors.partner.email], [actors.partner]);
+  const channel = await conversation(account, [partnerAccount.email], [partnerAccount]);
   const otherSession = await freshSession(account);
   const privateName = `Private workspace ${crypto.randomUUID()}`;
   const privateWorkspace = await provisionWorkspaceSession(
@@ -24,7 +24,7 @@ test("a partner sees global availability without access to the workspace supplyi
     state: await otherSession.request.storageState(),
   };
   const subject = await client(elsewhere);
-  const partner = await client(actors.partner);
+  const partner = await client(partnerAccount);
   // There is deliberately no subject connection in the channel's host workspace.
   await visit(subject);
   await visit(partner, channel.id);
@@ -33,7 +33,7 @@ test("a partner sees global availability without access to the workspace supplyi
   const person = members.getByRole("listitem").filter({ hasText: account.name });
   await expect(person.getByRole("img", { name: "Active", exact: true })).toBeVisible();
   await expect(partner.page.getByText(privateName, { exact: true })).toHaveCount(0);
-  const inaccessible = await actors.partner.request.get("/api/v1/organizations/current", {
+  const inaccessible = await partnerAccount.request.get("/api/v1/organizations/current", {
     params: { organizationId: privateWorkspace.id },
   });
   expect(inaccessible.status(), "Presence does not grant access to the source workspace").toBe(403);

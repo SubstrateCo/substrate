@@ -7,16 +7,20 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { collaborationHeld } from "../../agent-work/admission/collaboration";
+import { mentionedAgents } from "../../agent-work/admission/messages/addressing";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
+import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { createAsyncRequest } from "../../agent-work/requests/async-requests";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
+import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { sourceThreadDiscussion } from "../../messaging/discussion-target";
 import { ensureDiscussion } from "../../messaging/discussions";
 import { messagingMessages } from "../../messaging/schema";
 import { replyTarget, turnPlace, type ServerTurn } from "../execution/turn";
 import { messageFiles } from "../files";
 import { agentWrites } from "../projects/writes";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 type Agent = Parameters<typeof agentWrites>[2];
 
@@ -31,6 +35,28 @@ export async function replyConversation(
   if (!to.conversationId === !to.recordId)
     throw new ValidationError("Set to.conversationId or to.recordId, not both.");
   return to.conversationId ?? ensureDiscussion(ctx, to.recordId!);
+}
+
+export async function fixedReplyTarget(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  input: McpInput<"reply">,
+) {
+  if (!input.to?.recordId) return;
+  await ctx.requireAccess(input.to.recordId, "comment");
+  await requireOpenRecord(ctx, input.to.recordId);
+  const fixed = await sourceThreadDiscussion(ctx, identity, input.to.recordId);
+  if (!fixed) return;
+  if (!fixed.conversationId || !fixed.threadId) throw new AccessDeniedError();
+  if (
+    input.to.conversationId ||
+    input.topLevel ||
+    (input.to.threadId && input.to.threadId !== fixed.threadId)
+  )
+    throw new ValidationError(
+      "This record has a fixed main discussion. Use to.recordId alone to reply in its source thread.",
+    );
+  return { conversationId: fixed.conversationId, threadId: fixed.threadId };
 }
 
 export function publishingTools(
@@ -48,12 +74,13 @@ export function publishingTools(
     turnId: turn.turnId,
   };
   /**
-   * A background turn whose place has no thread, such as a routine run: its first reply is a new
+   * A background turn or private assignment without a thread: its first reply is a new
    * top-level message, and its later replies go under that message. Null for every other turn.
    */
   async function threadStart() {
     const place = turnPlace(turn);
-    if (turn.kind !== "unattended" || !place || place.threadId) return null;
+    const assignment = turn.sessionKind === "task" && turn.privateDestination;
+    if ((!assignment && turn.kind !== "unattended") || !place || place.threadId) return null;
     const [started] = await ctx.db
       .select({ id: messagingMessages.id })
       .from(messagingMessages)
@@ -95,33 +122,10 @@ export function publishingTools(
 
   return {
     async reply(input: McpInput<"reply">): Promise<McpOutput<"reply">> {
-      if (input.ask && turn.kind === "unattended")
-        throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
-      if (input.attachments?.length && turn.kind === "unattended")
-        throw new ValidationError(
-          "Background work cannot share attachments. Reply without attachments.",
-        );
       if (!input.body.trim() && !input.attachments?.length)
         throw new ValidationError("Set body or include at least one attachment.");
       const starts = input.to || input.topLevel ? null : await threadStart();
-      let destination;
-      if (input.to?.recordId) {
-        await ctx.requireAccess(input.to.recordId, "comment");
-        await requireOpenRecord(ctx, input.to.recordId);
-        const fixed = await sourceThreadDiscussion(ctx, identity, input.to.recordId);
-        if (fixed) {
-          if (!fixed.conversationId || !fixed.threadId) throw new AccessDeniedError();
-          if (
-            input.to.conversationId ||
-            input.topLevel ||
-            (input.to.threadId && input.to.threadId !== fixed.threadId)
-          )
-            throw new ValidationError(
-              "This record has a fixed main discussion. Use to.recordId alone to reply in its source thread.",
-            );
-          destination = { conversationId: fixed.conversationId, threadId: fixed.threadId };
-        }
-      }
+      const destination = await fixedReplyTarget(ctx, identity, input);
       const target =
         starts ??
         replyTarget(
@@ -171,7 +175,38 @@ export function publishingTools(
         scope: questionId ? "host-attention" : "host",
         workOrganizationId: identity.organizationId,
       });
+      const mentions = [...mentionedAgents(input.body)];
+      const deliveries = mentions.length
+        ? await ctx.db
+            .select({
+              actorId: agentWorkItems.agentActorEntityId,
+              held: collaborationHeld(agentWorkItems.collaborationRootTurnId),
+              remaining:
+                sql<number>`greatest(0,${agentTurns.collaborationLimit}-${agentTurns.collaborationSteps})`.mapWith(
+                  Number,
+                ),
+            })
+            .from(agentWorkItems)
+            .innerJoin(agentTurns, eq(agentTurns.id, agentWorkItems.collaborationRootTurnId))
+            .where(
+              and(
+                eq(agentWorkItems.source, "agent_message"),
+                eq(agentWorkItems.ownerUserId, identity.userId),
+                sql`${agentWorkItems.sourceRef}->>'messageId'=${message.id}`,
+              ),
+            )
+        : [];
       return {
+        delegation: mentions.map((actorId) => {
+          const delivery = deliveries.find((entry) => entry.actorId === actorId);
+          let status: "refused" | "held" | "queued" = "refused";
+          if (delivery) status = delivery.held ? "held" : "queued";
+          return {
+            actorId,
+            status,
+            remainingSteps: delivery?.remaining,
+          };
+        }),
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,

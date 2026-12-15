@@ -4,6 +4,8 @@ import { expect, test } from "bun:test";
 const environment = {
   STRIPE_SANDBOX_E2E: "1",
   STRIPE_SECRET_KEY: "rk_test_guard_fixture",
+  STRIPE_WEBHOOK_SECRET: "whsec_guard_fixture",
+  STRIPE_SEAT_PRICE_ID: "price_guard_fixture",
   TEST_DATABASE_URL: "postgres://localhost:5433/substrate_stripe_sandbox_test",
 };
 const identity = {
@@ -131,7 +133,7 @@ test("the explicit sandbox filename loads without running setup during test coll
   const output = (
     await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   ).join("\n");
-  expect(await child.exited).toBe(0);
+  expect(await child.exited, output).toBe(0);
   expect(output).toContain("skipping 7 tests");
   expect(output).not.toContain("Stripe CLI");
 });

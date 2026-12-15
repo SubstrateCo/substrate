@@ -16,6 +16,7 @@ import {
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
+import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { listActivity } from "../activity/activity";
@@ -213,6 +214,44 @@ test("marking a thread group read reads the thread through its newest marked rep
   });
 });
 
+test("marking a single group read keeps unrelated alerts out of the shared eligibility set", async () => {
+  const { alice, project } = await setup();
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Selected" });
+  const other = await alice.tasks.create({ projectEntityId: project.entityId, title: "Other" });
+  await f.db.delete(notifications);
+  await f.db.insert(notifications).values(
+    Array.from({ length: 101 }, (_, i) => ({
+      organizationId: f.orgA,
+      recipientActorEntityId: f.alice,
+      entityId: i ? other.entityId : task.entityId,
+      kind: "assignment" as const,
+      eventKey: `notice-${i}`,
+    })),
+  );
+  const group = (await feed("alice").groups({ filter: "all", limit: 2 })).items.find(
+    (item) => item.entityId === task.entityId,
+  )!;
+  const recorded = recordQueries();
+  await createFeedService(recorded.db, { userId: "alice", organizationId: f.orgA }).markGroupRead({
+    groupKey: group.groupKey,
+    through: group.newestCursor,
+  });
+  const remaining = await feed("alice").groups({ filter: "unread", limit: 2 });
+  expect(remaining.items.map((item) => [item.entityId, item.unreadCount])).toEqual([
+    [other.entityId, 100],
+  ]);
+  // Repeat the now-idempotent update to measure both consumers of the eligible rows.
+  const index = recorded.queries.findIndex((query) => query.includes('UPDATE "notifications"'));
+  const plan = await explainAnalyze(recorded.queries[index]!, recorded.parameters[index]!);
+  expect(
+    rowsVisited(
+      plan,
+      (node) => node["Node Type"] === "CTE Scan" && !!node.Alias?.startsWith("eligible"),
+    ),
+    JSON.stringify(plan),
+  ).toBeLessThanOrEqual(2);
+});
+
 test("work groups use entity identity, page tied timestamps after a deleted anchor, and check current access", async () => {
   const { alice, project } = await setup();
   const tasks = await Promise.all(
@@ -258,8 +297,10 @@ test("work groups use entity identity, page tied timestamps after a deleted anch
   }
   expect(await service.hasUnread()).toBe(true);
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
-  expect(await service.hasUnread()).toBe(false);
-  expect((await service.groups({ limit: 20, filter: "all" })).items).toEqual([]);
+  expect(await service.hasUnread()).toBe(true);
+  expect((await service.groups({ limit: 20, filter: "all" })).items).toMatchObject([
+    { kind: "access_removed", entityId: null, entityType: null },
+  ]);
   expect(
     (await service.groupEvents({ groupKey: first.items[0]!.groupKey, limit: 20 })).items,
   ).toEqual([]);
@@ -480,12 +521,14 @@ test("feed pages read current work and message targets in one statement without 
     "Shared work",
   ]);
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
-  expect(await service.list()).toEqual([]);
+  expect(await service.list()).toMatchObject([{ kind: "access_removed", entityId: null }]);
   await alice.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.bob,
     level: "view",
   });
+  await f.db.delete(notifications).where(eq(notifications.kind, "access_removed"));
+  await f.db.delete(notifications).where(eq(notifications.kind, "access_granted"));
   await f.db
     .update(entities)
     .set({ deletedAt: new Date() })
@@ -601,6 +644,8 @@ async function setup() {
     actorEntityId: f.bob,
     level: "edit",
   });
+  // These cases exercise message and assignment history, not the fixture's initial sharing.
+  await f.db.delete(notifications);
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const channel = await chat.createConversation({
     kind: "channel",
@@ -633,7 +678,7 @@ test("assignment notifications exclude self and unchanged assignments; read stat
   expect(await feed("bob").list()).toHaveLength(1);
   expect((await activity("bob", task.entityId)).map((event) => event.action)).toEqual(["created"]);
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
-  expect(await feed("bob").list()).toEqual([]);
+  expect(await feed("bob").list()).toMatchObject([{ kind: "access_removed", entityId: null }]);
 });
 
 test("mentions notify accessible recipients once, reply notifications are deduplicated, and invalid references roll back sends", async () => {

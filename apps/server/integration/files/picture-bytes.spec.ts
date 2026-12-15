@@ -6,7 +6,7 @@ import { expect } from "@playwright/test";
 
 function bytesPath(value: string) {
   const url = new URL(value, appOrigin);
-  url.pathname = `${url.pathname.replace("/api/v1/", "/api/mobile/").replace(/\/content$/, "")}/bytes`;
+  url.pathname = `${url.pathname.replace(/\/content$/, "")}/bytes`;
   return `${url.pathname}${url.search}`;
 }
 
@@ -44,7 +44,7 @@ test("older managed pictures have an authorized byte path while generic uploads 
   const ticket = await createUpload(owner, "avatar", "avatar.png", "image/png", png);
   await putBytes(anonymous, ticket, png);
   const { fileId } = await result<{ fileId: string }>(await complete(owner, ticket));
-  const path = `/api/mobile/files/${fileId}/bytes`;
+  const path = `/api/v1/files/${fileId}/bytes`;
   const response = await owner.request.get(path, { maxRedirects: 0 });
   expect(response.status()).toBe(200);
   expect(response.headers()["location"]).toBeUndefined();
@@ -54,7 +54,5 @@ test("older managed pictures have an authorized byte path while generic uploads 
   const file = await createUpload(owner, "file", "image.png", "image/png", png);
   await putBytes(anonymous, file, png);
   const completed = await result<{ fileId: string }>(await complete(owner, file));
-  expect((await owner.request.get(`/api/mobile/files/${completed.fileId}/bytes`)).status()).toBe(
-    404,
-  );
+  expect((await owner.request.get(`/api/v1/files/${completed.fileId}/bytes`)).status()).toBe(404);
 });

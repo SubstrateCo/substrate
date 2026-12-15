@@ -18,7 +18,7 @@ export const ratePolicies = {
 } as const satisfies Record<string, RatePolicy>;
 
 export function productPath(path: string) {
-  return path.replace(/^\/api\/(?:v1|mobile)(?=\/|$)/, "");
+  return path.replace(/^\/api\/v1(?=\/|$)/, "");
 }
 
 // Paths also include dynamic turn IDs, so this predicate must accept arbitrary request paths.

@@ -1,4 +1,5 @@
 import { compatibilityPolicy } from "@substrate/contracts/compatibility";
+import { desktopOrigin } from "@substrate/contracts/desktop/links";
 import { realtimeCursor, realtimeHeartbeatMs, realtimeKeys } from "@substrate/contracts/realtime";
 import type {
   RealtimeAudience,
@@ -550,7 +551,10 @@ export function createRealtimeHub(
         if (connection.identity.userId === identity.userId) count++;
       if (count >= maxPerUser) throw new Error("Realtime capacity reached");
       const connection: Connection = {
-        id: crypto.randomUUID(),
+        id:
+          headers.get("origin") === desktopOrigin
+            ? `desktop:${crypto.randomUUID()}`
+            : crypto.randomUUID(),
         presence,
         identity,
         headers: new Headers(headers),

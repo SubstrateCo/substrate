@@ -219,6 +219,7 @@ export async function applyMessageEffects(
     })),
     {
       messageId: message.id,
+      threadId: message.threadId,
       conversationId: message.conversationId,
       conversationOrganizationId,
       eventKey: message.id,

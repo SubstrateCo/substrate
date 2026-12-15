@@ -18,8 +18,12 @@ export const LazyRecordSheetContent = lazy(() =>
 );
 
 /** The workspace search results panel. */
-export const LazyWorkspaceSearch = lazy(() =>
+export const loadWorkspaceSearch = () =>
   import("@/components/context/search/workspace-search").then((module) => ({
     default: module.WorkspaceSearch,
-  })),
-);
+  }));
+export const LazyWorkspaceSearch = lazy(loadWorkspaceSearch);
+
+/** Diagram engines load only for visible fenced diagrams, never for plain Markdown. */
+export const loadMermaidRenderer = () => import("@/components/messaging/markdown/render-mermaid");
+export const loadPlantUmlRenderer = () => import("@/components/messaging/markdown/render-plantuml");

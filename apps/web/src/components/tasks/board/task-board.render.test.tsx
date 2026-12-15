@@ -1,5 +1,6 @@
 import { taskStatusLabels, taskStatusValues } from "@substrate/contracts/tasks";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -31,6 +32,7 @@ const { TaskBoard } = await import("./task-board");
 const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 
 function BoardProviders({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
   const [router] = useState(() => {
     const root = createRootRoute();
     const tasksRoute = createRoute({ getParentRoute: () => root, path: "/tasks" });
@@ -40,11 +42,13 @@ function BoardProviders({ children }: { children: ReactNode }) {
     });
   });
   return (
-    <RouterContextProvider router={router}>
-      <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
-        <TooltipProvider>{children}</TooltipProvider>
-      </WorkspaceScopeContext>
-    </RouterContextProvider>
+    <QueryClientProvider client={client}>
+      <RouterContextProvider router={router}>
+        <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
+          <TooltipProvider>{children}</TooltipProvider>
+        </WorkspaceScopeContext>
+      </RouterContextProvider>
+    </QueryClientProvider>
   );
 }
 

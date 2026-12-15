@@ -5,10 +5,9 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { useRef, type ReactNode, type RefObject } from "react";
 
-import { RecordName } from "../requests/proposal-preview";
 import { RequestCard } from "../requests/request-card";
-import { TechnicalDetails } from "../work-ui";
 import { TurnTimeline, TurnTimelineLoading } from "./turn-timeline";
+import { useLocalTranscript } from "./use-local-transcript";
 import { isAccessFailure } from "@/api/access-failure";
 import { useStopTurn } from "@/components/agent-work/turns/use-stop-turn";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -16,33 +15,22 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
 import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
-import { Timestamp } from "@/components/time/timestamp";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
 import { outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { sessionKindLabels, turnLabel, turnTone } from "@/lib/agent-work/status";
+import { turnLabel, turnTone } from "@/lib/agent-work/status";
 import {
   transcriptBody,
   transcriptEntries,
   type TranscriptBodyState,
 } from "@/lib/agent-work/transcript/transcript";
-import { usageLabel } from "@/lib/agent-work/transcript/usage";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { messageLink } from "@/lib/navigation/record-links";
-import {
-  homedAgentsOptions,
-  localWorkEnabled,
-  turnEventsOptions,
-  turnRunsOptions,
-} from "@/queries/agent-work/bridge/local";
+import { turnEventsOptions } from "@/queries/agent-work/bridge/local";
 import {
   agentStatusOptions,
   conversationRequestsOptions,
@@ -52,19 +40,7 @@ import {
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import { Bot, ChevronRight, History, Laptop, Square, X } from "lucide-react";
-
-function useLocalTranscript(userId: string, organizationId: string, turn?: AgentWorkTurnView) {
-  const enabled = localWorkEnabled(userId) && !!turn;
-  const homed = useQuery({ ...homedAgentsOptions(userId, organizationId), enabled });
-  const runs = useQuery({ ...turnRunsOptions(userId, organizationId, turn?.id ?? ""), enabled });
-  if (!turn) return undefined;
-  if (!localWorkEnabled(userId)) return false;
-  if (homed.data?.some((agent) => agent.userAgentId === turn.userAgentId)) return true;
-  if (runs.data?.length) return true;
-  if (homed.isPending || runs.isPending) return undefined;
-  return false;
-}
+import { Bot, History, Laptop, Square, X } from "lucide-react";
 
 function TranscriptLabel({
   turn,
@@ -88,24 +64,13 @@ function TranscriptLabel({
   );
 }
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 gap-4">
-      <dt className="w-16 shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 flex-1 flex-wrap gap-x-2 wrap-anywhere">{children}</dd>
-    </div>
-  );
-}
-
 function TranscriptBody({
   body,
   onRetry,
-  details,
   timeline,
 }: {
   body: TranscriptBodyState;
   onRetry: () => void;
-  details: ReactNode;
   timeline: ReactNode;
 }) {
   switch (body.kind) {
@@ -119,14 +84,6 @@ function TranscriptBody({
           className="min-h-0 flex-1 overflow-y-auto"
         >
           <div aria-hidden="true">
-            <dl className="grid gap-1.5 border-b px-5 py-3 text-xs">
-              <Detail label="Started">
-                <SkeletonText width="8rem" />
-              </Detail>
-              <Detail label="Usage">
-                <SkeletonText width="6rem" />
-              </Detail>
-            </dl>
             <TurnTimelineLoading />
           </div>
         </div>
@@ -140,7 +97,6 @@ function TranscriptBody({
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {details}
       {body.kind === "timeline" ? (
         timeline
       ) : (
@@ -156,7 +112,7 @@ function TranscriptBody({
             description={
               body.kind === "elsewhere"
                 ? body.notice
-                : "Desktops keep a turn’s steps for 90 days after it ends. Its replies and run details stay."
+                : "Desktops keep a turn’s steps for 90 days after it ends. Its replies stay."
             }
           />
         </div>
@@ -190,7 +146,7 @@ function TurnTranscript({
       : undefined;
   const live = !!turn && liveTurnStatuses.includes(turn.status);
   const hidden = turn?.placeVisible === false;
-  const local = useLocalTranscript(userId, organizationId, hidden ? undefined : turn);
+  const local = useLocalTranscript(userId, organizationId, turn);
   const events = useQuery({
     ...turnEventsOptions(userId, organizationId, turn?.id),
     enabled: !hidden && !unavailable && local === true,
@@ -202,21 +158,6 @@ function TurnTranscript({
   const canOpenConversation = (conversationId: string) =>
     conversations.data?.some((conversation) => conversation.id === conversationId) ?? false;
   const openRequest = requests.find((entry) => entry.turnId === turn?.id && isOpenRequest(entry));
-  const message = (conversationId: string, id: string, label: string) => (
-    <RecordName
-      key={id}
-      kind="conversation"
-      record={
-        canOpenConversation(conversationId)
-          ? { access: "visible", label, link: messageLink(organizationId, conversationId, id) }
-          : { access: "hidden" }
-      }
-    />
-  );
-  const outputs = turn?.outputs.filter((entry) => entry.kind === "message");
-  const startedAt = turn?.startedAt ?? turn?.createdAt;
-  const wakeReason = turn?.wakeReasons.join(" · ");
-  const diagnostic = turn?.error?.trim();
   const Frame = standalone ? "section" : PageAside;
   return (
     <Frame
@@ -264,54 +205,6 @@ function TurnTranscript({
           void work.refetch();
           if (turn && local) void events.refetch();
         }}
-        details={
-          turn && (
-            <div className="border-b px-5 py-3">
-              <Collapsible className="group/run" defaultOpen={!!diagnostic}>
-                <CollapsibleTrigger asChild>
-                  <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="transition-transform duration-150 ease-out group-data-[state=open]/run:rotate-90 motion-reduce:transition-none"
-                    />
-                    Run details
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <dl className="grid gap-1.5 pt-2 text-xs">
-                    {startedAt && (
-                      <Detail label="Started">
-                        <Timestamp value={startedAt} format="datetime" />
-                      </Detail>
-                    )}
-                    <Detail label="Session">{sessionKindLabels[turn.sessionKind]}</Detail>
-                    {wakeReason && <Detail label="Why">{wakeReason}</Detail>}
-                    {turn.sourceMessages.length > 0 && (
-                      <Detail label="From">
-                        {turn.sourceMessages.map(({ conversationId, messageId }) =>
-                          message(conversationId, messageId, "The message"),
-                        )}
-                      </Detail>
-                    )}
-                    {!!outputs?.length && (
-                      <Detail label="Output">
-                        {outputs.map(({ conversationId, id }) =>
-                          message(conversationId, id, "The reply"),
-                        )}
-                      </Detail>
-                    )}
-                    <Detail label="Usage">{usageLabel(turn.usage)}</Detail>
-                    {diagnostic && (
-                      <Detail label="Error">
-                        <TechnicalDetails>{diagnostic}</TechnicalDetails>
-                      </Detail>
-                    )}
-                  </dl>
-                </CollapsibleContent>
-              </Collapsible>
-            </div>
-          )
-        }
         timeline={
           turn?.placeVisible &&
           events.data && (

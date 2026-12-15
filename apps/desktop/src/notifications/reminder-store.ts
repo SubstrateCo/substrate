@@ -18,7 +18,15 @@ const stored = z.object({
 type Stored = z.infer<typeof stored>;
 
 export function createReminderStore(path: string, now: () => number = Date.now) {
-  let state: Stored = read();
+  let loaded: Stored | undefined;
+
+  function state() {
+    if (!loaded) {
+      loaded = read();
+      prune(loaded);
+    }
+    return loaded;
+  }
 
   function read(): Stored {
     try {
@@ -28,41 +36,46 @@ export function createReminderStore(path: string, now: () => number = Date.now) 
     }
   }
 
-  function prune() {
+  function prune(value: Stored) {
     const at = now();
     const live = (entries: Record<string, number>) =>
       Object.fromEntries(Object.entries(entries).filter(([, until]) => until > at));
-    state = { ...state, dismissed: live(state.dismissed), snoozed: live(state.snoozed) };
+    value.dismissed = live(value.dismissed);
+    value.snoozed = live(value.snoozed);
   }
 
   function write() {
-    prune();
+    const value = state();
+    prune(value);
     mkdirSync(dirname(path), { recursive: true });
     const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify(state), { mode: 0o600 });
+    writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 });
     renameSync(temporary, path);
   }
 
-  prune();
   return {
-    settings: (): MeetingReminderSettings => state.meetingReminders,
+    settings: (): MeetingReminderSettings => state().meetingReminders,
     setSettings(value: MeetingReminderSettings) {
-      state = { ...state, meetingReminders: meetingReminderSettings.parse(value) };
+      state().meetingReminders = meetingReminderSettings.parse(value);
       write();
-      return state.meetingReminders;
+      return state().meetingReminders;
     },
-    isDismissed: (id: string) => Object.hasOwn(state.dismissed, id) && state.dismissed[id]! > now(),
+    isDismissed(id: string) {
+      const { dismissed } = state();
+      return Object.hasOwn(dismissed, id) && dismissed[id]! > now();
+    },
     snoozedUntil(id: string) {
-      const until = Object.hasOwn(state.snoozed, id) ? state.snoozed[id]! : 0;
+      const { snoozed } = state();
+      const until = Object.hasOwn(snoozed, id) ? snoozed[id]! : 0;
       return until > now() ? until : null;
     },
     dismiss(id: string, until: number) {
-      state.dismissed[key.parse(id)] = until;
-      delete state.snoozed[id];
+      state().dismissed[key.parse(id)] = until;
+      delete state().snoozed[id];
       write();
     },
     snooze(id: string, until: number) {
-      state.snoozed[key.parse(id)] = until;
+      state().snoozed[key.parse(id)] = until;
       write();
     },
   };

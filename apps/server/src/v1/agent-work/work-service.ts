@@ -5,6 +5,7 @@ import type {
   ownerCreateSubscriptionInput,
   ownerUpdateRoutineInput,
   ownerUpdateSubscriptionInput,
+  CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 import { executeOwnerInstruction } from "@substrate/database/mcp";
 import type { Database } from "@substrate/database/trusted";
@@ -22,7 +23,7 @@ import type { z } from "zod";
 
 type Repository = WorkspaceScope["repositories"]["agentWork"];
 type TurnCommand = "stopTurn" | "retryTurn" | "dismissTurn" | "startFresh";
-type ItemCommand = "sendNow" | "resendItem" | "discardItem" | "cancelWake";
+type ItemCommand = "sendNow" | "continueItem" | "resendItem" | "discardItem" | "cancelWake";
 
 export function createWorkService({
   publish,
@@ -39,6 +40,17 @@ export function createWorkService({
 }) {
   const repository = (scope: WorkspaceScope): Repository => scope.repositories.agentWork;
   return {
+    decideCollaboration(
+      this: void,
+      scope: WorkspaceScope,
+      rootId: string,
+      revision: number,
+      action: CollaborationDecision,
+    ) {
+      return serviceResult(async () =>
+        publish(await repository(scope).decideCollaboration(rootId, revision, action)),
+      );
+    },
     activity(
       this: void,
       scope: WorkspaceScope,

@@ -8,8 +8,8 @@ import type {
 import { useCallback, useEffect, useRef } from "react";
 
 import { CalendarColorDot } from "@/components/calendar/calendar-color";
+import { ThemedToaster } from "@/components/theme/themed-toaster";
 import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useNow } from "@/hooks/timing/use-now";
 import { meetingTiming } from "@/lib/screen-notifications/meeting-labels";
@@ -81,7 +81,7 @@ export function ScreenNotificationHost({ bridge }: { bridge: ScreenNotifications
       onPointerMove={() => setInteractive(true)}
       onPointerLeave={() => setInteractive(false)}
     >
-      <Toaster position="top-right" expand visibleToasts={3} offset={24} mobileOffset={24} />
+      <ThemedToaster position="top-right" expand visibleToasts={3} offset={24} mobileOffset={24} />
     </div>
   );
 }

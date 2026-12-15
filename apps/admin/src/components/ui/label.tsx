@@ -1,32 +1,16 @@
 import * as React from "react";
 
-import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { Label as LabelPrimitive } from "radix-ui";
 
-const labelVariants = cva(
-  "flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
-  {
-    variants: {
-      variant: {
-        default: "",
-        caption: "text-xs font-normal text-muted-foreground",
-        row: "h-8 cursor-pointer rounded-md px-2 font-normal transition-colors hover:bg-row-hover",
-      },
-    },
-    defaultVariants: { variant: "default" },
-  },
-);
-
-function Label({
-  className,
-  variant,
-  ...props
-}: React.ComponentProps<typeof LabelPrimitive.Root> & VariantProps<typeof labelVariants>) {
+function Label({ className, ...props }: React.ComponentProps<typeof LabelPrimitive.Root>) {
   return (
     <LabelPrimitive.Root
       data-slot="label"
-      className={cn(labelVariants({ variant }), className)}
+      className={cn(
+        "flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+        className,
+      )}
       {...props}
     />
   );

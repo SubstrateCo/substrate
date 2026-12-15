@@ -28,9 +28,14 @@ const reads = { preview: 0, history: 0 };
 let pending: Promise<Message[]> | undefined;
 let threadRows: Message[] | undefined;
 const threadReads: string[] = [];
+const previews: string[] = [];
 const requests = { ...(await import("@/api/messaging/requests")) };
 await mock.module("@/api/messaging/requests", () => ({
   ...requests,
+  listThreadPreview: async ({ data }: { data: { threadId: string } }) => {
+    previews.push(data.threadId);
+    return [stored[0]!, ...(threadRows ?? []).slice(-4)];
+  },
   listMessagePreview: async () => {
     reads.preview++;
     return stored.slice(-5);
@@ -59,6 +64,7 @@ afterEach(() => {
   pending = undefined;
   threadRows = undefined;
   threadReads.length = 0;
+  previews.length = 0;
   getMessageTargets.mockClear();
 });
 
@@ -139,7 +145,15 @@ test("a fixed-thread preview reads only that root and its replies, not the chann
       "reply-4",
       "reply-5",
     ]);
-    expect(threadReads).toEqual([root.id]);
+    expect({
+      history: reads.history,
+      targets: getMessageTargets.mock.calls.length,
+      previews,
+    }).toEqual({
+      history: 0,
+      targets: 0,
+      previews: [root.id],
+    });
     expect(reads.preview).toBe(0);
   } finally {
     client.clear();
@@ -165,7 +179,9 @@ test("a fixed-thread preview reuses fresh open replies but checks the root and r
     threadRows = [...threadRows, { ...stored[51]!, threadId: root.id }];
     await client.invalidateQueries({ queryKey: options.queryKey, exact: true });
     expect(await client.query(options)).toEqual([root, ...threadRows.slice(-4)]);
-    expect(threadReads).toEqual([root.id, root.id]);
+    expect(threadReads).toEqual([root.id]);
+    expect(getMessageTargets).toHaveBeenCalledTimes(1);
+    expect(previews).toEqual([root.id]);
   } finally {
     stop();
     client.clear();

@@ -7,6 +7,24 @@ import { describe, expect, mock, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import sharp from "sharp";
 
+test("a share cannot upload into a different account or workspace after a session switch", async () => {
+  const { service } = fixture();
+  for (const scope of [
+    { userId: "bob", organizationId: "org" },
+    { userId: "alice", organizationId: "other" },
+  ]) {
+    expect(
+      await service.createUpload(scope, {
+        purpose: "file",
+        filename: "note.txt",
+        contentType: "text/plain",
+        size: 5,
+        expectedScope: { userId: "alice", organizationId: "org" },
+      }),
+    ).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  }
+});
+
 function fixture() {
   const id = crypto.randomUUID();
   const upload = {

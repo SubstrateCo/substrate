@@ -51,7 +51,6 @@ function fixture(
         {
           spawn: () => (agent = startFakeAgent(script)),
           cache: new Map<string, AcpProtocolVersion>(),
-          commandsWaitMs: 0,
         },
       );
     },
@@ -65,6 +64,34 @@ function fixture(
 }
 
 for (const version of [1, 2] as const) {
+  test(`v${version} omits initial configuration when the advertised default matches`, async () => {
+    const f = fixture(version, true);
+    const adapter = await f.connect("small");
+    try {
+      expect(f.calls("session/new")).toEqual([{ cwd: "C:/agent", mcpServers: [] }]);
+      expect(f.calls("session/set_config_option")).toHaveLength(0);
+      const result = await adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+      expect(result.usage).toMatchObject({ model: "small" });
+    } finally {
+      await adapter.disconnect();
+    }
+  });
+
+  for (const resumeId of [undefined, "saved-session"]) {
+    test(`v${version} keeps the confirmed model without a write on ${resumeId ? "resume" : "new"}`, async () => {
+      const f = fixture(version, !!resumeId);
+      const adapter = await f.connect("small", resumeId);
+      try {
+        const result = await adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+        expect(result.usage).toMatchObject({ model: "small" });
+        expect(f.calls("session/set_config_option")).toHaveLength(0);
+        expect(f.calls("session/options")).toHaveLength(0);
+      } finally {
+        await adapter.disconnect();
+      }
+    });
+  }
+
   test(`v${version} selects a model at creation when session options are advertised`, async () => {
     const f = fixture(version, true);
     const adapter = await f.connect();
@@ -141,6 +168,11 @@ for (const version of [1, 2] as const) {
     const f = fixture(version, true);
     const adapter = await f.connect("");
     try {
+      const result = await adapter.turn(
+        { inputIds: ["input"], text: "go" },
+        { mode: "interactive" },
+      );
+      expect(result.usage).toMatchObject({ model: "small" });
       expect(f.calls("session/options")).toEqual([]);
       expect(f.calls("session/new")).toEqual([{ cwd: "C:/agent", mcpServers: [] }]);
       expect(f.calls("session/set_config_option")).toEqual([]);

@@ -1,9 +1,5 @@
 import { AgentWorkStore } from "@substrate/client-storage/agent-work";
-import {
-  agentToolProvider,
-  harnessConfiguration,
-  turnContextSchema,
-} from "@substrate/contracts/agent-tools";
+import { agentToolProvider, harnessConfiguration } from "@substrate/contracts/agent-tools";
 import {
   liveTurnStatuses,
   sessionKeys,
@@ -322,6 +318,10 @@ function fakeControlPlane(clock: () => number) {
       input: HostReconcileInput["turns"][number],
     ): Promise<HostSteerResult>;
   } = {
+    async quota(_organization, input) {
+      reachable();
+      calls.push({ method: "quota", body: input });
+    },
     async submitReflect(_organization, input) {
       reachable();
       calls.push({ method: "submitReflect", body: input });
@@ -755,12 +755,13 @@ export async function runtimeFixture(
     runtime.onHarnessEvent(event);
   }
 
+  const tools = agentToolProvider({ local: (request) => runtime.handleLocalTool(request) });
   async function startHost() {
     host = await createHarnessHost({
       accountDirectory,
       connect,
       clock: { now: () => now, later },
-      tools: agentToolProvider({ local: (request) => runtime.handleLocalTool(request) }),
+      tools,
     });
     unsubscribe = host.subscribe(deliver);
     await host.configure(
@@ -896,22 +897,25 @@ export async function runtimeFixture(
     userAgentId?: string;
     conversationId?: string;
     threadId?: string;
+    dmReplyTo?: { conversationId: string; messageId: string };
     body?: string;
     visible?: boolean;
   }
 
   function ownerItem(input: OwnerMessageInput = {}) {
     const messageId = crypto.randomUUID();
-    const conversationId = input.conversationId ?? crypto.randomUUID();
+    const conversationId =
+      input.dmReplyTo?.conversationId ?? input.conversationId ?? crypto.randomUUID();
+    const threadId = input.dmReplyTo?.messageId ?? input.threadId ?? null;
     const owner = input.threadId
       ? control.session("thread", input.threadId, input.userAgentId)
-      : control.session("dm", conversationId, input.userAgentId);
-    if (input.threadId && owner.origin) owner.origin.conversationId = conversationId;
+      : control.session("dm", threadId ?? messageId, input.userAgentId);
+    owner.origin = { conversationId, threadId: threadId ?? messageId };
     if (input.visible !== false)
       messages.set(messageId, {
         id: messageId,
         conversationId,
-        threadId: input.threadId ?? null,
+        threadId,
         conversationName: "Owner",
         conversationKind: input.threadId ? "channel" : "dm",
         author: { actorId: "owner-actor", name: "Owner", kind: "owner" },
@@ -922,7 +926,7 @@ export async function runtimeFixture(
       source: "owner_message",
       messageId,
       conversationId,
-      threadId: input.threadId ?? null,
+      threadId,
     });
     return { item: entry, session: owner, messageId, conversationId };
   }
@@ -936,15 +940,15 @@ export async function runtimeFixture(
   }
 
   async function reply(turnId: string, to?: { conversationId: string; threadId: string | null }) {
-    const { session, items } = control.turns.get(turnId)!;
+    const { session } = control.turns.get(turnId)!;
     const place = to ?? session.destination ?? session.origin!;
-    const owner = items.findLast((item) => item.source === "owner_message")?.sourceRef;
+    const { attempt } = tools.bind(turnCommand(turnId).context, turnId);
     await runtime.observeToolCall(
       {
         tool: "reply",
         organizationId,
         agentId: session.userAgentId,
-        turn: turnContextSchema.parse(turnCommand(turnId).context),
+        turn: { turnId, attempt },
         input: { requestId: crypto.randomUUID(), body: "Done", ...(to && { to }) },
       },
       {
@@ -952,10 +956,7 @@ export async function runtimeFixture(
         data: {
           messageId: crypto.randomUUID(),
           conversationId: place.conversationId,
-          threadId:
-            !to && session.kind === "dm" && owner?.source === "owner_message"
-              ? (owner.threadId ?? owner.messageId)
-              : place.threadId,
+          threadId: place.threadId,
           questionId: null,
           createdAt: iso(now),
         },
@@ -1053,7 +1054,7 @@ export async function runtimeFixture(
     turns: () =>
       commands.flatMap((command) =>
         command.type === "turn"
-          ? [{ ...command, context: turnContextSchema.parse(command.context) }]
+          ? [{ ...command, context: tools.bind(command.context, command.turnId) }]
           : [],
       ),
     turnCommand,

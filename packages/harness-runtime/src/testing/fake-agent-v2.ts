@@ -15,6 +15,7 @@ import {
   type CreateElicitationResponse,
   type RequestPermissionResponse,
   type SessionConfigOption,
+  type SessionStatusResponse,
   type ToolCallUpdate,
   type AgentContext,
   type BackgroundWork,
@@ -26,6 +27,8 @@ import {
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 
 export interface FakeV2Options {
+  replay?: SessionUpdate[];
+  sessionStatus?: SessionStatusResponse;
   capabilities?: AgentCapabilities;
   authMethods?: AuthMethod[];
   configOptions?: SessionConfigOption[];
@@ -36,6 +39,7 @@ export interface FakeV2Options {
 }
 
 export type FakeV2Step =
+  | { v2Update: SessionUpdate; sessionId?: string }
   | { toolUpdate: ToolCallUpdate }
   | { message: { id: string; text: string | null } }
   | { state: StateUpdate }
@@ -108,6 +112,7 @@ export function fakeAgentAppV2(
   let authed = !script.requireAuth;
   let sessions = 0;
   let messages = 0;
+  const receipts = new Map<string, string>();
   let configOptions = structuredClone(options.configOptions ?? []);
   let running: Run | undefined;
   const held: HeldPrompt[] = [];
@@ -155,7 +160,14 @@ export function fakeAgentAppV2(
   ) {
     const sessionId = run.sessionId;
     const bounded = { cancellationSignal: run.requests.signal, stopWaitingOnCancel: true };
-    if ("text" in entry)
+    if ("v2Update" in entry) await send(client, entry.sessionId ?? sessionId, entry.v2Update);
+    else if ("child" in entry)
+      await send(client, entry.child.parent ?? sessionId, {
+        sessionUpdate: "subagent_update",
+        sessionId: entry.child.sessionId,
+        state: entry.child.running ? { state: "running" } : { state: "idle", background: [] },
+      });
+    else if ("text" in entry)
       await send(client, sessionId, {
         sessionUpdate: "agent_message_chunk",
         messageId: entry.messageId ?? "agent-1",
@@ -187,6 +199,7 @@ export function fakeAgentAppV2(
       await send(client, sessionId, { sessionUpdate: "tool_call_update", ...entry.toolUpdate });
     else if ("usage" in entry)
       await send(client, sessionId, { sessionUpdate: "usage_update", ...entry.usage });
+    else if ("quota" in entry) await client.notify("quota/status_update", entry.quota);
     else if ("compaction" in entry)
       await send(client, sessionId, {
         sessionUpdate: "compaction_update",
@@ -208,7 +221,7 @@ export function fakeAgentAppV2(
           await client.request(
             "session/request_permission",
             {
-              sessionId,
+              sessionId: entry.permission.sessionId ?? sessionId,
               title: "Run tool",
               subject: {
                 type: "tool_call",
@@ -358,6 +371,10 @@ export function fakeAgentAppV2(
         accounts: script.authAccounts,
       };
     })
+    .onRequest("quota/status", ({ params }) => {
+      log("quota/status", params);
+      return script.quota ?? { pools: [] };
+    })
     .onRequest("session/new", ({ params }) => {
       log("session/new", params);
       requireAuth();
@@ -376,11 +393,16 @@ export function fakeAgentAppV2(
         availableCommands: availableCommands(),
       };
     })
+    .onRequest("session/status", ({ params }) => {
+      log("session/status", params);
+      return options.sessionStatus ?? { status: script.sessionStatus ?? "saved" };
+    })
     .onRequest("session/resume", async ({ params, client }) => {
       log("session/resume", params);
       requireAuth();
       declare(params.sessionId, params.mcpServers);
       if (params.replayFrom) {
+        for (const update of options.replay ?? []) await send(client, params.sessionId, update);
         await send(client, params.sessionId, {
           sessionUpdate: "agent_message",
           messageId: "replayed",
@@ -398,6 +420,10 @@ export function fakeAgentAppV2(
     .onRequest("session/options", ({ params }) => {
       log("session/options", params);
       return { configOptions, availableCommands: availableCommands() };
+    })
+    .onRequest("session/set_title", ({ params }) => {
+      log("session/set_title", params);
+      return { title: params.title };
     })
     .onRequest("session/close", async ({ params }) => {
       log("session/close", params);
@@ -422,8 +448,13 @@ export function fakeAgentAppV2(
     })
     .onRequest("session/prompt", async ({ params, client, signal }) => {
       log("session/prompt", params);
+      if (script.promptQuotaFailure)
+        throw new RequestError(-32003, "Usage limit reached", script.promptQuotaFailure);
       const text = promptText(params.prompt);
       const sessionId = params.sessionId;
+      const key = params.idempotencyKey && JSON.stringify([sessionId, params.idempotencyKey]);
+      const retained = key && receipts.get(key);
+      if (retained) return { messageId: retained };
       const active = running;
       if (active && options.holdPrompts)
         return new Promise<PromptResponse>((resolve, reject) => {
@@ -438,16 +469,26 @@ export function fakeAgentAppV2(
             });
         });
       const messageId = await insert(client, sessionId, text);
+      if (key) receipts.set(key, messageId);
       if (active) {
         record.steers.push(text);
         active.steer();
       } else void start(client, sessionId, stepsFor(text));
       return { messageId };
     })
+    .onRequest("tool_call/cancel", ({ params }) => {
+      log("tool_call/cancel", params);
+      return {};
+    })
+    .onRequest("terminal/cancel", ({ params }) => {
+      log("terminal/cancel", params);
+      return {};
+    })
     .onNotification("session/cancel", ({ params }) => {
       log("session/cancel", params);
+      if (params.sessionId !== running?.sessionId) return;
       dropHeld();
       // A cancel stops foreground work only: with the foreground idle, nothing changes.
-      if (!running?.foregroundIdle) running?.cancel();
+      if (!running.foregroundIdle) running.cancel();
     });
 }

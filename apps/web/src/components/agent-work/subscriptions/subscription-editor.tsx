@@ -126,7 +126,7 @@ export function SubscriptionEditor({
     >
       {!editing && (
         <FieldSet className="min-w-0">
-          <FieldLegend variant="label">Listen to</FieldLegend>
+          <FieldLegend>Listen to</FieldLegend>
           <SegmentedControl
             aria-label="Listen to"
             value={draft.scope}
@@ -204,7 +204,7 @@ export function SubscriptionEditor({
       )}
       {hasEventChoice(draft.scope) && (
         <FieldSet className="min-w-0" data-invalid={!!errors.events}>
-          <FieldLegend variant="label">Changes to hear about</FieldLegend>
+          <FieldLegend>Changes to hear about</FieldLegend>
           <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
             {eventGroups.map((group) => (
               <Field key={group} orientation="horizontal">
@@ -271,20 +271,6 @@ export function SubscriptionEditor({
         />
         {fieldError("instructions")}
       </Field>
-      {draft.standing && (
-        <Field orientation="horizontal">
-          <FieldContent>
-            <FieldLabel htmlFor={fieldId("allowReport")}>
-              Allow one report to the selected destination per batch
-            </FieldLabel>
-          </FieldContent>
-          <Switch
-            id={fieldId("allowReport")}
-            checked={draft.allowReport ?? false}
-            onCheckedChange={(value) => form.setFieldValue("allowReport", value)}
-          />
-        </Field>
-      )}
       {draft.standing === undefined ? (
         <SourceWarning source="follow" />
       ) : (
@@ -295,8 +281,8 @@ export function SubscriptionEditor({
           <FieldContent>
             <FieldLabel htmlFor={fieldId("standing")}>Standing instruction</FieldLabel>
             <FieldDescription>
-              Run on each matching event at Assigned work or Proactive. Set the trigger above. The
-              instructions describe what to do.
+              Keep matching events queued while background activity is paused. The instructions
+              describe what to do when work resumes.
             </FieldDescription>
           </FieldContent>
           <Switch
@@ -306,25 +292,6 @@ export function SubscriptionEditor({
           />
         </Field>
       )}
-      <Field orientation="horizontal" className="items-center">
-        <FieldContent>
-          <FieldLabel htmlFor={fieldId("include-agents")}>
-            {draft.scope === "conversation"
-              ? "Also hear messages from other agents"
-              : "Also hear changes made by other agents"}
-          </FieldLabel>
-          <FieldDescription>
-            Only standing instructions can run on another agent’s updates. {agentName} never hears
-            its own changes.
-          </FieldDescription>
-        </FieldContent>
-        <Switch
-          id={fieldId("include-agents")}
-          checked={draft.includeAgents}
-          disabled={!draft.standing}
-          onCheckedChange={(includeAgents) => form.setFieldValue("includeAgents", includeAgents)}
-        />
-      </Field>
     </FormDialog>
   );
 }

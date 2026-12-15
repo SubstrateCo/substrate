@@ -12,11 +12,7 @@ export type TurnRow = typeof agentTurns.$inferSelect;
 export const liveStatuses = [...liveTurnStatuses];
 
 /** Turns that match `conditions` and belong to the caller's agents homed on the calling device. */
-export function homedTurn(
-  db: DatabaseExecutor,
-  identity: ResolvedDeviceIdentity,
-  ...conditions: SQL[]
-) {
+function homedTurn(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, ...conditions: SQL[]) {
   return and(
     ...conditions,
     eq(agentTurns.organizationId, identity.organizationId),

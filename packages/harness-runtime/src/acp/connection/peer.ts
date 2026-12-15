@@ -69,6 +69,12 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
       if (!capabilities.authStatus) unsupported("The agent does not report auth status.");
       return yield* cancellableCall(signal, (request) => connection.authStatus(request));
     }),
+    sessionStatus: Effect.fnUntraced(function* (sessionId: string, signal: AbortSignal) {
+      if (!capabilities.sessionStatus) unsupported("The agent does not report session status.");
+      return yield* cancellableCall(signal, (request) =>
+        connection.sessionStatus(sessionId, request),
+      );
+    }),
     logout: Effect.fnUntraced(function* (signal: AbortSignal) {
       if (!capabilities.logout) unsupported("The agent does not support logout.");
       return yield* cancellableCall(signal, (request) => connection.logout(request));

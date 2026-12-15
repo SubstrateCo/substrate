@@ -40,6 +40,57 @@ function fixture(organizationId = "workspace") {
   };
 }
 
+test("hiding releases 100 watches and late presence events cause no writes; resume watches current actors", () => {
+  const f = fixture();
+  const remove = f.subscription.register(Array.from({ length: 100 }, (_, i) => `actor-${i}`));
+  f.subscription.receive({ type: "ready", version: 1 });
+  expect(f.requests[0]).toHaveLength(100);
+  f.subscription.setHidden(true);
+  let writes = 0;
+  const unsubscribe = f.queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === "updated") writes++;
+  });
+  for (let i = 0; i < 100; i++) {
+    f.subscription.receive({
+      type: "presence",
+      version: 1,
+      organizationId: "workspace",
+      entries: [[`actor-${i}`, "active"]],
+    });
+  }
+  unsubscribe();
+  expect(writes).toBe(0);
+  remove();
+  f.subscription.register(["new"]);
+  f.flush();
+  expect(f.requests.slice(1)).toEqual([[]]);
+  f.subscription.setHidden(false);
+  expect(f.requests.slice(2)).toEqual([["new"]]);
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["new", "away"]],
+  });
+  expect(f.read()).toEqual({ new: "away" });
+  f.queryClient.clear();
+});
+
+test("a hidden startup and reconnect wait until show to subscribe", () => {
+  const f = fixture();
+  f.subscription.setHidden(true);
+  f.subscription.register(["alice"]);
+  f.subscription.receive({ type: "ready", version: 1 });
+  f.subscription.receive({ type: "status", status: "disconnected" });
+  f.subscription.receive({ type: "ready", version: 1 });
+  f.subscription.refresh();
+  f.flush();
+  expect(f.requests).toEqual([]);
+  f.subscription.setHidden(false);
+  expect(f.requests).toEqual([["alice"]]);
+  f.queryClient.clear();
+});
+
 test("mounted surfaces batch one sorted replacement union and keep shared actors until the last surface leaves", () => {
   const f = fixture();
   const removeList = f.subscription.register(["bob", "alice", "bob"]);
@@ -145,6 +196,28 @@ test("presence consumers see only their actors and stay unchanged when other act
     unsubscribe();
     f.queryClient.clear();
   }
+});
+
+test("100 identical visible updates write only the initial presence state", () => {
+  const f = fixture();
+  f.subscription.register(["alice"]);
+  f.subscription.receive({ type: "ready", version: 1 });
+  let writes = 0;
+  const unsubscribe = f.queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === "updated") writes++;
+  });
+  for (let i = 0; i < 100; i++) {
+    f.subscription.receive({
+      type: "presence",
+      version: 1,
+      organizationId: "workspace",
+      entries: [["alice", "active"]],
+    });
+  }
+  expect(f.read()).toEqual({ alice: "active" });
+  expect(writes).toBe(1);
+  unsubscribe();
+  f.queryClient.clear();
 });
 
 test("the watch limit leaves excess actors unknown and reserves a slot for the displayed own actor", () => {
@@ -342,35 +415,6 @@ test("a replacement clears removed and omitted actors, and ignores events from a
     entries: [["alice", "active"]],
   });
   expect(f.read()).toEqual({});
-  f.queryClient.clear();
-});
-
-test("an entry without its actor in calls ends that actor's call, and a disconnect forgets every call", () => {
-  const f = fixture();
-  f.subscription.register(["alice", "bob"]);
-  f.flush();
-  f.subscription.receive({ type: "ready", version: 1 });
-  const calls = () => f.queryClient.getQueryData(queryKeys.presenceCalls("workspace"));
-  f.subscription.receive({
-    type: "presence",
-    version: 1,
-    organizationId: "workspace",
-    entries: [
-      ["alice", "active"],
-      ["bob", "away"],
-    ],
-    calls: ["alice", "bob"],
-  });
-  expect(calls()).toEqual({ alice: true, bob: true });
-  f.subscription.receive({
-    type: "presence",
-    version: 1,
-    organizationId: "workspace",
-    entries: [["alice", "active"]],
-  });
-  expect(calls()).toEqual({ bob: true });
-  f.subscription.receive({ type: "status", status: "disconnected" });
-  expect(calls()).toEqual({});
   f.queryClient.clear();
 });
 

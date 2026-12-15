@@ -72,6 +72,7 @@ test("thread moves need post access to both channels and stay in the workspace",
           await write(owner, "messages/move", {
             messageId: reply.id,
             conversationId: destination.id,
+            threadId: root.id,
           })
         ).status(),
       ).toBe(400),
@@ -105,4 +106,41 @@ test("thread moves need post access to both channels and stay in the workspace",
         ).status(),
       ).toBe(404),
   );
+});
+
+test("moving a DM reply into a channel thread preserves identity and enforces the destination", async ({
+  actors: { owner, member, outsider },
+}) => {
+  const dm = await create(owner, "conversations", { kind: "dm", emails: [member.email] });
+  const channel = await create(owner, "conversations", {
+    kind: "channel",
+    name: `move-${crypto.randomUUID()}`,
+  });
+  const root = await create(owner, "messages", { conversationId: dm.id, body: "Private question" });
+  const reply = await create(member, "messages", {
+    conversationId: dm.id,
+    threadId: root.id,
+    body: "Selected answer",
+  });
+  const target = await create(owner, "messages", {
+    conversationId: channel.id,
+    body: "Destination thread",
+  });
+  const input = { messageId: reply.id, conversationId: channel.id, threadId: target.id };
+  expect((await write(outsider, "messages/move", input)).status()).toBe(404);
+  const moved = await write(owner, "messages/move", input);
+  expect(moved.ok()).toBe(true);
+  expect((await moved.json()).data).toEqual({
+    conversationId: channel.id,
+    threadId: target.id,
+    messageIds: [reply.id],
+  });
+  expect((await (await location(owner, root.id)).json()).data).toEqual({
+    conversationId: dm.id,
+    threadId: null,
+  });
+  expect((await (await location(member, reply.id)).json()).data).toEqual({
+    conversationId: channel.id,
+    threadId: target.id,
+  });
 });

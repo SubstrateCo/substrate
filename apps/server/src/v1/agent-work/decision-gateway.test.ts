@@ -17,8 +17,9 @@ import { rejection } from "../../../../../packages/database/src/testing/rejectio
 import { effectClock } from "../../shared/test-support";
 import { decideAddressee } from "./decision-gateway";
 import { createThreadDecisions, resolveThreadReply } from "./thread-decisions";
+import { APICallError } from "ai";
 import { Experimental_DecisionMockModelV4 } from "ai/test";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -69,6 +70,44 @@ test("one decision across all candidates keeps conversation data out of system i
   });
 });
 
+test("a continuation keeps the recipient and the existing goal", async () => {
+  const model = mockDecision("continue_agent_1");
+  expect(await Effect.runPromise(decideAddressee(model, packet))).toMatchObject({
+    decision: "selected",
+    target: 1,
+    continuation: true,
+  });
+});
+
+test("joint continuations require an explicitly named group", async () => {
+  const model = mockDecision("continue_multiple");
+  expect((await Effect.runPromise(decideAddressee(model, packet))).target).toBeNull();
+  const joint = { ...packet, named: [0, 1], reply: "Editor and Planner, both keep going." };
+  expect(await Effect.runPromise(decideAddressee(model, joint))).toMatchObject({
+    target: [0, 1],
+    continuation: true,
+  });
+});
+
+test("a joint instruction can exclude a named source and continue a known pair", async () => {
+  const named = {
+    ...packet,
+    agents: [...packet.agents, "Researcher"],
+    named: [0, 1, 2],
+    reply: "Editor and Planner, use Researcher's findings.",
+  };
+  expect(
+    (await Effect.runPromise(decideAddressee(mockDecision("group_0_1"), named))).target,
+  ).toEqual([0, 1]);
+  expect(
+    (await Effect.runPromise(decideAddressee(mockDecision("group_0_3"), named))).target,
+  ).toBeNull();
+  const pair = { ...packet, focused: [0, 1], reply: "Can both of you continue?" };
+  expect(
+    (await Effect.runPromise(decideAddressee(mockDecision("continue_group_0_1"), pair))).target,
+  ).toEqual([0, 1]);
+});
+
 for (const [scenario, output] of [
   ["unclear reply", "uncertain"],
   ["unknown index", "agent_2"],
@@ -91,8 +130,32 @@ test("a provider timeout does not turn an uncertain decision into an activation"
     target: null,
     decision: "unavailable",
     usage: null,
+    failure: { category: "provider_error" },
   });
   expect(model.calls).toHaveLength(1);
+});
+
+test("routing failures retain only safe provider diagnostics", async () => {
+  const secret = "private thread and bearer token";
+  const model = mockDecision("agent_0", async () => {
+    throw new APICallError({
+      message: secret,
+      url: `https://provider.example/${secret}`,
+      requestBodyValues: { prompt: secret },
+      statusCode: 429,
+      responseBody: secret,
+      responseHeaders: { authorization: secret },
+      isRetryable: true,
+    });
+  });
+  const result = await Effect.runPromise(decideAddressee(model, packet));
+  expect(result).toEqual({
+    target: null,
+    decision: "unavailable",
+    usage: null,
+    failure: { category: "api_error", statusCode: 429, retryable: true },
+  });
+  expect(JSON.stringify(result)).not.toContain(secret);
 });
 
 describe("owner reply through the server queue and AI SDK", () => {
@@ -147,11 +210,10 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect((await deliveries(sent.id)).map((item) => item.userAgentId)).toEqual([editor.agentId]);
   });
 
-  test("uncertainty prompts for a mention, a clear none stays quiet and supersedes the prompt", async () => {
+  test("uncertainty stays quiet without asking for a recipient", async () => {
     const { x, channel, send, addEditor, deliveries } = await thread();
     await addEditor();
     const owner = await ownerAgentWork(f.db, x.owner);
-    const prompts = async () => (await owner.conversationWork(channel.id)).needsMentionMessageIds;
     const unclear = await send("Can you do that?");
     const events: AnalyticsEffect[] = [];
     await Effect.runPromise(work(mockDecision("uncertain"), events));
@@ -163,7 +225,7 @@ describe("owner reply through the server queue and AI SDK", () => {
         properties: {
           decision: "uncertain",
           source_message_id: unclear.id,
-          disposition: "needs_mention",
+          disposition: "quiet",
           input_tokens: 10,
           output_tokens: 0,
           usage_complete: true,
@@ -171,19 +233,18 @@ describe("owner reply through the server queue and AI SDK", () => {
       },
     ]);
     expect(JSON.stringify(events)).not.toContain("Can you do that?");
-    expect(await prompts()).toEqual([unclear.id]);
+    expect(await owner.conversationWork(channel.id)).not.toHaveProperty("needsMentionMessageIds");
     expect(await deliveries(unclear.id)).toEqual([]);
     const none = await send("Note to self");
     await Effect.runPromise(work(mockDecision("none")));
-    expect(await prompts()).toEqual([]);
     expect(await deliveries(none.id)).toEqual([]);
   });
 
-  test("paused at On request: solo and explicit replies bypass Jev, a shared reply delivers once", async () => {
+  test("with proactive assistance off, solo and explicit replies work but Jev cannot start either agent", async () => {
     const { x, editor, send, deliveries, addEditor, channel, root } = await thread();
     await f.db
       .update(userAgents)
-      .set({ activity: "request" })
+      .set({ proactiveEnabled: false })
       .where(inArray(userAgents.id, [x.agent.agentId, editor.agentId]));
     await f.db
       .update(desktopDevices)
@@ -207,29 +268,107 @@ describe("owner reply through the server queue and AI SDK", () => {
     expect(events).toEqual([]);
     const reply = await send("Can you finish?");
     expect(await deliveries(reply.id)).toEqual([]);
+    await resolve();
+    expect(model.calls).toHaveLength(0);
+    expect(await deliveries(reply.id)).toEqual([]);
+    await f.db
+      .update(userAgents)
+      .set({ proactiveEnabled: true })
+      .where(inArray(userAgents.id, [x.agent.agentId, editor.agentId]));
+    const retry = await send("Can you finish now?");
     await Promise.all([resolve(), resolve()]);
     await resolve();
     expect(model.calls).toHaveLength(1);
     expect(events.filter((e) => e.event === "agent_gateway_decision")).toMatchObject([
-      { properties: { source_message_id: reply.id, disposition: "admitted" } },
+      { properties: { source_message_id: retry.id, disposition: "admitted" } },
     ]);
     expect(events.some((e) => e.event === "agent_work_admitted")).toBe(true);
     const winner = [x.agent, editor].sort((a, b) => a.actorId.localeCompare(b.actorId))[1]!;
-    expect(await deliveries(reply.id)).toMatchObject([
+    expect(await deliveries(retry.id)).toMatchObject([
       { userAgentId: winner.agentId, source: "owner_message" },
     ]);
-    await x.bob.sendMessage(channel.id, "I'll help", root.id);
+    const teammate = await x.bob.sendMessage(channel.id, "I'll help", root.id);
     const shared = await send("Can you finish?");
     await resolve();
-    expect(model.calls).toHaveLength(1);
-    expect((await deliveries(shared.id)).map((item) => item.source)).toEqual([
-      "subscription_event",
-      "subscription_event",
+    await resolve();
+    expect(
+      events.flatMap((event) =>
+        event.event === "agent_gateway_decision" ? [event.properties.source_message_id] : [],
+      ),
+    ).toEqual([retry.id, teammate.id, shared.id]);
+    expect(await deliveries(shared.id)).toMatchObject([
+      { userAgentId: winner.agentId, source: "owner_message" },
     ]);
   });
 
+  test("a request for two named agents reaches each once and reports the selected sources", async () => {
+    const { x, editor, send, deliveries, addEditor } = await thread();
+    await addEditor();
+    const message = await send("Planner and Editor, please review the outline together");
+    const events: AnalyticsEffect[] = [];
+    await Effect.runPromise(work(mockDecision("multiple"), events));
+    expect((await deliveries(message.id)).map((item) => item.userAgentId).sort()).toEqual(
+      [x.agent.agentId, editor.agentId].sort(),
+    );
+    expect(events.find((event) => event.event === "agent_gateway_decision")).toMatchObject({
+      properties: {
+        decision: "multiple",
+        source_message_ids: [message.id],
+        selected_actor_ids: [x.agent.actorId, editor.actorId].sort(),
+      },
+    });
+  });
+
+  test("a gateway outage cannot broadcast an ambiguous request to multiple follows", async () => {
+    const { x, editor, send, deliveries, addEditor } = await thread();
+    await addEditor();
+    await send(`@[agent:${x.agent.actorId}] @[agent:${editor.actorId}] watch this`);
+    const message = await send("Can you review this?");
+    const model = mockDecision("agent_0", async () => {
+      throw new Error("offline");
+    });
+    await Effect.runPromise(work(model));
+    expect(await deliveries(message.id)).toEqual([]);
+  });
+
+  test("a gateway outage cannot turn a plain name into a subscription wake", async () => {
+    const { x, channel, root, send, deliveries } = await thread();
+    await send(`@[agent:${x.agent.actorId}] Keep watching`);
+    const reply = await x.bob.sendMessage(channel.id, "Planner, can you check?", root.id);
+    const model = mockDecision("agent_0", async () => {
+      throw new APICallError({
+        message: "private provider error",
+        url: "https://provider.example",
+        requestBodyValues: { prompt: reply.body },
+        statusCode: 503,
+        isRetryable: true,
+      });
+    });
+    const log = spyOn(console, "info").mockImplementation(() => {});
+    try {
+      await Effect.runPromise(work(model));
+      expect(log.mock.calls).toEqual([
+        [
+          "Thread routing decision",
+          {
+            messageId: reply.id,
+            decision: "unavailable",
+            disposition: "quiet",
+            candidates: 1,
+            elapsedMs: expect.any(Number),
+            failure: { category: "api_error", statusCode: 503, retryable: true },
+          },
+        ],
+      ]);
+    } finally {
+      log.mockRestore();
+    }
+    expect(model.calls).toHaveLength(1);
+    expect(await deliveries(reply.id)).toEqual([]);
+  });
+
   test("invalid selection and revoked eligibility never fall through to a follow", async () => {
-    const { x, channel, editor, send, deliveries, addEditor } = await thread();
+    const { x, editor, send, deliveries, addEditor } = await thread();
     await addEditor();
     await send(`@[agent:${editor.actorId}] Keep watching`);
     const invalid = await send("Which one?");
@@ -248,8 +387,6 @@ describe("owner reply through the server queue and AI SDK", () => {
     await Effect.runPromise(work(valid));
     expect(valid.calls).toHaveLength(1);
     expect(await deliveries(changed.id)).toEqual([]);
-    const owner = await ownerAgentWork(f.db, x.owner);
-    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([changed.id]);
     const blocked = await send("Still there?");
     await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, editor.agentId));
     await Effect.runPromise(work(valid));
@@ -312,7 +449,7 @@ describe("owner reply through the server queue and AI SDK", () => {
   });
 
   test("a stalled decision is aborted at eight seconds and cannot be replayed after lease expiry", async () => {
-    const { x, channel, send, deliveries, addEditor } = await thread();
+    const { send, deliveries, addEditor } = await thread();
     await addEditor();
     const reply = await send("Please finish");
     await using clock = await effectClock(Date.now());
@@ -330,6 +467,7 @@ describe("owner reply through the server queue and AI SDK", () => {
         event: "agent_gateway_decision",
         properties: {
           decision: "timeout",
+          disposition: "quiet",
           duration_ms: 8000,
           input_tokens: null,
           output_tokens: null,
@@ -342,7 +480,5 @@ describe("owner reply through the server queue and AI SDK", () => {
     await clock.run(work(retry));
     expect(retry.calls).toHaveLength(0);
     expect(await deliveries(reply.id)).toEqual([]);
-    const owner = await ownerAgentWork(f.db, x.owner);
-    expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([reply.id]);
   });
 });

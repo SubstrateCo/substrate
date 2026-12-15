@@ -4,15 +4,17 @@ export const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-97 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive dark:focus-visible:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
+      touchTarget: {
+        coarse: "pointer-coarse:min-h-11",
+        "coarse-square": "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        medium: "max-md:min-h-11",
+      },
       variant: {
         default: "bg-primary bg-clip-border text-primary-foreground hover:bg-primary/90",
         outline:
-          "border-control-border bg-card hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+          "border-control-border bg-card hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:border-primary/30 aria-pressed:bg-accent aria-pressed:text-accent-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:hover:bg-foreground/15 dark:aria-expanded:bg-foreground/15",
-        avatar:
-          // oxlint-disable-next-line design/no-decorative-class -- Initials.
-          "rounded-full bg-accent text-xs font-semibold text-accent-foreground hover:bg-accent/80",
         destructive:
           "bg-destructive-solid bg-clip-border text-destructive-foreground hover:bg-destructive-solid/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:focus-visible:ring-destructive/40",
         "destructive-ghost":
@@ -21,8 +23,6 @@ export const buttonVariants = cva(
         accent:
           "bg-accent text-accent-foreground hover:bg-row-selected hover:text-row-selected-foreground",
         rail: "text-rail-foreground/70 hover:bg-rail-foreground/10 hover:text-rail-foreground aria-[current=page]:border-accent-foreground/15 aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground",
-        workspace:
-          "border-rail-foreground/20 bg-rail-foreground/10 text-rail-foreground hover:bg-rail-foreground/20",
         sidebar:
           "font-normal text-muted-foreground hover:bg-row-hover hover:text-foreground active:scale-100 aria-[current=page]:bg-row-selected aria-[current=page]:font-medium aria-[current=page]:text-row-selected-foreground",
         property:
@@ -30,12 +30,11 @@ export const buttonVariants = cva(
         field:
           "w-full justify-between rounded-lg border-input bg-transparent font-normal hover:bg-row-hover active:scale-100 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50",
         disclosure: "text-muted-foreground hover:text-foreground active:scale-100",
-        reaction:
-          "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:border-primary/30 aria-pressed:bg-accent aria-pressed:text-accent-foreground",
       },
       size: {
         default:
           "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        wrap: "h-auto min-h-8 max-w-full gap-1.5 px-2.5 py-1 wrap-anywhere whitespace-normal has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         xs: "h-6 gap-1 rounded-md px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-7 gap-1 rounded-md px-2.5 text-sm in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         "sm-wrap":
@@ -46,11 +45,12 @@ export const buttonVariants = cva(
           "size-6 rounded-md in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-7 rounded-md in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        "icon-touch": "size-11",
         selection: "h-auto min-h-12 gap-x-2 px-3 py-2",
-        chip: "h-auto min-h-6 gap-1 rounded-md px-2 py-1 text-left text-xs whitespace-normal [&_svg:not([class*='size-'])]:size-3",
       },
     },
     compoundVariants: [
+      { variant: "rail", size: "selection", className: "px-1" },
       { variant: "sidebar", size: "default", className: "gap-2 px-2" },
       { variant: "property", size: "default", className: "h-auto py-1.5" },
     ],

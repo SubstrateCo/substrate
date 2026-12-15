@@ -26,7 +26,7 @@ export const interfaceTools = {
     creates: { field: "entityId", type: "interface" },
     title: "Create interface",
     description:
-      "Build an interactive view over workspace data, such as a dashboard, board, tracker or form. The definition is a component spec plus optional scripts; follow the interfaces skill. The server checks the whole definition and lists every problem without saving. When built from a message, pass sourceMessageId to keep its source link. In your reply, mention the result as @[interface:<entityId>] using the returned entityId so people can open it. Find existing interfaces with search, type interface. Share one with share_record. Reuse requestId only to retry the same input.",
+      "Build a dashboard, board or form per the interfaces skill (components and optional scripts). Wait for pending writes to referenced records, including table rows. Pass sourceMessageId for work from a message. Validation errors save nothing. Link the result as @[interface:<entityId>]. Find existing views with search, type interface.",
     readOnly: false,
     idempotent: true,
     input: createInterface,

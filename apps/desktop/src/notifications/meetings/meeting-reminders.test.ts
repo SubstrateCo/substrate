@@ -9,7 +9,7 @@ import {
   localDate,
   type CalendarEventTarget,
 } from "./meeting-reminders.ts";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -79,6 +79,35 @@ function setup(initial: CalendarFeedEvent[] = [event()]) {
   return { clock, store, center, events, state, opened, targets, reminders, cards };
 }
 const id = (startsAt = at(10)) => `meeting:${entity}:${startsAt}`;
+
+test("ten quiet minutes with an empty live feed need no reminder checks, then arrivals still alert", async () => {
+  const { clock, reminders, store, state, cards } = setup([]);
+  await reminders.connect("org");
+  await reminders.receive({ version: 1, type: "ready" });
+  const settings = spyOn(store, "settings");
+  clock.advance(10 * minute);
+  const checks = settings.mock.calls.length;
+  state.rows = [event()];
+  await reminders.refresh();
+  expect(cards()).toEqual([[id(), "started"]]);
+  expect(checks).toBe(0);
+});
+
+test("disabled reminders stay idle until re-enabled and then schedule the next card", async () => {
+  const { clock, reminders, store, state, cards } = setup();
+  await reminders.connect("org");
+  store.setSettings({ enabled: false, leadMinutes: 1 });
+  await reminders.refresh();
+  const settings = spyOn(store, "settings");
+  clock.advance(8 * minute);
+  const checks = settings.mock.calls.length;
+  expect(state.reads).toBe(1);
+  store.setSettings({ enabled: true, leadMinutes: 1 });
+  await reminders.refresh();
+  clock.advance(minute);
+  expect(cards()).toEqual([[id(), "upcoming"]]);
+  expect(checks).toBe(0);
+});
 
 test("posts the card at the lead time, marks it started, and removes it at expiry", async () => {
   const { clock, reminders, cards, center } = setup([event({ endsAt: at(60) })]);

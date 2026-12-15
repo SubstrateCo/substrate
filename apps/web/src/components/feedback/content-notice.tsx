@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import {
   Empty,
@@ -19,6 +19,7 @@ export function ContentNotice({
   action,
   variant = "pane",
   tone = "default",
+  ...accessibility
 }: {
   title: string;
   description?: ReactNode;
@@ -26,7 +27,7 @@ export function ContentNotice({
   action?: ReactNode;
   variant?: "pane" | "compact" | "inline";
   tone?: "default" | "error";
-}) {
+} & Pick<ComponentProps<"div">, "id" | "aria-label" | "aria-description">) {
   const role = tone === "error" ? "alert" : "status";
   const media = tone === "error" ? "error" : "icon";
   // Empty and unavailable states sit in the center of their area. Errors stay beside the
@@ -35,6 +36,7 @@ export function ContentNotice({
   if (variant === "inline")
     return (
       <div
+        {...accessibility}
         role={role}
         className={cn(
           "flex flex-wrap items-center gap-x-2 text-sm",
@@ -49,6 +51,7 @@ export function ContentNotice({
   if (variant === "compact")
     return (
       <div
+        {...accessibility}
         role={role}
         className={cn(
           "flex gap-3",
@@ -78,7 +81,7 @@ export function ContentNotice({
       </div>
     );
   return (
-    <Empty role={role} variant="pane">
+    <Empty {...accessibility} role={role}>
       <EmptyHeader>
         <EmptyMedia variant={media}>
           <Icon aria-hidden="true" />

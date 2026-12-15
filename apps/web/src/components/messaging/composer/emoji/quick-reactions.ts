@@ -1,5 +1,7 @@
 import { emojiCategories, type Emoji } from "@substrate/contracts/messaging/emoji";
 
+import { createContext, useContext } from "react";
+
 import { preferences, usePreference } from "@/lib/device-preferences";
 
 const emojiByCharacter = new Map(
@@ -26,7 +28,7 @@ export function rememberEmoji(emoji: string) {
   preferences.recentEmojis.write(next.slice(0, recentLimit));
 }
 
-export const quickReactionLimit = 6;
+const quickReactionLimit = 6;
 export const defaultQuickReactions = preferences.quickReactions.fallback;
 
 export function normalizeQuickReactions(values: string[]): string[] {
@@ -55,6 +57,8 @@ export function useQuickReactionSlots(): (Emoji | undefined)[] {
   return Array.from({ length: quickReactionLimit }, (_, slot) => findEmoji(normalized[slot] ?? ""));
 }
 
-export function useQuickReactions(): Emoji[] {
-  return useQuickReactionSlots().filter((emoji): emoji is Emoji => Boolean(emoji));
+export const QuickReactions = createContext<Emoji[]>([]);
+
+export function useQuickReactions() {
+  return useContext(QuickReactions);
 }

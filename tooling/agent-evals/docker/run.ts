@@ -89,7 +89,7 @@ const directory = import.meta.dirname;
 const env = {
   ...process.env,
   EVALS_SECRETS: secrets,
-  EVALS_OUT: resolve(directory, "../../../.runtime/evals"),
+  EVALS_OUT: process.env.EVALS_OUT ?? resolve(directory, "../../../.runtime/evals"),
 };
 // Runs of one project share a database and a work folder. EVALS_PROJECT names another project,
 // with its own, so that a second run can go at the same time.

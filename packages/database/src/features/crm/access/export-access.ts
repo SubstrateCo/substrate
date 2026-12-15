@@ -8,7 +8,7 @@ import { PermissionRequiredError } from "../../../errors";
 export function crmExportAccess(context: RepositoryContext) {
   return {
     async requireExportAccess() {
-      if (!(await context.isOrganizationAdmin({ human: true })))
+      if (!(await context.isOrganizationAdmin()))
         throw new PermissionRequiredError(
           "Organization owner or admin access is required to export CRM records.",
         );

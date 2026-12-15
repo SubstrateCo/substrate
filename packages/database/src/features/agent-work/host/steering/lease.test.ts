@@ -12,7 +12,7 @@ const f = setupDatabase();
 
 test("a paused handoff cannot block owner steering or carry passive context with it", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "First");
+  const root = await x.alice.sendMessage(x.dm.id, "First");
   const [claimed] = await x.claim();
   const id = claimed!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
@@ -29,7 +29,7 @@ test("a paused handoff cannot block owner steering or carry passive context with
     .update(desktopDevices)
     .set({ backgroundPaused: true })
     .where(eq(desktopDevices.id, x.identity.deviceId));
-  await x.alice.sendMessage(x.dm.id, "Second");
+  await x.alice.sendMessage(x.dm.id, "Second", root.id);
   const result = await x.run((tx) =>
     steerTurn(
       tx,

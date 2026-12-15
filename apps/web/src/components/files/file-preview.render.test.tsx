@@ -11,6 +11,10 @@ const text = "x".repeat(100_000);
 const previews = new Map([
   ["text", { text, truncated: true, image: false }],
   ["image", { text: null, truncated: false, image: true }],
+  [
+    "markdown",
+    { text: "# Release notes\n\nRead **before shipping**.", truncated: false, image: false },
+  ],
 ]);
 const api = { ...(await import("@/api/files/library")) };
 await mock.module("@/api/files/library", () => ({
@@ -54,6 +58,7 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { fileRecordOptions } = await import("@/queries/files/library");
 const { FileDetail } = await import("./file-detail");
+const { FileVideoLink } = await import("./file-video-link");
 
 afterEach(async () => {
   cleanup();
@@ -63,7 +68,7 @@ afterEach(async () => {
   eligibilityReads.length = 0;
 });
 
-function open(id: string, contentType: string) {
+function open(id: string, contentType: string, fromFolder = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -85,7 +90,11 @@ function open(id: string, contentType: string) {
   const view = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <FileDetail recordId={id} />
+        {fromFolder ? (
+          <FileVideoLink organizationId="org" item={record} />
+        ) : (
+          <FileDetail recordId={id} />
+        )}
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -132,6 +141,34 @@ test("file-preview budget rejects unsupported image metadata without an eligibil
     await waitFor(() => expect(s.view.getByText("Preview unavailable")).toBeTruthy());
     expect(s.view.queryByRole("img")).toBeNull();
     expect(eligibilityReads).toEqual([]);
+  } finally {
+    s.close();
+  }
+});
+
+test("Markdown files open a formatted preview instead of a source-code block", async () => {
+  const s = open("markdown", "text/markdown");
+  try {
+    expect(await s.view.findByRole("heading", { name: "Release notes" })).toBeTruthy();
+    expect(s.view.getByText("before shipping").tagName).toBe("STRONG");
+    expect(s.view.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
+      api.fileDownloadUrl("org", "markdown"),
+    );
+  } finally {
+    s.close();
+  }
+});
+
+test("folder playback loads video only on Play and releases it on close", async () => {
+  const s = open("clip", "video/mp4", true);
+  try {
+    expect(s.view.queryByLabelText("clip.file")).toBeNull();
+    fireEvent.click(s.view.getByRole("link", { name: "Play clip.file" }));
+    const player = await s.view.findByLabelText("clip.file", { selector: "video" });
+    expect(player.getAttribute("src")).toBe(api.filePlaybackUrl("org", "clip"));
+    expect(player.hasAttribute("autoplay")).toBe(true);
+    fireEvent.keyDown(player, { key: "Escape" });
+    await waitFor(() => expect(player.hasAttribute("src")).toBe(false));
   } finally {
     s.close();
   }

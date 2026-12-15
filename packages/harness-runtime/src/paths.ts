@@ -1,8 +1,9 @@
 import { harnessIdSchema } from "@substrate/contracts/harness-runtime";
 
+import { writeAtomic } from "./agent-folder/atomic-write.ts";
 import { HarnessError } from "./errors.ts";
 import { nativeCall, runLifecycle } from "./native.ts";
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -121,17 +122,66 @@ export const resolveOrganizationDirectory = Effect.fnUntraced(function* (
   return yield* managedPath(accountDirectory, join("orgs", safeId(organizationId)), true);
 });
 
-export const resolveAgentDirectory = Effect.fnUntraced(function* (
-  accountDirectory: string,
-  organizationId: string,
-  agentId: string,
-) {
-  return yield* managedPath(
-    yield* resolveOrganizationDirectory(accountDirectory, organizationId),
-    safeId(agentId),
-    true,
-  );
-});
+const directoryAssignments = Semaphore.makeUnsafe(1);
+
+function folderName(name: string) {
+  const slug =
+    name
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .slice(0, 80)
+      .replace(/^-+|-+$/g, "") || "agent";
+  return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(slug) ? `agent-${slug}` : slug;
+}
+
+/** ID folders stay in place. New readable names are assigned once, apart from agent identity. */
+export const resolveAgentDirectory = Effect.fnUntraced(
+  function* (
+    accountDirectory: string,
+    organizationId: string,
+    agentId: string,
+    name?: string,
+    create = true,
+  ) {
+    safeId(agentId);
+    const root = yield* resolveOrganizationDirectory(accountDirectory, organizationId);
+    const assignment = yield* managedPath(root, `.agent-${agentId}.directory`);
+    const saved = yield* nativeCall(() => readOptional(assignment));
+    if (saved !== undefined)
+      return yield* managedPath(root, join("_agents", safeId(saved)), create);
+    const original = yield* managedPath(root, agentId);
+    const exists = yield* nativeCall(() =>
+      lstat(original).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return undefined;
+      }),
+    );
+    if (exists || !name || !create) return yield* managedPath(root, agentId, create);
+    const namedRoot = yield* managedPath(root, "_agents", true);
+    const base = folderName(name);
+    for (let index = 0; ; index++) {
+      const suffix = index === 0 ? "" : `--${agentId.slice(0, 8)}${index > 1 ? `-${index}` : ""}`;
+      const candidate = safeId(`${base}${suffix}`);
+      const path = yield* managedPath(namedRoot, candidate);
+      const created = yield* nativeCall(() =>
+        mkdir(path).then(
+          () => true,
+          (error: NodeJS.ErrnoException) => {
+            if (error.code !== "EEXIST") throw error;
+            return false;
+          },
+        ),
+      );
+      if (!created) continue;
+      yield* writeAtomic(assignment, candidate);
+      return path;
+    }
+  },
+  directoryAssignments.withPermits(1),
+  Effect.uninterruptible,
+);
 
 export const resolveKeeperDirectory = Effect.fnUntraced(function* (
   accountDirectory: string,

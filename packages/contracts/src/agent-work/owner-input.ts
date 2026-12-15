@@ -12,6 +12,11 @@ const id = z.uuid();
  * /subscriptions/:id.
  */
 export const ownerScopeInput = z.strictObject({ organizationId });
+export const collaborationDecisionInput = z.strictObject({
+  organizationId,
+  revision: z.number().int().nonnegative(),
+  action: z.enum(["continue", "stop"]),
+});
 
 /** The :id route parameter of every agent-work route, host routes included. */
 export const workParams = z.strictObject({ id });

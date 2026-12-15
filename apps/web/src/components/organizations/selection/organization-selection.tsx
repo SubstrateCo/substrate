@@ -11,6 +11,7 @@ import { WorkspaceTile } from "../workspace-tile";
 import { CreateOrganizationForm } from "./create-organization-form";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ItemButton } from "@/components/layout/item-button";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { useUserInvitations } from "@/components/organizations/invitations/use-user-invitations";
 import { Timestamp } from "@/components/time/timestamp";
@@ -46,8 +47,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
       (firstChoice.current ?? creationHeading.current)?.focus();
     }
     retryOrigin.current = null;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Move focus once a retried load has rendered its result.
-  }, [loading, error, data]);
+  });
 
   const listed = data ?? [];
   const hasInvitations = pending.some((invitation) => !invitation.expired);
@@ -189,30 +189,28 @@ function WorkspaceList({
             !!meetingOrganizationId && organization?.id !== meetingOrganizationId;
           return (
             <li key={organization?.id ?? index}>
-              <Item asChild size="xs">
-                <button
-                  ref={index === 0 ? firstChoiceRef : undefined}
-                  type="button"
-                  className="flex-nowrap text-left font-medium hover:bg-row-hover disabled:pointer-events-none disabled:opacity-60 aria-busy:opacity-100"
-                  disabled={loading || openingId !== undefined || meetingBlocked}
-                  aria-label={loading ? "Loading workspace" : undefined}
-                  aria-busy={opening}
-                  onClick={() => organization && onSelect(organization.id)}
-                >
-                  <WorkspaceTile
-                    name={organization?.name}
-                    logo={organization?.logo}
-                    opening={opening}
-                  />
-                  <span className="min-w-0 flex-1 truncate" title={organization?.name}>
-                    {organization?.name ?? <SkeletonText width="9rem" />}
-                  </span>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
-                  />
-                </button>
-              </Item>
+              <ItemButton
+                size="xs"
+                ref={index === 0 ? firstChoiceRef : undefined}
+                className="flex-nowrap font-medium"
+                disabled={loading || openingId !== undefined || meetingBlocked}
+                aria-label={loading ? "Loading workspace" : undefined}
+                aria-busy={opening}
+                onClick={() => organization && onSelect(organization.id)}
+              >
+                <WorkspaceTile
+                  name={organization?.name}
+                  logo={organization?.logo}
+                  opening={opening}
+                />
+                <span className="min-w-0 flex-1 truncate" title={organization?.name}>
+                  {organization?.name ?? <SkeletonText width="9rem" />}
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
+                />
+              </ItemButton>
             </li>
           );
         })}

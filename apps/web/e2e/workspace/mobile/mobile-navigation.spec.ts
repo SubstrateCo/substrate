@@ -65,7 +65,7 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
   ).toBeVisible();
   expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
   await allApps.tap();
-  const messagesApp = apps.getByRole("link", { name: /^Messages(?:,|$)/ });
+  const messagesApp = apps.getByRole("link", { name: /^Chat(?:,|$)/ });
   await expect(messagesApp).toHaveAttribute("href", /^\/messages(?:\?|$)/);
   await messagesApp.tap();
   await expect(
@@ -94,7 +94,7 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
     expect(await navigation.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
-    await expect(navigation.locator("a,button")).toHaveCount(6);
+    await expect(navigation.locator("a,button")).toHaveCount(5);
     await expect(navigation.getByRole("link", { name: /^Inbox/ })).toBeVisible();
     await expect(allApps).toBeVisible();
     for (const control of await navigation.locator("a,button").all()) {

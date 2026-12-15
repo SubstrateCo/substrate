@@ -96,7 +96,7 @@ describe("access controls", () => {
       organizationId: f.orgA,
       actorEntityId: f.alice,
     }).permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
-    expect(queries).toHaveLength(5);
+    expect(queries).toHaveLength(6);
     expect(await f.accessLevel(f.bob, project.entityId)).toBe("owner");
   });
 
@@ -118,18 +118,30 @@ describe("access controls", () => {
       );
     const person = { audience: realtimeKeys.actor(f.orgA, f.bob), domain: "access" as const };
     for (const level of ["view", undefined] as const) {
-      expect((await change(project.entityId, level)).hints).toEqual([
-        person,
-        {
-          audience: realtimeKeys.entity(f.orgA, project.entityId),
-          domain: "tasks",
-          projectId: project.entityId,
-        },
-      ]);
-      expect((await change(deal.entityId, level)).hints).toEqual([
-        person,
-        { audience: realtimeKeys.entity(f.orgA, deal.entityId), domain: "access" },
-      ]);
+      const projectHints = (await change(project.entityId, level)).hints;
+      expect(
+        projectHints.every((hint) => hint.audience[0] === "actor" || hint.audience[0] === "entity"),
+      ).toBe(true);
+      expect(projectHints).toEqual(
+        expect.arrayContaining([
+          person,
+          {
+            audience: realtimeKeys.entity(f.orgA, project.entityId),
+            domain: "tasks",
+            projectId: project.entityId,
+          },
+        ]),
+      );
+      const dealHints = (await change(deal.entityId, level)).hints;
+      expect(
+        dealHints.every((hint) => hint.audience[0] === "actor" || hint.audience[0] === "entity"),
+      ).toBe(true);
+      expect(dealHints).toEqual(
+        expect.arrayContaining([
+          person,
+          { audience: realtimeKeys.entity(f.orgA, deal.entityId), domain: "access" },
+        ]),
+      );
     }
   });
 

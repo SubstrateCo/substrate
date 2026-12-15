@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 
 type Library = WorkspaceScope["repositories"]["library"];
 
-function fixture(text: string) {
+function fixture(text: string, name = "notes.txt", contentType = "text/plain") {
   const storage = memoryStorage(new Map([["files/notes", new TextEncoder().encode(text)]]));
   let bytesRead = 0;
   const read = storage.read.bind(storage);
@@ -23,8 +23,8 @@ function fixture(text: string) {
     return head;
   };
   const scope = scopeFixture();
-  // SAFETY: The preview reads only the object key and content type of the stored file.
-  const file = { objectKey: "files/notes", contentType: "text/plain" } as Awaited<
+  // SAFETY: Only the metadata used for preview and playback is needed.
+  const file = { objectKey: "files/notes", contentType, name, size: text.length } as Awaited<
     ReturnType<Library["content"]>
   >;
   // SAFETY: The preview calls only `content` of the library repository.
@@ -34,8 +34,29 @@ function fixture(text: string) {
     storage,
     images: createSharpImageCodec(),
   });
-  return { preview: () => service.preview(scope, crypto.randomUUID()), read: () => bytesRead };
+  return {
+    preview: () => service.preview(scope, crypto.randomUUID()),
+    playback: () => service.playback(scope, crypto.randomUUID(), { range: "bytes=2-4" }),
+    read: () => bytesRead,
+  };
 }
+
+test("a generic MP4 upload streams a seekable video range from Files", async () => {
+  const file = fixture("0123456789", "clip.mp4", "application/octet-stream");
+  const result = await file.playback();
+  if (!result.success) throw new Error("Expected video playback.");
+  expect(result.data.contentType).toBe("video/mp4");
+  expect(result.data.status).toBe(206);
+  expect(await new Response(result.data.body).text()).toBe("234");
+});
+
+test("a Markdown file uploaded with a generic type still has a text preview", async () => {
+  const file = fixture("# Notes\n\nHello", "README.md", "application/octet-stream");
+  expect(await file.preview()).toMatchObject({
+    success: true,
+    data: { text: "# Notes\n\nHello", truncated: false },
+  });
+});
 
 test("a text preview reads only the start of a long file and never splits a character", async () => {
   const preview = fixture(`a${"€".repeat(400_000)}`);

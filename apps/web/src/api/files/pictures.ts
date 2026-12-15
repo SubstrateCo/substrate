@@ -8,7 +8,7 @@ import { api, type Api } from "../client";
 import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
 
-export type PictureKind = Exclude<ManagedPictureKind, "project-icon">;
+type PictureKind = Exclude<ManagedPictureKind, "project-icon">;
 type PictureAuthClient = Pick<typeof authClient, "updateUser"> & {
   organization: Pick<typeof authClient.organization, "update">;
 };

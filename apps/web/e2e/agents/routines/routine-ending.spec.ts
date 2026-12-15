@@ -34,7 +34,7 @@ test("routine ending controls save durations, dates and run limits without exten
     await page.getByRole("combobox", { name: "Ends", exact: true }).click();
     await page.getByRole("option", { name, exact: true }).click();
   };
-  await visit(user, undefined, "/agents", { agentId: agent.id, settings: "routines" });
+  await visit(user, undefined, "/agents", { agentId: agent.id, view: "routines" });
   await page.getByRole("button", { name: "New routine", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "New routine", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Bounded digest");

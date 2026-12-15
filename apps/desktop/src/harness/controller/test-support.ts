@@ -1,5 +1,5 @@
 import type { LocalToolProxy } from "@substrate/contracts/agent-tools/mcp";
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type {
   HarnessErrorCode,
   HarnessMcpServer,
@@ -40,7 +40,9 @@ export const catalogAgent: AgentConfiguration = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 };
@@ -93,6 +95,11 @@ export function fixture(
         requests.push("session");
         return Response.json(session);
       }
+      if (new URL(url).pathname === "/api/auth/organization/list")
+        return Response.json([
+          { id: "org-1", name: "Acme" },
+          { id: "org-2", name: "Other workspace" },
+        ]);
       if (url.includes("get-active-member-role")) {
         requests.push("membership");
         return membership ? Response.json({ role: "member" }) : new Response(null, { status: 403 });
@@ -121,8 +128,7 @@ export function fixture(
               current: !options.homedElsewhere?.includes(agent.id),
               backgroundPaused: false,
             },
-            activity: "assigned",
-            autonomy: "prepare",
+            proactiveEnabled: true,
           })),
         },
       });

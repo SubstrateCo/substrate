@@ -5,7 +5,7 @@ import {
   type TurnOutcome,
   type TurnStatus,
 } from "@substrate/contracts/agent-work";
-import type { TurnKind, Usage } from "@substrate/contracts/harness-runtime";
+import type { QuotaFailure, TurnKind, Usage } from "@substrate/contracts/harness-runtime";
 
 import { desktopDevices } from "../../../core/devices/schema";
 import { idColumn } from "../../../core/ids";
@@ -39,8 +39,13 @@ export const agentTurns = pgTable(
     sessionId: uuid("session_id").notNull(),
     /** Null on the first turn. Descendants spend that turn's remaining allowance. */
     goalTurnId: uuid("goal_turn_id"),
-    // Only the run or batch that opened the allowance has a non-null value.
-    reportSent: boolean("report_sent"),
+    /** Allocate lineage at claim, before any timers or branches; activate its limit on the first handoff. */
+    collaborationRootTurnId: uuid("collaboration_root_turn_id"),
+    collaborationState: text("collaboration_state").$type<"active" | "stopped">(),
+    collaborationSteps: integer("collaboration_steps").notNull().default(0),
+    collaborationLimit: integer("collaboration_limit").notNull().default(10),
+    collaborationDeliveries: integer("collaboration_deliveries").notNull().default(0),
+    collaborationRevision: integer("collaboration_revision").notNull().default(0),
     goalStarts: integer("goal_starts").notNull().default(0),
     goalToolCalls: integer("goal_tool_calls").notNull().default(0),
     goalProposals: integer("goal_proposals").notNull().default(0),
@@ -48,7 +53,6 @@ export const agentTurns = pgTable(
     goalElapsedMs: integer("goal_elapsed_ms").notNull().default(0),
     folderKey: text("folder_key").notNull(),
     executionSlot: integer("execution_slot").notNull().default(0),
-    deviceSlot: integer("device_slot").notNull().default(0),
     kind: text("kind").$type<TurnKind>().notNull(),
     status: text("status").$type<TurnStatus>().notNull().default("assigned"),
     outcome: text("outcome").$type<TurnOutcome>(),
@@ -57,6 +61,7 @@ export const agentTurns = pgTable(
     handoff: boolean("handoff").notNull().default(false),
     resetGeneration: integer("reset_generation").notNull().default(0),
     error: text("error"),
+    quotaFailure: jsonb("quota_failure").$type<QuotaFailure>(),
     attentionReason: text("attention_reason").$type<TurnAttentionReason>(),
     interruption: text("interruption").$type<TurnInterruption>(),
     recoveries: integer("recoveries").notNull().default(0),
@@ -73,6 +78,14 @@ export const agentTurns = pgTable(
   (table) => [
     ...agentWorkForeignKeys(table, "agent_turns"),
     unique("agent_turns_organization_unique").on(table.organizationId, table.id),
+    foreignKey({
+      name: "agent_turns_collaboration_fk",
+      columns: [table.organizationId, table.collaborationRootTurnId],
+      foreignColumns: [table.organizationId, table.id],
+    }).onDelete("cascade"),
+    index("agent_turns_collaboration_idx")
+      .on(table.collaborationRootTurnId)
+      .where(sql`${table.collaborationRootTurnId} is not null`),
     foreignKey({
       name: "agent_turns_goal_fk",
       columns: [table.organizationId, table.goalTurnId],
@@ -96,9 +109,6 @@ export const agentTurns = pgTable(
       .where(sql`${table.status} IN ${liveStates}`),
     uniqueIndex("agent_turns_live_agent_slot_unique")
       .on(table.userAgentId, table.executionSlot)
-      .where(sql`${table.status} IN ${liveStates}`),
-    uniqueIndex("agent_turns_live_device_slot_unique")
-      .on(table.leaseDeviceId, table.deviceSlot)
       .where(sql`${table.status} IN ${liveStates}`),
     index("agent_turns_session_idx").on(table.sessionId, table.createdAt),
     index("agent_turns_agent_idx").on(table.userAgentId, table.createdAt, table.id),

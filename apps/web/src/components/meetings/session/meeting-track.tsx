@@ -26,7 +26,6 @@ export function MeetingVideo({
       video.srcObject = null;
     };
   }, [track]);
-  // oxlint-disable-next-line jsx-a11y/media-has-caption -- Live meeting video has no caption track.
   return (
     <video
       ref={ref}
@@ -83,7 +82,7 @@ function MeetingAudioTrack({
   }, [onBlocked, track]);
   useEffect(() => {
     const audio = ref.current;
-    if (!audio) return;
+    if (!audio || track.readyState === "ended") return;
     // An object, not a reassigned variable, so the React Compiler can memoise this track.
     const run = { active: true };
     const route = async () => {
@@ -114,9 +113,7 @@ function MeetingAudioTrack({
       run.active = false;
       onOutputError(audio, false);
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Reapply speaker routing when this element receives a replacement track.
   }, [onOutputError, speakerId, track]);
-  // oxlint-disable-next-line jsx-a11y/media-has-caption -- Live meeting audio has no caption track.
   return <audio ref={ref} autoPlay />;
 }
 

@@ -2,6 +2,7 @@ import type {
   conversationListInput,
   archiveChannelInput,
   messageListInput,
+  threadPreviewInput,
   conversationInput,
   messageInput,
   reactionInput,
@@ -78,7 +79,11 @@ export function createMessagingService({
     moveThread(this: void, scope: WorkspaceScope, input: z.output<typeof moveThreadInput>) {
       return serviceResult(async () =>
         publish(
-          await scope.repositories.messaging.moveThread(input.messageId, input.conversationId),
+          await scope.repositories.messaging.moveThread(
+            input.messageId,
+            input.conversationId,
+            input.threadId,
+          ),
         ),
       );
     },
@@ -117,6 +122,15 @@ export function createMessagingService({
     ) {
       return serviceResult(() =>
         scope.repositories.messaging.listMessagePreview(input.conversationId),
+      );
+    },
+    listThreadPreview(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof threadPreviewInput>,
+    ) {
+      return serviceResult(() =>
+        scope.repositories.messaging.listThreadPreview(input.conversationId, input.threadId),
       );
     },
     /** The host compares only IDs and times with its session's cursor; it reads bodies as sources. */

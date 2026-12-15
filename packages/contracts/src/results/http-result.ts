@@ -1,6 +1,7 @@
 import type { ServiceErrorCode, ServiceFailure, ServiceResult } from "./result";
 
 export type ApiInput<T> = { data: T; signal?: AbortSignal };
+export type ApiResponse<T> = { status: number; json(): Promise<ServiceResult<T>> };
 
 export class ApiError extends Error {
   public readonly userMessage?: string;
@@ -33,9 +34,7 @@ export class NetworkError extends Error {
   }
 }
 
-export async function readResult<T>(
-  response: Promise<{ status: number; json(): Promise<ServiceResult<T>> }>,
-): Promise<T> {
+export async function readResult<T>(response: Promise<ApiResponse<T>>): Promise<T> {
   let resolved;
   try {
     resolved = await response;

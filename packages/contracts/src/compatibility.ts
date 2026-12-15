@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump only when a released client can no longer use the API safely. */
-export const apiProtocol = 1;
+export const apiProtocol = 2;
 export const apiProtocolHeader = "X-Substrate-API-Protocol";
 export const compatibilityPath = "/api/compatibility";
 export const incompatibleClientCode = "CLIENT_INCOMPATIBLE";
@@ -43,9 +43,7 @@ export function compatibilityFailure(policy: CompatibilityPolicy = compatibility
 }
 
 export function isProductApiPath(pathname: string): boolean {
-  return ["/api/v1", "/api/mobile"].some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  return pathname === "/api/v1" || pathname.startsWith("/api/v1/");
 }
 
 const compatibilityFailureSchema = z.object({

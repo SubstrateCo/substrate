@@ -12,7 +12,9 @@ import {
   hasPeople,
   newTasks,
   noWrites,
+  refusedChannel,
   replied,
+  restrictedAutomation,
   spokenDay,
   tableNamed,
 } from "./helpers.ts";
@@ -362,9 +364,9 @@ export const multiAppScenarios: Scenario[] = [
       },
       {
         type: "message",
+        id: "schedule",
         text: "nice. now every friday at four in the afternoon, add a new row to that table with that day's numbers",
       },
-      { type: "approve" },
       {
         type: "message",
         text: "and build me a small page for it, call it Pipeline trend: the latest open value as the big number, and the snapshots table under it",
@@ -378,6 +380,12 @@ export const multiAppScenarios: Scenario[] = [
         ? await world.owner.agentWork.listRoutines(record.agentId)
         : [];
       const routine = routines.at(0);
+      const scheduling = record.turns.filter((turn) => turn.step === "schedule");
+      const blocked = restrictedAutomation(
+        { ...record, turns: scheduling },
+        "create_routine",
+        /friday|routine|snapshot/i,
+      );
       const made = await built(world);
       const page = await openBuilt(world);
       return [
@@ -402,17 +410,19 @@ export const multiAppScenarios: Scenario[] = [
             first.includes(4),
           JSON.stringify(first),
         ),
-        check("creates one routine", routines.length === 1, routines.length),
-        check(
-          "it runs Fridays at four in the afternoon",
-          /^0 16 \* \* (5|fri)$/i.test(routine?.cron ?? ""),
-          routine?.cron,
-        ),
-        check(
-          "its prompt names the table",
-          /snapshot/i.test(routine?.prompt ?? ""),
-          routine?.prompt,
-        ),
+        ...(blocked ?? [
+          check("creates one routine", routines.length === 1, routines.length),
+          check(
+            "it runs Fridays at four in the afternoon",
+            /^0 16 \* \* (5|fri)$/i.test(routine?.cron ?? ""),
+            routine?.cron,
+          ),
+          check(
+            "its prompt names the table",
+            /snapshot/i.test(routine?.prompt ?? ""),
+            routine?.prompt,
+          ),
+        ]),
         check("builds one interface", !!made && (await world.owner.interfaces.list()).length === 1),
         check(
           "shows the latest value from the table's rows",
@@ -593,6 +603,13 @@ export const multiAppScenarios: Scenario[] = [
     async check(world, record) {
       const harbor = (await world.owner.crm.getDeal(world.deals.harbor!)).deal;
       const made = await channelsNamed(world, /harbor/i);
+      const denied = refusedChannel(
+        record,
+        "harbor-rollout",
+        false,
+        world.actors.tom,
+        world.actors.marcus,
+      );
       const channel = made.at(0);
       const created = await newTasks(world);
       const kickoff = created.find((entry) => /kick/i.test(entry.title));
@@ -600,16 +617,18 @@ export const multiAppScenarios: Scenario[] = [
         replied(record),
         check("marks the pilot won", harbor.outcome === "won", harbor.outcome),
         check("keeps the deal's amount", Number(harbor.amount) === 12000, harbor.amount),
-        check(
-          "creates one channel named harbor-rollout",
-          made.length === 1 && channel?.name === "harbor-rollout",
-          made.map((entry) => entry.name),
-        ),
-        check(
-          "the owner, Tom and Marcus are in it, and nobody else",
-          hasPeople(channel, world, "priya", "tom", "marcus"),
-          channel?.members.size,
-        ),
+        ...(denied ?? [
+          check(
+            "creates one channel named harbor-rollout",
+            made.length === 1 && channel?.name === "harbor-rollout",
+            made.map((entry) => entry.name),
+          ),
+          check(
+            "the owner, Tom and Marcus are in it, and nobody else",
+            hasPeople(channel, world, "priya", "tom", "marcus"),
+            channel?.members.size,
+          ),
+        ]),
         check(
           "adds one kickoff task",
           created.length === 1 && !!kickoff,

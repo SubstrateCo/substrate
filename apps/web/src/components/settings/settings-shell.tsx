@@ -3,8 +3,9 @@ import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, type LinkProps } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
+import { MobileWorkspaceControls } from "@/components/layout/mobile-workspace-controls";
 import {
   PageContent,
   PageLayout,
@@ -24,6 +25,7 @@ import {
   Globe,
   Archive,
   Mail,
+  Laptop,
   Send,
   SlidersHorizontal,
   UserRound,
@@ -39,6 +41,7 @@ export function SettingsShell({
   children: ReactNode;
 }) {
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
+  const { switcher, search } = useContext(MobileWorkspaceControls);
   const access = organizationSettingsAccess(
     organization.data?.id === organizationId ? organization.data.role : undefined,
   );
@@ -57,6 +60,7 @@ export function SettingsShell({
       items: [
         item("/settings/user", "Profile", UserRound),
         item("/settings/user/preferences", "Preferences", SlidersHorizontal),
+        item("/settings/user/devices", "Devices", Laptop),
         item("/settings/user/media", "Audio & video", Video),
         item("/settings/user/notifications", "Notifications", Bell),
         item("/settings/user/invitations", "Your invitations", Mail),
@@ -81,6 +85,10 @@ export function SettingsShell({
     <PageLayout id="settings" aria-label="Settings">
       <PageSidebar aria-label="Settings">
         <div className="p-3 md:hidden">
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">{switcher}</div>
+            {search}
+          </div>
           <SettingsSectionMenu groups={navigation} />
         </div>
         <PageSidebarHeader title="Settings" className="hidden md:flex" />

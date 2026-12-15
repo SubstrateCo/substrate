@@ -337,7 +337,7 @@ test("presence reads the live turns, not the conversation's or the workspace's h
   expect(visited("agent_sessions")).toBeLessThan(10);
 });
 
-test("conversation work reads presence in one statement", async () => {
+test("conversation work reads live and queued presence in two statements", async () => {
   const x = await presence();
   await insertTurn(f.db, x.agent, threadTurn(x.channel.id, x.root.id));
   const read = (userId: string) =>
@@ -350,8 +350,8 @@ test("conversation work reads presence in one statement", async () => {
     );
   const member = await read("bob");
   expect(member.result.presence).toHaveLength(1);
-  expect(member.statements).toBe(4);
+  expect(member.statements).toBe(5);
   const own = await read("alice");
   expect(own.result.turns).toHaveLength(1);
-  expect(own.statements).toBe(12);
+  expect(own.statements).toBe(13);
 });

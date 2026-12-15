@@ -25,9 +25,10 @@ export function RecordFollowAction({
   const follow = useFollowRecord(organizationId, entityId);
   if (!state.data) return null;
   const following = state.data.following;
+  const label = following ? "Unfollow" : "Follow";
   return (
     <IconAction
-      label={following ? "Unfollow" : "Follow"}
+      label={label}
       size={labelled ? "sm" : "icon-sm"}
       className={labelled ? "w-full justify-start" : undefined}
       aria-pressed={following}
@@ -40,7 +41,7 @@ export function RecordFollowAction({
       }
     >
       {following ? <BellOff /> : <Bell />}
-      {labelled && (following ? "Unfollow" : "Follow")}
+      {labelled && label}
     </IconAction>
   );
 }

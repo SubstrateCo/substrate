@@ -152,7 +152,7 @@ export function RoutineEditor({
           {fieldError("prompt")}
         </Field>
         <FieldSet className="min-w-0">
-          <FieldLegend variant="label">Schedule</FieldLegend>
+          <FieldLegend>Schedule</FieldLegend>
           {summary && <FieldDescription aria-live="polite">{summary}</FieldDescription>}
           <SegmentedControl
             aria-label="Repeats"
@@ -213,18 +213,6 @@ export function RoutineEditor({
             }}
           />
         </FieldSet>
-        <Field orientation="horizontal" className="items-center">
-          <FieldContent>
-            <FieldLabel htmlFor={`${id}-report`}>
-              Allow one report to the selected destination per run
-            </FieldLabel>
-          </FieldContent>
-          <Switch
-            id={`${id}-report`}
-            checked={draft.allowReport ?? false}
-            onCheckedChange={(checked) => form.setFieldValue("allowReport", checked)}
-          />
-        </Field>
         <Field orientation="horizontal" className="items-center">
           <FieldContent>
             <FieldLabel htmlFor={`${id}-enabled`}>Active</FieldLabel>

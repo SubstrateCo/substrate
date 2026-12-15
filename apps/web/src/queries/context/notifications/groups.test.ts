@@ -78,6 +78,38 @@ test("group read updates all loaded caches, removes unread groups, and leaves th
   client.clear();
 });
 
+test("a group read writes only changed feeds and never refreshes unrelated stale pages", () => {
+  const client = new QueryClient();
+  const mine = group("thread:mine");
+  const all = notificationGroupsOptions("org", "all").queryKey;
+  const other = notificationGroupsOptions("org", "all", "mention").queryKey;
+  for (const [key, row] of [
+    [all, mine],
+    [other, group("thread:other")],
+  ] as const) {
+    client.setQueryData(key, {
+      pages: [{ items: [row], nextCursor: null }],
+      pageParams: [undefined],
+    });
+  }
+  const writes: string[] = [];
+  const stop = client.getQueryCache().subscribe((event) => {
+    if (event.type === "updated" && event.action.type === "success")
+      writes.push(event.query.queryHash);
+  });
+  try {
+    const target = { groupKey: mine.groupKey, through: earlier };
+    markNotificationGroupsRead(client, "org", target);
+    markNotificationGroupsRead(client, "org", target);
+    expect(client.getQueryData(all)?.pages[0]?.items[0]?.unreadCount).toBe(0);
+    expect(client.getQueryData(other)?.pages[0]?.items[0]?.unreadCount).toBe(3);
+    expect(writes).toHaveLength(1);
+  } finally {
+    stop();
+    client.clear();
+  }
+});
+
 test("an older read cutoff does not clear a group that has received a newer event", () => {
   const client = new QueryClient();
   const key = notificationGroupsOptions("org", "unread").queryKey;

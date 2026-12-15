@@ -12,6 +12,8 @@ import {
   type ResolvedWorkspace,
 } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
+import { pendingAccessRequests } from "../access-requests/repository";
+import { heldReplies } from "../agent-work/owner/execution-limits";
 import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
 import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { needsYouKeys } from "../agent-work/status/needs-you";
@@ -47,6 +49,7 @@ export const focusSources = {
   "routine-approval": "agent-work",
   /** An invitation to a workspace: organization hints reach the invited person. */
   "workspace-invitation": "organization",
+  "access-request": "attention",
 } as const satisfies Record<string, RealtimeDomain>;
 export type FocusSource = keyof typeof focusSources;
 
@@ -83,6 +86,7 @@ async function focusKeyRows(db: DatabaseExecutor, userId: string) {
     const identity = { userId, organizationId };
     const keys = [
       directUnreadGroupKeys(context, identity),
+      sql`SELECT 'access:' || id::text AS key FROM (${pendingAccessRequests(context)}) requests`,
       sql`SELECT key FROM ${dueTasks(context, today, { key: key("entity:", tasks.entityId) })} due`,
       sql`SELECT key FROM ${overdueDeals(context, today, { key: key("entity:", crmDeals.entityId) })} overdue`,
     ];
@@ -96,7 +100,8 @@ async function focusKeyRows(db: DatabaseExecutor, userId: string) {
       FROM (${sql.join(keys, sql` UNION ALL `)}) focus`);
     organizationIds.push(organizationId);
   }
-  if (organizationIds.length)
+  if (organizationIds.length) {
+    const held = heldReplies(db).as("held_reply");
     // Each organization's agent work is the owner's own, read for all organizations at once.
     sets.push(
       sql`SELECT organization_id, key FROM (${needsYouKeys(userId, organizationIds)}) needs_you`,
@@ -104,7 +109,11 @@ async function focusKeyRows(db: DatabaseExecutor, userId: string) {
         organizationId: sql<string>`${agentRoutines.organizationId}`.as("organization_id"),
         key: key("routine:", agentRoutines.id),
       })} routines`,
+      sql`SELECT ${held.organizationId} AS organization_id, 'limit:' || ${held.itemId}::text AS key
+        FROM ${held} WHERE ${held.ownerId} = ${userId}
+          AND ${held.organizationId} = ANY(${sql.param(organizationIds)}::text[])`,
     );
+  }
   sets.push(
     sql`SELECT NULL::text AS organization_id, key FROM ${pendingWorkspaceInvitations(db, userId, {
       key: key("invitation:", invitation.id),

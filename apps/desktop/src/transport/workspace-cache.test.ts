@@ -1,7 +1,7 @@
 import { openWorkspaceCache } from "@substrate/client-storage/workspace-cache";
 
 import { createWorkspaceCacheTransport } from "./workspace-cache.ts";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -71,6 +71,103 @@ test("a burst of slow responses holds at most four body copies and serves every 
   expect(copies).toBe(4);
   await cache.stats("org");
   expect(cache.metrics().writes).toBe(4);
+});
+
+test("a quiet tray releases the store, then reopens on demand and revalidates persisted bytes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "substrate-tray-cache-"));
+  let opened = 0;
+  let closed = 0;
+  const cache = createWorkspaceCacheTransport({
+    directory,
+    backend,
+    cookie: () => "session=one",
+    openStore: async (path) => {
+      const store = await openWorkspaceCache(path);
+      opened++;
+      return {
+        ...store,
+        async close() {
+          await store.close();
+          closed++;
+        },
+      };
+    },
+  });
+  resources.push({ directory, cache });
+  await cache.fetch(url, {}, async () => success());
+  expect((await cache.stats("org")).messaging).toBeGreaterThan(0);
+  jest.useFakeTimers();
+  try {
+    cache.setHidden(true);
+    jest.advanceTimersByTime(59_999);
+    cache.setHidden(false);
+    jest.advanceTimersByTime(60_000);
+    await cache.stats("org");
+    expect([opened, closed]).toEqual([1, 0]);
+    cache.setHidden(true);
+    jest.advanceTimersByTime(60_000);
+  } finally {
+    jest.useRealTimers();
+  }
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(opened - closed).toBe(0);
+  cache.setHidden(false);
+  expect(opened).toBe(1);
+  const reply = await cache.fetch(url, {}, async (_, init) => {
+    expect(new Headers(init.headers).get("if-none-match")).toBe(etag);
+    return new Response(null, { status: 304, headers: { etag } });
+  });
+  expect(await reply.text()).toBe(body);
+  expect([opened, closed]).toEqual([2, 1]);
+});
+
+test("a hidden cache waits for an in-flight response and its write before counting idle time", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "substrate-tray-write-"));
+  const writing = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let closes = 0;
+  const cache = createWorkspaceCacheTransport({
+    directory,
+    backend,
+    cookie: () => "session=one",
+    openStore: async (path) => {
+      const store = await openWorkspaceCache(path);
+      return {
+        ...store,
+        async put(...args) {
+          writing.resolve();
+          await release.promise;
+          await store.put(...args);
+        },
+        async close() {
+          closes++;
+          await store.close();
+        },
+      };
+    },
+  });
+  resources.push({ directory, cache });
+  await cache.stats("org");
+  jest.useFakeTimers();
+  try {
+    cache.setHidden(true);
+    const response = await cache.fetch(url, {}, async () => {
+      jest.advanceTimersByTime(61_000);
+      return success();
+    });
+    expect(await response.text()).toBe(body);
+    await writing.promise;
+    jest.advanceTimersByTime(61_000);
+    release.resolve();
+    expect((await cache.stats("org")).messaging).toBeGreaterThan(0);
+    expect(closes).toBe(0);
+    jest.advanceTimersByTime(60_000);
+  } finally {
+    release.resolve();
+    jest.useRealTimers();
+  }
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(closes).toBe(1);
 });
 
 test("disabled persistence makes no disk reads or writes and requests ordinary JSON", async () => {
@@ -436,11 +533,13 @@ test("a slow disk lookup falls back to authorized JSON without blocking its resp
   await cache.stats("org");
   await cache.close();
   const lookup = Promise.withResolvers<void>();
+  let opens = 0;
   const slow = createWorkspaceCacheTransport({
     directory,
     backend,
     cookie: () => "session=one",
     openStore: async (path) => {
+      opens++;
       const database = await openWorkspaceCache(path);
       return {
         ...database,
@@ -463,12 +562,71 @@ test("a slow disk lookup falls back to authorized JSON without blocking its resp
     lookup.resolve();
   }
   await slow.stats("org");
+  jest.useFakeTimers();
+  try {
+    slow.setHidden(true);
+    jest.advanceTimersByTime(60_000);
+  } finally {
+    jest.useRealTimers();
+  }
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  slow.setHidden(false);
   const warm = await slow.fetch(url, {}, async (_value, init) => {
     expect(new Headers(init.headers).get("if-none-match")).toBe(etag);
     return new Response(null, { status: 304, headers: { etag } });
   });
   expect(await warm.text()).toBe(body);
+  expect(opens).toBe(1);
   expect(slow.metrics()).toMatchObject({ timeouts: 1, validated: 1, writes: 1 });
+});
+
+test("a split UTF-8 response revalidates without copying chunks into a second whole byte buffer", async () => {
+  const { cache } = await fixture();
+  const text = JSON.stringify({ text: "x".repeat(512 * 1024) + "🙂" });
+  const bytes = new TextEncoder().encode(text);
+  const tag = `"${hash(text)}"`;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, -4));
+      controller.enqueue(bytes.slice(-4));
+      controller.close();
+    },
+  });
+  const result = new Response(stream, {
+    headers: { etag: tag, "content-type": "application/json" },
+  });
+  const copies = spyOn(Uint8Array.prototype, "set");
+  let copied = 0;
+  let response: Response;
+  try {
+    response = await cache.fetch(url, {}, async () => result);
+    for (const [chunk] of copies.mock.calls) copied += chunk.length;
+  } finally {
+    copies.mockRestore();
+  }
+  expect(await response.text()).toBe(text);
+  const warm = await cache.fetch(url, {}, async (_, init) => {
+    expect(new Headers(init.headers).get("if-none-match")).toBe(tag);
+    return new Response(null, { status: 304, headers: { etag: tag } });
+  });
+  expect(await warm.text()).toBe(text);
+  expect(copied).toBe(0);
+});
+
+test("invalid UTF-8 in a cacheable stream preserves the caller's bytes without storing replacement characters", async () => {
+  const { cache } = await fixture();
+  const bytes = Uint8Array.of(34, 0xc3, 34);
+  const tag = `"${createHash("sha256").update(bytes).digest("hex")}"`;
+  const response = await cache.fetch(
+    url,
+    {},
+    async () =>
+      new Response(bytes, {
+        headers: { etag: tag, "content-type": "application/json" },
+      }),
+  );
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+  expect((await cache.stats("org")).messaging).toBe(0);
 });
 
 test("declared oversized responses use zero cache body copies and malformed JSON is not stored", async () => {

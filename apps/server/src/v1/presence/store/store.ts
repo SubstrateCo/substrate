@@ -77,6 +77,14 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
   }
   return {
     mutate,
+    /** Private delivery hint only. Presence outages must not block a push. */
+    async desktopActive(userId: string) {
+      if (!client.connected) return false;
+      const until = await client
+        .hget(`${prefix}person:${userId}`, "desktopUntil")
+        .catch(() => null);
+      return Number(until) > Date.now();
+    },
     /**
      * Recomputes the people whose lease, preference freshness or away status ran out. Returns when
      * the next one is due on this server's clock, or undefined when nobody is due.

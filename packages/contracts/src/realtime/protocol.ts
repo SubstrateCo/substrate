@@ -35,11 +35,6 @@ export const realtimeDomain = z.enum([
   "notifications",
   "notification-preferences",
   "presence-preferences",
-  /**
-   * Server only: a meeting endpoint of the person started or ended. Presence reads again whether
-   * they are in a call and tells their watchers. No client receives it.
-   */
-  "presence-calls",
   "access",
   "organization",
   "session",

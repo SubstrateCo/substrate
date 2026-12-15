@@ -10,7 +10,7 @@ import {
   type MeetingTheme,
   setMeetingTheme,
 } from "./test-support";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 test.use({ channel: "chromium" });
 
@@ -21,11 +21,15 @@ async function captureMeetingScreen(page: Page, theme: MeetingTheme, state: stri
 
 async function joinFromPreview(page: Page) {
   await expect(page.getByRole("heading", { name: "Ready to join?", exact: true })).toBeVisible();
+  return joinFrom(page, page.getByRole("button", { name: "Join meeting", exact: true }));
+}
+
+async function joinFrom(page: Page, button: Locator) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (result) => result.url().endsWith("/meetings/join") && result.request().method() === "POST",
     ),
-    page.getByRole("button", { name: "Join meeting", exact: true }).click(),
+    button.click(),
   ]);
   const result: ServiceResult<MeetingJoinResult> = await response.json();
   expect(result.success, "The call starts through the real server").toBe(true);
@@ -166,6 +170,7 @@ for (const theme of reviewThemes("dark")) {
         host.page,
         host.page.getByRole("button", { name: "Start video call", exact: true }),
       );
+      const previewOpened = recipient.page.waitForEvent("popup");
       const started = await joinFromPreview(hostMeeting);
       const incoming = recipient.page.getByRole("region", {
         name: "Incoming meeting call",
@@ -175,11 +180,11 @@ for (const theme of reviewThemes("dark")) {
         incoming.getByText(`${actors.sender.name} is calling`, { exact: true }),
       ).toBeVisible();
       await captureMeetingScreen(recipient.page, theme, "dm-incoming-call");
-      const recipientMeeting = await openMeetingWindow(
-        recipient.page,
-        incoming.getByRole("button", { name: "Review and join", exact: true }),
+      const accepted = await joinFrom(
+        await previewOpened,
+        incoming.getByRole("button", { name: "Answer", exact: true }),
       );
-      const accepted = await joinFromPreview(recipientMeeting);
+      await expect(incoming).toHaveCount(0);
       expect(accepted.snapshot.call?.id).toBe(started.snapshot.call?.id);
       expect(accepted.snapshot.call?.threadId).toBe(started.snapshot.call?.threadId);
       await endCall(hostMeeting, 2);

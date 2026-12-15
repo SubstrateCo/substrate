@@ -20,12 +20,7 @@ async function tools() {
     tool: K,
     input: Parameters<typeof fixture.call>[1],
     kind: TurnKind = "interactive",
-  ) =>
-    fixture.call(
-      tool,
-      input,
-      kind === "interactive" ? turn : { ...routineTurn(turn.origin), approvedReport: true },
-    );
+  ) => fixture.call(tool, input, kind === "interactive" ? turn : routineTurn(turn.origin));
   async function stored(
     filename: string,
     contentType: string,
@@ -205,7 +200,7 @@ test("files of messages and records the owner cannot open stay closed and unlist
   expect((await call("read_file", { file: taskFile!.file })).content).toMatchObject({ text: "ok" });
 });
 
-test("attach_file shares a readable message file once, only in interactive turns", async () => {
+test("attach_file shares a readable message file in either work mode without duplicating it", async () => {
   const { alice, bob, call, stored, project } = await tools();
   const { id: projectId } = await project();
   const task = await call("create_task", { requestId: crypto.randomUUID(), projectId, title: "T" });
@@ -221,14 +216,11 @@ test("attach_file shares a readable message file once, only in interactive turns
     },
   };
 
-  expect(
-    await rejection(
-      call("attach_file", { ...input, requestId: crypto.randomUUID() }, "unattended"),
-    ),
-  ).toBeInstanceOf(ValidationError);
-  expect(detail("task", await call("get_record", { recordId: task.id })).attachments).toEqual([]);
-
-  const first = await call("attach_file", { ...input, requestId: crypto.randomUUID() });
+  const first = await call(
+    "attach_file",
+    { ...input, requestId: crypto.randomUUID() },
+    "unattended",
+  );
   const again = await call("attach_file", { ...input, requestId: crypto.randomUUID() });
   expect(first.changed).toBe(true);
   expect(again).toEqual({ ...first, changed: false });

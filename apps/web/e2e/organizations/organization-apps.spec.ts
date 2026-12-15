@@ -59,6 +59,7 @@ test("owner enables independent apps, confirms disable, and restores preserved p
       .getByRole("link", { name: /^Tasks/ }),
   ).toHaveCount(0);
   const search = page.getByRole("combobox", { name: "Search workspace", exact: true });
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await search.fill("project");
   await expect(page.getByRole("tab", { name: "Messages", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Tasks", exact: true })).toHaveCount(0);

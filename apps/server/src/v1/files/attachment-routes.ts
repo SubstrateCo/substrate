@@ -21,6 +21,28 @@ import { Hono } from "hono";
 export function createAttachmentRoutes(services: AttachmentService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
     .get(
+      "/records/:entityId/text-preview",
+      v("param", recordAttachmentParam),
+      v("query", recordAttachmentRequest),
+      scopes.workspace("query"),
+      async (c) =>
+        respond(
+          c,
+          await services.recordAttachmentTextPreview(
+            c.var.scope,
+            c.req.valid("param").entityId,
+            c.req.valid("query"),
+          ),
+        ),
+    )
+    .get(
+      "/messages/text-preview",
+      v("query", messageAttachmentRequest),
+      scopes.workspace("query"),
+      async (c) =>
+        respond(c, await services.messageAttachmentTextPreview(c.var.scope, c.req.valid("query"))),
+    )
+    .get(
       "/records/:entityId",
       v("param", recordAttachmentParam),
       v("query", workspaceInput),

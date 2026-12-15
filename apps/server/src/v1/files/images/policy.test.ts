@@ -123,3 +123,16 @@ test("GIF previews preserve animation", async () => {
   expect(metadata.pages).toBe(2);
   expect(metadata.delay).toEqual([100, 100]);
 });
+
+test("GIF previews allow an animation larger than the single-frame pixel limit", async () => {
+  const frames = Buffer.alloc(512 * 512 * 64);
+  for (let i = 1; i < 64; i += 2) frames.fill(255, i * 512 * 512, (i + 1) * 512 * 512);
+  const input = await sharp(frames, {
+    raw: { width: 512, height: 512 * 64, channels: 1, pageHeight: 512 },
+  })
+    .gif()
+    .toBuffer();
+  const preview = await previewAttachmentImage(images, input);
+  if (!preview) throw new Error("Expected a preview.");
+  expect((await sharp(preview).metadata()).pages).toBe(64);
+});

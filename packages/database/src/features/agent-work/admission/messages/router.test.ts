@@ -136,7 +136,7 @@ const wakes = () =>
     .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
     .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id));
 
-test("DM messages admit work in one session per conversation, once per message", async () => {
+test("DM messages admit work in one session per thread, once per message", async () => {
   const { alice, dm } = await agentWorkFixture(f);
   const sent = await (
     await f.forSession("alice")
@@ -150,7 +150,7 @@ test("DM messages admit work in one session per conversation, once per message",
   const reply = await alice.sendMessage(dm.id, "Include risks", first.id);
   expect(await wakes()).toEqual([
     {
-      sessionKey: sessionKeys.dm(dm.id),
+      sessionKey: sessionKeys.dm(first.id),
       dedupeKey: `msg:${first.id}`,
       sourceRef: {
         source: "owner_message",
@@ -161,7 +161,7 @@ test("DM messages admit work in one session per conversation, once per message",
       },
     },
     {
-      sessionKey: sessionKeys.dm(dm.id),
+      sessionKey: sessionKeys.dm(first.id),
       dedupeKey: `msg:${reply.id}`,
       sourceRef: {
         source: "owner_message",

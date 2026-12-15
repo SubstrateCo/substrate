@@ -1,0 +1,108 @@
+import type { ReferenceTab } from "@substrate/contracts/messaging/references";
+
+import { createRef, useState } from "react";
+
+import { appProviders } from "@/components/test-support";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { expect, test } from "bun:test";
+
+const { ReferencePickerView } = await import("./reference-picker-view");
+const { ReferencePickerLink } = await import("./reference-picker-context");
+const Providers = await appProviders();
+
+test("reference type narrowing is explicit and keyboard filtering never cycles through hidden kinds", async () => {
+  const handle = createRef<import("./reference-picker-context").ReferencePickerHandle>();
+  const changes: ReferenceTab[] = [];
+  const inserted: string[] = [];
+  function Picker() {
+    const [kind, setKind] = useState<ReferenceTab>("all");
+    return (
+      <ReferencePickerLink
+        value={{
+          listId: "references",
+          handle,
+          onActiveOptionChange: () => {},
+          onDismiss: () => {},
+        }}
+      >
+        <ReferencePickerView
+          query=""
+          kind={kind}
+          kinds={["all", "task", "calendar_event"]}
+          results={[
+            { id: "11111111-1111-4111-8111-111111111111", kind: "task", title: "Launch checklist" },
+          ]}
+          onKindChange={(next) => {
+            changes.push(next);
+            setKind(next);
+          }}
+          onInsert={(token) => inserted.push(token)}
+        />
+      </ReferencePickerLink>
+    );
+  }
+  const view = render(
+    <Providers>
+      <Picker />
+    </Providers>,
+  );
+  try {
+    await act(async () => handle.current?.cycle(1));
+    expect(changes).toEqual([]);
+    expect(document.activeElement).toBe(view.getByRole("button", { name: /^Filter$/ }));
+    fireEvent.click(view.getByRole("button", { name: /^Filter$/ }));
+    fireEvent.click(await view.findByRole("option", { name: "Type" }));
+    fireEvent.click(await view.findByRole("option", { name: /Tasks.*@task:/ }));
+    await waitFor(() => expect(changes).toEqual(["task"]));
+    fireEvent.click(view.getByRole("button", { name: "Remove Type filter" }));
+    expect(changes).toEqual(["task", "all"]);
+    await act(async () => handle.current?.choose());
+    expect(inserted).toEqual(["@[task:11111111-1111-4111-8111-111111111111]"]);
+  } finally {
+    view.unmount();
+    await act(async () => {});
+  }
+});
+
+test("channel references keep their separate channel and thread keyboard scopes", async () => {
+  const handle = createRef<import("./reference-picker-context").ReferencePickerHandle>();
+  const changes: ReferenceTab[] = [];
+  function Picker() {
+    const [kind, setKind] = useState<ReferenceTab>("channel");
+    return (
+      <ReferencePickerLink
+        value={{
+          listId: "conversations",
+          handle,
+          onActiveOptionChange: () => {},
+          onDismiss: () => {},
+        }}
+      >
+        <ReferencePickerView
+          query=""
+          kind={kind}
+          kinds={["channel", "thread"]}
+          results={[]}
+          onKindChange={(next) => {
+            changes.push(next);
+            setKind(next);
+          }}
+          onInsert={() => {}}
+        />
+      </ReferencePickerLink>
+    );
+  }
+  const view = render(
+    <Providers>
+      <Picker />
+    </Providers>,
+  );
+  try {
+    await act(async () => handle.current?.cycle(1));
+    await act(async () => handle.current?.cycle(-1));
+    expect(changes).toEqual(["thread", "channel"]);
+  } finally {
+    view.unmount();
+    await act(async () => {});
+  }
+});

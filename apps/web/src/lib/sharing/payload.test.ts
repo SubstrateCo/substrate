@@ -34,7 +34,7 @@ test("bounds the encoded request before parsing private shared content", async (
   expect(await readShareRequest(request).catch((error: Error) => error)).toBeInstanceOf(Error);
 });
 
-test("does not accept files in the text-only receiver", async () => {
+test("rejects unexpected file fields instead of sending just the caption", async () => {
   const form = new FormData();
   form.set("text", "A caption");
   form.set("file", new Blob(["private"]), "private.txt");
@@ -45,4 +45,17 @@ test("does not accept files in the text-only receiver", async () => {
     }),
   ).catch((error: Error) => error);
   expect(result).toBeInstanceOf(Error);
+});
+
+test("rejects a whole share instead of dropping excess attachments", async () => {
+  const form = new FormData();
+  for (let i = 0; i < 11; i++)
+    form.append("files", new File(["x"], `${i}.txt`, { type: "text/plain" }));
+  const request = new Request("https://substrate.test/share/receive", {
+    method: "POST",
+    body: form,
+  });
+  expect(await readShareRequest(request).catch((error: Error) => error)).toMatchObject({
+    message: expect.stringContaining("10 files"),
+  });
 });

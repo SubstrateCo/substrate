@@ -1,6 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { LinkMessageWork } from "../../../context/links/link-message-work";
@@ -21,6 +21,7 @@ import { MoveThreadDialog } from "./move-thread-dialog";
 import {
   messageAttachmentUrl,
   messageAttachmentPreviewUrl,
+  getMessageAttachmentTextPreview,
   messageAttachmentPlaybackUrl,
 } from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
@@ -31,6 +32,7 @@ import {
   AgentWorkStatus,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -53,6 +55,7 @@ import {
   PersonHoverCard,
 } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
+import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -93,7 +96,7 @@ export function MessageItem({
   unreadReplies?: number;
   context: MessageContextState;
   canPost?: boolean;
-  /** The conversation is a channel whose threads can move to another channel. */
+  /** The conversation supports internal message moves. */
   canMoveThread?: boolean;
   readOnly?: boolean;
 }) {
@@ -136,6 +139,8 @@ export function MessageItem({
   } = useStateDialog<MessageDialog>(actionsTrigger);
   const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
   const touch = useMediaQuery("(pointer: coarse)");
+  const replyTarget = useContext(ReplyTarget);
+  const reply = replyTarget ?? onThread;
   const [sheetOpen, setSheetOpen] = useState(false);
   // The sheet's opener: the touch actions button, or nothing after a hold. Dialogs opened from
   // the sheet return focus there, and fall back to the toolbar's actions button.
@@ -213,6 +218,12 @@ export function MessageItem({
           <ReferencedMessageBody context={context} body={message.body} />
         )}
         <MessageAttachments
+          loadTextPreview={(attachment, signal) =>
+            getMessageAttachmentTextPreview(
+              { ...attachmentScope, attachmentId: attachment.id },
+              signal,
+            )
+          }
           sender={{ actor: author, createdAt: message.createdAt }}
           attachments={message.attachments}
           previewHref={(attachment) =>
@@ -281,24 +292,26 @@ export function MessageItem({
           highlighted={highlighted || activeThread || inEditor}
           arriving={arriving}
           onLongPress={inEditor ? undefined : onOpenActions}
+          onReply={
+            interactive && canPost && !inEditor && reply ? () => reply(message.id) : undefined
+          }
           actionsOpen={sheetOpen}
           touchActions={
             interactive &&
             !inEditor &&
             touch && (
-              <Button
+              <IconAction
                 type="button"
                 variant="ghost"
-                size="icon"
-                // A hold opens the actions, so the button shows only for keyboard focus. Screen
-                // readers still reach it: the toolbar is hidden on touch.
-                className="size-11 not-focus-visible:sr-only"
-                aria-label="Open message actions"
+                size="icon-touch"
+                // Hold is the touch shortcut; keyboard and screen-reader users retain a menu.
+                className="not-focus-visible:sr-only"
+                label="Open message actions"
                 aria-haspopup="dialog"
                 onClick={onOpenActions}
               >
                 <Ellipsis aria-hidden="true" />
-              </Button>
+              </IconAction>
             )
           }
           toolbar={
@@ -389,12 +402,13 @@ function MessageByline({
 }) {
   const hasPersonCard = useHasPersonCard();
   const { name } = author;
-  return (
+  const identity = (
     <>
       <PersonCardTarget actorId={message.authorActorEntityId} name={name}>
         <span
           className={cn(
             "text-sm wrap-anywhere",
+            status && "max-md:pointer-coarse:block max-md:pointer-coarse:truncate",
             emphasisVariants({ reason: "author" }),
             hasPersonCard && "rounded-sm underline-offset-2 hover:underline",
           )}
@@ -408,8 +422,17 @@ function MessageByline({
         className="shrink-0 text-xs text-muted-foreground"
       />
       {message.authorExternal && <Tag>External</Tag>}
-      {status && <span className="flex min-w-max flex-1 self-center">{status}</span>}
     </>
+  );
+  if (!status) return identity;
+  // Keep the body in place when work arrives after the agent's message.
+  return (
+    <div className="contents max-md:pointer-coarse:-mt-2 max-md:pointer-coarse:flex max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-full max-md:pointer-coarse:min-w-0 max-md:pointer-coarse:items-center max-md:pointer-coarse:gap-2 max-md:pointer-coarse:[&>button]:max-w-2/5 max-md:pointer-coarse:[&>button]:min-w-0">
+      {identity}
+      <span className="flex min-w-max flex-1 self-center max-md:pointer-coarse:min-w-0">
+        {status}
+      </span>
+    </div>
   );
 }
 

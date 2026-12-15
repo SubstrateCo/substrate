@@ -327,11 +327,11 @@ test("owner views check each conversation's visibility and read turn sources onc
     queries.filter(
       (query) =>
         query.startsWith('select "id" from "messaging_conversations"') ||
-        (query.startsWith("select to_json(array") &&
+        (query.startsWith("select array_to_json(array") &&
           query.includes('from "messaging_conversations"')),
     );
   const sourceReads = (queries: string[]) =>
-    queries.filter((query) => query.includes('from "agent_turn_source_messages"'));
+    queries.filter((query) => query.startsWith('select "agent_turn_source_messages"."turn_id"'));
   const recorded = recordQueries();
   const ctx = new RepositoryContext(recorded.db, {
     organizationId: f.orgA,
@@ -368,13 +368,13 @@ test("reconciliation shares device occupancy and submits a batch per live turn",
   const x = await hostFixture(f);
   const sibling = await x.sibling("Other agent");
   const dm = await x.alice.createConversation({ kind: "agent_dm", agentIds: [sibling.agentId] });
-  await x.alice.sendMessage(x.dm.id, "First");
-  await x.alice.sendMessage(dm.id, "Second");
+  const first = await x.alice.sendMessage(x.dm.id, "First");
+  const second = await x.alice.sendMessage(dm.id, "Second");
   const claimed = await x.claim();
   expect(claimed).toHaveLength(2);
   for (let index = 0; index < 3; index++) {
-    await x.alice.sendMessage(x.dm.id, `More ${index}`);
-    await x.alice.sendMessage(dm.id, `Other ${index}`);
+    await x.alice.sendMessage(x.dm.id, `More ${index}`, first.id);
+    await x.alice.sendMessage(dm.id, `Other ${index}`, second.id);
   }
   const input = {
     busySessionIds: [],

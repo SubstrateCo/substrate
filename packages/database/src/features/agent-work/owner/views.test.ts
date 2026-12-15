@@ -30,7 +30,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 
 const f = setupDatabase();
 
-test("activity explains the same device and agent holds that prevent delivery", async () => {
+test("activity explains the same device holds that prevent delivery", async () => {
   const x = await views();
   const agentId = x.agent.agentId;
   const { agents } = await createRepositories(f.db).forOwnerSession(x.agent.identity);
@@ -45,9 +45,7 @@ test("activity explains the same device and agent holds that prevent delivery", 
   const due = new Date(Date.parse(result.nextFireAt!) + 1000);
   await x.run((tx) => fireDueRoutines(tx, due));
   const reason = async () => (await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason;
-  await agents.saveTriggers({ agentId, activity: "request" });
-  expect(await reason()).toBe("activity_held");
-  expect(await x.claim({}, due)).toEqual([]);
+  await agents.saveTriggers({ agentId, proactiveEnabled: false });
   await agents.saveTriggers({ agentId, deviceId: x.identity.deviceId, backgroundPaused: true });
   expect(await reason()).toBe("background_paused");
   expect(await x.claim({}, due)).toEqual([]);
@@ -56,7 +54,7 @@ test("activity explains the same device and agent holds that prevent delivery", 
 test("activity exposes the full pending batch before a desktop claims it and explains offline work", async () => {
   const x = await views();
   const first = await x.alice.sendMessage(x.dm.id, "Summarize customer feedback");
-  const second = await x.alice.sendMessage(x.dm.id, "Include the renewal risks");
+  const second = await x.alice.sendMessage(x.dm.id, "Include the renewal risks", first.id);
   await f.db
     .update(desktopDevices)
     .set({ lastSeenAt: new Date(0) })
@@ -100,8 +98,8 @@ test("activity says when scheduled work stops waiting, and nothing for other wai
 
 test("the message batching window stays pickup work, while a later deadline is scheduled", async () => {
   const x = await views();
-  await x.alice.sendMessage(x.dm.id, "Now");
-  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const root = await x.alice.sendMessage(x.dm.id, "Now");
+  const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   const [item] = await x.items();
   const device = (await x.owner.listStatus())[0]!.device;
   const now = new Date();
@@ -113,38 +111,33 @@ test("the message batching window stays pickup work, while a later deadline is s
       items: [{ ...item!, availableAt: new Date(now.getTime() + delay) }],
       live: undefined,
       attention: undefined,
-      occupied: 0,
-      agentAtCapacity: false,
+      agentSlots: [0],
+      agentLimit: 3,
       now,
     }).waitReason;
   expect(waitReason(ownerBatchWindowMs)).toBe("pickup");
   expect(waitReason(ownerBatchWindowMs + 1)).toBe("scheduled");
 });
 
-test("queue distinguishes a full desktop from work not yet picked up without exposing other agents", async () => {
+test("other agents count toward desktop activity but do not block pickup", async () => {
   const x = await views();
   await x.alice.sendMessage(x.dm.id, "Review the launch risks");
   await f.db
     .update(agentWorkItems)
     .set({ availableAt: new Date(0) })
     .where(eq(agentWorkItems.userAgentId, x.agent.agentId));
-  const turns = [];
   for (let index = 0; index < 3; index++) {
     const sibling = await x.sibling(`Private work ${index}`);
-    turns.push(
-      await insertTurn(f.db, sibling, {
-        key: sessionKeys.dm(x.dm.id),
-        kind: "interactive",
-        origin: null,
-      }),
-    );
+    await insertTurn(f.db, sibling, {
+      key: sessionKeys.dm(x.dm.id),
+      kind: "interactive",
+      origin: null,
+    });
   }
   const full = await x.owner.agentActivity(x.agent.agentId);
   expect(full.deviceCounts).toEqual({ deviceId: x.identity.deviceId, running: 3, waiting: 1 });
-  expect(full.queue[0]).toMatchObject({ waitReason: "capacity", blockingTurnId: null });
+  expect(full.queue[0]).toMatchObject({ waitReason: "pickup", blockingTurnId: null });
   expect(full.currentTurns).toEqual([]);
-  await f.db.update(agentTurns).set({ status: "completed" }).where(eq(agentTurns.id, turns[0]!.id));
-  expect((await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason).toBe("pickup");
 });
 
 test("device counts follow the home across workspaces and exclude work after membership loss", async () => {
@@ -172,13 +165,13 @@ test("device counts follow the home across workspaces and exclude work after mem
 
 test("current work remains visible when newer history fills a page and queue links to its blocker", async () => {
   const x = await views();
-  await x.alice.sendMessage(x.dm.id, "Review the launch plan");
+  const root = await x.alice.sendMessage(x.dm.id, "Review the launch plan");
   const [claimed] = await x.claim();
   await f.db
     .update(agentTurns)
     .set({ status: "needs_attention", leaseDeviceId: null, leaseExpiresAt: null })
     .where(eq(agentTurns.id, claimed!.turn.id));
-  await x.alice.sendMessage(x.dm.id, "Then send the update");
+  await x.alice.sendMessage(x.dm.id, "Then send the update", root.id);
   for (let index = 0; index <= activityPageSize; index++) {
     const turn = await insertTurn(f.db, x.agent, {
       key: sessionKeys.dm(x.dm.id),
@@ -294,7 +287,7 @@ async function views() {
 
 test("a turn's outputs are the replies and requests it made; the conversation shows its work", async () => {
   const x = await views();
-  await x.alice.sendMessage(x.dm.id, "Ask me something");
+  const root = await x.alice.sendMessage(x.dm.id, "Ask me something");
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
@@ -318,10 +311,10 @@ test("a turn's outputs are the replies and requests it made; the conversation sh
   ]);
   expect(turn).toMatchObject({ status: "running", placeVisible: true, sessionKind: "dm" });
   expect(turn.wakeReasons).toEqual(["Owner sent a direct message"]);
-  await x.alice.sendMessage(x.dm.id, "And then");
+  await x.alice.sendMessage(x.dm.id, "And then", root.id);
   const work = await x.owner.conversationWork(x.dm.id);
   expect(work.sessions.map((session) => [session.key, session.placeVisible])).toEqual([
-    [sessionKeys.dm(x.dm.id), true],
+    [sessionKeys.dm(root.id), true],
   ]);
   expect(work.turns.map((row) => row.id)).toEqual([claimed!.turn.id]);
   expect(work.items.map((item) => [item.source, item.status])).toEqual([
@@ -568,7 +561,11 @@ test("work in a place the owner cannot open keeps its state but hides its place 
   });
   await f.db
     .update(agentTurns)
-    .set({ activity: "Reading the secret plan", error: "Quoted: secret plan" })
+    .set({
+      activity: "Reading the secret plan",
+      error: "Quoted: secret plan",
+      quotaFailure: { poolId: "secret allowance", meterId: "weekly" },
+    })
     .where(eq(agentTurns.id, turn.id));
   await recordTurnSources(f.db, { id: turn.id, organizationId: f.orgA }, [
     { conversationId: hidden.id, messageId: root.id },
@@ -583,6 +580,7 @@ test("work in a place the owner cannot open keeps its state but hides its place 
       status: "running",
       activity: null,
       error: null,
+      quotaFailure: null,
       sourceMessages: [],
       wakeReasons: [],
       placeVisible: false,

@@ -22,6 +22,7 @@ export type AgentSessionResetReason = (typeof agentSessionResetReasons)[number];
 
 export const inboxSources = [
   "owner_message",
+  "agent_message",
   "answer",
   "approval_result",
   "routine",
@@ -140,7 +141,7 @@ export interface TurnEventData {
   plan: { plan: HarnessPlan };
   request: { requestId: string; kind: AgentRequestKind };
   request_resolved: { requestId: string };
-  input_submitted: { inputId: string };
+  input_submitted: { inputId: string; text?: string };
   input_consumed: { inputId: string };
   /** body: a published message's text, as the agent sent it. Older events lack it. */
   output: TurnOutputView & { body?: string };

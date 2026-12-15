@@ -20,6 +20,7 @@ import { recordLabels } from "./features/context/records/labels";
 import { related } from "./features/context/records/related";
 import { messageEntityReferences } from "./features/context/schema";
 import { contextSearch } from "./features/context/search";
+import { attachReference, detachReference } from "./features/context/service";
 import { createAttachmentRepository } from "./features/files/repository";
 import { ensureDiscussion } from "./features/messaging/discussions";
 import { notifications } from "./features/notifications/schema";
@@ -145,6 +146,49 @@ const identity = { userId: "alice", organizationId: f.orgA };
 // Each type builds one record that is searched, then linked, then mentioned. Search and links run
 // before any email is verified; a record is built the same way either way.
 for (const type of contextEntityTypes) {
+  test(`a ${type} supports explicit message attachment and detachment`, async () => {
+    await f.verifyEmails();
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    const chat = createAcceptedMessagingService(f.db, identity);
+    const channel = await chat.createConversation({ kind: "channel", name: "Associations" });
+    await chat.addMembers(channel.id, ["bob@example.com"]);
+    const message = await chat.sendMessage(channel.id, "Related context");
+    const source = { messageId: message.id };
+    const target = { id: made.entityId, type };
+    const bobContext = new RepositoryContext(f.db, {
+      organizationId: f.orgA,
+      actorEntityId: f.bob,
+      userId: "bob",
+    });
+    if (containerSharing(type) === "grants") {
+      expect(
+        await rejection(
+          bobContext.transaction((tx) =>
+            attachReference(tx, { userId: "bob", organizationId: f.orgA }, source, target),
+          ),
+        ),
+      ).toBeInstanceOf(AccessDeniedError);
+    }
+    expect(await ctx.transaction((tx) => attachReference(tx, identity, source, target))).toBe(true);
+    expect(
+      (await related(ctx, identity, made.entityId, { group: "messages" })).messages!.items,
+    ).toMatchObject([{ messageId: message.id, purpose: "association" }]);
+    if (containerSharing(type) === "grants") {
+      expect(
+        await rejection(
+          bobContext.transaction((tx) =>
+            detachReference(tx, { userId: "bob", organizationId: f.orgA }, source, target),
+          ),
+        ),
+      ).toBeInstanceOf(AccessDeniedError);
+    }
+    expect(await ctx.transaction((tx) => detachReference(tx, identity, source, target))).toBe(true);
+    expect(
+      (await related(ctx, identity, made.entityId, { group: "messages" })).messages!.items,
+    ).toEqual([]);
+  });
+
   test(`a ${type} is found by its name, shows a link at both ends, and shows a message that mentions it`, async () => {
     const ctx = context();
     const made = await recordFixtures[type](ctx);

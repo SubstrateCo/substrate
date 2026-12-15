@@ -23,6 +23,9 @@ export const filePurpose = z.enum(["file", "avatar", "organization-logo"]);
 export const createUploadInput = z
   .object({
     purpose: filePurpose,
+    expectedScope: z
+      .object({ userId: z.string().min(1), organizationId: z.string().min(1) })
+      .optional(),
     filename: z
       .string()
       .trim()

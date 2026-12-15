@@ -1,5 +1,6 @@
 import {
   hiddenConversation,
+  type AgentPresenceView,
   type AgentWorkSessionView,
   type AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
@@ -7,6 +8,7 @@ import {
 import { turnWorkLink } from "./links";
 import { workSubject } from "./work-console";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
+import { messageLink } from "@/lib/navigation/record-links";
 
 export type WorkspaceTurnLocation = {
   label: string;
@@ -14,6 +16,27 @@ export type WorkspaceTurnLocation = {
   icon: "channel" | "thread" | "conversation" | "hidden" | "work";
   link?: ReturnType<typeof turnWorkLink>;
 };
+
+export function workspacePresenceLocation(
+  organizationId: string,
+  conversation: Pick<Conversation, "id" | "name" | "kind" | "private"> &
+    Partial<Pick<Conversation, "subject">>,
+  presence: Pick<AgentPresenceView, "anchorMessageId" | "threadId">,
+) {
+  const label = conversationTextLabel(conversation);
+  let icon: "channel" | "thread" | "conversation" =
+    conversation.kind === "channel" ? "channel" : "conversation";
+  if (presence.threadId) icon = "thread";
+  return {
+    label: `${label}${presence.threadId ? " › Thread" : ""}`,
+    icon,
+    link: messageLink(
+      organizationId,
+      conversation.id,
+      presence.anchorMessageId ?? presence.threadId ?? undefined,
+    ),
+  } satisfies WorkspaceTurnLocation;
+}
 
 /** Resolve the label from the navigation target, which can move when a turn posts a reply. */
 export function workspaceTurnLocation(

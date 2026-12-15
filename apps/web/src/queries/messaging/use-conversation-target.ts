@@ -22,14 +22,15 @@ export function useConversationTarget(
     () => ({ queryKey: queryKeys.messages(organizationId, conversationId) }),
     [organizationId, conversationId],
   );
-  const targetFilter = useMemo(() => ({ queryKey: options.queryKey, exact: true }), [options]);
   const subscribe = useCallback(
-    (notify: () => void) =>
-      cache.subscribe((event) => {
-        if (matchQuery(historyFilter, event.query) || matchQuery(targetFilter, event.query))
-          notify();
-      }),
-    [cache, historyFilter, targetFilter],
+    (notify: () => void) => {
+      if (!messageId) return () => {};
+      const { queryHash } = client.defaultQueryOptions(options);
+      return cache.subscribe((event) => {
+        if (event.query.queryHash === queryHash || matchQuery(historyFilter, event.query)) notify();
+      });
+    },
+    [cache, client, historyFilter, messageId, options],
   );
   const snapshot = useCallback(() => {
     if (!messageId || client.getQueryState(options.queryKey)?.status === "error") return undefined;

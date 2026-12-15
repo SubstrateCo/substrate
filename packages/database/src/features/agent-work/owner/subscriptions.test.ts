@@ -40,7 +40,7 @@ test("the owner's status condition survives an unrelated edit and can be cleared
   expect((await x.reload(created)).revision).toBe(3);
 });
 
-test("the owner sets other agents' changes, then pauses and deletes the subscription", async () => {
+test("the owner creates, pauses and deletes the subscription", async () => {
   const x = await subscriptionFixture(f);
   const owner = await ownerAgentWork(f.db, x.owner);
   const { result: created } = await owner.createSubscription({
@@ -48,14 +48,12 @@ test("the owner sets other agents' changes, then pauses and deletes the subscrip
     scope: "record",
     recordId: x.task.entityId,
     events: ["progress"],
-    includeAgents: true,
     instructions: "Move the launch along.",
   });
   expect(created).toMatchObject({
     scope: "record",
     scopeRecord: { id: x.task.entityId, entityType: "task", title: "Ship" },
     groups: ["progress"],
-    includeAgents: true,
     status: "active",
     createdBy: "owner",
   });
@@ -257,14 +255,12 @@ test("the scope conversation keeps its kind but loses its title when the owner l
     userAgentId: x.agent.agentId,
     scope: "conversation",
     conversationId: channel.id,
-    includeAgents: true,
     instructions: "Tell me about new deals.",
   });
   expect(created).toMatchObject({
     scope: "conversation",
     scopeRecord: null,
     scopeConversation: { id: channel.id, kind: "channel", title: "deals" },
-    includeAgents: true,
   });
   await bob.removeMember(channel.id, f.alice);
   expect((await owner.listSubscriptions(x.agent.agentId))[0]!.scopeConversation).toEqual({

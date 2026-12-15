@@ -15,7 +15,7 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-test("eight agents share two automatic slots and six immediate starts; the rest drain once on refill", async () => {
+test("eight agents with separate slots share six immediate starts; the rest drain once on refill", async () => {
   const x = await hostFixture(f);
   const due = [];
   for (let index = 0; index < 8; index++) {
@@ -74,11 +74,11 @@ test("eight agents share two automatic slots and six immediate starts; the rest 
     }
     return started.filter((start) => start.result.status === "running").length;
   };
-  for (let round = 0; round < 3; round++) expect(await cycle(now)).toBe(2);
+  expect(await cycle(now)).toBe(automaticBurst);
   expect(await cycle(new Date(+now + 9999))).toBe(0);
   expect(await cycle(new Date(+now + 10000))).toBe(1);
   expect(await cycle(new Date(+now + 20000))).toBe(1);
-  expect(Math.max(...samples)).toBe(2);
+  expect(Math.max(...samples)).toBe(automaticBurst);
   expect(delivered.toSorted()).toEqual(due.toSorted());
 });
 

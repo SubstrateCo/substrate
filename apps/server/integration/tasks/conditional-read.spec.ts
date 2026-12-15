@@ -3,6 +3,7 @@ import { workspaceCacheHeader } from "@substrate/contracts/workspace-cache";
 
 import { rejected, result, tasks } from "../test-support/api";
 import { provisionVerifiedAccount } from "../test-support/auth";
+import { testClientHeaders } from "../test-support/client-ip";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { Mailpit } from "../test-support/mailpit";
@@ -14,13 +15,12 @@ test("task validators follow committed edits and never bypass revoked project ac
   playwright,
   apiURL,
 }) => {
-  // This workflow needs two accounts, not the shared four-account fixture, whose parallel
-  // signups exceed the auth endpoint's three-per-IP window.
+  // This workflow needs independent accounts whose project grants it can revoke.
   const contexts = await Promise.all(
     ["owner", "member"].map(() =>
       playwright.request.newContext({
         baseURL: apiURL,
-        extraHTTPHeaders: { [apiProtocolHeader]: String(apiProtocol) },
+        extraHTTPHeaders: { ...testClientHeaders(), [apiProtocolHeader]: String(apiProtocol) },
       }),
     ),
   );

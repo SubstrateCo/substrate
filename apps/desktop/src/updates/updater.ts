@@ -19,8 +19,8 @@ export interface UpdateEngine {
 
 export type UpdateInstall = DesktopUpdateStatus["install"];
 
-/** Owner decision D5: once an hour, as VS Code does, plus at start and after sleep or a lock. */
-export const updateCheckIntervalMs = 60 * 60 * 1000;
+/** Match the default polling interval of Electron's update-electron-app helper. */
+export const updateCheckIntervalMs = 10 * 60 * 1000;
 
 const powerEvents = ["suspend", "resume", "lock-screen", "unlock-screen"] as const;
 type PowerEvent = (typeof powerEvents)[number];
@@ -181,7 +181,7 @@ export function createDesktopUpdater(options: {
       returned();
     },
   };
-  /** Back from sleep or a lock: check once if the last check is an hour old, then hourly. */
+  /** Back from sleep or a lock: check once if overdue, then resume polling. */
   function returned() {
     if (!started || asleep || locked) return;
     if (!found() && now() - checkedAt >= updateCheckIntervalMs) void check(false);

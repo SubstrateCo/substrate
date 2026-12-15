@@ -8,13 +8,13 @@ const rail = (page: Page, name: string) =>
   apps(page).getByRole("link", { name: new RegExp(`^${name}(?:,|$)`) });
 
 // Each step has its own page, so the steps run side by side.
-test("app shortcuts navigate, leave search alone, and show the macOS search hint", async ({
+test("app shortcuts navigate without overriding typing, and macOS can open search", async ({
   account,
   client,
 }) => {
   await parallelSteps([
     [
-      "the macOS search shortcut stays on one line beside the input",
+      "the macOS search shortcut opens the search dialog",
       async () => {
         const user = await client(account);
         const { page } = user;
@@ -26,32 +26,10 @@ test("app shortcuts navigate, leave search alone, and show the macOS search hint
           });
         });
         await visit(user);
-        const hint = page.locator("[data-workspace-search] [data-slot=kbd-group]");
-        await expect(hint).toContainText("⌘");
-        await expect(hint).toContainText("K");
-        await expect(async () => {
-          const layout = await hint.evaluate((element) => {
-            const key = element.querySelector("[data-slot=kbd]")!;
-            const range = document.createRange();
-            range.selectNodeContents(key);
-            const text = range.getBoundingClientRect();
-            const cap = key.getBoundingClientRect();
-            const wrapper = element
-              .closest("[data-slot=command-input-wrapper]")!
-              .getBoundingClientRect();
-            return {
-              textTop: text.top,
-              textBottom: text.bottom,
-              capTop: cap.top,
-              capBottom: cap.bottom,
-              capRight: cap.right,
-              wrapperRight: wrapper.right,
-            };
-          });
-          expect(layout.textTop).toBeGreaterThanOrEqual(layout.capTop);
-          expect(layout.textBottom).toBeLessThanOrEqual(layout.capBottom);
-          expect(layout.capRight).toBeLessThanOrEqual(layout.wrapperRight);
-        }).toPass();
+        await page.keyboard.press("Meta+k");
+        await expect(
+          page.getByRole("combobox", { name: "Search workspace", exact: true }),
+        ).toBeFocused();
       },
     ],
     [
@@ -120,7 +98,10 @@ test("app shortcuts navigate, leave search alone, and show the macOS search hint
         await expect(input).toBeFocused();
 
         await page.keyboard.press("Escape");
-        await input.blur();
+        await expect(
+          page.getByRole("dialog", { name: "Search workspace", exact: true }),
+        ).toHaveCount(0);
+        await rail(page, "Messages").focus();
         await page.keyboard.press("g");
         await page.keyboard.press("t");
         await expect(page).toHaveURL(/\/tasks/);
@@ -130,7 +111,9 @@ test("app shortcuts navigate, leave search alone, and show the macOS search hint
         await types.getByRole("tab", { name: "All", exact: true }).focus();
         await page.keyboard.press("Escape");
         await expect(types).toBeHidden();
-        await expect(input).toBeFocused();
+        await expect(
+          page.getByRole("dialog", { name: "Search workspace", exact: true }),
+        ).toHaveCount(0);
       },
     ],
   ]);

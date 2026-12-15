@@ -5,7 +5,7 @@ import { memories } from "../../schema/index.ts";
 import { AgentWorkStore } from "../store.ts";
 import { openTestStore } from "../test-support.ts";
 import { memoryRepository } from "./memories.ts";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { rejects } from "node:assert/strict";
 
@@ -30,6 +30,106 @@ async function add(scope: MemoryScope, text = "Keep this", expiresAt?: string) {
 }
 const list = (scopes?: MemoryScope[], at = now) =>
   fixture.store.memories.list("org", "agent", scopes, at);
+
+test("owner inputs from the same turn keep separate provenance through a correction", async () => {
+  const first = { inputId: crypto.randomUUID(), memoryId: null, ...origin, private: true };
+  const second = { ...first, inputId: crypto.randomUUID(), private: false };
+  const saved = await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "add", scope: { kind: "profile" }, text: "Use Friday.", provenance: [first] }],
+    origin,
+    now,
+  );
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "replace", id: saved.createdIds[0]!, text: "Use Monday.", provenance: [second] }],
+    origin,
+    now + 1,
+  );
+  const entries = await list(undefined, now + 1);
+  expect(entries[0]!.sources).toEqual([first, second]);
+  expect(entries[0]!.originPrivate).toBe(true);
+});
+
+test("cleanup scope references stay isolated and refresh after memory writes and removals", async () => {
+  const refs = () => fixture.store.memories.scopedRefs("org", ["agent"], now);
+  expect(await refs()).toEqual([]);
+  const scope = { kind: "routine" as const, id: crypto.randomUUID() };
+  const id = await add(scope);
+  await add(scope, "Another note in the same scope");
+  await add({ kind: "profile" }, "Keep this rule");
+  const expected = [{ userAgentId: "agent", ...scope }];
+  expect(await refs()).toEqual(expected);
+  expect(await fixture.store.memories.scopedRefs("other", ["agent"], now)).toEqual([]);
+  expect(await fixture.store.memories.scopedRefs("org", ["other"], now)).toEqual([]);
+  expect(await refs()).toEqual(expected);
+  const entries = await list([scope]);
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    entries.map((entry) => ({ op: "remove", id: entry.id })),
+    owner,
+    now + 1,
+  );
+  expect(await refs()).toEqual([]);
+  expect(await list()).toMatchObject([{ text: "Keep this rule" }]);
+  expect(
+    (
+      await fixture.store.memories.changedSince(
+        "org",
+        "agent",
+        [`routine:${scope.id}`],
+        now,
+        now + 1,
+      )
+    ).removedIds,
+  ).toContain(id);
+});
+
+test("decode sources only for returned memory rows, never for quota checks", async () => {
+  const scope = { kind: "profile" } as const;
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    Array.from({ length: 100 }, () => ({ op: "add" as const, scope, text: "existing" })),
+    origin,
+    now,
+  );
+  const expiring = await add(scope, "temporary", new Date(now + 2).toISOString());
+  const decoded = spyOn(memories.sources, "mapFromDriverValue");
+  try {
+    const { createdIds } = await fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "add", scope, text: "new" }],
+      origin,
+      now + 1,
+    );
+    const quota = decoded.mock.calls.length;
+    decoded.mockClear();
+    const delta = await fixture.store.memories.changedSince(
+      "org",
+      "agent",
+      ["profile"],
+      now,
+      now + 2,
+    );
+    expect(delta.entries.map((entry) => entry.id)).toEqual(createdIds);
+    expect(delta.removedIds).toEqual([expiring]);
+    const changes = decoded.mock.calls.length;
+    decoded.mockClear();
+    expect(await list([scope], now + 2)).toHaveLength(101);
+    expect({ quota, changes, listed: decoded.mock.calls.length }).toEqual({
+      quota: 0,
+      changes: 2,
+      listed: 101,
+    });
+  } finally {
+    decoded.mockRestore();
+  }
+});
 
 test("all scopes keep their structured source and isolate organizations and agents", async () => {
   const scope: MemoryScope = { kind: "subscription", id: crypto.randomUUID() };
@@ -369,6 +469,149 @@ test("a failed batch rolls back earlier writes and forget is idempotent", async 
     entries: [],
     removedIds: [],
   });
+});
+
+test("replacement can renew a note's expiry without changing its identity or privacy", async () => {
+  const id = await add({ kind: "notes" }, "Owner asked about Acme on November 30.");
+  const later = now + 10 * 24 * 60 * 60_000;
+  const expiresAt = new Date(later + memoryLimits.notesDefaultExpiryMs).toISOString();
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [
+      {
+        op: "replace",
+        id,
+        text: "Owner asked about Acme on November 30 and December 10.",
+        expiresAt,
+      },
+    ],
+    { ...origin, private: true },
+    later,
+  );
+  expect(await list(undefined, now + memoryLimits.notesDefaultExpiryMs)).toMatchObject([
+    { id, expiresAt, originPrivate: true, createdAt: now, updatedAt: later },
+  ]);
+  expect(await list(undefined, Date.parse(expiresAt))).toEqual([]);
+});
+
+test.each(["past", "too-far"] as const)(
+  "replacement rejects %s expiry and rolls back the batch",
+  async (invalid) => {
+    const id = await add({ kind: "notes" }, "Original note");
+    const before = await list();
+    const expiresAt = new Date(
+      invalid === "past" ? now : now + memoryLimits.notesMaxExpiryMs + 2,
+    ).toISOString();
+    await rejects(
+      fixture.store.memories.apply(
+        "org",
+        "agent",
+        [
+          { op: "add", scope: { kind: "notes" }, text: "Must roll back" },
+          { op: "replace", id, text: "Invalid renewal", expiresAt },
+        ],
+        origin,
+        now + 1,
+      ),
+      invalid === "past" ? /future/ : /90 days/,
+    );
+    expect(await list(undefined, now + 1)).toEqual(before);
+  },
+);
+
+test.each(["replace", "remove"] as const)(
+  "a review cannot %s memory after a same-timestamp owner edit",
+  async (op) => {
+    const id = await add({ kind: "profile" }, "Original rule");
+    const snapshot = await list();
+    await fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "replace", id, text: "Owner correction" }],
+      owner,
+      now,
+    );
+    const before = await list();
+    await rejects(
+      fixture.store.memories.apply(
+        "org",
+        "agent",
+        [
+          { op: "add", scope: { kind: "notes" }, text: "Must not be added" },
+          ...(op === "replace"
+            ? [{ op: "replace" as const, id, text: "Stale rule" }]
+            : [{ op: "remove" as const, id }]),
+        ],
+        origin,
+        now + 1,
+        snapshot,
+      ),
+      /changed since this review/,
+    );
+    expect(await list(undefined, now + 1)).toEqual(before);
+  },
+);
+
+test("a review cannot recreate a source entry removed after its snapshot", async () => {
+  const id = await add({ kind: "profile" }, "Withdrawn rule");
+  const snapshot = await list();
+  await fixture.store.memories.apply("org", "agent", [{ op: "remove", id }], owner, now + 1);
+  await rejects(
+    fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "add", scope: { kind: "profile" }, text: "Withdrawn rule" }],
+      origin,
+      now + 2,
+      snapshot,
+    ),
+    /changed since this review/,
+  );
+  expect(await list(undefined, now + 2)).toEqual([]);
+});
+
+test("a current review snapshot allows writes and ignores other organizations and agents", async () => {
+  const id = await add({ kind: "profile" }, "Original rule");
+  const snapshot = await list();
+  for (const [org, agent] of [
+    ["other", "agent"],
+    ["org", "other"],
+  ] as const) {
+    await fixture.store.memories.apply(
+      org,
+      agent,
+      [{ op: "add", scope: { kind: "profile" }, text: "Unrelated rule" }],
+      owner,
+      now + 1,
+    );
+  }
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "replace", id, text: "Reviewed rule" }],
+    origin,
+    now + 2,
+    snapshot,
+  );
+  expect(await list(undefined, now + 2)).toMatchObject([{ id, text: "Reviewed rule" }]);
+});
+
+test("an empty review snapshot detects a new rule before accepting stale additions", async () => {
+  const snapshot = await list();
+  const id = await add({ kind: "profile" }, "New owner rule");
+  await rejects(
+    fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "add", scope: { kind: "profile" }, text: "Outdated rule" }],
+      origin,
+      now + 1,
+      snapshot,
+    ),
+    /changed since this review/,
+  );
+  expect(await list(undefined, now + 1)).toMatchObject([{ id, text: "New owner rule" }]);
 });
 
 test("reflection completion stores only the covered position, scoped to organization and agent", async () => {

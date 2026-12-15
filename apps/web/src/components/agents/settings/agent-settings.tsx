@@ -4,16 +4,12 @@ import {
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
-import { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
 import type { LinkProps } from "@tanstack/react-router";
 
 import { useId } from "react";
 
 import { AgentAppearance } from "./agent-appearance";
-import { AgentMemory } from "./memory/agent-memory";
-import { Routines } from "@/components/agent-work/routines/routines";
-import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentForm } from "@/components/agents/editors/agent-form";
 import {
@@ -40,26 +36,13 @@ import {
 } from "@/lib/agent-work/agent-sections";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { useAgentMutations } from "@/queries/agents/mutations";
-import {
-  BellRing,
-  Brain,
-  Blocks,
-  CalendarClock,
-  Palette,
-  Power,
-  Sparkles,
-  SlidersHorizontal,
-  type LucideIcon,
-} from "lucide-react";
+import { Blocks, Palette, Power, Sparkles, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   overview: SlidersHorizontal,
   appearance: Palette,
   running: Power,
-  routines: CalendarClock,
-  subscriptions: BellRing,
-  memory: Brain,
   skills: Sparkles,
   mcps: Blocks,
 };
@@ -69,9 +52,6 @@ const pageDescriptions: Record<AgentSettingsPage, string> = {
   appearance: "How it looks in messages, lists and pickers.",
   running:
     "Where it runs and which of your messages start its work. Its home desktop keeps each turn’s steps for 90 days after the turn ends.",
-  routines: "Work it starts on a schedule.",
-  subscriptions: "Record changes it listens for, and what it may do about them.",
-  memory: "What it remembers about you and its work. Stored on its home desktop.",
   skills: "Substrate apps and the skills it can load when a task needs them.",
   mcps: "Services it can use through MCP. Connections stay on its desktop.",
 };
@@ -83,17 +63,21 @@ const appCopy: Record<AgentOptionalAppId, { label: string; description: string }
 
 function AgentGeneralSettings({
   agent,
+  local,
   onDeleted,
 }: {
   agent: AgentConfigurationView;
+  local: boolean;
   onDeleted: () => void;
 }) {
   const { userId } = useWorkspaceScope();
   const { save, remove } = useAgentMutations(userId);
+  const defaultId = useId();
   const pending = save.isPending || remove.isPending;
   return (
     <div className="grid min-w-0 gap-6">
       <AgentForm
+        local={local}
         key={agent.id}
         agent={agent}
         pending={pending}
@@ -101,6 +85,26 @@ function AgentGeneralSettings({
         onResetError={() => save.reset()}
         onSave={(input, options) => save.mutate(input, { onSuccess: options.onSuccess })}
       />
+      <SettingsSection title="Default agent">
+        <SettingsCard>
+          <SettingsToggle
+            id={defaultId}
+            label="Default agent"
+            description="Make this your default agent across workspaces. This replaces your current default."
+            checked={
+              save.isPending && save.variables.id === agent.id
+                ? (save.variables.isDefault ?? agent.isDefault)
+                : agent.isDefault
+            }
+            disabled={pending}
+            onCheckedChange={(isDefault) =>
+              save.mutate(savedAgentInput(agent, { isDefault }), {
+                onError: () => toast.error("We couldn’t change your default agent. Try again."),
+              })
+            }
+          />
+        </SettingsCard>
+      </SettingsSection>
       <DangerZoneCard
         title="Delete agent"
         actionLabel={`Delete ${agent.name}`}
@@ -185,11 +189,6 @@ export function AgentSettings({
   page,
   pageLink,
   onDeleted,
-  routineId,
-  subscriptionId,
-  routineRevision,
-  routineDraft,
-  onShowAllRoutines,
 }: {
   agent: AgentConfigurationView;
   runSettings?: RunSettings;
@@ -197,14 +196,7 @@ export function AgentSettings({
   /** Where each settings page is. Links keep the rest of the location, such as an open thread. */
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
-  routineId?: string;
-  subscriptionId?: string;
-  routineRevision?: number;
-  /** A marketplace routine draft to offer, as `<template ID>/<draft ID>`. */
-  routineDraft?: string;
-  onShowAllRoutines: () => void;
 }) {
-  const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
   const nav: SidebarNavItem[] = agentSettingsPages.map((item) => ({
     key: item,
     label: agentSettingsPageLabels[item],
@@ -212,11 +204,23 @@ export function AgentSettings({
     link: pageLink(item),
     current: item === page,
   }));
+  const groups = [
+    {
+      label: "Agent",
+      items: nav.filter((item) => ["overview", "appearance", "running"].includes(item.key)),
+    },
+    {
+      label: "Home desktop",
+      items: nav.filter((item) => ["skills", "mcps"].includes(item.key)),
+    },
+  ];
   function pageBody() {
     const homeDevice = runSettings?.homeDevice ?? null;
     switch (page) {
       case "overview":
-        return <AgentGeneralSettings agent={agent} onDeleted={onDeleted} />;
+        return (
+          <AgentGeneralSettings agent={agent} local={!!homeDevice?.current} onDeleted={onDeleted} />
+        );
       case "appearance":
         return <AgentAppearance agent={agent} />;
       case "running":
@@ -228,21 +232,6 @@ export function AgentSettings({
             <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
           </div>
         );
-      case "routines":
-        return (
-          <Routines
-            agentId={agent.id}
-            name={agent.name}
-            templates={draft && [draft]}
-            selectedId={routineId}
-            selectedRevision={routineRevision}
-            onShowAllRoutines={onShowAllRoutines}
-          />
-        );
-      case "subscriptions":
-        return <Subscriptions agentId={agent.id} name={agent.name} selectedId={subscriptionId} />;
-      case "memory":
-        return <AgentMemory key={agent.id} agentId={agent.id} homeDevice={homeDevice} />;
       case "skills":
       case "mcps": {
         const configuration = (
@@ -274,13 +263,13 @@ export function AgentSettings({
         {/* Padding lines the first section up with the page title, and the menu with the page. */}
         <div className="shrink-0 border-b bg-sidebar px-3 py-3 text-sidebar-foreground @3xl/settings:w-56 @3xl/settings:overflow-y-auto @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:py-6">
           <div className="@3xl/settings:hidden">
-            <SettingsSectionMenu groups={[{ items: nav }]} />
+            <SettingsSectionMenu groups={groups} />
           </div>
           <div className="hidden @3xl/settings:block">
-            <SidebarNav label="Settings sections" items={nav} />
+            <SidebarNav label="Settings sections" groups={groups} />
           </div>
         </div>
-        <PageBody width={page === "routines" ? "full" : "reading"}>
+        <PageBody width="reading">
           <SettingsPanel title={agentSettingsPageLabels[page]} description={pageDescriptions[page]}>
             {pageBody()}
           </SettingsPanel>

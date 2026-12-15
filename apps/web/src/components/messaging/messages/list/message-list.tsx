@@ -16,6 +16,7 @@ import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-ancho
 import { useMessageRows } from "./use-message-rows";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { messageRows, timelineRows } from "@/components/messaging/messages/list/message-grouping";
 import { MessageRun } from "@/components/messaging/messages/list/message-run";
 import {
@@ -164,9 +165,9 @@ export function MessageList({
       restorePosition();
     measure();
   };
-  const position = useEffectEvent(() => {
+  const position = useEffectEvent((newestId: string | undefined) => {
     const node = container.current;
-    if (!node || !positionReady) return;
+    if (!node) return;
     if (!positioned.current) {
       positioned.current = true;
       const divider =
@@ -180,21 +181,27 @@ export function MessageList({
         node.scrollTop +=
           lastRow.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
       else node.scrollTop = node.scrollHeight;
-    } else if (follow.current) node.scrollTop = node.scrollHeight;
-    else if (!olderPage && !showedOlderPage.current) setUnseen(true);
+    } else {
+      // A history page can become ready before ResizeObserver restores its previous anchor.
+      restorePosition();
+      const liveUpdate = newestId && !olderPage && !showedOlderPage.current;
+      if (!follow.current && liveUpdate) setUnseen(true);
+    }
     // Setting the same scroll position fires no scroll event, so measure here too.
     measure();
   });
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Position only when the newest message changes or the first position becomes known.
-  useLayoutEffect(() => position(), [lastId, positionReady]);
+  useLayoutEffect(() => {
+    if (positionReady) position(lastId);
+  }, [lastId, positionReady]);
   useLayoutEffect(() => {
     showedOlderPage.current = olderPage;
   });
   const checkEdges = useEffectEvent(() => {
     if (positioned.current) onScroll();
   });
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Check only when an edge's status changes.
-  useLayoutEffect(() => checkEdges(), [older?.status, newer?.status]);
+  useLayoutEffect(() => {
+    if (older?.status === "more" || newer?.status === "more") checkEdges();
+  }, [older?.status, newer?.status]);
   const followLatest = useEffectEvent(() => {
     scrollToLatest();
     measure();
@@ -254,7 +261,7 @@ export function MessageList({
       onContextRetry={context.refetch}
     />
   );
-  return (
+  const list = (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={container}
@@ -347,6 +354,7 @@ export function MessageList({
       )}
     </div>
   );
+  return <QuickReactionProvider>{list}</QuickReactionProvider>;
 }
 
 /**

@@ -7,13 +7,16 @@ import type {
   OwnerCreateSubscriptionInput,
   OwnerUpdateSubscriptionInput,
   RoutineChanges,
+  CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
+import { decideCollaboration } from "./owner/collaboration";
 import {
   cancelWakeItem,
   discardItem,
+  continueItem,
   dismissTurn,
   newTopic,
   ownedItem,
@@ -78,6 +81,10 @@ export function createAgentWorkReadRepository(
     interruptedTurnId,
   });
   return {
+    async decideCollaboration(rootId: string, revision: number, action: CollaborationDecision) {
+      await decideCollaboration(db, identity, rootId, revision, action);
+      return null;
+    },
     listConversationRequests: (conversationId: string) =>
       queryConversationRequests(db, identity, conversationId),
     listNeedsYou: () => queryNeedsYou(db, identity),
@@ -101,6 +108,10 @@ export function createAgentWorkReadRepository(
     startFresh: turnCommand((tx, scope, id) => startFresh(tx, scope, id)),
     async sendNow(itemId: string): Promise<AgentItemCommandResult> {
       return itemResult(itemId, await sendNow(db, identity, itemId));
+    },
+    async continueItem(itemId: string): Promise<AgentItemCommandResult> {
+      await continueItem(db, identity, itemId);
+      return itemResult(itemId, null);
     },
     async resendItem(itemId: string): Promise<AgentItemCommandResult> {
       await resendItem(db, identity, itemId);

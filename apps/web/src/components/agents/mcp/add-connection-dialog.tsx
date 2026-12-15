@@ -343,7 +343,7 @@ export function AddConnection({
                 {entry.note && <SettingsNote icon={<Info />}>{entry.note}</SettingsNote>}
                 {entry.auth.length > 1 && (
                   <FieldSet className="min-w-0">
-                    <FieldLegend variant="label">How to connect</FieldLegend>
+                    <FieldLegend>How to connect</FieldLegend>
                     <div className="max-w-full overflow-x-auto">
                       <SegmentedControl
                         aria-label="How to connect"

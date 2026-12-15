@@ -12,7 +12,6 @@ import { commit, effectsFor, type Committed } from "../../core/effects";
 import { entities } from "../../core/entities/schema";
 import type { Database, DatabaseExecutor } from "../../core/executor";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { inCallCondition } from "../meetings/presence";
 import { liveApprovedParticipant, visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingParticipants } from "../messaging/schema";
 import { resolveReceiver } from "../realtime/audience";
@@ -221,15 +220,12 @@ export async function writePresencePreferences(
   });
 }
 
-/**
- * Only named people are queried; approved shared conversations do not expose a directory. Each
- * person says whether they are in a call; the caller decides whether the viewer may see that.
- */
+/** Only named people are queried; approved shared conversations do not expose a directory. */
 export async function authorizedPresencePeople(
   db: DatabaseExecutor,
   identity: PresenceIdentity,
   actorIds: string[],
-): Promise<(PresencePerson & StoredPresencePreferences & { inCall: boolean })[]> {
+): Promise<(PresencePerson & StoredPresencePreferences)[]> {
   await requirePerson(db, identity);
   if (!actorIds.length) return [];
   if (actorIds.length > 100) throw new ValidationError("Too many presence watches.");
@@ -239,7 +235,6 @@ export async function authorizedPresencePeople(
       actorId: actors.entityId,
       organizationId: actors.organizationId,
       userId: sql<string>`${actors.userId}`,
-      inCall: sql<boolean>`${inCallCondition(db, sql`${actors.userId}`)}`,
       workspace: presencePreferences,
       account: presenceAccountPreferences,
     })

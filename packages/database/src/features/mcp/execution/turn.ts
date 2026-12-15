@@ -20,32 +20,28 @@ import {
   liveParent,
   upstreamHeld,
 } from "../../agent-work/admission/activity";
+import { collaborationLive, liveDelegation } from "../../agent-work/admission/collaboration";
 import { currentTaskScope } from "../../agent-work/admission/task-scope";
 import { sourceFacts } from "../../agent-work/owner/activity-context";
 import { requirePlace } from "../../agent-work/place";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
-import { agentRoutines } from "../../agent-work/routines/routines.schema";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { runWorkflow, step, failWork } from "../../agent-work/workflow";
-import {
-  messagingConversations,
-  messagingMessages,
-  messagingParticipants,
-} from "../../messaging/schema";
+import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export interface ServerTurn {
+  collaborationRootTurnId?: string;
+  goalTurnId?: string | null;
   review?: "weekly" | "setup" | null;
   addressed?: boolean;
   resourceId?: string | null;
-  watch?: TurnPlace | null;
   sourceRevision?: number | null;
-  needsReportApproval?: boolean;
   privateDestination?: boolean;
-  autonomy?: typeof userAgents.$inferSelect.autonomy;
+  proactiveEnabled?: typeof userAgents.$inferSelect.proactiveEnabled;
   turnId: string;
   attempt: number;
   userAgentId: string;
@@ -67,19 +63,15 @@ interface TurnRow {
   review: ServerTurn["review"];
   addressed: boolean;
   watchRecord: string | null;
-  watchConversation: string | null;
-  watchThread: string | null;
   unexpired: boolean;
-  needsReportApproval: boolean;
   sourceCurrent: boolean;
   privateDestination: boolean;
-  autonomy: typeof userAgents.$inferSelect.autonomy;
+  proactiveEnabled: typeof userAgents.$inferSelect.proactiveEnabled;
   taskAllowed: boolean;
   turn: typeof agentTurns.$inferSelect | null;
   session: typeof agentSessions.$inferSelect | null;
   homeDeviceId: string | null;
   callerDeviceId: string | null;
-  dmThreadAsked: string | null;
 }
 
 /**
@@ -100,26 +92,25 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
   if (!row.taskAllowed || !row.sourceCurrent) throw new AccessDeniedError();
   const origin = place(session.originConversationId, session.originThreadId);
   return {
+    ...(turn.collaborationRootTurnId && {
+      collaborationRootTurnId: turn.collaborationRootTurnId,
+      goalTurnId: turn.goalTurnId,
+    }),
     turnId: turn.id,
     addressed: row.addressed,
     review: row.review,
     resourceId:
       session.kind === "task" ? (parseSessionKey(session.key)?.id ?? null) : row.watchRecord,
-    watch: place(row.watchConversation, row.watchThread),
     sourceRevision: session.sourceRevision,
-    autonomy: row.autonomy,
+    proactiveEnabled: row.proactiveEnabled,
     privateDestination: row.privateDestination,
-    needsReportApproval: row.needsReportApproval,
     attempt: turn.attempt,
     userAgentId: turn.userAgentId,
     sessionId: session.id,
     sessionKey: session.key,
     sessionKind: session.kind,
     kind: turn.kind,
-    origin:
-      session.kind === "dm" && turn.kind === "interactive" && origin
-        ? { ...origin, threadId: row.dmThreadAsked ?? origin.threadId }
-        : origin,
+    origin,
     destination: place(session.destinationConversationId, session.destinationThreadId),
     handoff: turn.handoff,
   };
@@ -139,25 +130,6 @@ const privateDestination = sql<boolean>`exists (select 1 from ${messagingConvers
   and c.id=case when ${agentTurns.kind}='unattended' or ${agentSessions.kind} in ('routine','subscription')
     then coalesce(${agentSessions.destinationConversationId},${agentSessions.originConversationId})
     else coalesce(${agentSessions.originConversationId},${agentSessions.destinationConversationId}) end)`;
-
-/**
- * Reply under the latest owner message in a DM turn, using the message itself when it starts a
- * topic. Read within the call's own statement, and only for an interactive DM turn.
- */
-const dmThreadAsked = sql<string | null>`CASE
-  WHEN ${agentSessions.kind} = 'dm' AND ${agentTurns.kind} = 'interactive' THEN (
-    SELECT COALESCE(${messagingMessages.threadId}, ${messagingMessages.id})::text
-    FROM ${agentWorkItems}
-    INNER JOIN ${messagingMessages} ON ${messagingMessages.id} = (CASE
-      WHEN ${agentWorkItems.source} = 'owner_message'
-      THEN ${agentWorkItems.sourceRef}->>'messageId'
-      ELSE ${agentWorkItems.sourceRef}->>'anchorMessageId' END)::uuid
-    WHERE ${activeInput}
-      AND ${inArray(agentWorkItems.source, ["owner_message", "answer", "approval_result"])}
-      AND ${messagingMessages.conversationId} = ${agentSessions.originConversationId}
-    ORDER BY ${agentWorkItems.createdAt} DESC, ${agentWorkItems.id} DESC
-    LIMIT 1
-  ) END`;
 
 export type AgentCaller = {
   organizationId: string;
@@ -205,23 +177,17 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
         addressed: sql<boolean>`exists (select 1 from ${agentWorkItems}
         where ${activeInput} and ${agentWorkItems.source}='owner_message')`,
         watchRecord: agentSubscriptions.scopeEntityId,
-        watchConversation: agentSubscriptions.scopeConversationId,
-        watchThread: agentSubscriptions.scopeThreadId,
         taskAllowed: currentTaskScope(agentTurns.sessionId),
         sourceCurrent: sql<boolean>`${liveParent(agentTurns.sessionId)}
         and ${activeLineage(agentTurns.id, agentTurns.sessionId)}
-        and not ${upstreamHeld(agentTurns)}`,
-        needsReportApproval: sql<boolean>`case ${agentSessions.kind}
-        when 'routine' then exists (select 1 from ${agentRoutines} r
-          where 'routine:' || r.id=${agentSessions.key} and r.revision=${agentSessions.sourceRevision} and not r.allow_report)
-        when 'subscription' then exists (select 1 from ${agentSubscriptions} s
-          where 'subscription:' || s.id=${agentSessions.key} and s.revision=${agentSessions.sourceRevision} and not s.allow_report)
-        else false end`,
+         and not ${upstreamHeld(agentTurns)}
+         and ${collaborationLive(db, agentTurns.collaborationRootTurnId)}
+         and not exists (select 1 from ${agentWorkItems}
+           where ${activeInput} and ${agentWorkItems.source}='agent_message' and not (${liveDelegation(db)}))`,
         privateDestination,
-        autonomy: userAgents.autonomy,
+        proactiveEnabled: userAgents.proactiveEnabled,
         homeDeviceId: userAgents.homeDeviceId,
         callerDeviceId: desktopDevices.id,
-        dmThreadAsked,
         enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
       })
       .from(user)

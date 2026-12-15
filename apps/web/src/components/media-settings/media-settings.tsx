@@ -61,7 +61,8 @@ function useMediaTest() {
 
   const start = async (kind: TestKind, deviceId: string, noiseSuppression: boolean) => {
     stop();
-    const run = resources.current.begin();
+    if (document.hidden) return;
+    const run = resources.current.begin(document, stop);
     setState({ status: "active", kind });
     try {
       if (kind === "speaker") {

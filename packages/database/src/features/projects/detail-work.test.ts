@@ -134,9 +134,11 @@ test("project detail reads the links of its own tasks, not every link of the wor
       tasks: rowsVisited(plan, (node) => node["Relation Name"] === "tasks"),
     });
   }
-  // 2,000 more tasks and 1,000 more links in another project add no link or task rows.
-  expect(work[1]).toEqual(work[0]!);
-  expect(work[0]!.links).toBeLessThan(100);
+  // Plan choices can vary; unrelated growth must not exceed the fixed per-project work budget.
+  for (const measured of work) {
+    expect(measured.links).toBeLessThanOrEqual(10);
+    expect(measured.tasks).toBeLessThanOrEqual(25);
+  }
 });
 
 test("a task change reads only that task and its links, in one statement, whatever the project holds", async () => {

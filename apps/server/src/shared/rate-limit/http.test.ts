@@ -31,7 +31,7 @@ test("ingress denial runs zero session, service or realtime work and sends a rea
   deps.services.attention.summary = service;
   deps.rateLimiter = { consume: async () => ({ allowed: false, retryAfterSeconds: 12 }) };
   const app = createClientApp(deps);
-  for (const path of ["/api/v1/attention", "/api/mobile/attention", "/api/v1/realtime"]) {
+  for (const path of ["/api/v1/attention", "/api/v1/realtime"]) {
     const response = await app.request(path, { headers: { origin: "http://localhost:3000" } });
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("12");
@@ -47,7 +47,7 @@ test("ingress denial runs zero session, service or realtime work and sends a rea
   expect(response.headers.get("Access-Control-Expose-Headers")).toContain("Retry-After");
 });
 
-test("API aliases and workspace changes cannot multiply a user's budget; tool and control traffic stay separate", async () => {
+test("workspace changes cannot multiply a user's budget; tool and control traffic stay separate", async () => {
   const calls: { name: string; subject: readonly string[] }[] = [];
   const limiter: RateLimiter = {
     consume: async (policy, subject) => {
@@ -65,11 +65,10 @@ test("API aliases and workspace changes cannot multiply a user's budget; tool an
   });
   const app = new Hono()
     .post("/api/v1/tasks/mutations", scopes.workspace(), (c) => c.body(null, 204))
-    .post("/api/mobile/tasks/mutations", scopes.workspace(), (c) => c.body(null, 204))
     .post("/api/v1/mcp/call", scopes.user(), (c) => c.body(null, 204))
     .post("/api/v1/agent-work/device/heartbeat", scopes.user(), (c) => c.body(null, 204));
-  for (const path of ["/api/v1/tasks/mutations", "/api/mobile/tasks/mutations"]) {
-    expect((await app.request(path, { method: "POST" })).status).toBe(204);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect((await app.request("/api/v1/tasks/mutations", { method: "POST" })).status).toBe(204);
     session.session.activeOrganizationId = "other-org";
   }
   expect(calls.slice(0, 2)).toEqual([

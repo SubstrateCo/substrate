@@ -22,18 +22,11 @@ export function SourceWarning({
   source: "schedule" | "watch" | "follow" | "instruction";
 }) {
   const settings = useContext(SourceSettings);
-  if (!settings) return null;
-  const { activity, homeDevice } = settings;
-  const messages: string[] = [];
-  if (source === "watch" && activity !== "proactive")
-    messages.push("This watch won’t start work unless you choose Proactive in Running.");
-  else if (activity === "request")
-    messages.push(
-      `On request holds this ${source}. Choose Assigned work or Proactive in Running to let it run.`,
-    );
-  if (homeDevice?.backgroundPaused)
-    messages.push(`Background activity is paused on ${homeDevice.name}. Resume it in Running.`);
-  return messages.length ? (
-    <p className="text-sm text-muted-foreground">{messages.join(" ")}</p>
-  ) : null;
+  const device = settings?.homeDevice;
+  if (!device?.backgroundPaused) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      Background activity is paused on {device.name}. Resume it in Running to start this {source}.
+    </p>
+  );
 }

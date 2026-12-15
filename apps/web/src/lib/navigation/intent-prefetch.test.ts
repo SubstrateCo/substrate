@@ -196,3 +196,21 @@ test("intent prefetch: invalidation permits a new read instead of treating revok
   await advanceTimersAsync();
   expect(f.client.getQueryData(options.queryKey)).toBe("org/invalidated");
 });
+
+test("intent prefetch: a link can warm a later visit after its previous navigation was adopted", async () => {
+  const f = fixture();
+  const options = f.options("revisit");
+  const intent = f.prefetch(options);
+  intent.enter();
+  await f.dwell();
+  intent.commit();
+  f.complete.get("org/revisit")!();
+  await advanceTimersAsync();
+  await f.client.invalidateQueries({ queryKey: options.queryKey });
+  intent.enter();
+  await f.dwell();
+  expect(f.reads).toEqual(["org/revisit", "org/revisit"]);
+  intent.leave();
+  await advanceTimersAsync();
+  expect(f.aborted).toEqual(["org/revisit"]);
+});

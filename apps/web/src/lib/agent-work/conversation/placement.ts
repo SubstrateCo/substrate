@@ -1,12 +1,10 @@
 import type {
-  AgentRequestView,
   AgentWorkItemView,
   AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 import { activityThreadId } from "@substrate/contracts/agent-work";
 
-import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
@@ -155,21 +153,4 @@ export function itemPlacements(
 export function queuedReplyItems(items: readonly AgentWorkItemView[]) {
   const bySession = Map.groupBy(items.filter(waits), (item) => item.sessionId);
   return new Set([...bySession.values()].flatMap((list) => newest(list)?.id ?? []));
-}
-
-export function requestPlacements(
-  requests: readonly AgentRequestView[],
-  turnAnchors: ReadonlyMap<string, string>,
-  conversationId: string,
-) {
-  const cards = new Map<string, AgentRequestView[]>();
-  for (const request of requests) {
-    const { place } = request;
-    // Closed requests leave no result here; the Agents app keeps their history.
-    if (!isOpenRequest(request)) continue;
-    if (place.access !== "visible" || place.conversationId !== conversationId) continue;
-    const anchor = place.anchorMessageId ?? turnAnchors.get(request.turnId);
-    if (anchor) add(cards, anchor, request);
-  }
-  return cards;
 }

@@ -12,7 +12,6 @@ import {
 import type { ReactNode } from "react";
 
 import { ReferencePicker } from "../../context/references/reference-picker";
-import { PendingButton } from "../../feedback/actions/pending-button";
 import type { WorkspaceReference } from "../references/entity-reference";
 import { ReferenceEditor, type ReferenceEditorHandle } from "../references/reference-editor";
 import {
@@ -20,10 +19,14 @@ import {
   type ReferencePickerHandle,
 } from "../references/reference-picker-context";
 import { ComposerDrafts, ComposerDraftReferences } from "./composer-draft-context";
+import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { useWorkspaceDockObstacle } from "@/components/layout/workspace-dock-context";
 import { Button } from "@/components/ui/button";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -70,6 +73,7 @@ export function Composer({
   attachmentsReady?: boolean;
 }) {
   const drafts = useContext(ComposerDrafts);
+  const dockObstacle = useWorkspaceDockObstacle();
   const draftReferences = useContext(ComposerDraftReferences);
   if (!drafts || !draftReferences) throw new Error("Composer requires ComposerDraftProvider");
   const draft = useSyncExternalStore(
@@ -77,38 +81,68 @@ export function Composer({
     () => drafts.get(draftKey) ?? "",
   );
   const setDraft = (value: string) => drafts.set(draftKey, value);
-  const [pendingCaret, setPendingCaret] = useState<number | null>(null);
+  const [focusRequest, requestFocus] = useState<{ caret: number } | null>(null);
+  const appliedFocus = useRef(focusRequest);
   const [initialFocus] = useState(edit ? draft.length : null);
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const composing = useRef(false);
+  const finishingInput = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(finishingInput.current);
+      finishingInput.current = undefined;
+    },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Switching drafts must cancel a deferred send.
+    [draftKey],
+  );
   useLayoutEffect(() => {
     if (!selection.current) return;
     editor.current?.focusRange(selection.current.start, selection.current.end);
     selection.current = null;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Restore the selection after the editor applies the new draft.
-  }, [draft]);
+  });
   useEffect(() => {
     if (initialFocus !== null) editor.current?.focusAt(initialFocus);
   }, [initialFocus]);
   useEffect(() => {
-    if (pendingCaret === null || pending) return;
-    editor.current?.focusAt(pendingCaret);
-    // oxlint-disable-next-line react/set-state-in-effect -- The request is spent only after the editor has the committed draft and is enabled; one extra render clears it.
-    setPendingCaret(null);
-  }, [pendingCaret, pending]);
-  const requestFocus = (caret = 0) => setPendingCaret(caret);
+    if (!focusRequest || appliedFocus.current === focusRequest || pending) return;
+    editor.current?.focusAt(focusRequest.caret);
+    appliedFocus.current = focusRequest;
+  }, [focusRequest, pending]);
+  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
     attachmentsReady &&
     draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
   const submit = () => {
-    if (!canSend || pending || composing.current) return;
-    const sent = drafts.capture(draftKey);
-    onSend(draft.trim(), () => {
-      if (drafts.clear(draftKey, sent)) requestFocus();
-    });
+    const blocked = !canSend || pending || finishingInput.current !== undefined;
+    if (blocked || (composing.current && !phone)) return;
+    const send = () => {
+      finishingInput.current = undefined;
+      const sent = drafts.capture(draftKey);
+      const body = sent.text?.trim() ?? "";
+      if (
+        (!body && !hasAttachments) ||
+        body === edit?.original ||
+        (sent.text?.length ?? 0) > messageMaxLength
+      )
+        return;
+      // A blurred editor can still receive an IME commit through its retained selection.
+      const selection = window.getSelection();
+      if (phone && selection?.anchorNode && anchor.current?.contains(selection.anchorNode))
+        selection.removeAllRanges();
+      onSend(body, () => {
+        if (drafts.clear(draftKey, sent) && !phone) requestFocus({ caret: 0 });
+      });
+    };
+    const active = document.activeElement;
+    if (phone && active instanceof HTMLElement && anchor.current?.contains(active)) {
+      // Keyboard dictation has no stop API. End input and let its final commit reach the draft
+      // before capturing it. Keeping focus can restore the sent transcript when dictation stops.
+      active.blur();
+      finishingInput.current = setTimeout(send, 0);
+    } else send();
   };
   const insert = (prefix: string, suffix = "") => {
     const { start, end } = editor.current?.getSelection() ?? {
@@ -158,7 +192,7 @@ export function Composer({
     ];
     draftReferences.set(draftKey, nextReferences);
     const nextCaret = activeReference.start + token.length + 1;
-    requestFocus(nextCaret);
+    requestFocus({ caret: nextCaret });
     setCaret(nextCaret);
     setDraft(
       draft.slice(0, activeReference.start) + token + " " + draft.slice(activeReference.end),
@@ -167,6 +201,7 @@ export function Composer({
   };
   return (
     <form
+      ref={edit ? undefined : dockObstacle}
       className={cn("@container relative w-full p-3 pt-1", edit && "px-0 pb-1")}
       onSubmit={(event) => {
         event.preventDefault();
@@ -202,8 +237,10 @@ export function Composer({
                     label={label}
                     value={draft}
                     references={resolvedReferences}
-                    disabled={pending}
-                    onPasteFiles={onPasteFiles}
+                    // Allow the next draft while sending.
+                    // Edits stay locked until the saved message is applied.
+                    disabled={pending && !!edit}
+                    onPasteFiles={pending ? undefined : onPasteFiles}
                     listId={pickerOpen ? pickerListId : undefined}
                     activeOptionId={pickerOpen ? activeOptionId : undefined}
                     onChange={(value, position) => {
@@ -222,7 +259,10 @@ export function Composer({
                       if (event.isComposing || composing.current) return;
                       const modified = event.altKey || event.ctrlKey || event.metaKey;
                       if (pickerOpen && !modified) {
-                        if (event.key === "Tab") {
+                        if (
+                          event.key === "Tab" &&
+                          (activeReference.trigger === "#" || !event.shiftKey)
+                        ) {
                           event.preventDefault();
                           picker.current?.cycle(event.shiftKey ? -1 : 1);
                           return;
@@ -259,7 +299,7 @@ export function Composer({
                         insert(shortcut.prefix, shortcut.suffix);
                         return;
                       }
-                      if (event.key === "Enter" && !event.shiftKey && !coarsePointer) {
+                      if (composerSendKey(event, coarsePointer)) {
                         event.preventDefault();
                         submit();
                       }
@@ -308,70 +348,86 @@ export function Composer({
               )}
               {attachmentDrafts}
               <InputGroupAddon align="block-end">
-                <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
-                  <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
-                  {attachmentControls}
-                  {dictation && (
-                    <DictationControl
-                      disabled={pending}
-                      onCapture={() => {
-                        const target = editor.current;
-                        const selection = target?.getSelection();
-                        const original = draft;
-                        return (text) =>
-                          Boolean(
-                            target &&
-                            editor.current === target &&
-                            selection &&
-                            target.insertDictation(original, selection, text),
-                          );
-                      }}
-                    />
-                  )}
-                  <span
-                    className={cn(
-                      "ml-auto min-w-0 items-center gap-3 pl-2",
-                      nearLimit ? "contents @lg:flex" : "flex",
-                    )}
-                  >
-                    {nearLimit && (
-                      <span
-                        id={limitId}
-                        aria-live="polite"
-                        className={cn(
-                          "order-last w-full pt-1 text-xs font-normal tabular-nums @lg:order-none @lg:w-auto @lg:truncate @lg:pt-0",
-                          overBy > 0 ? "text-destructive" : "text-muted-foreground",
-                        )}
-                      >
-                        {overBy > 0
-                          ? `Remove ${overBy.toLocaleString("en-US")} ${overBy === 1 ? "character" : "characters"} to send`
-                          : `${(messageMaxLength - draft.length).toLocaleString("en-US")} characters left`}
-                      </span>
-                    )}
-                    {edit && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
+                <ControlTarget asChild mode="coarse-square">
+                  <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
+                    {phone && attachmentControls}
+                    <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
+                    {!phone && attachmentControls}
+                    {dictation && (
+                      <DictationControl
                         disabled={pending}
-                        onClick={edit.onCancel}
-                      >
-                        Cancel
-                      </Button>
+                        onCapture={() => {
+                          const target = editor.current;
+                          const selection = target?.getSelection();
+                          const original = draft;
+                          return (text) =>
+                            Boolean(
+                              target &&
+                              editor.current === target &&
+                              selection &&
+                              target.insertDictation(original, selection, text),
+                            );
+                        }}
+                      />
                     )}
-                    <PendingButton
-                      type="submit"
-                      size="sm"
-                      className={cn("min-w-16", nearLimit && "ml-auto @lg:ml-0")}
-                      aria-describedby={nearLimit ? limitId : undefined}
-                      disabled={!canSend}
-                      pending={pending}
+                    <span
+                      className={cn(
+                        "ml-auto min-w-0 items-center gap-3 pl-2",
+                        nearLimit ? "contents @lg:flex" : "flex",
+                      )}
                     >
-                      <Send aria-hidden="true" />
-                      {edit ? "Save" : "Send"}
-                    </PendingButton>
-                  </span>
-                </div>
+                      {nearLimit && (
+                        <span
+                          id={limitId}
+                          aria-live="polite"
+                          className={cn(
+                            "order-last w-full pt-1 text-xs font-normal tabular-nums @lg:order-none @lg:w-auto @lg:truncate @lg:pt-0",
+                            overBy > 0 ? "text-destructive" : "text-muted-foreground",
+                          )}
+                        >
+                          {overBy > 0
+                            ? `Remove ${overBy.toLocaleString("en-US")} ${overBy === 1 ? "character" : "characters"} to send`
+                            : `${(messageMaxLength - draft.length).toLocaleString("en-US")} characters left`}
+                        </span>
+                      )}
+                      {edit && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={edit.onCancel}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                      <PendingButton
+                        type="submit"
+                        size={coarsePointer ? "lg" : "sm"}
+                        className={cn("min-w-16", nearLimit && "ml-auto @lg:ml-0")}
+                        aria-describedby={nearLimit ? limitId : undefined}
+                        disabled={!canSend}
+                        pending={pending}
+                        onPointerDown={(event) => {
+                          if (
+                            !phone &&
+                            event.pointerType === "touch" &&
+                            anchor.current?.contains(document.activeElement)
+                          )
+                            event.preventDefault();
+                        }}
+                        onMouseDown={(event) => {
+                          // Let submit end phone input without cancelling WebKit's touch-generated click.
+                          if (phone && anchor.current?.contains(document.activeElement))
+                            event.preventDefault();
+                        }}
+                      >
+                        <Send aria-hidden="true" />
+                        {edit ? "Save" : "Send"}
+                      </PendingButton>
+                    </span>
+                  </div>
+                </ControlTarget>
               </InputGroupAddon>
             </InputGroup>
           </div>

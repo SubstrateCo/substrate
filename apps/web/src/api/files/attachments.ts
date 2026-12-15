@@ -59,6 +59,24 @@ export const messageAttachmentPlaybackUrl = (data: z.input<typeof messageAttachm
   api.files.attachments.messages.playback.$path({ query: data });
 export const messageAttachmentPreviewUrl = (data: z.input<typeof messageAttachmentRequest>) =>
   api.files.attachments.messages.preview.$path({ query: data });
+export const getMessageAttachmentTextPreview = (
+  data: z.input<typeof messageAttachmentRequest>,
+  signal?: AbortSignal,
+) =>
+  readResult(
+    api.files.attachments.messages["text-preview"].$get({ query: data }, { init: { signal } }),
+  );
+export const getRecordAttachmentTextPreview = (
+  { organizationId, entityId }: RecordAttachmentTarget,
+  attachmentId: string,
+  signal?: AbortSignal,
+) =>
+  readResult(
+    recordAttachments["text-preview"].$get(
+      { param: { entityId }, query: { organizationId, attachmentId } },
+      { init: { signal } },
+    ),
+  );
 
 export const getStorageUsage = (organizationId: string, signal?: AbortSignal) =>
   readResult(api.files.storage.$get({ query: { organizationId } }, { init: { signal } }));
@@ -104,14 +122,16 @@ export async function uploadAttachment(
   file: File,
   signal: AbortSignal,
   onProgress: (percent: number) => void,
+  expectedScope?: { userId: string; organizationId: string },
 ) {
   const ticket = await readResult(
     api.files.uploads.$post(
       {
         json: {
           purpose: "file",
+          expectedScope,
           filename: file.name,
-          contentType: file.type || "application/octet-stream",
+          contentType: file.type.split(";")[0]?.trim() || "application/octet-stream",
           size: file.size,
         },
       },

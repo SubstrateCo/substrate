@@ -1,13 +1,14 @@
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { messagingParticipants } from "../../messaging/schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { agentRoutines } from "../routines/routines.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step } from "../workflow";
+import { collaborationHeld, collaborationLive, liveDelegation } from "./collaboration";
 import { exhausted } from "./goal-budget";
 import { currentTaskScope } from "./task-scope";
 import {
@@ -58,22 +59,29 @@ export function discardObservations(...args: Parameters<typeof discardObservatio
   return runWorkflow(discardObservationsEffect(...args));
 }
 
-/** Timers and recoveries must not outlive the source that authorized the session. */
-export function liveParent(sessionId: SQLWrapper, activity: SQLWrapper = userAgents.activity) {
+const inferredReply = and(
+  inArray(agentWorkItems.source, ["owner_message", "agent_message"]),
+  sql`${agentWorkItems.sourceRef}->>'reason' = 'inferred'`,
+);
+
+export function discardInferredReplies(db: DatabaseExecutor, agentId: string) {
+  return invalidateUnstarted(
+    db,
+    and(eq(agentWorkItems.userAgentId, agentId), inferredReply)!,
+    "proactive_disabled",
+  );
+}
+
+/** Subscriptions retain their live-source policy; routines only deliver prompts. */
+export function liveParent(sessionId: SQLWrapper) {
   return sql<boolean>`exists (
     select 1 from ${agentSessions} parent
     where parent.id = ${sessionId} and parent.status <> 'closed' and not (
-      (parent.kind = 'routine' and not exists (
-        select 1 from ${agentRoutines} r where 'routine:' || r.id = parent.key
-        and r.user_agent_id = parent.user_agent_id and r.enabled and r.revision = r.approved_revision
-        and r.revision = parent.source_revision
-        and (r.expires_at is null or r.expires_at > now())
-      )) or (parent.kind = 'subscription' and not exists (
+      (parent.kind = 'subscription' and not exists (
         select 1 from ${agentSubscriptions} w where 'subscription:' || w.id = parent.key
         and w.user_agent_id = parent.user_agent_id and w.status = 'active'
         and w.revision = parent.source_revision
         and (w.expires_at is null or w.expires_at > now())
-        and (w.standing or w.scope = 'responsible' or w.automatic_slot is not null or ${activity} = 'proactive')
       ))
     )
   )`;
@@ -104,10 +112,6 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
       -- Recovery clears the new attempt's clock, but the prior attempt ran.
       or (t.started_at is null and t.recoveries=0)
       or exists (
-        select 1 from ${agentWorkItems} tick where tick.turn_id=t.id and tick.source='routine'
-          and (tick.source_ref->>'revision')::integer is distinct from s.source_revision
-      )
-      or exists (
         select 1 from ${agentWorkItems} input
         where input.turn_id=t.id and input.status in ('submitted','consumed','uncertain')
           and input.source='subscription_event' and not exists (
@@ -116,21 +120,20 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
               and w.user_agent_id=s.user_agent_id and w.organization_id=s.organization_id
               and w.status='active' and (w.expires_at is null or w.expires_at>now())
               and w.revision=coalesce((input.source_ref->>'revision')::integer,s.source_revision)
-              and (w.standing or w.scope='responsible' or w.automatic_slot is not null or ${userAgents.activity}='proactive')
           )
       )
   )`;
 }
 
-/** Peer activity may carry a goal from another agent. Evaluate the original
- * source under that agent's policy, not the receiving agent's policy. */
+/** Peer work keeps the original goal's controls, not its trigger's lifecycle. */
 export function upstreamHeld(source: typeof agentWorkItems | typeof agentTurns) {
   return sql<boolean>`exists (
     select 1 from ${agentTurns} root join ${userAgents} origin on origin.id=root.user_agent_id
+    join ${agentSessions} parent on parent.id=root.session_id
     where root.id=${source.goalTurnId} and root.organization_id=${source.organizationId}
       and root.session_id<>${source.sessionId} and (
         not origin.enabled or root.status in ('stopping','cancelled') or root.interruption='stop'
-        or not (${liveParent(sql`root.session_id`, sql`origin.activity`)})
+        or parent.status='closed'
         or not (${currentTaskScope(sql`root.session_id`)})
       )
   )`;
@@ -150,24 +153,20 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
   const upkeep = inArray(agentWorkItems.source, ["reflect", "subscription_review"]);
   const parentTurn = sql`coalesce(${agentWorkItems.sourceRef}->>'setInTurnId',
     ${agentWorkItems.sourceRef}->>'turnId', ${agentWorkItems.goalTurnId}::text)`;
-  // A recovery inherits upkeep only from a maintenance-only batch. The owner
-  // DM also holds ordinary requests and setup reviews, which do not qualify.
-  const maintenanceRecovery = sql<boolean>`${agentWorkItems.source}='recovery' and exists (
-    ${automaticAncestors(parentTurn, agentWorkItems.sessionId)}
-    select 1 from ancestors a join ${agentWorkItems} i on i.turn_id=a.id
-    join ${agentSessions} s on s.id=i.session_id
-    where i.session_id=${agentWorkItems.sessionId} and i.status in ('submitted','consumed')
-      and i.source<>'recovery'
-    having bool_and((s.kind='memory' and i.source='reflect') or
-      (i.source='subscription_review' and i.source_ref->>'reason'='weekly'
-        and i.created_at>now()-interval '7 days'))
-  )`;
   const sameWatch = and(
     eq(agentSubscriptions.userAgentId, agentWorkItems.userAgentId),
     eq(agentSubscriptions.organizationId, agentWorkItems.organizationId),
     sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
   );
   // Claim already drops expired or missing subscriptions. Let those reach its cleanup.
+  const peerFollowRevoked = sql`(
+    ${agentWorkItems.agentHops} > 0 and ${agentSubscriptions.automaticSlot} is not null
+    and (not ${userAgents.proactiveEnabled} or not exists (
+      select 1 from ${messagingParticipants} p
+      where p.conversation_id=${agentSubscriptions.scopeConversationId}
+        and p.actor_entity_id=${agentSubscriptions.agentActorEntityId} and p.left_at is null
+    ))
+  )`;
   const watch = and(
     notExists(
       db
@@ -178,19 +177,11 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
             sameWatch,
             or(
               eq(agentSubscriptions.status, "paused"),
+              peerFollowRevoked,
               sql`${agentSubscriptions.revision} <> (${agentWorkItems.sourceRef}->>'revision')::integer`,
             ),
           ),
         ),
-    ),
-    or(
-      eq(userAgents.activity, "proactive"),
-      notExists(
-        db
-          .select({ id: agentSubscriptions.id })
-          .from(agentSubscriptions)
-          .where(and(sameWatch, optionalWatch())),
-      ),
     ),
     phase === "start"
       ? exists(
@@ -207,18 +198,18 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
         )
       : undefined,
   );
-  return sql<"background_paused" | "activity_held" | "source_held" | "budget_held" | null>`case
+  return sql<"background_paused" | "source_held" | "budget_held" | null>`case
+    when not (${collaborationLive(db, agentWorkItems.collaborationRootTurnId)}) then 'source_held'
+    when ${agentWorkItems.source}<>'thread_context' and ${agentWorkItems.collaborationRootTurnId} is not null
+      and ${collaborationHeld(agentWorkItems.collaborationRootTurnId)} then 'budget_held'
+    when ${agentWorkItems.source}='agent_message' and not (${liveDelegation(db)}) then 'source_held'
     when not (${currentTaskScope(agentWorkItems.sessionId)}) then 'source_held'
+    when ${inferredReply} and not ${userAgents.proactiveEnabled} then 'source_held'
     when ${requested} then null
     when ${desktopDevices.backgroundPaused} then 'background_paused'
     when ${upkeep} then null
-    when ${userAgents.activity} = 'request' and not (${maintenanceRecovery}) then 'activity_held'
     when ${agentWorkItems.goalTurnId} is not null and ${upstreamHeld(agentWorkItems)} then 'source_held'
     when ${agentWorkItems.source} <> 'routine' and ${exhausted(agentWorkItems.sessionId, agentWorkItems.goalTurnId)} then 'budget_held'
-    when ${agentWorkItems.source} = 'routine' and exists (
-      select 1 from ${agentRoutines} r where r.id=(${agentWorkItems.sourceRef}->>'routineId')::uuid
-      and r.user_agent_id=${agentWorkItems.userAgentId} and not r.enabled
-    ) then 'source_held'
     when ${agentWorkItems.source} = 'subscription_event' and not (${watch}) then 'source_held'
     when ${agentWorkItems.source} in ('self_wake','recovery','epoch') and (
       not (${liveParent(agentWorkItems.sessionId)}) or

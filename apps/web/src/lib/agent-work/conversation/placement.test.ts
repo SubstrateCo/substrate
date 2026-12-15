@@ -1,16 +1,7 @@
-import {
-  conversationId,
-  hiddenRequest,
-  item,
-  output,
-  request,
-  source,
-  turn,
-} from "../test-support";
+import { conversationId, item, output, source, turn } from "../test-support";
 import {
   itemPlacements,
   queuedReplyItems,
-  requestPlacements,
   turnConversation,
   turnPlacements,
   turnWorkThread,
@@ -312,64 +303,5 @@ describe("inbox item placement", () => {
       "newer",
       "other",
     ]);
-  });
-});
-
-describe("request placement", () => {
-  test("a request shows under its anchor, else under its turn's place", () => {
-    const cards = requestPlacements(
-      [
-        request({ id: "anchored" }),
-        request({
-          id: "turn-placed",
-          turnId: "t2",
-          place: {
-            access: "visible",
-            conversationId,
-            threadId: null,
-            conversationName: "Researcher",
-            anchorMessageId: null,
-          },
-        }),
-      ],
-      new Map([["t2", "ask"]]),
-      conversationId,
-    );
-    expect(ids(cards)).toEqual({ reply: ["anchored"], ask: ["turn-placed"] });
-  });
-
-  test("only open requests show here; closed ones leave no result in the conversation", () => {
-    const cards = requestPlacements(
-      [
-        request({ id: "open" }),
-        request({ id: "answered", status: "resolved" }),
-        request({ id: "late", status: "undelivered" }),
-        request({ id: "expired", status: "expired" }),
-      ],
-      new Map<string, string>(),
-      conversationId,
-    );
-    expect(ids(cards)).toEqual({ reply: ["open"] });
-  });
-
-  test("hidden requests and requests of other conversations never show here", () => {
-    const cards = requestPlacements(
-      [
-        hiddenRequest({ id: "hidden" }),
-        request({
-          id: "other",
-          place: {
-            access: "visible",
-            conversationId: "other",
-            threadId: null,
-            conversationName: "General",
-            anchorMessageId: "reply",
-          },
-        }),
-      ],
-      new Map<string, string>(),
-      conversationId,
-    );
-    expect(cards.size).toBe(0);
   });
 });

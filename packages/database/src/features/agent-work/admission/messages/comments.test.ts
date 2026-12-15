@@ -2,7 +2,6 @@ import { agentWorkItems } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
-import { updateSubscription } from "../../subscriptions/subscriptions";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -98,7 +97,7 @@ test("a comment in a record's discussion reaches comments subscriptions that cov
 test("self and unanchored peer comments cannot advance a standing instruction", async () => {
   const x = await discussed();
   const root = await x.comment("alice", "Notes go here");
-  const subscription = await x.subscribe({
+  await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
     groups: ["comments"],
@@ -109,17 +108,10 @@ test("self and unanchored peer comments cannot advance a standing instruction", 
   await f
     .messaging("alice", f.orgA, x.agent.actorId)
     .sendMessage(x.discussion, "My own note", root.id);
-  const byOther = await f
+  await f
     .messaging("bob", f.orgA, other.actorId)
     .sendMessage(x.discussion, "Another agent's note", root.id);
   expect(await x.items()).toEqual([]);
-
-  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
-  const again = await f
-    .messaging("bob", f.orgA, other.actorId)
-    .sendMessage(x.discussion, "Another agent's second note", root.id);
-  expect(await x.items()).toEqual([]);
-  expect(byOther.id).not.toBe(again.id);
 });
 
 test("an owner's discussion mention suppresses a watch but preserves a standing instruction", async () => {

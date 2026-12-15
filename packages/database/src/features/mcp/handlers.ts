@@ -1,15 +1,18 @@
 import type { McpInput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import type { ProposalAction } from "@substrate/contracts/agent-work";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
+import { accessRequestRepository } from "../access-requests/repository";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { libraryRepository } from "../files/library/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
 import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
-import { mcpAgentWorkTools } from "./agent-work/agent-work";
+import { mcpAgentWorkTools, subscriptionTools } from "./agent-work/agent-work";
+import { mcpAgentTools } from "./agents";
 import { mcpCalendarTools } from "./calendar";
 import { mcpContextQueries } from "./context";
 import { mcpCompanyTools } from "./crm/companies";
@@ -20,7 +23,7 @@ import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { createChannel } from "./messaging/channels";
 import { editOwnMessage } from "./messaging/editing";
 import { mcpMessagingQueries } from "./messaging/messaging";
-import { publishingTools, replyConversation } from "./messaging/publishing";
+import { fixedReplyTarget, publishingTools, replyConversation } from "./messaging/publishing";
 import { settleThread } from "./messaging/settled";
 import { mcpSidebarTools } from "./messaging/sidebar";
 import { mcpNotificationTools } from "./notifications";
@@ -41,10 +44,17 @@ export type ToolHandlers = {
 /** Who runs the tool: an agent's live turn, an approved proposal, or a person's interface. */
 export type ToolRun =
   | { kind: "turn"; turn: ServerTurn }
-  | { kind: "proposal"; id: string; turnId: string }
+  | {
+      kind: "proposal";
+      id: string;
+      turnId: string;
+      userAgentId: string;
+      agentReview?: ProposalAction["agentReview"];
+    }
   | { kind: "interface" };
 
-export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
+const needsLiveTurn =
+  "This tool needs an agent execution context. It cannot run from a proposal or interface.";
 
 export function serverToolHandlers(
   ctx: RepositoryContext,
@@ -71,6 +81,8 @@ export function serverToolHandlers(
     if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
     return mcpAgentWorkTools(ctx, identity, run.turn);
   };
+  const watches = () =>
+    run.kind === "proposal" ? subscriptionTools(ctx, identity, run.userAgentId) : own();
   async function reply(input: McpInput<"reply">) {
     if (run.kind === "turn") {
       return publishingTools(
@@ -82,9 +94,12 @@ export function serverToolHandlers(
     }
     if (run.kind === "interface" || !input.to || input.ask)
       throw new ValidationError(needsLiveTurn);
-    const message = await writes.postMessage({
+    const target = (await fixedReplyTarget(ctx, identity, input)) ?? {
       conversationId: await replyConversation(ctx, input.to),
       threadId: chosenThread(input.to, input.topLevel ?? false) ?? undefined,
+    };
+    const message = await writes.postMessage({
+      ...target,
       body: input.body,
       requestId: run.id,
       originTurnId: run.turnId,
@@ -100,6 +115,7 @@ export function serverToolHandlers(
     };
   }
   return {
+    request_access: (input) => accessRequestRepository(ctx).request(input),
     remove_message_attachments: async (value) => {
       const result = await removeMessageAttachments(ctx, identity, value.attachments);
       const ids = [...new Set(value.attachments.map((item) => item.messageId))];
@@ -188,6 +204,7 @@ export function serverToolHandlers(
     reply,
     edit_message: (value) => editOwnMessage(ctx, identity, agent, value),
     list_routines: () => own().listRoutines(),
+    ...mcpAgentTools(ctx, identity, run),
     list_my_work: (value) => own().listMyWork(value),
     create_routine: (value) => own().createRoutine(value),
     update_routine: (value) => own().updateRoutine(value),
@@ -195,9 +212,9 @@ export function serverToolHandlers(
     wake_me: (value) => own().wakeMe(value),
     list_wakes: () => own().listWakes(),
     cancel_wake: (value) => own().cancelWake(value),
-    subscribe: (value) => own().subscribe(value),
-    update_subscription: (value) => own().updateSubscription(value),
-    unsubscribe: (value) => own().unsubscribe(value),
+    subscribe: (value) => watches().subscribe(value),
+    update_subscription: (value) => watches().updateSubscription(value),
+    unsubscribe: (value) => watches().unsubscribe(value),
     list_subscriptions: (value) => own().listSubscriptions(value),
   };
 }

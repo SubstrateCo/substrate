@@ -37,6 +37,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { ensureThreadFollowEffect } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { openCollaboration } from "./collaboration";
 import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -51,6 +52,8 @@ export type MessageTrigger = {
   overhead?: { tokens: number; elapsedMs: number };
   /** Resolved by server-side thread addressing, never supplied by the sender. */
   implicitActorId?: string;
+  inferred?: boolean;
+  continuation?: boolean;
   organizationId: string;
   author: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
   message: {
@@ -58,8 +61,10 @@ export type MessageTrigger = {
     conversationId: string;
     threadId: string | null;
     replyToMessageId?: string | null;
+    requestId?: string | null;
     body: string;
     createdAt: Date;
+    originTurnId?: string | null;
   };
   conversationKind: ConversationKind;
 };
@@ -119,6 +124,7 @@ export type RecordTrigger = {
   entity: { id: string; type: EntityType };
   activityId: string;
   changedBy: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
+  originTurnId?: string;
   /** The agent the record now names as responsible. */
   responsible: AdmissionAgent;
 };
@@ -126,6 +132,8 @@ export type RecordTrigger = {
 /** Record events or discussion messages that matched one of the agent's subscriptions. */
 export type SubscriptionTrigger = {
   type: "subscription";
+  addressed?: boolean;
+  newRequest?: boolean;
   originTurnId?: string;
   responsibleTaskId?: string;
   observationSuppressed?: boolean;
@@ -190,6 +198,8 @@ export type ThreadTurnFacts = {
 };
 
 export type MessageFacts = {
+  peerMention?: boolean;
+  delegation?: { ownerUserId: string; rootId: string; senderTurnId: string } | null;
   addressing?: "blocked" | "decide";
   agent: AdmissionAgent;
   mentioned: boolean;
@@ -218,7 +228,11 @@ export type AdmissionInput = { locked?: boolean } & (
       type: "record";
       trigger: RecordTrigger;
       /** The agent now responsible for the record, and its DM with its owner. */
-      facts: { agent: AdmissionAgent; place: TurnPlace | null };
+      facts: {
+        agent: AdmissionAgent;
+        place: TurnPlace | null;
+        delegation?: MessageFacts["delegation"];
+      };
     }
 );
 
@@ -237,6 +251,7 @@ type AdmissionDenial =
   | "billing_required";
 
 export type AdmissionDecision =
+  | { type: "check_thread_follow" }
   | { type: "deny"; reason: AdmissionDenial }
   | {
       type: "admit";
@@ -305,12 +320,43 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
   const { author, message, conversationKind } = trigger;
   if (author.kind === "agent" && author.actorEntityId === facts.agent.actorId)
     return { type: "deny", reason: "own_message" };
+  if (
+    author.kind === "agent" &&
+    facts.mentioned &&
+    facts.delegation?.ownerUserId === facts.agent.ownerUserId
+  ) {
+    return {
+      type: "admit",
+      source: "agent_message",
+      sourceRef: {
+        source: "agent_message",
+        ...(trigger.inferred && { reason: "inferred" as const, overhead: trigger.overhead }),
+        messageId: message.id,
+        conversationId: message.conversationId,
+        threadId: message.threadId,
+        senderTurnId: facts.delegation.senderTurnId,
+      },
+      session: {
+        key: wakeSessionKey(conversationKind, message),
+        kind: isDirectConversation(conversationKind) ? "dm" : "thread",
+        origin: {
+          conversationId: message.conversationId,
+          threadId: message.threadId ?? message.id,
+        },
+      },
+      dedupeKey: wakeDedupeKeys.message(message.id),
+      body: null,
+    };
+  }
+  // A different owner's agent can only be asked through its own thread follow.
+  if (author.kind === "agent" && facts.peerMention) return { type: "check_thread_follow" };
   const kind =
     author.kind === "human" && author.userId === facts.agent.ownerUserId
       ? messageKind(trigger, facts)
       : undefined;
   if (kind) {
     const key = wakeSessionKey(conversationKind, message);
+    const reason = kind === "mention" ? "mention" : "direct_message";
     return {
       type: "admit",
       source: "owner_message",
@@ -320,16 +366,14 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,
-        reason: kind === "mention" ? "mention" : "direct_message",
+        reason: trigger.inferred ? "inferred" : reason,
       },
       session: {
         key,
         kind: isDirectConversation(conversationKind) ? "dm" : "thread",
         origin: {
           conversationId: message.conversationId,
-          threadId: isDirectConversation(conversationKind)
-            ? null
-            : (message.threadId ?? message.id),
+          threadId: message.threadId ?? message.id,
         },
       },
       dedupeKey: wakeDedupeKeys.message(message.id),
@@ -346,20 +390,27 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
 }
 
 /**
- * Only the owner wakes their agent: a person makes it responsible for a record, and that person
- * is its owner. The work runs in the owner's DM with the agent.
+ * Owner assignments and live same-owner delegation start work. Agent assignments remain in the
+ * shared collaboration chain; the assignee reports in its owner's DM.
  */
 function decideRecord(
   trigger: RecordTrigger,
   facts: Extract<AdmissionInput, { type: "record" }>["facts"],
 ): AdmissionDecision {
   const { changedBy, entity } = trigger;
-  if (changedBy.kind === "agent")
+  if (changedBy.kind === "agent" && changedBy.actorEntityId === facts.agent.actorId)
+    return { type: "deny", reason: "own_change" };
+  const delegated =
+    changedBy.kind === "agent" &&
+    entity.type === "task" &&
+    facts.delegation?.ownerUserId === facts.agent.ownerUserId;
+  if (changedBy.kind === "agent" && !delegated)
     return {
       type: "deny",
-      reason: changedBy.actorEntityId === facts.agent.actorId ? "own_change" : "agent_author",
+      reason: "agent_author",
     };
-  if (changedBy.userId !== facts.agent.ownerUserId) return { type: "deny", reason: "not_owner" };
+  if (changedBy.kind === "human" && changedBy.userId !== facts.agent.ownerUserId)
+    return { type: "deny", reason: "not_owner" };
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
   const record: RecordType = recordTypes[entity.type];
   const role = record.responsible?.label.toLowerCase() ?? "responsible actor";
@@ -377,7 +428,7 @@ function decideRecord(
           }
         : { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
     dedupeKey: wakeDedupeKeys.recordEvent(entity.id, trigger.activityId),
-    body: `Your owner made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
+    body: `${delegated ? "An agent of your owner" : "Your owner"} made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
   };
 }
 
@@ -442,6 +493,7 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
     ),
     body: null,
     batch: {
+      addressed: trigger.addressed,
       earliestStart: subscriptionEarliestStart(subscription.scope, subscription.burstFullAt),
       agentHops: trigger.agentHops,
     },
@@ -511,7 +563,7 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
           scheduledAt,
         },
         session: {
-          key: sessionKeys.routine(routine.id),
+          key: sessionKeys.routine(routine.id, routine.revision),
           kind: "routine",
           destination: routine.destination,
         },
@@ -658,13 +710,11 @@ const inputsFor = Effect.fn("inputsFor")(function* (
   }
 });
 
-const supersedeOlderTicks = Effect.fn("supersedeOlderTicks")(function* (
+const supersedeWeeklyReviews = Effect.fn("supersedeWeeklyReviews")(function* (
   db: DatabaseExecutor,
   item: ItemRow,
 ) {
-  const weekly =
-    item.sourceRef.source === "subscription_review" && item.sourceRef.reason === "weekly";
-  if (item.source !== "routine" && !weekly) return;
+  if (item.sourceRef.source !== "subscription_review" || item.sourceRef.reason !== "weekly") return;
   const older = yield* step(() =>
     db
       .select({ id: agentWorkItems.id })
@@ -673,7 +723,7 @@ const supersedeOlderTicks = Effect.fn("supersedeOlderTicks")(function* (
         and(
           eq(agentWorkItems.sessionId, item.sessionId),
           eq(agentWorkItems.source, item.source),
-          weekly ? sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'` : undefined,
+          sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
           eq(agentWorkItems.status, "pending"),
           ne(agentWorkItems.id, item.id),
         ),
@@ -716,7 +766,19 @@ export function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
   return (organizationId: string) => runWorkflow(locked(organizationId));
 }
 
+function continuationThread(trigger: AdmissionTrigger) {
+  if (trigger.type === "message" && trigger.continuation && trigger.author.kind === "human")
+    return trigger.message.threadId ?? undefined;
+  if (
+    trigger.type === "subscription" &&
+    !trigger.newRequest &&
+    trigger.subscription.automaticSlot != null
+  )
+    return trigger.thread?.id;
+}
+
 function parentOf(trigger: AdmissionTrigger) {
+  if (trigger.type === "record") return trigger.originTurnId;
   if (trigger.type === "request") return trigger.request.turnId;
   if (trigger.type === "subscription") return trigger.originTurnId;
   if (trigger.type === "host" && trigger.source === "recovery") return trigger.turn.id;
@@ -729,6 +791,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   now = new Date(),
 ) {
   const suppressFollows = new Set<string>();
+  const peerMentions = new Set<string>();
   let pendingAddress = false;
   const items: ItemRow[] = [];
   const locked = workspaceLocks(db, now);
@@ -738,22 +801,32 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         ...input,
         locked: yield* locked(agent.organizationId),
       });
+      if (decision.type === "check_thread_follow") {
+        peerMentions.add(agent.agentActorEntityId);
+        continue;
+      }
       if (decision.type !== "admit") {
         if (decision.reason === "pending_address") pendingAddress = true;
         if (decision.reason === "pending_address" || decision.reason === "blocked_address")
           suppressFollows.add(agent.userAgentId);
         continue;
       }
+      // A replay still owns its route even when the queue inserts nothing.
+      if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
+      if (input.type === "message" && decision.source === "agent_message" && input.facts.delegation)
+        yield* step(() => openCollaboration(db, input.facts.delegation!));
+      if (input.type === "record" && input.facts.delegation)
+        yield* step(() => openCollaboration(db, input.facts.delegation!));
       const item = yield* enqueueEffect(
         db,
         {
           session,
-          parentTurnId: parentOf(trigger),
-          followThreadId:
-            trigger.type === "subscription" && trigger.subscription.automaticSlot != null
-              ? trigger.thread?.id
-              : undefined,
+          parentTurnId:
+            trigger.type === "message" && decision.source === "agent_message"
+              ? (trigger.message.originTurnId ?? undefined)
+              : parentOf(trigger),
+          followThreadId: continuationThread(trigger),
           source: decision.source,
           sourceRef: decision.sourceRef,
           dedupeKey: decision.dedupeKey,
@@ -779,12 +852,13 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
           trigger.message.threadId ?? trigger.message.id,
           now,
         );
-      yield* supersedeOlderTicks(db, item);
+      yield* supersedeWeeklyReviews(db, item);
       items.push(item);
     }
   return {
     items,
     suppressFollows,
+    peerMentions,
     pendingAddress,
     hints: items.map<RealtimeHint>((item) => ({
       audience: realtimeKeys.user(item.ownerUserId),

@@ -6,29 +6,16 @@ import { liveStatuses } from "../held-turn";
 import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
-/** The free slots below `limit`, given the slots of the live turns that share them. */
-export function availableSlots(live: { slot: number }[], limit: number) {
-  if (live.length >= limit || live.some((turn) => turn.slot >= limit)) return [];
+/** Return the first free slot and two alternatives for racing claims, even for unlimited agents. */
+export function availableSlots(live: { slot: number }[], limit: number | null) {
+  if (limit !== null && (live.length >= limit || live.some((turn) => turn.slot >= limit)))
+    return [];
   const occupied = new Set(live.map((turn) => turn.slot));
-  return Array.from({ length: limit }, (_, slot) => slot).filter((slot) => !occupied.has(slot));
-}
-
-export const availableDeviceSlotsEffect = Effect.fn("availableDeviceSlots")(function* (
-  db: DatabaseExecutor,
-  deviceId: string,
-  limit = 3,
-) {
-  const live = yield* step(() =>
-    db
-      .select({ slot: agentTurns.deviceSlot })
-      .from(agentTurns)
-      .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses))),
-  );
-  return availableSlots(live, limit);
-});
-
-export function availableDeviceSlots(...args: Parameters<typeof availableDeviceSlotsEffect>) {
-  return runWorkflow(availableDeviceSlotsEffect(...args));
+  const slots: number[] = [];
+  for (let slot = 0; slots.length < 3 && (limit === null || slot < limit); slot++) {
+    if (!occupied.has(slot)) slots.push(slot);
+  }
+  return slots;
 }
 
 /** `availableAgentSlots` of several agents in two reads. */

@@ -3,6 +3,7 @@ import type { CrmExport, CrmRecordKind } from "@substrate/contracts/crm/input";
 
 import { linkOptions } from "@tanstack/react-router";
 
+import type { NavigationIntent } from "./intent-prefetch";
 import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 
 export function workLink(organizationId: string, projectEntityId: string, taskEntityId?: string) {
@@ -41,6 +42,30 @@ const recordLinks = {
 /** The page that opens a record of any context type. */
 export function recordLink(organizationId: string, record: RecordTarget): RecordLink {
   return recordLinks[record.entityType](organizationId, record);
+}
+
+/** Match the actual destination: a project's app, or the resolver-backed record sheet. */
+export function recordIntent(
+  organizationId: string,
+  record: RecordTarget,
+): NavigationIntent | undefined {
+  if (record.entityType === "project")
+    return { organizationId, kind: "project", id: record.entityId };
+  switch (record.entityType) {
+    case "task":
+    case "contact":
+    case "company":
+    case "deal":
+    case "contact_interaction":
+    case "calendar_event":
+    case "file":
+    case "table_row":
+      return { organizationId, kind: "record", id: record.entityId };
+    case "file_folder":
+    case "interface":
+    case "table":
+      return undefined;
+  }
 }
 
 /** Open a temporary record without losing the current app's location or filters. */

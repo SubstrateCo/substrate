@@ -18,7 +18,7 @@ import {
   messagingParticipants,
 } from "../messaging/schema";
 import type { toFeedItem } from "./feed-item";
-import { visibleRecordTarget } from "./record-target";
+import { visibleNotificationRecord } from "./record-target";
 import { notifications } from "./schema";
 import { sql } from "drizzle-orm";
 
@@ -64,7 +64,7 @@ function eligible(
     WHERE ${notifications.organizationId} = ${scope.organizationId}
       AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
       AND (
-        (${notifications.entityId} IS NOT NULL AND ${visibleRecordTarget(ctx, notifications.entityId)})
+        (${notifications.entityId} IS NOT NULL AND ${visibleNotificationRecord(ctx)})
          OR (${notifications.entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
            AND ${messagingMessages.deletedAt} IS NULL
           AND ${visibleConversations(db, scope)})
@@ -133,7 +133,7 @@ export function createNotificationGroups(
             message_actor, ${entityActivity.actorEntityId}
           ) AS actor_id
           FROM eligible LEFT JOIN ${entityActivity}
-            ON eligible.kind IN ('assignment', 'update')
+            ON eligible.kind IN ('assignment', 'update', 'access_granted', 'access_changed', 'access_removed')
             AND ${entityActivity.organizationId} = ${scope.organizationId}
             AND ${entityActivity.entityId} = eligible.entity_id
             AND ${entityActivity.id}::text = eligible.event_key
@@ -224,20 +224,22 @@ export function createNotificationGroups(
         conversationId: string | null;
         messageId: string | null;
       }>(sql`
-        WITH eligible AS (${eligible(db, ctx, scope)}), updated AS (
+        WITH eligible AS (
+          SELECT id, created_at, read_at FROM (${eligible(db, ctx, scope)}) visible
+          WHERE group_key = ${groupKey}
+        ), updated AS (
           UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}
-          WHERE ${notifications.id} IN (
-            SELECT id FROM eligible WHERE group_key = ${groupKey}
-              AND ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
+          WHERE ${notifications.id} = ANY(ARRAY(
+            SELECT id FROM eligible WHERE ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
               AND (created_at, id) <= (${at}::timestamptz, ${id}::uuid)
-          ) RETURNING ${notifications.id}, ${notifications.messageId}
+          )) RETURNING ${notifications.messageId}
         ), newest AS (
           SELECT ${messagingMessages.conversationId} AS conversation_id, ${messagingMessages.id} AS id
           FROM ${messagingMessages}
           WHERE ${messagingMessages.id} IN (SELECT message_id FROM updated)
           ORDER BY ${messagingMessages.createdAt} DESC, ${messagingMessages.id} DESC LIMIT 1
         )
-        SELECT EXISTS (SELECT 1 FROM eligible WHERE group_key = ${groupKey}) AS allowed,
+        SELECT EXISTS (SELECT 1 FROM eligible) AS allowed,
           EXISTS (SELECT 1 FROM updated) AS changed,
           (SELECT conversation_id FROM newest) AS "conversationId",
           (SELECT id FROM newest) AS "messageId"

@@ -90,6 +90,7 @@ const viewports = [
 // side by side. The partner's own controls use the default desktop page.
 test("authorized partner availability updates in the member list on desktop and mobile-web", async ({
   actors,
+  partnerAccount,
   client,
 }) => {
   const reset = {
@@ -99,13 +100,13 @@ test("authorized partner availability updates in the member list on desktop and 
     partnerSharing: true,
   } as const;
   try {
-    await save(actors.partner, { ...reset, mode: "away" });
+    await save(partnerAccount, { ...reset, mode: "away" });
     const channel = await conversation(
       actors.sender,
-      [actors.member.email, actors.partner.email],
-      [actors.partner],
+      [actors.member.email, partnerAccount.email],
+      [partnerAccount],
     );
-    const partner = await client(actors.partner);
+    const partner = await client(partnerAccount);
     await visit(partner, channel.id);
     const rows = new Map<string, Locator>();
     await parallelSteps(
@@ -126,7 +127,7 @@ test("authorized partner availability updates in the member list on desktop and 
               .getByRole("button", { name: "Members, 3 members", exact: true })
               .click();
           const members = viewer.page.getByRole("dialog", { name: "Members", exact: true });
-          const row = members.getByRole("listitem").filter({ hasText: actors.partner.name });
+          const row = members.getByRole("listitem").filter({ hasText: partnerAccount.name });
           rows.set(viewport.name, row);
           const badge = row.getByRole("img", { name: "Away", exact: true });
           await expect(badge).toBeVisible();
@@ -156,11 +157,11 @@ test("authorized partner availability updates in the member list on desktop and 
         },
       ]),
     );
-    const profile = await openProfile(partner.page, actors.partner);
+    const profile = await openProfile(partner.page, partnerAccount);
     await profile.getByRole("combobox", { name: "Availability", exact: true }).click();
     await partner.page.getByRole("option", { name: "Appear offline", exact: true }).click();
     await expect(profile.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
   } finally {
-    await save(actors.partner, reset);
+    await save(partnerAccount, reset);
   }
 });

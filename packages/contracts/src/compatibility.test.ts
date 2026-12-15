@@ -18,6 +18,7 @@ test("admission accepts only an explicitly supported protocol, not missing or co
     null,
     "",
     "0",
+    "1",
     String(apiProtocol + 1),
     `0${apiProtocol}`,
     `${apiProtocol}.0`,
@@ -84,7 +85,7 @@ test("typed incompatibility is reported without consuming the caller's error bod
     () => Promise.resolve(Response.json(compatibilityFailure(policy), { status: 409 })),
     { onIncompatible },
   );
-  const response = await wrapped("https://example.test/api/mobile/tasks");
+  const response = await wrapped("https://example.test/api/v1/tasks");
   expect(onIncompatible.mock.calls).toEqual([[policy]]);
   expect(await response.json()).toEqual(compatibilityFailure(policy));
 });
@@ -108,7 +109,7 @@ test("a latched block prevents network work but leaves recovery reachable", asyn
   const wrapped = createCompatibilityFetch(fetcher, {
     blocked: () => compatibilityPolicy,
   });
-  for (const path of ["/api/v1/tasks", "/api/mobile/tasks"]) {
+  for (const path of ["/api/v1/tasks"]) {
     const response = await wrapped(`https://example.test${path}`, { method: "POST" });
     expect(response.status).toBe(409);
     expect(response.headers.get("Cache-Control")).toBe("no-store");

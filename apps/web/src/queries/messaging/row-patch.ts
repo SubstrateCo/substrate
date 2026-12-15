@@ -14,19 +14,23 @@ export function startRowPatch<T>(client: QueryClient, query: Query<T>, conversat
   const read = ++readCount;
   byConversation.set(conversationId, read);
   let fetched = false;
-  const stop = client.getQueryCache().subscribe((event) => {
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
     if (event.type === "updated" && event.query === query && event.action.type === "fetch")
       fetched = true;
   });
+  const stop = () => {
+    unsubscribe();
+    if (byConversation.get(conversationId) === read) byConversation.delete(conversationId);
+  };
   return {
     stop,
     settle(shouldApply: () => boolean): "skip" | "newer" | "write" {
+      const latest = byConversation.get(conversationId) === read;
       stop();
-      if (!shouldApply() || fetched || client.getQueryCache().get(query.queryHash) !== query)
-        return "skip";
-      if (byConversation.get(conversationId) !== read) return "newer";
-      byConversation.delete(conversationId);
-      return "write";
+      const replaced = client.getQueryCache().get(query.queryHash) !== query;
+      if (replaced || fetched || query.state.isInvalidated) return "skip";
+      if (!shouldApply()) return "skip";
+      return latest ? "write" : "newer";
     },
   };
 }

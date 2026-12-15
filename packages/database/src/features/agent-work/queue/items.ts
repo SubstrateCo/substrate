@@ -12,6 +12,7 @@ import {
 import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import { refundDelivery, reserveDelivery } from "../admission/collaboration-budget";
 import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
 import { agentTurns } from "../turns/turns.schema";
@@ -19,7 +20,7 @@ import { runWorkflow, step } from "../workflow";
 import { agentColumns, type SessionRow } from "./sessions";
 import { agentSessions } from "./sessions.schema";
 import { agentWorkItems } from "./work-items.schema";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export type ItemRow = typeof agentWorkItems.$inferSelect;
@@ -95,7 +96,11 @@ export interface NewWorkItem {
 }
 
 /** How subscription events batch: no turn starts before earliestStart, which the rate limit sets. */
-export type SubscriptionBatch = { earliestStart: Date | null; agentHops: number };
+export type SubscriptionBatch = {
+  earliestStart: Date | null;
+  agentHops: number;
+  addressed?: boolean;
+};
 
 type SubscriptionRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 type EventIds = Pick<SubscriptionRef, "activityIds" | "messageIds" | "more">;
@@ -133,12 +138,18 @@ function subscriptionTimes(
   firstEventAt: Date,
   batch: SubscriptionBatch | undefined,
   ref: SubscriptionRef,
+  deadline?: Date,
 ) {
+  if (batch?.addressed) {
+    const availableAt = batch.earliestStart ? latest(now, batch.earliestStart) : now;
+    return { availableAt, deadlineAt: availableAt };
+  }
   const reply = ref.thread && !ref.thread.root;
-  const window = later(
+  const end = later(
     firstEventAt,
     reply ? subscriptionTiming.replyBatchWindowMs : subscriptionTiming.batchWindowMs,
   );
+  const window = deadline ? earliest(end, deadline) : end;
   const debounced = earliest(
     later(now, reply ? subscriptionTiming.replyDebounceMs : subscriptionTiming.debounceMs),
     window,
@@ -154,6 +165,7 @@ const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
   ref: SubscriptionRef,
   now: Date,
   goalTurnId: string | null,
+  collaborationRootTurnId: string | null,
 ) {
   for (;;) {
     const [open] = yield* step(() =>
@@ -163,6 +175,9 @@ const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
         .where(
           and(
             eq(agentWorkItems.sessionId, item.session.id),
+            collaborationRootTurnId
+              ? eq(agentWorkItems.collaborationRootTurnId, collaborationRootTurnId)
+              : isNull(agentWorkItems.collaborationRootTurnId),
             goalTurnId
               ? eq(agentWorkItems.goalTurnId, goalTurnId)
               : isNull(agentWorkItems.goalTurnId),
@@ -192,7 +207,7 @@ const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
         .update(agentWorkItems)
         .set({
           sourceRef,
-          ...subscriptionTimes(now, open.createdAt, item.batch, sourceRef),
+          ...subscriptionTimes(now, open.createdAt, item.batch, sourceRef, open.deadlineAt),
           agentHops: Math.max(open.agentHops, item.batch?.agentHops ?? 0),
         })
         .where(
@@ -226,31 +241,38 @@ const mergeThreadContext = Effect.fn("mergeThreadContext")(function* (
   ref: Extract<InboxSourceRef, { source: "thread_context" }>,
   now: Date,
 ) {
-  const pending = yield* step(() =>
+  // Only the first message owns the batch's dedupe key. Check merged IDs even after delivery.
+  const duplicate = sql<boolean>`${agentWorkItems.sourceRef}->'messageIds' ?| array[${sql.join(ref.messageIds, sql`, `)}]::text[]`;
+  const [open] = yield* step(() =>
     db
-      .select()
+      .select({
+        id: agentWorkItems.id,
+        sourceRef: agentWorkItems.sourceRef,
+        deadlineAt: agentWorkItems.deadlineAt,
+        duplicate,
+      })
       .from(agentWorkItems)
       .where(
         and(
           eq(agentWorkItems.turnId, ref.targetTurnId),
           eq(agentWorkItems.source, "thread_context"),
-          eq(agentWorkItems.status, "pending"),
+          or(
+            duplicate,
+            and(
+              eq(agentWorkItems.status, "pending"),
+              gt(agentWorkItems.availableAt, now),
+              sql`jsonb_array_length(${agentWorkItems.sourceRef}->'messageIds') <= ${threadContextBatchLimit - ref.messageIds.length}`,
+            ),
+          ),
         ),
-      ),
+      )
+      .orderBy(desc(duplicate), asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
+      .limit(1),
   );
-  const open = pending.find((row) => {
-    const source = row.sourceRef;
-    return (
-      source.source === "thread_context" &&
-      row.availableAt > now &&
-      row.deadlineAt > now &&
-      source.messageIds.length + ref.messageIds.length <= threadContextBatchLimit
-    );
-  });
+  if (open?.duplicate) return "duplicate" as const;
   if (open?.sourceRef.source !== "thread_context") return undefined;
   const previousRef = open.sourceRef;
-  const messageIds = [...new Set([...open.sourceRef.messageIds, ...ref.messageIds])];
-  if (messageIds.length === open.sourceRef.messageIds.length) return open;
+  const messageIds = [...previousRef.messageIds, ...ref.messageIds];
   const [updated] = yield* step(() =>
     db
       .update(agentWorkItems)
@@ -258,21 +280,17 @@ const mergeThreadContext = Effect.fn("mergeThreadContext")(function* (
         sourceRef: { ...previousRef, messageIds },
         availableAt: earliest(later(now, ownerMessageDebounceMs), open.deadlineAt),
       })
-      .where(and(eq(agentWorkItems.id, open.id), eq(agentWorkItems.status, "pending")))
+      .where(
+        and(
+          eq(agentWorkItems.id, open.id),
+          eq(agentWorkItems.status, "pending"),
+          eq(agentWorkItems.sourceRef, previousRef),
+        ),
+      )
       .returning(),
   );
-  if (updated)
-    trackWorkAdmitted(
-      db,
-      {
-        ...updated,
-        sourceRef: {
-          ...ref,
-          messageIds: ref.messageIds.filter((id) => !previousRef.messageIds.includes(id)),
-        },
-      },
-      now,
-    );
+  if (!updated) return "retry" as const;
+  trackWorkAdmitted(db, { ...updated, sourceRef: ref }, now);
   return updated;
 });
 
@@ -281,6 +299,8 @@ const inheritedGoal = Effect.fn("inheritedGoal")(function* (
   item: NewWorkItem,
 ) {
   const { session, followThreadId, sourceRef: ref } = item;
+  if (ref.source === "agent_message" || (ref.source === "record_event" && item.parentTurnId))
+    return null;
   const taskUpdate = session.kind === "task" && ref.source === "subscription_event";
   // The peer is evidence, not a new budget for an existing assignment.
   const parentTurnId = taskUpdate ? undefined : item.parentTurnId;
@@ -322,18 +342,73 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
   now: Date,
 ) {
   const ref = item.sourceRef;
+  if (ref.source === "thread_context") item = { ...item, parentTurnId: ref.targetTurnId };
   for (;;) {
     const goalTurnId = yield* inheritedGoal(db, item);
     if (goalTurnId === undefined) return;
+    const [parent] =
+      item.parentTurnId || goalTurnId
+        ? yield* step(() =>
+            db
+              .select({ root: agentTurns.collaborationRootTurnId })
+              .from(agentTurns)
+              .where(
+                and(
+                  eq(agentTurns.id, item.parentTurnId ?? goalTurnId!),
+                  eq(agentTurns.organizationId, item.session.organizationId),
+                  eq(agentTurns.ownerUserId, item.session.ownerUserId),
+                ),
+              ),
+          )
+        : [];
+    let collaborationRootTurnId = parent?.root ?? null;
+    if (!collaborationRootTurnId && ref.source === "owner_message") {
+      const [current] = yield* step(() =>
+        db
+          .select({ root: agentTurns.collaborationRootTurnId })
+          .from(agentTurns)
+          .where(
+            and(
+              eq(agentTurns.sessionId, item.session.id),
+              sql`exists (select 1 from ${agentTurns} chain
+                where chain.id=${agentTurns.collaborationRootTurnId}
+                  and chain.collaboration_state is distinct from 'stopped'
+                  and (${agentTurns.status} in ('assigned','running','waiting','stopping') or
+                    (chain.collaboration_state='active' and exists (
+                      select 1 from ${agentWorkItems} pending
+                      where pending.collaboration_root_turn_id=chain.id
+                        and pending.status in ('pending','submitted','confirmed_unconsumed','uncertain')
+                    ))))`,
+            ),
+          )
+          .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
+          .limit(1),
+      );
+      collaborationRootTurnId = current?.root ?? null;
+    }
     const passive = ref.source === "thread_context";
     if (passive) {
       const merged = yield* mergeThreadContext(db, ref, now);
+      if (merged === "duplicate") return;
+      if (merged === "retry") continue;
       if (merged) return merged;
     }
     if (ref.source === "subscription_event") {
-      const merged = yield* mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
+      const merged = yield* mergeSubscriptionEvents(
+        db,
+        item,
+        ref,
+        now,
+        goalTurnId,
+        collaborationRootTurnId,
+      );
       if (merged) return merged;
     }
+    const delivery =
+      collaborationRootTurnId && !passive && ref.source !== "owner_message"
+        ? yield* step(() => reserveDelivery(db, collaborationRootTurnId, ref.source))
+        : "free";
+    if (delivery === "refused") return;
     let availableAt = item.availableAt ?? now;
     let deadlineAt = availableAt;
     if (passive) {
@@ -348,6 +423,7 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
           ...agentColumns(item.session),
           sessionId: item.session.id,
           goalTurnId,
+          collaborationRootTurnId,
           source: item.source,
           sourceRef: item.sourceRef,
           body: item.body ?? null,
@@ -363,8 +439,17 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
         .returning(),
     );
     if (row) trackWorkAdmitted(db, row, now);
+    if (!row && delivery === "charged" && collaborationRootTurnId)
+      yield* step(() => refundDelivery(db, collaborationRootTurnId));
     if (!row && ref.source === "subscription_event" && ref.thread) {
-      const merged = yield* mergeSubscriptionEvents(db, item, ref, now, goalTurnId);
+      const merged = yield* mergeSubscriptionEvents(
+        db,
+        item,
+        ref,
+        now,
+        goalTurnId,
+        collaborationRootTurnId,
+      );
       if (merged) return merged;
       const [duplicate] = yield* step(() =>
         db
@@ -382,7 +467,3 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
     return row;
   }
 });
-
-export function enqueue(...args: Parameters<typeof enqueueEffect>): Promise<ItemRow | undefined> {
-  return runWorkflow(enqueueEffect(...args));
-}

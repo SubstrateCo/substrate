@@ -15,6 +15,8 @@ import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
 import { fileUploads, organizationStorage, storedFiles } from "../core/storage/schema";
+import { accessRequests } from "../features/access-requests/schema";
+import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
@@ -86,9 +88,25 @@ async function fillRecordDetails(
   const [cell] = await db.execute<{ table: string; row: string; column: string }>(sql`
     SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
-    WHERE r.organization_id = ${org} LIMIT 1`);
+     WHERE r.organization_id = ${org} LIMIT 1`);
+  await db.insert(accessRequests).values({
+    organizationId: org,
+    resourceEntityId: project,
+    requesterActorEntityId: f.bob,
+    level: "view",
+    reason: "Review this project.",
+  });
   const turn = await insertTurn(db, x.agent, dmTurn(x.hostedByA));
+  await db
+    .update(agentTurns)
+    .set({
+      collaborationRootTurnId: turn.id,
+      collaborationState: "active",
+      quotaFailure: { poolId: "plan", meterId: "weekly", resetsAt: "2026-12-18T09:00:00Z" },
+    })
+    .where(eq(agentTurns.id, turn.id));
   const { agentId, actorId } = x.agent;
+  await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
   await db.execute(sql`
     WITH contact_address AS (
@@ -164,9 +182,9 @@ async function fillRecordDetails(
     ), work_item AS (
       INSERT INTO agent_work_items (organization_id, user_agent_id, agent_actor_entity_id,
         owner_user_id, session_id, source, source_ref, lane, dedupe_key, available_at,
-        deadline_at, turn_id)
+        deadline_at, turn_id, collaboration_root_turn_id)
       VALUES (${org}, ${agentId}, ${actorId}, 'alice', ${turn.sessionId}, 'message', '{}',
-        'interactive', ${crypto.randomUUID()}, now(), ${day}, ${turn.id})
+        'interactive', ${crypto.randomUUID()}, now(), ${day}, ${turn.id}, ${turn.id})
     ), push AS (
       INSERT INTO agent_pushes (organization_id, user_id, key) VALUES (${org}, 'alice', 'push')
     ), invite AS (

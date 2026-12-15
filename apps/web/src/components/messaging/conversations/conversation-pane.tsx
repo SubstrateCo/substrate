@@ -32,10 +32,7 @@ import {
 } from "./header/conversation-header";
 import { AddMembersDialog } from "./members/add-members-dialog";
 import { RemoveMemberDialog } from "./members/remove-member-action";
-import {
-  AgentWorkMessages,
-  AgentWorkNotice,
-} from "@/components/agent-work/conversation/agent-work-slot";
+import { AgentWorkMessages } from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -323,7 +320,6 @@ export function ConversationPane({
           You’re not in this channel. Join it, or post a message, to add it to your sidebar.
         </InlineNotice>
       )}
-      <AgentWorkNotice threadId={null} />
       {conversation.canPost ? (
         <Composer
           conversationId={conversation.id}
@@ -390,9 +386,7 @@ export function ConversationPane({
         olderPage={history.hasPrevious}
         sending={history.sending}
         canPost={conversation.canPost}
-        canMoveThreads={
-          conversation.kind === "channel" && !conversation.partner && conversation.canPost
-        }
+        canMoveThreads={!conversation.partner && conversation.canPost}
         older={history.older}
         newer={history.newer}
         footer={<JumpToLatest {...history} />}

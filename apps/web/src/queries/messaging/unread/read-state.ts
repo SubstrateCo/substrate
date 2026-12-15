@@ -2,6 +2,7 @@ import {
   mutationOptions,
   MutationObserver,
   queryOptions,
+  replaceEqualDeep,
   skipToken,
   useQuery,
   useQueryClient,
@@ -32,8 +33,8 @@ export const unreadCountsOptions = (organizationId: string | null | undefined) =
 type UnreadRows = Awaited<ReturnType<typeof unreadCounts>>;
 
 function unreadQuery(client: QueryClient, organizationId: string) {
-  const { queryKey } = unreadCountsOptions(organizationId);
-  return client.getQueryCache().find<UnreadRows>({ queryKey, exact: true });
+  const { queryHash } = client.defaultQueryOptions(unreadCountsOptions(organizationId));
+  return client.getQueryCache().get<UnreadRows>(queryHash);
 }
 
 /** Whether the loaded unread list is settled, so one conversation's row can be patched into it. */
@@ -90,7 +91,8 @@ function unreadPatch(
       client.setQueryData<UnreadRows>(query.queryKey, (current) => {
         if (!current) return current;
         const index = current.findIndex((row) => row.conversationId === conversationId);
-        if (index < 0) return next ? [...current, next] : current;
+        if (index < 0) return next ? [...current, next] : undefined;
+        if (next && replaceEqualDeep(current[index], next) === current[index]) return undefined;
         return next ? current.with(index, next) : current.toSpliced(index, 1);
       });
       return true;
@@ -103,14 +105,17 @@ export function useOpeningUnread(
   conversationId: string,
   openThreadId?: string,
 ) {
-  const unread = useQuery(unreadCountsOptions(organizationId));
+  const unread = useQuery({
+    ...unreadCountsOptions(organizationId),
+    select: (rows) => rows.find((item) => item.conversationId === conversationId),
+  });
   const [opening, setOpening] = useState<{
     conversationId: string;
     messageId: string | null;
     replyThreadIds: string[];
     openedThreadIds: string[];
   }>();
-  const row = unread.data?.find((item) => item.conversationId === conversationId);
+  const row = unread.data;
   if (opening?.conversationId === conversationId) {
     if (openThreadId && !opening.openedThreadIds.includes(openThreadId))
       setOpening({ ...opening, openedThreadIds: [...opening.openedThreadIds, openThreadId] });
@@ -444,10 +449,17 @@ export function watchPaneUnread(
       if (here) unread();
     };
     // The unread update can arrive before the pane renders the new message.
-    check(unreadQuery(client, organizationId)?.state.data);
-    return client.getQueryCache().subscribe((event) => {
-      if (event.type !== "updated" || event.action.type !== "success") return;
-      const query = unreadQuery(client, organizationId);
+    const cache = client.getQueryCache();
+    const { queryHash } = client.defaultQueryOptions(unreadCountsOptions(organizationId));
+    check(cache.get<UnreadRows>(queryHash)?.state.data);
+    return cache.subscribe((event) => {
+      if (
+        event.type !== "updated" ||
+        event.action.type !== "success" ||
+        event.query.queryHash !== queryHash
+      )
+        return;
+      const query = cache.get<UnreadRows>(queryHash);
       if (event.query === query) check(query.state.data);
     });
   };

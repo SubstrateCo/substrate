@@ -15,6 +15,9 @@ import {
   runtimeFixture,
 } from "./test-support.ts";
 import { afterEach, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 let fixture: Awaited<ReturnType<typeof runtimeFixture>> | undefined;
 afterEach(async () => {
@@ -38,7 +41,7 @@ test("a claimed turn runs with its server turn context, records its transcript a
     sessionId: sent.sessionId,
     mode: "interactive",
   });
-  expect(turn.context).toEqual({ turnId: sent.turnId, attempt: 1 });
+  expect(turn.context).toMatchObject({ turnId: sent.turnId, attempt: 1 });
   expect(turn.input.text).toContain(">Status?</item>");
   expect(f.hostCalls("start").map((call) => call.body)).toEqual([
     {
@@ -199,6 +202,25 @@ test("a thread turn adds only the thread messages its session has not seen", asy
   expect(f.turnCommand(third.turnId).input.text).toContain(">Earlier reply</item>");
 });
 
+test("a fresh DM session restores only its own thread, including follow-ups", async () => {
+  const f = await started();
+  const first = await f.message({ body: "First topic" });
+  await f.completeWithReply(first.turnId);
+  const other = await f.message({ conversationId: first.conversationId, body: "Other topic" });
+  expect(other.sessionId).not.toBe(first.sessionId);
+  await f.completeWithReply(other.turnId);
+  await f.advance(1_000);
+  const followUp = await f.message({ dmReplyTo: first, body: "Include risks" });
+  expect(followUp.sessionId).toBe(first.sessionId);
+  await f.completeWithReply(followUp.turnId);
+  await f.store.nativeSessions.rotate(organizationId, first.sessionId, f.now());
+  const next = await f.message({ dmReplyTo: first, body: "Try again" });
+  const text = f.turnCommand(next.turnId).input.text;
+  expect(text).toContain(">First topic</item>");
+  expect(text).toContain(">Include risks</item>");
+  expect(text).not.toContain("Other topic");
+});
+
 test("a thread turn reports only its input messages as sources, not thread context", async () => {
   const f = await started();
   const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
@@ -233,7 +255,7 @@ test("an open session keeps its context across a policy update and reads the upd
     f.now(),
   );
 
-  const second = await f.message({ conversationId: first.conversationId });
+  const second = await f.message({ dmReplyTo: first });
   for (const update of policyChangesSince(POLICY_ROTATE_BELOW))
     expect(f.turnCommand(second.turnId).input.text).toContain(update.split("\n")[0]!);
   expect(await f.store.nativeSessions.get(organizationId, first.sessionId)).toMatchObject({
@@ -244,7 +266,7 @@ test("an open session keeps its context across a policy update and reads the upd
   });
   await f.completeWithReply(second.turnId);
 
-  const third = await f.message({ conversationId: first.conversationId });
+  const third = await f.message({ dmReplyTo: first });
   expect(f.turnCommand(third.turnId).input.text).not.toContain("Updates to your rules");
   expect(f.hostCalls("submitEpoch")).toEqual([]);
 });
@@ -267,14 +289,14 @@ test("a wake the agent set reaches it as its own note", async () => {
   expect(command.input.text).toContain("Your note:\nCheck whether the invoice was paid.</item>");
 });
 
-test("the host omits connected servers and the direct session ID for an assignment", async () => {
+test("an assignment keeps connected servers but not the direct native session ID", async () => {
   const f = await started();
   const server = { id: "files", name: "Files", transport: "stdio" as const, command: "files-mcp" };
   await f.store.mcpConnections.save(organizationId, server, 5);
   await f.store.mcpConnections.setAgent(organizationId, agentId, server.id, true, 7);
   const sent = await f.message();
   await f.completeWithReply(sent.turnId);
-  const session = f.control.session("dm", sent.conversationId);
+  const session = sent.session;
   const assignment = f.control.item(
     session.id,
     { source: "record_event", entityId: crypto.randomUUID(), activityId: crypto.randomUUID() },
@@ -285,7 +307,10 @@ test("the host omits connected servers and the direct session ID for an assignme
   expect(f.turnCommand(turn.turn.id).mode).toBe("interactive");
   const opens = f.commands.filter((entry) => entry.type === "open");
   expect(opens[0]).toMatchObject({ sessionId: sent.sessionId, mcpServers: [{ id: server.id }] });
-  expect(opens.at(-1)).toMatchObject({ sessionId: sent.sessionId, mcpServers: [] });
+  expect(opens.at(-1)).toMatchObject({
+    sessionId: sent.sessionId,
+    mcpServers: [{ id: server.id }],
+  });
   expect(opens.at(-1)?.nativeSessionId).toBeUndefined();
 });
 
@@ -333,7 +358,7 @@ test("OpenCode runs a direct message and an unattended wake without a native pro
   await f.completeWithReply(sent.turnId);
   expect(f.status(sent.turnId)).toBe("completed");
 
-  const session = f.control.session("dm", sent.conversationId);
+  const session = sent.session;
   const wake = f.control.item(
     session.id,
     { source: "self_wake", setInTurnId: crypto.randomUUID() },
@@ -386,7 +411,7 @@ test("a subscription event runs unattended in the main folder with the server's 
   expect(f.commands.find((entry) => entry.type === "open")).toMatchObject({
     sessionId: session.id,
     folder: "main",
-    mcpServers: [],
+    mcpServers: [{ id: "files", command: "files-mcp", revision: 5 }],
   });
 });
 
@@ -402,11 +427,35 @@ test("only the agent's MCP connections are sent with the open command", async ()
   });
 });
 
+test("background work retains its configured workspace without resuming private native history", async () => {
+  const f = await started();
+  const workspace = await mkdtemp(join(tmpdir(), "agent-background-"));
+  try {
+    await f.store.workspaces.set(organizationId, agentId, workspace, 0);
+    const sent = await f.message();
+    await f.completeWithReply(sent.turnId);
+    const item = f.control.item(
+      sent.sessionId,
+      { source: "self_wake", setInTurnId: sent.turnId },
+      "Check back.",
+    );
+    const turn = f.control.queueTurn({ session: sent.session, items: [item] });
+    await f.hint();
+    const open = f.commands.filter((command) => command.type === "open").at(-1)!;
+    expect(open).toMatchObject({ workspace, requireResume: false });
+    expect(open.nativeSessionId).toBeUndefined();
+    expect(f.turnCommand(turn.turn.id).mode).toBe("unattended");
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
 test("a new message for the live session is steered, delivered, and read", async () => {
   const f = await started({ capabilities: { steer: true, steerEvidence: true } });
   const sent = await f.message();
   const turn = f.turns()[0]!;
-  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Also this" });
+  await f.advance(1_000);
+  const next = f.ownerItem({ dmReplyTo: sent, body: "Also this" });
   f.control.waiting.push(next.item);
   await f.hint();
   const steer = f.commands.find((command) => command.type === "steer");
@@ -428,6 +477,8 @@ test("a new message for the live session is steered, delivered, and read", async
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ consumedItemIds: [next.item.id] });
   await f.completeWithReply(turn.turnId);
   expect(f.status(turn.turnId)).toBe("completed");
+  const followUp = await f.message({ dmReplyTo: sent, body: "What's left?" });
+  expect(f.turnCommand(followUp.turnId).input.text).not.toContain("Also this");
 });
 
 test("a turn start reconciles again only when a cycle ran while it started", async () => {
@@ -442,10 +493,10 @@ test("a turn start reconciles again only when a cycle ran while it started", asy
   const opening = deferred<void>();
   f.hooks.command = (command, next) =>
     command.type === "open" ? opening.promise.then(next) : undefined;
-  const second = f.ownerItem({ conversationId: sent.conversationId, body: "Next" });
+  const second = f.ownerItem({ dmReplyTo: sent, body: "Next" });
   const queued = f.control.queueTurn({ session: second.session, items: [second.item] });
   await f.hint();
-  const late = f.ownerItem({ conversationId: sent.conversationId, body: "Also this" });
+  const late = f.ownerItem({ dmReplyTo: sent, body: "Also this" });
   f.control.waiting.push(late.item);
   await f.hint();
   expect(f.commands.some((command) => command.type === "steer")).toBe(false);
@@ -493,8 +544,8 @@ test("a slow steer in one agent does not hold up another agent's owner message",
   });
   const first = await f.message();
   const second = await f.message({ userAgentId: otherId });
-  const slow = f.ownerItem({ conversationId: first.conversationId });
-  const fast = f.ownerItem({ userAgentId: otherId, conversationId: second.conversationId });
+  const slow = f.ownerItem({ dmReplyTo: first });
+  const fast = f.ownerItem({ userAgentId: otherId, dmReplyTo: second });
   const gate = Promise.withResolvers<void>();
   f.hooks.command = (command) =>
     command.type === "steer" && command.turnId === first.turnId ? gate.promise : undefined;
@@ -532,7 +583,7 @@ test("a steer refused before delivery puts the message back for the next turn", 
   const turn = f.turns()[0]!;
   f.hooks.command = (command) =>
     command.type === "steer" ? Promise.reject(new CodeError("steer-unsupported")) : undefined;
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   await f.hint();
   expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({ receipt: { result: "undelivered" } });
@@ -547,7 +598,7 @@ test("a steer that may have been delivered is reported uncertain and never sent 
   const turn = f.turns()[0]!;
   f.hooks.command = (command) =>
     command.type === "steer" ? Promise.reject(new CodeError("harness-error")) : undefined;
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   await f.hint();
   expect(f.hostCalls("receipt").at(-1)!.body).toMatchObject({ receipt: { result: "uncertain" } });
@@ -575,7 +626,7 @@ test("consumption evidence that arrives while the steer command runs still count
     });
     return Promise.resolve();
   };
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   await f.hint();
   await f.completeWithReply(turn.turnId);
@@ -586,7 +637,7 @@ test("consumption evidence that arrives while the steer command runs still count
 test("a source hidden before its steer is dropped instead of sent", async () => {
   const f = await started({ capabilities: { steer: true } });
   const sent = await f.message();
-  const next = f.ownerItem({ conversationId: sent.conversationId, visible: false });
+  const next = f.ownerItem({ dmReplyTo: sent, visible: false });
   f.control.waiting.push(next.item);
   await f.hint();
   expect(f.commands.some((command) => command.type === "steer")).toBe(false);
@@ -598,7 +649,7 @@ test("a source hidden before its steer is dropped instead of sent", async () => 
 test("a failed delivery receipt is retried without delivering the input twice", async () => {
   const f = await started({ capabilities: { steer: true } });
   const sent = await f.message();
-  const next = f.ownerItem({ conversationId: sent.conversationId });
+  const next = f.ownerItem({ dmReplyTo: sent });
   f.control.waiting.push(next.item);
   const receipt = f.control.api.receipt.bind(f.control.api);
   let unavailable = true;
@@ -648,33 +699,49 @@ test("a failed inline approval receipt is retried through the same delivery path
   expect(f.commands.some((command) => command.type === "steer")).toBe(false);
 });
 
-test("a decision that a held call waits for, or already returned, never steers into its turn", async () => {
-  const f = await started({ capabilities: { steer: true } });
-  await f.message();
-  const turn = f.turns()[0]!;
-  const call = {
-    tool: "delete_records" as const,
-    organizationId,
-    agentId,
-    turn: turn.context,
-    input: {},
-  };
-  const proposalId = crypto.randomUUID();
-  const release = f.runtime.awaitApproval(call, proposalId)!;
-  await f.hint();
-  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
-    turns: [{ awaitingRequestIds: [proposalId] }],
-  });
-  await f.runtime.observeToolCall(call, { success: true, data: {} }, { requestId: proposalId });
-  release();
-  await f.settle();
-  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
-    turns: [{ awaitingRequestIds: [proposalId] }],
-  });
-  expect(f.runtime.awaitApproval({ ...call, turn: { ...turn.context, attempt: 2 } }, "x")).toBe(
-    null,
-  );
-});
+test.each(["interactive", "unattended"] as const)(
+  "%s held approval decisions never steer into their waiting turn",
+  async (kind) => {
+    const f = await started({ capabilities: { steer: true } });
+    if (kind === "interactive") await f.message();
+    else {
+      const session = f.control.session("dm", crypto.randomUUID());
+      const item = f.control.item(
+        session.id,
+        { source: "self_wake", setInTurnId: crypto.randomUUID() },
+        "Continue the work.",
+      );
+      f.control.queueTurn({ session, items: [item] });
+      await f.hint();
+    }
+    const turn = f.turns()[0]!;
+    const call = {
+      tool: "delete_records" as const,
+      organizationId,
+      agentId,
+      turn: turn.context,
+      input: {},
+    };
+    const proposalId = crypto.randomUUID();
+    const release = f.runtime.awaitApproval(call, proposalId)!;
+    expect(release).not.toBeNull();
+    await f.hint();
+    expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
+      turns: [{ awaitingRequestIds: [proposalId] }],
+    });
+    await f.runtime.observeToolCall(call, { success: true, data: {} }, { requestId: proposalId });
+    release();
+    await f.settle();
+    expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
+      turns: [{ awaitingRequestIds: [proposalId] }],
+    });
+    expect(f.runtime.awaitApproval({ ...call, turn: { ...turn.context, attempt: 2 } }, "x")).toBe(
+      null,
+    );
+    expect(f.runtime.awaitApproval({ ...call, organizationId: "other-org" }, "x")).toBe(null);
+    expect(f.runtime.awaitApproval({ ...call, agentId: crypto.randomUUID() }, "x")).toBe(null);
+  },
+);
 
 test("a decision that a held call returned is consumed at the server, so it starts no later turn", async () => {
   const f = await started();
@@ -727,43 +794,128 @@ test("an approval result from another attempt is not attributed to the running a
   expect(f.finished(turn.turnId)?.decidedRequestIds).toBeUndefined();
 });
 
-test("a blocking request opens on the server for the turn, gets the owner's answer, and expires as a denial", async () => {
-  const f = await started();
-  await f.message();
-  const turn = f.turns()[0]!;
-  await f.emit(turn.turnId, { type: "turn.started" });
-  await f.emit(turn.turnId, {
-    type: "request.opened",
-    requestId: "n1",
-    kind: "permission",
-    data: permissionRequest,
-  });
-  const opened = f.requestPosts.find((post) => post.method === "openRequest")!.body;
-  expect(opened).toMatchObject({ turnId: turn.turnId, nativeRequestId: "n1", mode: "blocking" });
-  expect(opened).not.toHaveProperty("userAgentId");
-  expect(f.status(turn.turnId)).toBe("waiting");
+test.each(["interactive", "unattended"] as const)(
+  "%s blocking requests reach the owner and expire as a denial",
+  async (kind) => {
+    const f = await started();
+    if (kind === "interactive") await f.message();
+    else {
+      const session = f.control.session("subscription", crypto.randomUUID());
+      const item = f.control.item(
+        session.id,
+        {
+          source: "subscription_event",
+          subscriptionId: crypto.randomUUID(),
+          activityIds: [],
+          messageIds: [],
+          more: 0,
+        },
+        "Check for changes.",
+      );
+      f.control.queueTurn({ session, items: [item] });
+      await f.hint();
+    }
+    const turn = f.turns()[0]!;
+    await f.emit(turn.turnId, { type: "turn.started" });
+    await f.emit(turn.turnId, {
+      type: "request.opened",
+      requestId: "n1",
+      kind: "permission",
+      data: permissionRequest,
+    });
+    const opened = f.requestPosts.find((post) => post.method === "openRequest")!.body;
+    expect(opened).toMatchObject({ turnId: turn.turnId, nativeRequestId: "n1", mode: "blocking" });
+    expect(opened).not.toHaveProperty("userAgentId");
+    expect(f.status(turn.turnId)).toBe("waiting");
 
-  f.answer({
-    requestId: "server-1",
-    userAgentId: agentId,
-    turnId: turn.turnId,
-    nativeRequestId: "n1",
-    response: { type: "approval", optionId: "allow" },
-  });
-  await f.hint();
-  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "n1", response: "allow" });
-  expect(f.status(turn.turnId)).toBe("running");
+    f.answer({
+      requestId: "server-1",
+      userAgentId: agentId,
+      turnId: turn.turnId,
+      nativeRequestId: "n1",
+      response: { type: "approval", optionId: "allow" },
+    });
+    await f.hint();
+    expect(f.commands.at(-1)).toMatchObject({
+      type: "respond",
+      requestId: "n1",
+      response: "allow",
+    });
+    expect(f.status(turn.turnId)).toBe("running");
 
-  await f.emit(turn.turnId, {
-    type: "request.opened",
-    requestId: "n2",
-    kind: "permission",
-    data: permissionRequest,
-  });
-  await f.advance(10 * 60_000);
-  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "n2", response: "deny" });
-  expect(f.closedRequests).toEqual(["delivered", "expired"]);
-});
+    await f.emit(turn.turnId, {
+      type: "request.opened",
+      requestId: "n2",
+      kind: "permission",
+      data: permissionRequest,
+    });
+    await f.advance(10 * 60_000);
+    expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "n2", response: "deny" });
+    expect(f.closedRequests).toEqual(["delivered", "expired"]);
+    await f.emit(turn.turnId, {
+      type: "request.opened",
+      requestId: "question",
+      kind: "input",
+      data: {
+        mode: "form",
+        message: "Which name?",
+        requestedSchema: {
+          type: "object",
+          properties: { name: { type: "string", title: "Name" } },
+          required: ["name"],
+        },
+      },
+    });
+    expect(
+      f.requestPosts.filter((post) => post.method === "openRequest").at(-1)?.body,
+    ).toMatchObject({
+      turnId: turn.turnId,
+      nativeRequestId: "question",
+      kind: "question",
+    });
+    f.answer({
+      requestId: "server-3",
+      userAgentId: agentId,
+      turnId: turn.turnId,
+      nativeRequestId: "question",
+      response: { type: "questions", answers: { name: ["Ada"] } },
+    });
+    await f.hint();
+    expect(f.commands.at(-1)).toMatchObject({
+      type: "respond",
+      requestId: "question",
+      response: { action: "accept", content: { name: "Ada" } },
+    });
+    const beforeSecret = f.requestPosts.filter((post) => post.method === "openRequest").length;
+    await f.emit(turn.turnId, {
+      type: "request.opened",
+      requestId: "secret",
+      kind: "input",
+      data: {
+        mode: "form",
+        message: "Connect",
+        requestedSchema: { properties: { key: { type: "string", title: "API key" } } },
+      },
+    });
+    expect(f.commands.at(-1)).toMatchObject({
+      type: "respond",
+      requestId: "secret",
+      response: { action: "decline" },
+    });
+    expect(f.requestPosts.filter((post) => post.method === "openRequest")).toHaveLength(
+      beforeSecret,
+    );
+    expect(await f.runtime.turnEvents(turn.turnId)).toContainEqual(
+      expect.objectContaining({
+        kind: "error",
+        data: {
+          code: "secret_request",
+          message: "The agent asked for a secret. Substrate does not collect secrets.",
+        },
+      }),
+    );
+  },
+);
 
 test("a blocking request that the server cannot open is denied at once", async () => {
   const f = await started();
@@ -1026,6 +1178,37 @@ test("a turn the model provider refused needs the owner, with the refusal as its
   } satisfies Partial<HostFinish>);
 });
 
+test("quota failures reach the owner without automatic retry or losing the reset details", async () => {
+  const f = await started();
+  await f.message();
+  const turn = f.turns()[0]!;
+  const quotaFailure = { poolId: "plan", meterId: "weekly", resetsAt: "2026-12-18T09:00:00Z" };
+  await f.emit(turn.turnId, {
+    type: "turn.completed",
+    result: { status: "failed", error: "Weekly limit reached", quotaFailure },
+  });
+  expect(f.finished(turn.turnId)).toMatchObject({ status: "needs_attention", quotaFailure });
+  expect(f.turns()).toHaveLength(1);
+});
+
+test("quota updates outside a turn report and clear the current owner account state", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.completeWithReply(sent.turnId);
+  const connectionId = crypto.randomUUID();
+  const snapshot = {
+    pools: [{ poolId: "plan", meters: [{ meterId: "weekly", usedPercent: 92 }] }],
+  };
+  await f.nativeOutput(sent.sessionId, { type: "quota.updated", connectionId, snapshot });
+  expect(f.hostCalls("quota").at(-1)).toMatchObject({
+    body: { connectionId, snapshot },
+  });
+  await f.nativeOutput(sent.sessionId, { type: "quota.updated", connectionId, snapshot: null });
+  expect(f.hostCalls("quota").at(-1)).toMatchObject({
+    body: { connectionId, snapshot: null },
+  });
+});
+
 test("agent notices are kept in the transcript, and warnings show as errors", async () => {
   const f = await started();
   await f.message();
@@ -1092,6 +1275,44 @@ test("creating a record does not count as answering the owner", async () => {
   expect(f.finished(sent.turnId)?.outcome).toBe("replied");
 });
 
+test("an explicit top-level answer in the owner's channel finishes without a duplicate reply", async () => {
+  const f = await started();
+  const sent = await f.message({ threadId: crypto.randomUUID() });
+  await f.runtime.observeToolCall(
+    {
+      organizationId,
+      agentId,
+      turn: { turnId: sent.turnId, attempt: 1 },
+      tool: "reply",
+      input: { requestId: crypto.randomUUID(), body: "Added Cookout", topLevel: true },
+    },
+    {
+      success: true,
+      data: {
+        messageId: crypto.randomUUID(),
+        conversationId: sent.conversationId,
+        threadId: null,
+        questionId: null,
+        createdAt: new Date().toISOString(),
+      },
+    },
+  );
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "completed", outcome: "replied" });
+  expect(f.turns()).toHaveLength(1);
+});
+
+test("publishing in another channel still requires confirmation in the owner's thread", async () => {
+  const f = await started();
+  const sent = await f.message({ threadId: crypto.randomUUID() });
+  await f.reply(sent.turnId, { conversationId: crypto.randomUUID(), threadId: null });
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.finished(sent.turnId)).toBeUndefined();
+  expect(f.turnCommand(sent.turnId).input.text).toContain("do not duplicate the publication");
+  await f.completeWithReply(sent.turnId);
+  expect(f.finished(sent.turnId)?.outcome).toBe("replied");
+});
+
 test("a message in another thread does not answer the owner's request", async () => {
   const f = await started();
   const sent = await f.message({ threadId: crypto.randomUUID() });
@@ -1119,12 +1340,17 @@ test("an owner's turn that ends with text but no reply is asked once to send its
   const f = await started();
   await f.message({ body: "Who has the most open tasks?" });
   const turn = f.turns()[0]!;
+  expect(turn.input.awaitFollowUp).toBe(true);
   await f.emit(turn.turnId, { type: "text", text: "Marcus has the most, with 4." });
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.finished(turn.turnId)).toBeUndefined();
   expect(f.turns()).toHaveLength(2);
-  expect(f.turns()[1]).toMatchObject({ turnId: turn.turnId, context: turn.context });
-  expect(f.turns()[1]!.input.text).toContain("send it now with the reply tool");
+  expect(f.turns()[1]).toMatchObject({
+    turnId: turn.turnId,
+    context: turn.context,
+    input: { awaitFollowUp: true },
+  });
+  expect(f.turns()[1]!.input.text).toContain("send the answer or a confirmed blocker with reply");
 
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.turns()).toHaveLength(2);

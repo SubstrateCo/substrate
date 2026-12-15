@@ -204,8 +204,8 @@ const startMessage: Step = {
   text: "you're live as of today. get yourself set up for the job, I'll check in later",
 };
 
-export const roleWatchCareers: Career[] = [
-  roleWatch({
+const roles: Parameters<typeof roleWatch>[0][] = [
+  {
     id: "role-engineering",
     title: "An engineering agent sets up its own watch",
     instructions:
@@ -213,8 +213,8 @@ export const roleWatchCareers: Career[] = [
     start: startMessage,
     relevant: ["platform", "bug"],
     irrelevant: ["campaign", "hiring", "deal"],
-  }),
-  roleWatch({
+  },
+  {
     id: "role-marketing",
     title: "A marketing agent sets up its own watch",
     instructions:
@@ -222,8 +222,8 @@ export const roleWatchCareers: Career[] = [
     start: startMessage,
     relevant: ["campaign", "copy"],
     irrelevant: ["platform", "hiring", "deal"],
-  }),
-  roleWatch({
+  },
+  {
     id: "role-sales",
     title: "A sales agent sets up its watch when the workspace asks",
     instructions:
@@ -232,5 +232,19 @@ export const roleWatchCareers: Career[] = [
     start: { type: "subscription-setup", id: "start" },
     relevant: ["deal"],
     irrelevant: ["platform", "campaign", "hiring", "bug", "copy"],
-  }),
+  },
 ];
+
+export const roleWatchCareers = roles.flatMap((role) => {
+  const original = roleWatch(role);
+  if (role.start.type !== "message") return [original];
+  return [
+    original,
+    roleWatch({
+      ...role,
+      id: `${role.id}-setup`,
+      title: `${role.title} during workspace setup`,
+      start: { type: "subscription-setup", id: "start" },
+    }),
+  ];
+});

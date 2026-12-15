@@ -19,7 +19,7 @@ import { prefixFilePath } from "../agent-folder/prefix-files.ts";
 import { HarnessError } from "../errors.ts";
 import type { McpLease, McpLeaseOptions } from "../mcp/mcp.ts";
 import type { SessionServers } from "../mcp/session-servers.ts";
-import { NativeLifecycleError } from "../native.ts";
+import { nativeCall, NativeLifecycleError } from "../native.ts";
 import {
   resolveAgentDirectory,
   resolveKeeperDirectory,
@@ -28,6 +28,8 @@ import {
 import { harnessDefinitions, type connectHarness, type HarnessDefinition } from "../registry.ts";
 import type { EmitHostEvent, HostClock, LiveSession, SessionLifecycle } from "./types.ts";
 import { Cause, Effect, Result, Scope } from "effect";
+import { readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 interface OpenSessionOptions {
   accountDirectory: string;
@@ -56,7 +58,12 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   const keeper = folderKind(command.folder) === "keeper";
   const folder = keeper
     ? yield* resolveKeeperDirectory(options.accountDirectory, command.organizationId, agent.id)
-    : yield* resolveAgentDirectory(options.accountDirectory, command.organizationId, agent.id);
+    : yield* resolveAgentDirectory(
+        options.accountDirectory,
+        command.organizationId,
+        agent.id,
+        agent.directoryName,
+      );
   const definition: HarnessDefinition = harnessDefinitions[agent.harness];
   const path = command.workspace;
   const workspace = path
@@ -72,7 +79,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   );
   const prefix =
     workspace && !definition.managedEnvironment
-      ? `${command.prefix}\n${agent.instructions}`
+      ? `${command.prefix}\n${yield* nativeCall(() => readFile(join(folder, "AGENTS.md"), "utf8"))}`
       : command.prefix;
   const tools = agent.tools?.[folderKind(command.folder)];
   const lease = tools
@@ -107,11 +114,14 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       .pipe(Scope.provide(lifecycle.credentials));
     const context: AdapterContext = {
       log,
+      replayFrom: command.replayFrom,
       authChanged: () => {
         if (!options.isDisposed() && lifecycle.state !== "closing")
           options.authChanged(agent.harness);
       },
       model: keeper ? (agent.memoryModel ?? agent.model) : agent.model,
+      sessionTitle:
+        !keeper && basename(dirname(folder)) === "_agents" ? agent.sessionTitle : undefined,
       directory: workspace ?? folder,
       managedDirectory: workspace && folder,
       lease,
@@ -137,6 +147,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
         ...diagnosticError(error),
         nativeSessionId: command.nativeSessionId,
       });
+      if (command.replayFrom) return yield* Effect.fail(connection.failure);
       if (command.requireResume)
         return yield* Effect.fail(
           new HarnessError("resume-failed", "The native session could not be resumed.", {
@@ -156,7 +167,9 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       harness: agent.harness,
       nativeSessionId: adapter.nativeSessionId,
       folder: command.folder,
-      capabilities: { ...adapter.capabilities },
+      get capabilities() {
+        return adapter.capabilities;
+      },
       resumed,
     };
     live = Object.assign(lifecycle, {

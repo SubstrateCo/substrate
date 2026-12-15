@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
-import { PendingButton } from "../../feedback/actions/pending-button";
 import { AuthFrame } from "../auth-frame";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { safeRedirect } from "@/lib/auth/navigation";
 import "@/lib/desktop/auth";

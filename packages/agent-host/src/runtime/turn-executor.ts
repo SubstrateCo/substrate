@@ -25,6 +25,8 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import type { CatalogAgent, HostFinish, HostProgress } from "../ports.ts";
+import { availableLocalTools } from "../tools/available-local-tools.ts";
+import { ownerInputSources } from "../tools/memory-sources.ts";
 import {
   envelopeItem,
   handoffChange,
@@ -38,8 +40,9 @@ import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
-import { prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
+import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { prepareReflection } from "./memory/reflection.ts";
+import { memoryQuery } from "./memory/relevance.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { runtimeCall, type RuntimeTask, type RuntimeWork, RuntimeWorkError } from "./work.ts";
@@ -336,10 +339,10 @@ export function createTurnExecutor(
       enabledApps: enabledApps && agentApps(enabledApps, agent),
       profileEntries: (yield* profileAndNotes).filter((entry) => entry.scope.kind === "profile"),
     });
-    if (isolated) return { value, policyVersion: POLICY_VERSION, workspace: null };
     const workspace = native.prefix
       ? native.workspace
       : yield* runtimeCall(() => context.store.workspaces.get(org, native.userAgentId));
+    if (isolated) return { value, policyVersion: POLICY_VERSION, workspace };
     yield* runtimeCall(() =>
       context.store.nativeSessions.setPrefix(
         org,
@@ -388,6 +391,15 @@ export function createTurnExecutor(
       ),
     );
     const reset = session.resetGeneration > native.resetGeneration;
+    // Shared sessions opened before audience filtering may already contain private memory.
+    // Do not resume or hand off that native context into a new shared turn.
+    const unsafeSharedContext =
+      excludePrivateMemory(session) && !!native.prefix && (native.policyVersion ?? 0) < 53;
+    if (!reset && unsafeSharedContext) {
+      yield* closeNative(session.id);
+      yield* runtimeCall(() => context.store.nativeSessions.rotate(org, session.id, now));
+      return (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!;
+    }
     if (!reset && (!native.rotation || turn.handoff)) return native;
     yield* closeNative(session.id);
     if (reset)
@@ -425,7 +437,11 @@ export function createTurnExecutor(
       session.kind === "memory" ? yield* prepareReflection(context, hostTurn) : null;
     if (reflection) for (const item of items) item.body = reflection.text;
     let threadSeenAt: string | null = null;
-    if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
+    if (
+      (session.kind === "thread" || session.kind === "dm") &&
+      !turn.handoff &&
+      session.origin?.threadId
+    ) {
       const { conversationId, threadId } = session.origin;
       const page = yield* runtimeCall(() =>
         context.server.threadMessages(org, conversationId, threadId),
@@ -476,7 +492,10 @@ export function createTurnExecutor(
     const recovery = turn.attempt > 1 || turn.resumesTurnId !== null || turn.recoveries > 0;
     const direct = turn.kind === "interactive" && !recovery && !turn.handoff;
     // Limit the context the host supplies. Native permissions belong to the harness.
-    const isolated = !direct || hostTurn.items.some((item) => item.source === "record_event");
+    const isolated =
+      !direct ||
+      (session.kind === "dm" && !!session.destination) ||
+      hostTurn.items.some((item) => item.source === "record_event");
     const native = yield* nativeSession(hostTurn, agent.harness);
     const main = session.kind !== "memory";
     if (session.kind === "memory") {
@@ -492,6 +511,20 @@ export function createTurnExecutor(
     );
     if (Result.isFailure(batch)) return yield* retryLater(ref, batch.failure);
     const loaded = batch.success;
+    const ownerRecovery =
+      recovery &&
+      turn.kind === "interactive" &&
+      !turn.handoff &&
+      hostTurn.items.length > 0 &&
+      hostTurn.items.every((item) => {
+        if (item.source !== "owner_message" || item.sourceRef.source !== "owner_message")
+          return false;
+        const source = loaded.messages.get(item.sourceRef.messageId);
+        return (
+          source?.author.kind === "owner" &&
+          source.conversationId === session.origin?.conversationId
+        );
+      });
     let resume: EnvelopeResumeNote | null = null;
     if (turn.attempt > 1) resume = yield* resumeNote(turn.id, turn.attempt - 1);
     else if (turn.resumesTurnId) {
@@ -500,6 +533,7 @@ export function createTurnExecutor(
       if (previous) resume = yield* resumeNote(previous.turnId, previous.attempt);
     }
     const memoryAt = context.now();
+    const excludePrivate = excludePrivateMemory(session);
     // A new epoch reads profile and notes for both its prefix and its memory block: read once.
     const profileAndNotes = yield* Effect.cached(
       runtimeCall(() =>
@@ -510,7 +544,9 @@ export function createTurnExecutor(
           memoryAt,
         ),
       ).pipe(
-        Effect.map((rows) => (isolated ? rows.filter((entry) => !entry.originPrivate) : rows)),
+        Effect.map((rows) =>
+          isolated || excludePrivate ? rows.filter((entry) => !entry.originPrivate) : rows,
+        ),
       ),
     );
     const managed =
@@ -536,12 +572,14 @@ export function createTurnExecutor(
           { ...native, prefix: managed.value, memoryCursor },
           profileAndNotes,
           budget,
+          memoryQuery(loaded.items),
+          excludePrivate,
         );
         const scopedMemory = yield* scopedSnapshot(
           context,
           turn.userAgentId,
           budget,
-          isolated && !!session.destination,
+          excludePrivate,
         );
         const sources = new Map(loaded.remaining.map((item) => [item.id, item]));
         for (let index = 0; index < loaded.items.length; index++) {
@@ -626,16 +664,14 @@ export function createTurnExecutor(
       requireResume: !isolated && requireResume,
       prefix: managed.value,
       mcpServers:
-        isolated || session.kind === "memory"
+        session.kind === "memory" || turn.handoff
           ? []
           : yield* runtimeCall(() =>
               context.store.mcpConnections.forAgent(org, session.userAgentId),
             ),
     };
-    if (!isolated) {
-      if (managed.workspace) open.workspace = managed.workspace;
-      if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
-    }
+    if (main && !turn.handoff && managed.workspace) open.workspace = managed.workspace;
+    if (!isolated && native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     if (!context.transportAvailable()) return;
     const connection = yield* Effect.result(
       Effect.gen(function* () {
@@ -695,6 +731,7 @@ export function createTurnExecutor(
       harness: agent.harness,
       kind: turn.kind,
       isolated,
+      ownerRecovery,
       generation: turn.generation,
       autoContinue: turn.autoContinue,
       ownerDm:
@@ -723,12 +760,14 @@ export function createTurnExecutor(
       conversationId: place?.conversationId ?? null,
       threadId: place?.threadId ?? null,
       sourceMessages,
+      ownerInputSources: ownerInputSources(envelope, turn.id, session.kind === "dm"),
       outputs: [],
       answeredInPlace: false,
       nudged: false,
       reflection: loaded.reflection
         ? {
             through: loaded.reflection.through,
+            entries: loaded.reflection.entries,
             sources: loaded.reflection.sources,
             private: loaded.reflection.private,
             committed: false,
@@ -748,8 +787,17 @@ export function createTurnExecutor(
           turnId: turn.id,
           generation: turn.generation,
           mode: turn.kind,
-          input: { inputIds: loaded.remaining.map((item) => item.id), text: envelope },
-          context: { turnId: turn.id, attempt: turn.attempt },
+          input: {
+            inputIds: loaded.remaining.map((item) => item.id),
+            text: envelope,
+            submissionId: `${turn.id}:${turn.attempt}`,
+            awaitFollowUp: needsReply(state),
+          },
+          context: {
+            turnId: turn.id,
+            attempt: turn.attempt,
+            localTools: availableLocalTools(state),
+          },
         }),
       ),
     );
@@ -844,6 +892,8 @@ export function createTurnExecutor(
         result.status === "completed" && state.reflection && !state.reflection.committed
           ? "Memory review ended without a successful update_memory call."
           : (result.error ?? null),
+      quotaFailure:
+        status === "needs_attention" || status === "failed" ? result.quotaFailure : null,
       attentionReason: status === "needs_attention" ? attentionReason(result) : null,
       interruption: state.stopping,
       consumedItemIds: [...new Set([...(result.consumedInputIds ?? []), ...state.consumed])],
@@ -966,8 +1016,16 @@ export function createTurnExecutor(
           turnId: state.turnId,
           generation: state.generation,
           mode: state.kind,
-          input: { inputIds: state.items.map((item) => item.id), text: unsentAnswerNudge },
-          context: { turnId: state.turnId, attempt: state.attempt },
+          input: {
+            inputIds: state.items.map((item) => item.id),
+            text: unsentAnswerNudge,
+            awaitFollowUp: needsReply(state),
+          },
+          context: {
+            turnId: state.turnId,
+            attempt: state.attempt,
+            localTools: availableLocalTools(state),
+          },
         }),
       ),
     );
@@ -1051,6 +1109,9 @@ export function createTurnExecutor(
         state.usage = event.usage;
         report(state, { usage: event.usage });
         return;
+      case "quota.updated":
+        // Connection-scoped quota is handled before turn event routing.
+        return;
       case "error":
         yield* append(state, [
           { kind: "error", data: { code: event.code, message: event.message } },
@@ -1124,6 +1185,23 @@ export function createTurnExecutor(
   });
 
   const outside = deps.work.serial();
+  const quotas = new Map<string, Extract<HarnessEvent, { type: "quota.updated" }>>();
+  const reportQuota = Effect.fnUntraced(function* (
+    event: Extract<HarnessEvent, { type: "quota.updated" }>,
+  ) {
+    if (event.snapshot && quotas.get(event.sessionId) !== event) return;
+    const native = yield* runtimeCall(() => context.store.nativeSessions.get(org, event.sessionId));
+    if (!native) return;
+    yield* runtimeCall(() =>
+      context.host.quota(org, {
+        userAgentId: native.userAgentId,
+        harness: native.harness,
+        connectionId: event.connectionId,
+        snapshot: event.snapshot,
+        receivedAt: new Date(event.timestamp).toISOString(),
+      }),
+    );
+  });
 
   const interrupt = Effect.fn("agentHost.interrupt")(function* (
     turnId: string,
@@ -1316,8 +1394,17 @@ export function createTurnExecutor(
     reportEnds: Effect.fnUntraced(function* () {
       for (const [turnId, { attempt, input }] of unreported)
         yield* reportEnd({ turnId, attempt }, input);
+      for (const event of quotas.values())
+        outside.run(reportQuota(event), "Could not renew account usage.");
     }),
     onEvent(event: HarnessEvent) {
+      if (event.type === "quota.updated") {
+        if (event.snapshot) quotas.set(event.sessionId, event);
+        else if (quotas.get(event.sessionId)?.connectionId === event.connectionId)
+          quotas.delete(event.sessionId);
+        outside.run(reportQuota(event), "Could not report account usage.");
+        return;
+      }
       // A compaction can span turn and session scopes. Keep its lifecycle on one chain so a
       // terminal session event cannot overtake an in-progress event still being persisted.
       if (event.type === "compaction") {
@@ -1333,6 +1420,11 @@ export function createTurnExecutor(
         return;
       }
       if (event.type === "session.closed") {
+        const quota = quotas.get(event.sessionId);
+        if (quota) {
+          quotas.delete(event.sessionId);
+          outside.run(reportQuota({ ...quota, snapshot: null }), "Could not clear account usage.");
+        }
         outside.run(
           Effect.sync(() => compacting.delete(event.sessionId)),
           "Could not clear context compaction.",

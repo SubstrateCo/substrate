@@ -1,6 +1,6 @@
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
 
-import type { FromWorker, ToWorker } from "./protocol";
+import type { FromWorker, ScriptOutcome, ToWorker } from "./protocol";
 import { createScriptRunner, type ScriptHost } from "./script-runner";
 import { afterEach, expect, jest, test } from "bun:test";
 
@@ -44,6 +44,33 @@ function fixture(tool: ScriptHost["tool"] = async () => null) {
     },
   );
   return { runner, workers };
+}
+
+for (const pending of [false, true]) {
+  test(`a hidden interface releases its worker ${pending ? "after the pending run" : "as soon as idle"} and restarts on demand`, async () => {
+    const { runner, workers } = fixture();
+    const run = runner.run("return 7", {});
+    const first = workers[0]!;
+    if (pending) runner.setHidden(true);
+    expect(first.terminated).toBe(false);
+    const outcome: ScriptOutcome = { ok: true, value: 7, logs: ["finished"] };
+    first.receive({ type: "done", runId: first.runId(), outcome });
+    expect(await run).toEqual(outcome);
+    if (!pending) runner.setHidden(true);
+    expect(first.terminated).toBe(true);
+    runner.setHidden(false);
+    expect(workers).toHaveLength(1);
+    expect(runner.status().logs).toEqual(["finished"]);
+    const next = runner.run("return 8", {});
+    const replacement = workers[1]!;
+    replacement.receive({
+      type: "done",
+      runId: replacement.runId(),
+      outcome: { ok: true, value: 8, logs: [] },
+    });
+    expect(await next).toMatchObject({ value: 8 });
+    runner.dispose();
+  });
 }
 
 test("an elapsed-time timeout settles every run and a later run succeeds on a replacement", async () => {

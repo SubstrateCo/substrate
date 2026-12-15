@@ -9,16 +9,16 @@ import {
 
 import type { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { closeFailures, nativeCall, NativeLifecycleError } from "../native.ts";
+import { closeFailures, nativeCall, NativeLifecycleError, type Lifecycle } from "../native.ts";
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { shutdown, listen } from "./loopback.ts";
 import { discoverTools, selectedOperation, toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { Cause, Effect, Exit, FiberSet, Scope } from "effect";
+import { Cause, Effect, Exit, FiberSet, Scope, Semaphore } from "effect";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 
 const {
   leaseIdleTtlMs,
@@ -72,8 +72,7 @@ export interface McpToolEndpoint {
  */
 export interface McpLease<Binding = unknown> {
   server: string;
-  url: string;
-  token: string;
+  http(): Lifecycle<{ url: string; token: string }>;
   organizationId: string;
   agentId: string;
   sessionId: string;
@@ -200,6 +199,7 @@ function callTool<Binding>(
           },
         ],
       };
+    if (provider.available && !provider.available(name, turn.binding)) return unavailable;
     const result = yield* nativeCall(() =>
       provider.call({
         tool: name,
@@ -283,8 +283,11 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
   const active = new Set<McpServer>();
   const calls = yield* Scope.make();
   const runTool = yield* FiberSet.makeRuntimePromise().pipe(Scope.provide(calls));
+  const lock = Semaphore.makeUnsafe(1);
+  let closed = false;
+  let server: Server | undefined;
   let authority = "";
-  const server = createServer(async (request, response) => {
+  const handle: RequestListener = async (request, response) => {
     const addressedToThisServer = request.headers.host === authority;
     const sentByBrowser = request.headers.origin !== undefined;
     if (!addressedToThisServer || sentByBrowser) {
@@ -358,26 +361,32 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
       active.delete(mcp);
       await mcp.close();
     }
+  };
+  const startHttp = Effect.gen(function* () {
+    if (server) return;
+    const listener = createServer(handle);
+    listener.requestTimeout = requestTimeoutMs;
+    listener.headersTimeout = headersTimeoutMs;
+    const port = yield* listen(listener, 0, "MCP loopback listener failed");
+    authority = `127.0.0.1:${port}`;
+    server = listener;
   });
-  server.requestTimeout = requestTimeoutMs;
-  server.headersTimeout = headersTimeoutMs;
-  const port = yield* listen(server, 0, "MCP loopback listener failed").pipe(
-    Effect.onError((cause) => Scope.close(calls, Exit.failCause(cause))),
-  );
-  authority = `127.0.0.1:${port}`;
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
-      const token = randomBytes(leaseTokenBytes).toString("hex");
-      const discovery = toolDiscovery(provider, options.tools);
+      let revoked = false;
+      let token: string | undefined;
+      let discovery = toolDiscovery(provider, options.tools);
       const tools = [...discovery.operations.keys()];
-      const live = () => leases.get(token) === state && valid(state);
+      const live = () => !closed && !revoked && valid(state);
       const state: LeaseState<Binding> = {
         options: { ...options, tools },
         expires: Date.now() + ttl,
         outputs: new Map<string, number>(),
         endpoint: {
           server: provider.server,
-          tools: [...discovery.publicTools.keys()],
+          get tools() {
+            return [...discovery.publicTools.keys()];
+          },
           config(name) {
             const tool = discovery.publicTools.get(name);
             if (!tool) throw new Error("Unknown tool");
@@ -424,16 +433,28 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
           },
         },
       };
-      leases.set(token, state);
       return {
         server: provider.server.name,
-        url: `http://${authority}/mcp`,
-        token,
+        http: () =>
+          Effect.gen(function* () {
+            if (live()) yield* startHttp;
+            if (!live())
+              return yield* new NativeLifecycleError({ cause: new Error("MCP lease unavailable") });
+            if (!token) {
+              token = randomBytes(leaseTokenBytes).toString("hex");
+              leases.set(token, state);
+            }
+            return { url: `http://${authority}/mcp`, token };
+          }).pipe(Effect.uninterruptible, lock.withPermits(1)),
         organizationId: options.organizationId,
         agentId: options.agentId,
         sessionId: options.sessionId,
         endpoint: state.endpoint,
         bind(context) {
+          discovery = toolDiscovery(
+            provider,
+            tools.filter((name) => provider.available?.(name, context.binding) ?? true),
+          );
           state.context = context;
           state.outputs = new Map<string, number>();
         },
@@ -442,18 +463,20 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
           state.expires = Date.now() + ttl;
         },
         revoke: () => {
+          revoked = true;
           state.context = undefined;
-          leases.delete(token);
+          if (token) leases.delete(token);
         },
       };
     },
     close: Effect.fnUntraced(function* () {
+      closed = true;
       leases.clear();
       yield* Scope.close(calls, Exit.void);
       const failures = yield* closeFailures(
         [...active].map((entry) => nativeCall(() => entry.close())),
       );
-      yield* shutdown(server);
+      yield* lock.withPermits(1)(Effect.suspend(() => (server ? shutdown(server) : Effect.void)));
       if (failures.length) return yield* failures[0];
     }),
   };

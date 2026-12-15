@@ -12,7 +12,6 @@ import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { createMessagingService } from "../../../messaging/service";
 import { admitSubscriptionMatches } from "../../subscriptions/events/match";
-import { updateSubscription } from "../../subscriptions/subscriptions";
 import { routeMessage } from "./router";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -62,20 +61,15 @@ test("a group message reaches the agent subscribed to the group; other conversat
   ]);
 });
 
-test("peer messages cannot activate an observation even with other agents included", async () => {
+test("self messages and unanchored peer messages do not start work", async () => {
   const x = await conversationSubscriptionFixture(f);
   const root = await x.post({ userId: "alice" }, "Status thread");
   const other = await x.sibling("Other");
   for (const agent of [x.agent, other])
     await f.messaging("alice").addAgent(x.channel.id, agent.agentId);
-  const subscription = await x.subscribeTo();
+  await x.subscribeTo();
   await x.post({ userId: "alice", actorEntityId: x.agent.actorId }, "My own note", root.id);
   await x.post({ userId: "alice", actorEntityId: other.actorId }, "Another agent's note", root.id);
-  expect(await x.items()).toEqual([]);
-
-  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
-  await x.post({ userId: "alice", actorEntityId: x.agent.actorId }, "Still my own", root.id);
-  await x.post({ userId: "alice", actorEntityId: other.actorId }, "Again", root.id);
   expect(await x.items()).toEqual([]);
 });
 
@@ -84,6 +78,14 @@ test("an owner's mention in the channel wakes the agent once, not again through 
   await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
   await x.subscribeTo();
   const mention = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] take a look`);
+  const [stored] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, mention.id));
+  const hints = await x.run((db) =>
+    routeMessage(db, { userId: "alice", organizationId: f.orgA }, stored!, "channel", true),
+  );
+  expect(hints).toEqual([]);
   const items = await f.db.select().from(agentWorkItems);
   expect(
     items.map((item) => [item.source, "messageId" in item.sourceRef && item.sourceRef.messageId]),
@@ -129,11 +131,10 @@ test("a channel message that no subscription hears costs no subscription query",
   expect(await x.items()).toEqual([]);
 });
 
-test("an agent chain through a channel stops past the hop limit", async () => {
+test("an ordinary channel watch hears agent messages within the hop limit", async () => {
   const x = await conversationSubscriptionFixture(f);
   const root = await x.post({ userId: "alice" }, "Thread");
-  const subscription = await x.subscribeTo(x.channel.id, { threadId: root.id, standing: true });
-  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
+  const subscription = await x.subscribeTo(x.channel.id, { threadId: root.id });
   const writer = await x.sibling("Writer");
   const watched = await x.subscribe(
     { scope: "record", recordId: x.project.entityId, instructions: "Watch the project." },

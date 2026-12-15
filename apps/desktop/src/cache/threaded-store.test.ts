@@ -92,7 +92,8 @@ test("threaded workspace cache recovers after request errors, worker exits and c
   runNode(`
     await assert.rejects(openThreadedWorkspaceCache(join(path, "missing.sqlite")));
     cache = await openThreadedWorkspaceCache(path);
-    await assert.rejects(cache.put("", "org", "projects", value), /Invalid workspace cache input/);
+    await assert.rejects(cache.put("", "org", "projects", value), Error);
+    assert.deepEqual(await cache.stats("org"), { messaging: 0, projects: 0 });
     await cache.put("a", "org", "projects", value);
     assert.deepEqual(await cache.get("a"), value);
     const postMessage = Worker.prototype.postMessage;

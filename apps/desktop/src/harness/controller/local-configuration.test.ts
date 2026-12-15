@@ -1,4 +1,4 @@
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -18,7 +18,9 @@ const agent: AgentConfiguration = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 };
@@ -40,8 +42,7 @@ describe("desktop harness local configuration", () => {
           current: i % 2 === 0,
           backgroundPaused: false,
         },
-        activity: "assigned" as const,
-        autonomy: "prepare" as const,
+        proactiveEnabled: true,
       }))
       .reverse();
     expect(homedAgents({ agents, runSettings })).toEqual(agents.filter((_, i) => i % 2 === 0));

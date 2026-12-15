@@ -1,3 +1,4 @@
+import { executionLimits, saveAgentInput } from "../../agents/input.ts";
 import { canonicalJson } from "../../json.ts";
 import { storedConversationKind } from "../../messaging/input.ts";
 import { entityTypes } from "../../records/registry.ts";
@@ -16,6 +17,25 @@ export type ProposalDecision = "approve" | "decline";
 export const proposalAction = z.strictObject({
   tool: z.string().min(1).max(100),
   input: z.record(z.string(), z.json()),
+  /** Server-resolved settings or the before image, bound to the owner's approval. */
+  agentReview: z
+    .discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("create"),
+        homeDeviceId: id,
+        deviceName: z.string(),
+        harness: saveAgentInput.shape.harness,
+        disabledApps: saveAgentInput.shape.disabledApps,
+        maxConcurrentTurns: z.int().positive(),
+        executionLimits,
+      }),
+      z.strictObject({
+        kind: z.literal("update"),
+        name: z.string(),
+        instructions: z.string(),
+      }),
+    ])
+    .optional(),
 });
 export type ProposalAction = z.output<typeof proposalAction>;
 
@@ -31,6 +51,9 @@ const version = utcTimestamp;
 export const proposalTargetBasis = z.strictObject({
   sourceRevision: z.number().int().positive().optional(),
   sourceMessageId: id.optional(),
+  attachmentReaders: z.array(id).optional(),
+  shareGrants: z.record(id, z.string()).optional(),
+  watchRevision: z.int().positive().optional(),
   entities: z.record(id, version),
   conversations: z.record(
     id,

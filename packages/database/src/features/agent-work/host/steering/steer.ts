@@ -11,7 +11,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { AccessDeniedError } from "../../../../errors";
 import { deliverable } from "../../admission/activity";
-import { goalLimits } from "../../admission/goal-budget";
+import { addGoalTime, addGoalTokens, timeAvailable } from "../../admission/goal-budget";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
@@ -25,7 +25,7 @@ import { agentWorkItems } from "../../queue/work-items.schema";
 import { stopTurnsWorkflow } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step, failWork } from "../../workflow";
-import { deviceTurnCap, itemsWithSessions } from "../claims/claim";
+import { itemsWithSessions } from "../claims/claim";
 import { availableAgentSlotsOfEffect, availableSlots } from "../claims/execution-slots";
 import {
   heldTurnCondition,
@@ -36,7 +36,7 @@ import {
 } from "../held-turn";
 import { settleUncertainTurnEffect } from "../lifecycle/uncertain";
 import { hostItems } from "../views";
-import { and, eq, exists, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, lte, ne, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 /**
@@ -61,6 +61,8 @@ function joins(
   const ref = item.sourceRef;
   return (
     triggerRegistry[item.source].steerable &&
+    (item.collaborationRootTurnId === null ||
+      item.collaborationRootTurnId === turn.collaborationRootTurnId) &&
     (ref.source !== "thread_context" || ref.targetTurnId === turn.id) &&
     item.sessionId === turn.sessionId &&
     (item.goalTurnId === null || item.goalTurnId === (turn.goalTurnId ?? turn.id)) &&
@@ -103,7 +105,7 @@ function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
  * items and the owner's live turns. An agent without waiting items has nothing to wait behind it.
  */
 function knownAgentSlots(
-  rows: { item: ItemRow; agentLimit: number }[],
+  rows: { item: ItemRow; agentLimit: number | null }[],
   ownerTurns: { userAgentId: string; executionSlot: number }[],
 ) {
   const limits = new Map(rows.map(({ item, agentLimit }) => [item.userAgentId, agentLimit]));
@@ -166,11 +168,9 @@ export const steerTurnsWithChangesEffect = Effect.fn("steerTurnsWithChanges")(fu
   );
   const deviceTurns =
     known?.deviceTurns ?? (yield* step(() => steeringDeviceTurns(db, identity.deviceId)));
-  const deviceFull = deviceTurns.length >= deviceTurnCap;
-  let slots: Map<string, number[]> | undefined;
-  if (deviceFull) slots = undefined;
-  else if (known) slots = knownAgentSlots(agentRows, known.ownerTurns);
-  else slots = yield* availableAgentSlotsOfEffect(db, agentIds);
+  const slots = known
+    ? knownAgentSlots(agentRows, known.ownerTurns)
+    : yield* availableAgentSlotsOfEffect(db, agentIds);
   const rotating = new Set(
     (yield* step(() =>
       db
@@ -193,7 +193,7 @@ export const steerTurnsWithChangesEffect = Effect.fn("steerTurnsWithChanges")(fu
   for (const [index, turn] of turns.entries()) {
     const { input } = reported[index]!;
     const rows = agentRows.filter(({ item }) => item.userAgentId === turn.userAgentId);
-    const atCapacity = deviceFull || !slots?.get(turn.userAgentId)?.length;
+    const atCapacity = !slots.get(turn.userAgentId)?.length;
     results.push(
       yield* steerHeldTurn(db, identity, turn, input, now, {
         rows,
@@ -289,16 +289,10 @@ const steerHeldTurn = Effect.fn("steerHeldTurn")(function* (
       db
         .update(agentTurns)
         .set({
-          goalTokens: sql`${agentTurns.goalTokens}+${tokens}`,
-          goalElapsedMs: sql`${agentTurns.goalElapsedMs}+${elapsed}`,
+          goalTokens: addGoalTokens(tokens),
+          goalElapsedMs: addGoalTime(elapsed),
         })
-        .where(
-          and(
-            eq(agentTurns.id, turn.goalTurnId ?? turn.id),
-            lt(agentTurns.goalTokens, goalLimits.tokens - tokens),
-            lt(agentTurns.goalElapsedMs, goalLimits.elapsedMs - elapsed),
-          ),
-        )
+        .where(and(eq(agentTurns.id, turn.goalTurnId ?? turn.id), timeAvailable(elapsed)))
         .returning({ id: agentTurns.id }),
     );
     const ids = decisions.map(({ id }) => id);

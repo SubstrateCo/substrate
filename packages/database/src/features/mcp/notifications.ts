@@ -1,5 +1,6 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import { notificationPosition } from "@substrate/contracts/context/notification-groups";
+import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
 
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -77,7 +78,7 @@ export function mcpNotificationTools(ctx: RepositoryContext, identity: SessionId
       );
       return {
         items: page.items.flatMap(({ kind, ...item }) =>
-          kind === "update"
+          kind === "update" || isAccessNotification(kind)
             ? []
             : [
                 {
@@ -96,7 +97,7 @@ export function mcpNotificationTools(ctx: RepositoryContext, identity: SessionId
                   entityId: item.entityId,
                   entityType: item.entityType,
                   location: item.location,
-                  agentCanOpen: open.has(item.entityId ?? item.conversationId),
+                  agentCanOpen: open.has(item.entityId ?? item.conversationId ?? ""),
                 },
               ],
         ),

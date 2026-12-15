@@ -93,12 +93,13 @@ export function createAgentNotifications(
         alerts.open.delete(key);
       }
       const count = keys.size;
+      const latest = agentAlertText(newest, alerts.preview());
       display(
         "summary",
         keys,
         {
           title: count === 1 ? "1 agent item needs you" : `${count} agent items need you`,
-          body: count === 1 ? "Open Substrate to see it." : "Open Substrate to see them.",
+          body: alerts.preview() === "full" ? `${latest.title}: ${latest.body}` : latest.title,
         },
         target,
         epoch,

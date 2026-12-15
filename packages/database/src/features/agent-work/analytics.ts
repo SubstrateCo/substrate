@@ -16,6 +16,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 function sourceMessageIds(ref: InboxSourceRef): string[] {
   switch (ref.source) {
     case "owner_message":
+    case "agent_message":
       return [ref.messageId];
     case "thread_context":
     case "subscription_event":
@@ -48,6 +49,13 @@ export function trackWorkAdmitted(db: DatabaseExecutor, item: ItemRow, now: Date
       agent_id: item.userAgentId,
       session_id: item.sessionId,
       work_item_id: item.id,
+      route:
+        item.sourceRef.source === "owner_message"
+          ? (item.sourceRef.reason ?? item.source)
+          : item.source,
+      scheduled_delay_ms: Math.max(0, item.availableAt.getTime() - now.getTime()),
+      subscription_id:
+        item.sourceRef.source === "subscription_event" ? item.sourceRef.subscriptionId : null,
       trigger_type: item.source,
       can_start_turn: triggerRegistry[item.source].canStartTurn,
       source_message_ids: messages,
@@ -79,11 +87,10 @@ export function trackTurnStopRequested(
   });
 }
 
-export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow) {
+export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow, model?: string) {
   const [agent] = await db
     .select({
       harness: userAgents.harness,
-      model: userAgents.model,
       background: turn.leaseDeviceId
         ? db.$count(
             agentTurns,
@@ -117,7 +124,7 @@ export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow) {
     turn_kind: turn.kind,
     is_handoff: turn.handoff,
     harness: agent.harness,
-    model: agent.model,
+    model: model ?? null,
   };
   return {
     id: `${turn.id}:${turn.attempt}`,
@@ -141,7 +148,7 @@ export async function trackTurnFinished(
   usage: Usage | null = null,
 ) {
   if (!turn.startedAt || turn.status === "assigned") return;
-  const common = await turnAnalytics(db, turn);
+  const common = await turnAnalytics(db, turn, usage?.model ?? turn.usage?.model);
   // A reported reply or a completed prompt alone is not evidence of a workspace effect.
   const goalTurnId = turn.goalTurnId ?? turn.id;
   const [snapshot] = await db
@@ -205,7 +212,7 @@ export async function trackTurnFinished(
       cached_input_tokens: usage?.cachedInputTokens ?? null,
       cached_write_tokens: usage?.cachedWriteTokens ?? null,
       reasoning_tokens: usage?.reasoningTokens ?? null,
-      usage_source: "harness",
+      usage_source: common.properties.harness,
       usage_complete: usage?.inputTokens !== undefined && usage.outputTokens !== undefined,
     },
   });

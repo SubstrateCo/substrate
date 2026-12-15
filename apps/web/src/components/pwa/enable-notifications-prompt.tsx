@@ -42,8 +42,8 @@ export function EnableNotificationsPrompt({ userId }: { userId: string }) {
         <DialogHeader>
           <DialogTitle>Enable notifications</DialogTitle>
           <DialogDescription>
-            Get alerts for messages and things that need you, even when Substrate is closed. Your
-            notification settings still apply.
+            Get alerts even when Substrate is closed. Depending on your preview settings, names and
+            message text may appear on your lock screen.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

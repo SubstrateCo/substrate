@@ -1,0 +1,2 @@
+ALTER TABLE "organization" ADD COLUMN "task_dependency_version" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "idempotent_publication_message_unique" ON "idempotent_requests" USING btree ("organization_id","operation","request_id") WHERE "idempotent_requests"."operation" = 'publish_contact_interaction';

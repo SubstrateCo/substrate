@@ -121,6 +121,10 @@ export function observeConnection(
       logOperation(log, "closeSession", () => connection.closeSession(...args), {
         nativeSessionId: args[0],
       }),
+    setSessionTitle: (...args) =>
+      logOperation(log, "setSessionTitle", () => connection.setSessionTitle(...args), {
+        nativeSessionId: args[0],
+      }),
     deleteSession: (...args) =>
       logOperation(log, "deleteSession", () => connection.deleteSession(...args), {
         nativeSessionId: args[0],

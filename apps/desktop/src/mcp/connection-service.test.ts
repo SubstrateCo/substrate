@@ -1,5 +1,5 @@
 import { AgentWorkStore, oauthStateKey } from "@substrate/client-storage/agent-work";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import { defaultExecutionLimits, type AgentCatalog } from "@substrate/contracts/agents";
 import {
   mcpCatalog,
   mcpCatalogEntry,
@@ -42,15 +42,16 @@ const agent = (id: string): AgentCatalog["agents"][number] => ({
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
+  executionLimits: defaultExecutionLimits,
   avatar: "100000",
   organizationId: "org-1",
 });
 const home = (agentId: string, current: boolean): AgentCatalog["runSettings"][number] => ({
   agentId,
   homeDevice: { id: "device-1", name: "Desktop", online: true, current, backgroundPaused: false },
-  activity: "assigned",
-  autonomy: "prepare",
+  proactiveEnabled: true,
 });
 /** agent-1 runs on this desktop; agent-2 runs on another one. */
 const catalog: AgentCatalog = {

@@ -4,7 +4,7 @@ import { publicFailure, success } from "@substrate/contracts/result";
 import { appFixture, createClientApp, createTestScopes } from "../../test-support";
 import { describe, expect, test } from "bun:test";
 
-describe.each(["/api/v1", "/api/mobile"])("%s app settings", (prefix) => {
+describe.each(["/api/v1"])("%s app settings", (prefix) => {
   test("app settings routes retain the shared result envelope", async () => {
     const deps = appFixture();
     const settings: AppSettings = { organizationId: "org", enabledApps: ["messages", "agents"] };

@@ -41,7 +41,10 @@ for (const kind of ["channel", "dm"] as const)
     const otherRoot = await alice.sendMessage(conversation.id, "other root");
     const otherReply = await bob.sendMessage(conversation.id, "other reply", otherRoot.id);
     const retainedNotifications = (await notificationRows()).filter(
-      (item) => item.messageId === otherRoot.id || item.messageId === otherReply.id,
+      (item) =>
+        item.messageId === null ||
+        item.messageId === otherRoot.id ||
+        item.messageId === otherReply.id,
     );
     await alice.toggleReaction(reply.id, "👍");
     await alice.deleteMessage(sibling.id);

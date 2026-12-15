@@ -1,9 +1,11 @@
 import type {
   AdapterCapabilities,
+  HarnessCancellationTarget,
   TurnInput,
   TurnResult,
   Usage,
 } from "@substrate/contracts/harness-runtime";
+import { harnessSessionInspectionSchema } from "@substrate/contracts/harness-runtime";
 
 import { PendingRequests } from "../adapters/requests.ts";
 import type { AdapterContext, SessionAdapter, TurnOptions } from "../adapters/types.ts";
@@ -22,16 +24,16 @@ import type {
   AcpDriverHandlers,
   AcpMcpRegistration,
   AcpMcpServer,
-  AcpMcpServerAcp,
   AcpSessionSetup,
   AcpOutput,
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
+import { quotaFailure } from "./quota.ts";
 import { AcpTranscript } from "./transcript.ts";
-import { Effect, Result, type Scope } from "effect";
+import { Deferred, Effect, Result, type Scope } from "effect";
+import { randomUUID } from "node:crypto";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
-  commandsWaitMs?: number;
   setupTimeoutMs?: number;
 }
 
@@ -68,17 +70,10 @@ const pairs = (values: Record<string, string>) =>
 function acpMcpServers(
   context: AdapterContext,
   capabilities: AcpPeerCapabilities["mcp"],
-  host?: AcpMcpServerAcp,
+  host?: AcpMcpServer,
 ): AcpMcpServer[] {
   const servers: AcpMcpServer[] = [];
   if (host) servers.push(host);
-  else if (context.lease)
-    servers.push({
-      type: "http",
-      name: context.lease.server,
-      url: context.lease.url,
-      headers: [{ name: "Authorization", value: `Bearer ${context.lease.token}` }],
-    });
   for (const server of context.mcpServers ?? []) {
     if (!capabilities[server.transport]) {
       context.emit(
@@ -112,6 +107,7 @@ function acpMcpServers(
 }
 
 class AcpAdapter {
+  private readonly connectionId = randomUUID();
   private readonly requests = new PendingRequests();
   private readonly transcript: AcpTranscript;
   readonly client = new AcpClient((update) => this.update(update));
@@ -120,6 +116,7 @@ class AcpAdapter {
   private readonly compactions = new Set<string>();
   private contextUsage: Usage | undefined;
   private closed = false;
+  private readonly retired = Deferred.makeUnsafe<void>();
   private tools: { server: AcpToolServer; registration?: AcpMcpRegistration } | undefined;
 
   constructor(private readonly context: AdapterContext) {
@@ -128,6 +125,13 @@ class AcpAdapter {
 
   readonly handlers: Omit<AcpDriverHandlers, "update"> = {
     authStatus: () => this.context.authChanged?.(),
+    quotaStatus: (snapshot) => {
+      if (!this.closed)
+        this.context.emit(
+          { type: "quota.updated", connectionId: this.connectionId, snapshot },
+          "session",
+        );
+    },
     request: (request, signal) => this.request(request, signal),
   };
 
@@ -147,7 +151,11 @@ class AcpAdapter {
     if (this.closed) return;
     if (update.type === "usage") {
       this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
+      const model = this.client.currentModel;
+      if (model) this.contextUsage.model = model;
       if (this.turnState) this.turnState.usage = this.contextUsage;
+      this.context.emit({ type: "usage.updated", usage: this.contextUsage }, this.scope());
+      return;
     }
     // ACP CompactionUpdate: v1 types.gen.d.ts:3907; v2:5199. IDs can overlap.
     if (update.type === "compaction") {
@@ -160,12 +168,7 @@ class AcpAdapter {
 
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
     if (this.closed) return request.cancelled();
-    if (
-      !this.client.owns(request.sessionId) ||
-      !this.turnState ||
-      this.turnState.mode === "unattended"
-    )
-      return request.deny();
+    if (!this.client.owns(request.sessionId) || !this.turnState) return request.deny();
     this.flush();
     let requestId: string | undefined;
     try {
@@ -181,18 +184,25 @@ class AcpAdapter {
         signal,
       );
     } catch {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- disconnect() sets closed while the request waits; the narrowing from the early return is stale.
-      if (requestId && !this.closed)
-        this.context.emit({ type: "request.closed", requestId }, this.scope());
+      if (requestId) this.closeRequest(requestId);
       return request.cancelled();
     }
   }
 
-  setup(options: AcpConnectOptions, deps: AcpAdapterDeps) {
+  private closeRequest(requestId: string) {
+    if (!this.closed) this.context.emit({ type: "request.closed", requestId }, this.scope());
+  }
+
+  setup(options: AcpConnectOptions) {
     return Effect.gen({ self: this }, function* () {
       const cleanup = yield* Effect.cached(Effect.suspend(() => this.releaseTools()));
       yield* Effect.addFinalizer(() => {
         this.closed = true;
+        if (this.connection.capabilities.quota)
+          this.context.emit(
+            { type: "quota.updated", connectionId: this.connectionId, snapshot: null },
+            "session",
+          );
         this.requests.cancel();
         return cleanup;
       });
@@ -218,12 +228,20 @@ class AcpAdapter {
             `Installed ${options.launch.harness} does not advertise ACP HTTP MCP support.`,
           ),
         );
-      const mcpServers = acpMcpServers(
-        context,
-        capabilities.mcp,
-        this.tools?.registration?.declaration,
-      );
-      const setup: AcpSessionSetup = { cwd: context.directory, mcpServers };
+      let host: AcpMcpServer | undefined = this.tools?.registration?.declaration;
+      if (!host && context.lease) {
+        const { url, token } = yield* context.lease.http();
+        host = {
+          type: "http",
+          name: context.lease.server,
+          url,
+          headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+        };
+      }
+      const setup: AcpSessionSetup = {
+        cwd: context.directory,
+        mcpServers: acpMcpServers(context, capabilities.mcp, host),
+      };
       if (context.managedDirectory) {
         if (!capabilities.additionalDirectories)
           return yield* Effect.fail(
@@ -247,9 +265,19 @@ class AcpAdapter {
       yield* this.client.openSession({
         setup,
         resumeId: options.resumeId,
+        replayFrom: options.replayFrom,
         model: context.model,
-        commandsWaitMs: deps.commandsWaitMs,
+        title: context.sessionTitle,
       });
+      // A missing quota source must not fail session setup.
+      yield* this.client.quotaStatus().pipe(
+        Effect.tap((snapshot) =>
+          Effect.sync(() => {
+            if (snapshot) this.handlers.quotaStatus?.(snapshot);
+          }),
+        ),
+        Effect.ignore,
+      );
       yield* Effect.promise(() => connection.closed).pipe(
         Effect.andThen(Effect.sync(() => this.lost())),
         Effect.andThen(Effect.uninterruptible(cleanup)),
@@ -332,19 +360,41 @@ class AcpAdapter {
         }),
       );
       const outcome = yield* Effect.result(
-        this.connection.prompt(this.client.sessionId, input.text),
+        this.connection.prompt(
+          this.client.sessionId,
+          input.text,
+          input.submissionId,
+          input.awaitFollowUp,
+        ),
       );
       this.flush();
       if (Result.isFailure(outcome)) {
-        if (turn.interrupted) return { status: "interrupted", consumedInputIds: turn.consumed };
         const error = outcome.failure.cause;
+        if (
+          error instanceof HarnessError &&
+          (error.code === "request-cancelled" || error.code === "timeout")
+        ) {
+          // A cancelled foreground does not stop delegated work. Never bind this
+          // endpoint to another turn; let the host perform its normal native close.
+          this.closed = true;
+          this.requests.cancel();
+          this.context.lease?.revoke();
+          Deferred.doneUnsafe(this.retired, Effect.void);
+        }
+        if (
+          turn.interrupted ||
+          (error instanceof HarnessError && error.code === "request-cancelled")
+        )
+          return { status: "interrupted", consumedInputIds: turn.consumed };
+        const quota = quotaFailure(error);
         return {
           status: "failed",
           error: error instanceof Error ? error.message : "ACP turn failed.",
+          ...(quota !== undefined && { quotaFailure: quota }),
         };
       }
       const response = outcome.success;
-      const stopReason = response.stopReason;
+      const stopReason = turn.interrupted ? "cancelled" : response.stopReason;
       const result: TurnResult = isEarlyStop(stopReason)
         ? {
             status: "failed",
@@ -356,7 +406,10 @@ class AcpAdapter {
             status: stopReason === "cancelled" ? "interrupted" : "completed",
             consumedInputIds: turn.consumed,
           };
+      if (response.duplicate) return result;
       const usage = { ...response.usage, ...turn.usage };
+      const model = this.client.currentModel;
+      if (model) usage.model = model;
       if (Object.keys(usage).length) result.usage = usage;
       return result;
     }).pipe(Effect.scoped);
@@ -364,11 +417,16 @@ class AcpAdapter {
 
   private readonly steer = Effect.fnUntraced(
     { self: this },
-    function* (input: { inputId: string; text: string }) {
+    function* (input: { inputId: string; text: string; submissionId?: string }) {
       const turn = this.turnState;
       if (!turn)
         return yield* Effect.fail(new HarnessError("turn-not-live", "No turn is running."));
-      const outcome = yield* this.connection.steer(this.client.sessionId, input.text);
+      const outcome = yield* this.connection.steer(
+        this.client.sessionId,
+        input.text,
+        input.submissionId,
+      );
+      if (outcome === "duplicate") return;
       if (outcome === "promptRequired")
         return yield* Effect.fail(
           new HarnessError("turn-not-live", "The turn ended before the input arrived."),
@@ -384,6 +442,7 @@ class AcpAdapter {
             "The turn ended before the agent confirmed the input.",
           ),
         );
+      if (turn.consumed.includes(input.inputId)) return;
       turn.consumed.push(input.inputId);
       this.context.emit({ type: "input.consumed", inputId: input.inputId }, "turn");
     },
@@ -404,6 +463,40 @@ class AcpAdapter {
       this.compacting = false;
     }
   });
+
+  private readonly inspect = Effect.fnUntraced({ self: this }, function* () {
+    if (this.closed)
+      return yield* Effect.fail(
+        new HarnessError("disconnected", "The ACP agent connection ended."),
+      );
+    const status = yield* this.client.sessionStatus();
+    // Allowlist fields at the adapter boundary; native cursor anchors can contain metadata.
+    return yield* Effect.try({
+      try: () =>
+        harnessSessionInspectionSchema.parse({
+          status,
+          recoveryStatus: this.client.recoveryStatus,
+          cursors: this.client.sessionCursors,
+          cancellable: this.connection.cancellable?.(this.client.sessionId) ?? [],
+        }),
+      catch: (cause) => new NativeLifecycleError({ cause }),
+    });
+  });
+
+  private readonly cancelWork = Effect.fnUntraced(
+    { self: this },
+    function* (target: HarnessCancellationTarget) {
+      if (this.closed)
+        return yield* Effect.fail(
+          new HarnessError("disconnected", "The ACP agent connection ended."),
+        );
+      if (!this.connection.cancelWork)
+        return yield* Effect.fail(
+          new HarnessError("unsupported-capability", "Selective cancellation is not supported."),
+        );
+      yield* this.connection.cancelWork(this.client.sessionId, target);
+    },
+  );
 
   private readonly interrupt = Effect.fnUntraced({ self: this }, function* () {
     this.requests.cancel();
@@ -429,6 +522,8 @@ class AcpAdapter {
       nativeSessionId: this.client.sessionId,
       turn: (input, options) => this.turn(input, options),
       compact: () => this.compact(),
+      inspect: () => this.inspect(),
+      cancelWork: (target) => this.cancelWork(target),
       interrupt: () => this.interrupt(),
       respond: (requestId, response) =>
         Effect.try({
@@ -436,7 +531,10 @@ class AcpAdapter {
           catch: (cause) => new NativeLifecycleError({ cause }),
         }),
       disconnect,
-      closed: Effect.promise(() => connection.closed),
+      closed: Effect.raceFirst(
+        Effect.promise(() => connection.closed),
+        Deferred.await(this.retired),
+      ),
     };
     if (connection.capabilities.steering !== "none") adapter.steer = (input) => this.steer(input);
     return adapter;
@@ -470,7 +568,7 @@ export function createAcpAdapter(
               : error,
           ),
         );
-      yield* session.setup(options, deps);
+      yield* session.setup(options);
       return session.adapter(disconnect);
     }),
   );

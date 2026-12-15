@@ -20,8 +20,8 @@ test("all existing agents receive the same attention defaults without enabling d
       },
     });
     const rows =
-      await sql`SELECT name, enabled, activity, autonomy, home_device_id FROM user_agents ORDER BY name`;
-    const defaults = { activity: "assigned", autonomy: "prepare", home_device_id: deviceId };
+      await sql`SELECT name, enabled, proactive_enabled, home_device_id FROM user_agents ORDER BY name`;
+    const defaults = { proactive_enabled: true, home_device_id: deviceId };
     expect([...rows]).toEqual([
       { name: "default", enabled: true, ...defaults },
       { name: "disabled", enabled: false, ...defaults },

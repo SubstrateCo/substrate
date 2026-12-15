@@ -1,0 +1,224 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+
+import { ExecutionLimit } from "../conversation/execution-limit";
+import { AgentDecisionDeck } from "./agent-decision-deck";
+import { AttentionEntryBody } from "./attention-entry-body";
+import {
+  dockDeckGroups,
+  emptyDockDeck,
+  openDockDeck,
+  reconcileDockDeck,
+  selectDeckEntry,
+  type DeckTurn,
+} from "./dock-deck";
+import { dockEntries, type DockEntry } from "./dock-entries";
+import { RoutineDecision } from "./routine-decision";
+import { isAccessFailure } from "@/api/access-failure";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { toneFill } from "@/components/feedback/badges/tag-styles";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { useWorkspaceDockBottom } from "@/components/layout/workspace-dock-context";
+import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
+import { resourceState } from "@/lib/resource-state";
+import { needsYouOptions } from "@/queries/agent-work/server";
+import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useRealtimeLive } from "@/queries/realtime/health";
+import { cn } from "cn";
+import { Hand, X } from "lucide-react";
+
+function DecisionBody({ entry }: { entry: DockEntry }) {
+  if (entry.kind === "routine") return <RoutineDecision routine={entry.approval.routine} />;
+  if (entry.kind === "limit")
+    return <ExecutionLimit warning={entry.held.warning} compact canContinue={!!entry.held.place} />;
+  return <AttentionEntryBody entry={entry} />;
+}
+
+export function WorkspaceAttentionDock({
+  userId,
+  organizationId,
+}: {
+  userId: string;
+  organizationId: string;
+}) {
+  const live = useRealtimeLive(organizationId);
+  const query = useQuery(needsYouOptions(userId, organizationId, live));
+  const catalog = useQuery(agentCatalogQueryOptions(userId));
+  const state = resourceState(query);
+  const entries = useMemo(() => dockEntries(state.data), [state.data]);
+  const groups = useMemo(() => dockDeckGroups(entries), [entries]);
+  const [open, setOpen] = useState(false);
+  const [deck, setDeck] = useState(emptyDockDeck);
+  const [turn, setTurn] = useState<DeckTurn | null>(null);
+  const selectedId = deck.agentId ? deck.pages[deck.agentId] : null;
+  const bottom = useWorkspaceDockBottom();
+  const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const count = entries.length;
+  if (!query.error) {
+    const reconciled = reconcileDockDeck(deck, entries);
+    if (reconciled !== deck) setDeck(reconciled);
+    if (!count && open) setOpen(false);
+  }
+  // A resolved decision leaves a receipt. Focus the panel, never the next action.
+  const receipt = open && !!deck.agentId && !selectedId;
+  useEffect(() => {
+    if (receipt) panel.current?.focus({ preventScroll: true });
+  }, [receipt]);
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      setDeck((current) => openDockDeck(current, groups));
+      setTurn(null);
+    }
+    setOpen(next);
+  };
+  const chooseAgent = (id: string) => {
+    const group = groups.find((item) => item.id === id);
+    const entry = group?.entries.find((item) => item.id === deck.pages[id]) ?? group?.entries[0];
+    if (!entry) return;
+    setDeck((current) => selectDeckEntry(current, entry));
+    setTurn(null);
+  };
+  const chooseEntry = (entry: DockEntry, direction: -1 | 1) => {
+    setDeck((current) => selectDeckEntry(current, entry));
+    setTurn((current) => ({ id: entry.id, sequence: (current?.sequence ?? 0) + 1, direction }));
+  };
+  const rail = [...groups];
+  if (deck.agentId && !groups.some((group) => group.id === deck.agentId))
+    rail.push({
+      id: deck.agentId,
+      name: catalog.data?.agents.find((agent) => agent.id === deck.agentId)?.name ?? "Agent",
+      entries: [],
+    });
+  const visited = entries.filter((entry) => deck.visited.includes(entry.id));
+  const style: CSSProperties & { "--attention-dock-bottom": string } = {
+    "--attention-dock-bottom": `${bottom}px`,
+  };
+  let announcement = query.isPending ? "" : "Nothing needs you";
+  if (count)
+    announcement = `${count} agent ${count === 1 ? "decision needs" : "decisions need"} you`;
+  if (query.error) announcement = "Couldn’t refresh Needs you";
+  if (state.status === "unavailable" || isAccessFailure(catalog.error)) return null;
+  return (
+    <WorkspaceScopeContext value={{ userId, organizationId }}>
+      <span role="status" className="sr-only">
+        {announcement}
+      </span>
+      {(count > 0 || query.error) && (
+        <div
+          className="absolute right-4 bottom-(--attention-dock-bottom) z-30 rounded-lg bg-popover shadow-floating"
+          style={style}
+        >
+          <Popover open={open} onOpenChange={changeOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                ref={trigger}
+                variant="outline"
+                size="selection"
+                aria-label={
+                  count
+                    ? `Needs you, ${count} pending ${count === 1 ? "decision" : "decisions"}`
+                    : "Couldn’t load Needs you"
+                }
+                data-workspace-attention-dock
+                onPointerDown={() => {
+                  if (!open && document.activeElement instanceof HTMLElement)
+                    opener.current = document.activeElement;
+                }}
+              >
+                <Hand aria-hidden="true" className="size-3.5 text-warning-text" />
+                Needs you
+                {count > 0 && (
+                  <span
+                    className={cn(
+                      "min-w-5 rounded-full px-1 text-xs text-warning-text tabular-nums",
+                      toneFill.warning,
+                    )}
+                  >
+                    {count}
+                  </span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              forceMount
+              ref={panel}
+              side="top"
+              align="end"
+              sideOffset={8}
+              collisionPadding={12}
+              variant="reference"
+              className={cn(
+                "max-h-(--radix-popover-content-available-height) w-120 data-[state=closed]:hidden",
+                count > 0 && "h-116",
+              )}
+              aria-label="Needs you"
+              tabIndex={-1}
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                panel.current?.focus();
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                const target = trigger.current ?? opener.current;
+                if (target?.isConnected) target.focus({ preventScroll: true });
+              }}
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Hand aria-hidden="true" className="size-4 text-warning-text" />
+                  <Heading level={2}>Needs you</Heading>
+                  {count > 0 && (
+                    <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+                  )}
+                </div>
+                <IconAction label="Close needs you" onClick={() => changeOpen(false)}>
+                  <X aria-hidden="true" />
+                </IconAction>
+              </div>
+              <AgentDecisionDeck
+                groups={rail}
+                state={deck}
+                visited={visited}
+                turn={turn}
+                disabled={!!query.error}
+                notice={
+                  state.status === "error" ? (
+                    <div className="p-4">
+                      <ErrorState
+                        variant="compact"
+                        title="Couldn’t load decisions"
+                        onRetry={() => void query.refetch()}
+                      />
+                    </div>
+                  ) : (
+                    query.error && (
+                      <div className="p-4">
+                        <StaleNotice
+                          title="Decisions may be out of date."
+                          onRetry={() => void query.refetch()}
+                        />
+                      </div>
+                    )
+                  )
+                }
+                avatarFor={(id) =>
+                  catalog.data?.agents.find((agent) => agent.id === id)?.avatar ?? null
+                }
+                onSelectAgent={chooseAgent}
+                onSelectEntry={chooseEntry}
+                renderDecision={(entry) => <DecisionBody entry={entry} />}
+              />
+            </PopoverContent>
+          </Popover>
+        </div>
+      )}
+    </WorkspaceScopeContext>
+  );
+}

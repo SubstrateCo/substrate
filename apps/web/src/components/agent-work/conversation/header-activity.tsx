@@ -3,14 +3,18 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AgentWorkHeaderContext } from "./agent-work-context";
+import { QueuedAgentRow } from "./queued-agent-row";
 import { useLiveListMotion } from "@/components/motion/use-live-list-motion";
+import { useLivePresenceMotion } from "@/components/motion/use-live-presence-motion";
+import { ActorAvatar } from "@/components/people/actor-avatar";
 import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PersonRow } from "@/components/people/person-row";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkMood } from "@/lib/agent-work/status";
-import { ChevronDown } from "lucide-react";
+import { cn } from "cn";
+import { ChevronDown, Clock3 } from "lucide-react";
 
 export type HeaderAgentActivity = {
   id: string;
@@ -20,6 +24,8 @@ export type HeaderAgentActivity = {
   mood: WorkMood | null;
   status: ReactNode;
   row?: ReactNode;
+  queued?: boolean;
+  queueLabel?: string;
 };
 
 type AgentGroup = { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] };
@@ -27,13 +33,22 @@ type AgentGroup = { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActi
 function agentRow(agent: HeaderAgentActivity) {
   return (
     <Fragment key={agent.id}>
-      {agent.row ?? (
-        <PersonRow
-          actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
-          mood={agent.mood ?? undefined}
-          status={agent.status}
-        />
-      )}
+      {agent.row ??
+        (agent.queued ? (
+          <QueuedAgentRow
+            name={agent.name}
+            avatar={agent.avatar}
+            label={agent.queueLabel ?? "Queued"}
+          >
+            {agent.status}
+          </QueuedAgentRow>
+        ) : (
+          <PersonRow
+            actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
+            mood={agent.mood ?? undefined}
+            status={agent.status}
+          />
+        ))}
     </Fragment>
   );
 }
@@ -71,7 +86,7 @@ function ActivityList({ groups }: { groups: Map<string, AgentGroup> }) {
     <ul
       ref={list}
       tabIndex={-1}
-      className="relative max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1 [&_[data-slot=item]]:py-1.5"
+      className="relative max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1"
     >
       {[...groups].flatMap(([key, { owner, agents }]) =>
         owner
@@ -97,13 +112,20 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
 export function HeaderActivity({
   agents: entries,
   surface = "surface",
+  compact = false,
 }: {
+  compact?: boolean;
   agents: readonly HeaderAgentActivity[];
   surface?: "surface" | "rail";
 }) {
   const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
+  const activity = useLivePresenceMotion();
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
+  useEffect(() => {
+    if (!entries.length) clearTimeout(closeTimer.current);
+  }, [entries.length]);
+  if (!entries.length && mode !== "closed") setMode("closed");
   const byAgent = new Map<string, HeaderAgentActivity>();
   for (const entry of entries) {
     const current = byAgent.get(entry.id);
@@ -112,6 +134,7 @@ export function HeaderActivity({
       current
         ? {
             ...current,
+            queued: current.queued && entry.queued,
             status: (
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 {current.status}
@@ -141,32 +164,76 @@ export function HeaderActivity({
       setMode((current) => (current === "hover" ? "closed" : current));
     }, 150);
   };
-  const label = `${agents.length} working`;
+  const queued = agents.filter((agent) => agent.queued).length;
+  const onlyQueued = queued === agents.length;
+  const singleQueued = onlyQueued && agents.length === 1 ? agents[0] : undefined;
+  const working = agents.length - queued;
+  const label = [working && `${working} working`, queued && `${queued} queued`]
+    .filter(Boolean)
+    .join(", ");
+  const noun = agents.length === 1 ? "agent" : "agents";
+  let caption: ReactNode;
+  if (compact) caption = agents.length > 1 && <span className="tabular-nums">{agents.length}</span>;
+  else if (singleQueued)
+    caption = (
+      <>
+        <span className="max-w-32 truncate text-sm">{singleQueued.name}</span>
+        <span className="text-xs text-muted-foreground">Queued</span>
+      </>
+    );
+  else
+    caption = (
+      <span className="whitespace-nowrap tabular-nums">
+        {onlyQueued ? `${queued} queued` : `${agents.length} ${noun}`}
+      </span>
+    );
+  let popoverAlign: "start" | "center" | "end" = "start";
+  if (onlyQueued) {
+    popoverAlign = compact ? "end" : "center";
+  }
   const summary = (
     <span className="inline-flex items-center gap-2">
-      <ActorAvatarStack
-        actors={agents.map((agent) => ({
-          key: agent.id,
-          actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
-        }))}
-        size="sm"
-        surface={surface}
-      />
-      <span className="whitespace-nowrap tabular-nums">
-        {agents.length} {agents.length === 1 ? "agent" : "agents"}
+      <span className="relative inline-flex">
+        {singleQueued ? (
+          <ActorAvatar
+            actor={{ kind: "agent", name: singleQueued.name, avatar: singleQueued.avatar }}
+            size="sm"
+            mood="waiting"
+          />
+        ) : (
+          <ActorAvatarStack
+            actors={(compact ? agents.slice(0, 1) : agents).map((agent) => ({
+              key: agent.id,
+              actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
+            }))}
+            size="sm"
+            surface={surface}
+          />
+        )}
+        {onlyQueued && (
+          <Clock3
+            aria-hidden="true"
+            className={`absolute -right-1 -bottom-0.5 size-3 rounded-full text-muted-foreground ${surface === "rail" ? "bg-rail" : "bg-surface"}`}
+          />
+        )}
       </span>
+      {caption}
     </span>
   );
   return (
     <Popover open={mode !== "closed"} onOpenChange={(open) => setMode(open ? "pinned" : "closed")}>
       <PopoverTrigger asChild>
         <Button
+          ref={activity}
           variant="ghost"
-          size="default"
+          size={compact ? "selection" : "default"}
           aria-label={label}
           data-workspace-agent-activity
-          // oxlint-disable-next-line shadcn/no-restyle -- Extend only the touch hit area, never the original compact button background.
-          className="relative after:absolute after:inset-x-0 after:inset-y-0 [@media(pointer:coarse)]:after:-inset-y-2"
+          className={
+            compact
+              ? "min-w-11"
+              : "relative after:absolute after:inset-x-0 after:inset-y-0 [@media(pointer:coarse)]:after:-inset-y-2"
+          }
           onClick={(event) => {
             event.preventDefault();
             clearTimeout(closeTimer.current);
@@ -180,16 +247,21 @@ export function HeaderActivity({
           }}
         >
           {summary}
-          <ChevronDown aria-hidden="true" data-icon="inline-end" />
+          {!compact && <ChevronDown aria-hidden="true" data-icon="inline-end" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent
         variant="reference"
         side="bottom"
-        align="start"
+        align={popoverAlign}
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-96"
-        aria-label="Agents working"
+        className={cn(
+          "max-h-(--radix-popover-content-available-height)",
+          onlyQueued && !compact && "w-72",
+          onlyQueued && compact && "w-64",
+          !onlyQueued && "w-96",
+        )}
+        aria-label={queued ? "Agent activity" : "Agents working"}
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
         onClick={(event) => {

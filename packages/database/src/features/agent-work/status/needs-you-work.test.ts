@@ -51,7 +51,8 @@ test("Needs you does not transfer unused turn errors or uncertain item bodies", 
       },
     }),
   );
-  expect(large.statements).toBe(3);
+  // Work, requests and uncertain input, plus routines and held replies for the global dock.
+  expect(large.statements).toBe(5);
   expect(large.bytes).toBeLessThan(100_000);
   expect(large.bytes).toBe(small.bytes);
 });

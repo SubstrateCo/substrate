@@ -31,7 +31,6 @@ import {
   type MeetingSession,
 } from "./access";
 import { demanded, receives } from "./demand";
-import { hintCallPresence, hintEndpointPresence } from "./presence";
 import {
   hasAnyPendingMeetingRings,
   reconcileMeetingRings,
@@ -255,7 +254,6 @@ async function retireEndpoint(
     else await hintEndpoint(db, endpoint.id);
   }
   if (updated && call) hintCallMessage(db, call);
-  if (updated && !endpoint.endedAt) await hintEndpointPresence(db, endpoint);
   const tracks = await db
     .select()
     .from(meetingTracks)
@@ -786,7 +784,6 @@ function meetingRepository(
           .returning();
         const state = await reconcileCall(tx, call, members);
         if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
-        if (member.userId) hintCallPresence(tx, member.userId);
         const started = !call.messageId;
         if (started) {
           const [message] = await tx
@@ -1693,11 +1690,9 @@ export async function hasMeetingWork(
 
 export async function meetingTurnCleanupWork(
   db: DatabaseExecutor,
-  scope?: string | { endpointId?: string; callId?: string },
+  scope?: { endpointId?: string; callId?: string },
   limit = 50,
 ) {
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Cleanup shares the media cleanup scope, which also accepts a connection ID.
-  if (typeof scope === "string") return [];
   return db
     .select({ endpointId: meetingEndpoints.id, username: meetingEndpoints.turnUsername })
     .from(meetingEndpoints)
@@ -1723,12 +1718,13 @@ export const finishMeetingTurnCleanup = committedWrite(
 
 export async function meetingCleanupWork(
   db: DatabaseExecutor,
-  scope?: string | { connectionId?: string; endpointId?: string; callId?: string },
+  {
+    connectionId,
+    endpointId,
+    callId,
+  }: { connectionId?: string; endpointId?: string; callId?: string } = {},
   limit = 50,
 ) {
-  const { connectionId, endpointId, callId } =
-    // oxlint-disable-next-line deslop/no-runtime-typeof -- Trusted callers may still pass a connection ID.
-    typeof scope === "string" ? { connectionId: scope } : (scope ?? {});
   const connections = await db
     .select({ connection: meetingConnections, endpoint: meetingEndpoints })
     .from(meetingConnections)

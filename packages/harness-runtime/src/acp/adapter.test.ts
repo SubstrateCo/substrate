@@ -1,24 +1,16 @@
-import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
+import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
-import type { AdapterContext, EventScope, NativeAdapter } from "../adapters/types.ts";
 import type { McpLease } from "../mcp/mcp.ts";
-import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
-import {
-  acpAuthRequired,
-  type AcpConnectOptions,
-  type AcpLaunch,
-  type AcpProtocolVersion,
-} from "./api.ts";
+import { launch, open } from "./adapter-test-support.ts";
+import { acpAuthRequired, type AcpProtocolVersion } from "./api.ts";
 import { createAcpAdapter } from "./test-support.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
-
-const launch: AcpLaunch = { harness: "claude", command: "fake", args: [], version: "1" };
 
 const lease: McpLease = {
   server: "substrate",
-  url: "http://127.0.0.1:1234/mcp",
-  token: "session-secret",
+  http: () => Effect.succeed({ url: "http://127.0.0.1:1234/mcp", token: "session-secret" }),
   organizationId: "org-a",
   agentId: "agent-a",
   sessionId: "session-a",
@@ -27,57 +19,55 @@ const lease: McpLease = {
   revoke: () => {},
 };
 
-interface Fixture {
-  adapter: NativeAdapter;
-  agent: FakeAgent;
-  events: { body: HarnessEventBody; scope: EventScope }[];
-  calls(method: string): unknown[];
-  next(type: HarnessEventBody["type"]): Promise<HarnessEventBody>;
-}
-
-async function open(
-  script: FakeAgentScript,
-  options: Partial<Omit<AcpConnectOptions, "context">> = {},
-  context: Partial<AdapterContext> = {},
-  // The wait ends when the commands arrive. A script that announces none would only time out.
-  commandsWaitMs = script.commands ? 5_000 : 0,
-): Promise<Fixture> {
-  const events: Fixture["events"] = [];
-  const waiters: { type: string; resolve(body: HarnessEventBody): void }[] = [];
-  let agent: FakeAgent | undefined;
-  const adapter = await createAcpAdapter(
-    {
-      launch,
-      prefixChannel: "instructions",
-      prefix: "",
-      ...options,
-      context: {
-        directory: "C:/agent",
-        emit: (body, scope = "turn") => {
-          events.push({ body, scope });
-          const index = waiters.findIndex((waiter) => waiter.type === body.type);
-          if (index >= 0) waiters.splice(index, 1)[0]!.resolve(body);
-        },
-        ...context,
-      },
-    },
-    {
-      spawn: () => (agent = startFakeAgent(script)),
-      cache: new Map<string, AcpProtocolVersion>(),
-      commandsWaitMs,
-    },
-  );
-  return {
-    adapter,
-    agent: agent!,
-    events,
-    calls: (method) =>
-      agent!.record.calls.filter((call) => call.method === method).map((call) => call.params),
-    next: (type) => new Promise((resolve) => waiters.push({ type, resolve })),
-  };
-}
-
 const httpMcp = { mcpCapabilities: { http: true } };
+
+test("ACP titles are set only for new sessions on peers that advertise title support", async () => {
+  for (const version of [1, 2] as const) {
+    for (const supported of [true, false]) {
+      for (const resumeId of [undefined, "native-1"]) {
+        const f = await open(
+          {
+            protocolVersions: [version],
+            agentCapabilities: {
+              sessionCapabilities: { resume: {}, title: supported ? {} : undefined },
+            },
+            v2: { capabilities: { session: supported ? { title: {} } : {} } },
+          },
+          { resumeId },
+          { sessionTitle: "Acme · Research Assistant" },
+        );
+        try {
+          expect(f.calls("session/set_title")).toEqual(
+            supported && !resumeId
+              ? [{ sessionId: f.adapter.nativeSessionId, title: "Acme · Research Assistant" }]
+              : [],
+          );
+        } finally {
+          await f.adapter.disconnect();
+        }
+      }
+    }
+  }
+});
+
+test("a rejected cosmetic title does not prevent a native session from opening", async () => {
+  const f = await open(
+    { agentCapabilities: { sessionCapabilities: { title: {} } }, rejectTitle: true },
+    {},
+    { sessionTitle: "Acme · Research Assistant" },
+  );
+  try {
+    expect(f.adapter.nativeSessionId).toBeTruthy();
+    expect(f.calls("session/set_title")).toHaveLength(1);
+    const result = await f.adapter.turn(
+      { inputIds: ["hello"], text: "Hello" },
+      { mode: "interactive" },
+    );
+    expect(result.status).toBe("completed");
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
 
 test("session setup passes the lease, user MCP servers and the system prompt on every setup", async () => {
   const f = await open(
@@ -107,7 +97,7 @@ test("session setup passes the lease, user MCP servers and the system prompt on 
         {
           type: "http",
           name: "substrate",
-          url: lease.url,
+          url: "http://127.0.0.1:1234/mcp",
           headers: [{ name: "Authorization", value: "Bearer session-secret" }],
         },
         {
@@ -206,8 +196,6 @@ test("an empty v2 command list completes readiness without waiting for another u
   const f = await open(
     { protocolVersions: [2] },
     { log: (event, fields) => entries.push({ event, fields }) },
-    {},
-    5_000,
   );
   try {
     expect(f.adapter.capabilities.compact).toBe(false);
@@ -344,6 +332,179 @@ test("a turn emits whole text messages, labelled tool items and usage", async ()
     },
   });
   await f.adapter.disconnect();
+});
+
+test("v1 keeps parent output after foreground completion in the delegated turn", async () => {
+  const f = await open({
+    protocolVersions: [1],
+    defaultTurn: [
+      {
+        v1Update: {
+          sessionUpdate: "subagent_update",
+          sessionId: "child",
+          state: { state: "running" },
+        },
+      },
+      { v1Update: { sessionUpdate: "subagent_update", sessionId: "child", title: "Research" } },
+    ],
+    afterPrompt: [
+      {
+        sessionUpdate: "subagent_update",
+        sessionId: "child",
+        state: { state: "idle", stopReason: "end_turn" },
+      },
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Report ready" } },
+    ],
+  });
+  try {
+    const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    expect(f.events).toContainEqual({
+      body: { type: "text", text: "Report ready" },
+      scope: "turn",
+    });
+    expect(result.status).toBe("completed");
+    expect(f.calls("initialize").at(-1)).toMatchObject({ clientCapabilities: { subagents: {} } });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("OpenCode v1 child status keeps the parent turn live without publishing child text", async () => {
+  const child = (event: JsonObject) => ({
+    method: "opencode/session/child_update",
+    params: {
+      rootSessionId: "fake-session-1",
+      parentSessionId: "fake-session-1",
+      childSessionId: "child",
+      depth: 1,
+      ...event,
+    },
+  });
+  const f = await open(
+    {
+      protocolVersions: [1],
+      agentInfo: { name: "OpenCode", version: "2.4.3" },
+      agentCapabilities: { _meta: { "opencode/child-session-updates": true } },
+      defaultTurn: [
+        {
+          v1Update: child({
+            rootSessionId: "other",
+            childSessionId: "foreign",
+            type: "status",
+            status: "running",
+          }),
+        },
+        { v1Update: child({ type: "status", status: "created" }) },
+        { v1Update: child({ type: "status", status: "running" }) },
+        {
+          v1Update: child({
+            type: "update",
+            update: { sessionUpdate: "tool_call", toolCallId: "child:read", status: "completed" },
+          }),
+        },
+        { v1Update: child({ childSessionId: "second", type: "status", status: "running" }) },
+      ],
+      afterPrompt: [
+        child({
+          type: "update",
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Child notes" },
+          },
+        }),
+        child({ type: "status", status: "completed" }),
+        child({ childSessionId: "second", type: "status", status: "failed" }),
+        { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Final report" } },
+      ],
+    },
+    { launch: { ...launch, harness: "opencode" } },
+  );
+  try {
+    const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    expect(f.events).toContainEqual({
+      body: { type: "item.completed", itemId: "child:read", status: "completed" },
+      scope: "turn",
+    });
+    expect(f.events.filter(({ body }) => body.type === "text")).toEqual([
+      { body: { type: "text", text: "Final report" }, scope: "turn" },
+    ]);
+    expect(result.status).toBe("completed");
+    expect(f.calls("initialize").at(-1)).toMatchObject({
+      clientCapabilities: { _meta: { "opencode/child-session-updates": true } },
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("v1 can interrupt a parent waiting on an active child after its prompt returned", async () => {
+  const f = await open({
+    protocolVersions: [1],
+    defaultTurn: [
+      {
+        v1Update: {
+          sessionUpdate: "subagent_update",
+          sessionId: "child",
+          state: { state: "running" },
+        },
+      },
+    ],
+    afterPrompt: [{ sessionUpdate: "notice", severity: "info", title: "Waiting" }],
+  });
+  try {
+    const waiting = f.next("notice");
+    const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    await waiting;
+    await f.adapter.interrupt();
+    expect(await done).toMatchObject({ status: "interrupted" });
+    await f.adapter.closed;
+    await rejects(f.adapter.turn({ inputIds: ["b"], text: "next" }, { mode: "interactive" }), {
+      code: "disconnected",
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("v2 interrupt after foreground idle does not report delegated work as completed", async () => {
+  let revoked = false;
+  const f = await open(
+    {
+      protocolVersions: [2],
+      defaultTurn: [
+        {
+          state: {
+            state: "idle",
+            stopReason: "end_turn",
+            background: [{ type: "subagent", sessionId: "child" }],
+          },
+        },
+        { waitForRelease: true },
+      ],
+    },
+    {},
+    {
+      lease: {
+        ...lease,
+        revoke: () => {
+          revoked = true;
+        },
+      },
+    },
+  );
+  try {
+    const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    await f.agent.until((record) => record.waits.includes("waitForRelease"));
+    await f.adapter.interrupt();
+    expect(await done).toMatchObject({ status: "interrupted" });
+    expect(revoked).toBe(true);
+    await f.adapter.closed;
+    await rejects(f.adapter.turn({ inputIds: ["b"], text: "next" }, { mode: "interactive" }), {
+      code: "disconnected",
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
 });
 
 test("a turn the agent ends early fails with its stop reason, not as completed", async () => {
@@ -493,6 +654,61 @@ test("interactive permission requests open a host request and return the chosen 
   await f.adapter.disconnect();
 });
 
+test.each([1, 2])(
+  "v%i routes only a live descendant's permission to its interactive parent",
+  async (version) => {
+    const f = await open({
+      protocolVersions: [version],
+      turns: {
+        go: [
+          { child: { sessionId: "stranger", parent: "unrelated", running: true } },
+          { permission: { sessionId: "stranger", toolCallId: "outside" } },
+          { child: { sessionId: "research", running: true } },
+          { child: { sessionId: "writer", parent: "research", running: true } },
+          { permission: { sessionId: "writer", toolCallId: "publish" } },
+          { child: { sessionId: "writer", parent: "research", running: false } },
+          { child: { sessionId: "research", running: false } },
+        ],
+        later: [{ permission: { sessionId: "writer", toolCallId: "stale" } }],
+        automatic: [
+          { child: { sessionId: "worker", running: true } },
+          { permission: { sessionId: "worker", toolCallId: "unattended" } },
+          { child: { sessionId: "worker", running: false } },
+        ],
+      },
+    });
+    try {
+      const opened = f.next("request.opened");
+      const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+      const request = await Promise.race([opened, done.then(() => undefined)]);
+      if (request?.type !== "request.opened")
+        throw new Error("Child permission never reached the owner");
+      await f.adapter.respond(request.requestId, "allow");
+      expect(await done).toMatchObject({ status: "completed" });
+      await f.adapter.turn({ inputIds: ["b"], text: "later" }, { mode: "interactive" });
+      const backgroundRequest = f.next("request.opened");
+      const background = f.adapter.turn(
+        { inputIds: ["c"], text: "automatic" },
+        { mode: "unattended" },
+      );
+      const permission = await Promise.race([backgroundRequest, background.then(() => undefined)]);
+      if (permission?.type !== "request.opened")
+        throw new Error("Background child permission never reached the owner");
+      await f.adapter.respond(permission.requestId, "allow");
+      await background;
+      expect(f.agent.record.permissions.map(({ outcome }) => outcome)).toEqual([
+        { outcome: "selected", optionId: "reject" },
+        { outcome: "selected", optionId: "allow" },
+        { outcome: "selected", optionId: "reject" },
+        { outcome: "selected", optionId: "allow" },
+      ]);
+    } finally {
+      await f.adapter.disconnect();
+    }
+  },
+  10_000,
+);
+
 test("a null permission response cancels the native request", async () => {
   const f = await open({ defaultTurn: [{ permission: { toolCallId: "t1" } }] });
   const opened = f.next("request.opened");
@@ -507,19 +723,29 @@ test("a null permission response cancels the native request", async () => {
 
 const schema = { type: "object" as const, properties: { name: { type: "string" as const } } };
 
-test("unattended turns deny permissions and decline elicitations without asking the host", async () => {
+test("unattended permissions and questions use the host request path", async () => {
   const f = await open({
     defaultTurn: [
       { permission: { toolCallId: "t1" } },
       { elicitation: { message: "Name?", requestedSchema: schema } },
     ],
   });
-  await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "unattended" });
+  const opened = f.next("request.opened");
+  const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "unattended" });
+  const permission = await Promise.race([opened, done.then(() => undefined)]);
+  if (permission?.type !== "request.opened")
+    throw new Error("Background permission never reached the host");
+  const questionOpened = f.next("request.opened");
+  await f.adapter.respond(permission.requestId, "allow");
+  const question = await questionOpened;
+  if (question.type !== "request.opened") throw new Error("unreachable");
+  expect(question.kind).toBe("input");
+  await f.adapter.respond(question.requestId, { action: "accept", content: { name: "Ada" } });
+  await done;
   expect(f.agent.record.permissions).toEqual([
-    { outcome: { outcome: "selected", optionId: "reject" } },
+    { outcome: { outcome: "selected", optionId: "allow" } },
   ]);
-  expect(f.agent.record.elicitations).toEqual([{ action: "decline" }]);
-  expect(f.events.some((event) => event.body.type === "request.opened")).toBe(false);
+  expect(f.agent.record.elicitations).toEqual([{ action: "accept", content: { name: "Ada" } }]);
   await f.adapter.disconnect();
 });
 
@@ -677,15 +903,29 @@ test("without the steering extension the adapter cannot steer", async () => {
   await f.adapter.disconnect();
 });
 
-test("when no commands arrive, setup waits out the command wait and the session opens", async () => {
-  const started = performance.now();
-  const f = await open({ defaultTurn: [{ text: "hi" }] }, {}, {}, 20);
-  expect(performance.now() - started).toBeGreaterThanOrEqual(15);
+test("v1 opens without waiting and applies commands announced during a turn", async () => {
+  const events: string[] = [];
+  const f = await open(
+    {
+      defaultTurn: [
+        {
+          v1Update: {
+            sessionUpdate: "available_commands_update",
+            availableCommands: [{ name: "compact", description: "Compact" }],
+          },
+        },
+        { text: "hi" },
+      ],
+    },
+    { log: (event) => events.push(event) },
+  );
   expect(f.calls("session/new")).toHaveLength(1);
   expect(f.adapter.capabilities.compact).toBe(false);
   const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
   expect(result.status).toBe("completed");
+  expect(f.adapter.capabilities.compact).toBe(true);
   await f.adapter.disconnect();
+  expect(events).not.toContain("acp.session.waiting");
 });
 
 test("compact is available only when the session lists it, and reports the compaction", async () => {
@@ -693,7 +933,7 @@ test("compact is available only when the session lists it, and reports the compa
   expect(plain.adapter.capabilities.compact).toBe(false);
   await plain.adapter.disconnect();
 
-  const f = await open({ commands: ["compact", "review"] });
+  const f = await open({ protocolVersions: [2], commands: ["compact", "review"] });
   expect(f.adapter.capabilities.compact).toBe(true);
   await f.adapter.compact!();
   expect(f.calls("session/prompt")).toMatchObject([

@@ -65,4 +65,30 @@ function AvatarFallback({
   );
 }
 
-export { Avatar, AvatarImage, AvatarFallback };
+function AvatarGroup({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="avatar-group"
+      className={cn(
+        "group/avatar-group flex items-center -space-x-1 *:rounded-full *:bg-rail *:ring-1 *:ring-rail",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function AvatarGroupCount({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="avatar-group-count"
+      className={cn(
+        "relative flex size-5 min-w-fit shrink-0 items-center justify-center px-1 text-xs font-medium text-muted-foreground tabular-nums",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { Avatar, AvatarImage, AvatarFallback, AvatarGroup, AvatarGroupCount };

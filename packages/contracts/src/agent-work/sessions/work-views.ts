@@ -1,5 +1,6 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import type { AgentAvatarCode } from "../../agents/avatar.ts";
+import type { QuotaFailure } from "../../harness-runtime/quota.ts";
 import type { TurnKind, Usage } from "../../harness-runtime/runtime.ts";
 import type { AgentRequestView } from "../requests/request-views.ts";
 import type {
@@ -53,6 +54,7 @@ export interface AgentWorkTurnView {
   itemIds: string[];
   /** Reasons for admitted work, including later input; empty when its place is hidden. */
   wakeReasons: string[];
+  inferredReply?: boolean;
   /** The leased desktop, when still recorded. Never inferred from the current home. */
   deviceName?: string;
   subscriptionIds?: string[];
@@ -66,6 +68,7 @@ export interface AgentWorkTurnView {
   resumesTurnId: string | null;
   activity: string | null;
   error: string | null;
+  quotaFailure?: QuotaFailure | null;
   attentionReason: TurnAttentionReason | null;
   interruption: TurnInterruption | null;
   usage: Usage | null;
@@ -96,7 +99,6 @@ export interface AgentWorkItemView {
 
 export type AgentQueueWaitReason =
   | "background_paused"
-  | "activity_held"
   | "source_held"
   | "task_held"
   | "budget_held"
@@ -151,12 +153,21 @@ export interface AgentPresenceView {
   anchorMessageId: string | null;
   /** The thread of the work in this conversation, or null at the top level. */
   threadId: string | null;
-  status: TurnProgressState;
+  status: TurnProgressState | "queued";
+  /** Batching ends at this time, not a promised start. Other queue waits need not expose a time. */
+  availableAt?: string;
+}
+
+export interface AgentExecutionLimit {
+  name: string;
+  anchorMessageId: string;
+  /** Only the agent owner in this workspace may inspect or release this request. */
+  owner?: { itemId: string; reason: "starts" | "tools" | "minutes"; limit: number };
 }
 
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */
 export interface AgentConversationWorkView {
-  needsMentionMessageIds?: string[];
+  executionLimits?: AgentExecutionLimit[];
   conversationId: string;
   /** Sessions that come from or post to this conversation. */
   sessions: AgentWorkSessionView[];
@@ -168,7 +179,8 @@ export interface AgentConversationWorkView {
   requests: AgentRequestView[];
   /**
    * Agents that work here now and are not in the reader's owner work above: other people's, and
-   * the reader's own agents of another workspace. Every reader of the conversation gets it.
+   * the reader's own agents of another workspace. Pending conversation subscriptions also
+   * appear for their owner. Every reader gets only read-only presence, never queue details.
    */
   presence: AgentPresenceView[];
 }

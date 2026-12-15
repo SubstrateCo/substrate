@@ -29,7 +29,7 @@ test("tray startup and hidden updates cost zero pose renders; only visible faces
   const root = createRoot(host);
   const still = spyOn(AvatarController.prototype, "still");
   const update = spyOn(AvatarController.prototype, "update");
-  const render = (mood: "waiting" | "happy") =>
+  const render = (mood: "waiting" | "happy" | "love") =>
     flushSync(() =>
       root.render(Array.from({ length: 50 }, (_, i) => <AgentAvatar key={i} mood={mood} />)),
     );
@@ -39,6 +39,7 @@ test("tray startup and hidden updates cost zero pose renders; only visible faces
   };
   try {
     render("waiting");
+    expect(host.querySelectorAll('[data-part="particle"]')).toHaveLength(0);
     intersect!(host.querySelector("svg")!);
     expect(still.mock.calls.length).toBe(0);
     expect(frameStats().running).toBe(0);
@@ -58,6 +59,11 @@ test("tray startup and hidden updates cost zero pose renders; only visible faces
     show(true);
     expect(eye.getAttribute("d")).not.toBe(waiting);
     expect(frameStats().running).toBe(1);
+    show(false);
+    render("love");
+    show(true);
+    expect(host.querySelectorAll('[data-part="particle"][d]')).toHaveLength(3);
+    expect(host.querySelectorAll("svg *")).toHaveLength(49 * 4 + 7);
   } finally {
     root.unmount();
     still.mockRestore();

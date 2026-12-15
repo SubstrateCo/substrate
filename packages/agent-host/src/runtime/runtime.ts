@@ -11,6 +11,7 @@ import type { RuntimeContext } from "./context.ts";
 import { createRuntimeCycle } from "./cycle.ts";
 import { createEpochs } from "./epochs.ts";
 import { createInputReceipts } from "./input-receipts.ts";
+import { createMemoryCleanup } from "./memory/cleanup.ts";
 import { createReflection } from "./memory/reflection.ts";
 import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
@@ -120,6 +121,7 @@ export function createAgentWorkRuntime(
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
   const reflection = createReflection(context, { busy: (agentId) => executor.busy(agentId) });
+  const memoryCleanup = createMemoryCleanup(context);
 
   const editMemory = Effect.fn("agentHost.editMemory")(function* (
     operation: Extract<MemoryOperation, { op: "replace" | "remove" }>,
@@ -155,13 +157,16 @@ export function createAgentWorkRuntime(
     if (!active()) return;
     reconciledAt = context.now();
     cycles++;
+    const memoryScopes = yield* memoryCleanup.scopes();
     const result = yield* runtimeCall(() =>
       context.host.reconcile(org, {
         busySessionIds: executor.busySessionIds(),
         turns: steering.facts(),
+        ...(memoryScopes && { memoryScopes }),
       }),
     );
     if (!active()) return;
+    yield* memoryCleanup.remove(result.removedMemoryScopes);
     wakeAt(result.nextAvailableAt);
     yield* executor.reconcile(result.turns);
     if (!active()) return;
@@ -346,13 +351,16 @@ export function createAgentWorkRuntime(
       if (!stopped && event.organizationId === org) executor.onEvent(event);
     },
     /**
-     * A held call waits on requestId in its live interactive turn. Until the returned function
+     * A held call waits on requestId in its live turn. Until the returned function
      * runs, the request's approval_result item does not steer into that turn: the call itself
      * may still bring the decision. Null for any other call, which does not wait.
      */
     awaitApproval(request: WorkspaceApiRequest, requestId: string) {
       const state = executor.live.get(request.turn.turnId);
-      if (state?.attempt !== request.turn.attempt || state.kind !== "interactive") return null;
+      if (!state) return null;
+      const current = state.attempt === request.turn.attempt && !state.released && !state.stopping;
+      const sameAgent = state.userAgentId === request.agentId && request.organizationId === org;
+      if (!current || !sameAgent) return null;
       if (!state.approvals.has(requestId)) state.approvals.set(requestId, "waiting");
       return () => {
         if (state.approvals.get(requestId) === "waiting") state.approvals.delete(requestId);
@@ -383,16 +391,22 @@ export function createAgentWorkRuntime(
           const state = executor.live.get(found.turnId);
           if (!state || state.attempt !== request.turn.attempt) return;
           const createdAt = new Date(context.now()).toISOString();
-          // For a DM the server picks the latest owner's thread at call time, including
-          // steered messages. The session origin alone does not identify that thread.
+          // A thread answer can deliberately start a top-level message
+          // in its origin channel, but a post to another thread or destination is not an answer.
           if (request.tool === "reply") {
             const origin = state.session.origin ?? state.session.destination;
             state.answeredInPlace ||= found.outputs.some(
               (output) =>
                 output.kind === "message" &&
                 output.conversationId === origin?.conversationId &&
-                ((state.session.kind === "dm" && !request.input.to && !request.input.topLevel) ||
-                  (origin.threadId !== null && output.threadId === origin.threadId)),
+                ((state.session.kind === "dm" &&
+                  !origin.threadId &&
+                  !request.input.to &&
+                  !request.input.topLevel) ||
+                  (origin.threadId !== null && output.threadId === origin.threadId) ||
+                  (state.session.kind === "thread" &&
+                    request.input.topLevel === true &&
+                    output.threadId === null)),
             );
           }
           state.outputs.push(...found.outputs);

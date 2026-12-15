@@ -14,14 +14,14 @@ export type WorkStatus = { tone: WorkTone; label: string };
 
 export const silentLabel = "Checked · nothing to report";
 export const steeredLabel = "Added to current work";
-export const noDesktopLabel = "No desktop runs this agent";
+const noDesktopLabel = "No desktop runs this agent";
 
 export const transcriptNotice = (deviceName?: string) =>
   deviceName
     ? `Open Substrate on ${deviceName} to see this transcript.`
     : "Open the desktop app that runs this agent to see its transcript.";
 const resumedLabel = "Resumed after interruption";
-export const stoppedNeedsYouLabel = "Stopped · needs you";
+const stoppedNeedsYouLabel = "Stopped · needs you";
 
 const offline = (device: string) => `Waiting for ${device} · offline`;
 
@@ -89,6 +89,7 @@ export function turnLabel(
   const resumed = turn.attempt > 1 || turn.resumesTurnId !== null;
   switch (turn.status) {
     case "needs_attention":
+      if (turn.quotaFailure) return "Stopped · usage limit";
       return stoppedNeedsYouLabel;
     case "assigned":
       return resumed ? resumedLabel : "Starting";
@@ -203,19 +204,22 @@ export type AgentHeaderStatus = WorkStatus & {
 };
 
 export function agentHeaderStatus(
-  status: AgentStatusView,
+  status: AgentStatusView | undefined,
   homeConversationId: string | undefined,
+  enabled?: boolean,
 ): AgentHeaderStatus | null {
-  const { device } = status;
   const line = (tone: WorkTone, label: string, mood: WorkMood | null = null) => ({
     tone,
     label,
     mood,
     elsewhereConversationId: null,
   });
+  if (enabled === false) return line("attention", "Disabled");
+  if (!status) return null;
+  const { device } = status;
   if (status.state === "needs_you") return line("attention", "Needs you");
   if (!device) return line("idle", noDesktopLabel);
-  if (!device.online) return line("idle", `${device.name} is offline`);
+  if (!device.online) return line("attention", "Offline");
   if (status.state === "working") {
     const place = status.liveConversationId;
     return {
