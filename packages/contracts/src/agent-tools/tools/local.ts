@@ -11,7 +11,7 @@ export const localTools = {
   search_memory: {
     title: "Search memory",
     description:
-      "Retrieve stored memory left out of context. Search entry text with query, filter by scope, or pass an id to read one entry. With no filters, browse all live entries. Results are bounded to 4,000 reference tokens; continue with nextCursor and the same filters. An oversized entry is split: offset counts Unicode code points, and complete=false means its text continues on the next page. Private entries remain private: never quote them where other people can read.",
+      "Retrieve stored memory left out of context. query matches every whitespace-separated term in entry text, in any order and without case sensitivity. Filter by scope, or pass an id to read one entry. With no filters, browse all live entries. Results are bounded to 4,000 reference tokens; continue with nextCursor and the same filters. An oversized entry is split: offset counts Unicode code points, and complete=false means its text continues on the next page. Private entries remain private: never quote them where other people can read.",
     readOnly: true,
     idempotent: true,
     input: z.strictObject({
@@ -66,7 +66,7 @@ export const localTools = {
   update_memory: {
     title: "Update memory",
     description:
-      "Apply a background review atomically. For each add or replace, cite sources from this review: {kind: 'memory', id} or {kind: 'turn', id}. Every profile change, including removal, must also cite its supporting owner message or answer's item ID as {kind: 'input', id}. Whole turns and existing memories do not authorize rule changes. The host preserves provenance and privacy. Keep owner rules in profile, temporary state in notes, scoped learning in its routine or subscription, and record facts on the record. If full, shorten entries or merge overlapping rules without losing any. Never use notes as overflow. Send {operations: []} for no changes.",
+      "Apply a background review atomically. For each add or replace, cite sources from this review: {kind: 'memory', id} or {kind: 'turn', id}. Every profile change, including removal, must also cite its supporting owner message or answer's item ID as {kind: 'input', id}. Whole turns and existing memories do not authorize rule changes. The host preserves provenance and privacy. Keep owner rules in profile, temporary state in notes, scoped learning in its routine or subscription, and record facts on the record. On replace, set expiresAt to renew an expiry; omit it to keep the current expiry. If full, shorten entries or merge overlapping rules without losing any. Never use notes as overflow. Send {operations: []} for no changes. If memory changed since this review began, end the review without further writes so a fresh review can run.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({ operations: z.array(memoryReviewOperationSchema) }),

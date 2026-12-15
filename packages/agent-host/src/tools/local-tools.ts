@@ -153,6 +153,7 @@ export function createLocalTools(
             withSources(operations),
             origin,
             context.now(),
+            live.reflection?.entries,
           ),
         ).pipe(
           Effect.tap(() =>

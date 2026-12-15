@@ -162,6 +162,114 @@ test("subscription reviews share one budget with standing rules and omit unrelat
   expect(await f.runtime.memoryList(agentId)).toHaveLength(10);
 });
 
+test("task recall retrieves an older omitted note when the topic changes in the same session", async () => {
+  const { createdIds } = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      {
+        op: "add",
+        scope: { kind: "notes" },
+        text: `Acme renewal awaits legal approval. ${"<&".repeat(220)}`,
+      },
+    ],
+    origin,
+    f.now(),
+  );
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Keep answers short." },
+      ...Array.from({ length: 49 }, (_, index) => ({
+        op: "add" as const,
+        scope: { kind: "notes" as const },
+        text: `Launch ${index}: ${"<&".repeat(230)}`,
+      })),
+    ],
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message({ body: "Review launch readiness." });
+  expect(f.turnCommand(first.turnId).input.text).not.toContain(createdIds[0]!);
+  await f.completeWithReply(first.turnId);
+  await f.advance(1);
+  const second = await f.message({ dmReplyTo: first, body: "What about the Acme renewal?" });
+  const text = f.turnCommand(second.turnId).input.text;
+  expect(text).toContain("Relevant memory:");
+  expect(text).toContain(createdIds[0]!);
+  expect(text).toContain("Acme renewal awaits legal approval.");
+  expect(text).not.toContain("Memory changed:");
+  const opened = f.commands.find((command) => command.type === "open");
+  const prefix = opened?.type === "open" ? opened.prefix : "";
+  expect(
+    memoryTokens(prefix.slice(prefix.indexOf("## What you remember")) + text),
+  ).toBeLessThanOrEqual(4000);
+  expect(await f.runtime.memoryList(agentId)).toHaveLength(51);
+});
+
+test("task recall prioritizes older matching notes over recent unrelated notes on the first turn", async () => {
+  const { createdIds } = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      {
+        op: "add",
+        scope: { kind: "notes" },
+        text: `Investor updates use formal language. ${"<&".repeat(220)}`,
+      },
+    ],
+    origin,
+    f.now(),
+  );
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    Array.from({ length: 49 }, (_, index) => ({
+      op: "add" as const,
+      scope: { kind: "notes" as const },
+      text: `Internal launch ${index}: ${"<&".repeat(230)}`,
+    })),
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message({ body: "Draft the investor update." });
+  expect(f.turnCommand(first.turnId).input.text).toContain(createdIds[0]!);
+});
+
+test("actual note changes take precedence over unchanged recall on continuing turns", async () => {
+  const { createdIds } = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    Array.from({ length: 50 }, (_, index) => ({
+      op: "add" as const,
+      scope: { kind: "notes" as const },
+      text: `Acme renewal ${index}: ${"<&".repeat(230)}`,
+    })),
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message();
+  await f.completeWithReply(first.turnId);
+  await f.advance(1);
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "replace", id: createdIds[0]!, text: `NEW_UNRELATED_DELTA ${"<&".repeat(230)}` }],
+    origin,
+    f.now(),
+  );
+  const second = await f.message({ dmReplyTo: first, body: "Review the Acme renewal." });
+  const text = f.turnCommand(second.turnId).input.text;
+  expect(text).toContain("NEW_UNRELATED_DELTA");
+  expect(text).toContain("Relevant memory:");
+});
+
 test("a stored profile that exceeds the rendered budget stops the turn instead of dropping owner rules", async () => {
   await f.store.memories.apply(
     organizationId,
